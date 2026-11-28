@@ -284,8 +284,10 @@ internal fun CommentTimestamp(createdAt: Int?, nowEpochSecond: Long?) {
         text = formatRelativeSeconds(
             createdAt,
             // `nowEpochSecond` is the profile's minute-tick (see `ProfileClock`), so
-            // "12m" becomes "1h" while the reader is still looking at it. Null falls
-            // back to the clock on the device.
+            // "12m" becomes "1h" while the reader is still looking at it. Null is a
+            // host with no ticker of its own - the notification thread - and it reads
+            // the shared tick instead: the wall clock this used to fall back to never
+            // advanced, so those labels stood still for as long as the sheet was open.
             nowEpochSecond?.let { Instant.ofEpochSecond(it) } ?: Instant.ofEpochSecond(ticker)
         ),
         style = MaterialTheme.typography.labelSmall,

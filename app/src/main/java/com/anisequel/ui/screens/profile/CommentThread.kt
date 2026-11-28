@@ -332,9 +332,10 @@ private fun CommentsHeader(
  * "Updated just now" / "Checked 8m ago", from the sheet's own last check.
  *
  * Reuses the feed's relative-time formatter so "3m ago" means the same thing here
- * as it does on every activity card. [nowEpochSecond] is the profile's minute tick:
- * without it the label is computed against the wall clock on each recomposition and
- * never changes while the sheet sits open, which is a freshness line that lies.
+ * as it does on every activity card. [nowEpochSecond] is the profile's minute tick,
+ * and it is not nullable: this used to fall back to the wall clock read during
+ * composition, which never changes while the sheet sits open - a freshness line that
+ * lies. A host without a ticker passes [rememberNowEpochSecond] at the call site.
  */
 private fun checkedAgoLabel(lastCheckedAtMillis: Long, nowEpochSecond: Long): String {
     val checkedEpochSecond = (lastCheckedAtMillis / 1_000L).toInt()
