@@ -114,6 +114,26 @@
         {
           "title": "The board's Add pill dims as one control",
           "detail": "Enabling or disabling Add eased the pill's fill but cut its label to the other ink on the first frame, so the disabled state briefly showed grey text on the live tint. The fill and the label now move together."
+        },
+        {
+          "title": "The inbox ring survives a scroll",
+          "detail": "The mark ended on the press, and Compose reports a press on pointer-down: resting a finger on the glowing row to move the feed cleared the ring, which is the one case it exists for - a reader scrolling the list to find the post a notification named. It ends on the release now, so only a tap takes it away, and a tap is also what opens the post. A drag cancels its press and never releases."
+        },
+        {
+          "title": "The trailer viewer fades without recomposing",
+          "detail": "The open and close springs were read during composition and handed down as plain numbers, so the whole dialog - the native player view included - recomposed on every frame of both, roughly sixty times each way. The progress is a lambda now, read inside the draw blocks that use it, so the fade costs a draw instead of a composition."
+        },
+        {
+          "title": "A thread's timestamps borrow its feed's clock",
+          "detail": "Every comment row and every feed card started its own 60-second minute timer even when the feed already passed its tick down, so a forty-comment thread held forty timers for a value that had already been computed. A row now starts a clock only when its host has none - the notification thread - and a feed that supplies one supplies it to every row."
+        },
+        {
+          "title": "A trailer retry ignores the page it replaced",
+          "detail": "Retrying a failed trailer builds a new page, but the old page's answers arrive through the old view's message loop: a reading requested before the retry could land after it and write the dead attempt's duration, position and state, turning a loading stage into a replay button over an empty frame. Each reading is tagged with the attempt that asked for it and dropped when that attempt is no longer the current one."
+        },
+        {
+          "title": "Only ASCII ids open the in-app trailer",
+          "detail": "The id check used Kotlin's Unicode letter test, so an id like \"vidéo\" counted as a video id and opened a frame YouTube could never load - a black rectangle indistinguishable from a refused trailer. The alphabet is YouTube's own now: A-Z, a-z, 0-9, underscore and hyphen. Anything else is handed to the browser, which is the escape hatch either way."
         }
       ]
     },

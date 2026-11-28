@@ -149,12 +149,17 @@ internal fun ActivityAuthorRow(
         // The profile's minute tick, read once for the row: the wall-clock fallback
         // this replaces was read per recomposition and never advanced, so the
         // timestamp in a feed without a header clock stayed where it started.
-        val ticker = rememberNowEpochSecond()
+        //
+        // A feed that passes its own tick is not given a second one: this ran
+        // unconditionally, so every visible card in the profile's feeds started a
+        // 60-second timer for a value it already had - one per row, against the
+        // "one clock per visible feed" rule `ProfileClock` writes down.
+        val ticker = nowEpochSecond ?: rememberNowEpochSecond()
         if (createdAt != null) {
             Text(
                 text = formatRelativeSeconds(
                     timestamp = createdAt,
-                    now = Instant.ofEpochSecond(nowEpochSecond ?: ticker)
+                    now = Instant.ofEpochSecond(ticker)
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

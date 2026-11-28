@@ -66,12 +66,16 @@ internal fun rememberNotificationGlow(highlighted: Boolean): Animatable<Float, A
 }
 
 /**
- * Ends the mark the first time the reader touches the card that wears it.
+ * Ends the mark the first time the reader taps the card that wears it.
  *
  * The press comes from the card's own `clickable` interaction source rather than a
- * second `pointerInput`: the source already reports a press on pointer-down and
- * cancels it when the gesture becomes a scroll, so a drag across the glow does not
- * take the mark away from a reader who was only scrolling past it.
+ * second `pointerInput`, and the event it waits for is the *release*, not the press.
+ * That distinction is the whole helper: the source reports a press on pointer-down
+ * and cancels it when the gesture becomes a scroll, so listening for the press meant
+ * that resting a finger on the glowing row to scroll the feed took the mark away -
+ * exactly the case the ring exists for, a reader moving the list to find the post.
+ * A tap is the gesture that both ends the mark and opens the post; a drag emits no
+ * release at all.
  */
 @Composable
 internal fun DismissGlowOnTouch(
@@ -81,7 +85,7 @@ internal fun DismissGlowOnTouch(
 ) {
     LaunchedEffect(highlighted, interactionSource) {
         if (!highlighted) return@LaunchedEffect
-        interactionSource.interactions.first { it is PressInteraction.Press }
+        interactionSource.interactions.first { it is PressInteraction.Release }
         onDismiss()
     }
 }

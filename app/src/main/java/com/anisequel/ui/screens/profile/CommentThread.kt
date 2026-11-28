@@ -232,7 +232,9 @@ private fun CommentsHeader(
     nowEpochSecond: Long?,
     onRefresh: () -> Unit
 ) {
-    val ticker = rememberNowEpochSecond()
+    // The feed's tick when it has one; the sheet's own when it does not - the
+    // notification thread opens this header without the profile's clock.
+    val ticker = nowEpochSecond ?: rememberNowEpochSecond()
     Column {
         Row(
             modifier = Modifier
@@ -268,7 +270,7 @@ private fun CommentsHeader(
             // a mystery that gets hammered.
             if (!isLoading && lastCheckedAtMillis > 0) {
                 Text(
-                    text = checkedAgoLabel(lastCheckedAtMillis, nowEpochSecond ?: ticker),
+                    text = checkedAgoLabel(lastCheckedAtMillis, ticker),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("comments_checked_ago")

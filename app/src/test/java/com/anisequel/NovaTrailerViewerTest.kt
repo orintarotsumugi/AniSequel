@@ -191,8 +191,13 @@ class NovaTrailerViewerTest {
         // The chrome follows the window. The video area's black backing follows it only
         // on the way out: faded in, the loading ring would sit over the page showing
         // through the frame instead of over black.
-        assertTrue(viewer.contains("graphicsLayer { alpha = entranceProgress }"))
-        assertTrue(viewer.contains("if (closing) entranceProgress else 1f"))
+        // Held as a lambda, read inside the draw blocks: an entrance read in composition
+        // would recompose the viewer - and the stage around the `AndroidView` - on every
+        // frame of the open and the close.
+        assertTrue(viewer.contains("graphicsLayer { alpha = entranceProgress() }"))
+        assertTrue(viewer.contains("val backingAlpha: () -> Float = { if (closing) entranceProgress() else 1f }"))
+        assertFalse(viewer.contains("entranceProgress = entrance.value,"))
+        assertFalse(viewer.contains("backingAlpha: Float,"))
     }
 
     /**
@@ -255,6 +260,10 @@ class NovaTrailerViewerTest {
         assertTrue(isNovaTrailerId("VQGCKyvzIM4"))
         assertTrue(isNovaTrailerId("a-z_0"))
         assertFalse(isNovaTrailerId(""))
+        assertFalse(
+            "a Unicode letter is a letter to Kotlin and not a video to YouTube",
+            isNovaTrailerId("vidéo")
+        )
         assertFalse(isNovaTrailerId("id with space"))
         assertFalse(isNovaTrailerId("<script>"))
         assertFalse(isNovaTrailerId("x".repeat(21)))
@@ -636,6 +645,17 @@ class NovaTrailerSessionTest {
         assertEquals(0f, session.positionSeconds, 0.001f)
         assertEquals(0f, session.durationSeconds, 0.001f)
         assertFalse(session.controlsEnabled)
+    }
+
+    @Test
+    fun `a reading from the page a retry replaced cannot land on the new attempt`() {
+        val session = File(root, SESSION).readText()
+        // `evaluateJavascript` posts its answer through the view's message loop, so a
+        // reading can outlive the page that produced it - and land after `retry` has
+        // reset the session, writing the dead attempt's clock and turning a loading
+        // stage into "ended" or "playing". The captured attempt is what drops it.
+        assertTrue(session.contains("val generation = attempt"))
+        assertTrue(session.contains("if (generation == attempt) applySnapshot(snapshot)"))
     }
 
     @Test
