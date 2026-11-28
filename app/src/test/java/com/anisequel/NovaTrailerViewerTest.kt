@@ -201,6 +201,23 @@ class NovaTrailerViewerTest {
     }
 
     /**
+     * A reading is only an answer to the question the current page was asked.
+     *
+     * `evaluateJavascript` posts its answer through the view's message loop, so a
+     * reading can outlive the page that produced it and land after `retry` has reset
+     * the session - writing the dead attempt's clock and turning a loading stage into
+     * "ended" or "playing". The captured attempt is what drops it, and it only compiles
+     * here because this class owns the two paths it reads.
+     */
+    @Test
+    fun `a reading from the page a retry replaced cannot land on the new attempt`() {
+        val session = File(root, SESSION).readText()
+
+        assertTrue(session.contains("val generation = attempt"))
+        assertTrue(session.contains("if (generation == attempt) applySnapshot(snapshot)"))
+    }
+
+    /**
      * The timeline is a bound slider, polled, and never fights the thumb.
      *
      * Material 3 retired the value-first `Slider` because a state object that only reads
@@ -645,17 +662,6 @@ class NovaTrailerSessionTest {
         assertEquals(0f, session.positionSeconds, 0.001f)
         assertEquals(0f, session.durationSeconds, 0.001f)
         assertFalse(session.controlsEnabled)
-    }
-
-    @Test
-    fun `a reading from the page a retry replaced cannot land on the new attempt`() {
-        val session = File(root, SESSION).readText()
-        // `evaluateJavascript` posts its answer through the view's message loop, so a
-        // reading can outlive the page that produced it - and land after `retry` has
-        // reset the session, writing the dead attempt's clock and turning a loading
-        // stage into "ended" or "playing". The captured attempt is what drops it.
-        assertTrue(session.contains("val generation = attempt"))
-        assertTrue(session.contains("if (generation == attempt) applySnapshot(snapshot)"))
     }
 
     @Test
