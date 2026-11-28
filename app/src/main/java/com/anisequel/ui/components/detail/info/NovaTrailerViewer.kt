@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -130,7 +131,7 @@ internal fun NovaTrailerViewer(
         title = title,
         videoId = videoId,
         session = session,
-        entranceProgress = entrance.value,
+        entranceProgress = { entrance.value },
         closing = isClosing,
         onClose = { isClosing = true },
         onOpenYouTube = {
@@ -145,7 +146,7 @@ private fun NovaTrailerDialog(
     title: String,
     videoId: String,
     session: NovaTrailerSession,
-    entranceProgress: Float,
+    entranceProgress: () -> Float,
     closing: Boolean,
     onClose: () -> Unit,
     onOpenYouTube: () -> Unit
@@ -181,7 +182,7 @@ private fun NovaTrailerViewerContent(
     title: String,
     videoId: String,
     session: NovaTrailerSession,
-    entranceProgress: Float,
+    entranceProgress: () -> Float,
     closing: Boolean,
     onClose: () -> Unit,
     onOpenYouTube: () -> Unit
@@ -192,12 +193,15 @@ private fun NovaTrailerViewerContent(
     // transparent - the header and the controls popped in before the black behind them
     // existed - and on the way out it stayed solid until the window was removed, which
     // is what made the close read as a cut.
-    val chromeFade = Modifier.graphicsLayer { alpha = entranceProgress }
+    val chromeFade = Modifier.graphicsLayer { alpha = entranceProgress() }
     // The frame's black backing only fades on the way out. Fading it in would put the
     // loading ring over the page showing through the frame instead of over black. A
     // background is painted beneath its child and never composites it, so this is not
     // the video-plane fade that `createNovaTrailerPlayer` rules out.
-    val backingFade = if (closing) entranceProgress else 1f
+    // A lambda for the same reason as the chrome: the exit spring runs for a few
+    // hundred milliseconds, and a Float read here would recompose this subtree - the
+    // stage with the `AndroidView` in it included - on every frame of it.
+    val backingAlpha: () -> Float = { if (closing) entranceProgress() else 1f }
     val failed = session.phase as? NovaTrailerPhase.Failed
     var scrubSeconds by remember { mutableStateOf<Float?>(null) }
 
@@ -217,7 +221,7 @@ private fun NovaTrailerViewerContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.94f * entranceProgress))
+            .drawBehind { drawRect(Color.Black.copy(alpha = 0.94f * entranceProgress())) }
             .then(Modifier.immersiveDisplayInsets(immersive))
             .padding(horizontal = 12.dp)
             .testTag("nova_trailer_viewer")
@@ -234,7 +238,7 @@ private fun NovaTrailerViewerContent(
                     videoId = videoId,
                     session = session,
                     closing = closing,
-                    backingAlpha = backingFade,
+                    backingAlpha = backingAlpha,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Column(
@@ -318,7 +322,7 @@ private fun NovaTrailerStage(
     videoId: String,
     session: NovaTrailerSession,
     closing: Boolean,
-    backingAlpha: Float,
+    backingAlpha: () -> Float,
     modifier: Modifier = Modifier
 ) {
     val html = remember(videoId) { novaTrailerEmbedHtml(videoId) }
@@ -335,7 +339,10 @@ private fun NovaTrailerStage(
             modifier = Modifier
                 .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
                 .clip(MaterialTheme.shapes.medium)
-                .background(Color.Black.copy(alpha = backingAlpha))
+                // Drawn, not faded: a layer alpha here would composite the video plane
+                // with the rest of the frame, which is the black-picture failure the
+                // layer type in `createNovaTrailerPlayer` exists to avoid.
+                .drawBehind { drawRect(Color.Black.copy(alpha = backingAlpha())) }
         ) {
             if (!session.revealed) {
                 NovaWavyRing(

@@ -27,12 +27,13 @@ import kotlinx.coroutines.sync.withLock
  * check from racing the periodic one inside this process. A retry therefore
  * continues from the same cursor instead of replaying history.
  *
- * The schedule belongs to the app, not to a run of this worker. Only the app's own
- * state changes - signing out, switching account, alerts switched off - cancel the
- * unique request. A run that cannot verify the session skips its turn, and one
- * whose retries are spent fails instead of succeeding quietly; both used to cancel
- * or short-circuit the check in ways that stopped the alerts for good with nothing
- * on screen to say why.
+ * The schedule belongs to the app, not to a run of this worker. The app's own state
+ * changes - signing out, switching account, alerts switched off - cancel the unique
+ * request, and so does a session the server has definitively rejected, which no
+ * retry can repair. A run that merely cannot *read* the stored session skips its
+ * turn, and one whose retries are spent fails instead of succeeding quietly; both
+ * used to cancel or short-circuit the check in ways that stopped the alerts for
+ * good with nothing on screen to say why.
  */
 class NotificationCheckWorker(
     appContext: Context,

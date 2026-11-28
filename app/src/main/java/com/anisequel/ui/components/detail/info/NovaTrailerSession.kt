@@ -263,9 +263,25 @@ internal class NovaTrailerSession {
 
     fun seekBy(delta: Float) = seekTo(positionSeconds + delta)
 
-    /** Asks the page where playback is. Answers arrive through [onSnapshot]. */
+    /**
+     * Asks the page where playback is. Answers arrive through [onSnapshot].
+     *
+     * The attempt is captured before the question and checked again when the answer
+     * lands: `evaluateJavascript` posts its result through the view's message loop, so a
+     * reading requested from the page a retry replaced can arrive after [retry] has
+     * already reset the session. Applying it then would write the dead attempt's
+     * duration and position, and its state code could set [phase] to Ended or its
+     * [isPlaying] to true on a stage that is still loading - a replay button over an
+     * empty frame. A reading from a page that is no longer the current attempt is not
+     * an answer to anything.
+     */
     fun syncPosition() {
-        player?.let { view -> readNovaTrailerSnapshot(view) { snapshot -> applySnapshot(snapshot) } }
+        val generation = attempt
+        player?.let { view ->
+            readNovaTrailerSnapshot(view) { snapshot ->
+                if (generation == attempt) applySnapshot(snapshot)
+            }
+        }
     }
 
     /**

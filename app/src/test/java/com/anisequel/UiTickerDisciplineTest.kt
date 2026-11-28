@@ -74,9 +74,41 @@ class UiTickerDisciplineTest {
             source.contains("checkedAgoLabel(lastCheckedAtMillis: Long, nowEpochSecond: Long)")
         )
         assertTrue(
-            "the header does not supply its own tick when the host supplies none",
-            source.contains("nowEpochSecond ?: ticker")
+            "the header does not start its own clock when the feed already supplies one",
+            source.contains("val ticker = nowEpochSecond ?: rememberNowEpochSecond()")
         )
+        assertTrue(
+            "the checked-ago label is built from the resolved tick, not the nullable one",
+            source.contains("checkedAgoLabel(lastCheckedAtMillis, ticker)")
+        )
+    }
+
+    /**
+     * A row borrows its feed's clock instead of starting one.
+     *
+     * `ProfileClock` writes the rule down - "one helper, called once per visible feed" -
+     * and the rows broke it: `rememberNowEpochSecond()` was read unconditionally in
+     * `CommentTimestamp` and `ActivityAuthorRow`, so a forty-comment thread on the
+     * profile started forty 60-second timers for a value its feed had already computed.
+     * The elvis is what makes the sheet's own fallback appear only where no feed
+     * supplies a tick - the notification thread.
+     */
+    @Test
+    fun `a row borrows the feed's minute tick instead of starting another`() {
+        listOf(
+            "screens/profile/CommentRows.kt",
+            "screens/profile/ProfileTextActivityCard.kt"
+        ).forEach { path ->
+            val source = ui(path)
+            assertTrue(
+                "$path starts a minute clock per row even when its feed passes one",
+                source.contains("nowEpochSecond ?: rememberNowEpochSecond()")
+            )
+            assertFalse(
+                "$path still starts an unconditional minute clock per row",
+                Regex("val ticker = rememberNowEpochSecond\\(\\)").containsMatchIn(source)
+            )
+        }
     }
 
     @Test

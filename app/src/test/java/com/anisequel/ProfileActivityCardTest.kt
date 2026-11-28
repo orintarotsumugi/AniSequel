@@ -58,9 +58,12 @@ class ProfileActivityCardTest {
             "a press on the glowing card is not forwarded to the tab that owns the mark",
             tab.contains("onGlowTouched = { id -> if (glowActivityId.value == id)")
         )
+        // The release, not the press: a press is reported on pointer-down, so a finger
+        // resting on the row to scroll the feed would clear the mark the ring was put
+        // there for. A scroll cancels the press and never releases; a tap does both.
         assertTrue(
-            "the dismiss helper no longer listens to the card's own press",
-            glow.contains("interactions.first { it is PressInteraction.Press }")
+            "the dismiss helper no longer waits for the card's own tap to finish",
+            glow.contains("interactions.first { it is PressInteraction.Release }")
         )
         // Both shapes draw the ring, so both must be able to end it: the text post
         // and the list row are the same mark on two layouts.

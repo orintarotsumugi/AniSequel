@@ -521,9 +521,20 @@ internal fun isNovaTrailerWatchPage(url: String): Boolean {
 internal fun staysInNovaTrailer(url: String, isForMainFrame: Boolean): Boolean =
     !isForMainFrame && isNovaTrailerHost(url) && !isNovaTrailerWatchPage(url)
 
-/** Whether [id] is a YouTube video id and therefore safe to put in a page. */
+/**
+ * Whether [id] is a YouTube video id and therefore safe to put in a page.
+ *
+ * The alphabet is written out rather than taken from `Char.isLetterOrDigit`, which is
+ * Unicode: "vidéo" is a letter sequence to Kotlin and not a video to YouTube, so it
+ * passed here, produced a frame the embed could not load, and opened the viewer on a
+ * black rectangle instead of the browser - the exact dead end this check exists to
+ * avoid. ASCII is also the whole security property: none of these characters can
+ * close the attribute or the tag the id is interpolated into.
+ */
 internal fun isNovaTrailerId(id: String): Boolean =
-    id.isNotEmpty() && id.length <= 20 && id.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+    id.isNotEmpty() && id.length <= 20 && id.all {
+        it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-'
+    }
 
 /**
  * The wrapper page: one iframe, filling it, and nothing else.
