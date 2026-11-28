@@ -12,6 +12,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.anisequel.ui.components.openExternalUrlOrCopy
 import java.net.URLEncoder
+import java.util.Locale
 
 /**
  * The player view, and the one place that decides when it may be seen.
@@ -461,7 +462,10 @@ internal fun isNovaTrailerHost(url: String): Boolean {
         .substringBefore('/')
         .substringBefore('?')
         .substringBefore('#')
-    val host = authority.substringAfterLast('@').substringBefore(':').lowercase()
+    // `Locale.ROOT`: a Turkish phone lowercases I to a dotless i, so an upper-case
+    // host YouTube itself would accept stopped matching here and the navigation the
+    // player needed was handed to a browser mid-playback.
+    val host = authority.substringAfterLast('@').substringBefore(':').lowercase(Locale.ROOT)
     if (host.isEmpty()) return false
     return NOVA_TRAILER_HOSTS.any { host == it || host.endsWith(".$it") }
 }

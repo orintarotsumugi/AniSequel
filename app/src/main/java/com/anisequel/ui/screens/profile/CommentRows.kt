@@ -274,6 +274,10 @@ internal fun CommentRow(
  */
 @Composable
 internal fun CommentTimestamp(createdAt: Int?, nowEpochSecond: Long?) {
+    // Read before the early return: a `remember` after it would be conditional on a
+    // null timestamp. The fallback used to be the wall clock, which never ticks, so
+    // a thread opened from a notification kept its "2h" for as long as it was up.
+    val ticker = rememberNowEpochSecond()
     if (createdAt == null) return
     Spacer(modifier = Modifier.width(8.dp))
     Text(
@@ -282,7 +286,7 @@ internal fun CommentTimestamp(createdAt: Int?, nowEpochSecond: Long?) {
             // `nowEpochSecond` is the profile's minute-tick (see `ProfileClock`), so
             // "12m" becomes "1h" while the reader is still looking at it. Null falls
             // back to the clock on the device.
-            nowEpochSecond?.let { Instant.ofEpochSecond(it) } ?: Instant.now()
+            nowEpochSecond?.let { Instant.ofEpochSecond(it) } ?: Instant.ofEpochSecond(ticker)
         ),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

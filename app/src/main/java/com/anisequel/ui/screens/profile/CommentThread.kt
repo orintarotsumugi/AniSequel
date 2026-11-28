@@ -232,6 +232,7 @@ private fun CommentsHeader(
     nowEpochSecond: Long?,
     onRefresh: () -> Unit
 ) {
+    val ticker = rememberNowEpochSecond()
     Column {
         Row(
             modifier = Modifier
@@ -267,7 +268,7 @@ private fun CommentsHeader(
             // a mystery that gets hammered.
             if (!isLoading && lastCheckedAtMillis > 0) {
                 Text(
-                    text = checkedAgoLabel(lastCheckedAtMillis, nowEpochSecond),
+                    text = checkedAgoLabel(lastCheckedAtMillis, nowEpochSecond ?: ticker),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("comments_checked_ago")
@@ -335,9 +336,9 @@ private fun CommentsHeader(
  * without it the label is computed against the wall clock on each recomposition and
  * never changes while the sheet sits open, which is a freshness line that lies.
  */
-private fun checkedAgoLabel(lastCheckedAtMillis: Long, nowEpochSecond: Long?): String {
+private fun checkedAgoLabel(lastCheckedAtMillis: Long, nowEpochSecond: Long): String {
     val checkedEpochSecond = (lastCheckedAtMillis / 1_000L).toInt()
-    val now = nowEpochSecond?.toInt()?.let { Instant.ofEpochSecond(it.toLong()) } ?: Instant.now()
+    val now = Instant.ofEpochSecond(nowEpochSecond)
     val label = formatRelativeSeconds(checkedEpochSecond, now)
     return if (label == "just now") "Updated just now" else "Checked $label"
 }

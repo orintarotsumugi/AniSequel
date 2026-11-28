@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.ActivityReply
 import com.anisequel.data.model.MessageNode
@@ -28,6 +29,7 @@ import com.anisequel.ui.components.novamarkdown.NovaMarkdownWithCovers
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * One line of a conversation, from either source.
@@ -210,7 +212,8 @@ private fun ConversationRow(line: ConversationLine) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = if (line.highlight) FontWeight.SemiBold else FontWeight.Normal,
                 textAlign = if (sent) TextAlign.End else TextAlign.Start,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -264,4 +267,10 @@ private fun formatConversationTime(epochSeconds: Int): String =
         Instant.ofEpochSecond(epochSeconds.toLong()).atZone(ZoneId.systemDefault())
     )
 
-private val CONVERSATION_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM, HH:mm")
+// Locale.ROOT, like every other formatter the app builds: the copy is English,
+// and `ofPattern` without one draws the device's month names ("5 Şub, 21:04")
+// beside "You" in an English thread - and the formatter captured whichever locale
+// happened to be current when this class was first loaded, which is the one bug
+// `NovaScheduleScreen` already documents for its own pattern.
+private val CONVERSATION_TIME: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ROOT)

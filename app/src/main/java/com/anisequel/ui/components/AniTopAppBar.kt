@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.ViewerProfile
@@ -236,7 +238,19 @@ fun AniTopAppBar(
                     label = "refresh_state"
                 ) { refreshing ->
                     Box(
-                        modifier = Modifier.size(24.dp),
+                        // The name lives on the box, not on the icon: while the
+                        // spinner replaced the icon the only described node left the
+                        // tree, so TalkBack announced an unnamed disabled button for
+                        // the whole refresh.
+                        modifier = Modifier
+                            .size(24.dp)
+                            .semantics {
+                                contentDescription = if (refreshing) {
+                                    "Refreshing lists"
+                                } else {
+                                    "Refresh lists"
+                                }
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         if (refreshing) {
@@ -247,7 +261,7 @@ fun AniTopAppBar(
                         } else {
                             Icon(
                                 imageVector = AppVectorIcons.Refresh,
-                                contentDescription = "Refresh lists"
+                                contentDescription = null
                             )
                         }
                     }

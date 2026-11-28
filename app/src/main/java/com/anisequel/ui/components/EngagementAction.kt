@@ -167,7 +167,10 @@ fun EngagementAction(
                     // A secondary target inside the control's own 48dp box: wide
                     // enough to hit on purpose, without growing the row that the
                     // activity card's 190dp budget cannot afford to grow.
-                    .defaultMinSize(minWidth = 24.dp)
+                    // A full 48dp tall: the count is a second action inside the
+                    // like target, and a 32dp-tall strip meant a near miss on it
+                    // liked the post instead of opening the likers.
+                    .defaultMinSize(minWidth = 24.dp, minHeight = 48.dp)
                     .clip(MaterialTheme.shapes.small)
                     .clickable(
                         onClickLabel = "See who liked this",

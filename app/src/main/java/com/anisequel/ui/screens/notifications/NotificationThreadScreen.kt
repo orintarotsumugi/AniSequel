@@ -41,6 +41,7 @@ import com.anisequel.data.model.ThreadComment
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.novamarkdown.NovaMarkdownWithCovers
+import com.anisequel.ui.format.counted
 import com.anisequel.ui.screens.profile.formatFullTimestamp
 import com.anisequel.ui.viewmodel.ThreadViewModel
 
@@ -307,8 +308,8 @@ private fun ThreadHeadCard(
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = listOfNotNull(
-                        replyCount?.let { "$it comments" },
-                        viewCount?.let { "$it views" }
+                        replyCount?.let { counted(it, "comment") },
+                        viewCount?.let { counted(it, "view") }
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

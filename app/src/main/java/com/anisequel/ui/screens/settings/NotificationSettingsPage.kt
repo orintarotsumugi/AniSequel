@@ -59,6 +59,7 @@ import com.anisequel.domain.notifications.NotificationPreferences
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.screens.profile.formatRelativeSeconds
+import com.anisequel.ui.screens.profile.rememberNowEpochSecond
 import java.time.Instant
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -730,9 +731,12 @@ private fun DeliveryStatusLine(
         !delivery.baselineEstablished -> "No check has finished yet. The first one starts a silent baseline."
         delivery.lastCheckedAtMillis == null -> "No check has finished yet for $accountName."
         else -> {
+            // The page's own minute tick, not the wall clock: read during
+            // composition, "Last checked 2m ago" sat at 2m for as long as the page
+            // stayed open and moved only when something else recomposed it.
             val relative = formatRelativeSeconds(
                 (delivery.lastCheckedAtMillis / 1000L).toInt(),
-                Instant.now()
+                Instant.ofEpochSecond(rememberNowEpochSecond())
             )
             val alerts = when (delivery.lastAlertCount) {
                 0 -> "no new alerts"

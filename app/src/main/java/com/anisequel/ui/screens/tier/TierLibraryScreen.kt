@@ -61,6 +61,7 @@ import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.SegmentedOption
 import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.format.counted
 import com.anisequel.ui.theme.AniSequelTheme
 import kotlin.math.max
 
@@ -531,7 +532,7 @@ private fun TierLibraryEmptyState(
                         "yet. You can still make an empty list and fill it in later."
 
                 else ->
-                    "Make one to rank the ${section.librarySize} titles in your " +
+                    "Make one to rank the ${counted(section.librarySize, "title")} in your " +
                         "${section.mediaType.libraryLabel}. Rank them all from their " +
                         "AniList scores in one tap, or place them by hand."
             },
