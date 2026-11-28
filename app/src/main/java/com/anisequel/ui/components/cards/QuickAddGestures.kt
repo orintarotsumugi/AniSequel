@@ -118,7 +118,7 @@ internal fun Modifier.quickAddGestures(
                             if (released) {
                                 // User released before hold finished
                                 val elapsedFraction = holdProgress.value
-                                holdJob?.cancel()
+                                holdJob.cancel()
                                 settleJob?.cancel()
                                 settleJob = launch {
                                     holdProgress.animateTo(0f, ExpressiveMotion.FastEffects)
@@ -131,7 +131,7 @@ internal fun Modifier.quickAddGestures(
                                     onAddToPlanning()
                                 }
                             } else {
-                                holdJob?.cancel()
+                                holdJob.cancel()
                                 holdProgress.snapTo(0f)
                             }
                             onHoldingChange(false)
