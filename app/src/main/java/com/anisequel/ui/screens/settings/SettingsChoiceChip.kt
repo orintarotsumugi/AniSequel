@@ -148,9 +148,22 @@ internal fun SettingsChoiceChip(
     // a selection that only changes colour is invisible to a reader glancing past
     // the row, and the overshoot is what makes it read as the page *accepting* the
     // tap.
+    //
+    // Only the selection gets the overshoot. `SuperBouncy` on the way *down* carries
+    // a 1.04-to-1 spring past its own resting size (to roughly 0.96) before it
+    // settles, so the chip the reader had just cleared drew visibly smaller than
+    // the four beside it and then grew back - a bounce for an answer nobody gave.
+    // The clear is a correction, not an arrival, so it takes the plain spatial
+    // token; the spec is remembered as a *value* by `animateFloatAsState`, so the
+    // change of token is picked up by the next target rather than restarting this
+    // one.
     val settleScale by animateFloatAsState(
         targetValue = if (selected) 1.04f else 1f,
-        animationSpec = ExpressiveMotion.SuperBouncy,
+        animationSpec = if (selected) {
+            ExpressiveMotion.SuperBouncy
+        } else {
+            ExpressiveMotion.FastSpatial
+        },
         label = "settings_chip_scale"
     )
     val iconScale by animateFloatAsState(

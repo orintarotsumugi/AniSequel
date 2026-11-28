@@ -1,7 +1,7 @@
 package com.anisequel.ui.screens.library
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -335,20 +336,27 @@ private fun NovaTypeSwitch(
                 isLoadingManga = isLoadingManga,
                 isLoadingAnime = isLoadingAnime
             )
-            val container by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    Color.Transparent
-                },
-                animationSpec = ExpressiveMotion.FastColorEffects,
-                label = "nova_type_container"
+            // Both roles of the pill on one progress.
+            //
+            // The fill eased between its two roles while the word jumped at the
+            // first frame, so for the length of the fade the label was already
+            // `onPrimary` on a half-painted transparent background - the one
+            // moment on the page where the text and the thing under it are not a
+            // pair the scheme designed, and the contrast dip is exactly the
+            // failure `rememberStateColor` documents. Two roles of one control
+            // travel as a proportion of their two designed pairs, not on separate
+            // clocks.
+            val progress by animateFloatAsState(
+                targetValue = if (selected) 1f else 0f,
+                animationSpec = ExpressiveMotion.FastEffects,
+                label = "nova_type_progress"
             )
-            val content = if (selected) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
+            val container = lerp(Color.Transparent, MaterialTheme.colorScheme.primary, progress)
+            val content = lerp(
+                MaterialTheme.colorScheme.onSurfaceVariant,
+                MaterialTheme.colorScheme.onPrimary,
+                progress
+            )
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -459,20 +467,23 @@ private fun NovaFilterPill(
     onClick: () -> Unit,
     testTag: String
 ) {
-    val container by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
-        label = "nova_filter_container"
+    // Same one-progress rule as the type switch above: a filter that is half
+    // selected must not have its label already sitting on the destination ink.
+    val progress by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "nova_filter_progress"
     )
-    val content = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val container = lerp(
+        MaterialTheme.colorScheme.surfaceContainerHigh,
+        MaterialTheme.colorScheme.primaryContainer,
+        progress
+    )
+    val content = lerp(
+        MaterialTheme.colorScheme.onSurfaceVariant,
+        MaterialTheme.colorScheme.onPrimaryContainer,
+        progress
+    )
     val interactionSource = remember { MutableInteractionSource() }
 
     Row(

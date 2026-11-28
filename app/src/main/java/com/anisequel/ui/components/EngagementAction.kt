@@ -118,12 +118,24 @@ fun EngagementAction(
     LaunchedEffect(active) {
         val changed = wasActive != active
         wasActive = active
-        if (!changed || !active || ExpressiveMotion.speed == MotionStyle.INSTANT) {
+        if (!changed) return@LaunchedEffect
+        if (!active || ExpressiveMotion.speed == MotionStyle.INSTANT) {
+            // An unlike is not a celebration, but it *is* an interruption, and this
+            // branch used to return without touching `pop`. A heart tapped on and
+            // then straight back off cancelled the effect above mid-spring, with
+            // the scale wherever it had got to - and nothing put it back, so the
+            // control stayed drawn up to a third larger for the rest of the
+            // session. Landing here is the whole difference between "an unlike has
+            // no pop" and "an unlike leaves the pop where it stopped".
+            if (pop.value != 1f) pop.animateTo(1f, ExpressiveMotion.FastEffects)
             return@LaunchedEffect
         }
         pop.snapTo(1f)
         pop.animateTo(1.28f, ExpressiveMotion.FastSpatial)
-        pop.animateTo(1f, ExpressiveMotion.SuperBouncy)
+        // `FastSpatial`, not `SuperBouncy`: this leg lands on the heart's own size,
+        // and a bouncy spring arriving from above travels *past* 1 before it
+        // settles, so the celebration finished by shrinking the heart below rest.
+        pop.animateTo(1f, ExpressiveMotion.FastSpatial)
     }
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }

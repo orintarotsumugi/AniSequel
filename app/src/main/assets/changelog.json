@@ -58,6 +58,62 @@
         {
           "title": "Two unnamed buttons, a clipped line and a count too small to hit",
           "detail": "While the sequels bar's refresh was running the spinner replaced the only described node, so a screen reader announced an unnamed disabled button for the whole refresh; the avatar button dropped its name in the one state that most needs to say why it does nothing. Both are described in every state now. A long author name in a message's meta line was cut mid-glyph instead of ellipsized, and the likers count sat in a 32dp strip inside the like target, so a near miss liked the post instead of opening the likers - it keeps a full 48dp reach."
+        },
+        {
+          "title": "The swipe still works when the hold is off",
+          "detail": "A quick-add card can be tapped, held, or swiped sideways for Watching. The gesture was built behind 'if (!holdEnabled) return this', so a reader who turned the hold off - or a card that was mid-write - lost the sideways gesture as well, and two independent settings behaved as one switch. The tap-and-hold and the swipe are now assembled separately and both survive to the modifier chain."
+        },
+        {
+          "title": "A cancelled hold stops adding the title nobody is looking at",
+          "detail": "The hold's three-second clock was launched into the screen's scope, so a gesture that was cancelled - the row reused for another title, the page left - cancelled the finger but not the clock, and the clock then added a title the reader had already walked away from. Cancellation is also not a release, so the press state was never answered and the button stayed pressed with the fill frozen. The clock now lives and dies with its gesture, and the cancellation path resets the press."
+        },
+        {
+          "title": "The wavy slider no longer waves at nobody",
+          "detail": "The wave was meant to travel only while a finger was on the track, but its loop computed a whole turn before it ever checked whether anyone was holding it. Every composition of the card, and every return from the background, waved once by itself. At rest the loop now returns immediately; a turn that is already travelling when the reader lets go still finishes."
+        },
+        {
+          "title": "The main bar grows out of the edge it slides from",
+          "detail": "Its expansion was written to make the pill look like it grew out of the bottom of the screen, but Compose scales from the centre unless told otherwise, so the bar shrank towards its own middle while the slide moved it up. Both halves of the transition now share the bottom edge as their hinge."
+        },
+        {
+          "title": "The bar arrives as far as it leaves",
+          "detail": "The entrance started at ninety per cent of full size and the exit at ninety-six, so leaving was the larger move on a surface whose only travel is vertical. Both are ninety-six now, and the bar's return is the same size change as its departure."
+        },
+        {
+          "title": "A chip that is cleared settles instead of shrinking",
+          "detail": "The selected pill sits a hair larger than its neighbours on a bouncy spring. That is right for a selection, but the same spring on the way down carries the pill past its own resting size, so the chip the reader had just cleared drew smaller than the four beside it and then grew back. Only the selection overshoots now; the clear settles."
+        },
+        {
+          "title": "A like undone mid-pop lands back at its own size",
+          "detail": "The heart pops on a two-stage spring, and tapping it again while that pop was running cancelled the animation without putting the scale back, so the control could stay drawn a third larger for the rest of the session. An unlike now animates the heart home instead of leaving it wherever the celebration stopped."
+        },
+        {
+          "title": "The celebration does not shrink the heart below rest",
+          "detail": "The second leg of the pop springs back to the heart's own size, and it used a bouncy token: arriving from above, the spring travels past the target before it settles, so every like ended with the heart briefly smaller than the icon beside it. The landing uses the plain spatial token now."
+        },
+        {
+          "title": "The recovery card waits for the reader to come back",
+          "detail": "When a failed request recovered, a card explained it for eight seconds and then left. That clock kept counting while the app was behind another one, so a reader who switched away came back to a page that had silently moved on and never saw why. The dwell now stops with the window and runs in full once the app is back in front; the buzz still belongs to the appearance, so a resume does not repeat it."
+        },
+        {
+          "title": "An inbox row rises 12dp, not 12 pixels",
+          "detail": "The arrival lifted each card by a bare number that the graphics layer reads as pixels, so on a three-times display the card rose four density-independent points - the one part of the entrance that makes it read as arriving rather than appearing was almost absent on exactly the screens with the most pixels to show it. The lift is converted from dp like every other entrance in the app."
+        },
+        {
+          "title": "The inbox entrance is one move instead of two",
+          "detail": "Fade, lift and scale ran as three separate animations on three different springs, so a card finished fading while it was still rising, and a screenful of thirty rows held ninety animations for one arrival. A single progress now drives all three, so they land together and a full inbox costs a third of the work."
+        },
+        {
+          "title": "The library switch and its filters move their labels with their fills",
+          "detail": "Selecting Anime or a filter eased the pill's background between two tones while the word jumped to the destination's ink on the first frame, so for the length of the fade the label sat on a fill it was never designed against - the lowest-contrast moment on the page. The fill and the label now travel on one progress."
+        },
+        {
+          "title": "The reply-privacy rows move their labels with their fills",
+          "detail": "The same split as the library's pills: the chosen row's container eased while its label switched instantly, on the one row the reader is about to tap. Both roles are driven by a single progress now, so every intermediate frame is a blend of two designed pairs."
+        },
+        {
+          "title": "The board's Add pill dims as one control",
+          "detail": "Enabling or disabling Add eased the pill's fill but cut its label to the other ink on the first frame, so the disabled state briefly showed grey text on the live tint. The fill and the label now move together."
         }
       ]
     },
