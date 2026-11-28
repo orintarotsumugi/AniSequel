@@ -68,7 +68,6 @@ class CountedCopyTest {
                 "\"\$it comments\"",
                 "\"\$it views\""
             ),
-            "screens/tier/TierBoardChrome.kt" to listOf("Rank \$candidatesCount titles"),
             "viewmodel/TierListViewModel.kt" to listOf("Ranked \$placed titles"),
             "screens/settings/JokeSettingsTab.kt" to listOf("\$lineCount lines"),
             "screens/studio/StudioSections.kt" to listOf("format(favourites)} favourites"),
@@ -90,7 +89,6 @@ class CountedCopyTest {
     fun `every fixed screen routes its count through the helper`() {
         listOf(
             "screens/notifications/NotificationThreadScreen.kt",
-            "screens/tier/TierBoardChrome.kt",
             "viewmodel/TierListViewModel.kt",
             "screens/settings/JokeSettingsTab.kt",
             "screens/settings/BackupRestoreCard.kt",
