@@ -54,6 +54,7 @@ import com.anisequel.ui.components.JokeLineText
 import com.anisequel.ui.components.JokePreviewBus
 import com.anisequel.ui.components.JokeToastPill
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.format.counted
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -784,7 +785,7 @@ private fun TonesCard(
         }
         Spacer(modifier = Modifier.height(6.dp))
         CollapsibleText(
-            text = "Drawing from $lineCount lines across ${active.size} of " +
+            text = "Drawing from ${counted(lineCount, "line")} across ${active.size} of " +
                 "${JokeTone.entries.size} tones" +
                 (if (settings.isMixed) ", mixed." else ".") +
                 " At least one tone stays on.",

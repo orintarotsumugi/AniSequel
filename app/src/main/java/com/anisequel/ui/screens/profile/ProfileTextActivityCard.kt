@@ -146,11 +146,15 @@ internal fun ActivityAuthorRow(
                 )
             }
         }
+        // The profile's minute tick, read once for the row: the wall-clock fallback
+        // this replaces was read per recomposition and never advanced, so the
+        // timestamp in a feed without a header clock stayed where it started.
+        val ticker = rememberNowEpochSecond()
         if (createdAt != null) {
             Text(
                 text = formatRelativeSeconds(
                     timestamp = createdAt,
-                    now = Instant.ofEpochSecond(nowEpochSecond ?: Instant.now().epochSecond)
+                    now = Instant.ofEpochSecond(nowEpochSecond ?: ticker)
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

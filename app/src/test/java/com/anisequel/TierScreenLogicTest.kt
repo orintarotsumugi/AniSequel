@@ -919,6 +919,17 @@ class TierScreenLogicTest {
                 mediaType = TierMediaType.ANIME
             )
         )
+        // One candidate is the account that has just added its first title, and it
+        // used to be told to "Rank 1 titles".
+        assertEquals(
+            "Rank 1 title by its AniList score, or place it yourself.",
+            tierBoardEmptyStateMessage(
+                candidatesCount = 1,
+                isPoolLoading = false,
+                poolLoadFailed = false,
+                mediaType = TierMediaType.ANIME
+            )
+        )
     }
 
 }

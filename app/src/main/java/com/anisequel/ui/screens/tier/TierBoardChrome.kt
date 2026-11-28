@@ -51,6 +51,7 @@ import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.format.counted
 import com.anisequel.ui.theme.AniSequelTheme
 
 /**
@@ -110,6 +111,8 @@ internal fun tierBoardEmptyStateMessage(
         "Your ${mediaType.libraryLabel} did not load, so there is nothing to rank yet."
     candidatesCount == 0 ->
         "There is nothing on your ${mediaType.libraryLabel} to rank yet."
+    candidatesCount == 1 ->
+        "Rank 1 title by its AniList score, or place it yourself."
     else ->
         "Rank $candidatesCount titles by their AniList score, or place them yourself."
 }

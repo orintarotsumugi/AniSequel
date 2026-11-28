@@ -31,6 +31,7 @@ import com.anisequel.data.backup.BackupManifest
 import com.anisequel.data.backup.BackupSelection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
+import com.anisequel.ui.format.counted
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -80,7 +81,7 @@ fun BackupRestoreCard(
                 busy = BackupBusy.BACKUP
                 AppBackupManager.backup(context, uri, selection).fold(
                     onSuccess = { result ->
-                        status = "Backed up ${result.fileCount} files (" +
+                        status = "Backed up ${counted(result.fileCount, "file")} (" +
                             "${formatBytes(result.bytes)})."
                     },
                     onFailure = { error ->
@@ -111,7 +112,7 @@ fun BackupRestoreCard(
                 busy = BackupBusy.RESTORE
                 AppBackupManager.restore(context, pending.uri, pending.manifest, selection).fold(
                     onSuccess = { result ->
-                        status = "Restored ${result.fileCount} files. Restarting AniSequel…"
+                        status = "Restored ${counted(result.fileCount, "file")}. Restarting AniSequel…"
                         if (onRestoreApplied != null) onRestoreApplied()
                         else AppBackupManager.restart(context)
                     },

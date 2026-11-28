@@ -62,6 +62,7 @@ import com.anisequel.domain.profile.ProfileBannerSizing
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.viewmodel.UserOverviewUiState
+import java.time.Instant
 
 /**
  * The banner, avatar, name, core stats and account join/update dates.
@@ -604,6 +605,10 @@ private fun BannerFallback() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IdentityMetaRow(state: UserOverviewUiState.Success) {
+    // The profile's minute tick, the same one the cards below use: read from the
+    // wall clock inside the chip, "Updated 4m ago" froze for as long as the header
+    // stayed composed and moved only on an unrelated recomposition.
+    val now = Instant.ofEpochSecond(rememberNowEpochSecond())
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -617,7 +622,7 @@ private fun IdentityMetaRow(state: UserOverviewUiState.Success) {
         state.updatedAt?.let {
             MetaChip(
                 icon = AppVectorIcons.Schedule,
-                text = "Updated ${formatRelativeSeconds(it)}"
+                text = "Updated ${formatRelativeSeconds(it, now)}"
             )
         }
         state.createdAt?.let {

@@ -42,6 +42,22 @@
         {
           "title": "The trailer stops when the viewer closes",
           "detail": "Closing the trailer left the sound playing and the picture at full strength for the whole exit animation, and the header and controls were drawn solid over a scrim that was still transparent. Playback now stops on the frame the close starts, the video surface is taken out so it cannot flash back when a slow load finishes, and the header, controls and the frame's black backing fade with the window. Leaving the app pauses the video instead of letting it play on behind the home screen."
+        },
+        {
+          "title": "One of something stops reading as many",
+          "detail": "Nine sentences printed \"1 titles\", \"1 comments\", \"1 files\" and the like: the header of a tier board with one candidate, the notice after ranking from scores when one title had none, the joke pool's \"Drawing from 1 lines\", a studio's favourites chip, a backup that wrote one file, and a thread's comment and view counts. A count interpolated into a fixed plural only reads correctly for the accounts nobody looks at - a new one - so the wording comes from one helper that agrees with the number, and the screens that were each guarding their own counts by hand use it."
+        },
+        {
+          "title": "A Turkish phone gets the same brands, hosts and statuses",
+          "detail": "`lowercase()` with no locale maps I to a dotless i in Turkish, so a HUAWEI build stopped matching the Huawei install steps and fell back to the generic ones, an upper-case YouTube host stopped matching itself inside the trailer player, and an AniList status drew \"repeatıng\" beside English copy in a notification's thread head. All three compare in the root locale now. The message thread's clock also stopped borrowing the device's month names: \"5 Şub, 21:04\" sat beside \"You\" in an English conversation, and the formatter had captured whichever locale was current when the class first loaded."
+        },
+        {
+          "title": "The header, the alerts page and the comment sheet keep up too",
+          "detail": "The notification settings page's \"Last checked 2m ago\" and the profile header's \"Updated 4m ago\" were read from the wall clock during composition, so they sat still for as long as the screen stayed open; a feed's text post, the comment sheet and the notification thread's timestamps fell back to the same frozen clock whenever no ticker was passed in. All of them read the app's shared minute tick now, which advances while the screen is visible and pauses behind another app."
+        },
+        {
+          "title": "Two unnamed buttons, a clipped line and a count too small to hit",
+          "detail": "While the sequels bar's refresh was running the spinner replaced the only described node, so a screen reader announced an unnamed disabled button for the whole refresh; the avatar button dropped its name in the one state that most needs to say why it does nothing. Both are described in every state now. A long author name in a message's meta line was cut mid-glyph instead of ellipsized, and the likers count sat in a 32dp strip inside the like target, so a near miss liked the post instead of opening the likers - it keeps a full 48dp reach."
         }
       ]
     },
