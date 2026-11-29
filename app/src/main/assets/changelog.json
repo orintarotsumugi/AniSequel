@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "2.7.5",
+      "entries": [
+        {
+          "title": "Trailer audio now waits for its picture",
+          "detail": "The in-app player loaded YouTube with autoplay=1 and called playVideo() while its WebView was still INVISIBLE. Chromium can run the page's audio in that state without attaching the video surface, which is the black frame with sound. The embed no longer autoplays and onReady only reports; the viewer shows the WebView and sends play on the next animation frame, so playback never starts into a hidden surface. This pins the source ordering; the rendering path was not validated on a device or emulator."
+        }
+      ]
+    },
+    {
       "version": "2.7.4",
       "entries": [
         {
