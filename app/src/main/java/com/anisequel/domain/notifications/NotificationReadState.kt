@@ -7,7 +7,7 @@ package com.anisequel.domain.notifications
  * flag, so the only honest way to stop an inbox resurrecting every historical
  * notification on each launch is to keep the read mark here. It is explicitly
  * local: the server count seeds the first baseline and is never displayed as an
- * authority afterwards, and this app never sends resetNotificationCount.
+ * authority afterwards, and this app's queries send resetNotificationCount: false.
  *
  * The mark is an id watermark rather than a growing set of ids. AniList
  * notification ids increase monotonically, so "read through 12345" means every

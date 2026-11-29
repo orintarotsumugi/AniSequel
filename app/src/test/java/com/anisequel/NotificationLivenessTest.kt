@@ -28,6 +28,8 @@ class NotificationLivenessTest {
         source("app/src/main/java/com/anisequel/data/notifications/NotificationCheckWorker.kt")
     private val centre =
         source("app/src/main/java/com/anisequel/ui/screens/notifications/NotificationCenterScreen.kt")
+    private val settings =
+        source("app/src/main/java/com/anisequel/ui/screens/settings/NotificationSettingsPage.kt")
 
     @Test
     fun `a run that cannot read a session leaves the schedule alone`() {
@@ -44,6 +46,35 @@ class NotificationLivenessTest {
         assertTrue(
             "turning background alerts off no longer stops the scheduled work",
             worker.contains("if (!preferences.enabled)")
+        )
+    }
+
+    @Test
+    fun `only an invalid session may cancel the schedule`() {
+        assertTrue(
+            "the worker lost the server's explicit session verdict",
+            worker.contains("outcome.invalidSession")
+        )
+        val retry = worker.substringAfter("private fun retryOrGiveUp")
+        assertFalse(
+            "a non-retryable failure cancels the unique periodic request again",
+            retry.contains("NotificationAlertsScheduler.cancel")
+        )
+    }
+
+    @Test
+    fun `settings do not draw alerts as off before the store answers`() {
+        assertTrue(
+            "the alert preferences start with a guessed value instead of null",
+            settings.contains("initialValue = null as NotificationAlertPreferences?")
+        )
+        assertTrue(
+            "the master switch is drawn before the stored preference arrives",
+            settings.contains("alertPreferences?.enabled == true")
+        )
+        assertTrue(
+            "the background card is not gated on the loaded preferences",
+            settings.contains("alertPreferences?.let { alerts ->")
         )
     }
 

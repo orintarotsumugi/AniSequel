@@ -285,19 +285,24 @@ YouTube's only action on a refused video is "Watch on YouTube", and letting that
 load in the player replaced the video with the watch page in a 16:9 hole with no
 back button.
 
-Two alpha channels meet in this dialog and only one of them is Compose's. A `WebView`
-is an interop view: it draws above every Compose node and ignores their
-`graphicsLayer { alpha }`, so the picture fades through the view's own `alpha`
-(`snapshotFlow { reveal * presence() }`) while the scrim and the chrome fade through
-the layer. That is why the two exist, and it is also why the player has to end on a
-real 1: a Compose spring stops inside its visibility threshold instead of on its
-target, so the product rested at 0.99 and the trailer was never drawn as an opaque
-view at all - below 1 the framework composes it through an alpha layer instead of
-drawing it straight through, which is not a path a video is tested on. The report that
-surfaced it was audio playing with no picture. The reveal is an `Animatable` now, and
-it and the dialog's entrance snap to their target once the spring is done, so the
-picture settles as exactly opaque; `AnimationWiringTest` pins the snaps so a later
-`animateFloatAsState` cannot quietly put the 0.99 back.
+The player's reveal is a visibility switch, not an alpha animation. A `WebView` is an
+interop view: it draws above every Compose node, and a `graphicsLayer { alpha }` or a
+scale around it can leave the page's chrome and audio running while the video plane is
+black. The viewer therefore keeps the WebView at `alpha = 1f`, starts it `INVISIBLE`,
+and switches it to `VISIBLE` once the page reports ready (or the reveal watchdog gives
+up on waiting); the Compose loading ring is a sibling above that still-hidden view, not
+a fade over a live surface. The scrim and the chrome still animate because they are
+Compose content and never composite the player. `AnimationWiringTest` and
+`NovaTrailerViewerTest` pin the opaque view and the discrete switch so a later
+`animateFloatAsState` cannot quietly put alpha back.
+
+Visibility alone was not enough: the wrapper used to load with `autoplay=1` and its
+`onReady` called `playVideo()` while the WebView was still `INVISIBLE`. Chromium can
+run the page's audio in that state, but it has no visible view to attach the video
+surface to, and revealing the WebView after playback began can leave the picture
+behind. The iframe now loads without autoplay, `onReady` only reports, and the factory
+shows the WebView and posts the play command on the next animation frame. That is the
+only automatic playback start; see `createNovaTrailerPlayer`.
 
 The frame is 16:9 at the window's width only *while that fits*. It was
 `fillMaxWidth().aspectRatio(16f / 9f)` with the title row above it and the escape
@@ -2911,8 +2916,8 @@ is a data loss, not a tidy-up. So:
 - The stamp is the epoch second a message was *opened*, never the second the tab was
   drawn: a badge that cleared the moment the list appeared would never be readable,
   which is the only thing it is for.
-- `resetNotificationCount` is still not sent. AniList's unread count is not this
-  app's to reset.
+- `resetNotificationCount: false` is sent explicitly. Omitting it is a reset on
+  load, and AniList's unread count is not this app's to clear.
 - The option switch lives on the tab rather than in Settings because it is about this
   list, and switching it off does not move the stamp: the two are separate decisions,
   and turning the badge back on should show what it showed before.
@@ -4366,9 +4371,9 @@ the reader has opened. The inbox therefore keeps its own read mark in
 Preferences DataStore, keyed by account: an id watermark plus the individual ids
 opened above it. The server count seeds that mark once, on the first page, and is
 never shown as the source of truth afterwards. `Mark all read` moves the local
-watermark and sends nothing; the app still never sends `resetNotificationCount`,
-because that mutation would clear the real account counter to make a local view
-look right. The same store survives process death, so a restart cannot resurrect
+watermark and sends nothing; the query sends `resetNotificationCount: false`
+explicitly, because omitting it would clear the real account counter to make a
+local view look right. The same store survives process death, so a restart cannot resurrect
 what the reader already opened.
 
 That local mark has one failure of its own: DataStore emits on a background
@@ -4743,10 +4748,20 @@ black" report. So:
 
 - `alpha = 1f` always, and the reveal is a `visibility` switch
   (`WebView.visibility = View.VISIBLE` once YouTube says ready), never a fade.
-- `setLayerType(View.LAYER_TYPE_HARDWARE, null)` explicitly, because a view inside a
-  floating dialog window is otherwise composited down a path that drops the video plane.
+- **Playback starts only after that switch.** The iframe has no `autoplay=1` and
+  `onReady` does not call `playVideo()`; the factory shows the view and posts the play
+  command on the next animation frame. A hidden WebView can play audio without ever
+  attaching Chromium's video surface, and showing it afterwards does not guarantee the
+  surface appears. Pinning the order is the point: `NovaTrailerViewerTest` reads the
+  HTML and the factory and fails if autoplay or an early `playVideo()` comes back.
+- `setLayerType(View.LAYER_TYPE_NONE, null)` explicitly. This used to force
+  `LAYER_TYPE_HARDWARE` for the same symptom; that layer did not fix it and is exactly
+  the configuration the report was against, because a view-level layer wraps Chromium's
+  output in one render node while the video plane is composited on Chromium's path.
   `LAYER_TYPE_SOFTWARE` cannot hold a video surface at all — the same report from the
-  other side, and the app never sets it.
+  other side, and the app never sets it. The window's own hardware acceleration is the
+  platform's job; do not reintroduce a per-view layer without a device trace that names
+  the missing layer.
 - The black backing behind the frame does fade, which is safe: a background is painted
   *beneath* its child and never composites it. It fades only on the way out; faded in, the
   loading ring would sit over the page showing through the frame.

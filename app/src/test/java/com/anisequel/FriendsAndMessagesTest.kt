@@ -96,12 +96,29 @@ class FriendsAndMessagesTest {
     }
 
     @Test
+    fun `notification documents opt out of clearing the server unread count`() {
+        // Both documents read `Page.notifications`, whose omitted
+        // `resetNotificationCount` defaults to a reset on load. Polling the
+        // inbox or opening Messages must not clear the badge the reader has not
+        // opened yet, so false is part of each document rather than a default.
+        listOf(GraphQLQueries.GET_NOTIFICATIONS, GraphQLQueries.GET_RECEIVED_MESSAGES)
+            .forEach { query ->
+                assertTrue(query.contains("resetNotificationCount: false"))
+                assertFalse(query.contains("resetNotificationCount: true"))
+            }
+    }
+
+    @Test
     fun `received messages are read through notifications`() {
         val query = GraphQLQueries.GET_RECEIVED_MESSAGES
 
         assertTrue(query.trimStart().startsWith("query"))
         // The inbox has no activity listing of its own.
-        assertTrue(query.contains("notifications(type_in: [ACTIVITY_MESSAGE])"))
+        assertTrue(
+            query.contains(
+                "notifications(type_in: [ACTIVITY_MESSAGE], resetNotificationCount: false)"
+            )
+        )
         assertTrue(query.contains("... on ActivityMessageNotification"))
         // `Page.notifications` answers a union, and the union is only resolvable
         // when the document asks which member each row is. Without this the
@@ -115,8 +132,10 @@ class FriendsAndMessagesTest {
         // The notification embeds the whole message; that is what a row draws.
         assertTrue(query.contains("message {"))
         assertTrue(query.contains("createdAt"))
-        // Reading the inbox must not mark it read on the server.
-        assertFalse(query.contains("resetNotificationCount"))
+        // Reading the inbox must not mark it read on the server. This is sent
+        // as false, not omitted: AniList treats omission as a reset on load.
+        assertTrue(query.contains("resetNotificationCount: false"))
+        assertFalse(query.contains("resetNotificationCount: true"))
         // Page.activities would answer nothing here, and asking for both in one
         // document is a validation error.
         assertFalse(query.contains("activities("))

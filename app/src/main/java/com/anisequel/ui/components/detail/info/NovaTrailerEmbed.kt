@@ -39,8 +39,11 @@ import java.util.Locale
  * switches visibility discretely: it starts `INVISIBLE` and becomes `VISIBLE` only
  * when the page says the player is ready (or the reveal watchdog decides a slow load
  * has to show something). The Compose loading ring sits above it only while it is
- * invisible, rather than trying to fade through a native video surface. The view is
- * also left on the platform's default layer; see the layer comment below.
+ * invisible, rather than trying to fade through a native video surface. Playback is
+ * requested only after that switch: the embed loads without `autoplay=1`, and the
+ * factory sends `playVideo()` on the frame after the view is shown, so the page is
+ * never asked to play into a hidden WebView. The view is also left on the platform's
+ * default layer; see the layer comment below.
  *
  * ## The protocol: console in, script out
  *
@@ -67,12 +70,27 @@ internal fun createNovaTrailerPlayer(
     var revealed = false
     // Set by the page's onReady. Until then the failure watchdog has work to do.
     var ready = false
-    // Idempotent: the IFrame API's ready event and the reveal watchdog can both ask.
-    val reveal: () -> Unit = {
+    // Show the view, and optionally start playback once it is actually visible.
+    //
+    // The IFrame API's ready event and the reveal watchdog can both ask to show the
+    // view, so the visibility half is idempotent. Playback is not tied to it: a slow
+    // page can be revealed by the watchdog and only become ready afterwards. Starting
+    // the player while the WebView is still INVISIBLE is the one ordering this file
+    // exists to avoid - Chromium has no visible view to attach the video surface to,
+    // so the page can run its audio with no picture. The page therefore has no
+    // `autoplay=1`, and its `onReady` does not call `playVideo()`; this is the only
+    // place automatic playback starts, after `visibility` has been switched and the
+    // frame that carries it has been posted.
+    val showPlayer: (Boolean) -> Unit = { play ->
         if (!revealed && !isDismissing()) {
             revealed = true
             webView.visibility = View.VISIBLE
             onReveal()
+        }
+        if (play && !isDismissing()) {
+            webView.postOnAnimation {
+                if (!isDismissing()) playNovaTrailer(webView)
+            }
         }
     }
     // Everything the page says is dropped once the window is on its way out: a state
@@ -80,7 +98,7 @@ internal fun createNovaTrailerPlayer(
     val deliver: (NovaTrailerSignal) -> Unit = { signal ->
         if (signal is NovaTrailerSignal.Ready) {
             ready = true
-            reveal()
+            showPlayer(true)
         }
         if (!isDismissing()) onSignal(signal)
     }
@@ -186,7 +204,7 @@ internal fun createNovaTrailerPlayer(
     // the panel with a retry - a black frame and a spinner forever is the failure this
     // replaces. It is deliberately much later than the reveal, so a slow connection is
     // not mistaken for a broken one.
-    val revealTimeout = Runnable { reveal() }
+    val revealTimeout = Runnable { showPlayer(false) }
     val failureTimeout = Runnable {
         if (!ready && !isDismissing()) {
             onSignal(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_TIMEOUT))
@@ -545,8 +563,10 @@ internal fun isNovaTrailerId(id: String): Boolean =
  * `playsinline` is what keeps the video inside the frame instead of handing it to
  * the system's fullscreen player, `rel=0` stops the embed offering other videos on
  * top of the trailer once it ends, and `modestbranding` drops the badge that sits
- * over the picture. The frame is `allow="autoplay; encrypted-media"` because without
- * those the player starts muted or refuses to start at all.
+ * over the picture. The frame is `allow="autoplay; encrypted-media"` because the
+ * wrapper starts the player itself after the view is visible; leaving those out makes
+ * the player start muted or refuse to start at all. The iframe has no `autoplay=1`
+ * of its own for the same ordering reason - see `createNovaTrailerPlayer`.
  *
  * The id is validated rather than escaped: AniList's ids are `[A-Za-z0-9_-]`, and
  * anything else is not a trailer. That is what keeps a malformed payload from
@@ -569,7 +589,12 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
         append("</style></head><body>")
         append("<iframe id=\"p\" src=\"https://www.youtube-nocookie.com/embed/")
         append(safeId)
-        append("?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1")
+        // No `autoplay=1`: this wrapper is loaded while the WebView is still
+        // INVISIBLE. Letting the iframe start itself would begin playback before
+        // Chromium has a visible view to give the video surface to - audio with a
+        // black picture. The page reports ready, the factory shows the view, and
+        // only then sends `playVideo()` through the IFrame API.
+        append("?playsinline=1&rel=0&modestbranding=1&fs=1")
         append("&enablejsapi=1&origin=")
         append(NOVA_TRAILER_ORIGIN_QUERY)
         // The widget referrer is the same origin by definition; the embed
@@ -603,9 +628,11 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
  *
  * Three things here are load-bearing:
  *
- *  - **`onReady` reports the duration and calls `playVideo()`.** The embed is asked to
- *    autoplay, but a WebView can still hold the first frame in `cued`; the explicit
- *    play is what turns "ready" into "playing". It is idempotent.
+ *  - **`onReady` reports the duration but does not play.** The view is still
+ *    INVISIBLE at that point, and starting playback here would attach the video
+ *    surface to a hidden view - audio with a black picture. The native factory shows
+ *    the view and then sends `playVideo()`, so playback is requested only once the
+ *    page is visible. The command is idempotent.
  *  - **Every command is guarded and wrapped.** A command can arrive between the
  *    document existing and the player existing, and an exception there would surface as
  *    a console error in a page nobody is reading.
@@ -664,7 +691,6 @@ private val NOVA_TRAILER_WRAPPER_JS = """
                 player = event.target;
                 window.anisequelTrailer.player = player;
                 report("ready", duration());
-                try { player.playVideo(); } catch (e) {}
               },
               onStateChange: function (event) { report("state", event.data); },
               onError: function (event) { report("error", event.data); }
