@@ -25,16 +25,50 @@ import java.util.Locale
  * different thing entirely, and anime vs manga are filtered for the opposite
  * reason - they *are* media, in different namespaces.
  *
- * [type] is stored uppercase, which is both what AniList's `MediaType` enum
- * spells and what the parser produces. [graphqlType] uppercases anyway so a key
- * built by hand cannot quietly ask for the wrong type.
+ * [type] is stored uppercase and trimmed, which is both what AniList's
+ * `MediaType` enum spells and what the parser produces. The normalization lives
+ * in the constructor rather than in [graphqlType], so a key built by hand cannot
+ * quietly compare as a different title from one that went through the store.
  */
-data class MediaCoverKey(
-    val type: String,
+class MediaCoverKey(
+    type: String,
     val id: Int
 ) {
+    /**
+     * The type, normalized on construction.
+     *
+     * This used to be a `data class` holding whatever the caller passed, while the
+     * KDoc promised uppercase. The callers disagreed: the detail store uppercased,
+     * the cover query got AniList's uppercase enum, and a hand-built key could be
+     * `anime`; a blank type from a summary was a third spelling. Two keys for one
+     * title are two cache misses, and a lowercase key compared against an uppercase
+     * one is worse - it reads as a different title. Normalizing here makes the
+     * promise true for every construction site instead of asking each one to
+     * remember it. A blank type becomes [UNSPECIFIED], the app's sentinel for
+     * "the caller did not know". It is not an AniList enum member - the docs list
+     * only ANIME and MANGA - so it can never collide with a real type.
+     */
+    val type: String = type.trim().uppercase(Locale.ROOT).ifEmpty { UNSPECIFIED }
+
     /** The value AniList's `MediaType` enum expects for this key. */
-    val graphqlType: String get() = type.uppercase(Locale.ROOT)
+    val graphqlType: String get() = type
+
+    override fun equals(other: Any?): Boolean =
+        other is MediaCoverKey && other.type == type && other.id == id
+
+    override fun hashCode(): Int = 31 * type.hashCode() + id
+
+    override fun toString(): String = "MediaCoverKey(type=$type, id=$id)"
+
+    companion object {
+        /**
+         * The key's namespace for a media whose type the caller did not know.
+         *
+         * Deliberately not an AniList `MediaType` member: the enum has only ANIME
+         * and MANGA, and a real node can never answer with this value.
+         */
+        const val UNSPECIFIED = "UNSPECIFIED"
+    }
 }
 
 /** The cache key for a media node, including AniList's independent id namespace. */

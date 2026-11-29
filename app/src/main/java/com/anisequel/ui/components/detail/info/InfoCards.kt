@@ -52,15 +52,10 @@ import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.StudioCredit
-import com.anisequel.data.model.compactCount
-import com.anisequel.data.model.countryLabel
 import com.anisequel.data.model.descriptionBody
-import com.anisequel.data.model.hasNotAired
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.progressCountLabel
-import com.anisequel.data.model.releaseLabel
-import com.anisequel.data.model.seasonLabel
-import com.anisequel.data.model.sourceLabel
 import com.anisequel.data.model.studioCredits
 import com.anisequel.data.model.watchFraction
 import com.anisequel.ui.components.AppVectorIcons
@@ -274,7 +269,7 @@ fun InfoSynopsisCard(
     // collapsed - the card silently undid the one control it has. The `LazyColumn`
     // keeps a disposed item's saved state under its key, so the choice survives the
     // round trip the same way the entrance animation's "already played" flag does.
-    var isExpanded by rememberSaveable(media.id, media.type) { mutableStateOf(false) }
+    var isExpanded by rememberSaveable(media.namespaceKey) { mutableStateOf(false) }
 
     // Whether the *collapsed* render cut the text, reported by layout.
     //
@@ -288,7 +283,7 @@ fun InfoSynopsisCard(
     // scrolling past it and coming back up restored `isExpanded = true` beside
     // `clampedByLines = false` - the expanded text with no "Show less" under it,
     // a card that could only be collapsed by leaving the sheet.
-    var clampedByLines by rememberSaveable(media.id, media.type) { mutableStateOf(false) }
+    var clampedByLines by rememberSaveable(media.namespaceKey) { mutableStateOf(false) }
 
     InfoCard(
         modifier = modifier
@@ -416,12 +411,36 @@ fun InfoSpecsCard(
      * ticking countdown twice, out of step by up to a minute.
      */
     showAiring: Boolean = true,
+    /**
+     * Whether the grid repeats the AniList popularity count.
+     *
+     * The Nova page's summary strip already prints it four lines above this card,
+     * so the same six-figure number appeared twice on one scroll under two labels.
+     * The classic page has no strip and keeps the default.
+     */
+    showPopularity: Boolean = true,
+    /**
+     * Whether the grid repeats the length the Nova strip already states.
+     *
+     * The Nova page puts the best available length in its four-up strip, so the
+     * grid below it printed the same chapter or episode count a second time. The
+     * classic page has no strip and keeps the rows.
+     */
+    showLength: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val studios = remember(media) { media.studioCredits }
     // The split described above: main credits here, the rest have their own row.
     // `filter`, not `firstOrNull()`: several studios routinely share the main flag.
     val mainStudios = remember(studios) { studios.filter { it.isMain } }
+    // AniList files a manga's publisher in `studios` with `isMain = true`, so
+    // the animation-studio wording was printed over Kodansha and Shueisha. The
+    // entity is the publisher; only anime credits are studios.
+    val mainCreditLabel = if (media.isManga) {
+        if (mainStudios.size == 1) "Publisher" else "Publishers"
+    } else {
+        "Studio"
+    }
 
     // The next episode, for a show the reader has *not* added to their list; a
     // running show they have not started otherwise said nothing about when more of
@@ -431,81 +450,29 @@ fun InfoSpecsCard(
     // wave left a tracked show with an unannounced episode count with no countdown
     // anywhere - the wave could not be drawn, so no card held the sentence, and
     // this grid had already decided that card was speaking.
-    val untrackedAiring = if (showAiring) rememberAiringLine(media) else null
+    //
+    // Anime only. `Media.nextAiringEpisode` is an episode schedule, and a manga
+    // node that carried one (hand-built nodes and historical responses can) would
+    // otherwise print "Next episode" on a page whose unit is chapters.
+    val untrackedAiring = if (showAiring && !media.isManga) rememberAiringLine(media) else null
 
     // Memoised on the title and the countdown it embeds: the grid is a walk over
     // the node, and the card recomposes several times per open (and every minute
     // while a countdown ticks) with nothing in it changed.
-    val facts = remember(media, untrackedAiring) {
-        buildList {
-            if (media.isManga) {
-                // A zero from AniList means "not known yet", not "none": an ongoing
-                // manga reports 0 chapters until a count is published, and the card
-                // used to print "Chapters 0" as though the series were empty. The
-                // volume row is omitted rather than shown as 0 for the same reason -
-                // "Volumes 0" beside "Chapters TBA" read as a contradiction.
-                add("Chapters" to (media.chapters?.takeIf { it > 0 }?.toString() ?: "TBA"))
-                media.volumes?.takeIf { it > 0 }?.let { add("Volumes" to it.toString()) }
-            } else {
-                add("Episodes" to (media.episodes?.takeIf { it > 0 }?.toString() ?: "TBA"))
-                // AniList's `duration` is the length of *one episode*, not of the
-                // series. The row was labelled "Duration", which read as the whole
-                // runtime - a twelve-episode show said "24m" as though it were
-                // twenty-four minutes long. Manga carry no episode length, so the
-                // row only exists on the anime side of this branch.
-                media.duration?.takeIf { it > 0 }?.let { minutes ->
-                    add("Episode length" to if (minutes == 1) "1 min" else "${minutes}m")
-                }
-            }
-            // The values are printed as their own helpers spell them. This grid used
-            // to uppercase some of them ("WINTER 2019", "FINISHED") and not others
-            // ("TV", "Original"), so one card mixed two typographic conventions -
-            // and `InfoFact` already uppercases the *label*, which is where the
-            // distinction belongs.
-            media.seasonLabel?.let { add("Season" to it) }
-            // The detail query has always carried `countryOfOrigin`; the grid never
-            // read it. A raw "JP" is a database leaking, so the model spells it.
-            media.countryLabel?.let { add("Country" to it) }
-            // Score, status and format are deliberately absent: the hero's chips
-            // already state all three, and printing them again eight lines down made
-            // the page look like it had two sources that disagreed about the title.
-            // `meanScore` was dropped for the same reason in the other direction: it
-            // is the hero's rating a second time under a different name - and an
-            // unrated title answers 0, which every row beside it already suppresses.
-            //
-            // Only anime carry `nextAiringEpisode`, so this is "Next episode" and not
-            // a manga branch that could never run.
-            untrackedAiring?.let { airing ->
-                add("Next episode" to airing.specValue)
-            }
-            media.sourceLabel?.let { add("Source" to it) }
-            media.popularity?.takeIf { it > 0 }?.let {
-                // A six-digit popularity was printed in full and wrapped the cell onto
-                // a second line; "187.5K" is the same fact in the space it has.
-                add("Popularity" to compactCount(it))
-            }
-            media.releaseLabel.takeIf { it != "TBA" }?.let {
-                // "Started Apr 5, 2027" is a tense the date does not have. AniList
-                // reports a start date for unreleased titles too.
-                add((if (media.hasNotAired) "Starts" else "Started") to it)
-            }
-            // When it finished, which the card could not say at all: the start date
-            // was the only date in the response the grid read. The label follows the
-            // status rather than the date, because "Ends" on a finished show is as
-            // wrong as "Finished" on one still airing.
-            media.endDate?.takeIf { it.year != null }?.let { end ->
-                val label = when {
-                    media.status.equals("FINISHED", ignoreCase = true) -> "Finished"
-                    media.status.equals("RELEASING", ignoreCase = true) -> "Ends"
-                    // An announced title carries a planned end date just the same;
-                    // the `else` arm used to call it "Ended", so the grid said
-                    // "Starts Apr 2027" and "Ended Sep 2027" two rows apart.
-                    media.hasNotAired -> "Ends"
-                    else -> "Ended"
-                }
-                add(label to end.formatted)
-            }
-        }
+    //
+    // `isDetailLoading` is a key, not just a captured value: the summary node
+    // arrives without episodes, chapters or a duration, so without it the grid
+    // froze on the first pass's "TBA" while the detail response filled those
+    // fields in. `showPopularity` is a key for the same reason - Nova passes
+    // false and the card must not keep a row it was told to omit.
+    val facts = remember(media, untrackedAiring, isDetailLoading, showPopularity, showLength) {
+        infoSpecFacts(
+            media = media,
+            airingSpecValue = untrackedAiring?.specValue,
+            isDetailLoading = isDetailLoading,
+            showPopularity = showPopularity,
+            showLength = showLength
+        )
     }
 
     InfoCard(
@@ -529,7 +496,7 @@ fun InfoSpecsCard(
         } else if (mainStudios.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Studio",
+                    text = mainCreditLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

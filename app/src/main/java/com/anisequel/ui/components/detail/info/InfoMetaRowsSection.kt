@@ -92,6 +92,15 @@ fun InfoMetaRowsSection(
     val producers = remember(media) {
         media.studioCredits.filterNot { it.isMain }.map { it.name }.distinct()
     }
+    // The same `studios` connection AniList uses for animation studios carries a
+    // manga's publishers and imprints. They are not producers of a manga - there
+    // is no production committee for one - so the row and its sheet say what the
+    // entity actually is.
+    val producerLabel = when {
+        !media.isManga -> "Producers"
+        producers.size == 1 -> "Publisher"
+        else -> "Publishers"
+    }
 
     if (titleRows.isEmpty() && synonyms.isEmpty() && producers.isEmpty()) return
 
@@ -130,7 +139,7 @@ fun InfoMetaRowsSection(
         if (producers.isNotEmpty()) {
             MetaRowButton(
                 icon = AppVectorIcons.Studio,
-                label = "Producers",
+                label = producerLabel,
                 count = producers.size,
                 border = border,
                 onClick = { open = MetaRow.PRODUCERS },
@@ -162,7 +171,7 @@ fun InfoMetaRowsSection(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    text = row.title,
+                    text = if (row == MetaRow.PRODUCERS) producerLabel else row.title,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface

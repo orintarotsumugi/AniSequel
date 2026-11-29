@@ -77,6 +77,7 @@ import com.anisequel.data.model.displayName
 import com.anisequel.data.model.englishName
 import com.anisequel.data.model.formatLabel
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.pageUrl
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.posterUrl
@@ -149,14 +150,14 @@ internal fun NovaInfoHero(
 ) {
     val context = LocalContext.current
     val immersive = LocalImmersiveMode.current
-    var posterBounds by remember(media.id, media.type) { mutableStateOf<Rect?>(null) }
+    var posterBounds by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
     // The classic hero's hold-to-copy shortcut, kept: the title is the one thing a
     // reader takes out of this page, and the full name sheet in Extras is the
     // discoverable path rather than a replacement for the gesture.
     // Keyed on the type as well as the id, like `posterBounds` above: following a
     // relation across the anime/manga boundary reaches a different title that can
     // share this number, and the left-behind confirmation must not follow it.
-    var titleCopied by remember(media.id, media.type) { mutableStateOf(false) }
+    var titleCopied by remember(media.namespaceKey) { mutableStateOf(false) }
     // `expressiveHoldGesture` keeps the first lambda it saw; the sheet can swap
     // the list node for the detail node under a live hero, so read the title
     // through state rather than capturing it.
@@ -295,7 +296,7 @@ internal fun NovaInfoHero(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
-                .sectionReveal(0, entranceKey = media.id to media.type),
+                .sectionReveal(0, entranceKey = media.namespaceKey),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             HeroLockup(
@@ -567,7 +568,13 @@ private fun HeroLockup(
                 }
             }
             AnimatedVisibility(
-                visible = relationLabel != null || statusLabel != null || media.formatLabel.isNotBlank(),
+                // A typeless summary is not yet known to be a TV anime or a manga;
+                // `formatLabel` falls back to "TV" for a missing format, so the
+                // key alone kept the strip visible on every summary and then
+                // rewrote "TV" to "MANGA" when the detail landed. Require a real
+                // type before the format chip counts as content.
+                visible = relationLabel != null || statusLabel != null ||
+                    (media.type != null && media.formatLabel.isNotBlank()),
                 // Expanded with the fade, not faded in place. The strip is absent
                 // on the summary node and arrives with the detail, so a fade-only
                 // entrance drew the chips at full height from the first frame and
@@ -598,14 +605,17 @@ private fun HeroLockup(
                     }
                     // The medium before the format: "TV" beside "MANGA" would
                     // otherwise describe the same title as two different things.
-                    HeroChip(
-                        icon = if (media.isManga) {
-                            AppVectorIcons.SourceBook
-                        } else {
-                            AppVectorIcons.Tv
-                        },
-                        label = media.formatLabel.uppercase(java.util.Locale.ROOT)
-                    )
+                    // No type, no chip: see the visibility check above.
+                    if (media.type != null) {
+                        HeroChip(
+                            icon = if (media.isManga) {
+                                AppVectorIcons.SourceBook
+                            } else {
+                                AppVectorIcons.Tv
+                            },
+                            label = media.formatLabel.uppercase(java.util.Locale.ROOT)
+                        )
+                    }
                     media.studioCredits.firstOrNull()?.let { studio ->
                         HeroChip(
                             icon = AppVectorIcons.Studio,

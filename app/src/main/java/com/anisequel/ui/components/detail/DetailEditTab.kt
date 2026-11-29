@@ -53,6 +53,7 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.hasNotAired
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
@@ -119,14 +120,14 @@ internal fun DetailEditTab(
     modifier: Modifier = Modifier
 ) {
     val isManga = media.isManga
-    var progressControlsExpanded by remember(media.id, media.type) { mutableStateOf(false) }
+    var progressControlsExpanded by remember(media.namespaceKey) { mutableStateOf(false) }
     // Confirmations, not taps that write immediately. Delete throws away the
     // progress, score, dates and note with the entry and AniList has no undo for
     // it, while the button sits one thumb-width from Save; and a save sends the
     // whole staged form, so it is worth one sentence naming what is about to be
     // written rather than a mis-tap that leaves the reader editing to reverse it.
-    var confirmDelete by remember(media.id, media.type) { mutableStateOf(false) }
-    var confirmSave by remember(media.id, media.type) { mutableStateOf(false) }
+    var confirmDelete by remember(media.namespaceKey) { mutableStateOf(false) }
+    var confirmSave by remember(media.namespaceKey) { mutableStateOf(false) }
     val editorScrollState = rememberScrollState()
 
     // A deliberate scroll dismisses the expanded stepper; tapping the progress

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.pageUrl
 import com.anisequel.data.model.posterUrl
 import com.anisequel.data.model.trailerYoutubeUrl
@@ -141,8 +142,8 @@ private fun ExtraArtworkRows(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var savingPoster by remember(media.id) { mutableStateOf(false) }
-    var posterSaved by remember(media.id) { mutableStateOf(false) }
+    var savingPoster by remember(media.namespaceKey) { mutableStateOf(false) }
+    var posterSaved by remember(media.namespaceKey) { mutableStateOf(false) }
     val posterToSave = cardPosterUrl(media) ?: media.posterUrl
 
     InfoExtraRow(
@@ -201,7 +202,7 @@ private fun ExtraTrailerRow(
     // `[A-Za-z0-9_-]` is not a video, and the embed is refused rather than
     // escaped into a page with scripting on.
     val videoId = media.trailer?.id?.takeIf { isNovaTrailerId(it) }
-    var playing by remember(media.id) { mutableStateOf(false) }
+    var playing by remember(media.namespaceKey) { mutableStateOf(false) }
 
     InfoExtraRow(
         icon = AppVectorIcons.Trailer,

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.anisequel.data.model.MissedSequel
+import com.anisequel.data.model.isManga
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveContainedLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -97,7 +98,8 @@ fun HoldAndSwipePlanningButton(
         onAddToWatching = onAddToWatching,
         modifier = modifier,
         holdDurationSeconds = holdDurationSeconds,
-        swipeEnabled = swipeEnabled
+        swipeEnabled = swipeEnabled,
+        isManga = sequel.sequelMedia.isManga
     )
 }
 
@@ -126,6 +128,16 @@ fun QuickAddPlanningButton(
     holdDurationSeconds: Int = 3,
     swipeEnabled: Boolean = true,
     /**
+     * Whether this is a manga, and therefore read rather than watched.
+     *
+     * The control is shared by the dashboard's sequel cards (anime) and the
+     * detail action row (both media). Its copy used to be anime-only, so a manga
+     * on the detail page said "Hold for Watching" and "Currently Watching" for
+     * a list row AniList calls Reading. Default false keeps the anime hosts
+     * untouched without making every one of them pass a flag they cannot vary.
+     */
+    isManga: Boolean = false,
+    /**
      * Whether the planning add asks for a tick first.
      *
      * Read from the app's own switch by default - provided once at the root from
@@ -142,7 +154,7 @@ fun QuickAddPlanningButton(
     // control small enough to read: its branches are the gesture, not the
     // historical states of the list.
     if (isAddedToWatching) {
-        WatchingCompletedBadge(mediaId = mediaId, modifier = modifier)
+        WatchingCompletedBadge(mediaId = mediaId, isManga = isManga, modifier = modifier)
         return
     }
     if (isAddedToPlanning) {
@@ -156,6 +168,7 @@ fun QuickAddPlanningButton(
         onAddToPlanning = onAddToPlanning,
         onAddToWatching = onAddToWatching,
         onConfirmBeforeAdding = confirmBeforeAdding,
+        isManga = isManga,
         modifier = modifier,
         holdDurationSeconds = holdDurationSeconds,
         swipeEnabled = swipeEnabled
@@ -173,6 +186,7 @@ private fun ActiveQuickAddPlanningButton(
     onAddToPlanning: () -> Unit,
     onAddToWatching: () -> Unit,
     onConfirmBeforeAdding: Boolean,
+    isManga: Boolean,
     modifier: Modifier = Modifier,
     holdDurationSeconds: Int = 3,
     swipeEnabled: Boolean = true
@@ -185,7 +199,7 @@ private fun ActiveQuickAddPlanningButton(
     // The small confirmation, held by the button itself rather than by a screen:
     // it is one control's state, and hoisting it would make every card in a long
     // list carry a flag none of its neighbours read.
-    var confirming by remember(mediaId) { mutableStateOf(false) }
+    var confirming by remember(mediaId, isManga) { mutableStateOf(false) }
 
     // The switch can be turned off while a confirmation is open in Settings' own
     // preview composition. Closing it is the honest answer: the setting now says
@@ -332,7 +346,8 @@ private fun ActiveQuickAddPlanningButton(
             if (canSwipe) {
                 SwipeToWatchReveal(
                     revealColor = statusColors.info,
-                    containerColor = statusColors.infoContainer
+                    containerColor = statusColors.infoContainer,
+                    isManga = isManga
                 )
             }
 
@@ -415,7 +430,7 @@ private fun ActiveQuickAddPlanningButton(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                            QuickAddButtonFace(isBusy = isBusy, isHolding = isHolding)
+                            QuickAddButtonFace(isBusy = isBusy, isHolding = isHolding, isManga = isManga)
                         }
                     }
                 }
@@ -536,7 +551,8 @@ private fun PlanningConfirmSquare(
  * the only composition-local read.
  */
 @Composable
-private fun SwipeToWatchReveal(revealColor: Color, containerColor: Color) {
+private fun SwipeToWatchReveal(revealColor: Color, containerColor: Color, isManga: Boolean) {
+    val swipeLabel = if (isManga) "Swipe to Read" else "Swipe to Watch"
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -547,13 +563,13 @@ private fun SwipeToWatchReveal(revealColor: Color, containerColor: Color) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = AppVectorIcons.Play,
-                contentDescription = "Swipe to Watch",
+                contentDescription = swipeLabel,
                 tint = revealColor,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "Swipe to Watch",
+                text = swipeLabel,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = revealColor
@@ -603,7 +619,7 @@ private fun holdOutline(fraction: Float): Shape =
  * that swaps from "Add to Planning" to "Hold for Watching..." as the hold starts.
  */
 @Composable
-private fun QuickAddButtonFace(isBusy: Boolean, isHolding: Boolean) {
+private fun QuickAddButtonFace(isBusy: Boolean, isHolding: Boolean, isManga: Boolean) {
     if (isBusy) {
         ExpressiveContainedLoadingIndicator(
             modifier = Modifier.size(20.dp),
@@ -634,7 +650,11 @@ private fun QuickAddButtonFace(isBusy: Boolean, isHolding: Boolean) {
             label = "btn_label_anim"
         ) { holding ->
             Text(
-                text = if (holding) "Hold for Watching..." else "Add to Planning",
+                text = when {
+                    holding && isManga -> "Hold for Reading..."
+                    holding -> "Hold for Watching..."
+                    else -> "Add to Planning"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimary,
@@ -652,9 +672,11 @@ private fun QuickAddButtonFace(isBusy: Boolean, isHolding: Boolean) {
 @Composable
 private fun WatchingCompletedBadge(
     mediaId: Int,
+    isManga: Boolean,
     modifier: Modifier = Modifier
 ) {
     val statusColors = AniSequelTheme.statusColors
+    val watchingLabel = if (isManga) "Currently Reading" else "Currently Watching"
     OutlinedButton(
         onClick = {},
         enabled = false,
@@ -665,7 +687,7 @@ private fun WatchingCompletedBadge(
             // below it. At 175% that is taller than 44dp, and the fixed box cut
             // the label rather than growing to hold it.
             .heightIn(min = 44.dp)
-            .clearAndSetSemantics { contentDescription = "Currently Watching" }
+            .clearAndSetSemantics { contentDescription = watchingLabel }
             .testTag("watching_button_$mediaId"),
         shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -680,7 +702,7 @@ private fun WatchingCompletedBadge(
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = "Currently Watching",
+            text = watchingLabel,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

@@ -18,6 +18,7 @@ import com.anisequel.data.model.genreList
 import com.anisequel.data.model.hasProgressCard
 import com.anisequel.data.model.hasRankings
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.progressCardStatesAiring
 import com.anisequel.data.model.relatedMedia
 import com.anisequel.data.model.staffList
@@ -83,7 +84,7 @@ internal fun LazyListScope.infoPageItems(
     // reader left would skip the stagger for the one they just opened - see
     // [sectionReveal]. The type is part of it because `anime/7` and `manga/7` are
     // different shows sharing a number.
-    val revealKey = subject.mediaId to media.type
+    val revealKey = media.namespaceKey
 
     // Only a franchise recommendation has a parent; an arriving or activity row is
     // a show the viewer already tracks. The safe call is the one branch in this

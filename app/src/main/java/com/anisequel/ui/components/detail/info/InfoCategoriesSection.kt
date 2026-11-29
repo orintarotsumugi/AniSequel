@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaTag
 import com.anisequel.data.model.genreList
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -93,11 +94,13 @@ fun InfoCategoriesSection(
 
     // `rememberSaveable` keyed on the title: this section is a `LazyColumn` item,
     // so scrolling past it disposes it, and a plain `remember` would reopen the
-    // list collapsed on the way back up. The **type** is part of the key as well
-    // as the id - a relation can cross from `anime/` to `manga/`, and the two
-    // namespaces number independently.
-    var expanded by rememberSaveable(media.id, media.type) { mutableStateOf(false) }
-    var spoilersShown by rememberSaveable(media.id, media.type) { mutableStateOf(false) }
+    // list collapsed on the way back up. `namespaceKey` is the type-and-id key -
+    // a relation can cross from `anime/` to `manga/`, and the two namespaces
+    // number independently. The raw `media.type` used to be the key, so a summary
+    // whose type arrived one frame later (`null` -> `ANIME`) collapsed a card the
+    // reader had just opened.
+    var expanded by rememberSaveable(media.namespaceKey) { mutableStateOf(false) }
+    var spoilersShown by rememberSaveable(media.namespaceKey) { mutableStateOf(false) }
 
     Column(
         modifier = modifier
