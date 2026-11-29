@@ -1,6 +1,8 @@
 package com.anisequel
 
 import com.anisequel.data.model.NotificationPage
+import com.anisequel.data.network.AniListErrorKind
+import com.anisequel.data.network.AniListException
 import com.anisequel.data.notifications.NotificationCheckOutcome
 import com.anisequel.data.notifications.NotificationCheckRunner
 import com.anisequel.data.notifications.NotificationCursorStore
@@ -14,6 +16,7 @@ import com.anisequel.domain.notifications.NotificationDeliveryState
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -141,6 +144,23 @@ class NotificationCheckRunnerTest {
         assertEquals(0, cursors.saves)
         assertEquals(900, cursors.state.deliveredThroughId)
         assertTrue(sink.delivered.isEmpty())
+    }
+
+    @Test
+    fun `only an invalid session is marked as a cancellable failure`() = runBlocking {
+        val source = FakeSource().apply {
+            failure = AniListException(AniListErrorKind.INVALID_SESSION, "expired")
+        }
+        val cursors = FakeCursors()
+        val runner = NotificationCheckRunner(source, cursors, FakeSink())
+
+        val outcome = runner.run(accountId = 7, preferences = prefs, nowEpochMillis = 1_000)
+
+        assertTrue(outcome is NotificationCheckOutcome.Failed)
+        val failure = outcome as NotificationCheckOutcome.Failed
+        assertFalse(failure.retryable)
+        assertTrue(failure.invalidSession)
+        assertEquals(0, cursors.saves)
     }
 
     @Test

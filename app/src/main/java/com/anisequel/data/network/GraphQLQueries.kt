@@ -525,9 +525,9 @@ object GraphQLQueries {
      * `MessageActivity`, which is what lets a row show the sender, the body and
      * the timestamp without opening the site.
      *
-     * `resetNotificationCount` is deliberately **not** sent: it marks the
-     * notifications read on the server, and opening the Messages tab must not
-     * clear badges the user has not read yet.
+     * `resetNotificationCount: false` is sent explicitly: the argument marks
+     * notifications read on load, and opening the Messages tab must not clear
+     * badges the user has not read yet. Omitting it is not the same as false.
      *
      * `__typename` is not decoration. `Page.notifications` answers
      * `NotificationUnion`, and the union must be told which member each row is
@@ -542,7 +542,7 @@ object GraphQLQueries {
         query GetReceivedMessages(${'$'}page: Int, ${'$'}perPage: Int) {
           Page(page: ${'$'}page, perPage: ${'$'}perPage) {
             pageInfo { hasNextPage }
-            notifications(type_in: [ACTIVITY_MESSAGE]) {
+            notifications(type_in: [ACTIVITY_MESSAGE], resetNotificationCount: false) {
               __typename
               ... on ActivityMessageNotification {
                 id
@@ -2198,8 +2198,10 @@ object GraphQLQueries {
      *
      * `Viewer.unreadNotificationCount` travels in the same request as the first
      * page. It is used once - to seed the local first-run baseline, since AniList
-     * has no per-item read flag - and never displayed as an authority. This
-     * document never sends `resetNotificationCount`.
+     * has no per-item read flag - and never displayed as an authority.
+     * `resetNotificationCount: false` is sent explicitly. AniList treats an
+     * omitted argument as a reset on load, so a background poll that merely
+     * reads this page would clear the account's real unread badge.
      *
      * ## The 500-point complexity ceiling is part of the contract
      *
@@ -2216,7 +2218,7 @@ object GraphQLQueries {
           Viewer { unreadNotificationCount }
           Page(page: ${'$'}page, perPage: ${'$'}perPage) {
             pageInfo { hasNextPage }
-            notifications {
+            notifications(resetNotificationCount: false) {
               __typename
               ... on AiringNotification {
                 id type animeId episode contexts createdAt

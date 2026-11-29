@@ -6,6 +6,18 @@
         {
           "title": "Trailer audio now waits for its picture",
           "detail": "The in-app player loaded YouTube with autoplay=1 and called playVideo() while its WebView was still INVISIBLE. Chromium can run the page's audio in that state without attaching the video surface, which is the black frame with sound. The embed no longer autoplays and onReady only reports; the viewer shows the WebView and sends play on the next animation frame, so playback never starts into a hidden surface. This pins the source ordering; the rendering path was not validated on a device or emulator."
+        },
+        {
+          "title": "Polling stops clearing the account's unread badge at AniList",
+          "detail": "Both notification documents read Page.notifications without resetNotificationCount, and AniList treats that omission as reset-on-load: opening the Messages tab or letting the background check poll cleared the account badge the reader had not opened. Both documents now send resetNotificationCount: false explicitly."
+        },
+        {
+          "title": "A failed check no longer deletes the schedule unless the session is dead",
+          "detail": "The worker cancelled the unique periodic request for every non-retryable outcome, even when the failure was not a rejected session; an unmapped error could therefore silence alerts permanently. The runner now marks AniList's INVALID_SESSION explicitly and only that branch cancels; any other non-retryable failure ends that run and leaves the schedule."
+        },
+        {
+          "title": "The background-alert switch waits for the stored value",
+          "detail": "Notification settings seeded the alert preferences with their defaults, so an account with alerts on drew the master switch as off until DataStore answered. The preferences are collected with a null initial value and the background card is not composed until the real value arrives."
         }
       ]
     },

@@ -45,9 +45,12 @@ object NotificationAlertsScheduler {
 
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             PERIODIC_WORK,
-            // UPDATE keeps one request and rewrites its interval. KEEP would
-            // silently ignore a new interval, which makes the Settings choice a
-            // control that does nothing until the work is cancelled by hand.
+            // UPDATE rewrites the spec without resetting the clock: WorkManager
+            // preserves the original enqueue time when the period is unchanged,
+            // so calling this on every launch cannot postpone the next check.
+            // KEEP would silently ignore a new interval, which makes the Settings
+            // choice a control that does nothing until the work is cancelled by
+            // hand; REPLACE would reset the period on every settings read.
             ExistingPeriodicWorkPolicy.UPDATE,
             request
         )

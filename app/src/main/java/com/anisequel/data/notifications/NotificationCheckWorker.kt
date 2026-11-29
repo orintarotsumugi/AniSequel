@@ -114,7 +114,14 @@ class NotificationCheckWorker(
         Log.d(TAG, "check account=$accountId outcome=$outcome")
 
         return when (outcome) {
-            is NotificationCheckOutcome.Failed -> retryOrGiveUp(outcome.retryable)
+            is NotificationCheckOutcome.Failed -> if (outcome.invalidSession) {
+                // Only a session the server rejected outright may cancel the
+                // schedule. Every other failure is this run's problem.
+                NotificationAlertsScheduler.cancel(applicationContext)
+                Result.success()
+            } else {
+                retryOrGiveUp(outcome.retryable)
+            }
 
             else -> Result.success()
         }
@@ -146,9 +153,9 @@ class NotificationCheckWorker(
      */
     private fun retryOrGiveUp(retryable: Boolean): Result = when {
         !retryable -> {
-            // A dead session cannot be fixed by retrying; the app will show its
-            // own sign-in notice when it is next opened.
-            NotificationAlertsScheduler.cancel(applicationContext)
+            // A non-retryable failure is not a session verdict. Cancelling here
+            // would let an unmapped error delete every future check, so only the
+            // explicit INVALID_SESSION branch above is allowed to cancel.
             Result.success()
         }
 
