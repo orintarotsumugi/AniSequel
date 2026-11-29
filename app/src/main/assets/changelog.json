@@ -130,6 +130,10 @@
         {
           "title": "The sequel palette stops re-extracting on a type fill",
           "detail": "The detail sheet's palette effect was keyed on the raw type and id, so the null-to-ANIME fill re-ran the poster download, palette extraction and colour publication for artwork that had not changed. It keys on the namespace and the shown poster, so a type fill no longer restarts the work while a real title or artwork change still does."
+        },
+        {
+          "title": "A late poster stops putting the landed cover back on top of the page",
+          "detail": "The title page opens on the card's poster and asks btttr for a better one while the flight runs. When that answer arrived after the landing, the flying copy's image reported itself ready again and the opening was staged a second time: the page hid its own poster, and the copy stayed at a fixed window rectangle while the page scrolled underneath it. A copy that reports a picture after the hand-off now only replaces the image the close will use; it no longer restarts the open."
         }
       ]
     },

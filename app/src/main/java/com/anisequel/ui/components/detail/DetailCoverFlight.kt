@@ -443,14 +443,18 @@ internal class DetailCoverFlightState(
     /**
      * [screenOrigin] moved into the page's own window, once that window is on screen.
      *
-     * Converted on the first frame the page has a measured poster rather than during
-     * composition: a dialog's window is not placed on the display until it is
-     * attached and laid out, so reading the window's own origin any earlier returns
-     * zero - and a flight starting from the top-left corner is the same bug as one
-     * starting from the bottom of the screen. Nothing draws from this until the copy
-     * is on stage, which happens after the conversion, so the delay costs no frame.
+     * Converted after composition by [Overlay], from the dialog's own view: a
+     * dialog's window is not placed on the display until it is attached, so reading
+     * the window's own origin any earlier returns zero - and a flight starting from
+     * the top-left corner is the same bug as one starting from the bottom of the
+     * screen. Nothing draws from this until the copy is on stage, which happens after
+     * the conversion, so the delay costs no frame.
      */
     private val startRect = mutableStateOf<Rect?>(null)
+
+    // The dialog origin [startRect] was converted with, so a recomposition does not
+    // rewrite an equal rectangle.
+    private var anchoredAt: IntOffset? = null
 
     // Set when the page never measured a poster for this open - a text page, a
     // cover that failed to decode, or a hero that was more than four frames
@@ -484,6 +488,21 @@ internal class DetailCoverFlightState(
     // [SheetCoverFlight]'s `visible`.
     private val armed = mutableStateOf(false)
 
+    // Set once the opening has handed the picture back to the page. It has to be
+    // a latch rather than a read of [onStage]: the copy stays composed for the
+    // reverse flight, and btttr's poster can answer after the landing. That answer
+    // is a new [AsyncImagePainter.State.Success], so [onCopyReady] runs again. It
+    // used to call [begin] and put the overlay back on stage, hiding the page's
+    // poster while the overlay stayed at a fixed window rectangle - the page
+    // scrolled underneath a cover that no longer belonged to it.
+    private var landed = false
+
+    // Set by the close before its reverse spring starts. A close can overtake the
+    // opening spring (the dialog is interactive from its first frame), and when it
+    // does the opening must not finish afterwards and hand the poster back to the
+    // page: that would hide the copy in the middle of its flight home.
+    private var closing = false
+
     /** No rectangle means nothing to fly, and the page keeps its own entrance. */
     val travels: Boolean get() = screenOrigin != null && !abandoned.value
 
@@ -498,6 +517,9 @@ internal class DetailCoverFlightState(
 
     /** Whether the copy has its picture; polled by the flight's launcher. */
     val copyIsReady: Boolean get() = copyReady.value
+
+    /** Whether the close has already taken over the flight. */
+    val isClosing: Boolean get() = closing
 
     /** Whether the copy should be composed at all, visible or not. */
     private val showable: Boolean
@@ -530,15 +552,21 @@ internal class DetailCoverFlightState(
     /**
      * Puts the copy on stage before either side starts moving.
      *
-     * Called on the open, and again by [rememberSheetClose] before the page closes.
-     * The copy is still composed and still holds its picture at that point - see
-     * [land] - so this only flips which side draws, and the reverse flight starts
-     * on the very frame the close does.
+     * Called on the open, and by [beginClose] before the page closes. The copy is
+     * still composed and still holds its picture at that point - see [land] - so
+     * this only flips which side draws, and the reverse flight starts on the very
+     * frame the close does.
      */
     fun begin() {
         if (screenOrigin != null && target.filled && copyReady.value && !abandoned.value) {
             onStage.value = true
         }
+    }
+
+    /** Stages the reverse flight, and keeps a late [land] from cancelling it. */
+    fun beginClose() {
+        closing = true
+        begin()
     }
 
     /** Composes the copy invisibly so its picture can decode before anything moves. */
@@ -549,14 +577,23 @@ internal class DetailCoverFlightState(
     /**
      * Moves the press's rectangle into the page's window.
      *
-     * Called once, on the frame the page's poster has been measured. Without it the
-     * copy flew toward a rectangle expressed in the *card's* window: for a poster in
-     * the character sheet that is most of a screen away from where the page thought
-     * it was, and the copy arrived from a corner of the display instead of from the
-     * artwork under the finger.
+     * Called by [Overlay], which is composed inside the page's dialog, and therefore
+     * reads that dialog's own view. The launcher outside the dialog used to do this
+     * with the activity's view; the two windows happen to share an origin on a
+     * full-screen phone, but not in split screen or freeform, and the copy then
+     * started from the activity's corner instead of the pressed poster.
+     *
+     * Without the conversion the copy flew toward a rectangle expressed in the
+     * *card's* window: for a poster in the character sheet that is most of a screen
+     * away from where the page thought it was, and the copy arrived from a corner of
+     * the display instead of from the artwork under the finger.
      */
     fun anchor(windowOrigin: IntOffset) {
         val screen = screenOrigin ?: return
+        // The overlay recomposes on its own state changes; re-anchoring to the same
+        // window must not write `startRect` back every time and cause another pass.
+        if (anchoredAt == windowOrigin && startRect.value != null) return
+        anchoredAt = windowOrigin
         startRect.value = toWindowRect(screen, windowOrigin)
     }
 
@@ -566,7 +603,12 @@ internal class DetailCoverFlightState(
         painting.value = true
         copyReady.value = true
         entranceReleased.value = true
-        begin()
+        // A second Success is a replacement picture for the copy's reverse flight,
+        // not another opening. Starting the opening again after [land] hides the
+        // page's poster for an overlay that has nothing left to animate. A close
+        // that started before the first picture must not be given a copy either:
+        // its progress is already on the way out.
+        if (!landed && !closing) begin()
     }
 
     /** The copy has no picture to draw: no flight, and the page opens normally. */
@@ -593,6 +635,13 @@ internal class DetailCoverFlightState(
      */
     @Composable
     fun Overlay(url: String) {
+        // This is the first composition inside the page's dialog, so `LocalView`
+        // here is the dialog's view rather than the activity's. The effect runs
+        // after composition, when that window has been placed on the display.
+        val windowView = LocalView.current
+        LaunchedEffect(windowView) {
+            anchor(windowView.screenOffset())
+        }
         // Null until the page's window has been placed; see [anchor].
         val start = startRect.value ?: return
         if (!showable) return
@@ -620,8 +669,15 @@ internal class DetailCoverFlightState(
      * back, so the page hid its poster for a copy that no longer existed and the
      * sheet dismissed without a flight home. The layer is the price of a frame-perfect
      * reverse flight; the second bitmap is no longer part of it.
+     *
+     * A picture that arrives after this - btttr's answer for a URL the page resolved
+     * while the flight ran - only updates what the close will fly. The [landed] latch
+     * in [onCopyReady] is what keeps it from starting a second opening over a page
+     * whose poster is already the authoritative one.
      */
     fun land() {
+        if (closing) return
+        landed = true
         onStage.value = false
     }
 }
@@ -635,7 +691,6 @@ internal class DetailCoverFlightState(
  */
 @Composable
 internal fun rememberDetailCoverFlight(urls: List<String?>): DetailCoverFlightState {
-    val view = LocalView.current
     // Taken in screen space; see `DetailCoverFlightState.anchor` for the conversion.
     val origin = remember { DetailCoverFlight.take(urls) }
     val target = remember { DetailCoverTarget() }
@@ -654,14 +709,12 @@ internal fun rememberDetailCoverFlight(urls: List<String?>): DetailCoverFlightSt
             state.abandon()
             return@LaunchedEffect
         }
-        // The page's window is on the display by now - its poster has just been
-        // measured inside it - so its own origin can be read and the press's
-        // rectangle moved into the same space. See `DetailCoverFlightState.anchor`.
-        state.anchor(view.screenOffset())
-        // The copy is composed first and given a moment to decode. Starting the
-        // flight on a request that has not landed yet slid the page's tint across
-        // the screen for the whole animation and then popped the poster in at the
-        // end - the one frame the flight exists to avoid.
+        // The page's overlay anchors the press's rectangle into the dialog's own
+        // window; see `DetailCoverFlightState.Overlay`. The copy is composed first
+        // and given a moment to decode. Starting the flight on a request that has
+        // not landed yet slid the page's tint across the screen for the whole
+        // animation and then popped the poster in at the end - the one frame the
+        // flight exists to avoid.
         state.arm()
         waited = 0
         while (!state.copyIsReady && waited < COPY_WAIT_FRAMES) {
@@ -672,6 +725,10 @@ internal fun rememberDetailCoverFlight(urls: List<String?>): DetailCoverFlightSt
             state.abandon()
             return@LaunchedEffect
         }
+        // The dialog accepts a Back press before the copy has decoded. If the close
+        // won that race, its reverse spring owns the progress now; starting the
+        // opening here would cancel the exit and leave the page half-closed.
+        if (state.isClosing) return@LaunchedEffect
         progress.animateTo(1f, ExpressiveMotion.SettleSpatial)
         state.land()
     }

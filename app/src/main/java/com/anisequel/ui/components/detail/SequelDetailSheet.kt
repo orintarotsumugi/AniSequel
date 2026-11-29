@@ -339,7 +339,7 @@ fun SequelDetailSheet(
         entrance = entrance,
         onDismissed = finishDismiss,
         travel = coverFlight.travel,
-        onTravelStart = coverFlight::begin
+        onTravelStart = coverFlight::beginClose
     )
 
     // The palette's destination, hoisted above the dialog so the dialog's own
