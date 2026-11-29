@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.alternativeTitleRows
+import com.anisequel.data.model.isManga
 import com.anisequel.data.model.studioCredits
 import com.anisequel.data.model.synonymList
 import com.anisequel.ui.components.AppVectorIcons
