@@ -611,11 +611,26 @@ jobs:
         run: |
           LOG="$RUNNER_TEMP/unit-tests.log"
           # Kotlin compiler diagnostics first: they name the file, line and reason.
-          grep -E "^e: .*\.kt:[0-9]+" "$LOG" | head -8 | while IFS= read -r line; do
+          grep -E "^e: .*\.kt:[0-9]+" "$LOG" | head -6 | while IFS= read -r line; do
             echo "::error title=kotlin::${line}"
           done || true
-          grep -E "^\* What went wrong" -A 3 "$LOG" | head -4 | while IFS= read -r line; do
+          grep -E "^\* What went wrong" -A 2 "$LOG" | head -3 | while IFS= read -r line; do
             echo "::error title=build::${line}"
+          done || true
+          # Failing tests next, straight from the JUnit XML.
+          cat > "$RUNNER_TEMP/failures.py" <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/test-results/**/*.xml", recursive=True):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for failure in case.findall("failure"):
+                      message = (failure.get("message") or "").strip().splitlines()
+                      head = message[0][:200] if message else ""
+                      print(f"{case.get('classname')}.{case.get('name')}: {head}")
+          PY
+          python3 "$RUNNER_TEMP/failures.py" > "$RUNNER_TEMP/failures.txt" || true
+          head -8 "$RUNNER_TEMP/failures.txt" | while IFS= read -r line; do
+            echo "::error title=test::${line}"
           done || true
 
       - name: Build APK for Review or Release
