@@ -396,9 +396,9 @@ class AniListRepositoryImpl(
         /**
          * The [MediaCoverKey] type used for a detail fetched with no media type.
          *
-         * AniList's own `MediaType` enum has an `UNSPECIFIED` member, and reusing its
-         * spelling keeps the placeholder a value the parser could one day produce,
-         * rather than a magic string that exists only in this cache.
+         * AniList's `MediaType` enum has only ANIME and MANGA, so this placeholder
+         * is deliberately outside the real vocabulary: the parser can never produce
+         * it, and an untyped cache entry can never answer a typed lookup.
          */
         const val UNSPECIFIED_MEDIA_TYPE = "UNSPECIFIED"
 

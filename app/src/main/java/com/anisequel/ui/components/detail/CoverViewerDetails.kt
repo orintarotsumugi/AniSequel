@@ -51,6 +51,7 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.englishName
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.pageUrl
 import com.anisequel.data.model.romajiName
 import com.anisequel.domain.ui.PosterOverlays
@@ -113,7 +114,7 @@ internal fun ViewerDetailsCard(
     // reference material, not the reason the sheet is there, and printing them
     // under every image pushed the gesture hint off a short phone. Expanded is the
     // reader asking for the rest, and the handle and the chevron both answer.
-    var expanded by rememberSaveable(media.id) { mutableStateOf(false) }
+    var expanded by rememberSaveable(media.namespaceKey) { mutableStateOf(false) }
     val toggleExpanded = { expanded = !expanded }
     Box(
         modifier = Modifier

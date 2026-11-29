@@ -35,11 +35,15 @@ import androidx.compose.ui.geometry.Size
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaScoreAmount
 import com.anisequel.data.model.compactCount
+import com.anisequel.data.model.descriptionBody
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.rankingList
+import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.novamarkdown.NovaMarkdown
+import com.anisequel.ui.components.novamarkdown.NovaMarkdownView
 import com.anisequel.ui.theme.AniSequelTheme
 import java.util.Locale
 
@@ -109,7 +113,7 @@ internal fun NovaStatDetails(media: MediaNode, selectedLabel: String) {
             )
             "Popularity" -> NovaPopularityDetails(media)
             "Favourites" -> NovaFavouritesDetails(media)
-            else -> NovaLengthDetails(media)
+            else -> NovaLengthDetails(media = media, selectedLabel = selectedLabel)
         }
 
         if (statusRows.isNotEmpty()) {
@@ -130,11 +134,11 @@ internal fun NovaStatDetails(media: MediaNode, selectedLabel: String) {
                 statusRows.forEachIndexed { index, row ->
                     val amount = row.amount ?: 0
                     DistributionBarRow(
-                        // Enum labels are protocol text. Folding them with the
-                        // device locale turned `HIATUS` into `Hıatus` on a
-                        // Turkish device, which is visible in the statistics card.
-                        label = row.status.orEmpty().replace('_', ' ').lowercase(Locale.ROOT)
-                            .replaceFirstChar { it.uppercase(Locale.ROOT) },
+                        // The canonical list vocabulary, medium included: CURRENT
+                        // is "Watching" on an anime and "Reading" on a manga, and
+                        // the raw enum printed neither. `ListStatuses` is the one
+                        // mapper the list editors already use.
+                        label = ListStatuses.label(status = row.status, isManga = media.isManga),
                         value = compactCount(amount),
                         fraction = if (totalStatuses > 0) amount.toFloat() / totalStatuses else 0f,
                         accent = chartAccent(index)
@@ -143,7 +147,16 @@ internal fun NovaStatDetails(media: MediaNode, selectedLabel: String) {
             }
         }
 
-        media.description?.takeIf { it.isNotBlank() }?.let { synopsis ->
+        // `descriptionBody`, not the raw description: it strips AniList's HTML
+        // and the trailing "(Source: ...)" credit, and `NovaMarkdown` renders the
+        // bold/italic/links the old regex-only path printed as literal markup.
+        // The drawer had a second, worse copy of the synopsis pipeline, so a title
+        // read differently here than in the page's own Synopsis card.
+        val synopsis = media.descriptionBody?.takeIf { it.isNotBlank() }
+        val synopsisBlocks = remember(synopsis) {
+            synopsis?.let { NovaMarkdown.parse(it) }.orEmpty()
+        }
+        if (synopsisBlocks.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Synopsis", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Surface(
@@ -151,11 +164,9 @@ internal fun NovaStatDetails(media: MediaNode, selectedLabel: String) {
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        synopsis.replace(Regex("<[^>]*>"), "").replace("&mdash;", "—").replace("&quot;", "\""),
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
+                    NovaMarkdownView(
+                        blocks = synopsisBlocks,
+                        modifier = Modifier.padding(16.dp)
                     )
                 }
             }
@@ -163,7 +174,6 @@ internal fun NovaStatDetails(media: MediaNode, selectedLabel: String) {
         Spacer(Modifier.height(28.dp))
     }
 }
-
 
 @Composable
 private fun NovaScoreDetails(
@@ -287,7 +297,37 @@ private fun NovaFavouritesDetails(media: MediaNode) {
 }
 
 @Composable
-private fun NovaLengthDetails(media: MediaNode) {
+private fun NovaLengthDetails(media: MediaNode, selectedLabel: String) {
+    // The strip can now show "Episodes" (anime with no per-episode duration) and
+    // "Volumes" (manga with no chapter count). The drawer used to route every
+    // non-score/favourite label to a Chapters-or-Duration card, so those two taps
+    // opened a card headed CHAPTERS with a dash in it while the strip above said
+    // 12 episodes. Each label now names the field it came from.
+    val chapters = media.chapters?.takeIf { it > 0 }
+    val volumes = media.volumes?.takeIf { it > 0 }
+    val episodes = media.episodes?.takeIf { it > 0 }
+    val duration = media.duration?.takeIf { it > 0 }
+    val label = when (selectedLabel) {
+        "Volumes" -> "VOLUMES"
+        "Episodes" -> "EPISODES"
+        "Duration" -> "EPISODE LENGTH"
+        "Chapters" -> "CHAPTERS"
+        else -> if (media.isManga) "CHAPTERS" else "EPISODE LENGTH"
+    }
+    val value = when (selectedLabel) {
+        "Volumes" -> volumes?.toString()
+        "Episodes" -> episodes?.toString()
+        "Duration" -> duration?.let { "$it min" }
+        "Chapters" -> chapters?.toString()
+        else -> if (media.isManga) chapters?.toString() else duration?.let { "$it min" }
+    } ?: "—"
+    val caption = when (selectedLabel) {
+        "Volumes" -> "Published volumes"
+        "Episodes" -> "Episodes announced"
+        "Duration" -> "Average runtime per episode"
+        "Chapters" -> "Published chapters"
+        else -> if (media.isManga) "Published chapters" else "Average runtime per episode"
+    }
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -295,17 +335,13 @@ private fun NovaLengthDetails(media: MediaNode) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(if (media.isManga) "CHAPTERS" else "EPISODE LENGTH", style = MaterialTheme.typography.labelMedium)
+            Text(label, style = MaterialTheme.typography.labelMedium)
             Text(
-                if (media.isManga) media.chapters?.takeIf { it > 0 }?.toString() ?: "—"
-                else media.duration?.let { "$it min" } ?: "—",
+                value,
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold
             )
-            Text(
-                if (media.isManga) "Published chapters" else "Average runtime per episode",
-                style = MaterialTheme.typography.bodySmall
-            )
+            Text(caption, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -407,7 +443,7 @@ private fun chartAccent(index: Int): Color {
 }
 
 private fun selectedStatTitle(label: String): String = when (label) {
-    "Duration" -> "Episode details"
-    "Chapters" -> "Reading details"
+    "Duration", "Episodes" -> "Episode details"
+    "Chapters", "Volumes" -> "Reading details"
     else -> label
 }

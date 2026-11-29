@@ -33,6 +33,7 @@ import com.anisequel.data.model.ThemeSong
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.hasProgressCard
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.pageUrl
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.posterUrl
@@ -181,11 +182,11 @@ fun NovaInfoPage(
         { openExternalUrlOrCopy(context, media.pageUrl) }
     }
 
-    var showCover by remember(media.id, media.type) { mutableStateOf(false) }
+    var showCover by remember(media.namespaceKey) { mutableStateOf(false) }
     // The poster's window bounds at the moment it was tapped. The viewer grows out
     // of that rectangle; null keeps the plain fade for the Extras card, which has no
     // poster to grow from.
-    var coverOrigin by remember(media.id, media.type) { mutableStateOf<Rect?>(null) }
+    var coverOrigin by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
     if (showCover) {
         FullScreenCoverViewer(
             media = media,
@@ -286,7 +287,7 @@ private fun LazyListScope.novaPageItems(
 ) {
     with(args) {
     val media = subject.media
-    val revealKey = subject.mediaId to media.type
+    val revealKey = media.namespaceKey
     val tracked = media.mediaListEntry?.status != null
 
     subject.sequel?.let { sequel ->
@@ -369,6 +370,15 @@ private fun LazyListScope.novaPageItems(
     cardItem(key = "nova_specs", index = 7, entranceKey = revealKey) {
         InfoSpecsCard(
             media = media,
+            // The stats strip immediately above already prints popularity and
+            // the best available length. Hide each row only when the strip
+            // actually has that fact; a strip with just a score must not take
+            // the only chapter or episode number off the page.
+            showPopularity = novaStatsFor(media).none { it.label == "Popularity" },
+            showLength = novaStatsFor(media).none {
+                it.label == "Chapters" || it.label == "Volumes" ||
+                    it.label == "Duration" || it.label == "Episodes"
+            },
             isDetailLoading = isDetailLoading,
             onOpenStudio = onOpenStudio,
             // The stats strip above states the next episode on this page, for

@@ -67,6 +67,7 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.formatLabel
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.pageUrl
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.posterUrl
@@ -192,7 +193,7 @@ fun InfoHero(
     // The poster's bounds at the last layout pass. Captured here rather than in
     // the page because this is where the rectangle exists; the page only needs it
     // long enough to hand to the viewer.
-    var posterBounds by remember(media.id, media.type) { mutableStateOf<Rect?>(null) }
+    var posterBounds by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
     val coverReveal = LocalDetailCoverReveal.current
     val coverTarget = LocalDetailCoverTarget.current
     val posterShape = MaterialTheme.shapes.medium
@@ -209,7 +210,7 @@ fun InfoHero(
     // adjacent `posterBounds` below is keyed the same way. Id alone let a
     // confirmation still on screen from the title the reader left appear over the
     // one they just opened.
-    var titleCopied by remember(media.id, media.type) { mutableStateOf(false) }
+    var titleCopied by remember(media.namespaceKey) { mutableStateOf(false) }
     // `expressiveHoldGesture`'s `pointerInput(Unit)` keeps the first lambda it saw,
     // and the sheet can swap the list node for the detail node under a live hero -
     // so the title is read through a state rather than captured.
@@ -496,7 +497,7 @@ fun InfoHero(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
-                .sectionReveal(0, entranceKey = media.id to media.type)
+                .sectionReveal(0, entranceKey = media.namespaceKey)
                 .graphicsLayer {
                     val scroll = collapse()
                     // Up, while the backdrop goes down: the two halves of the hero
@@ -739,7 +740,7 @@ private fun HeroChips(
         // the draw phase - so it is a leaf chip and nothing around it reads the
         // counter.
         media.averageScore?.takeIf { it > 0 }?.let { score ->
-            val counted = rememberCountingUp(score, entranceKey = media.id to media.type)
+            val counted = rememberCountingUp(score, entranceKey = media.namespaceKey)
             HeroChip(icon = AppVectorIcons.Star, label = "${counted.value}%")
         }
         // Gated on a real status. `statusLabel` answers "Unknown" for a null,
@@ -756,7 +757,12 @@ private fun HeroChips(
         // already says; a Novel or a One Shot still gets its own chip because
         // those add something.
         val mediumLabel = if (media.isManga) "MANGA" else "ANIME"
-        if (media.formatLabel.uppercase(java.util.Locale.ROOT) != mediumLabel || !media.isManga) {
+        // A null type is unresolved, not anime: `formatLabel` falls back to "TV"
+        // and the medium label to "ANIME", so a manga summary with no type yet
+        // drew a TV chip that changed to MANGA one response later.
+        if (media.type != null &&
+            (media.formatLabel.uppercase(java.util.Locale.ROOT) != mediumLabel || !media.isManga)
+        ) {
             HeroChip(
                 icon = when {
                     media.isManga -> AppVectorIcons.SourceBook

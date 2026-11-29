@@ -358,6 +358,7 @@ private fun MediaQuickAdd(
         onAddToWatching = { onAddToWatching(media) },
         holdDurationSeconds = holdDurationSeconds,
         swipeEnabled = swipeEnabled,
+        isManga = isManga,
         modifier = modifier
     )
 }

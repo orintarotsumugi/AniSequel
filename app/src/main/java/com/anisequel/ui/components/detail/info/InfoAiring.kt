@@ -8,6 +8,7 @@ import com.anisequel.data.model.AiringLine
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.airingAtSeconds
 import com.anisequel.data.model.airingLineAt
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.ui.components.rememberIsResumed
 import kotlinx.coroutines.delay
 
@@ -76,13 +77,12 @@ internal fun rememberAiringLine(media: MediaNode): AiringLine? {
     // The first value is formatted once. It used to be built in the argument list,
     // which runs on every pass - so a detail page recomposing for a scroll read the
     // clock and formatted a countdown string it then threw away.
-    val initialLine = remember(media.id, media.type, airingAt, schedule, resumed) {
+    val initialLine = remember(media.namespaceKey, airingAt, schedule, resumed) {
         if (resumed) media.airingLineAt() else null
     }
     val line by produceState(
         initialValue = initialLine,
-        media.id,
-        media.type,
+        media.namespaceKey,
         airingAt,
         schedule,
         resumed

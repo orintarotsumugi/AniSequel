@@ -57,6 +57,7 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterUrl
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
@@ -250,10 +251,18 @@ fun SequelDetailSheet(
     // title inherited the old one's scroll, its half-typed draft and its saved
     // destination - and the entry tab then saved the *old* title's progress under
     // the new title's id.
-    val infoListState = key(subject.mediaId, subject.media.type) { rememberLazyListState() }
+    // The namespace, not the raw type. A summary arrives with `type = null` and a
+    // frame later the detail response says "ANIME"; keying on the raw type made
+    // Compose discard this list state on that fill and the sheet jumped back to
+    // the top while the reader was already scrolling. `namespaceKey` treats null
+    // as anime, so that fill is a no-op, while an anime/manga id collision still
+    // gets a different list.
+    val infoListState = key(subject.media.namespaceKey) { rememberLazyListState() }
 
-    val editState = remember(subject.mediaId, subject.media.type) { EntryEditState() }
-    LaunchedEffect(subject.mediaId, subject.media.type, entryEditor) {
+    val editState = remember(subject.media.namespaceKey) { EntryEditState() }
+    // Same namespace as the state above: a null-to-ANIME fill used to re-run
+    // this load and overwrite whatever the reader had typed into My Entry.
+    LaunchedEffect(subject.media.namespaceKey, entryEditor) {
         if (entryEditor != null) editState.load(entryEditor, subject.mediaId)
     }
 
@@ -339,7 +348,7 @@ fun SequelDetailSheet(
     // editor dismissed the *whole title page* and dropped the reader back on
     // the list they opened it from. Back now closes the editor first, exactly
     // like its own Back control; only the next Back leaves the title.
-    var showAppearance by rememberSaveable(subject.mediaId, subject.media.type) {
+    var showAppearance by rememberSaveable(subject.media.namespaceKey) {
         mutableStateOf(false)
     }
     // Back unwinds the topmost detail layer first: appearance editor, My Entry,
@@ -348,7 +357,7 @@ fun SequelDetailSheet(
     // visible controls.
     val entrySheet = rememberDetailEntrySheetMotion(
         mediaId = subject.mediaId,
-        mediaType = subject.media.type,
+        mediaKey = subject.media.namespaceKey,
         entryEditor = entryEditor,
         editState = editState,
         scope = scope

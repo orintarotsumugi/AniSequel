@@ -4,7 +4,6 @@ import com.anisequel.data.model.MediaCoverKey
 import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.repository.AniListRepository
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -384,14 +383,13 @@ class MediaDetailStore(
      * One place that turns a caller's id and type into a cache key.
      *
      * Two call sites ([load] and [cached]) and a shared [cache] between them: written
-     * out twice, the two could normalise the type differently - one uppercasing and
-     * one not - and the cache would then miss on a title it already held, spending a
-     * second request to re-fetch what it had. `MediaCoverKey` uppercases in
-     * `graphqlType` rather than in the constructor precisely because it cannot be
-     * relied on to, so the normalisation has to be explicit here.
+     * out twice, the two could disagree about an absent type or a casing and the
+     * cache would then miss on a title it already held, spending a second request
+     * to re-fetch what it had. `MediaCoverKey` normalises in its constructor now,
+     * so this is one call rather than a second spelling of the same rule.
      */
     private fun cacheKey(mediaId: Int, mediaType: String?): MediaCoverKey =
-        MediaCoverKey(mediaType?.uppercase(Locale.ROOT) ?: UNSPECIFIED, mediaId)
+        MediaCoverKey(mediaType ?: UNSPECIFIED, mediaId)
 
     /**
      * Bumped by [clear] and checked by every launch before it writes back.
@@ -448,9 +446,9 @@ class MediaDetailStore(
         /**
          * The cache namespace for a title fetched without a known type.
          *
-         * AniList's `MediaType` enum has an `UNSPECIFIED` member and reusing its
-         * spelling means an untyped fetch can never be served to a caller that asked
-         * for a specific one.
+         * AniList's `MediaType` enum has only ANIME and MANGA, so this app-private
+         * spelling can never be produced by a real node and can never be served to
+         * a caller that asked for one of the real types.
          */
         const val UNSPECIFIED = "UNSPECIFIED"
     }
