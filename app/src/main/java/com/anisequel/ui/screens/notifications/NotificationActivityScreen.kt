@@ -26,6 +26,7 @@ import com.anisequel.ui.screens.profile.ActivityCommentsSheet
 import com.anisequel.ui.screens.profile.ActivityLikersSheet
 import com.anisequel.ui.screens.profile.rememberNowEpochSecond
 import com.anisequel.ui.viewmodel.UserActivityViewModel
+import java.util.Locale
 
 /**
  * The fallback reader for an activity notification.
@@ -157,7 +158,10 @@ private fun ActivityDetail.toThreadHead(): ActivityReply? {
     val body = when {
         !text.isNullOrBlank() -> text
         !status.isNullOrBlank() -> buildString {
-            append(status.orEmpty().replace('_', ' ').lowercase())
+            // Same lower-casing as `NotificationFormattingSentences`: `Locale.ROOT`,
+            // because the Turkish i turns "REPEATING" into "repeatıng" in a sheet
+            // that is otherwise English.
+            append(status.orEmpty().replace('_', ' ').lowercase(Locale.ROOT))
             if (!progress.isNullOrBlank()) append(" ").append(progress)
             media?.title?.userPreferred?.takeIf { it.isNotBlank() }?.let { title ->
                 append(" of ").append(title)

@@ -56,59 +56,98 @@ internal fun Modifier.quickAddGestures(
     onAddToPlanning: () -> Unit,
     onAddToWatching: () -> Unit
 ): Modifier {
-    if (!holdEnabled) return this
+    // The two gestures are installed independently, and the hold's whole clock
+    // lives inside the pointer coroutine that owns it.
+    //
+    // It used to open with `if (!holdEnabled) return this`, so a reader who
+    // switched the hold off - or a card that passes `holdEnabled = false` while a
+    // write is in flight - lost the swipe as well. The setting says "one tap adds,
+    // a hold does not"; the early return turned two settings into one switch.
+    //
+    // The hold job was also launched into the *screen's* scope. A pointer gesture
+    // that is cancelled - the row reused for another title, the page left, the
+    // hold duration changed under it - cancels this coroutine but not one started
+    // somewhere else, so the three-second clock outlived the gesture and then
+    // fired `onAddToWatching()` for a title the reader had already left, or a row
+    // that no longer showed it. And because cancellation is not a release,
+    // `tryAwaitRelease` threw before `onHoldingChange(false)` ran: the button stayed
+    // at its pressed scale with the fill frozen at whatever fraction it had
+    // reached, and only a fresh press cleared it.
+    val tapAndHold = if (!holdEnabled) {
+        Modifier
+    } else {
+        Modifier.pointerInput(mediaId, holdDurationMs) {
+            // Named in full because this function's own `coroutineScope`
+            // parameter shadows the builder that creates a scope here.
+            kotlinx.coroutines.coroutineScope {
+                var holdJob: Job? = null
+                // The release's settle, tracked for the same reason the hold is:
+                // an `animateTo(0f)` still queued from the last tap would take the
+                // mutex *after* the next press had started its fill, cancel it and
+                // throw the progress back to zero under the finger.
+                var settleJob: Job? = null
+                var holdCommitted = false
+                try {
+                    detectTapGestures(
+                        onPress = {
+                            onHoldingChange(true)
+                            holdCommitted = false
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
 
-    val tapAndHold = pointerInput(mediaId, holdDurationMs) {
-        var holdJob: Job? = null
-        var holdCommitted = false
+                            holdJob?.cancel()
+                            settleJob?.cancel()
+                            holdJob = launch {
+                                holdProgress.snapTo(0f)
+                                holdProgress.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(
+                                        durationMillis = holdDurationMs.toInt(),
+                                        easing = LinearEasing
+                                    )
+                                )
+                                // Hold reached 100% -> Trigger watching!
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onHoldingChange(false)
+                                holdCommitted = true
+                                onAddToWatching()
+                                holdProgress.snapTo(0f)
+                            }
 
-        detectTapGestures(
-            onPress = {
-                onHoldingChange(true)
-                holdCommitted = false
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val released = tryAwaitRelease()
 
-                holdJob?.cancel()
-                holdJob = coroutineScope.launch {
-                    holdProgress.snapTo(0f)
-                    holdProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(
-                            durationMillis = holdDurationMs.toInt(),
-                            easing = LinearEasing
-                        )
+                            if (released) {
+                                // User released before hold finished
+                                val elapsedFraction = holdProgress.value
+                                holdJob.cancel()
+                                settleJob?.cancel()
+                                settleJob = launch {
+                                    holdProgress.animateTo(0f, ExpressiveMotion.FastEffects)
+                                }
+
+                                // Quick tap -> Add to Planning. Only when the hold did not
+                                // already commit: see `holdCommitted` above.
+                                if (elapsedFraction < 0.25f && !holdCommitted) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onAddToPlanning()
+                                }
+                            } else {
+                                holdJob.cancel()
+                                holdProgress.snapTo(0f)
+                            }
+                            onHoldingChange(false)
+                        }
                     )
-                    // Hold reached 100% -> Trigger watching!
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                } finally {
+                    // The gesture ended without its release - cancellation, or the
+                    // node leaving composition. Cancelling the hold here is what
+                    // stops a committed tap from arriving after the row is gone;
+                    // answering the press state is what stops the button being
+                    // drawn pressed forever.
+                    holdJob?.cancel()
                     onHoldingChange(false)
-                    holdCommitted = true
-                    onAddToWatching()
-                    holdProgress.snapTo(0f)
-                }
-
-                val released = tryAwaitRelease()
-                onHoldingChange(false)
-
-                if (released) {
-                    // User released before hold finished
-                    val elapsedFraction = holdProgress.value
-                    holdJob.cancel()
-                    coroutineScope.launch {
-                        holdProgress.animateTo(0f, ExpressiveMotion.FastEffects)
-                    }
-
-                    // Quick tap -> Add to Planning. Only when the hold did not
-                    // already commit: see `holdCommitted` above.
-                    if (elapsedFraction < 0.25f && !holdCommitted) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onAddToPlanning()
-                    }
-                } else {
-                    holdJob.cancel()
-                    coroutineScope.launch { holdProgress.snapTo(0f) }
                 }
             }
-        )
+        }
     }
 
     val swipe = if (swipeEnabled) {

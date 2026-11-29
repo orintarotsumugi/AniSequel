@@ -1,0 +1,269 @@
+package com.anisequel
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The motion rules that a screenshot cannot show, pinned as source.
+ *
+ * There is no Compose test runtime here - no `createComposeRule`, no clock to
+ * advance - so a bug in an animation is only ever visible on a device, which is
+ * exactly how each of these reached a build. Every assertion below is the shape
+ * of a failure that shipped, not a preference: read the doc on the test, then the
+ * inline comment at the site.
+ *
+ * Comments are stripped before scanning, because several of the sites *describe*
+ * the code they replaced. A `//` mention of `12f` is not a pixel translation, and
+ * a doc that says "this used to be SuperBouncy" must not fail the rule that says
+ * it may not be.
+ */
+class AnimationDisciplineTest {
+
+    private val root = findProjectRoot()
+
+    private fun ui(path: String): String =
+        codeOnly(File(root, "app/src/main/java/com/anisequel/ui/$path").readText())
+
+    /**
+     * Two gestures, two switches.
+     *
+     * `quickAddGestures` opened with `if (!holdEnabled) return this`, so the
+     * swipe it built forty lines later was unreachable whenever the hold was off:
+     * a reader who turned the hold off (or a card that passed `holdEnabled =
+     * false` while a write was in flight) lost the sideways gesture as well, and
+     * the two settings behaved as one. The early return is the failure.
+     */
+    @Test
+    fun `switching the hold off does not take the swipe with it`() {
+        val code = ui("components/cards/QuickAddGestures.kt")
+
+        assertFalse(
+            "an early return for !holdEnabled makes the swipe below unreachable",
+            code.contains("if (!holdEnabled) return this")
+        )
+        assertTrue(
+            "the hold must be built as one modifier and the swipe as another",
+            code.contains("val tapAndHold = if (!holdEnabled)") &&
+                code.contains("val swipe = if (swipeEnabled)")
+        )
+        assertTrue(
+            "both gestures must survive to the returned chain",
+            code.contains("this.then(tapAndHold).then(swipe)")
+        )
+    }
+
+    /**
+     * A hold is cancelled with the gesture that started it.
+     *
+     * The hold's three-second clock was launched into the *screen's* scope, so a
+     * cancelled pointer gesture - the row reused for another title, the page
+     * left - cancelled the gesture but not the clock, and the clock then fired
+     * `onAddToWatching()` for a card the reader had already left. Cancellation is
+     * also not a release: `tryAwaitRelease` threw before
+     * `onHoldingChange(false)` ran, so the button stayed pressed with the fill
+     * frozen at whatever fraction it had reached.
+     */
+    @Test
+    fun `a cancelled hold is cancelled with its gesture`() {
+        val code = ui("components/cards/QuickAddGestures.kt")
+
+        assertTrue(
+            "the hold needs a scope that dies with the pointer input",
+            Regex("pointerInput\\(mediaId, holdDurationMs\\) \\{\\s*[\\w.]*coroutineScope \\{")
+                .containsMatchIn(code)
+        )
+        assertFalse(
+            "a clock launched into the screen's scope outlives its gesture",
+            code.contains("holdJob = coroutineScope.launch")
+        )
+        assertTrue(
+            "the cancellation path must answer the press state, or the button stays pressed",
+            Regex("finally \\{\\s*holdJob\\?\\.cancel\\(\\)\\s*onHoldingChange\\(false\\)")
+                .containsMatchIn(code)
+        )
+    }
+
+    /**
+     * A wave that begins at rest has nothing to finish.
+     *
+     * The slider's loop computed `remaining = 1f - phase.value`, which at phase 0
+     * is a *whole* turn, before its `if (!engaged) break` ever saw the state it
+     * started in. So every composition of the card, and every return from the
+     * background (the visibility gate is a key), waved once by itself for a
+     * reader who was not touching it - the motion its KDoc promises only happens
+     * under a finger.
+     */
+    @Test
+    fun `the slider does not wave while nobody is holding it`() {
+        val code = ui("components/expressive/WavyTrackSlider.kt")
+
+        assertTrue(
+            "an idle phase must return before the loop's full turn is computed",
+            code.contains("if (!engaged && phase.value <= 0f) return@LaunchedEffect")
+        )
+    }
+
+    /**
+     * The bar grows out of the edge it slides out of.
+     *
+     * `scaleIn`/`scaleOut` default to `TransformOrigin.Center`, so the comment
+     * that said the pill "grew out of the bottom edge" described the opposite of
+     * the code: the bar shrank towards its own middle while the slide moved it up.
+     * The entrance also started at 0.90 while the exit ended at 0.96, so leaving
+     * was a larger move than arriving on a surface whose only travel is vertical.
+     */
+    @Test
+    fun `the main bar scales from its bottom edge, the same amount both ways`() {
+        val code = ui("navigation/MainChrome.kt")
+
+        assertEquals(
+            "both halves of the transition must share the bottom-edge hinge",
+            2,
+            Regex("TransformOrigin\\(0\\.5f, 1f\\)").findAll(code).count()
+        )
+        assertTrue("the entrance must land at the same scale the exit leaves at", code.contains("initialScale = 0.96f"))
+        assertFalse("0.90 was a tenth of a full-width bar shrinking on arrival", code.contains("initialScale = 0.90f"))
+    }
+
+    /**
+     * A cleared chip settles; it does not dip below its neighbours.
+     *
+     * The settle spring was `SuperBouncy` in both directions. On the way down -
+     * 1.04 to 1 - the overshoot carries the pill *past* its resting size, so the
+     * chip the reader had just cleared drew visibly smaller than the four beside
+     * it and then grew back. A bounce accepts a selection; there is nothing to
+     * accept about the tap that removes one.
+     */
+    @Test
+    fun `a deselected chip does not overshoot below its resting size`() {
+        val code = ui("screens/settings/SettingsChoiceChip.kt")
+
+        assertTrue(
+            "the settle scale must choose its spring per direction",
+            code.contains("animationSpec = if (selected) {")
+        )
+        assertFalse(
+            "SuperBouncy on a 1.04 to 1 spring undershoots to about 0.96",
+            code.contains("animationSpec = ExpressiveMotion.SuperBouncy")
+        )
+    }
+
+    /**
+     * An interrupted pop has to land.
+     *
+     * `LaunchedEffect(active)` cancelled the heart's pop mid-spring on an unlike
+     * and then returned without touching `pop`, so the control stayed drawn up to
+     * a third larger for the rest of the session. The landing leg was also
+     * `SuperBouncy`, arriving at 1 from above: the celebration ended by shrinking
+     * the heart *below* its own size before it settled.
+     */
+    @Test
+    fun `an interrupted like pop returns the heart to its own size`() {
+        val code = ui("components/EngagementAction.kt")
+
+        assertTrue(
+            "the not-active branch must animate the pop back to 1",
+            Regex("if \\(pop\\.value != 1f\\) pop\\.animateTo\\(1f, ExpressiveMotion\\.FastEffects\\)")
+                .containsMatchIn(code)
+        )
+        assertFalse(
+            "a bouncy landing from above undershoots past the resting scale",
+            code.contains("pop.animateTo(1f, ExpressiveMotion.SuperBouncy)")
+        )
+    }
+
+    /**
+     * A card that dismisses itself must be on screen for its whole dwell.
+     *
+     * The recovery overlay's timer keyed on `visible` alone, so an eight-second
+     * dwell kept counting while the app was behind another one: the reader came
+     * back to a page that had silently moved on, and the card that explains why
+     * was already gone. The haptic stays on the appearance, or a resume would buzz
+     * again; only the clock is gated on the window.
+     */
+    @Test
+    fun `the recovery card stops counting while the app is in the background`() {
+        val code = ui("components/ApiRecoveryOverlay.kt")
+
+        assertTrue("the buzz still belongs to the appearance", code.contains("LaunchedEffect(visible) {"))
+        assertTrue(
+            "the dwell must restart from the window being resumed",
+            Regex(
+                "LaunchedEffect\\(visible, resumed\\) \\{\\s*if \\(!visible \\|\\| !resumed\\) " +
+                    "return@LaunchedEffect\\s*delay\\(RECOVERY_OVERLAY_MILLIS\\)"
+            ).containsMatchIn(code)
+        )
+    }
+
+    /**
+     * The inbox row's entrance is one progress, in dp.
+     *
+     * The lift was a bare `12f` fed to `translationY`, which is pixels: on a 3x
+     * display the card rose 4dp instead of 12, so the part of the entrance that
+     * makes it read as arriving was nearly absent on the phones with the most
+     * pixels. Fade, lift and scale were also three animatables on three tokens, so
+     * the card finished fading while it was still rising - one arrival in two
+     * stages, from ninety animatables for a screenful of thirty rows.
+     */
+    @Test
+    fun `the inbox entrance is one progress and a dp lift`() {
+        val code = ui("screens/notifications/NotificationRow.kt")
+
+        assertFalse("a bare 12f is a pixel translation", code.contains("else 12f"))
+        assertTrue("the lift must be converted from dp", code.contains("12.dp.toPx()"))
+        assertTrue(
+            "the entrance must be a single Animatable keyed on the group",
+            Regex("val entrance = remember\\(group\\.key\\) \\{ Animatable").containsMatchIn(code)
+        )
+        assertEquals(
+            "alpha, translation and scale must all read that one value",
+            3,
+            Regex("entrance\\.value").findAll(code).count()
+        )
+    }
+
+    /**
+     * A control's fill and its label travel together.
+     *
+     * `rememberStateColor` exists because a container easing while its content
+     * snaps puts the *destination's* ink on the *origin's* fill for the length of
+     * the transition - a pair the scheme never designed, and the lowest-contrast
+     * frame in the page. The library's type switch and filter pills, the reply
+     * privacy rows and the board's Add pill each did exactly that: their container
+     * was animated, their label was a plain `if`. One progress feeds both roles.
+     */
+    @Test
+    fun `an animated pill eases its label with its fill`() {
+        listOf(
+            "screens/library/NovaLibraryChrome.kt",
+            "screens/profile/MessageDetailSheet.kt",
+            "screens/tier/TierBoardChrome.kt"
+        ).forEach { path ->
+            val code = ui(path)
+
+            assertTrue(
+                "$path must drive its pill from one scalar progress",
+                code.contains("val progress by animateFloatAsState(")
+            )
+            assertTrue(
+                "$path animates its container but leaves its content snapping",
+                Regex("val container = lerp\\(").containsMatchIn(code) &&
+                    Regex("val content = lerp\\(").containsMatchIn(code)
+            )
+        }
+    }
+
+    private fun codeOnly(text: String): String =
+        text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
+
+    private fun findProjectRoot(): File {
+        var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (!File(candidate, "gradle.properties").isFile) {
+            candidate = candidate.parentFile ?: error("could not locate project root")
+        }
+        return candidate
+    }
+}

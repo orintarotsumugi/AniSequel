@@ -1,7 +1,6 @@
 package com.anisequel.ui.screens.tier
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -110,6 +110,8 @@ internal fun tierBoardEmptyStateMessage(
         "Your ${mediaType.libraryLabel} did not load, so there is nothing to rank yet."
     candidatesCount == 0 ->
         "There is nothing on your ${mediaType.libraryLabel} to rank yet."
+    candidatesCount == 1 ->
+        "Rank 1 title by its AniList score, or place it yourself."
     else ->
         "Rank $candidatesCount titles by their AniList score, or place them yourself."
 }
@@ -232,20 +234,25 @@ private fun AddTitlesPill(onClick: () -> Unit, enabled: Boolean) {
     // that answered a finger with nothing at all, which made a live "Add" and a
     // disabled one feel like the same piece of artwork.
     val interactionSource = remember { MutableInteractionSource() }
-    val container by animateColorAsState(
-        targetValue = if (enabled) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
-        label = "tier_add_container"
+    // One progress for the fill and the word. The pill's fill eased while its
+    // label switched on the first frame, so the disabled state's grey ink sat on
+    // the still-tinted container for the length of the fade - a pair the scheme
+    // never pairs, on the control whose whole job is to say whether it is live.
+    val progress by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0f,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "tier_add_progress"
     )
-    val content = if (enabled) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val container = lerp(
+        MaterialTheme.colorScheme.surfaceContainerHigh,
+        MaterialTheme.colorScheme.primaryContainer,
+        progress
+    )
+    val content = lerp(
+        MaterialTheme.colorScheme.onSurfaceVariant,
+        MaterialTheme.colorScheme.onPrimaryContainer,
+        progress
+    )
 
     Row(
         modifier = Modifier

@@ -1,15 +1,18 @@
 package com.anisequel.ui.screens.notifications
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import com.anisequel.domain.notifications.NotificationGroup
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import java.time.Instant
@@ -60,36 +63,39 @@ internal fun NotificationEntrance(
     // card came back into view - a list that looked like it was re-arriving on every
     // scroll. The key stays the group, so a genuinely new notification still enters.
     var shown by rememberSaveable(group.key) { mutableStateOf(false) }
+    // One progress for the whole entrance.
+    //
+    // Fade, lift and scale used to be three `animateFloatAsState`s on three
+    // different tokens, so a card finished fading while it was still rising: one
+    // arrival delivered in two stages, from ninety animatables for a screenful of
+    // thirty rows. A single no-bounce spatial spring drives all three, so they
+    // land together, and `SettleSpatial` is the token that keeps a bouncy
+    // overshoot from carrying alpha past 1 or the card past its resting size.
+    //
+    // In dp, converted once. The lift used to be a bare `12f`, and a
+    // `graphicsLayer` translation is in *pixels*: on a 3x display the card rose
+    // 4dp instead of 12, so the one part of the entrance that makes it read as
+    // arriving rather than appearing was very nearly absent on exactly the phones
+    // with the most pixels to show it. Every other entrance in the app converts
+    // (`sheetEntrance` lifts 22.dp.toPx()).
+    val liftPx = with(LocalDensity.current) { 12.dp.toPx() }
+    val entrance = remember(group.key) { Animatable(if (shown) 1f else 0f) }
     LaunchedEffect(group.key) {
         if (index < 10) delay(index * 26L)
+        // Recorded before the animation so a row scrolled away mid-entrance comes
+        // back settled instead of replaying it - the same reason this is saved.
         shown = true
+        entrance.animateTo(1f, ExpressiveMotion.SettleSpatial)
     }
-    val alpha by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = ExpressiveMotion.FastEffects,
-        label = "inbox_card_fade"
-    )
-    val lift by animateFloatAsState(
-        targetValue = if (shown) 0f else 12f,
-        animationSpec = ExpressiveMotion.DefaultSpatial,
-        label = "inbox_card_lift"
-    )
-    // The card already faded and rose; the small scale closes the entrance on
-    // the same spatial spring as the rest of the app instead of leaving the last
-    // frame to a hard alpha cut. These are draw-phase values, so the list is not
-    // re-measured on every frame.
-    val scale by animateFloatAsState(
-        targetValue = if (shown) 1f else 0.965f,
-        animationSpec = ExpressiveMotion.FastSpatial,
-        label = "inbox_card_scale"
-    )
     NotificationCard(
         group = group,
         onClick = onOpen,
         now = now,
         modifier = modifier.graphicsLayer {
-            this.alpha = alpha
-            translationY = lift
+            // Draw-phase reads: the list is not re-measured on every frame.
+            this.alpha = entrance.value
+            translationY = (1f - entrance.value) * liftPx
+            val scale = 0.965f + 0.035f * entrance.value
             scaleX = scale
             scaleY = scale
         }

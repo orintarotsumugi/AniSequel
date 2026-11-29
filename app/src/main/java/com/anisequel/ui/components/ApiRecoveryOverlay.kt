@@ -73,14 +73,28 @@ fun ApiRecoveryOverlay(
 ) {
     val haptics = LocalHapticFeedback.current
 
+    // The buzz belongs to the appearance; the dwell belongs to the window.
+    //
+    // One effect used to do both, and it kept counting while the app was behind
+    // another one: a recovery that arrived as the reader switched away had
+    // finished its eight seconds before they came back, so the card that explains
+    // what just happened was gone and the page simply looked as it always had.
+    // Every other clock in the app stops with the window (`ProfileClock`, the
+    // dashboard's freshness check, the joke schedule); this one now does too, and
+    // the reader gets the full dwell of the card they can actually see. Splitting
+    // the haptic out is what keeps a resume from buzzing a second time.
+    val resumed = rememberIsResumed()
     LaunchedEffect(visible) {
         if (visible) {
             haptics.performHapticFeedback(
                 androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
             )
-            delay(RECOVERY_OVERLAY_MILLIS)
-            onFinished()
         }
+    }
+    LaunchedEffect(visible, resumed) {
+        if (!visible || !resumed) return@LaunchedEffect
+        delay(RECOVERY_OVERLAY_MILLIS)
+        onFinished()
     }
 
     AnimatedVisibility(

@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -125,19 +126,32 @@ internal fun BoxScope.MainBarHost(
         // bottom edge instead of being uncovered by it. Bouncy on the way in and plain
         // fast on the way out - a control that wobbles while it is leaving reads as a
         // dropped frame, not as a flourish.
+        //
+        // The origin is the bottom edge, not the centre. `scaleIn` and `scaleOut`
+        // default to `TransformOrigin.Center`, so the bar did the opposite of the
+        // sentence above: it shrank towards its own middle - a pill hovering over the
+        // edge and zooming - while the slide moved it up out of that edge. The two
+        // moves only read as one when they share a hinge.
+        //
+        // Both scales are 0.96. The entrance used to start at 0.90, so the bar shrank
+        // by a tenth of its width on the way out and by a twentieth of it on the way
+        // back: leaving was a bigger move than arriving, for a surface whose only
+        // direction of travel is vertical.
         enter = slideInVertically(
             animationSpec = RouteTabSlideSpring,
             initialOffsetY = { height -> height }
         ) + scaleIn(
-            initialScale = 0.90f,
-            animationSpec = ExpressiveMotion.BouncySpatial
+            initialScale = 0.96f,
+            animationSpec = ExpressiveMotion.BouncySpatial,
+            transformOrigin = TransformOrigin(0.5f, 1f)
         ) + fadeIn(ExpressiveMotion.FastEffects),
         exit = slideOutVertically(
             animationSpec = RouteTabSlideSpring,
             targetOffsetY = { height -> height }
         ) + scaleOut(
             targetScale = 0.96f,
-            animationSpec = ExpressiveMotion.FastSpatial
+            animationSpec = ExpressiveMotion.FastSpatial,
+            transformOrigin = TransformOrigin(0.5f, 1f)
         ) + fadeOut(ExpressiveMotion.FastEffects),
         modifier = Modifier.align(Alignment.BottomCenter)
     ) {

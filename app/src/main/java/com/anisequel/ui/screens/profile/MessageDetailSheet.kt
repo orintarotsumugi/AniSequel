@@ -1,6 +1,7 @@
 package com.anisequel.ui.screens.profile
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -681,20 +683,25 @@ private fun ReplyPrivacyChoice(
     testTag: String,
     onClick: () -> Unit
 ) {
-    val container by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
-        label = "reply_privacy_container_$label"
+    // One progress for both roles, for the reason `rememberStateColor` records:
+    // the fill eased while the word snapped, so the middle of the transition drew
+    // the destination's ink on the origin's fill - the lowest-contrast frame in
+    // the sheet, on the one row a reader is about to tap.
+    val progress by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "reply_privacy_progress_$label"
     )
-    val content = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val container = lerp(
+        MaterialTheme.colorScheme.surfaceContainerHigh,
+        MaterialTheme.colorScheme.primaryContainer,
+        progress
+    )
+    val content = lerp(
+        MaterialTheme.colorScheme.onSurfaceVariant,
+        MaterialTheme.colorScheme.onPrimaryContainer,
+        progress
+    )
     Row(
         modifier = Modifier
             .clip(MaterialTheme.shapes.small)

@@ -1,5 +1,7 @@
 package com.anisequel.ui.components.update
 
+import java.util.Locale
+
 /**
  * What to tell a user who has to allow AniSequel to install apps, on a phone whose
  * Settings screen this app cannot see.
@@ -127,5 +129,8 @@ internal object InstallPermissionGuide {
      * would.
      */
     private infix fun String?.isBrand(brand: String): Boolean =
-        this?.lowercase()?.contains(brand) == true
+        // `lowercase()` with no locale maps I to a dotless i on a Turkish phone,
+        // so a HUAWEI build was not a Huawei: it matched no brand and fell back to
+        // the generic steps. `Locale.ROOT` is the same comparison in every locale.
+        this?.lowercase(Locale.ROOT)?.contains(brand) == true
 }

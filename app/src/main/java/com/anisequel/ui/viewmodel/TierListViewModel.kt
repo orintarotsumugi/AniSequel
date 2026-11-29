@@ -23,6 +23,7 @@ import com.anisequel.domain.tier.seedFromScores
 import com.anisequel.domain.tier.unseedableCount
 import com.anisequel.domain.tier.withPlacement
 import com.anisequel.domain.tier.withoutOrphans
+import com.anisequel.ui.format.counted
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -422,12 +423,13 @@ class TierListViewModel(
                 val placed = assignment.tierIdByMediaId.size
                 _notice.value = when {
                     placed == 0 -> "Nothing to rank yet - none of your titles has a score."
-                    skipped > 0 -> "Ranked $placed titles. $skipped " +
+                    skipped > 0 -> "Ranked ${counted(placed, "title")}. " +
+                        "${counted(skipped, "title")} " +
                         (if (skipped == 1) "has" else "have") +
                         " no score yet and " +
                         (if (skipped == 1) "was" else "were") +
                         " left for you to place."
-                    else -> "Ranked $placed titles."
+                    else -> "Ranked ${counted(placed, "title")}."
                 }
             } catch (error: Throwable) {
                 _notice.value = "Couldn't rank from scores - ${
