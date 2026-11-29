@@ -609,10 +609,14 @@ jobs:
       - name: Surface build errors as annotations
         if: failure()
         run: |
-          { grep -E "^(e|w): |^FAILURE: |^\* What went wrong|Execution failed for task" "$RUNNER_TEMP/unit-tests.log" || true; } \
-            | head -10 | while IFS= read -r line; do
-              echo "::error title=build::${line}"
-            done
+          LOG="$RUNNER_TEMP/unit-tests.log"
+          # Kotlin compiler diagnostics first: they name the file, line and reason.
+          grep -E "^e: .*\.kt:[0-9]+" "$LOG" | head -8 | while IFS= read -r line; do
+            echo "::error title=kotlin::${line}"
+          done || true
+          grep -E "^\* What went wrong" -A 3 "$LOG" | head -4 | while IFS= read -r line; do
+            echo "::error title=build::${line}"
+          done || true
 
       - name: Build APK for Review or Release
         env:
