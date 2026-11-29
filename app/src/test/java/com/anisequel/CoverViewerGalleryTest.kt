@@ -174,7 +174,10 @@ class CoverViewerGalleryTest {
         assertTrue(
             "the chrome has no visibility state, so the picture is the only thing " +
                 "on screen and there is no way to put the furniture away",
-            file.contains("var chromeShown by remember(media.id)")
+            // A namespace key, not the raw id: anime and manga share an id
+            // namespace, so an id-keyed state block could carry one title's
+            // hidden chrome onto the other's artwork.
+            file.contains("var chromeShown by remember(media.namespaceKey)")
         )
         assertTrue(
             "the pager is not handed a tap handler, so tapping the picture - which " +
