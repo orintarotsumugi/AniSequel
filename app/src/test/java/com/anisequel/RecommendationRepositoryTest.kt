@@ -297,6 +297,8 @@ class RecommendationRepositoryTest {
                     RecommendationAnimeDto(
                         animeId = 7,
                         title = "Mapped",
+                        genres = listOf("Action", "Fantasy"),
+                        tags = listOf("Magic", "Dungeon"),
                         type = "TV",
                         episodes = 12,
                         score = 88.5,

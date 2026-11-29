@@ -292,8 +292,11 @@ class RecommendationEngineTest {
         )
 
         assertEquals(listOf("Higher Score", "Best Match"), results.map { it.anime.title })
+
+        // The order is the score's; the percentage stays the 60/40 measurement.
+        assertEquals(80.0, results.first().percentage, 0.0001)
         // The percentage is still the untouched 60/40 figure.
-        assertEquals(80.0, results.last().percentage, 0.0001)
+        assertEquals(100.0, results.last().percentage, 0.0001)
     }
 
     @Test
