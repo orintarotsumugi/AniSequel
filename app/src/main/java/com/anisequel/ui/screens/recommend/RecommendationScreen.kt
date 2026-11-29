@@ -197,8 +197,11 @@ fun RecommendationScreen(
         }
     }
 
+    // Both halves of the guard matter: without a repository there is nothing to
+    // fetch the title with, and a sheet that could only ever show its own error
+    // is worse than no sheet. The demo route passes null here.
     val mediaId = openMediaId
-    if (mediaId != null) {
+    if (mediaId != null && repository != null) {
         RecommendationMediaSheet(
             mediaId = mediaId,
             repository = repository,
