@@ -440,4 +440,136 @@ class NotificationMappingTest {
 
         assertTrue(page.hasMore)
     }
+
+    /**
+     * The regression pin for the inbox that would not load.
+     *
+     * `activity` is an `ActivityUnion` - TextActivity | ListActivity |
+     * MessageActivity - and the inbox document selects the first two, so a
+     * notification about a liked or replied-to **message** carries an empty
+     * `activity` object. That is the live endpoint's own serialisation of a
+     * union member no fragment covers: verified with a public query, three
+     * `type_in: [TEXT]` rows and only a ListActivity fragment answered
+     * `"activities": [{}, {}, {}]`, not nulls.
+     *
+     * Decoded as `ProfileActivity`, whose `id` has no default, that object made
+     * Moshi reject the *entire page* ("Required value 'id' missing at
+     * $.data.Page.notifications[3].activity"), so one such notification left the
+     * inbox showing its error state on every retry - the retry re-sent the same
+     * request and got the same rows back.
+     *
+     * This test decodes real JSON rather than building the node by hand, because
+     * the defect lived in the Moshi adapter and a hand-built node cannot express
+     * it.
+     */
+    @Test
+    fun `an activity no fragment covers decodes instead of failing the page`() {
+        val json = """
+            {
+              "Viewer": { "unreadNotificationCount": 2 },
+              "Page": {
+                "pageInfo": { "hasNextPage": false },
+                "notifications": [
+                  {
+                    "__typename": "ActivityLikeNotification",
+                    "id": 91,
+                    "type": "ACTIVITY_LIKE",
+                    "activityId": 555,
+                    "context": "liked your activity",
+                    "createdAt": 100,
+                    "user": { "id": 7, "name": "Someone", "avatar": { "large": "https://img/u.jpg" } },
+                    "activity": {}
+                  },
+                  {
+                    "__typename": "ActivityReplyNotification",
+                    "id": 92,
+                    "type": "ACTIVITY_REPLY",
+                    "activityId": 777,
+                    "context": "replied to your activity",
+                    "createdAt": 200,
+                    "user": { "id": 8, "name": "Other" },
+                    "activity": {
+                      "id": 777,
+                      "type": "ANIME_LIST",
+                      "status": "completed",
+                      "progress": "12 of 12",
+                      "createdAt": 190,
+                      "siteUrl": "https://anilist.co/activity/777",
+                      "user": { "id": 9, "name": "Author" },
+                      "media": {
+                        "id": 44,
+                        "type": "ANIME",
+                        "title": { "romaji": "A Title" },
+                        "coverImage": { "large": "https://img/44.jpg" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val decoded = Moshi.Builder().build()
+            .adapter(NotificationsData::class.java)
+            .fromJson(json)
+        val rows = parseNotifications(requireNotNull(decoded)).notifications
+
+        // Both rows survive: the uncovered activity costs its own row detail, not
+        // the page, and the page stays newest-first.
+        assertEquals(listOf(92, 91), rows.map { it.id })
+
+        val reply = rows[0] as ActivityNotification
+        assertEquals(NotificationKind.ACTIVITY_REPLY, reply.kind)
+        assertEquals(777, reply.activityId)
+        assertEquals(44, reply.media?.id)
+        assertEquals(NotificationTarget.Activity(777, 44), reply.target)
+
+        val like = rows[1] as ActivityNotification
+        assertEquals(NotificationKind.ACTIVITY_LIKE, like.kind)
+        assertEquals(555, like.activityId)
+        // The notification's own `context` and non-null `activityId` are what the
+        // row still draws and opens; the uncovered body is simply absent.
+        assertEquals("liked your activity", like.context)
+        assertNull(like.activityText)
+        assertNull(like.activityUrl)
+        assertEquals("Someone", like.actor?.name)
+        assertEquals(NotificationTarget.Activity(555, null), like.target)
+    }
+
+    @Test
+    fun `a covered activity keeps its body and link`() {
+        val json = """
+            {
+              "Page": {
+                "pageInfo": { "hasNextPage": false },
+                "notifications": [
+                  {
+                    "__typename": "ActivityMentionNotification",
+                    "id": 61,
+                    "type": "ACTIVITY_MENTION",
+                    "activityId": 888,
+                    "context": "mentioned you",
+                    "createdAt": 40,
+                    "activity": {
+                      "id": 888,
+                      "type": "TEXT",
+                      "text": "the post body",
+                      "createdAt": 30,
+                      "siteUrl": "https://anilist.co/activity/888"
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val decoded = Moshi.Builder().build()
+            .adapter(NotificationsData::class.java)
+            .fromJson(json)
+        val row = parseNotifications(requireNotNull(decoded)).notifications.single()
+            as ActivityNotification
+
+        assertEquals(888, row.activityId)
+        assertEquals("the post body", row.activityText)
+        assertEquals("https://anilist.co/activity/888", row.activityUrl)
+        assertEquals(NotificationTarget.Activity(888, null), row.target)
+    }
 }
