@@ -573,7 +573,6 @@ jobs:
           # task name ("Task '' not found"), and quoting it bare would do the same.
           GRADLE_PROFILE: ${{ inputs.profile && '--profile' || '' }}
         run: |
-          set -o pipefail
           # A real gate, not an advisory step.
           #
           # The repository carries FindMissedSequelsUseCaseTest, ExampleUnitTest and
@@ -599,39 +598,8 @@ jobs:
           # compiled release classes instead of rebuilding them.
           ./gradlew test --stacktrace ${GRADLE_PROFILE:+"$GRADLE_PROFILE"} \
             -PanisequelVersionCode="${{ github.run_number }}" \
-            -PanisequelVersionName="${{ steps.version.outputs.version_name }}" 2>&1 \
-            | tee "$RUNNER_TEMP/unit-tests.log"
+            -PanisequelVersionName="${{ steps.version.outputs.version_name }}"
           echo "::endgroup::"
-
-      # Temporary diagnostic: a failed compile is only in the job log, which an
-      # anonymous reader (and the reviewing agent) cannot open. Re-emit the first
-      # lines as annotations, which the check-run API returns publicly.
-      - name: Surface build errors as annotations
-        if: failure()
-        run: |
-          LOG="$RUNNER_TEMP/unit-tests.log"
-          # Kotlin compiler diagnostics first: they name the file, line and reason.
-          grep -E "^e: .*\.kt:[0-9]+" "$LOG" | head -6 | while IFS= read -r line; do
-            echo "::error title=kotlin::${line}"
-          done || true
-          grep -E "^\* What went wrong" -A 2 "$LOG" | head -3 | while IFS= read -r line; do
-            echo "::error title=build::${line}"
-          done || true
-          # Failing tests next, straight from the JUnit XML.
-          cat > "$RUNNER_TEMP/failures.py" <<'PY'
-          import glob
-          import xml.etree.ElementTree as ET
-          for path in glob.glob("app/build/test-results/**/*.xml", recursive=True):
-              for case in ET.parse(path).getroot().iter("testcase"):
-                  for failure in case.findall("failure"):
-                      message = (failure.get("message") or "").strip().splitlines()
-                      head = message[0][:200] if message else ""
-                      print(f"{case.get('classname')}.{case.get('name')}: {head}")
-          PY
-          python3 "$RUNNER_TEMP/failures.py" > "$RUNNER_TEMP/failures.txt" || true
-          head -8 "$RUNNER_TEMP/failures.txt" | while IFS= read -r line; do
-            echo "::error title=test::${line}"
-          done || true
 
       - name: Build APK for Review or Release
         env:
