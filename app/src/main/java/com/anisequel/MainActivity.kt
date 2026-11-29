@@ -33,6 +33,7 @@ import com.anisequel.data.network.RateLimitNotice
 import com.anisequel.data.network.AniListErrorKind
 import com.anisequel.data.network.friendlyCopy
 import com.anisequel.data.network.SystemNotices
+import com.anisequel.data.notifications.NotificationLaunchPayload
 import com.anisequel.data.notifications.SystemNotifications
 import com.anisequel.data.repository.AniListRepositoryImpl
 import com.anisequel.data.repository.AniListSnapshots
@@ -68,6 +69,16 @@ class MainActivity : ComponentActivity() {
         /** Saved-state keys for a notification route that has not been opened yet. */
         private const val KEY_ALERT_ROUTE = "anisequel.notifications.pending_route"
         private const val KEY_ALERT_IDS = "anisequel.notifications.pending_ids"
+
+        /**
+         * The launch payload already handled, so a rotation can tell the
+         * replayed intent from a new tap. See `NotificationLaunchPayload`.
+         */
+        private const val KEY_LAUNCH_TOKEN = "anisequel.notifications.launch_token"
+
+        /** Requests that were still pending when the Activity was saved. */
+        private const val KEY_WIDGET_REQUEST = "anisequel.widget.pending_activity"
+        private const val KEY_INBOX_REQUEST = "anisequel.notifications.pending_inbox"
     }
 
     /**
@@ -197,6 +208,17 @@ class MainActivity : ComponentActivity() {
     private var pendingNotificationIds by mutableStateOf<IntArray?>(null)
 
     /**
+     * Identity of the launch payload this Activity has already consumed.
+     *
+     * The notification extras stay on the intent for the Activity's whole life,
+     * so something has to distinguish a rotation (same payload, already
+     * handled) from a fresh tap into a recreated Activity (restored bundle,
+     * new payload). [NotificationLaunchPayload] is that comparison; this is
+     * only the remembered value, saved in [onSaveInstanceState].
+     */
+    private var handledLaunchToken: String? = null
+
+    /**
      * Held so [onResume] can reach the updater.
      *
      * The controller is process-wide and created inside the composition, so it
@@ -271,33 +293,46 @@ class MainActivity : ComponentActivity() {
         // with the lifecycle callback that happened to be running.
         handleDeepLinkIntent(intent)
 
-        // The widget's tap, on a fresh launch only.
+        // The widget's tap, the inbox shortcut and an alert's route.
         //
-        // Guarded on `savedInstanceState`, because the extras live on the intent
-        // for as long as the Activity does: without the guard, a rotation would
-        // re-read the extra and jump back to the profile from wherever the user
-        // had navigated to since. `onNewIntent` is the other half of this - see
-        // below.
-        if (savedInstanceState == null &&
+        // Not guarded on `savedInstanceState` alone any more. Android hands a
+        // tap into a killed process to `onCreate` as a *restored* Activity with
+        // the new intent, so that guard dropped exactly the taps that matter
+        // most - the same failure the OAuth callback above documents, in a
+        // second place. The guard existed to stop a rotation replaying the
+        // extras, and `NotificationLaunchPayload` keeps that protection by
+        // comparing the payload with the one this Activity already handled.
+        val launchRoute = intent?.getStringExtra(SystemNotifications.EXTRA_OPEN_ROUTE)
+        val launchIds = intent?.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS)
+        val launchWidget =
             intent?.getBooleanExtra(EXTRA_WIDGET_OPEN_ACTIVITY, false) == true
-        ) {
-            openProfileActivityRequest = true
-        }
-        if (savedInstanceState == null &&
+        val launchInbox =
             intent?.getBooleanExtra(SystemNotifications.EXTRA_OPEN_NOTIFICATIONS, false) == true
+        if (NotificationLaunchPayload.isUnhandled(
+                route = launchRoute,
+                ids = launchIds,
+                openInbox = launchInbox,
+                openProfileActivity = launchWidget,
+                handledToken = savedInstanceState?.getString(KEY_LAUNCH_TOKEN)
+            )
         ) {
-            openNotificationsRequest = true
-        }
-        // Same fresh-launch guard as the widget: the route stays on the intent
-        // for the life of the Activity, and a rotation must not navigate again.
-        // A restored state means the tap was already read before the Activity
-        // was recreated, so the pending route comes from the bundle instead -
-        // that is what makes the destination survive process death.
-        if (savedInstanceState == null) {
             readNotificationAlertIntent(intent)
+            openProfileActivityRequest = launchWidget
+            openNotificationsRequest = launchInbox
+            handledLaunchToken = NotificationLaunchPayload.token(
+                route = launchRoute,
+                ids = launchIds,
+                openInbox = launchInbox,
+                openProfileActivity = launchWidget
+            )
         } else {
-            pendingNotificationRoute = savedInstanceState.getString(KEY_ALERT_ROUTE)
-            pendingNotificationIds = savedInstanceState.getIntArray(KEY_ALERT_IDS)
+            // Rotation, or a container restart with no new tap: keep the
+            // request that was still waiting and do not replay a handled one.
+            pendingNotificationRoute = savedInstanceState?.getString(KEY_ALERT_ROUTE)
+            pendingNotificationIds = savedInstanceState?.getIntArray(KEY_ALERT_IDS)
+            openProfileActivityRequest = savedInstanceState?.getBoolean(KEY_WIDGET_REQUEST) == true
+            openNotificationsRequest = savedInstanceState?.getBoolean(KEY_INBOX_REQUEST) == true
+            handledLaunchToken = savedInstanceState?.getString(KEY_LAUNCH_TOKEN)
         }
 
         setContent {
@@ -720,9 +755,14 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         // The route is cleared once AppNavigation has navigated, so this can
-        // only save a request that is still pending.
+        // only save a request that is still pending. The launch token is saved
+        // even when nothing is pending: that is what tells the next `onCreate`
+        // that the intent it is holding was already consumed.
         pendingNotificationRoute?.let { outState.putString(KEY_ALERT_ROUTE, it) }
         pendingNotificationIds?.let { outState.putIntArray(KEY_ALERT_IDS, it) }
+        handledLaunchToken?.let { outState.putString(KEY_LAUNCH_TOKEN, it) }
+        if (openProfileActivityRequest) outState.putBoolean(KEY_WIDGET_REQUEST, true)
+        if (openNotificationsRequest) outState.putBoolean(KEY_INBOX_REQUEST, true)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -741,7 +781,15 @@ class MainActivity : ComponentActivity() {
         }
         // A second alert tap while the app is already open. `singleTask` means
         // this is the only path it can take - it never reaches `onCreate`.
+        // Always consumed: this callback only runs for a newly delivered
+        // intent, so there is no rotation to guard against here.
         readNotificationAlertIntent(intent)
+        handledLaunchToken = NotificationLaunchPayload.token(
+            route = intent.getStringExtra(SystemNotifications.EXTRA_OPEN_ROUTE),
+            ids = intent.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS),
+            openInbox = intent.getBooleanExtra(SystemNotifications.EXTRA_OPEN_NOTIFICATIONS, false),
+            openProfileActivity = intent.getBooleanExtra(EXTRA_WIDGET_OPEN_ACTIVITY, false)
+        )
     }
 
     private fun readNotificationAlertIntent(intent: Intent?) {
@@ -749,7 +797,7 @@ class MainActivity : ComponentActivity() {
             ?.takeIf { it.isNotBlank() }
             ?: return
         pendingNotificationRoute = route
-        pendingNotificationIds = intent?.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS)
+        pendingNotificationIds = intent.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS)
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {

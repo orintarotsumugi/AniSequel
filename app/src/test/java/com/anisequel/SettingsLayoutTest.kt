@@ -329,7 +329,11 @@ class SettingsLayoutTest {
 
     @Test
     fun `the interface page exists and the theme page is only about colour`() {
-        val screen = source(settings + "SettingsScreen.kt")
+        // The enum and the hub stay in SettingsScreen; the dispatch body moved to
+        // SettingsPageContent. Read both so this still pins the one requirement:
+        // picking the page opens the one composable that owns it.
+        val screen = source(settings + "SettingsScreen.kt") +
+            source(settings + "SettingsPageContent.kt")
         assertTrue("the enum has no interface page", screen.contains("UI(\"Interface\""))
         assertTrue(
             "the hub has no door to the interface page",
@@ -543,7 +547,11 @@ class SettingsLayoutTest {
      */
     @Test
     fun `type and display size are one destination`() {
-        val screen = source(settings + "SettingsScreen.kt")
+        // The enum and the hub stay in SettingsScreen; the dispatch body moved to
+        // SettingsPageContent. Read both so either half can move without weakening
+        // the assertion that the merged page is the one that is opened.
+        val screen = source(settings + "SettingsScreen.kt") +
+            source(settings + "SettingsPageContent.kt")
         assertTrue(
             "the merged page is not in the page enum",
             screen.contains("TYPE_AND_DISPLAY(")

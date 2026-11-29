@@ -52,6 +52,9 @@ fun buildNotificationAlertDraft(group: NotificationGroup): NotificationAlertDraf
         is FollowNotification -> followCopy(group, newest)
         is MediaUpdateNotification -> mediaUpdateCopy(newest)
         is SubmissionNotification -> submissionCopy(newest)
+        is StaffSubmissionNotification -> personSubmissionCopy("staff", newest.actor?.name, newest.status, newest.notes)
+        is CharacterSubmissionNotification ->
+            personSubmissionCopy("character", newest.actor?.name, newest.status, newest.notes)
         is UnknownNotification -> return null
     }
 
@@ -72,7 +75,9 @@ private data class AlertCopy(val title: String, val text: String, val expanded: 
 private fun InboxNotification.alertTone(): NotificationAlertTone = when (this) {
     is AiringNotification,
     is MediaUpdateNotification -> NotificationAlertTone.MEDIA
-    is SubmissionNotification -> NotificationAlertTone.STATUS
+    is SubmissionNotification,
+    is StaffSubmissionNotification,
+    is CharacterSubmissionNotification -> NotificationAlertTone.STATUS
     else -> NotificationAlertTone.SOCIAL
 }
 
@@ -165,6 +170,29 @@ private fun submissionCopy(notification: SubmissionNotification): AlertCopy {
         text = if (status != null) "$title is $status." else "$title was updated.",
         expanded = preview(notification.notes)
     )
+}
+
+/** The person-entry sibling of [submissionCopy], for staff and characters. */
+private fun personSubmissionCopy(
+    noun: String,
+    subject: String?,
+    status: String?,
+    notes: String?
+): AlertCopy {
+    val name = subject?.takeIf(String::isNotBlank)
+    val state = status
+        ?.replace('_', ' ')
+        ?.lowercase(Locale.ROOT)
+        ?.replaceFirstChar { it.uppercase(Locale.ROOT) }
+        ?.takeIf(String::isNotBlank)
+    val line = when {
+        state == null -> "Your $noun submission was updated."
+        // The status describes the submission, not the person: "Yamada is
+        // Pending" read as if the staff member's own state were pending.
+        name != null -> "$name's $noun submission is $state."
+        else -> "Your $noun submission is $state."
+    }
+    return AlertCopy(title = "Submission update", text = line, expanded = preview(notes))
 }
 
 /**

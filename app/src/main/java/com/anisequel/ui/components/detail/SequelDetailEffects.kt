@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.posterUrl
 import com.anisequel.data.repository.CoverColorRepository
@@ -59,8 +60,7 @@ internal fun DetailPaletteEffect(
     val uniqueSeasons = LocalPosterUniqueSeasons.current
 
     LaunchedEffect(
-        subject.mediaId,
-        subject.media.type,
+        subject.media.namespaceKey,
         media.posterUrl,
         posterSource,
         posterOverlays,
@@ -186,15 +186,18 @@ internal class DetailEntrySheetMotion(
 @Composable
 internal fun rememberDetailEntrySheetMotion(
     mediaId: Int,
-    mediaType: String?,
+    // The namespace, not the raw type: an anime summary fills its type from null
+    // to ANIME after this overlay may already be open, and keying on the raw type
+    // closed the sheet and reset a drag under the reader's hand.
+    mediaKey: String,
     entryEditor: EntryEditor?,
     editState: EntryEditState,
     scope: CoroutineScope
 ): DetailEntrySheetMotion {
-    var showEntrySheet by rememberSaveable(mediaId, mediaType) { mutableStateOf(false) }
-    val sheetOffset = remember(mediaId, mediaType) { Animatable(1f) }
-    var sheetDragging by remember(mediaId, mediaType) { mutableStateOf(false) }
-    var dragFraction by remember(mediaId, mediaType) { mutableFloatStateOf(1f) }
+    var showEntrySheet by rememberSaveable(mediaKey) { mutableStateOf(false) }
+    val sheetOffset = remember(mediaKey) { Animatable(1f) }
+    var sheetDragging by remember(mediaKey) { mutableStateOf(false) }
+    var dragFraction by remember(mediaKey) { mutableFloatStateOf(1f) }
 
     val close: () -> Unit = {
         scope.launch {
@@ -219,13 +222,13 @@ internal fun rememberDetailEntrySheetMotion(
     // Opening My Entry is also the moment to retry an entry load that never landed.
     // `load` is a no-op once a draft exists, so this cannot spend a second request
     // on a healthy form.
-    LaunchedEffect(showEntrySheet, mediaId, mediaType, entryEditor) {
+    LaunchedEffect(showEntrySheet, mediaId, mediaKey, entryEditor) {
         if (showEntrySheet && entryEditor != null && editState.loadError != null) {
             editState.load(entryEditor, mediaId)
         }
     }
 
-    val readDragFraction: () -> Float = remember(mediaId, mediaType) { { dragFraction } }
+    val readDragFraction: () -> Float = remember(mediaId, mediaKey) { { dragFraction } }
 
     return DetailEntrySheetMotion(
         show = showEntrySheet,

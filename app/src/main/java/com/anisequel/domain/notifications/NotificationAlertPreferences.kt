@@ -51,7 +51,9 @@ data class NotificationAlertPreferences(
         NotificationKind.MEDIA_DATA_CHANGE,
         NotificationKind.MEDIA_MERGE,
         NotificationKind.MEDIA_DELETION -> mediaUpdates
-        NotificationKind.MEDIA_SUBMISSION_UPDATE -> submissions
+        NotificationKind.MEDIA_SUBMISSION_UPDATE,
+        NotificationKind.STAFF_SUBMISSION_UPDATE,
+        NotificationKind.CHARACTER_SUBMISSION_UPDATE -> submissions
         NotificationKind.UNKNOWN -> false
     }
 

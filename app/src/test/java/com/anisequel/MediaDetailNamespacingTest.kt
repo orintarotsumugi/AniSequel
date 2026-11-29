@@ -164,8 +164,8 @@ class MediaDetailNamespacingTest {
     /**
      * The type has to be normalised on the way in, or the cache misses on a title it
      * already holds. AniList's enum is uppercase and so is what the parser produces,
-     * but a hand-built node can carry either, and `MediaCoverKey` deliberately
-     * normalises only in `graphqlType`.
+     * but a hand-built node can carry either, so `MediaCoverKey` normalises in its
+     * constructor and every key - store, cover query or hand-built - agrees.
      */
     @Test
     fun `the type is normalised so casing cannot cause a miss`() = runTest {

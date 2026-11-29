@@ -60,22 +60,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The joke toast's control panel.
- *
- * The cards answer, in the order a reader asks them: whether Ani-chan runs, how
- * often and for how long, who she is and what mark she wears, how her lines
- * arrive, where she appears, what she may talk about, which moments invite her,
- * and what has been kept. The preview button is near the end because it is the
- * proof, not a preference - it asks the real host in `AppNavigation` for one
- * line, so what the reader sees is the actual pill at the actual edge rather
- * than a mock drawn in a card. The line-style card carries its own sample
- * because a text effect is judged by watching it, not by reading its name.
- *
- * The master switch and everything else are separate on purpose. "Off but
- * Chatty" is a real state: turning jokes back on should restore the pace, dwell,
- * tones and moments the reader chose rather than silently resetting them.
- */
-/**
  * One part of the joke page.
  *
  * The page was seven cards in one scroll - the switch and the persona, the line
@@ -451,9 +435,12 @@ private fun TextEffectCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 // A real line from the pool, drawn by the toast's own renderer at
                 // its own cadence - a mock here would be a second implementation.
+                // It used to carry an invented "pool" line, so the one preview whose
+                // job is to show the real cadence was the one line the app never
+                // speaks.
                 key(replay) {
                     JokeLineText(
-                        line = "The sequel was announced with a key visual and no date. That was 2019.",
+                        line = AppJokes.lines.first(),
                         effect = settings.textEffect,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -769,19 +756,24 @@ private fun TonesCard(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        JokeTone.entries.forEach { tone ->
-            val on = tone in active
-            SwitchRow(
-                title = tone.displayName,
-                subtitle = tone.subtitle,
-                checked = on,
-                onCheckedChange = { scope.launch { preferences.toggleTone(tone) } },
-                // The last tone on cannot be switched off: an empty pool would
-                // make the toast disappear with no explanation. The repository
-                // refuses the same write, because a UI flag is not a guarantee.
-                enabled = settings.enabled && !(on && active.size == 1),
-                modifier = Modifier.testTag("joke_tone_${tone.storageValue}")
-            )
+        // Spaced like every other stack of switch rows. Without the gap a checked
+        // row's rounded wash touched the next one, so two switched-on tones read as
+        // one tall slab rather than two rows.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            JokeTone.entries.forEach { tone ->
+                val on = tone in active
+                SwitchRow(
+                    title = tone.displayName,
+                    subtitle = tone.subtitle,
+                    checked = on,
+                    onCheckedChange = { scope.launch { preferences.toggleTone(tone) } },
+                    // The last tone on cannot be switched off: an empty pool would
+                    // make the toast disappear with no explanation. The repository
+                    // refuses the same write, because a UI flag is not a guarantee.
+                    enabled = settings.enabled && !(on && active.size == 1),
+                    modifier = Modifier.testTag("joke_tone_${tone.storageValue}")
+                )
+            }
         }
         Spacer(modifier = Modifier.height(6.dp))
         CollapsibleText(
@@ -806,15 +798,18 @@ private fun MomentsCard(
         icon = AppVectorIcons.Refresh,
         subtitle = "The timer is the baseline. These are extra invitations"
     ) {
-        JokeMoment.entries.forEach { moment ->
-            SwitchRow(
-                title = moment.displayName,
-                subtitle = moment.subtitle,
-                checked = moment in settings.moments,
-                onCheckedChange = { scope.launch { preferences.toggleMoment(moment) } },
-                enabled = settings.enabled,
-                modifier = Modifier.testTag("joke_moment_${moment.storageValue}")
-            )
+        // Same gap as the tones above, for the same merged-wash reason.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            JokeMoment.entries.forEach { moment ->
+                SwitchRow(
+                    title = moment.displayName,
+                    subtitle = moment.subtitle,
+                    checked = moment in settings.moments,
+                    onCheckedChange = { scope.launch { preferences.toggleMoment(moment) } },
+                    enabled = settings.enabled,
+                    modifier = Modifier.testTag("joke_moment_${moment.storageValue}")
+                )
+            }
         }
         Spacer(modifier = Modifier.height(6.dp))
         CollapsibleText(

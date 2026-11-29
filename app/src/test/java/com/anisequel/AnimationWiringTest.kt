@@ -321,8 +321,27 @@ class AnimationWiringTest {
             player.contains("webView.visibility = View.VISIBLE")
         )
         assertTrue(
-            "the WebView video surface requires its own hardware layer",
-            player.contains("setLayerType(View.LAYER_TYPE_HARDWARE, null)")
+            "the WebView stays on the platform default layer: a forced layer can leave " +
+                "the video plane black while the page keeps drawing",
+            player.contains("setLayerType(View.LAYER_TYPE_NONE, null)")
+        )
+        assertFalse(
+            "a forced layer over Chromium's video plane is the black-picture bug back",
+            player.contains("setLayerType(View.LAYER_TYPE_HARDWARE")
+        )
+        val playerViewModifier = viewer
+            .substringAfter("private fun NovaTrailerStage(")
+            .substringAfter("AndroidView(")
+            .substringBefore("factory = {")
+        assertTrue(
+            "the native player view must still fill the 16:9 frame",
+            playerViewModifier.contains("fillMaxSize()")
+        )
+        assertFalse(
+            "no alpha, scale or graphics layer may sit directly on the video view",
+            playerViewModifier.contains("alpha") ||
+                playerViewModifier.contains("scale") ||
+                playerViewModifier.contains("graphicsLayer")
         )
         assertFalse(
             "alpha animation on the native video surface can bring back the black-picture bug",

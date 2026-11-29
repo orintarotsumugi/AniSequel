@@ -24,11 +24,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -309,9 +309,13 @@ private fun TextSizeSection(
     scope: CoroutineScope
 ) {
     // Draft state so the drag is smooth and the sample follows the finger; the
-    // DataStore write happens once, when the thumb is released.
-    var draft by remember(committedScale) {
-        mutableFloatStateOf(committedScale.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE))
+    // DataStore write happens once, when the thumb is released. Saved as well as
+    // keyed: a rotation while the thumb is down restored the preference but lost the
+    // draft, so the sample and the percentage snapped back to the stored size under
+    // a finger that had not lifted - the same fault the Interface page's bar-lift
+    // slider already records.
+    var draft by rememberSaveable(committedScale) {
+        mutableStateOf(committedScale.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE))
     }
     val ratio = if (committedScale > 0f) draft / committedScale else 1f
     // The sample's layout height at 100%. Scaling it in the draw phase leaves the
@@ -324,6 +328,7 @@ private fun TextSizeSection(
         val overflow = (sampleHeightPx * (ratio - 1f)).coerceAtLeast(0f)
         (kotlin.math.ceil(overflow / (8f * density)) * 8f).dp
     }
+
     // The sample scales in the draw phase rather than by re-styling every text
     // run: multiplying `fontSize` on each drag tick re-laid-out the paragraph on
     // every frame, which made the preview jump and reflow instead of read like a
@@ -337,6 +342,16 @@ private fun TextSizeSection(
     // Only a value that changes discretely - a preset, the reset button, the
     // committed scale landing - is worth animating toward, and those arrive through
     // `draft`, which is already the source of this number.
+    //
+    // The draw-phase scale was still laid out at the card's full width, so every
+    // line above 100% ran past the right edge and the card clipped its last words -
+    // the horizontal half of the fault the reserved height fixed vertically. Laying
+    // the *unscaled* sample out in the width the scaled one will occupy
+    // (`maxWidth / ratio`) keeps the drawn block inside the card, and at large sizes
+    // it reproduces the app's own line breaks: the width shrinks by exactly the
+    // factor the type grows by. Below 100% it stays full width, so a smaller sample
+    // is simply a smaller block rather than a wider one.
+    val sampleWidthFraction = if (ratio > 1f) 1f / ratio else 1f
 
     SectionCard(
         title = "Text size",
@@ -393,6 +408,7 @@ private fun TextSizeSection(
         // every frame.
         Column(
             modifier = Modifier
+                .fillMaxWidth(sampleWidthFraction)
                 .onSizeChanged { sampleHeightPx = it.height }
                 .graphicsLayer {
                     scaleX = ratio
@@ -456,8 +472,9 @@ private fun TitleMotionSection(
     committedSpeed: Float,
     scope: CoroutineScope
 ) {
-    var draft by remember(committedSpeed) {
-        mutableFloatStateOf(
+    // Saved as well as keyed, for the rotation reason the text-size draft records.
+    var draft by rememberSaveable(committedSpeed) {
+        mutableStateOf(
             committedSpeed.coerceIn(
                 MIN_TITLE_SCROLL_DP_PER_SECOND,
                 MAX_TITLE_SCROLL_DP_PER_SECOND
