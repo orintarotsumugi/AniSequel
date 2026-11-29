@@ -94,6 +94,22 @@ import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
 import com.anisequel.ui.viewmodel.toMediaNode
 import kotlinx.coroutines.flow.collectLatest
+/**
+ * Home's rail state, or [MadeForYouUiState.Hidden] for a route that has no store.
+ *
+ * A plain `if` rather than `.uiState?.collectAsState(...)?.value`: a collect that
+ * only sometimes exists is a conditional composable call whose structure changes
+ * with the parameter, which is the shape Compose forbids. A stable branch is fine,
+ * and the parameter never changes for one composition.
+ */
+@Composable
+private fun rememberMadeForYouState(viewModel: MadeForYouViewModel?): MadeForYouUiState =
+    if (viewModel != null) {
+        viewModel.uiState.collectAsStateWithLifecycle().value
+    } else {
+        MadeForYouUiState.Hidden
+    }
+
 private val MaxContentWidth = 640.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,15 +170,7 @@ fun DashboardScreen(
     val uiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val appLayout = LocalAppLayout.current
 
-    // A plain `if` rather than `.uiState?.collectAsState(...)?.value`: a collect
-    // that only sometimes exists is a conditional composable call whose structure
-    // changes with the parameter, which is the shape Compose forbids. A stable
-    // branch is fine, and the parameter never changes for one composition.
-    val madeForYouState = if (madeForYouViewModel != null) {
-        madeForYouViewModel.uiState.collectAsStateWithLifecycle().value
-    } else {
-        MadeForYouUiState.Hidden
-    }
+    val madeForYouState = rememberMadeForYouState(madeForYouViewModel)
 
     // The connection status strip. The probe reads through the repository so it
     // asks the same client, with the same auth and the same classifier, as every

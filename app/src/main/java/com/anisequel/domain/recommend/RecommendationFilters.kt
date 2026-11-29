@@ -100,19 +100,29 @@ data class RecommendationFilters(
      * — treating a missing value as a wildcard — would make filters quietly stop
      * filtering on exactly the sparsest rows.
      */
-    fun matches(anime: DatasetAnime): Boolean {
-        val genres = RecommendationText.normalizeAll(anime.genres)
-        if (includeGenres.isNotEmpty() && includeGenres.none { RecommendationText.normalize(it) in genres }) {
+    fun matches(anime: DatasetAnime): Boolean =
+        matchesGenres(anime) && matchesTags(anime) && matchesColumns(anime)
+
+    /** An included genre must be present when any is selected; an excluded one must not. */
+    private fun matchesGenres(anime: DatasetAnime): Boolean {
+        val row = RecommendationText.normalizeAll(anime.genres)
+        if (includeGenres.isNotEmpty() && includeGenres.none { RecommendationText.normalize(it) in row }) {
             return false
         }
-        if (excludeGenres.any { RecommendationText.normalize(it) in genres }) return false
+        return excludeGenres.none { RecommendationText.normalize(it) in row }
+    }
 
-        val tags = RecommendationText.normalizeAll(anime.tags)
-        if (includeTags.isNotEmpty() && includeTags.none { RecommendationText.normalize(it) in tags }) {
+    /** The same rule for tags, kept separate so "Action" and "Isekai" cannot mix. */
+    private fun matchesTags(anime: DatasetAnime): Boolean {
+        val row = RecommendationText.normalizeAll(anime.tags)
+        if (includeTags.isNotEmpty() && includeTags.none { RecommendationText.normalize(it) in row }) {
             return false
         }
-        if (excludeTags.any { RecommendationText.normalize(it) in tags }) return false
+        return excludeTags.none { RecommendationText.normalize(it) in row }
+    }
 
+    /** The scalar columns, the year and studio selections, and the score floors. */
+    private fun matchesColumns(anime: DatasetAnime): Boolean {
         if (!matchesAny(types, anime.type)) return false
         if (!matchesAny(sources, anime.source)) return false
         if (!matchesAny(seasons, anime.season)) return false
