@@ -114,7 +114,11 @@ class FriendsAndMessagesTest {
 
         assertTrue(query.trimStart().startsWith("query"))
         // The inbox has no activity listing of its own.
-        assertTrue(query.contains("notifications(type_in: [ACTIVITY_MESSAGE])"))
+        assertTrue(
+            query.contains(
+                "notifications(type_in: [ACTIVITY_MESSAGE], resetNotificationCount: false)"
+            )
+        )
         assertTrue(query.contains("... on ActivityMessageNotification"))
         // `Page.notifications` answers a union, and the union is only resolvable
         // when the document asks which member each row is. Without this the
