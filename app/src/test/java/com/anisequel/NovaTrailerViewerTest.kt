@@ -95,9 +95,11 @@ class NovaTrailerViewerTest {
         assertTrue(html.contains("onStateChange: function (event) { report(\"state\", event.data); }"))
         assertTrue(html.contains("onError: function (event) { report(\"error\", event.data); }"))
 
-        // Ready is also the moment the embed is told to play: the autoplay parameter
-        // alone can leave the player cued and silent.
-        assertTrue(html.contains("try { player.playVideo(); } catch (e) {}"))
+        // Ready is not the moment playback starts. The view is still INVISIBLE here,
+        // and a play call into a hidden WebView is what left audio over a black frame.
+        assertFalse("the embed must not autoplay before the view is shown", html.contains("autoplay=1"))
+        val onReady = html.substringAfter("onReady: function (event) {").substringBefore("onStateChange")
+        assertFalse("onReady must only report, not play", onReady.contains("playVideo()"))
 
         // A request that arrives before the page has a player is dropped, not thrown:
         // the close can land on a document that is still empty.
@@ -198,6 +200,37 @@ class NovaTrailerViewerTest {
         assertTrue(viewer.contains("val backingAlpha: () -> Float = { if (closing) entranceProgress() else 1f }"))
         assertFalse(viewer.contains("entranceProgress = entrance.value,"))
         assertFalse(viewer.contains("backingAlpha: Float,"))
+    }
+
+    /**
+     * The page is shown before it is ever asked to play.
+     *
+     * A `WebView` that is INVISIBLE while the iframe starts can run its audio with
+     * no picture: Chromium has no visible view to attach the video surface to, and
+     * revealing the view after playback began does not reliably bring it back. The
+     * wrapper therefore has no `autoplay=1`, `onReady` only reports, and the factory
+     * waits one animation frame after `visibility = VISIBLE` before it sends `play`.
+     * This pins the order in the source; only a device can prove the picture.
+     */
+    @Test
+    fun `the page is shown before it is told to play`() {
+        val embed = codeOnly(File(root, EMBED).readText())
+
+        val visible = embed.indexOf("webView.visibility = View.VISIBLE")
+        val play = embed.indexOf("playNovaTrailer(webView)")
+        assertTrue("the view has to be shown somewhere", visible >= 0)
+        assertTrue("and the play command has to follow that switch", play > visible)
+        assertTrue(
+            "the play command has to wait for the visibility change to reach the window",
+            embed.contains("webView.postOnAnimation")
+        )
+        assertFalse("the page must not start itself while hidden", embed.contains("autoplay=1"))
+        assertFalse(
+            "onReady must not play before the reveal",
+            embed.substringAfter("onReady: function (event) {")
+                .substringBefore("onStateChange")
+                .contains("playVideo()")
+        )
     }
 
     /**
