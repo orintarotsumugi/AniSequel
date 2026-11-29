@@ -2916,8 +2916,8 @@ is a data loss, not a tidy-up. So:
 - The stamp is the epoch second a message was *opened*, never the second the tab was
   drawn: a badge that cleared the moment the list appeared would never be readable,
   which is the only thing it is for.
-- `resetNotificationCount` is still not sent. AniList's unread count is not this
-  app's to reset.
+- `resetNotificationCount: false` is sent explicitly. Omitting it is a reset on
+  load, and AniList's unread count is not this app's to clear.
 - The option switch lives on the tab rather than in Settings because it is about this
   list, and switching it off does not move the stamp: the two are separate decisions,
   and turning the badge back on should show what it showed before.
@@ -4371,9 +4371,9 @@ the reader has opened. The inbox therefore keeps its own read mark in
 Preferences DataStore, keyed by account: an id watermark plus the individual ids
 opened above it. The server count seeds that mark once, on the first page, and is
 never shown as the source of truth afterwards. `Mark all read` moves the local
-watermark and sends nothing; the app still never sends `resetNotificationCount`,
-because that mutation would clear the real account counter to make a local view
-look right. The same store survives process death, so a restart cannot resurrect
+watermark and sends nothing; the query sends `resetNotificationCount: false`
+explicitly, because omitting it would clear the real account counter to make a
+local view look right. The same store survives process death, so a restart cannot resurrect
 what the reader already opened.
 
 That local mark has one failure of its own: DataStore emits on a background

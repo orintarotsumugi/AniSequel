@@ -50,8 +50,9 @@ data class NotificationUiState(
  * The notification inbox state holder.
  *
  * The read mark is local and account-keyed (see [NotificationReadState]):
- * AniList has no per-item read flag, and this screen must not send
- * resetNotificationCount just because it opened. The server unread count is
+ * AniList has no per-item read flag, and this screen must not reset
+ * `resetNotificationCount` just because it opened; its queries send `false`.
+ * The server unread count is
  * used exactly once, to seed the first baseline; after that the watermark and
  * the individually-read set are the only things that decide a dot.
  *
