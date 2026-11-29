@@ -3,6 +3,9 @@ package com.anisequel
 import com.anisequel.data.model.MessageNode
 import com.anisequel.data.model.NotificationCommentNode
 import com.anisequel.data.model.NotificationNode
+import com.anisequel.data.model.NotificationPersonNode
+import com.anisequel.data.model.PersonImage
+import com.anisequel.data.model.PersonName
 import com.anisequel.data.model.NotificationThreadNode
 import com.anisequel.data.model.NotificationsData
 import com.anisequel.data.model.NotificationsPage
@@ -11,9 +14,11 @@ import com.anisequel.data.model.PageInfo
 import com.anisequel.data.repository.parseNotifications
 import com.anisequel.domain.notifications.ActivityNotification
 import com.anisequel.domain.notifications.AiringNotification
+import com.anisequel.domain.notifications.CharacterSubmissionNotification
 import com.anisequel.domain.notifications.MessageNotification
 import com.anisequel.domain.notifications.NotificationKind
 import com.anisequel.domain.notifications.NotificationTarget
+import com.anisequel.domain.notifications.StaffSubmissionNotification
 import com.anisequel.domain.notifications.ThreadNotification
 import com.anisequel.domain.notifications.UnknownNotification
 import com.squareup.moshi.Moshi
@@ -247,6 +252,191 @@ class NotificationMappingTest {
             NotificationNode(id = id, typename = "FollowingNotification", type = "FOLLOWING", createdAt = id)
         }
         val page = parseNotifications(NotificationsData(page = NotificationsPage(notifications = rows)))
+
+        assertTrue(page.hasMore)
+    }
+    @Test
+    fun `every documented union member maps to a named kind`() {
+        // One row per NotificationUnion member in the live schema. The enum is
+        // the stable half, so each pair is the exact `type` AniList sends.
+        val cases = listOf(
+            "AiringNotification" to "AIRING",
+            "FollowingNotification" to "FOLLOWING",
+            "ActivityMessageNotification" to "ACTIVITY_MESSAGE",
+            "ActivityMentionNotification" to "ACTIVITY_MENTION",
+            "ActivityReplyNotification" to "ACTIVITY_REPLY",
+            "ActivityReplySubscribedNotification" to "ACTIVITY_REPLY_SUBSCRIBED",
+            "ActivityLikeNotification" to "ACTIVITY_LIKE",
+            "ActivityReplyLikeNotification" to "ACTIVITY_REPLY_LIKE",
+            "ThreadCommentMentionNotification" to "THREAD_COMMENT_MENTION",
+            "ThreadCommentReplyNotification" to "THREAD_COMMENT_REPLY",
+            // Yes, the server answers THREAD_SUBSCRIBED for the object named
+            // ThreadCommentSubscribedNotification. This pair is the regression
+            // pin for mapping the longer spelling only.
+            "ThreadCommentSubscribedNotification" to "THREAD_SUBSCRIBED",
+            "ThreadCommentLikeNotification" to "THREAD_COMMENT_LIKE",
+            "ThreadLikeNotification" to "THREAD_LIKE",
+            "RelatedMediaAdditionNotification" to "RELATED_MEDIA_ADDITION",
+            "MediaDataChangeNotification" to "MEDIA_DATA_CHANGE",
+            "MediaMergeNotification" to "MEDIA_MERGE",
+            "MediaDeletionNotification" to "MEDIA_DELETION",
+            "MediaSubmissionUpdateNotification" to "MEDIA_SUBMISSION_UPDATE",
+            "StaffSubmissionUpdateNotification" to "STAFF_SUBMISSION_UPDATE",
+            "CharacterSubmissionUpdateNotification" to "CHARACTER_SUBMISSION_UPDATE"
+        )
+        val expected = mapOf(
+            "AiringNotification" to NotificationKind.AIRING,
+            "FollowingNotification" to NotificationKind.FOLLOWING,
+            "ActivityMessageNotification" to NotificationKind.ACTIVITY_MESSAGE,
+            "ActivityMentionNotification" to NotificationKind.ACTIVITY_MENTION,
+            "ActivityReplyNotification" to NotificationKind.ACTIVITY_REPLY,
+            "ActivityReplySubscribedNotification" to NotificationKind.ACTIVITY_REPLY_SUBSCRIBED,
+            "ActivityLikeNotification" to NotificationKind.ACTIVITY_LIKE,
+            "ActivityReplyLikeNotification" to NotificationKind.ACTIVITY_REPLY_LIKE,
+            "ThreadCommentMentionNotification" to NotificationKind.THREAD_COMMENT_MENTION,
+            "ThreadCommentReplyNotification" to NotificationKind.THREAD_COMMENT_REPLY,
+            "ThreadCommentSubscribedNotification" to NotificationKind.THREAD_COMMENT_SUBSCRIBED,
+            "ThreadCommentLikeNotification" to NotificationKind.THREAD_COMMENT_LIKE,
+            "ThreadLikeNotification" to NotificationKind.THREAD_LIKE,
+            "RelatedMediaAdditionNotification" to NotificationKind.RELATED_MEDIA_ADDITION,
+            "MediaDataChangeNotification" to NotificationKind.MEDIA_DATA_CHANGE,
+            "MediaMergeNotification" to NotificationKind.MEDIA_MERGE,
+            "MediaDeletionNotification" to NotificationKind.MEDIA_DELETION,
+            "MediaSubmissionUpdateNotification" to NotificationKind.MEDIA_SUBMISSION_UPDATE,
+            "StaffSubmissionUpdateNotification" to NotificationKind.STAFF_SUBMISSION_UPDATE,
+            "CharacterSubmissionUpdateNotification" to NotificationKind.CHARACTER_SUBMISSION_UPDATE
+        )
+        val rows = parseNotifications(
+            NotificationsData(
+                page = NotificationsPage(
+                    notifications = cases.mapIndexed { index, (typename, type) ->
+                        NotificationNode(id = index + 1, typename = typename, type = type, createdAt = index)
+                    }
+                )
+            )
+        ).notifications.associateBy { it.id }
+
+        assertEquals(cases.size, rows.size)
+        cases.forEachIndexed { index, (typename, _) ->
+            assertEquals(expected.getValue(typename), rows.getValue(index + 1).kind)
+        }
+    }
+
+    @Test
+    fun `a subscription update is mapped by its typename when the enum is absent`() {
+        val row = parseNotifications(
+            NotificationsData(
+                page = NotificationsPage(
+                    notifications = listOf(
+                        NotificationNode(
+                            id = 3,
+                            typename = "ThreadCommentSubscribedNotification",
+                            thread = NotificationThreadNode(id = 2, title = "thread"),
+                            comment = NotificationCommentNode(id = 4, comment = "reply")
+                        )
+                    )
+                )
+            )
+        ).notifications.single()
+
+        assertEquals(NotificationKind.THREAD_COMMENT_SUBSCRIBED, row.kind)
+        assertTrue(row is ThreadNotification)
+    }
+
+    @Test
+    fun `the thread subscribed wire enum does not fall to the unknown row`() {
+        val row = parseNotifications(
+            NotificationsData(
+                page = NotificationsPage(
+                    notifications = listOf(
+                        NotificationNode(
+                            id = 5,
+                            type = "THREAD_SUBSCRIBED",
+                            thread = NotificationThreadNode(id = 2, title = "thread"),
+                            comment = NotificationCommentNode(id = 4, comment = "reply")
+                        )
+                    )
+                )
+            )
+        ).notifications.single()
+
+        assertTrue(row is ThreadNotification)
+        assertEquals(NotificationKind.THREAD_COMMENT_SUBSCRIBED, row.kind)
+    }
+
+    @Test
+    fun `a staff submission keeps the staff member and its verdict`() {
+        val row = parseNotifications(
+            NotificationsData(
+                page = NotificationsPage(
+                    notifications = listOf(
+                        NotificationNode(
+                            id = 41,
+                            typename = "StaffSubmissionUpdateNotification",
+                            type = "STAFF_SUBMISSION_UPDATE",
+                            createdAt = 90,
+                            status = "ACCEPTED",
+                            notes = "Looks good",
+                            contexts = listOf("Staff submission"),
+                            staff = NotificationPersonNode(
+                                id = 42,
+                                name = PersonName(full = "Yoshida"),
+                                image = PersonImage(large = "https://img.example/s.jpg")
+                            )
+                        )
+                    )
+                )
+            )
+        ).notifications.single() as StaffSubmissionNotification
+
+        assertEquals(NotificationKind.STAFF_SUBMISSION_UPDATE, row.kind)
+        assertEquals(42, row.staffId)
+        assertEquals("ACCEPTED", row.status)
+        assertEquals("Looks good", row.notes)
+        assertEquals("Yoshida", row.actor?.name)
+        assertEquals("https://img.example/s.jpg", row.actor?.avatarUrl)
+        assertEquals(NotificationTarget.None, row.target)
+    }
+
+    @Test
+    fun `a character submission is visible without a type field`() {
+        val row = parseNotifications(
+            NotificationsData(
+                page = NotificationsPage(
+                    notifications = listOf(
+                        NotificationNode(
+                            id = 51,
+                            typename = "CharacterSubmissionUpdateNotification",
+                            createdAt = 70,
+                            status = "REJECTED",
+                            character = NotificationPersonNode(
+                                id = 52,
+                                name = PersonName(native = "主人公")
+                            )
+                        )
+                    )
+                )
+            )
+        ).notifications.single() as CharacterSubmissionNotification
+
+        assertEquals(NotificationKind.CHARACTER_SUBMISSION_UPDATE, row.kind)
+        assertEquals(52, row.characterId)
+        assertEquals("主人公", row.actor?.name)
+        assertNull(row.actor?.avatarUrl)
+    }
+
+    @Test
+    fun `pageInfo decides whether another page exists`() {
+        val page = parseNotifications(
+            NotificationsData(
+                page = NotificationsPage(
+                    pageInfo = PageInfo(hasNextPage = true),
+                    notifications = listOf(
+                        NotificationNode(id = 1, typename = "FollowingNotification", type = "FOLLOWING")
+                    )
+                )
+            )
+        )
 
         assertTrue(page.hasMore)
     }

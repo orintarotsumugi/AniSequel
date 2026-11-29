@@ -36,10 +36,11 @@ import java.util.Locale
  * A `WebView` is a real Android view in Compose's interop layer. Applying alpha or
  * scale compositing around its video surface can leave audio and player chrome
  * visible while the video plane is black. The view therefore stays fully opaque and
- * hardware-backed; it starts `INVISIBLE` and becomes `VISIBLE` only when the page
- * says the player is ready (or the reveal watchdog decides a slow load has to show
- * something). The Compose loading ring sits above it only while it is invisible,
- * rather than trying to fade through a native video surface.
+ * switches visibility discretely: it starts `INVISIBLE` and becomes `VISIBLE` only
+ * when the page says the player is ready (or the reveal watchdog decides a slow load
+ * has to show something). The Compose loading ring sits above it only while it is
+ * invisible, rather than trying to fade through a native video surface. The view is
+ * also left on the platform's default layer; see the layer comment below.
  *
  * ## The protocol: console in, script out
  *
@@ -90,21 +91,23 @@ internal fun createNovaTrailerPlayer(
         alpha = 1f
         visibility = View.INVISIBLE
         setBackgroundColor(AndroidColor.BLACK)
-        // A hardware layer, explicitly.
+        // The platform default layer, explicitly.
         //
-        // The trailer played over a black rectangle: audio, the player's own chrome,
-        // the title - and no picture. This view is a video surface inside a floating
-        // dialog window, and without a layer of its own the platform composites it
-        // through a path that drops the video plane while the rest of the page draws
-        // normally, which is why it read as "the sound works and the picture does
-        // not" rather than as a failed load. A hardware layer puts the WebView's
-        // whole output, video included, through its render node as one texture.
+        // This used to force LAYER_TYPE_HARDWARE for the same symptom: audio played,
+        // the player chrome drew, and the picture stayed black. That layer did not
+        // fix it - the picture is still black on WebView 159 beta with the layer in
+        // place - and it is the configuration the current report is against. A
+        // view-level hardware layer wraps Chromium's output in one render node,
+        // while the video plane is composited on Chromium's own path; the page can
+        // then draw normally with no video in it. Software is not the fallback: it
+        // cannot hold a video surface at all, which is the same symptom from the
+        // other side.
         //
-        // The opposite is the same report from the other side: `LAYER_TYPE_SOFTWARE`
-        // cannot hold a video surface at all, so a player forced into one plays audio
-        // and draws nothing. This is deliberately not that - and the app never sets a
-        // software layer on a view that shows video.
-        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // Do not force a layer here again without a device trace that names the
+        // missing layer: the platform default is the path Chromium's compositor is
+        // tested on, and a layer workaround only moves the black rectangle to a
+        // different WebView version. `NovaTrailerViewerTest` pins this configuration.
+        setLayerType(View.LAYER_TYPE_NONE, null)
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.allowFileAccess = false

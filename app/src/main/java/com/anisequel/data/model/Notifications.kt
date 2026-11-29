@@ -41,7 +41,24 @@ data class NotificationNode(
     val deletedMediaTitle: String? = null,
     val status: String? = null,
     val notes: String? = null,
-    val submittedTitle: String? = null
+    val submittedTitle: String? = null,
+    val staff: NotificationPersonNode? = null,
+    val character: NotificationPersonNode? = null
+)
+
+/**
+ * The staff member or character a submission notification is about.
+ *
+ * Those two union members carry no media: the subject of the row is the entry
+ * the viewer submitted, and the entry is a person. Both GraphQL types expose the
+ * same shape, so one flat node reads either, the way [PersonName] already reads
+ * `CharacterName` and `StaffName`.
+ */
+@JsonClass(generateAdapter = true)
+data class NotificationPersonNode(
+    val id: Int,
+    val name: PersonName? = null,
+    val image: PersonImage? = null
 )
 
 @JsonClass(generateAdapter = true)

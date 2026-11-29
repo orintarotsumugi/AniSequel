@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -57,7 +58,6 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.viewmodel.AuthViewModel
 import com.anisequel.ui.viewmodel.rememberApiStatusProbe
-import kotlin.enums.enumEntries
 /** The key the [rememberSaveableStateHolder] files the shelf under. */
 private const val HUB_SAVEABLE_KEY = "settings_hub"
 
@@ -606,6 +606,10 @@ private fun SettingsRoot(
     // viewport they were typed into.
     val hubScroll = rememberScrollState()
     val searching = searchQuery.isNotBlank()
+    // Which mode the previous run of the effect below was in. The effect is keyed on
+    // the query as well as the mode, so without this every keystroke looked like a
+    // mode change and could not be told from the first one.
+    var wasSearching by remember { mutableStateOf(searching) }
     LaunchedEffect(searching, searchQuery) {
         // Animated, not `scrollTo`, when the mode changes: the list is moving out of
         // the way of the field the reader is typing in, and a spring reads as the
@@ -616,8 +620,15 @@ private fun SettingsRoot(
         // scrolled through the first answer left the reader at that offset, with the
         // best matches for the new query drawn above the viewport they were typing
         // into - the same failure the mode change already fixed.
+        //
+        // The branches used to be the wrong way round: entering search took the
+        // `scrollTo` arm and leaving it took the animation, so the one change the
+        // comment above calls a mode change - the shelf giving way to the results -
+        // was the jump it was written to avoid. Refinement is the case that snaps.
+        val refining = searching && wasSearching
+        wasSearching = searching
         if (hubScroll.value != 0) {
-            if (searching) hubScroll.scrollTo(0) else hubScroll.animateScrollTo(0)
+            if (refining) hubScroll.scrollTo(0) else hubScroll.animateScrollTo(0)
         }
     }
 
@@ -842,19 +853,6 @@ private fun accountSubtitle(viewer: ViewerProfile?, watched: Int?, missed: Int?)
         .ifEmpty { "Your list, session and sign-in" }
 }
 
-/**
- * Resolves a search result's section name against the enum that owns it.
- *
- * The name rather than the enum instance so one `rememberSaveable` state can
- * carry a target for every shelf in Settings: an enum is not `Parcelable`, and one
- * typed state per shelf is the plumbing this replaces. An unknown name (a result
- * from a build that had a section this one dropped) resolves to null, which opens
- * the page at its shelf instead of crashing - the same honesty `SettingsSearch`
- * gives a result it cannot place.
- */
-private inline fun <reified T : Enum<T>> String?.toSection(): T? =
-    this?.let { name -> enumEntries<T>().firstOrNull { it.name == name } }
-
 /** The chip's short verdict, because `ApiReachability.label` is a sentence. */
 private fun ApiReachability.shortLabel(): String = when (this) {
     ApiReachability.ONLINE -> "Reachable"
@@ -877,128 +875,4 @@ private fun ApiReachability.health(): Boolean? = when (this) {
     ApiReachability.ONLINE, ApiReachability.SLOW, ApiReachability.RATE_LIMITED -> true
     ApiReachability.OFFLINE, ApiReachability.DOWN, ApiReachability.NO_ANSWER -> false
     ApiReachability.UNKNOWN -> null
-}
-
-/** The body of a hub page, with every control the old tabs had. */
-@Composable
-private fun SettingsPageContent(
-    page: SettingsPage,
-    authViewModel: AuthViewModel,
-    themePreferences: ThemePreferences,
-    jokePreferences: JokePreferences,
-    appLockPreferences: AppLockPreferences,
-    refreshIntervalPreferences: RefreshIntervalPreferences,
-    arrivingPreferences: ArrivingPreferences,
-    quickAddPreferences: QuickAddPreferences,
-    libraryPreferences: LibraryPreferences,
-    mainTabPreferences: MainTabPreferences,
-    changelogRepository: ChangelogRepository,
-    seasonalPreferences: SeasonalPreferences,
-    devicePreferences: DevicePreferences,
-    interfacePreferences: InterfacePreferences,
-    notificationPreferencesStore: NotificationPreferencesStore,
-    notificationReadStore: NotificationReadStore,
-    notificationAlertStore: com.anisequel.data.notifications.NotificationAlertStore,
-    viewer: ViewerProfile?,
-    onOpenNotifications: () -> Unit,
-    onNavigateToLogin: () -> Unit,
-    totalWatchedCount: Int?,
-    totalMissedCount: Int?,
-    cardPreviewEntries: List<MediaListEntryItem>,
-    /**
-     * The shelf section a search result asked for, as its enum's name.
-     *
-     * One string for every shelf instead of a typed state per shelf: the section
-     * resolves it against its own enum, so adding a sub-page no longer costs three
-     * states and two callbacks in this screen.
-     */
-    targetSection: String?,
-    onTargetConsumed: () -> Unit,
-    /** Leaves the open page for the Settings shelf; used by the pages that own theirs. */
-    onClosePage: () -> Unit
-) {
-    when (page) {
-        // The account page is reached from the hero card rather than a shelf row, so
-        // it does not own a header - `SettingsScreen` draws "AniList account" above
-        // it like any other flat page.
-        SettingsPage.ACCOUNT -> EditSettingsTab(
-            authViewModel = authViewModel,
-            onNavigateToLogin = onNavigateToLogin,
-            viewer = viewer,
-            totalWatchedCount = totalWatchedCount,
-            totalMissedCount = totalMissedCount
-        )
-        SettingsPage.APPEARANCE -> ThemeTab(
-            themePreferences = themePreferences,
-            pageTitle = page.title,
-            pageSubtitle = page.subtitle,
-            onClosePage = onClosePage,
-            initialSection = targetSection.toSection<ThemeSection>(),
-            onInitialSectionConsumed = onTargetConsumed
-        )
-        SettingsPage.UI -> InterfaceTab(
-            themePreferences = themePreferences,
-            interfacePreferences = interfacePreferences,
-            quickAddPreferences = quickAddPreferences,
-            pageTitle = page.title,
-            pageSubtitle = page.subtitle,
-            onClosePage = onClosePage,
-            previewEntries = cardPreviewEntries,
-            mainTabPreferences = mainTabPreferences,
-            initialSection = targetSection.toSection<InterfaceSection>(),
-            onInitialSectionConsumed = onTargetConsumed
-        )
-        SettingsPage.TYPE_AND_DISPLAY -> TypeDisplayTab(
-            themePreferences = themePreferences,
-            interfacePreferences = interfacePreferences,
-            pageTitle = page.title,
-            pageSubtitle = page.subtitle,
-            onClosePage = onClosePage,
-            initialSection = targetSection.toSection<TypeSection>(),
-            onInitialSectionConsumed = onTargetConsumed
-        )
-        SettingsPage.LIBRARY -> LibrarySettingsTab(
-            refreshIntervalPreferences = refreshIntervalPreferences,
-            arrivingPreferences = arrivingPreferences,
-            libraryPreferences = libraryPreferences,
-            mainTabPreferences = mainTabPreferences,
-            pageTitle = page.title,
-            pageSubtitle = page.subtitle,
-            onClosePage = onClosePage,
-            initialSection = targetSection.toSection<LibrarySection>(),
-            onInitialSectionConsumed = onTargetConsumed
-        )
-        SettingsPage.JOKES -> JokeSettingsTab(
-            jokePreferences = jokePreferences,
-            pageTitle = page.title,
-            pageSubtitle = page.subtitle,
-            onClosePage = onClosePage,
-            initialSection = targetSection.toSection<JokeSection>(),
-            onInitialSectionConsumed = onTargetConsumed
-        )
-        SettingsPage.SEASONAL -> SeasonalSettingsTab(
-            seasonalPreferences = seasonalPreferences
-        )
-        SettingsPage.DEVICE -> DeviceManagerTab(
-            seasonalPreferences = seasonalPreferences,
-            devicePreferences = devicePreferences,
-            themePreferences = themePreferences,
-            appLockPreferences = appLockPreferences
-        )
-        SettingsPage.NOTIFICATIONS -> NotificationSettingsPage(
-            preferencesStore = notificationPreferencesStore,
-            readStore = notificationReadStore,
-            alertStore = notificationAlertStore,
-            viewer = viewer,
-            onOpenInbox = onOpenNotifications
-        )
-        SettingsPage.UPDATES -> UpdatesSettingsTab(changelogRepository = changelogRepository)
-        SettingsPage.ABOUT -> InfoSettingsTab(
-            pageTitle = page.title,
-            pageSubtitle = page.subtitle,
-            onClosePage = onClosePage,
-            initialSection = targetSection.toSection<AboutSection>(),
-            onInitialSectionConsumed = onTargetConsumed
-        )
-    }
 }

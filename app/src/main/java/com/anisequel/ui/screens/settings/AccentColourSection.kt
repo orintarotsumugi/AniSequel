@@ -106,7 +106,7 @@ internal fun AccentColourSection(
         // wallpaper palette, so the roles are the live preview — no extra system
         // call to read the wallpaper again.
         if (settings.useDynamicColor) {
-            Spacer(modifier = Modifier.padding(top = 2.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Surface(
                 shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -237,7 +237,13 @@ internal fun AccentColourSection(
                 // only uncoloured circle in the row.
                 settings.customColorHex != null ->
                     "Custom hue: ${settings.customColorHex}. Tap it again to go back to the palette."
-                else -> "A custom hue refines the accent above any palette."
+                // A hint, not a state: this arm is also reached while an anime
+                // colour or a retained cover colour is what the theme is drawing,
+                // so claiming "the palette provides the accent" here would be the
+                // same wrong-label bug the pill above had. It says what the chips
+                // do instead.
+                else -> "Pick a hue to set the accent yourself. Tap the selected " +
+                    "hue again to go back to the palette."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

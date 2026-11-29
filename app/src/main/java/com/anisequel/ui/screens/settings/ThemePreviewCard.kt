@@ -93,8 +93,13 @@ fun ThemePreviewCard(
         // `AniSequelTheme`), so listing wallpaper above it named a colour the app
         // was not drawing - the same bug this ordering already fixed once for the
         // custom hue, reintroduced by retention gaining the background.
-        keptAnimeColor != null &&
-            keptAnimeColor.equals(themeSettings.customColorHex, ignoreCase = true) ->
+        //
+        // It used to *also* require the kept colour to equal the custom hue, which
+        // made the pill announce "Dynamic Wallpaper" or "Custom" whenever a hue set
+        // before the retention differed from the cover - naming a source that was
+        // not drawing anything. Retention alone is the condition; a custom hue is
+        // allowed to be stored underneath it and is still overridden.
+        keptAnimeColor != null ->
             "Anime, kept ($keptAnimeColor)"
         themeSettings.useDynamicColor -> "Dynamic Wallpaper"
         themeSettings.customColorHex != null -> "Custom (${themeSettings.customColorHex})"
@@ -266,7 +271,11 @@ fun ThemePreviewCard(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
+                                    // The sample name is long on purpose, and a
+                                    // card narrower than it (or a larger type
+                                    // scale) used to cut the last word mid-letter.
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
 
                                 Text(

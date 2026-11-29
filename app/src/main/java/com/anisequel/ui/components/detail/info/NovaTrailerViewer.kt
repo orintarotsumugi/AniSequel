@@ -341,7 +341,7 @@ private fun NovaTrailerStage(
                 .clip(MaterialTheme.shapes.medium)
                 // Drawn, not faded: a layer alpha here would composite the video plane
                 // with the rest of the frame, which is the black-picture failure the
-                // layer type in `createNovaTrailerPlayer` exists to avoid.
+                // player's layer comment describes.
                 .drawBehind { drawRect(Color.Black.copy(alpha = backingAlpha())) }
         ) {
             if (!session.revealed) {

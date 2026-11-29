@@ -76,7 +76,12 @@ internal fun CardTextPart(
     ) {
         CardDesignPreview(
             style = style,
-            design = design,
+            // The drafts, not the committed design: the preference is written on
+            // release, so a preview fed only by `design` sat still through the whole
+            // drag and updated after the finger left. This is the one control whose
+            // sample is directly above it, so the delay was the thing the reader was
+            // watching for.
+            design = design.copy(titleScale = titleDraft, ratingScale = ratingDraft),
             entries = entries,
             viewMode = viewMode,
             barTabs = barTabs
@@ -133,6 +138,9 @@ internal fun CardTextPart(
             onCheckedChange = onShowMyRatings,
             modifier = Modifier.testTag("show_my_ratings_switch")
         )
+        // A gap, because the checked row's wash is an opaque rounded shape: flush
+        // against its neighbour it read as one two-line slab with a pinched waist.
+        Spacer(modifier = Modifier.height(8.dp))
         SwitchRow(
             title = "Their rating, on their profile",
             subtitle = "Print the score the profile's owner gave, when you open " +
@@ -152,6 +160,7 @@ internal fun CardTextPart(
             onCheckedChange = { bold -> onCommit(design.copy(boldTitles = bold)) },
             modifier = Modifier.testTag("card_bold_titles_switch")
         )
+        Spacer(modifier = Modifier.height(8.dp))
         SwitchRow(
             title = "Scroll long names",
             subtitle = "A name too long for its line scrolls once it has rested, " +
@@ -424,6 +433,7 @@ internal fun CardPosterPart(
                 },
                 modifier = Modifier.testTag("poster_show_rating_switch")
             )
+            Spacer(modifier = Modifier.height(8.dp))
             SwitchRow(
                 title = "Genre on the poster",
                 subtitle = "The small genre line btttr prints along the bottom of the " +
@@ -434,6 +444,7 @@ internal fun CardPosterPart(
                 },
                 modifier = Modifier.testTag("poster_show_genre_switch")
             )
+            Spacer(modifier = Modifier.height(8.dp))
             SwitchRow(
                 title = "Trend label",
                 subtitle = "The \"New Series\" and \"Limited Series\" labels above the " +
@@ -458,6 +469,7 @@ internal fun CardPosterPart(
             onCheckedChange = { show -> onCommit(design.copy(showTitles = show)) },
             modifier = Modifier.testTag("card_show_titles_switch")
         )
+        Spacer(modifier = Modifier.height(8.dp))
         SwitchRow(
             title = "Show card score",
             subtitle = "Draw the score the card knows - your rating or the community " +
