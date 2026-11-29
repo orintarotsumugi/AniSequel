@@ -101,7 +101,10 @@ data class RecommendationFilters(
      * filtering on exactly the sparsest rows.
      */
     fun matches(anime: DatasetAnime): Boolean =
-        matchesGenres(anime) && matchesTags(anime) && matchesColumns(anime)
+        matchesGenres(anime) &&
+            matchesTags(anime) &&
+            matchesColumns(anime) &&
+            matchesDetails(anime)
 
     /** An included genre must be present when any is selected; an excluded one must not. */
     private fun matchesGenres(anime: DatasetAnime): Boolean {
@@ -121,7 +124,7 @@ data class RecommendationFilters(
         return excludeTags.none { RecommendationText.normalize(it) in row }
     }
 
-    /** The scalar columns, the year and studio selections, and the score floors. */
+    /** The seven scalar columns, each an "any of these" selection. */
     private fun matchesColumns(anime: DatasetAnime): Boolean {
         if (!matchesAny(types, anime.type)) return false
         if (!matchesAny(sources, anime.source)) return false
@@ -129,8 +132,11 @@ data class RecommendationFilters(
         if (!matchesAny(statuses, anime.status)) return false
         if (!matchesAny(countries, anime.countryOfOrigin)) return false
         if (!matchesAny(ratings, anime.rating)) return false
-        if (!matchesAny(dataSources, anime.dataSource)) return false
+        return matchesAny(dataSources, anime.dataSource)
+    }
 
+    /** The year and studio selections, then the two score floors. */
+    private fun matchesDetails(anime: DatasetAnime): Boolean {
         if (years.isNotEmpty() && anime.seasonYear !in years) return false
 
         if (studios.isNotEmpty()) {
@@ -141,13 +147,16 @@ data class RecommendationFilters(
         val score = anime.score ?: 0.0
         if (minScore != null && score < minScore) return false
 
-        if (minPopularity != null || maxPopularity != null) {
-            val popularity = anime.popularity ?: 0
-            if (minPopularity != null && popularity < minPopularity) return false
-            if (maxPopularity != null && popularity > maxPopularity) return false
-        }
+        return matchesPopularity(anime)
+    }
 
-        return true
+    /** An unstated bound is no bound; a row with no popularity counts as zero. */
+    private fun matchesPopularity(anime: DatasetAnime): Boolean {
+        if (minPopularity == null && maxPopularity == null) return true
+        val popularity = anime.popularity ?: 0
+        val aboveFloor = minPopularity == null || popularity >= minPopularity
+        val belowCeiling = maxPopularity == null || popularity <= maxPopularity
+        return aboveFloor && belowCeiling
     }
 
     /** Empty selection means "any"; otherwise the row's value must be one of them. */
