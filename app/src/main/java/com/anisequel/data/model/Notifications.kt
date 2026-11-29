@@ -32,7 +32,7 @@ data class NotificationNode(
     val commentId: Int? = null,
     val user: FollowUser? = null,
     val media: MediaNode? = null,
-    val activity: ProfileActivity? = null,
+    val activity: NotificationActivityNode? = null,
     val message: MessageNode? = null,
     val thread: NotificationThreadNode? = null,
     val comment: NotificationCommentNode? = null,
@@ -44,6 +44,44 @@ data class NotificationNode(
     val submittedTitle: String? = null,
     val staff: NotificationPersonNode? = null,
     val character: NotificationPersonNode? = null
+)
+
+/**
+ * The activity a like or reply notification points at.
+ *
+ * `activity` answers `ActivityUnion`, and AniList serialises a member the
+ * document does not cover as an **empty object**, not as null - measured against
+ * the live endpoint with a public query, not assumed:
+ *
+ *     Page.activities(type_in: [TEXT]) { ... on ListActivity { id } }
+ *     -> "activities": [ {}, {}, {} ]
+ *
+ * `GET_NOTIFICATIONS` selects `TextActivity` and `ListActivity` only, so a
+ * notification about a liked or replied-to **message** activity arrives as that
+ * `{}`.
+ *
+ * This node used to be [ProfileActivity], whose `id` has no default, so Moshi
+ * refused the empty object with "Required value 'id' missing at
+ * $.data.Page.notifications[3].activity" - for the *whole page*. One such
+ * notification made the inbox unrenderable on every retry, and a retry could
+ * never help because the same rows come back. Every field is nullable here for
+ * the same reason the union is one flat node rather than a polymorphic
+ * hierarchy: an unknown or uncovered member may cost its own row's detail, never
+ * the page. The notification's own `activityId` is non-null in the schema, so the
+ * row still draws (from `context`) and still opens the right target.
+ */
+@JsonClass(generateAdapter = true)
+data class NotificationActivityNode(
+    val id: Int? = null,
+    @Json(name = "__typename") val typename: String? = null,
+    val type: String? = null,
+    val text: String? = null,
+    val status: String? = null,
+    val progress: String? = null,
+    val createdAt: Int? = null,
+    val siteUrl: String? = null,
+    val user: FollowUser? = null,
+    val media: MediaNode? = null
 )
 
 /**
