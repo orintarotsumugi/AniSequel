@@ -573,6 +573,7 @@ jobs:
           # task name ("Task '' not found"), and quoting it bare would do the same.
           GRADLE_PROFILE: ${{ inputs.profile && '--profile' || '' }}
         run: |
+          set -o pipefail
           # A real gate, not an advisory step.
           #
           # The repository carries FindMissedSequelsUseCaseTest, ExampleUnitTest and
@@ -598,8 +599,20 @@ jobs:
           # compiled release classes instead of rebuilding them.
           ./gradlew test --stacktrace ${GRADLE_PROFILE:+"$GRADLE_PROFILE"} \
             -PanisequelVersionCode="${{ github.run_number }}" \
-            -PanisequelVersionName="${{ steps.version.outputs.version_name }}"
+            -PanisequelVersionName="${{ steps.version.outputs.version_name }}" 2>&1 \
+            | tee "$RUNNER_TEMP/unit-tests.log"
           echo "::endgroup::"
+
+      # Temporary diagnostic: a failed compile is only in the job log, which an
+      # anonymous reader (and the reviewing agent) cannot open. Re-emit the first
+      # lines as annotations, which the check-run API returns publicly.
+      - name: Surface build errors as annotations
+        if: failure()
+        run: |
+          { grep -E "^(e|w): |^FAILURE: |^\* What went wrong|Execution failed for task" "$RUNNER_TEMP/unit-tests.log" || true; } \
+            | head -10 | while IFS= read -r line; do
+              echo "::error title=build::${line}"
+            done
 
       - name: Build APK for Review or Release
         env:
