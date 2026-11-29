@@ -52,6 +52,8 @@ import com.anisequel.data.repository.JokePreferences
 import com.anisequel.data.repository.InterfacePreferences
 import com.anisequel.data.repository.MainTabPreferences
 import com.anisequel.data.repository.OnboardingPreferences
+import com.anisequel.data.repository.RecommendationPreferences
+import com.anisequel.data.repository.RecommendationRepositoryImpl
 import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.DevicePreferences
 import com.anisequel.data.repository.SeasonalPreferences
@@ -109,6 +111,29 @@ object AppRoutes {
     const val NOTIFICATION_THREAD_ID_ARG = "threadId"
     const val NOTIFICATION_THREAD_COMMENT_ARG = "comment"
     const val TIER_LIST = "tier_list"
+
+    /**
+     * The dataset-backed recommendation destination.
+     *
+     * Both arguments are optional and always written by [recommendations], so a
+     * plain push is one string. `seedId = -1` means "no seed": a nav argument of
+     * `IntType` cannot parse an empty value, the same trap
+     * [notificationThread] documents, and "absent" only defaults when the
+     * parameter is not present at all.
+     */
+    const val RECOMMENDATIONS = "recommendations?seedId={seedId}&apply={apply}"
+    const val RECOMMENDATION_SEED_ARG = "seedId"
+
+    /**
+     * Whether the page should run its stored profile immediately.
+     *
+     * Home's "See all" means it; "Customize" and a title page's "Find Similar
+     * Anime" do not, because both open a form the reader is meant to adjust first.
+     */
+    const val RECOMMENDATION_APPLY_ARG = "apply"
+
+    fun recommendations(seedId: Int? = null, apply: Boolean = false): String =
+        "recommendations?seedId=${seedId ?: -1}&apply=$apply"
 
     /** The new look's feature hub. Hidden from the classic bar by design. */
     const val OTHER = "other"
@@ -511,6 +536,18 @@ fun AppNavigation(
             listCacheTtlMillis = refreshIntervalPreferences::currentStalenessMillis,
             snapshots = aniListSnapshots
         )
+    }
+
+    // The dataset recommendation service and the reader's saved profile. Both are
+    // application-scoped for the reason every preference here is: Home's rail and
+    // the full screen are two readers of one profile, and a second repository
+    // instance would build a second client for a page and a rail that are usually
+    // opened one after the other. The repository is cheap until its first request
+    // (see `RecommendationRepositoryImpl`), so a launch that never opens the
+    // feature pays nothing but the object.
+    val recommendationRepository = remember { RecommendationRepositoryImpl() }
+    val recommendationPreferences = remember(context) {
+        RecommendationPreferences(context.applicationContext)
     }
 
     // The inbox preferences and its local read watermark are app-scoped because
@@ -966,7 +1003,25 @@ fun AppNavigation(
                                 signedIn = authenticated != null
                             )
                         },
-                        onSignInAgain = authViewModel::logout
+                        onSignInAgain = authViewModel::logout,
+                        recommendationRepository = recommendationRepository,
+                        recommendationPreferences = recommendationPreferences,
+                        // The one hop from Home's rail (both actions) and from a
+                        // title page's "Find Similar Anime". Nothing else may push
+                        // this route: one destination, one spelling of it.
+                        onOpenRecommendations = { seedId, apply ->
+                            navController.navigateSingle(
+                                AppRoutes.recommendations(seedId = seedId, apply = apply)
+                            )
+                        }
+                    )
+
+                    recommendationDestination(
+                        navController = navController,
+                        recommendationRepository = recommendationRepository,
+                        recommendationPreferences = recommendationPreferences,
+                        aniListRepository = aniListRepository,
+                        entryEditor = sharedEntryEditor
                     )
 
                     profileDestinations(

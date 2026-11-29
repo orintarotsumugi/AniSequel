@@ -36,5 +36,7 @@ data class InfoPageArgs(
     val onOpenStudio: (Int, String?) -> Unit = { _, _ -> },
     val onOpenCharacter: ((Int) -> Unit)? = null,
     val onOpenStaff: ((Int) -> Unit)? = null,
-    val onEditEntry: (() -> Unit)? = null
+    val onEditEntry: (() -> Unit)? = null,
+    /** Opens the recommendation screen seeded with [MediaNode.id]; null hides the action. */
+    val onFindSimilar: ((MediaNode) -> Unit)? = null
 )

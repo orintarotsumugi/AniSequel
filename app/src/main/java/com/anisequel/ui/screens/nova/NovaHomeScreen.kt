@@ -35,6 +35,9 @@ import com.anisequel.ui.components.seasonal.SeasonalWind
 import com.anisequel.ui.navigation.mainBarClearance
 import com.anisequel.ui.screens.dashboard.ArrivingSection
 import com.anisequel.ui.screens.dashboard.DashboardDemoBanner
+import com.anisequel.ui.screens.recommend.MadeForYouSection
+import com.anisequel.ui.screens.recommend.MadeForYouUiState
+import com.anisequel.ui.screens.recommend.toMediaNode
 import com.anisequel.ui.theme.LocalHomeSequelStyle
 import com.anisequel.ui.theme.LocalShowContinueRail
 import com.anisequel.ui.viewmodel.DashboardUiState
@@ -86,6 +89,18 @@ fun NovaHomeScreen(
     onStatusSelected: (StatusFilter) -> Unit,
     onFormatSelected: (String?) -> Unit,
     onClearFilters: () -> Unit,
+    /**
+     * Home's recommendation rail.
+     *
+     * Defaulted to [MadeForYouUiState.Hidden] so the demo and a stranger's
+     * dashboard — which have no dataset profile to draw — do not have to pass
+     * "nothing" through a parameter that would still be one more place to get it
+     * wrong.
+     */
+    madeForYou: MadeForYouUiState = MadeForYouUiState.Hidden,
+    onSeeAllRecommendations: () -> Unit = {},
+    onCustomizeRecommendations: () -> Unit = {},
+    onOpenRecommendation: (MediaNode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val showContinueRail = LocalShowContinueRail.current
@@ -210,6 +225,20 @@ fun NovaHomeScreen(
                         modifier = Modifier.widthIn(max = maxWidth)
                     )
                 }
+            }
+
+            // Above the arriving rows and the missed-sequel feed: this is the
+            // discovery shelf, and "what next" reads better before "what you
+            // already track" than after it. Hidden entirely when the host passed
+            // no state (see the parameter's note).
+            item(key = "made_for_you", contentType = "rail") {
+                MadeForYouSection(
+                    state = madeForYou,
+                    onSeeAll = onSeeAllRecommendations,
+                    onCustomize = onCustomizeRecommendations,
+                    onOpenTitle = { anime -> onOpenRecommendation(anime.toMediaNode()) },
+                    modifier = Modifier.widthIn(max = maxWidth)
+                )
             }
 
             if (arrivingEnabled && state.arriving.isNotEmpty()) {
