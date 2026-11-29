@@ -3,6 +3,7 @@ package com.anisequel.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.anisequel.data.model.NotificationPage
 import com.anisequel.data.network.AniListErrorKind
 import com.anisequel.data.network.AniListException
 import com.anisequel.data.repository.AniListRepository
@@ -219,51 +220,7 @@ class NotificationViewModel(
 
                 aniListRepository.getNotifications(page = 1, forceRefresh = forceRefresh)
                     .onSuccess { page ->
-                        if (generation != loadGeneration) return@onSuccess
-                        // A reset in Settings can land after this request began. Re-read
-                        // the fence before deciding whether to seed, or the page would
-                        // treat the old anchored mark as current and leave the reset
-                        // half-applied until the next entry. Equal generations union
-                        // optimistic reads instead of replacing them.
-                        val stored = readStore.load(viewer.id)
-                        if (generation != loadGeneration) return@onSuccess
-                        readState = readState.reconcile(stored)
-                        if (!readState.anchored) {
-                            val anchored = NotificationReadState.anchorFor(
-                                ids = page.notifications.map { it.id },
-                                serverUnreadCount = page.serverUnreadCount
-                            ).copy(
-                                resetGeneration = readState.resetGeneration,
-                                // Keep a row the reader opened after a Settings reset
-                                // but before this page re-seeded the baseline.
-                                readIds = readState.readIds
-                            )
-                            readState = anchored
-                            readStore.anchor(viewer.id, anchored)
-                            if (generation != loadGeneration) return@onSuccess
-                        }
-                        nextPage = 2
-                        // A cached page-one read keeps the older pages already on
-                        // screen, or opening the tab would silently collapse a long
-                        // inbox back to its first page. A pull-to-refresh is the
-                        // deliberate replacement: the repository cleared every page,
-                        // so keeping rows from the old snapshot could leave a deleted
-                        // row on screen with no cache behind it.
-                        val keptOlder = if (forceRefresh) {
-                            emptyList()
-                        } else {
-                            olderRowsThan(page.notifications, _state.value.items)
-                        }
-                        _state.update {
-                            it.copy(
-                                loading = false,
-                                refreshing = false,
-                                items = merge(page.notifications, keptOlder),
-                                hasMore = page.hasMore,
-                                error = null
-                            )
-                        }
-                        invalidate()
+                        applyFirstPage(generation, viewer.id, page, forceRefresh)
                     }
                     .onFailure { failure -> failInitial(generation, failure) }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -280,6 +237,69 @@ class NotificationViewModel(
                 failInitial(generation, e)
             }
         }
+    }
+
+    /**
+     * Folds a fetched page one into the visible inbox.
+     *
+     * Split out of [load]: the read-mark rules are their own job, and the two of
+     * them in one method crossed the project's complexity ceiling the moment the
+     * request needed a failure fence around it. This half owns the baseline - it
+     * is seeded here and nowhere else, so a refresh can never re-seed a mark that
+     * already exists.
+     *
+     * Every write is fenced on [loadGeneration] again after the local mark is
+     * read: a Settings reset can land while that read is in flight.
+     */
+    private suspend fun applyFirstPage(
+        generation: Int,
+        accountId: Int,
+        page: NotificationPage,
+        forceRefresh: Boolean
+    ) {
+        if (generation != loadGeneration) return
+        // A reset in Settings can land after this request began. Re-read the fence
+        // before deciding whether to seed, or the page would treat the old anchored
+        // mark as current and leave the reset half-applied until the next entry.
+        // Equal generations union optimistic reads instead of replacing them.
+        val stored = readStore.load(accountId)
+        if (generation != loadGeneration) return
+        readState = readState.reconcile(stored)
+        if (!readState.anchored) {
+            val anchored = NotificationReadState.anchorFor(
+                ids = page.notifications.map { it.id },
+                serverUnreadCount = page.serverUnreadCount
+            ).copy(
+                resetGeneration = readState.resetGeneration,
+                // Keep a row the reader opened after a Settings reset but before
+                // this page re-seeded the baseline.
+                readIds = readState.readIds
+            )
+            readState = anchored
+            readStore.anchor(accountId, anchored)
+            if (generation != loadGeneration) return
+        }
+        nextPage = 2
+        // A cached page-one read keeps the older pages already on screen, or
+        // opening the tab would silently collapse a long inbox back to its first
+        // page. A pull-to-refresh is the deliberate replacement: the repository
+        // cleared every page, so keeping rows from the old snapshot could leave a
+        // deleted row on screen with no cache behind it.
+        val keptOlder = if (forceRefresh) {
+            emptyList()
+        } else {
+            olderRowsThan(page.notifications, _state.value.items)
+        }
+        _state.update {
+            it.copy(
+                loading = false,
+                refreshing = false,
+                items = merge(page.notifications, keptOlder),
+                hasMore = page.hasMore,
+                error = null
+            )
+        }
+        invalidate()
     }
 
     private fun failInitial(generation: Int, failure: Throwable) {
