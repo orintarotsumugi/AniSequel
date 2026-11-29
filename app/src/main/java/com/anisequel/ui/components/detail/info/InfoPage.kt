@@ -1,7 +1,5 @@
 package com.anisequel.ui.components.detail.info
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,6 +30,7 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.ThemeSong
 import com.anisequel.data.model.displayName
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.pageUrl
 import com.anisequel.data.repository.AniThemes
 import com.anisequel.data.repository.InfoBackdropBlur
@@ -39,6 +38,7 @@ import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.FullScreenCoverViewer
+import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.theme.LocalImmersiveMode
 import com.anisequel.ui.theme.immersiveDisplayInsets
 import com.anisequel.ui.viewmodel.QuickAddStatus
@@ -136,20 +136,19 @@ fun AnimeInfoPage(
     // Remembered so the docked bar's parameter stays identical across the page's
     // recompositions (the detail arriving, the theme songs landing): a fresh lambda
     // on every pass would make the bar recompose with it, for nothing.
+    // The shared opener, not a raw ACTION_VIEW: a device with no browser is a
+    // real configuration, and the old `runCatching` swallowed the failure into a
+    // tap that did nothing. The helper falls back to copying the URL and says so.
     val openOnAniList: () -> Unit = remember(context, media.pageUrl) {
-        {
-            runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(media.pageUrl)))
-            }
-        }
+        { openExternalUrlOrCopy(context, media.pageUrl) }
     }
 
-    var showCover by remember(media.id, media.type) { mutableStateOf(false) }
+    var showCover by remember(media.namespaceKey) { mutableStateOf(false) }
     // The poster's window bounds at the moment it was tapped. The viewer expands
     // its artwork out of this rectangle and shrinks back into it on the way out;
     // null (the Extras card, a host that opens the viewer without a poster) keeps
     // the plain fade.
-    var coverOrigin by remember(media.id, media.type) { mutableStateOf<Rect?>(null) }
+    var coverOrigin by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
     if (showCover) {
         FullScreenCoverViewer(
             media = media,
@@ -265,8 +264,10 @@ internal fun rememberThemeSongs(media: MediaNode): State<List<ThemeSong>> {
         ?: media.coverImage?.bestUrl
     return produceState(
         initialValue = emptyList(),
-        media.type,
-        media.id,
+        // The namespace, not the raw type: a summary's missing type made this
+        // fetch restart on the detail arrival, and the producer briefly cleared
+        // the row. `themes` itself refuses manga, which are not AnimeThemes data.
+        media.namespaceKey,
         artwork
     ) {
         value = AniThemes.repository().themes(media.id, media.type, artwork)
@@ -283,7 +284,7 @@ internal fun rememberThemeSongs(media: MediaNode): State<List<ThemeSong>> {
  * ## Keyed on [listState], and that key is the whole fix
  *
  * `SequelDetailSheet` hands this page a *different* `LazyListState` for every
- * title: it keys the state on `subject.mediaId` so following a relation starts the
+ * title: it keys the state on the media's namespace so following a relation starts the
  * new title at the top rather than inheriting the old one's offset. So when a
  * relation is opened, this helper is called again against the new list state - and
  * an unkeyed `remember` inside it would keep the *first* `derivedStateOf` it was

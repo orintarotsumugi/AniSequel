@@ -6,6 +6,16 @@ import com.anisequel.data.network.AnimeThemesApi
 import java.util.Locale
 
 /**
+ * Whether AnimeThemes can answer for this AniList namespace.
+ *
+ * `null` stays eligible: a list summary often opens before its type arrives, and
+ * the detail's poster fill is a cache hit rather than a second request. An
+ * explicit MANGA is the only answer that is certainly not anime data.
+ */
+internal fun themeSongsEligible(mediaType: String?): Boolean =
+    !mediaType.equals("MANGA", ignoreCase = true)
+
+/**
  * The title page's openings and endings, kept for a session.
  *
  * ## Why this is cached at all
@@ -66,6 +76,11 @@ class ThemeSongsRepository(
     }
 
     suspend fun themes(mediaId: Int, mediaType: String?, artworkUrl: String?): List<ThemeSong> {
+        // AnimeThemes is an *anime* database keyed by AniList id. Manga carry no
+        // openings or endings, and their ids occupy a separate AniList namespace,
+        // so asking for `manga/7` could return `anime/7`'s songs and print them
+        // under a manga. Refuse before spending the request, not after.
+        if (!themeSongsEligible(mediaType)) return emptyList()
         val key = cacheKey(mediaId, mediaType)
         val now = nowMillis()
         synchronized(cache) {

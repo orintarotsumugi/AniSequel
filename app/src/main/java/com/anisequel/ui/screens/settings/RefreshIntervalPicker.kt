@@ -18,7 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -72,8 +72,10 @@ internal fun RefreshIntervalPicker(
     // The draft, not the stored value, moves the thumb: the write lands on
     // release, and waiting for DataStore to echo it back would make every choice
     // feel a beat late. Remembering on the stored value is still what pulls the
-    // draft back when something else writes the preference.
-    var draftIndex by remember(selected) { mutableIntStateOf(selectedIndex) }
+    // draft back when something else writes the preference. Saved as well as keyed,
+    // so a rotation between touch-down and release keeps the stop under the thumb
+    // instead of snapping it back to the stored one.
+    var draftIndex by rememberSaveable(selected) { mutableIntStateOf(selectedIndex) }
     val preview = options[draftIndex.coerceIn(options.indices)]
     val sliderState = rememberBoundSliderState(
         value = draftIndex.toFloat(),

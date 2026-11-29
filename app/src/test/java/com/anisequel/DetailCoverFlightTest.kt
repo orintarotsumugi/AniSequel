@@ -349,12 +349,62 @@ class DetailCoverFlightTest {
             state.reveal() == 1f
         )
 
+        // btttr answers after the page has opened; the copy's URL changes and its
+        // painter reports Success again. That is a new picture for the close, not a
+        // second opening. Re-staging it here hid the page's own poster while the
+        // overlay stayed pinned at its final window rectangle, so scrolling moved
+        // the page underneath it.
+        state.onCopyReady()
+        assertTrue(
+            "a picture that arrives after the landing puts the copy back on stage, " +
+                "so the page's poster is hidden for an overlay that will not move",
+            state.reveal() == 1f
+        )
+
         state.begin()
         assertTrue(
             "the close has no copy to stage, so the poster is hidden for a flight " +
                 "that cannot happen and the sheet dismisses around a missing picture",
             state.reveal() == 0f
         )
+    }
+
+    /**
+     * The close can beat the opening to the frame it lands on.
+     *
+     * Back is live while the copy is still flying in. If the opening then finishes
+     * its spring, `land` hands the picture back to the page and the reverse flight
+     * loses its copy halfway home. `beginClose` owns the progress from that point.
+     */
+    @Test
+    fun aCloseThatOvertakesTheLandingKeepsTheCopyForTheWayBack() {
+        val target = DetailCoverTarget().apply {
+            record(
+                rect = Rect(16f, 64f, 132f, 238f),
+                shape = RoundedCornerShape(12.dp),
+                tint = Color.DarkGray,
+                elevation = 18.dp,
+                borderColor = Color.White,
+                borderWidth = 1.dp
+            )
+        }
+        val state = DetailCoverFlightState(
+            screenOrigin = Rect(40f, 400f, 140f, 550f),
+            target = target,
+            progress = Animatable(0f)
+        )
+
+        state.arm()
+        state.onCopyReady()
+        state.beginClose()
+        state.land()
+
+        assertTrue(
+            "the opening lands on top of the close, so the page's poster replaces " +
+                "the copy while it is flying home",
+            state.reveal() == 0f
+        )
+        assertTrue("the close did not take over the flight", state.isClosing)
     }
 
     /**
@@ -482,9 +532,11 @@ class DetailCoverFlightTest {
             text.contains("toScreenRect(rect, view.screenOffset())")
         )
         assertTrue(
-            "the page spends the screen rectangle without moving it into its own " +
-                "window",
-            text.contains("state.anchor(view.screenOffset())")
+            "the page spends the screen rectangle with the activity's window origin " +
+                "instead of the dialog's, so the copy starts in the wrong place " +
+                "whenever the two windows are not stacked at the display origin",
+            text.contains("val windowView = LocalView.current") &&
+                text.contains("anchor(windowView.screenOffset())")
         )
     }
 

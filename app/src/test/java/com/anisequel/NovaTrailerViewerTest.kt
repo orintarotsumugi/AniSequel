@@ -363,24 +363,28 @@ class NovaTrailerViewerTest {
     }
 
     /**
-     * The player must not be left to the platform's default compositing.
+     * The player stays on the platform default layer.
      *
-     * The report was "the audio is working but nothing is showing": the trailer played -
-     * sound, the player's chrome, the title - over a black rectangle. This is a video
-     * surface inside a floating dialog window, and without a layer of its own the video
-     * plane is dropped while the rest of the page draws normally. A hardware layer carries
-     * the whole output, video included, as one texture; a software layer cannot hold a
-     * video surface at all, which is the same symptom from the other side. Neither can be
-     * seen from a JVM test, so the call itself is pinned.
+     * This is the controlled configuration for the "audio is working but the picture is
+     * black" report. The view used to force a hardware layer for that same symptom; an
+     * explicit view-level layer wraps Chromium's output while the video plane is
+     * composited on Chromium's own path, so it can draw the page and leave the picture
+     * out. A software layer is not the alternative - it cannot hold a video surface at
+     * all, which is the same symptom from the other side. No JVM test can see the GPU;
+     * this pins the configuration, not the rendering result.
      */
     @Test
-    fun `the player asks for a hardware layer`() {
+    fun `the player keeps the platform default layer`() {
         val text = codeOnly(File(root, EMBED).readText())
 
         assertTrue(
-            "the player is composited by the platform default, so the video surface can " +
-                "be dropped while the audio plays",
-            text.contains("setLayerType(View.LAYER_TYPE_HARDWARE, null)")
+            "the player must declare the platform default instead of forcing a layer",
+            text.contains("setLayerType(View.LAYER_TYPE_NONE, null)")
+        )
+        assertFalse(
+            "a forced hardware layer is the black-picture configuration this test exists " +
+                "to keep out",
+            text.contains("LAYER_TYPE_HARDWARE")
         )
         assertFalse(
             "a software layer cannot hold a video surface: the audio plays and the frame " +

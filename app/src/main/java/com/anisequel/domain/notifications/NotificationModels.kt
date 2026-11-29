@@ -45,6 +45,8 @@ enum class NotificationKind {
     MEDIA_MERGE,
     MEDIA_DELETION,
     MEDIA_SUBMISSION_UPDATE,
+    STAFF_SUBMISSION_UPDATE,
+    CHARACTER_SUBMISSION_UPDATE,
     UNKNOWN
 }
 
@@ -83,7 +85,7 @@ enum class NotificationFilter(val label: String) {
         LIKES -> kind in LIKE_KINDS
         FOLLOWS -> kind == NotificationKind.FOLLOWING
         MEDIA_UPDATES -> kind in MEDIA_UPDATE_KINDS
-        SUBMISSIONS -> kind == NotificationKind.MEDIA_SUBMISSION_UPDATE
+        SUBMISSIONS -> kind in SUBMISSION_KINDS
     }
 
     private companion object {
@@ -113,6 +115,11 @@ enum class NotificationFilter(val label: String) {
             NotificationKind.MEDIA_DATA_CHANGE,
             NotificationKind.MEDIA_MERGE,
             NotificationKind.MEDIA_DELETION
+        )
+        val SUBMISSION_KINDS = setOf(
+            NotificationKind.MEDIA_SUBMISSION_UPDATE,
+            NotificationKind.STAFF_SUBMISSION_UPDATE,
+            NotificationKind.CHARACTER_SUBMISSION_UPDATE
         )
     }
 }
@@ -305,6 +312,45 @@ data class SubmissionNotification(
     override val kind = NotificationKind.MEDIA_SUBMISSION_UPDATE
     override val target = media?.let { NotificationTarget.Media(it.id, it.type) }
         ?: NotificationTarget.None
+}
+
+/**
+ * A staff submission's verdict.
+ *
+ * The union member names a staff entry, not a title. Staff pages exist in this
+ * app as a sheet the content-owning screen hosts (dashboard, profile, studio),
+ * and the inbox owns no such host - a sheet opened from here would have no
+ * titles row to route back into. So the row is readable and expandable but
+ * deliberately not tappable: a press that lands nowhere is worse than a row
+ * that does not invite one. The person is carried as [actor] anyway, because
+ * that is what the shared social card draws - their portrait and name make the
+ * verdict recognisable - and the id is kept for the day the inbox gets a host.
+ */
+data class StaffSubmissionNotification(
+    override val id: Int,
+    override val createdAt: Int?,
+    override val actor: NotificationActor?,
+    val staffId: Int?,
+    val status: String?,
+    val notes: String?,
+    val contexts: List<String> = emptyList()
+) : InboxNotification {
+    override val kind = NotificationKind.STAFF_SUBMISSION_UPDATE
+    override val target = NotificationTarget.None
+}
+
+/** A character submission's verdict. See [StaffSubmissionNotification]. */
+data class CharacterSubmissionNotification(
+    override val id: Int,
+    override val createdAt: Int?,
+    override val actor: NotificationActor?,
+    val characterId: Int?,
+    val status: String?,
+    val notes: String?,
+    val contexts: List<String> = emptyList()
+) : InboxNotification {
+    override val kind = NotificationKind.CHARACTER_SUBMISSION_UPDATE
+    override val target = NotificationTarget.None
 }
 
 data class UnknownNotification(

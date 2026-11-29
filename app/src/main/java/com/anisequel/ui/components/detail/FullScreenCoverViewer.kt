@@ -46,6 +46,7 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.englishName
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.posterUrl
 import com.anisequel.data.model.romajiName
@@ -132,7 +133,7 @@ fun FullScreenCoverViewer(
     // and 400f this used to carry: a tall cover could be dragged past its own
     // edge on a narrow phone, and a wide one could not be dragged far enough on
     // a tablet.
-    val zoom = remember(media.id) { CoverZoomState() }
+    val zoom = remember(media.namespaceKey) { CoverZoomState() }
 
     // LiveChart's poster and visuals, fetched off the UI thread after the dialog
     // opens so it never delays the AniList sources. Empty until it arrives - or
@@ -173,7 +174,7 @@ fun FullScreenCoverViewer(
     // artwork the reader was already looking at silently became a different
     // picture. A label survives that insertion, and the pills, the pager, the
     // counter and the save button all read this one answer.
-    var selectedLabel by remember(media.id) {
+    var selectedLabel by remember(media.namespaceKey) {
         mutableStateOf(
             if (readerPosterSource == PosterSource.BETTER_POSTERS) {
                 PosterSource.BETTER_POSTERS.displayName
@@ -219,7 +220,7 @@ fun FullScreenCoverViewer(
     // navigation bars visible, which is the one place a "full-screen viewer"
     // cannot have them. See `DialogImmersiveEffect`.
     val immersive = LocalImmersiveMode.current
-    var saveState by remember(media.id) { mutableStateOf(CoverSaveState.IDLE) }
+    var saveState by remember(media.namespaceKey) { mutableStateOf(CoverSaveState.IDLE) }
 
     // The gallery's page state lives above the pager because the counter is in
     // the header and the save button saves what is on screen. pageCount follows
@@ -267,18 +268,18 @@ fun FullScreenCoverViewer(
     // replaced was the older compromise: a dialog teardown that waits on a callback
     // used to be the risk; here the wait is inside the dialog's own composition,
     // which cannot be disposed until it calls `onDismiss`.
-    val presence = remember(media.id) { Animatable(0f) }
-    val reveal = remember(media.id) { Animatable(0f) }
-    val chrome = remember(media.id) { Animatable(0f) }
+    val presence = remember(media.namespaceKey) { Animatable(0f) }
+    val reveal = remember(media.namespaceKey) { Animatable(0f) }
+    val chrome = remember(media.namespaceKey) { Animatable(0f) }
     // The pager's measured frame, in this window's coordinates. It arrives after
     // the first layout pass, so the entrance starts from that effect rather than
     // from composition.
-    var artworkFrame by remember(media.id) { mutableStateOf<Rect?>(null) }
+    var artworkFrame by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
     // The travelling copy of the artwork. It is only meaningful during the
     // entrance and the exit; once it has landed, the pager underneath is the
     // same picture at the same place, so this goes away instead of covering it.
-    var overlayVisible by remember(media.id) { mutableStateOf(origin != null) }
-    var closing by remember(media.id) { mutableStateOf(false) }
+    var overlayVisible by remember(media.namespaceKey) { mutableStateOf(origin != null) }
+    var closing by remember(media.namespaceKey) { mutableStateOf(false) }
     // Whether the header and the sheet are on screen. The artwork is the subject
     // and the furniture is optional: a tap anywhere on the picture puts the two
     // away, and a second tap brings them back. It is deliberately not a dismissal
@@ -286,7 +287,7 @@ fun FullScreenCoverViewer(
     // they tapped the picture, which made the one thing this screen is for the one
     // thing it could not do. Closing is still the close button, the system back
     // gesture, or the dialog's outside-tap.
-    var chromeShown by remember(media.id) { mutableStateOf(true) }
+    var chromeShown by remember(media.namespaceKey) { mutableStateOf(true) }
     val toggleChrome: () -> Unit = { chromeShown = !chromeShown }
     val requestDismiss: () -> Unit = {
         if (!closing) closing = true
@@ -598,13 +599,13 @@ private fun CoverViewerPager(
 private fun rememberLiveChartArtwork(media: MediaNode): LiveChartArtwork? {
     if (media.isManga) return null
     val searchUrl = media.liveChartUrl
-    val titles = remember(media.id, media.type, searchUrl) {
+    val titles = remember(media.namespaceKey, searchUrl) {
         listOfNotNull(media.romajiName, media.englishName, media.displayName)
     }
     // Keyed by the title's identity as well as the search URL so a fast open/switch
     // between different titles (or colliding ids across namespaces) cannot reuse a
     // stale in-flight or completed artwork state for the wrong media.
-    return produceState(initialValue = null as LiveChartArtwork?, media.id, media.type, searchUrl) {
+    return produceState(initialValue = null as LiveChartArtwork?, media.namespaceKey, searchUrl) {
         value = LiveChartCovers.repository().artwork(searchUrl, titles)
     }.value
 }

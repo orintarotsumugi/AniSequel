@@ -125,46 +125,12 @@ internal object SettingsSearch {
     /**
      * The character ranges in [text] a search for [query] should highlight.
      *
-     * Ranges are merged because two query tokens can land next to each other, and
-     * an `AnnotatedString` with two overlapping styles renders the later one over
-     * the earlier; a single merged range is the honest visual answer.
+     * The implementation lives in `SettingsSearchHighlight.kt`; the ranking code
+     * and the display code answer different questions about the same query, and
+     * this file is the curated catalog rather than either of them.
      */
-    fun highlightRanges(text: String, query: String): List<IntRange> {
-        val tokens = tokens(query)
-        if (tokens.isEmpty()) return emptyList()
-        val lower = text.lowercase(Locale.ROOT)
-        val compact = StringBuilder(lower.length)
-        val compactToOriginal = ArrayList<Int>(lower.length)
-        lower.forEachIndexed { index, character ->
-            if (character.isLetterOrDigit()) {
-                compact.append(character)
-                compactToOriginal.add(index)
-            }
-        }
-
-        val ranges = mutableListOf<IntRange>()
-        tokens.forEach { token ->
-            var found = lower.indexOf(token)
-            while (found >= 0) {
-                ranges += found until found + token.length
-                found = lower.indexOf(token, found + token.length)
-            }
-            // "fullscreen" is one word in the query and two in "Full-screen
-            // mode", so the compact pass maps the match back through the letters
-            // that survived punctuation removal.
-            val compactToken = token.filter { it.isLetterOrDigit() }
-            if (compactToken.isNotEmpty() && !lower.contains(token)) {
-                var compactFound = compact.indexOf(compactToken)
-                while (compactFound >= 0) {
-                    val originalStart = compactToOriginal[compactFound]
-                    val originalEnd = compactToOriginal[compactFound + compactToken.length - 1]
-                    ranges += originalStart..originalEnd
-                    compactFound = compact.indexOf(compactToken, compactFound + compactToken.length)
-                }
-            }
-        }
-        return mergeRanges(ranges)
-    }
+    fun highlightRanges(text: String, query: String): List<IntRange> =
+        highlightSearchRanges(text, query)
 
     private fun buildIndex(): List<SettingsSearchResult> = buildList {
         SettingsPage.entries.forEach { page ->
@@ -313,19 +279,6 @@ internal object SettingsSearch {
         )
         add(
             searchResult(
-                id = "grid_and_rows",
-                page = SettingsPage.UI,
-                interfaceSection = InterfaceSection.LIBRARY,
-                title = "Grid and rows",
-                subtitle = "Poster grid, cover wall, shelf, list, grouped, table and spotlight",
-                eyebrow = "Interface · Library view",
-                icon = AppVectorIcons.ViewGrid,
-                keywords = "library layout columns density posters spotlight",
-                priority = 25
-            )
-        )
-        add(
-            searchResult(
                 id = "display",
                 page = SettingsPage.DEVICE,
                 title = "Full-screen mode",
@@ -452,11 +405,17 @@ internal object SettingsSearch {
                 id = "library_layout",
                 page = SettingsPage.UI,
                 interfaceSection = InterfaceSection.LIBRARY,
+                // This entry used to be duplicated by a "Grid and rows" one that
+                // pointed at the same card: searching "grid" drew two rows, one
+                // repeating the other's subtitle, and the pair would drift apart the
+                // first time the card changed. It also absorbed the words the card's
+                // own title uses, so that query still lands here.
                 title = "Library layout",
                 subtitle = "Poster grid, cover wall, shelf, list, grouped, table and spotlight",
                 eyebrow = "Interface · Library view",
                 icon = AppVectorIcons.ViewGrid,
-                keywords = "grid list table grouped covers shelf columns layout posters spotlight",
+                keywords = "grid rows density list table grouped covers shelf columns " +
+                    "layout posters spotlight",
                 priority = 25
             )
         )
@@ -930,5 +889,4 @@ internal object SettingsSearch {
         sectionName = sectionName,
         priority = priority
     )
-
 }

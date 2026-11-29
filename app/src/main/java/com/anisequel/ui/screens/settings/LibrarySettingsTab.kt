@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -605,36 +606,41 @@ private fun ArrivingSectionCard(arrivingPreferences: ArrivingPreferences) {
             )
         } else {
             val arrivingSettings = settings ?: ArrivingPreferences.ArrivingSettings()
-            SwitchRow(
-                title = "Currently arriving",
-                subtitle = "Show airing and upcoming rows above search.",
-                checked = arrivingSettings.showArrivingSection,
-                onCheckedChange = { enabled ->
-                    scope.launch { arrivingPreferences.setShowArrivingSection(enabled) }
-                },
-                modifier = Modifier.testTag("arriving_section_switch")
-            )
-            SwitchRow(
-                title = "Compact arriving rows",
-                subtitle = "Plain rows that load no artwork - less data, less battery.",
-                checked = arrivingSettings.compactArrivingCards,
-                enabled = arrivingSettings.showArrivingSection,
-                onCheckedChange = { compact ->
-                    scope.launch { arrivingPreferences.setCompactArrivingCards(compact) }
-                },
-                modifier = Modifier.testTag("compact_arriving_switch")
-            )
-            SwitchRow(
-                title = "Separate airing and upcoming",
-                subtitle = "Two labelled rows instead of one. Off keeps the section to " +
-                    "a single strip; the cards still say which group they belong to.",
-                checked = arrivingSettings.separateArrivingGroups,
-                enabled = arrivingSettings.showArrivingSection,
-                onCheckedChange = { separate ->
-                    scope.launch { arrivingPreferences.setSeparateArrivingGroups(separate) }
-                },
-                modifier = Modifier.testTag("separate_arriving_switch")
-            )
+            // Gap between the rows: a checked row's wash is opaque and rounded, and
+            // stacked flush it merged with the next one into a single slab. Every
+            // other stack of switch rows on this page already spaces them.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SwitchRow(
+                    title = "Currently arriving",
+                    subtitle = "Show airing and upcoming rows above search.",
+                    checked = arrivingSettings.showArrivingSection,
+                    onCheckedChange = { enabled ->
+                        scope.launch { arrivingPreferences.setShowArrivingSection(enabled) }
+                    },
+                    modifier = Modifier.testTag("arriving_section_switch")
+                )
+                SwitchRow(
+                    title = "Compact arriving rows",
+                    subtitle = "Plain rows that load no artwork - less data, less battery.",
+                    checked = arrivingSettings.compactArrivingCards,
+                    enabled = arrivingSettings.showArrivingSection,
+                    onCheckedChange = { compact ->
+                        scope.launch { arrivingPreferences.setCompactArrivingCards(compact) }
+                    },
+                    modifier = Modifier.testTag("compact_arriving_switch")
+                )
+                SwitchRow(
+                    title = "Separate airing and upcoming",
+                    subtitle = "Two labelled rows instead of one. Off keeps the section to " +
+                        "a single strip; the cards still say which group they belong to.",
+                    checked = arrivingSettings.separateArrivingGroups,
+                    enabled = arrivingSettings.showArrivingSection,
+                    onCheckedChange = { separate ->
+                        scope.launch { arrivingPreferences.setSeparateArrivingGroups(separate) }
+                    },
+                    modifier = Modifier.testTag("separate_arriving_switch")
+                )
+            }
         }
     }
 }

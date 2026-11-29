@@ -98,8 +98,9 @@ object AppStorageManager {
     }
 
     suspend fun clearTemporary(context: Context): Unit = withContext(Dispatchers.IO) {
-        context.cacheDir.listFiles()?.forEach { file -> runCatching { file.deleteRecursively() } }
-        Unit
+        context.cacheDir.listFiles().orEmpty().forEach { file ->
+            runCatching { file.deleteRecursively() }
+        }
     }
 
     fun formatBytes(bytes: Long): String {

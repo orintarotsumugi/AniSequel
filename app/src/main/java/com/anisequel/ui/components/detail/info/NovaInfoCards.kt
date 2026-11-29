@@ -52,6 +52,7 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.airingCountdown
 import com.anisequel.data.model.compactCount
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.progressCountLabel
 import com.anisequel.data.model.watchFraction
 import com.anisequel.ui.components.AppVectorIcons
@@ -73,7 +74,7 @@ import java.util.Locale
  */
 
 /** One number in [NovaStatsCard], with the label the reference prints under it. */
-private data class NovaStat(
+internal data class NovaStat(
     val label: String,
     val value: String,
     /**
@@ -87,6 +88,80 @@ private data class NovaStat(
      */
     val fraction: Float? = null
 )
+
+/**
+ * The strip's numbers, shared by the card and by the gate that reserves its slot.
+ *
+ * The gate used to test a hand-written list of fields while the card drew a
+ * different list: an anime with episodes but no per-episode duration, or a manga
+ * with volumes but no chapter count, made the gate say "empty" and the item was
+ * never added, so the only length AniList supplied was invisible. Both now read
+ * this one builder, which is the only way the two answers cannot drift.
+ *
+ * The fallbacks follow AniList's fields: `duration` is anime-only episode length,
+ * `episodes` is the anime total; `chapters` and `volumes` are the two manga
+ * totals. "When complete" is why a zero means unknown and is filtered here rather
+ * than printed as a real zero.
+ */
+internal fun novaStatsFor(media: MediaNode): List<NovaStat> = buildList {
+    media.averageScore?.takeIf { it > 0 }?.let { score ->
+        add(
+            NovaStat(
+                label = "Score",
+                value = String.format(Locale.US, "%.1f", score / 10f),
+                fraction = (score / 100f).coerceIn(0f, 1f)
+            )
+        )
+    }
+    media.popularity?.takeIf { it > 0 }?.let { popularity ->
+        add(NovaStat(label = "Popularity", value = compactCount(popularity)))
+    }
+    media.favourites?.takeIf { it > 0 }?.let { favourites ->
+        add(NovaStat(label = "Favourites", value = compactCount(favourites)))
+    }
+    if (media.isManga) {
+        val chapters = media.chapters?.takeIf { it > 0 }
+        val volumes = media.volumes?.takeIf { it > 0 }
+        when {
+            chapters != null -> add(NovaStat(label = "Chapters", value = chapters.toString()))
+            // A volumes-only manga would otherwise have no length at all in the
+            // strip. Chapters are still the progress unit, so this is the total
+            // the page can honestly show, labelled as volumes.
+            volumes != null -> add(NovaStat(label = "Volumes", value = volumes.toString()))
+        }
+    } else {
+        // One episode's length in the strip's own compact spelling: the
+        // details card's "24 mins / ep" is too wide for a quarter-width
+        // cell and ellipsizes under the value it is supposed to label.
+        val duration = media.duration?.takeIf { it > 0 }
+        val episodes = media.episodes?.takeIf { it > 0 }
+        when {
+            duration != null -> add(NovaStat(label = "Duration", value = "${duration}m"))
+            // No per-episode length, but AniList does know the total. The
+            // alternative was a strip with three numbers and an invisible
+            // fourth fact.
+            episodes != null -> add(NovaStat(label = "Episodes", value = episodes.toString()))
+        }
+    }
+}
+
+/**
+ * The length label the placeholder shows, matching what [novaStatsFor] will draw.
+ *
+ * The placeholder used to hard-code "Chapters" for every manga and "Duration" for
+ * every anime, so a volumes-only manga replaced its skeleton label with a
+ * different word and the strip visibly changed shape as it landed.
+ */
+internal fun novaLengthLabel(media: MediaNode): String = when {
+    media.isManga -> when {
+        (media.chapters ?: 0) > 0 -> "Chapters"
+        (media.volumes ?: 0) > 0 -> "Volumes"
+        else -> "Chapters"
+    }
+    (media.duration ?: 0) > 0 -> "Duration"
+    (media.episodes ?: 0) > 0 -> "Episodes"
+    else -> "Duration"
+}
 
 /**
  * The four-up number strip under the hero.
@@ -124,44 +199,20 @@ internal fun NovaStatsCard(
      */
     isLoading: Boolean = false
 ) {
-    var selectedStat by remember(media.type, media.id) { mutableStateOf<String?>(null) }
+    // `namespaceKey`, not the raw `type`: an anime summary arrives with a null
+    // type and the detail fills in "ANIME", and those are the same namespace, so
+    // the fill no longer closes this drawer or replays the cells' entrance. A
+    // manga summary that genuinely arrives typeless still flips its namespace
+    // when the detail says MANGA; that one reset is unavoidable because nothing
+    // in the summary says which medium it is.
+    var selectedStat by remember(media.namespaceKey) { mutableStateOf<String?>(null) }
     // The shared full-height state, not a hand-built one. This sheet used to be
     // measured with `PartiallyExpanded` enabled as well, so the statistics drawer
     // could settle half-open on a tall distribution list - the top of the drawer
     // cut off mid-row with nothing to drag but the scrim. Every other sheet in the
     // app opens to one stop; this one is no longer the exception.
     val sheetState = rememberFullHeightSheetState()
-    val stats = remember(media) {
-        buildList {
-            media.averageScore?.takeIf { it > 0 }?.let { score ->
-                add(
-                    NovaStat(
-                        label = "Score",
-                        value = String.format(Locale.US, "%.1f", score / 10f),
-                        fraction = (score / 100f).coerceIn(0f, 1f)
-                    )
-                )
-            }
-            media.popularity?.takeIf { it > 0 }?.let { popularity ->
-                add(NovaStat(label = "Popularity", value = compactCount(popularity)))
-            }
-            media.favourites?.takeIf { it > 0 }?.let { favourites ->
-                add(NovaStat(label = "Favourites", value = compactCount(favourites)))
-            }
-            if (media.isManga) {
-                media.chapters?.takeIf { it > 0 }?.let { chapters ->
-                    add(NovaStat(label = "Chapters", value = chapters.toString()))
-                }
-            } else {
-                // One episode's length in the strip's own compact spelling: the
-                // details card's "24 mins / ep" is too wide for a quarter-width
-                // cell and ellipsizes under the value it is supposed to label.
-                media.duration?.takeIf { it > 0 }?.let { duration ->
-                    add(NovaStat(label = "Duration", value = "${duration}m"))
-                }
-            }
-        }
-    }
+    val stats = remember(media) { novaStatsFor(media) }
     // Only anime carry `nextAiringEpisode`.
     //
     // This used to be gated on `hasProgressCard` as well, because the classic
@@ -223,7 +274,7 @@ internal fun NovaStatsCard(
                         stats.forEach { stat ->
                             NovaStatCell(
                                 stat = stat,
-                                entranceKey = media.type to media.id,
+                                entranceKey = media.namespaceKey,
                                 onClick = { selectedStat = stat.label }
                             )
                         }
@@ -511,11 +562,7 @@ private fun NovaStatValue(
  */
 @Composable
 private fun NovaStatsPlaceholder(media: MediaNode) {
-    val labels = if (media.isManga) {
-        listOf("Score", "Popularity", "Favourites", "Chapters")
-    } else {
-        listOf("Score", "Popularity", "Favourites", "Duration")
-    }
+    val labels = listOf("Score", "Popularity", "Favourites", novaLengthLabel(media))
     val phase = rememberShimmerPhase()
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -576,11 +623,7 @@ private fun NovaStatsPlaceholder(media: MediaNode) {
 /** Whether [NovaStatsCard] has anything to draw. Kept beside the card so the gate
  * and the content cannot disagree. */
 internal fun novaHasStats(media: MediaNode): Boolean =
-    (media.averageScore ?: 0) > 0 ||
-        (media.popularity ?: 0) > 0 ||
-        (media.favourites ?: 0) > 0 ||
-        (!media.isManga && (media.duration ?: 0) > 0) ||
-        (media.isManga && (media.chapters ?: 0) > 0) ||
+    novaStatsFor(media).isNotEmpty() ||
         // Current time, not merely a scheduled one: an episode whose air time has
         // passed has no countdown to draw, and the card would return early into an
         // empty item - the 14dp hole this predicate exists to avoid.

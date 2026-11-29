@@ -27,6 +27,7 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaSearchType
 import com.anisequel.data.model.NotificationNode
 import com.anisequel.data.model.NotificationPage
+import com.anisequel.data.model.NotificationPersonNode
 import com.anisequel.data.model.NotificationsData
 import com.anisequel.data.model.ReceivedMessagesData
 import com.anisequel.data.model.SentMessagesData
@@ -43,6 +44,7 @@ import com.anisequel.data.model.sortedForDisplay
 import com.anisequel.data.model.toMediaFriend
 import com.anisequel.domain.notifications.ActivityNotification
 import com.anisequel.domain.notifications.AiringNotification
+import com.anisequel.domain.notifications.CharacterSubmissionNotification
 import com.anisequel.domain.notifications.FollowNotification
 import com.anisequel.domain.notifications.InboxNotification
 import com.anisequel.domain.notifications.MediaUpdateNotification
@@ -52,6 +54,7 @@ import com.anisequel.domain.notifications.NotificationKind
 import com.anisequel.domain.notifications.NotificationThread
 import com.anisequel.domain.notifications.NotificationComment
 import com.anisequel.domain.notifications.NotificationMedia
+import com.anisequel.domain.notifications.StaffSubmissionNotification
 import com.anisequel.domain.notifications.SubmissionNotification
 import com.anisequel.domain.notifications.ThreadNotification
 import com.anisequel.domain.notifications.UnknownNotification
@@ -393,9 +396,9 @@ class AniListRepositoryImpl(
         /**
          * The [MediaCoverKey] type used for a detail fetched with no media type.
          *
-         * AniList's own `MediaType` enum has an `UNSPECIFIED` member, and reusing its
-         * spelling keeps the placeholder a value the parser could one day produce,
-         * rather than a magic string that exists only in this cache.
+         * AniList's `MediaType` enum has only ANIME and MANGA, so this placeholder
+         * is deliberately outside the real vocabulary: the parser can never produce
+         * it, and an untyped cache entry can never answer a typed lookup.
          */
         const val UNSPECIFIED_MEDIA_TYPE = "UNSPECIFIED"
 
@@ -2904,10 +2907,17 @@ internal fun parseNotifications(data: NotificationsData): NotificationPage {
 /**
  * One union member, or null when the payload has no id at all.
  *
- * An id is the one field every notification shares and the only safe identity
- * for the local read state. A member without one cannot be marked read and
- * cannot be de-duplicated, so dropping it is better than drawing a row that
- * comes back unread forever.
+ * An id is the only safe identity for the local read state: a member without
+ * one cannot be marked read or de-duplicated, so dropping it is better than
+ * drawing a row that comes back unread forever.
+ *
+ * That null is not a hole this build can close by asking. `NotificationUnion`
+ * has no common interface, so a member with no `... on <Type>` fragment in
+ * `GET_NOTIFICATIONS` answers `__typename` alone - there is no field to select
+ * an id from. Every documented member has a fragment, which is why a new type
+ * shows up as [UnknownNotification] only when its id is somehow present, and
+ * anything else is a genuinely unaddressable row. Keep the fragments complete;
+ * widening the id selection is not possible.
  */
 internal fun NotificationNode.toInboxNotification(): InboxNotification? {
     val notificationId = id ?: return null
@@ -2945,6 +2955,30 @@ internal fun NotificationNode.toInboxNotification(): InboxNotification? {
                 peerName = actor?.name ?: message?.messenger?.name,
                 body = message?.message,
                 context = context
+            )
+
+        typename == "StaffSubmissionUpdateNotification" ||
+            kind == NotificationKind.STAFF_SUBMISSION_UPDATE ->
+            StaffSubmissionNotification(
+                id = notificationId,
+                createdAt = createdAt,
+                actor = staff?.toNotificationActor("Staff"),
+                staffId = staff?.id,
+                status = status,
+                notes = notes,
+                contexts = contexts.orEmpty()
+            )
+
+        typename == "CharacterSubmissionUpdateNotification" ||
+            kind == NotificationKind.CHARACTER_SUBMISSION_UPDATE ->
+            CharacterSubmissionNotification(
+                id = notificationId,
+                createdAt = createdAt,
+                actor = character?.toNotificationActor("Character"),
+                characterId = character?.id,
+                status = status,
+                notes = notes,
+                contexts = contexts.orEmpty()
             )
 
         kind == NotificationKind.MEDIA_SUBMISSION_UPDATE ||
@@ -3019,6 +3053,24 @@ private fun FollowUser.toNotificationActor() = NotificationActor(
     avatarUrl = avatar?.large ?: avatar?.medium
 )
 
+/**
+ * A staff or character submission's subject, as a display actor.
+ *
+ * The submission members have no `user`: the person in the row is the entry that
+ * was submitted, and there is no display name on the notification itself. The
+ * card draws [NotificationActor] faces, so this is the one shape both display
+ * paths understand. A name the server withheld falls back to the entry kind
+ * rather than to the word "Unknown", which the shared [PersonName] would say.
+ */
+private fun NotificationPersonNode.toNotificationActor(fallbackName: String) = NotificationActor(
+    id = id,
+    name = name?.full?.takeIf(String::isNotBlank)
+        ?: name?.native?.takeIf(String::isNotBlank)
+        ?: name?.alternative?.firstOrNull { it.isNotBlank() }
+        ?: fallbackName,
+    avatarUrl = image?.large ?: image?.medium
+)
+
 private val ACTIVITY_TYPENAMES = setOf(
     "ActivityLikeNotification",
     "ActivityReplyNotification",
@@ -3084,6 +3136,12 @@ private fun String?.toNotificationKind(): NotificationKind? = when (this?.upperc
     "ACTIVITY_MENTION" -> NotificationKind.ACTIVITY_MENTION
     "ACTIVITY_MESSAGE" -> NotificationKind.ACTIVITY_MESSAGE
     "THREAD_COMMENT_REPLY" -> NotificationKind.THREAD_COMMENT_REPLY
+    // The wire enum is THREAD_SUBSCRIBED, not THREAD_COMMENT_SUBSCRIBED: the
+    // object is `ThreadCommentSubscribedNotification` but its `type` is the
+    // shorter name. The longer one is kept as an alias for a payload captured
+    // under the old assumption - dropping it would turn those rows into the
+    // unknown fallback.
+    "THREAD_SUBSCRIBED" -> NotificationKind.THREAD_COMMENT_SUBSCRIBED
     "THREAD_COMMENT_SUBSCRIBED" -> NotificationKind.THREAD_COMMENT_SUBSCRIBED
     "THREAD_COMMENT_MENTION" -> NotificationKind.THREAD_COMMENT_MENTION
     "THREAD_LIKE" -> NotificationKind.THREAD_LIKE
@@ -3094,6 +3152,8 @@ private fun String?.toNotificationKind(): NotificationKind? = when (this?.upperc
     "MEDIA_MERGE" -> NotificationKind.MEDIA_MERGE
     "MEDIA_DELETION" -> NotificationKind.MEDIA_DELETION
     "MEDIA_SUBMISSION_UPDATE" -> NotificationKind.MEDIA_SUBMISSION_UPDATE
+    "STAFF_SUBMISSION_UPDATE" -> NotificationKind.STAFF_SUBMISSION_UPDATE
+    "CHARACTER_SUBMISSION_UPDATE" -> NotificationKind.CHARACTER_SUBMISSION_UPDATE
     else -> null
 }
 
@@ -3116,6 +3176,8 @@ private fun String?.toTypenameKind(): NotificationKind? = when (this) {
     "MediaMergeNotification" -> NotificationKind.MEDIA_MERGE
     "MediaDeletionNotification" -> NotificationKind.MEDIA_DELETION
     "MediaSubmissionUpdateNotification" -> NotificationKind.MEDIA_SUBMISSION_UPDATE
+    "StaffSubmissionUpdateNotification" -> NotificationKind.STAFF_SUBMISSION_UPDATE
+    "CharacterSubmissionUpdateNotification" -> NotificationKind.CHARACTER_SUBMISSION_UPDATE
     else -> null
 }
 
