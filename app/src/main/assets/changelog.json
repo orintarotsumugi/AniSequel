@@ -1,6 +1,31 @@
 {
   "versions": [
     {
+      "version": "2.7.7",
+      "entries": [
+        {
+          "title": "A recommendation engine built on the reference algorithm",
+          "detail": "Genres are 60% and tags 40% of a match, exactly as the dataset project's get_similar_anime() computes them: shared genres over the target's genres, plus shared tags over the target's tags, at least one shared genre required, matches above 30% kept, sequels filtered by the reference's two-shared-title-words rule, and adult titles always excluded. The older recommend_anime.py ranking is deliberately not mixed in, because its percentages measure something else."
+        },
+        {
+          "title": "Made for You on Home",
+          "detail": "A compact rail under the counts on both Home layouts shows covers, titles, scores and the exact match percentage, with See all and Customize opening the same full recommendation page. The subtitles name the seed anime or the taste profile the matches came from."
+        },
+        {
+          "title": "Find Similar Anime on a title page",
+          "detail": "A button under the existing actions closes the sheet and opens the recommendation page with that title's AniList id as its seed. The page fetches the dataset's own genres and tags for the title before ranking, so AniList's tag vocabulary is never compared with the dataset's."
+        },
+        {
+          "title": "A full-screen preference and filter page",
+          "detail": "Start from an anime or build a taste profile, then choose genres and searchable tags, format, source material, season, year, studio, airing status, country, age rating, data provider and popularity. Each category has its own Clear, genres and tags can be excluded, and Reset all returns every choice to the defaults. The page states which categories match any value and which must all match."
+        },
+        {
+          "title": "Recommendations keep their own state",
+          "detail": "The dataset is read for its filter options, so the page cannot offer a format, year or studio the catalogue does not hold. Loading, empty, failure, not-configured and load-more states are distinct: a missing dataset says which setting to configure instead of drawing an empty list. Applied preferences are stored and restored, and results can be tuned by minimum score, minimum match, count, sort and the sequel filter without altering the 60/40 score."
+        }
+      ]
+    },
+    {
       "version": "2.7.5",
       "entries": [
         {

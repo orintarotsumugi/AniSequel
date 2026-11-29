@@ -76,6 +76,10 @@ import com.anisequel.ui.screens.dashboard.DashboardSearchBar
 import com.anisequel.ui.screens.dashboard.DashboardSectionHeader
 import com.anisequel.ui.screens.nova.NovaHomeScreen
 import com.anisequel.ui.screens.nova.NovaHomeSkeleton
+import com.anisequel.ui.screens.recommend.MadeForYouSection
+import com.anisequel.ui.screens.recommend.MadeForYouUiState
+import com.anisequel.ui.screens.recommend.MadeForYouViewModel
+import com.anisequel.ui.screens.recommend.toMediaNode
 import com.anisequel.ui.screens.profile.LibraryType
 import com.anisequel.ui.theme.LocalAppLayout
 import com.anisequel.ui.theme.LocalMainBarLift
@@ -133,10 +137,32 @@ fun DashboardScreen(
      * page-resume bug this parameter exists to fix. Every route states its answer.
      */
     appResumed: Boolean,
+    /**
+     * Home's "Made for You" rail, when this route has a dataset profile to draw.
+     *
+     * Null on the demo and on a stranger's dashboard: both are pages that must not
+     * spend a request on the viewer's own taste.
+     */
+    madeForYouViewModel: MadeForYouViewModel? = null,
+    /**
+     * Opens the recommendation destination. The boolean is "apply the saved profile
+     * on arrival" — true for See all, false for Customize and Find Similar.
+     */
+    onOpenRecommendations: (seedId: Int?, apply: Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val uiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val appLayout = LocalAppLayout.current
+
+    // A plain `if` rather than `.uiState?.collectAsState(...)?.value`: a collect
+    // that only sometimes exists is a conditional composable call whose structure
+    // changes with the parameter, which is the shape Compose forbids. A stable
+    // branch is fine, and the parameter never changes for one composition.
+    val madeForYouState = if (madeForYouViewModel != null) {
+        madeForYouViewModel.uiState.collectAsStateWithLifecycle().value
+    } else {
+        MadeForYouUiState.Hidden
+    }
 
     // The connection status strip. The probe reads through the repository so it
     // asks the same client, with the same auth and the same classifier, as every
@@ -486,7 +512,15 @@ fun DashboardScreen(
                                 onOpenFilter = { showFilterSheet = true },
                                 onStatusSelected = { dashboardViewModel.updateStatusFilter(it) },
                                 onFormatSelected = { dashboardViewModel.selectFormat(it) },
-                                onClearFilters = { dashboardViewModel.resetFilters() }
+                                onClearFilters = { dashboardViewModel.resetFilters() },
+                                madeForYou = madeForYouState,
+                                onSeeAllRecommendations = { onOpenRecommendations(null, true) },
+                                onCustomizeRecommendations = { onOpenRecommendations(null, false) },
+                                onOpenRecommendation = { media ->
+                                    selectedSequelKey = null
+                                    selectedArrivingKey = null
+                                    navigatedRelation = media
+                                }
                             )
                             },
                             classic = {
@@ -510,6 +544,14 @@ fun DashboardScreen(
                                         selectedSequelKey = null
                                         selectedArrivingKey = null
                                         navigatedRelation = parent
+                                    },
+                                    madeForYou = madeForYouState,
+                                    onSeeAllRecommendations = { onOpenRecommendations(null, true) },
+                                    onCustomizeRecommendations = { onOpenRecommendations(null, false) },
+                                    onOpenRecommendation = { media ->
+                                        selectedSequelKey = null
+                                        selectedArrivingKey = null
+                                        navigatedRelation = media
                                     },
                                     viewModel = dashboardViewModel
                                 )
@@ -570,7 +612,14 @@ fun DashboardScreen(
                 onOpenStudio(id, name)
             },
             onOpenCharacter = profiles.onOpenCharacter,
-            onOpenStaff = profiles.onOpenStaff
+            onOpenStaff = profiles.onOpenStaff,
+            // The sheet closes before the page is pushed. Leaving it up would put a
+            // full-screen sheet over a full-screen destination it does not belong
+            // to, and Back would land on the sheet rather than the list.
+            onFindSimilar = { media ->
+                closeSheet()
+                onOpenRecommendations(media.id, false)
+            }
         )
     }
 
@@ -652,6 +701,10 @@ private fun DashboardClassicList(
     onSelectSequel: (String) -> Unit,
     onSelectArriving: (String) -> Unit,
     onSelectParent: (MediaNode) -> Unit,
+    madeForYou: MadeForYouUiState,
+    onSeeAllRecommendations: () -> Unit,
+    onCustomizeRecommendations: () -> Unit,
+    onOpenRecommendation: (MediaNode) -> Unit,
     viewModel: DashboardViewModel
 ) {
     PullToRefreshBox(
@@ -688,6 +741,19 @@ private fun DashboardClassicList(
                     modifier = Modifier
                         .widthIn(max = MaxContentWidth)
                         .padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+
+            // Directly under the counts: the discovery shelf, then the reader's own
+            // arriving and watching rows. Drawn here as well as on Nova so switching
+            // layouts cannot make the feature disappear.
+            item(key = "made_for_you", contentType = "rail") {
+                MadeForYouSection(
+                    state = madeForYou,
+                    onSeeAll = onSeeAllRecommendations,
+                    onCustomize = onCustomizeRecommendations,
+                    onOpenTitle = { anime -> onOpenRecommendation(anime.toMediaNode()) },
+                    modifier = Modifier.widthIn(max = MaxContentWidth)
                 )
             }
 

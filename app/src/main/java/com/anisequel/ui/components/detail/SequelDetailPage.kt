@@ -127,6 +127,7 @@ internal fun SequelDetailPage(
     onOpenStudio: (Int, String?) -> Unit,
     onOpenCharacter: ((Int) -> Unit)?,
     onOpenStaff: ((Int) -> Unit)?,
+    onFindSimilar: ((MediaNode) -> Unit)?,
     themePreferences: ThemePreferences,
     themeSettings: ThemePreferences.ThemeSettings,
     entryEditor: EntryEditor?,
@@ -210,7 +211,8 @@ internal fun SequelDetailPage(
                     onOpenStudio = onOpenStudio,
                     onOpenCharacter = onOpenCharacter,
                     onOpenStaff = onOpenStaff,
-                    onEditEntry = onEditEntry
+                    onEditEntry = onEditEntry,
+                    onFindSimilar = onFindSimilar
                 ),
                 onOpenAppearance = { onShowAppearanceChange(true) },
                 modifier = Modifier.fillMaxSize(),
