@@ -4827,3 +4827,61 @@ the card, 1 is the hero, 0.5 is halfway, out-of-range progress clamps) and both 
 sites, because both of those mistakes are invisible in a screenshot and obvious on a
 device.
 
+## 2.7.5: one notification could take the whole inbox down
+
+### An empty `activity` object is a serialised union member, not a null
+
+The inbox had exactly one decoding path that could fail the *entire page*, and it
+was the notification's `activity` field. `ActivityLikeNotification`,
+`ActivityReplyNotification` and the other activity members answer
+`ActivityUnion` - `TextActivity | ListActivity | MessageActivity` - and the
+document selects the first two. A union member no fragment covers is not
+serialised as `null`; it is serialised as an empty object. Measured against the
+live endpoint with a public query and no token:
+
+    Page.activities(type_in: [TEXT]) { ... on ListActivity { id } }
+    -> "activities": [ {}, {}, {} ]
+
+So a notification about a liked or replied-to *message* activity arrives with
+`"activity": {}`. That object was decoded as `ProfileActivity`, whose `id` has no
+default, and a required field is the one thing Moshi refuses to leave out:
+`JsonDataException: Required value 'id' missing at
+$.data.Page.notifications[3].activity` - for the whole response. `execute` turned
+that into `MALFORMED_RESPONSE`, the screen drew "The inbox could not load.", and
+Retry re-sent the same request and got the same rows back, so the inbox was
+permanently unloadable for an account holding even one such notification. Nothing
+pointed at the row responsible, because the failure happened while decoding,
+before any row existed to point at.
+
+The fix leaves the document - and its measured 500-point complexity budget -
+alone and makes the wire model total instead: `NotificationActivityNode` is a
+flat, all-nullable node, exactly like the notification node itself. An uncovered
+member now costs its own row's detail and nothing else. The row still draws from
+its `context` and still opens its target, because `activity.id` is nullable but
+the notification's own `activityId` is non-null in the schema.
+
+### The parse ran outside the classifiers
+
+`getNotifications` mapped the response with `Result.map`, whose transform
+rethrows what it throws - the same trap `mapRequire` records. That transform runs
+outside `execute`, so a mapping fault left the repository as a thrown exception,
+and the view model folds the answer inside a `launch` with no handler. The
+coroutine died with `loading` still true: a skeleton that never resolves, no
+error, no Retry, and no log line. It is a classified `MALFORMED_RESPONSE` failure
+now, logged once under `AniSequelInbox` with the failure kind and page - never
+the payload, which carries account names and message bodies. The view model
+additionally folds any escape around the request into its retryable state,
+including the one that used to leave `loadingMore` raised and stop all paging for
+the rest of the visit.
+
+### What AniSync's version taught, and what was not copied
+
+AniSync reads the same union through Apollo codegen; its `NotifActivity` fragment
+selects `__typename`, covers `MessageActivity`, and the generated branches are
+all nullable with an explicit `ActivityKind.UNKNOWN`. The property worth having
+is that an unexpected member is data, never an exception. AniSequel keeps its own
+hand-written Moshi models and its own single-flat-node strategy - which is why
+nothing outside the notification boundary had to change - but the node is total
+in the same way now. Adopting Apollo, or AniSync's per-member domain classes,
+would have been a second notification architecture in an app that already has
+one.

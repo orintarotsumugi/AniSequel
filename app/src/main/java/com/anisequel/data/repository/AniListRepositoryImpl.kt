@@ -188,6 +188,15 @@ private const val ENTITY_BATCH_KEYS = GraphQLQueries.ENTITY_PREVIEW_PAGE_SIZE
 private const val ENTITY_LOG_TAG = "AniSequelPreviews"
 
 /**
+ * Logcat tag for refused inbox pages.
+ *
+ * The inbox is the one screen whose failure used to be indistinguishable from an
+ * empty account, so its refusals get a line of their own rather than sharing the
+ * general network log.
+ */
+private const val INBOX_LOG_TAG = "AniSequelInbox"
+
+/**
  * The most pages any one paged cache may hold.
  *
  * Every paged cache in this repository expires on the reader's refresh interval,
@@ -2171,7 +2180,7 @@ class AniListRepositoryImpl(
         val key = "notifications:${notificationCacheEpoch.get()}:page:$page"
         if (!forceRefresh) cachedValue(notificationsCache, key)?.let { return Result.success(it) }
 
-        return execute(
+        val data = execute(
             GraphQLRequest(
                 query = GraphQLQueries.GET_NOTIFICATIONS,
                 variables = mapOf(
@@ -2180,11 +2189,51 @@ class AniListRepositoryImpl(
                 )
             ),
             apiService::getNotifications
-        ).map { data ->
-            val pageResult = parseNotifications(data)
-            storeValue(notificationsCache, key, pageResult)
-            pageResult
+        ).getOrElse { failure ->
+            logInboxFailure(page, forceRefresh, failure)
+            return Result.failure(failure)
         }
+
+        // Not `Result.map`. Its transform rethrows what it throws - the trap
+        // `mapRequire` documents - and this transform runs *outside*
+        // `execute`'s classifiers, so a mapping fault escaped this method as a
+        // thrown exception. The view model folds the answer inside a `launch`
+        // with no handler, so that fault killed the coroutine with `loading`
+        // still true: a skeleton with no error, no retry and nothing in the log.
+        // A page that cannot be mapped is a classified failure now.
+        val pageResult = try {
+            parseNotifications(data)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val failure = AniListException(
+                kind = AniListErrorKind.MALFORMED_RESPONSE,
+                message = "AniList sent a notification page this version of the app couldn't read. " +
+                        "Update AniSequel, or try again in a moment.",
+                cause = e
+            )
+            logInboxFailure(page, forceRefresh, failure)
+            return Result.failure(failure)
+        }
+        storeValue(notificationsCache, key, pageResult)
+        return Result.success(pageResult)
+    }
+
+    /**
+     * One structured line per refused inbox page.
+     *
+     * Enough to tell the failure categories apart from logcat - the kind, the
+     * page, whether the page cache was bypassed - and nothing else: a
+     * notification payload carries account names, message bodies and ids, and a
+     * log is not a place any of them belongs.
+     */
+    private fun logInboxFailure(page: Int, forceRefresh: Boolean, failure: Throwable) {
+        val kind = (failure as? AniListException)?.kind ?: AniListErrorKind.UNKNOWN
+        Log.w(
+            INBOX_LOG_TAG,
+            "Notification page $page refused: $kind (forceRefresh=$forceRefresh)",
+            failure
+        )
     }
 
     override suspend fun getUserFollowers(userId: Int, forceRefresh: Boolean): Result<List<FollowUser>> =
