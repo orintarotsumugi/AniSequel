@@ -40,9 +40,9 @@ private val Context.messageVisibilityDataStore: DataStore<Preferences> by prefer
  *
  * [lastReceivedSeenAt] is the epoch second the Messages segment was last open on
  * screen. A received message newer than it is new. It is never written from
- * AniList's side: `resetNotificationCount` marks the *site's* notifications read,
- * which changes somebody else's badge to fix this app's list, and the received query
- * deliberately never sends it.
+ * AniList's side: `resetNotificationCount: true` marks the *site's* notifications
+ * read, which changes somebody else's badge to fix this app's list. The received
+ * query therefore sends `false` explicitly - omitting the argument resets too.
  */
 data class MessageVisibility(
     val hiddenReceived: Set<Int> = emptySet(),

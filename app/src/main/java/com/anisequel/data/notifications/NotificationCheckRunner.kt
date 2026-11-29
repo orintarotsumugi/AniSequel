@@ -35,7 +35,11 @@ sealed interface NotificationCheckOutcome {
     data object NoNewEvents : NotificationCheckOutcome
     data class Posted(val alerts: Int) : NotificationCheckOutcome
     data object PermissionBlocked : NotificationCheckOutcome
-    data class Failed(val retryable: Boolean, val reason: String) : NotificationCheckOutcome
+    data class Failed(
+        val retryable: Boolean,
+        val reason: String,
+        val invalidSession: Boolean = false
+    ) : NotificationCheckOutcome
 }
 
 /**
@@ -176,8 +180,11 @@ class NotificationCheckRunner(
     private fun Throwable.toOutcome(): NotificationCheckOutcome {
         val kind = (this as? AniListException)?.kind
         return when (kind) {
-            AniListErrorKind.INVALID_SESSION ->
-                NotificationCheckOutcome.Failed(retryable = false, reason = "session expired")
+            AniListErrorKind.INVALID_SESSION -> NotificationCheckOutcome.Failed(
+                retryable = false,
+                reason = "session expired",
+                invalidSession = true
+            )
             AniListErrorKind.OFFLINE,
             AniListErrorKind.RATE_LIMITED,
             AniListErrorKind.SERVER ->

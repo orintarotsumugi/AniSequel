@@ -147,7 +147,7 @@ class NotificationReadStore(private val context: Context) {
      * Forgets this account baseline.
      *
      * The next page seeds a fresh baseline from the server count. This does not
-     * touch AniList and never sends resetNotificationCount: it only says this
+     * touch AniList: it only says this
      * device may decide again what it has been shown.
      */
     suspend fun reset(accountId: Int) {

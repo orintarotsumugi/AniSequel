@@ -94,8 +94,11 @@ internal fun NotificationSettingsPage(
     val preferences by preferencesStore.preferences.collectAsStateWithLifecycle(
         initialValue = NotificationPreferences()
     )
+    // Null until DataStore answers. Seeding this with `NotificationAlertPreferences()`
+    // would draw the master switch as off for a frame even when alerts are on, so
+    // the background card waits for the real value instead of showing a guess.
     val alertPreferences by alertStore.preferences.collectAsStateWithLifecycle(
-        initialValue = NotificationAlertPreferences()
+        initialValue = null as NotificationAlertPreferences?
     )
     val delivery by remember(viewer?.id) {
         viewer?.id?.let(alertStore::deliveryState) ?: flowOf(NotificationDeliveryState())
@@ -109,8 +112,9 @@ internal fun NotificationSettingsPage(
     val enabler = rememberAlertEnabler(
         context = context,
         alertStore = alertStore,
-        enabled = alertPreferences.enabled,
-        intervalMinutes = alertPreferences.intervalMinutes
+        enabled = alertPreferences?.enabled == true,
+        intervalMinutes = alertPreferences?.intervalMinutes
+            ?: NotificationAlertPreferences.DEFAULT_INTERVAL_MINUTES
     )
     val status by enabler.status
 
@@ -271,52 +275,54 @@ internal fun NotificationSettingsPage(
             )
         }
 
-        BackgroundAlertsCard(
-            enabled = alertPreferences.enabled,
-            enabledForAccount = viewer != null,
-            delivery = delivery,
-            accountName = viewer?.name,
-            intervalMinutes = alertPreferences.intervalMinutes,
-            airing = alertPreferences.airing,
-            likes = alertPreferences.likes,
-            replies = alertPreferences.replies,
-            mentions = alertPreferences.mentions,
-            messages = alertPreferences.messages,
-            follows = alertPreferences.follows,
-            mediaUpdates = alertPreferences.mediaUpdates,
-            submissions = alertPreferences.submissions,
-            androidAllowed = status == SystemNotifications.ChannelStatus.ALLOWED,
-            onToggleEnabled = { enabled ->
-                if (enabled) {
-                    enabler.enable()
-                } else {
-                    scope.launch {
-                        alertStore.setEnabled(false)
-                        // Stopping the work is not deleting the cursor: turning
-                        // alerts back on resumes from the last delivered id.
-                        NotificationAlertsScheduler.cancel(context)
-                        NotificationAlerts.cancelAll(context)
+        alertPreferences?.let { alerts ->
+            BackgroundAlertsCard(
+                enabled = alerts.enabled,
+                enabledForAccount = viewer != null,
+                delivery = delivery,
+                accountName = viewer?.name,
+                intervalMinutes = alerts.intervalMinutes,
+                airing = alerts.airing,
+                likes = alerts.likes,
+                replies = alerts.replies,
+                mentions = alerts.mentions,
+                messages = alerts.messages,
+                follows = alerts.follows,
+                mediaUpdates = alerts.mediaUpdates,
+                submissions = alerts.submissions,
+                androidAllowed = status == SystemNotifications.ChannelStatus.ALLOWED,
+                onToggleEnabled = { enabled ->
+                    if (enabled) {
+                        enabler.enable()
+                    } else {
+                        scope.launch {
+                            alertStore.setEnabled(false)
+                            // Stopping the work is not deleting the cursor: turning
+                            // alerts back on resumes from the last delivered id.
+                            NotificationAlertsScheduler.cancel(context)
+                            NotificationAlerts.cancelAll(context)
+                        }
                     }
+                },
+                onInterval = { minutes -> scope.launch { alertStore.setIntervalMinutes(minutes) } },
+                onAiring = { scope.launch { alertStore.setAiring(it) } },
+                onLikes = { scope.launch { alertStore.setLikes(it) } },
+                onReplies = { scope.launch { alertStore.setReplies(it) } },
+                onMentions = { scope.launch { alertStore.setMentions(it) } },
+                onMessages = { scope.launch { alertStore.setMessages(it) } },
+                onFollows = { scope.launch { alertStore.setFollows(it) } },
+                onMediaUpdates = { scope.launch { alertStore.setMediaUpdates(it) } },
+                onSubmissions = { scope.launch { alertStore.setSubmissions(it) } },
+                onCheckNow = {
+                    NotificationAlertsScheduler.checkNow(context)
+                    Toast.makeText(
+                        context,
+                        "Checking AniList now. New events will post as Android alerts.",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
-            },
-            onInterval = { minutes -> scope.launch { alertStore.setIntervalMinutes(minutes) } },
-            onAiring = { scope.launch { alertStore.setAiring(it) } },
-            onLikes = { scope.launch { alertStore.setLikes(it) } },
-            onReplies = { scope.launch { alertStore.setReplies(it) } },
-            onMentions = { scope.launch { alertStore.setMentions(it) } },
-            onMessages = { scope.launch { alertStore.setMessages(it) } },
-            onFollows = { scope.launch { alertStore.setFollows(it) } },
-            onMediaUpdates = { scope.launch { alertStore.setMediaUpdates(it) } },
-            onSubmissions = { scope.launch { alertStore.setSubmissions(it) } },
-            onCheckNow = {
-                NotificationAlertsScheduler.checkNow(context)
-                Toast.makeText(
-                    context,
-                    "Checking AniList now. New events will post as Android alerts.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        )
+            )
+        }
 
         AndroidPermissionCard(
             status = status,
