@@ -117,10 +117,14 @@ class RecommendationJsonTest {
 
     @Test
     fun `a seed request omits the taste fields and carries its filters`() {
+        // The profile's own `excludedGenres` is what `toFilters()` folds in: a
+        // narrowing set on `filters` alone is replaced, which is why an exclusion
+        // has one home in the profile.
         val query = RecommendationProfile(
             mode = RecommendationMode.SEED,
             genres = setOf("Action"),
-            filters = RecommendationFilters(excludeGenres = setOf("Ecchi"), types = setOf("TV"))
+            excludedGenres = setOf("Ecchi"),
+            filters = RecommendationFilters(types = setOf("TV"))
         ).copy(
             settings = RecommendationSettings(limit = 20)
         ).toQuery().copy(seedAnimeId = 42)
