@@ -90,6 +90,14 @@ internal fun WavyTrackSlider(
     val phase = remember { Animatable(0f) }
     LaunchedEffect(engaged, motionAllowed) {
         if (!motionAllowed) return@LaunchedEffect
+        // A loop that begins at rest has nothing to finish, and the one below does
+        // not know that: `remaining` at phase 0 is a *whole* turn, so the effect
+        // ran one before its `if (!engaged) break` ever saw the state it was
+        // started in. Every composition of the card, and every return from the
+        // background (the gate above is a key), waved by itself once for a reader
+        // who was not touching it - the exact motion this control's KDoc promises
+        // only happens under a finger.
+        if (!engaged && phase.value <= 0f) return@LaunchedEffect
         // One turn at a time, rather than a snap back to the start on every press:
         // the effect that replaces this one on release finishes the turn already
         // running, and a press that arrives while that finish is in flight

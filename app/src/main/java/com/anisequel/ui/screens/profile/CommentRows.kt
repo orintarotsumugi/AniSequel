@@ -274,15 +274,26 @@ internal fun CommentRow(
  */
 @Composable
 internal fun CommentTimestamp(createdAt: Int?, nowEpochSecond: Long?) {
+    // Read before the early return: a `remember` after it would be conditional on a
+    // null timestamp. The fallback used to be the wall clock, which never ticks, so
+    // a thread opened from a notification kept its "2h" for as long as it was up.
+    //
+    // And only when the host has no clock of its own: unconditional, this started a
+    // minute ticker for every *row* of the profile's threads although the feed already
+    // passes one, which is dozens of timers for a handful of labels - the "one clock
+    // per visible feed" rule `ProfileClock` writes down.
+    val ticker = nowEpochSecond ?: rememberNowEpochSecond()
     if (createdAt == null) return
     Spacer(modifier = Modifier.width(8.dp))
     Text(
         text = formatRelativeSeconds(
             createdAt,
-            // `nowEpochSecond` is the profile's minute-tick (see `ProfileClock`), so
-            // "12m" becomes "1h" while the reader is still looking at it. Null falls
-            // back to the clock on the device.
-            nowEpochSecond?.let { Instant.ofEpochSecond(it) } ?: Instant.now()
+            // `ticker` is the profile's minute tick (see `ProfileClock`) when the feed
+            // passes one, so "12m" becomes "1h" while the reader is still looking at
+            // it, and the row's own tick when it does not - the notification thread.
+            // The wall clock this used to fall back to never advanced, so those labels
+            // stood still for as long as the sheet was open.
+            Instant.ofEpochSecond(ticker)
         ),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

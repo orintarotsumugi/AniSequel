@@ -146,11 +146,20 @@ internal fun ActivityAuthorRow(
                 )
             }
         }
+        // The profile's minute tick, read once for the row: the wall-clock fallback
+        // this replaces was read per recomposition and never advanced, so the
+        // timestamp in a feed without a header clock stayed where it started.
+        //
+        // A feed that passes its own tick is not given a second one: this ran
+        // unconditionally, so every visible card in the profile's feeds started a
+        // 60-second timer for a value it already had - one per row, against the
+        // "one clock per visible feed" rule `ProfileClock` writes down.
+        val ticker = nowEpochSecond ?: rememberNowEpochSecond()
         if (createdAt != null) {
             Text(
                 text = formatRelativeSeconds(
                     timestamp = createdAt,
-                    now = Instant.ofEpochSecond(nowEpochSecond ?: Instant.now().epochSecond)
+                    now = Instant.ofEpochSecond(ticker)
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -203,11 +212,20 @@ internal fun ActivityTextCard(
     /** Opens the conversation with the author; null where there is no one to message. */
     onMessageAuthor: (() -> Unit)? = null,
     /** See [ActivityCard.highlighted]. */
-    highlighted: Boolean = false
+    highlighted: Boolean = false,
+    /** See [ActivityCard.onGlowTouched]. */
+    onGlowTouched: () -> Unit = {}
 ) {
     val text = activity.text ?: return
     val interactionSource = remember { MutableInteractionSource() }
     val glow = rememberNotificationGlow(highlighted)
+    // Same rule as the list card: the mark ends when this row is touched, not on a
+    // timer that can finish before the reader has looked at the feed.
+    DismissGlowOnTouch(
+        highlighted = highlighted,
+        interactionSource = interactionSource,
+        onDismiss = onGlowTouched
+    )
     // Saveable, and keyed on the post: `remember` dropped the expansion on the
     // first configuration change, so rotating the phone closed a long post the
     // reader had just opened and threw them back to the top of the feed's layout.

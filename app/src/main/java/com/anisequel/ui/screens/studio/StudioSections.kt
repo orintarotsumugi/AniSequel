@@ -35,6 +35,7 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveEmptyOrb
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.format.noun
 import com.anisequel.ui.viewmodel.StudioViewModel
 import java.text.NumberFormat
 
@@ -106,7 +107,8 @@ internal fun StudioIdentity(
                 val locale = LocalConfiguration.current.locales[0]
                 StudioMetaChip(
                     icon = AppVectorIcons.ActivityLiked,
-                    label = "${NumberFormat.getIntegerInstance(locale).format(favourites)} favourites"
+                    label = "${NumberFormat.getIntegerInstance(locale).format(favourites)} " +
+                        noun(favourites, "favourite")
                 )
             }
             titleCount?.takeIf { it > 0 }?.let { count ->

@@ -86,11 +86,11 @@ fun ProfileAvatarButton(
             .padding(6.dp)
             .semantics {
                 role = Role.Button
-                if (enabled) {
-                    contentDescription = "Open your AniList profile"
-                } else {
-                    disabled()
-                }
+                // Described whether or not it answers: the disabled branch used to
+                // set only `disabled()`, so TalkBack read an unnamed button and the
+                // reason it did nothing was the one thing it did not say.
+                contentDescription = "Open your AniList profile"
+                if (!enabled) disabled()
             }
             .testTag(testTag)
     ) {
