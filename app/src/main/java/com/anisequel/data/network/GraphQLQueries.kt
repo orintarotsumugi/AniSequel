@@ -2200,6 +2200,16 @@ object GraphQLQueries {
      * page. It is used once - to seed the local first-run baseline, since AniList
      * has no per-item read flag - and never displayed as an authority. This
      * document never sends `resetNotificationCount`.
+     *
+     * ## The 500-point complexity ceiling is part of the contract
+     *
+     * AniList rejects a document over 500 complexity with a 400 *before* it
+     * executes, so one extra nested field here fails the whole inbox rather
+     * than one row. The two person-submission fragments are what pushed it
+     * over: the unused `recipient` block and `message.createdAt` in the
+     * message fragment, plus `siteUrl` on the person entries, are what pay
+     * for them. Check an addition against the live endpoint; the 400 is
+     * `Max query complexity should be 500 but got N`, not a partial page.
      */
     val GET_NOTIFICATIONS = """
         query GetNotifications(${'$'}page: Int, ${'$'}perPage: Int) {
@@ -2259,10 +2269,12 @@ object GraphQLQueries {
               ... on ActivityMessageNotification {
                 id type activityId context createdAt
                 user { id name avatar { medium large } }
+                # The recipient is the viewer reading the alert and is not drawn;
+                # selecting it pushed the union past AniList's 500-point query
+                # complexity ceiling. `messenger` stays: it is the name fallback
+                # when `user` is absent.
                 message {
-                  id message createdAt
-                  recipientId messengerId
-                  recipient { id name avatar { medium large } }
+                  id message messengerId
                   messenger { id name avatar { medium large } }
                 }
               }
@@ -2313,6 +2325,14 @@ object GraphQLQueries {
               ... on MediaSubmissionUpdateNotification {
                 id type contexts status notes createdAt submittedTitle
                 media { id type title { romaji english native } coverImage { medium large } }
+              }
+              ... on StaffSubmissionUpdateNotification {
+                id type contexts status notes createdAt
+                staff { id name { full native alternative } image { large } }
+              }
+              ... on CharacterSubmissionUpdateNotification {
+                id type contexts status notes createdAt
+                character { id name { full native alternative } image { large } }
               }
             }
           }

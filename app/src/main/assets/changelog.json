@@ -1,6 +1,59 @@
 {
   "versions": [
     {
+      "version": "2.7.4",
+      "entries": [
+        {
+          "title": "The trailer stops forcing the layer that blacked out its video",
+          "detail": "The in-app player put its WebView on a hardware layer. That was the previous attempt at this same report, and on the affected build it is the configuration that left YouTube's audio and controls running under a black picture. The view now stays on the platform default layer - the compositing path Chromium tests video against - and the regression test refuses the hardware and software overrides rather than claiming a GPU path was validated on a device."
+        },
+        {
+          "title": "Staff and character submissions reach the inbox",
+          "detail": "AniList documents StaffSubmissionUpdateNotification and CharacterSubmissionUpdateNotification as union members. The query had no fragment for either, so the response carried no id and the mapper dropped both before they could be drawn or alert. They now select the staff or character entry, draw its portrait and name, answer the Submissions filter, and post an alert that says which entry was updated and what the verdict was. A tap opens the inbox, because there is no person submission sheet to land on."
+        },
+        {
+          "title": "A thread subscription stops arriving as an unknown event",
+          "detail": "The mapper knew THREAD_COMMENT_SUBSCRIBED, but AniList's wire value for ThreadCommentSubscribedNotification is THREAD_SUBSCRIBED. Every subscription alert therefore missed its kind, so it lost its own title and destination and fell back to the generic row. Both spellings are accepted now, so a payload captured under the old assumption does not become unknown either."
+        },
+        {
+          "title": "An inbox tap into a killed app is no longer dropped",
+          "detail": "Android hands a notification tap into a killed process to onCreate as a restored Activity, so the bundle is non-null even though the intent is new. The old guard read the extras only when the bundle was null and restored the previous request otherwise, which is how a tap opened the app wherever it was last left. A handled-payload token saved in the bundle now tells a rotation, which replays the same payload, from a new tap. The widget and inbox requests are saved while they wait instead of being lost with the Activity."
+        },
+        {
+          "title": "Settings search animates into its results, and only refinement snaps",
+          "detail": "Entering search called scrollTo while leaving it called animateScrollTo, the opposite of the comment that called the shelf-to-results change the one worth animating. The mode change now animates, and a keystroke that refines an open result list still snaps to the top, so the field does not chase a moving list while the reader types."
+        },
+        {
+          "title": "The text-size sample stops running off the card",
+          "detail": "The sample was scaled in the draw phase but laid out at the card's full width, so every line above 100% ran past the right edge and lost its last words; below 100% it stayed full width and shrank into a narrower block than the space it had. It is laid out in the width the scaled copy will occupy now, so large type reproduces the app's own line breaks inside the card and small type keeps the full width."
+        },
+        {
+          "title": "A settings drag survives a rotation",
+          "detail": "The refresh-interval, text-size and title-motion drafts were plain remember state. A rotation while the thumb was down restored the stored preference and snapped the control back under a finger that had not lifted. All three drafts are saveable now, so the value the reader is choosing is the value that comes back."
+        },
+        {
+          "title": "The card-text sample follows the finger",
+          "detail": "The preview beside the title and rating sliders was fed the committed design, but the preference is written on release, so the sample sat still through the whole drag and only changed after the finger left. It draws the drafts now, which is the one place the reader is watching the control's own effect."
+        },
+        {
+          "title": "Switched rows stop reading as one slab",
+          "detail": "A checked row's wash is an opaque rounded shape, and several stacks placed the rows flush, so two switched-on rows read as one tall slab with a pinched waist. The card-text, arriving, joke-tone and poster controls now use the same 8dp gap the rest of Settings already used."
+        },
+        {
+          "title": "A hue hint stops naming the wrong owner of the accent",
+          "detail": "The hint under the custom-hue chips said a custom hue refines the accent above any palette, but the same arm is reached while an anime colour or a retained cover colour is drawing the theme. It says what the chips do now - pick a hue to set the accent, tap the selected one to return to the palette - instead of claiming the palette owns an accent it may not."
+        },
+        {
+          "title": "The joke preview says a line the app actually says",
+          "detail": "The text-effect card's sample was a hardcoded line about a 2019 sequel announcement, so the one preview whose job is to show the real cadence was the one line the app never speaks. It draws the first line of the joke pool now."
+        },
+        {
+          "title": "The inbox query stays inside AniList's complexity ceiling",
+          "detail": "The two person-submission fragments would have pushed GET_NOTIFICATIONS past AniList's 500-point query ceiling, which rejects the whole document before it runs rather than one row. The unused recipient block, the message timestamp and the person site URL paid for them, and the document now records the ceiling so the next added field is checked against the live endpoint instead of shipping an inbox that returns 400."
+        }
+      ]
+    },
+    {
       "version": "2.7.3",
       "entries": [
         {

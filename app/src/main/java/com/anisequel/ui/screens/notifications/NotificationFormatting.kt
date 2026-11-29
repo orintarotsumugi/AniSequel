@@ -2,12 +2,14 @@ package com.anisequel.ui.screens.notifications
 
 import com.anisequel.domain.notifications.ActivityNotification
 import com.anisequel.domain.notifications.AiringNotification
+import com.anisequel.domain.notifications.CharacterSubmissionNotification
 import com.anisequel.domain.notifications.FollowNotification
 import com.anisequel.domain.notifications.InboxNotification
 import com.anisequel.domain.notifications.MediaUpdateNotification
 import com.anisequel.domain.notifications.MessageNotification
 import com.anisequel.domain.notifications.NotificationGroup
 import com.anisequel.domain.notifications.NotificationKind
+import com.anisequel.domain.notifications.StaffSubmissionNotification
 import com.anisequel.domain.notifications.SubmissionNotification
 import com.anisequel.domain.notifications.ThreadNotification
 import com.anisequel.domain.notifications.UnknownNotification
@@ -34,7 +36,9 @@ internal fun NotificationKind.categoryLabel(): String = when (this) {
     NotificationKind.MEDIA_DATA_CHANGE,
     NotificationKind.MEDIA_MERGE,
     NotificationKind.MEDIA_DELETION -> "Media update"
-    NotificationKind.MEDIA_SUBMISSION_UPDATE -> "Submission"
+    NotificationKind.MEDIA_SUBMISSION_UPDATE,
+    NotificationKind.STAFF_SUBMISSION_UPDATE,
+    NotificationKind.CHARACTER_SUBMISSION_UPDATE -> "Submission"
     NotificationKind.UNKNOWN -> "Update"
 }
 
@@ -43,6 +47,10 @@ internal fun InboxNotification.isMediaFocused(): Boolean = when (this) {
     is AiringNotification,
     is MediaUpdateNotification,
     is SubmissionNotification -> true
+    // A staff or character submission has no poster and no title: the subject
+    // is a person, so it belongs on the social row that draws their face.
+    is StaffSubmissionNotification,
+    is CharacterSubmissionNotification -> false
     is ActivityNotification -> media != null && activityId == null
     else -> false
 }
@@ -95,13 +103,30 @@ internal fun NotificationGroup.headline(): String {
             else -> "A title changed"
         }
 
-        is SubmissionNotification -> {
-            val status = newest.status?.replace('_', ' ')?.lowercase(Locale.ROOT)?.replaceFirstChar { it.uppercase() }
-            if (status.isNullOrBlank()) "Your submission was updated" else "Your submission is $status"
-        }
+        is SubmissionNotification -> submissionHeadline("submission", newest.status)
+
+        is StaffSubmissionNotification -> submissionHeadline("staff submission", newest.status)
+
+        is CharacterSubmissionNotification -> submissionHeadline("character submission", newest.status)
 
         is UnknownNotification -> "Something new happened"
     }
+}
+
+/**
+ * The verdict line shared by all three submission notifications.
+ *
+ * AniList sends `status` as an upper-case enum (`ACCEPTED`, `REJECTED`, ...).
+ * Lower-casing the whole thing and capitalising the first letter keeps the
+ * sentence readable without a table that would silently drop a new status.
+ */
+private fun submissionHeadline(noun: String, status: String?): String {
+    val state = status
+        ?.replace('_', ' ')
+        ?.lowercase(Locale.ROOT)
+        ?.replaceFirstChar { it.uppercase(Locale.ROOT) }
+        ?.takeIf(String::isNotBlank)
+    return if (state == null) "Your $noun was updated" else "Your $noun is $state"
 }
 
 /** The supporting sentence: context, thread title, reason or a message preview. */
@@ -135,9 +160,28 @@ internal fun NotificationGroup.contextLine(): String? {
         // here drew the same sentence twice on a submission update.
         is SubmissionNotification -> (newest.notes ?: newest.contexts.firstOrNull())
             ?.takeIf(String::isNotBlank)
+        // A staff or character row has no media footer to carry the name, so
+        // the name is the context's last resort rather than the faces'.
+        is StaffSubmissionNotification -> personSubmissionContext(
+            notes = newest.notes,
+            contexts = newest.contexts,
+            name = newest.actor?.name
+        )
+        is CharacterSubmissionNotification -> personSubmissionContext(
+            notes = newest.notes,
+            contexts = newest.contexts,
+            name = newest.actor?.name
+        )
         is UnknownNotification -> (newest.context ?: newest.typename ?: newest.type)?.takeIf(String::isNotBlank)
     }
 }
+
+/** The supporting line for a staff or character submission row. */
+private fun personSubmissionContext(
+    notes: String?,
+    contexts: List<String>,
+    name: String?
+): String? = (notes ?: contexts.firstOrNull() ?: name)?.takeIf(String::isNotBlank)
 
 /** What the media strip under a social row says, when there is a title. */
 internal fun NotificationGroup.mediaTitle(): String? = when (val newest = representative) {

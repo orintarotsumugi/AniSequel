@@ -659,7 +659,9 @@ internal fun kindIcon(kind: NotificationKind): ImageVector = when (kind) {
     NotificationKind.MEDIA_DATA_CHANGE,
     NotificationKind.MEDIA_MERGE,
     NotificationKind.MEDIA_DELETION -> AppVectorIcons.Movie
-    NotificationKind.MEDIA_SUBMISSION_UPDATE -> AppVectorIcons.EditEntry
+    NotificationKind.MEDIA_SUBMISSION_UPDATE,
+    NotificationKind.STAFF_SUBMISSION_UPDATE,
+    NotificationKind.CHARACTER_SUBMISSION_UPDATE -> AppVectorIcons.EditEntry
     NotificationKind.UNKNOWN -> AppVectorIcons.Info
 }
 

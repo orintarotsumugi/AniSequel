@@ -20,10 +20,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,15 +131,23 @@ fun SeasonalSettingsTab(
 
     // Drafts rather than the committed values, so a drag is smooth and the preview
     // follows the finger. Keyed on the committed value so a write that lands - or
-    // a reset - re-seeds the thumb.
-    var draftDensity by remember(settings.density) { mutableFloatStateOf(settings.density) }
-    var draftSize by remember(settings.sizeScale) { mutableFloatStateOf(settings.sizeScale) }
-    var draftSpeed by remember(settings.speedScale) { mutableFloatStateOf(settings.speedScale) }
-    var draftPileDepth by remember(settings.pileDepth) {
-        mutableFloatStateOf(settings.pileDepth)
+    // a reset - re-seeds the thumb. Saved as well as keyed, so a rotation mid-drag
+    // does not snap every slider on the page back to storage while the finger is
+    // still down.
+    var draftDensity by rememberSaveable(settings.density) {
+        mutableStateOf(settings.density)
     }
-    var draftWind by remember(settings.windStrength) {
-        mutableFloatStateOf(settings.windStrength)
+    var draftSize by rememberSaveable(settings.sizeScale) {
+        mutableStateOf(settings.sizeScale)
+    }
+    var draftSpeed by rememberSaveable(settings.speedScale) {
+        mutableStateOf(settings.speedScale)
+    }
+    var draftPileDepth by rememberSaveable(settings.pileDepth) {
+        mutableStateOf(settings.pileDepth)
+    }
+    var draftWind by rememberSaveable(settings.windStrength) {
+        mutableStateOf(settings.windStrength)
     }
 
     SettingsScrollColumn(modifier) {
