@@ -203,68 +203,82 @@ class NotificationViewModel(
             )
         }
         viewModelScope.launch {
-            val viewer = aniListRepository.getViewer().getOrElse { failure ->
-                failInitial(generation, failure)
-                return@launch
-            }
-            if (generation != loadGeneration) return@launch
-            if (prepareAccount(viewer.id)) {
-                // An account boundary makes every page still in flight belong to
-                // somebody else. Moving the generation makes those writes fail their
-                // fence even though the refresh that replaced them has the same route.
-                generation = ++loadGeneration
-            }
-            if (generation != loadGeneration) return@launch
-
-            aniListRepository.getNotifications(page = 1, forceRefresh = forceRefresh)
-                .onSuccess { page ->
-                    if (generation != loadGeneration) return@onSuccess
-                    // A reset in Settings can land after this request began. Re-read
-                    // the fence before deciding whether to seed, or the page would
-                    // treat the old anchored mark as current and leave the reset
-                    // half-applied until the next entry. Equal generations union
-                    // optimistic reads instead of replacing them.
-                    val stored = readStore.load(viewer.id)
-                    if (generation != loadGeneration) return@onSuccess
-                    readState = readState.reconcile(stored)
-                    if (!readState.anchored) {
-                        val anchored = NotificationReadState.anchorFor(
-                            ids = page.notifications.map { it.id },
-                            serverUnreadCount = page.serverUnreadCount
-                        ).copy(
-                            resetGeneration = readState.resetGeneration,
-                            // Keep a row the reader opened after a Settings reset
-                            // but before this page re-seeded the baseline.
-                            readIds = readState.readIds
-                        )
-                        readState = anchored
-                        readStore.anchor(viewer.id, anchored)
-                        if (generation != loadGeneration) return@onSuccess
-                    }
-                    nextPage = 2
-                    // A cached page-one read keeps the older pages already on
-                    // screen, or opening the tab would silently collapse a long
-                    // inbox back to its first page. A pull-to-refresh is the
-                    // deliberate replacement: the repository cleared every page,
-                    // so keeping rows from the old snapshot could leave a deleted
-                    // row on screen with no cache behind it.
-                    val keptOlder = if (forceRefresh) {
-                        emptyList()
-                    } else {
-                        olderRowsThan(page.notifications, _state.value.items)
-                    }
-                    _state.update {
-                        it.copy(
-                            loading = false,
-                            refreshing = false,
-                            items = merge(page.notifications, keptOlder),
-                            hasMore = page.hasMore,
-                            error = null
-                        )
-                    }
-                    invalidate()
+            try {
+                val viewer = aniListRepository.getViewer().getOrElse { failure ->
+                    failInitial(generation, failure)
+                    return@launch
                 }
-                .onFailure { failure -> failInitial(generation, failure) }
+                if (generation != loadGeneration) return@launch
+                if (prepareAccount(viewer.id)) {
+                    // An account boundary makes every page still in flight belong to
+                    // somebody else. Moving the generation makes those writes fail their
+                    // fence even though the refresh that replaced them has the same route.
+                    generation = ++loadGeneration
+                }
+                if (generation != loadGeneration) return@launch
+
+                aniListRepository.getNotifications(page = 1, forceRefresh = forceRefresh)
+                    .onSuccess { page ->
+                        if (generation != loadGeneration) return@onSuccess
+                        // A reset in Settings can land after this request began. Re-read
+                        // the fence before deciding whether to seed, or the page would
+                        // treat the old anchored mark as current and leave the reset
+                        // half-applied until the next entry. Equal generations union
+                        // optimistic reads instead of replacing them.
+                        val stored = readStore.load(viewer.id)
+                        if (generation != loadGeneration) return@onSuccess
+                        readState = readState.reconcile(stored)
+                        if (!readState.anchored) {
+                            val anchored = NotificationReadState.anchorFor(
+                                ids = page.notifications.map { it.id },
+                                serverUnreadCount = page.serverUnreadCount
+                            ).copy(
+                                resetGeneration = readState.resetGeneration,
+                                // Keep a row the reader opened after a Settings reset
+                                // but before this page re-seeded the baseline.
+                                readIds = readState.readIds
+                            )
+                            readState = anchored
+                            readStore.anchor(viewer.id, anchored)
+                            if (generation != loadGeneration) return@onSuccess
+                        }
+                        nextPage = 2
+                        // A cached page-one read keeps the older pages already on
+                        // screen, or opening the tab would silently collapse a long
+                        // inbox back to its first page. A pull-to-refresh is the
+                        // deliberate replacement: the repository cleared every page,
+                        // so keeping rows from the old snapshot could leave a deleted
+                        // row on screen with no cache behind it.
+                        val keptOlder = if (forceRefresh) {
+                            emptyList()
+                        } else {
+                            olderRowsThan(page.notifications, _state.value.items)
+                        }
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                refreshing = false,
+                                items = merge(page.notifications, keptOlder),
+                                hasMore = page.hasMore,
+                                error = null
+                            )
+                        }
+                        invalidate()
+                    }
+                    .onFailure { failure -> failInitial(generation, failure) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The inbox's worst state is a skeleton that never resolves: both
+                // flags stay raised, nothing is drawn as failed, and the Retry under
+                // that error is never reachable because there is no error. The
+                // repository classifies its own network and parsing failures, so
+                // this only catches the work around the request - the account
+                // lookup, the local read mark - and any future fault in the
+                // pipeline. That is exactly the class of failure nothing else
+                // would report, so it is folded into the same retryable state.
+                failInitial(generation, e)
+            }
         }
     }
 
@@ -299,32 +313,46 @@ class NotificationViewModel(
         val page = nextPage
         _state.update { it.copy(loadingMore = true, loadMoreError = null) }
         viewModelScope.launch {
-            aniListRepository.getNotifications(page = page)
-                .onSuccess { result ->
-                    if (generation != loadGeneration) return@onSuccess
-                    nextPage = page + 1
-                    _state.update {
-                        it.copy(
-                            loading = false,
-                            loadingMore = false,
-                            items = merge(it.items, result.notifications),
-                            hasMore = result.hasMore,
-                            loadMoreError = null
-                        )
+            try {
+                aniListRepository.getNotifications(page = page)
+                    .onSuccess { result ->
+                        if (generation != loadGeneration) return@onSuccess
+                        nextPage = page + 1
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                loadingMore = false,
+                                items = merge(it.items, result.notifications),
+                                hasMore = result.hasMore,
+                                loadMoreError = null
+                            )
+                        }
+                        invalidate()
                     }
-                    invalidate()
-                }
-                .onFailure { failure ->
-                    if (generation != loadGeneration) return@onFailure
-                    val limited = failure.rateLimitWaitMillis()
-                    if (limited != null) rateLimitedUntilMillis = System.currentTimeMillis() + limited
-                    _state.update {
-                        it.copy(
-                            loadingMore = false,
-                            loadMoreError = failure.toInboxMessage()
-                        )
+                    .onFailure { failure ->
+                        if (generation != loadGeneration) return@onFailure
+                        val limited = failure.rateLimitWaitMillis()
+                        if (limited != null) rateLimitedUntilMillis = System.currentTimeMillis() + limited
+                        _state.update {
+                            it.copy(
+                                loadingMore = false,
+                                loadMoreError = failure.toInboxMessage()
+                            )
+                        }
                     }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A raised `loadingMore` is not cosmetic: the viewport trigger and
+                // every guard refuse to page while it is true, so a throw that
+                // escaped here stopped the inbox at the first page for the rest of
+                // the visit. The footer's retry is the way back, and it needs the
+                // flag down and a message to show.
+                if (generation != loadGeneration) return@launch
+                _state.update {
+                    it.copy(loadingMore = false, loadMoreError = e.toInboxMessage())
                 }
+            }
         }
     }
 
