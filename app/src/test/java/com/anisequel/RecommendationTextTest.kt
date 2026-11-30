@@ -6,51 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The dataset's string conventions.
+ * The string conventions every recommendation comparison shares.
  *
- * `_parse_genres` picks its separator by which character is present, lowercases
- * both sides of every comparison, and splits titles on bare whitespace. Each of
- * those is a behaviour the engine's numbers depend on, so each is pinned here.
+ * AniList and the reader's own chips can disagree about case and surrounding
+ * whitespace, so both sides are normalised before scoring. The sequel heuristic
+ * splits titles on bare whitespace, which is a behaviour the engine's numbers
+ * depend on and is pinned here.
  */
 class RecommendationTextTest {
-
-    @Test
-    fun `semicolon-separated lists are split on the semicolon`() {
-        assertEquals(
-            listOf("Action", "Fantasy", "Magic"),
-            RecommendationText.parseList("Action;Fantasy;Magic")
-        )
-    }
-
-    @Test
-    fun `comma-separated lists are split on the comma`() {
-        assertEquals(
-            listOf("Action", "Fantasy"),
-            RecommendationText.parseList("Action, Fantasy")
-        )
-    }
-
-    @Test
-    fun `a value holding both separators splits on the semicolon like the reference`() {
-        assertEquals(
-            listOf("Action", "Comedy, Drama"),
-            RecommendationText.parseList("Action;Comedy, Drama")
-        )
-    }
-
-    @Test
-    fun `blank entries are dropped and values trimmed`() {
-        assertEquals(
-            listOf("Action", "Fantasy"),
-            RecommendationText.parseList(" Action ;; Fantasy ; ")
-        )
-    }
-
-    @Test
-    fun `null and blank lists read as empty`() {
-        assertTrue(RecommendationText.parseList(null).isEmpty())
-        assertTrue(RecommendationText.parseList("   ").isEmpty())
-    }
 
     @Test
     fun `normalisation trims and lowercases`() {

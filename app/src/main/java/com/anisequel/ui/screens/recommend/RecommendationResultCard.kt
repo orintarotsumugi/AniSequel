@@ -40,8 +40,9 @@ import com.anisequel.ui.viewmodel.QuickAddStatus
  *
  * The match percentage is the engine's own figure, and the shared genres/tags
  * printed underneath are the exact lists it was computed from — the card cannot
- * say "95% match" over an empty explanation, because that case is never ranked
- * in the first place (a shared genre is required).
+ * say "95% match" over an empty explanation, because every ranked row shares
+ * at least one measured trait (a genre when the target has genres, otherwise a
+ * tag).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -93,7 +94,15 @@ internal fun RecommendationResultCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(7.dp))
-                    MatchPill(percentage = result.percentage)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MatchPill(percentage = result.percentage)
+                        anime.libraryStatus?.let { status ->
+                            TraitChip(text = libraryLabel(status), emphasised = true)
+                        }
+                    }
                     Spacer(modifier = Modifier.height(7.dp))
                     Text(
                         text = metaLine(result),
@@ -138,13 +147,17 @@ internal fun RecommendationResultCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Spacer(modifier = Modifier.weight(1f))
+                    val onList = !anime.libraryStatus.isNullOrBlank()
                     TextButton(
                         onClick = onAddToPlanning,
-                        enabled = !planningStatus.isAddingToPlanning && !planningStatus.isAddedToPlanning,
+                        enabled = !onList &&
+                            !planningStatus.isAddingToPlanning &&
+                            !planningStatus.isAddedToPlanning,
                         modifier = Modifier.testTag("recommendation_add_planning")
                     ) {
                         Text(
                             when {
+                                onList -> libraryLabel(anime.libraryStatus)
                                 planningStatus.isAddedToPlanning -> "In Planning"
                                 planningStatus.isAddingToPlanning -> "Adding…"
                                 else -> "Add to Planning"
@@ -206,6 +219,17 @@ private fun TraitChip(text: String, emphasised: Boolean) {
             maxLines = 1
         )
     }
+}
+
+/** AniList's enum as the label a reader would use on their own list. */
+private fun libraryLabel(status: String?): String = when (status?.uppercase()) {
+    "CURRENT" -> "Watching"
+    "COMPLETED" -> "Completed"
+    "PLANNING" -> "Planning"
+    "PAUSED" -> "Paused"
+    "DROPPED" -> "Dropped"
+    "REPEATING" -> "Rewatching"
+    else -> "On your list"
 }
 
 /** "TV · 24 eps · 84" — only the parts the row actually has. */

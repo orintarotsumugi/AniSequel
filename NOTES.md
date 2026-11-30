@@ -4885,3 +4885,116 @@ nothing outside the notification boundary had to change - but the node is total
 in the same way now. Adopting Apollo, or AniSync's per-member domain classes,
 would have been a second notification architecture in an app that already has
 one.
+
+## 2.7.8: recommendations are computed here now
+
+The recommendation feature used to call a separate Anime-dataset service. That
+service was never deployed: `RECOMMENDATION_API_URL` had no default, so the
+shipped app could only draw "not configured" and the feature was dead in every
+normal build. The contract in `docs/recommendation-api.md` described endpoints
+nothing served.
+
+The app was already signed in to AniList and already reading its catalogue,
+library and metadata through `AniListRepository`. This release removes the
+second backend and runs the pipeline there: the target comes from a seed, the
+reader's chips, or their AniList list; candidates come from a few ordinary
+`Page.media` slices; and `RecommendationEngine` ranks them on the device. The
+retired `RecommendationApi`, `RecommendationApiClient`, its BuildConfig URL and
+the `datasetVersion` echo are gone. `docs/recommendations.md` is the new
+contract.
+
+### The algorithm was kept, not replaced
+
+`get_similar_anime()` is still the base: genres 60%, tags 40%, shared-genre
+gate, strict `> 30%` floor, the two-shared-title-words sequel rule, adult
+titles always excluded. The manual and seed modes therefore produce the same
+percentages they did whenever the target has genres. A tag-only target is the
+one exception the form always allowed: with no genre to share, the gate would
+make that profile impossible, so the tag arm is measured (one matching tag is
+40%). The library mode is additive and uses the same
+`SimilarityCalculator`, with per-trait weights replacing the equal-count
+denominator. That distinction matters: a weighted target that still divided by
+the number of selected traits would report a percentage lower than the evidence
+it used.
+
+### `0` is not a rating
+
+AniList writes `score: 0` for an unscored entry. The first builder treated any
+non-null score as a rating, so an unscored completed title contributed -0.9 and
+could drag a genre toward exclusion. The builder now treats zero as absent and
+falls back to the status weight. A POINT_100 score of 8 is also no longer
+rescaled to 80, a low score survives a COMPLETED status instead of being
+overwritten by its bonus, and recency only boosts positive evidence. Those
+cases are pinned in `LibraryTasteProfileTest`.
+
+### The candidate pool has to be broader than the filter
+
+AniList's `genre_in` is an OR. Capping the target to two genres did not make the
+slice more precise; it made the third and fourth selected genres invisible to
+the ranker, which then measured coverage against traits that were never in the
+pool. The plans now send every selected trait. Multiple seasons, years, sources
+and countries are still applied locally, because the page arguments are
+singular: sending only the first of a multi-select was the same silent drop.
+
+At most three slices are merged, 50 rows each. One failed slice is tolerated
+while another answers, even when that answer is empty. Only when every slice
+fails is the first failure rethrown; an empty screen with no reason is
+indistinguishable from an empty catalogue.
+
+The taste chips stopped being hard filters in this release. In taste mode they
+are the target, and copying them into `includeTags` as well meant a candidate
+had to share at least one chip tag before the 60/40 score was even computed, so
+a 60% genre-only match disappeared. Seed and library mode still fold the chips
+in: there they are a narrowing on top of the target.
+
+### The library list is a second query, not a heavier first one
+
+Tags and studios are expensive per entry. Adding them to the shared list query
+made every dashboard and Library load pay for fields only library mode reads,
+and AniList counts that complexity. `GET_RECOMMENDATION_LIBRARY` is a
+dedicated document with the profile fields and no relations, dates or airing
+state; the dashboard keeps the lean query. It still walks every chunk of a
+large collection.
+
+### Diversity is a reorder, never a new percentage
+
+`diversify` runs only for a library target and only for similarity-led sorts.
+It demotes a row that overlaps an already-picked row's genres and tags, by a
+share of its own ranking value: a perfect duplicate loses 60%, a distinct row
+loses nothing. A flat 0.35 subtraction left a 100% duplicate at 65%, still
+above a distinct 60% match, so the pass did nothing on the strong-cluster page
+it exists for. The match badge still prints the measured similarity. A
+diversity score shown as a match percentage would be a number the app cannot
+explain from the traits on the card. `BALANCED` is the same rule: its quality,
+popularity and breadth terms decide the order, and the badge remains the
+similarity.
+
+### Library failures have two different meanings
+
+In library mode the list *is* the target: signed out, or empty, is an error
+with a sentence that says which. In manual modes the list is only an exclusion
+pass, so a signed-in fetch failure degrades to no exclusions rather than taking
+the whole page down. A profile saved against the retired dataset may still
+carry an age rating, a studio, a data provider, a hidden score floor or a
+maximum popularity. Those controls are gone, so the repository drops them
+rather than leaving an invisible filter that rejects every row: the visible
+minimum score remains in settings. The taste profile is keyed by viewer and
+`listMutationVersion` for ten minutes. The complete ranking is kept separately
+for five minutes for the same viewer and query, so a later page slices it
+without re-reading the seed or rebuilding the candidate pool; that also keeps
+the page boundary on one stable order. A local status change invalidates both
+immediately. A rating changed on another device waits for the window; that is
+the trade for not calling AniList on every page.
+
+### What the tests pin
+
+`RecommendationRepositoryTest` drives the local pipeline through a fake
+`AniListRepository`: filter vocabulary, blank seed search, seed mapping, local
+scoring and adult exclusion, narrowing, offset paging (including reuse of the
+first ranking), weighted library targets, existing-library exclusion, cache
+invalidation and both library failures.
+`RecommendationEngineTest` pins the reference rules plus weighted coverage,
+diversity demotion and `BALANCED`. `RecommendationJsonTest` pins the GraphQL
+response mapping and its sparse defaults. `LibraryTasteProfileTest` pins the
+score/status traps and display casing. CI is the build; no local Android SDK was
+used to claim a device run.

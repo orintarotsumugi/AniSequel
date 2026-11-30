@@ -11,9 +11,9 @@ package com.anisequel.domain.recommend
  *
  * [filters] holds the categories that do not change the similarity target
  * (format, season, studio…). Genres and tags are stored separately because they
- * do double duty: they are the target in taste mode and a narrowing in seed
- * mode. [toFilters] is the one place those two roles are joined, so the request
- * and the client-side engine cannot disagree about it.
+ * do double duty: they are the target in taste mode, and a narrowing in seed
+ * and library modes. [toFilters] is the one place those two roles are joined,
+ * so the request and the client-side engine cannot disagree about it.
  */
 data class RecommendationProfile(
     val mode: RecommendationMode = RecommendationMode.TASTE,
@@ -30,12 +30,23 @@ data class RecommendationProfile(
         get() = when (mode) {
             RecommendationMode.SEED -> seed != null
             RecommendationMode.TASTE -> genres.isNotEmpty() || tags.isNotEmpty()
+            // The library is fetched by the repository; emptiness is a real
+            // answer it reports, not a form the reader has to fill in first.
+            RecommendationMode.LIBRARY -> true
         }
 
-    /** The filters with the reader's genre/tag choices folded in. */
+    /**
+     * The filters with the reader's genre/tag choices folded in.
+     *
+     * In taste mode those chips *are* the target; copying them into the
+     * include-filters as well made every result require a shared tag, so a
+     * genre-only match that the 60/40 rule scores at 60% was thrown away before
+     * it could be shown. Seed and library mode do need them: there the chips are
+     * a narrowing on top of the target, not the target itself.
+     */
     fun toFilters(): RecommendationFilters = filters.copy(
-        includeGenres = genres,
-        includeTags = tags,
+        includeGenres = if (mode == RecommendationMode.TASTE) emptySet() else genres,
+        includeTags = if (mode == RecommendationMode.TASTE) emptySet() else tags,
         excludeGenres = excludedGenres,
         excludeTags = excludedTags
     )
@@ -54,6 +65,15 @@ data class RecommendationProfile(
             settings = settings,
             filters = toFilters(),
             offset = offset
+        )
+
+        RecommendationMode.LIBRARY -> RecommendationQuery(
+            settings = settings,
+            // Selected genres/tags stay narrowing filters in this mode; they do
+            // not replace the library-derived target.
+            filters = toFilters(),
+            offset = offset,
+            fromLibrary = true
         )
     }
 }
