@@ -249,6 +249,7 @@ fun NovaInfoPage(
                     sections = sections,
                     themeSongs = themeSongs,
                     context = context,
+                    recommendationSection = recommendationSection,
                     onOpenCover = {
                         // Not the poster, so no rectangle to expand from. Clearing the
                         // previous one matters when a relation was opened first.
@@ -292,6 +293,7 @@ private fun LazyListScope.novaPageItems(
     sections: InfoSections,
     themeSongs: List<ThemeSong>,
     context: android.content.Context,
+    recommendationSection: (@Composable (Modifier) -> Unit)?,
     onOpenCover: () -> Unit
 ) {
     with(args) {
