@@ -253,15 +253,7 @@ internal fun TierBoardScreen(
         tierBoardUnrankedCount(candidates, assignment)
     }
 
-    // A tray drag can outlive the pointer handler that started it. Replacing the
-    // handler when the pool changes, or removing it when the pool empties, can
-    // leave `mediaId` set; the ghost and `TierEdgeAutoScroll` then keep running
-    // for a title the tray no longer contains. Clear the drag as soon as its title
-    // leaves the visible pool, regardless of which handler replacement caused it.
-    LaunchedEffect(unranked) {
-        val dragging = trayDrag.mediaId ?: return@LaunchedEffect
-        if (unranked.none { it.mediaId == dragging }) trayDrag.mediaId = null
-    }
+    ClearStaleTrayDrag(unranked, trayDrag)
 
     // The floating toolbar sits above the tray, or above the screen edge when the
     // tray is empty. The board reserves that whole strip as bottom padding: the
@@ -617,6 +609,27 @@ internal fun TierBoardScreen(
             onClearPlacements = onClearPlacements
         )
     )
+}
+
+
+/**
+ * Cancels a tray drag whose title has left the visible pool.
+ *
+ * A tray drag can outlive the pointer handler that started it. Replacing the
+ * handler when the pool changes, or removing it when the pool empties, can
+ * leave `mediaId` set; the ghost and `TierEdgeAutoScroll` then keep running
+ * for a title the tray no longer contains. Clearing it here covers every
+ * handler replacement with one observer.
+ */
+@Composable
+private fun ClearStaleTrayDrag(
+    unranked: List<TierCandidate>,
+    trayDrag: TierTrayDrag
+) {
+    LaunchedEffect(unranked) {
+        val dragging = trayDrag.mediaId ?: return@LaunchedEffect
+        if (unranked.none { it.mediaId == dragging }) trayDrag.mediaId = null
+    }
 }
 
 
