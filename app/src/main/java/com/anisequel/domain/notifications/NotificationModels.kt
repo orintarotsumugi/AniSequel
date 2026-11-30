@@ -50,6 +50,49 @@ enum class NotificationKind {
     UNKNOWN
 }
 
+/**
+ * The switch one notification kind belongs to.
+ *
+ * The inbox and the background alerter have different fallbacks for an unknown
+ * kind, but the grouping itself is one fact. Keeping it here stops the two
+ * preference classes from growing separate copies that drift apart.
+ */
+internal enum class NotificationCategory {
+    AIRING,
+    LIKES,
+    REPLIES,
+    MENTIONS,
+    MESSAGES,
+    FOLLOWS,
+    MEDIA_UPDATES,
+    SUBMISSIONS
+}
+
+internal val NotificationKind.category: NotificationCategory?
+    get() = when (this) {
+        NotificationKind.AIRING -> NotificationCategory.AIRING
+        NotificationKind.ACTIVITY_LIKE,
+        NotificationKind.ACTIVITY_REPLY_LIKE,
+        NotificationKind.THREAD_LIKE,
+        NotificationKind.THREAD_COMMENT_LIKE -> NotificationCategory.LIKES
+        NotificationKind.ACTIVITY_REPLY,
+        NotificationKind.ACTIVITY_REPLY_SUBSCRIBED,
+        NotificationKind.THREAD_COMMENT_REPLY,
+        NotificationKind.THREAD_COMMENT_SUBSCRIBED -> NotificationCategory.REPLIES
+        NotificationKind.ACTIVITY_MENTION,
+        NotificationKind.THREAD_COMMENT_MENTION -> NotificationCategory.MENTIONS
+        NotificationKind.ACTIVITY_MESSAGE -> NotificationCategory.MESSAGES
+        NotificationKind.FOLLOWING -> NotificationCategory.FOLLOWS
+        NotificationKind.RELATED_MEDIA_ADDITION,
+        NotificationKind.MEDIA_DATA_CHANGE,
+        NotificationKind.MEDIA_MERGE,
+        NotificationKind.MEDIA_DELETION -> NotificationCategory.MEDIA_UPDATES
+        NotificationKind.MEDIA_SUBMISSION_UPDATE,
+        NotificationKind.STAFF_SUBMISSION_UPDATE,
+        NotificationKind.CHARACTER_SUBMISSION_UPDATE -> NotificationCategory.SUBMISSIONS
+        NotificationKind.UNKNOWN -> null
+    }
+
 /** The chips across the top of the inbox. */
 enum class NotificationFilter(val label: String) {
     ALL("All"),
