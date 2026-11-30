@@ -66,6 +66,7 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.navigation.MainBarClearance
 import com.anisequel.domain.ui.AppLayout
+import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.ui.components.nova.NovaTopBar
 import com.anisequel.ui.navigation.mainBarClearance
 import com.anisequel.ui.screens.dashboard.ArrivingSection
@@ -76,11 +77,16 @@ import com.anisequel.ui.screens.dashboard.DashboardSearchBar
 import com.anisequel.ui.screens.dashboard.DashboardSectionHeader
 import com.anisequel.ui.screens.nova.NovaHomeScreen
 import com.anisequel.ui.screens.nova.NovaHomeSkeleton
+import com.anisequel.ui.screens.recommend.MadeForYouSection
+import com.anisequel.ui.screens.recommend.MadeForYouUiState
+import com.anisequel.ui.screens.recommend.MadeForYouViewModel
+import com.anisequel.ui.screens.recommend.toMediaNode
 import com.anisequel.ui.screens.profile.LibraryType
 import com.anisequel.ui.theme.LocalAppLayout
 import com.anisequel.ui.theme.LocalMainBarLift
 import com.anisequel.ui.theme.LocalNotificationsTopBarShortcut
 import com.anisequel.ui.theme.LocalSearchTopBarShortcut
+import com.anisequel.ui.theme.LocalShowRecommendationRail
 import com.anisequel.ui.theme.LocalTierTopBarShortcut
 import com.anisequel.ui.viewmodel.DashboardEvent
 import com.anisequel.ui.viewmodel.DashboardUiState
@@ -90,6 +96,22 @@ import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
 import com.anisequel.ui.viewmodel.toMediaNode
 import kotlinx.coroutines.flow.collectLatest
+/**
+ * Home's rail state, or [MadeForYouUiState.Hidden] for a route that has no store.
+ *
+ * A plain `if` rather than `.uiState?.collectAsState(...)?.value`: a collect that
+ * only sometimes exists is a conditional composable call whose structure changes
+ * with the parameter, which is the shape Compose forbids. A stable branch is fine,
+ * and the parameter never changes for one composition.
+ */
+@Composable
+private fun rememberMadeForYouState(viewModel: MadeForYouViewModel?): MadeForYouUiState =
+    if (viewModel != null) {
+        viewModel.uiState.collectAsStateWithLifecycle().value
+    } else {
+        MadeForYouUiState.Hidden
+    }
+
 private val MaxContentWidth = 640.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,10 +155,31 @@ fun DashboardScreen(
      * page-resume bug this parameter exists to fix. Every route states its answer.
      */
     appResumed: Boolean,
+    /**
+     * Home's "Made for You" rail, when this route has a dataset profile to draw.
+     *
+     * Null on the demo and on a stranger's dashboard: both are pages that must not
+     * spend a request on the viewer's own taste.
+     */
+    madeForYouViewModel: MadeForYouViewModel? = null,
+    /**
+     * Hides the recommendation rail from Home and persists the choice.
+     *
+     * Null on the demo and stranger routes, which have no rail to hide and no
+     * preference owner to write through.
+     */
+    onHideRecommendations: (() -> Unit)? = null,
+    /**
+     * Opens the recommendation destination. The boolean is "apply the saved profile
+     * on arrival" — true for See all, false for Customize and Find Similar.
+     */
+    onOpenRecommendations: (seedId: Int?, apply: Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val uiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val appLayout = LocalAppLayout.current
+
+    val madeForYouState = rememberMadeForYouState(madeForYouViewModel)
 
     // The connection status strip. The probe reads through the repository so it
     // asks the same client, with the same auth and the same classifier, as every
@@ -486,7 +529,16 @@ fun DashboardScreen(
                                 onOpenFilter = { showFilterSheet = true },
                                 onStatusSelected = { dashboardViewModel.updateStatusFilter(it) },
                                 onFormatSelected = { dashboardViewModel.selectFormat(it) },
-                                onClearFilters = { dashboardViewModel.resetFilters() }
+                                onClearFilters = { dashboardViewModel.resetFilters() },
+                                madeForYou = madeForYouState,
+                                onSeeAllRecommendations = { onOpenRecommendations(null, true) },
+                                onCustomizeRecommendations = { onOpenRecommendations(null, false) },
+                                onOpenRecommendation = { media ->
+                                    selectedSequelKey = null
+                                    selectedArrivingKey = null
+                                    navigatedRelation = media
+                                },
+                                onHideRecommendations = onHideRecommendations
                             )
                             },
                             classic = {
@@ -511,6 +563,15 @@ fun DashboardScreen(
                                         selectedArrivingKey = null
                                         navigatedRelation = parent
                                     },
+                                    madeForYou = madeForYouState,
+                                    onSeeAllRecommendations = { onOpenRecommendations(null, true) },
+                                    onCustomizeRecommendations = { onOpenRecommendations(null, false) },
+                                    onOpenRecommendation = { media ->
+                                        selectedSequelKey = null
+                                        selectedArrivingKey = null
+                                        navigatedRelation = media
+                                    },
+                                    onHideRecommendations = onHideRecommendations,
                                     viewModel = dashboardViewModel
                                 )
                             }
@@ -570,7 +631,14 @@ fun DashboardScreen(
                 onOpenStudio(id, name)
             },
             onOpenCharacter = profiles.onOpenCharacter,
-            onOpenStaff = profiles.onOpenStaff
+            onOpenStaff = profiles.onOpenStaff,
+            // The sheet closes before the page is pushed. Leaving it up would put a
+            // full-screen sheet over a full-screen destination it does not belong
+            // to, and Back would land on the sheet rather than the list.
+            onFindSimilar = { media ->
+                closeSheet()
+                onOpenRecommendations(media.id, false)
+            }
         )
     }
 
@@ -652,8 +720,14 @@ private fun DashboardClassicList(
     onSelectSequel: (String) -> Unit,
     onSelectArriving: (String) -> Unit,
     onSelectParent: (MediaNode) -> Unit,
+    madeForYou: MadeForYouUiState,
+    onSeeAllRecommendations: () -> Unit,
+    onCustomizeRecommendations: () -> Unit,
+    onOpenRecommendation: (MediaNode) -> Unit,
+    onHideRecommendations: (() -> Unit)?,
     viewModel: DashboardViewModel
 ) {
+    val showRecommendationRail = LocalShowRecommendationRail.current
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = onRequestRefresh,
@@ -689,6 +763,26 @@ private fun DashboardClassicList(
                         .widthIn(max = MaxContentWidth)
                         .padding(horizontal = 16.dp, vertical = 4.dp)
                 )
+            }
+
+            // Directly under the counts on classic Home: the discovery shelf, then
+            // the reader's own arriving and watching rows. Nova Home owns the
+            // reorderable version; this layout keeps its shipped place so switching
+            // layouts is not a second arrangement to learn.
+            if (showRecommendationRail) {
+                item(key = "made_for_you", contentType = "rail") {
+                    MadeForYouSection(
+                        state = madeForYou,
+                        onSeeAll = onSeeAllRecommendations,
+                        onCustomize = onCustomizeRecommendations,
+                        onOpenTitle = { anime -> onOpenRecommendation(anime.toMediaNode()) },
+                        onHide = onHideRecommendations,
+                        // The style picker is under Nova Home sections; classic
+                        // Home keeps the shipped compact rail.
+                        style = MadeForYouStyle.COMPACT,
+                        modifier = Modifier.widthIn(max = MaxContentWidth)
+                    )
+                }
             }
 
             // Above the search bar and the missed-sequel list because it is a

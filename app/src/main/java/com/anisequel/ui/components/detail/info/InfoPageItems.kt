@@ -123,6 +123,10 @@ internal fun LazyListScope.infoPageItems(
                 holdDurationSeconds = holdDurationSeconds,
                 swipeEnabled = swipeEnabled,
                 onEditEntry = onEditEntry,
+                // The page's own node, not the tap's: the sheet may have walked to
+                // another title since it opened, and "find similar" must mean the
+                // one currently on screen.
+                onFindSimilar = onFindSimilar?.let { open -> { open(media) } },
                 context = context
             )
         }

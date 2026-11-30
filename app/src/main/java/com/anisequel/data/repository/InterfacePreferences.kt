@@ -18,7 +18,9 @@ import com.anisequel.domain.ui.DpiMode
 import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.InfoPageStyle
 import com.anisequel.domain.ui.LibraryViewMode
+import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.domain.ui.NavBarLift
+import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.domain.ui.PosterOverlays
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.domain.ui.ProgressBarStyle
@@ -81,7 +83,10 @@ class InterfacePreferences(private val context: Context) {
         val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
         val LIBRARY_VIEW = stringPreferencesKey("library_view_mode")
         val SHOW_CONTINUE_RAIL = booleanPreferencesKey("show_continue_rail")
+        val SHOW_RECOMMENDATION_RAIL = booleanPreferencesKey("show_recommendation_rail")
+        val MADE_FOR_YOU_STYLE = stringPreferencesKey("made_for_you_style")
         val HOME_SEQUEL_STYLE = stringPreferencesKey("home_sequel_style")
+        val NOVA_HOME_SECTION_ORDER = stringPreferencesKey("nova_home_section_order")
         val MAIN_BAR_LIFT = intPreferencesKey("main_bar_lift_dp")
 
         /**
@@ -168,6 +173,23 @@ class InterfacePreferences(private val context: Context) {
         val progressBarStyle: ProgressBarStyle = ProgressBarStyle.DEFAULT,
         val libraryView: LibraryViewMode = LibraryViewMode.DEFAULT,
         val showContinueRail: Boolean = true,
+        /**
+         * Whether Home draws the "Made for You" rail.
+         *
+         * On by default, because the rail is the feature and an install that has
+         * never touched Settings should see it. The hide control in the rail header
+         * writes this key; Interface > Nova Home sections is the way back.
+         */
+        val showRecommendationRail: Boolean = true,
+        /** How Home's recommendation rail draws each pick; see [MadeForYouStyle]. */
+        val madeForYouStyle: MadeForYouStyle = MadeForYouStyle.DEFAULT,
+        /**
+         * The Nova Home shelf order, recommendations last by default.
+         *
+         * Stored as stable names, not ordinals, and repaired on every read so a
+         * newer section cannot disappear from an older saved order.
+         */
+        val novaHomeSectionOrder: List<NovaHomeSection> = NovaHomeSection.DefaultOrder,
         val homeSequelStyle: HomeSequelStyle = HomeSequelStyle.DEFAULT,
         /**
          * How far the main bar floats above the bottom edge, in dp.
@@ -284,6 +306,13 @@ class InterfacePreferences(private val context: Context) {
                 ),
                 libraryView = LibraryViewMode.fromStorage(preferences[Keys.LIBRARY_VIEW]),
                 showContinueRail = preferences[Keys.SHOW_CONTINUE_RAIL] ?: true,
+                showRecommendationRail = preferences[Keys.SHOW_RECOMMENDATION_RAIL] ?: true,
+                madeForYouStyle = MadeForYouStyle.fromStorage(
+                    preferences[Keys.MADE_FOR_YOU_STYLE]
+                ),
+                novaHomeSectionOrder = NovaHomeSection.parse(
+                    preferences[Keys.NOVA_HOME_SECTION_ORDER]
+                ),
                 homeSequelStyle = HomeSequelStyle.fromStorage(
                     preferences[Keys.HOME_SEQUEL_STYLE]
                 ),
@@ -399,6 +428,43 @@ class InterfacePreferences(private val context: Context) {
     suspend fun setShowContinueRail(show: Boolean) {
         context.interfaceDataStore.edit { preferences ->
             preferences[Keys.SHOW_CONTINUE_RAIL] = show
+        }
+    }
+
+    /**
+     * Shows or hides the "Made for You" rail without clearing the profile.
+     *
+     * The hide control on the rail and the switch in Interface write the same key,
+     * so hiding from Home is undone where the reader expects to find it.
+     */
+    suspend fun setShowRecommendationRail(show: Boolean) {
+        context.interfaceDataStore.edit { preferences ->
+            preferences[Keys.SHOW_RECOMMENDATION_RAIL] = show
+        }
+    }
+
+    /**
+     * Changes how the Home recommendation rail draws each pick.
+     *
+     * The rail reads this through [com.anisequel.ui.theme.LocalMadeForYouStyle],
+     * not through a parameter, so the picker repaints the shelf without rebuilding
+     * the Home hero or its opening animations.
+     */
+    suspend fun setMadeForYouStyle(style: MadeForYouStyle) {
+        context.interfaceDataStore.edit { preferences ->
+            preferences[Keys.MADE_FOR_YOU_STYLE] = style.storageValue
+        }
+    }
+
+    /**
+     * Saves the Nova Home order after a drag settles.
+     *
+     * Written on release rather than on every crossed row: a DataStore write per
+     * movement is the drag stuttering, and the preview already owns the live list.
+     */
+    suspend fun setNovaHomeSectionOrder(order: List<NovaHomeSection>) {
+        context.interfaceDataStore.edit { preferences ->
+            preferences[Keys.NOVA_HOME_SECTION_ORDER] = NovaHomeSection.serialize(order)
         }
     }
 

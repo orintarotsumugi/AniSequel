@@ -1,0 +1,126 @@
+package com.anisequel.ui.screens.recommend
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.repository.AniListRepository
+import com.anisequel.ui.components.detail.AnimeDetailSubject
+import com.anisequel.ui.components.detail.EntryEditor
+import com.anisequel.ui.components.detail.SequelDetailSheet
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.viewmodel.rememberPlanningAddHost
+
+/**
+ * A recommended title's own page, over the recommendation screen.
+ *
+ * The same shape a notification's media target uses: fetch by id, then draw the
+ * real [SequelDetailSheet]. The dataset row only handed over an AniList id, so
+ * opening the AniList app or a web page would be the only alternative — and the
+ * app already has the page.
+ *
+ * Following a relation replaces the id rather than stacking a second sheet, which
+ * is what the sheet does when its host owns the subject.
+ */
+@Composable
+internal fun RecommendationMediaSheet(
+    mediaId: Int,
+    repository: AniListRepository,
+    entryEditor: EntryEditor?,
+    onDismiss: () -> Unit
+) {
+    var currentId by remember(mediaId) { mutableIntStateOf(mediaId) }
+    var media by remember(currentId) { mutableStateOf<MediaNode?>(null) }
+    var error by remember(currentId) { mutableStateOf<String?>(null) }
+    var attempt by remember(currentId) { mutableIntStateOf(0) }
+
+    LaunchedEffect(currentId, attempt) {
+        media = null
+        error = null
+        repository.getMediaDetail(currentId, "ANIME")
+            .onSuccess { media = it }
+            .onFailure { error = it.message ?: "Couldn't open that title." }
+    }
+
+    BackHandler(onBack = onDismiss)
+
+    val loaded = media
+    if (loaded != null) {
+        val planning = rememberPlanningAddHost(repository, canWrite = entryEditor != null)
+        val planningStatuses by planning.statuses.collectAsStateWithLifecycle()
+        SequelDetailSheet(
+            subject = AnimeDetailSubject.Media(loaded),
+            onDismiss = onDismiss,
+            onAddToPlanning = { _ -> },
+            onLoadDetail = { _, _ -> },
+            isDetailLoading = false,
+            canWriteToAniList = entryEditor != null,
+            entryEditor = entryEditor,
+            onOpenMedia = { node -> currentId = node.id },
+            quickAddStatuses = planningStatuses,
+            onAddMediaToPlanning = planning.onAddToPlanning,
+            onAddMediaToWatching = planning.onAddToWatching
+        )
+        return
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center
+    ) {
+        val message = error
+        if (message == null) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ExpressiveLoadingIndicator(modifier = Modifier.size(26.dp))
+                Text(
+                    text = "Opening that title…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.padding(horizontal = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "That title didn't open",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = { attempt++ }) { Text("Try again") }
+                TextButton(onClick = onDismiss) { Text("Back to recommendations") }
+            }
+        }
+    }
+}

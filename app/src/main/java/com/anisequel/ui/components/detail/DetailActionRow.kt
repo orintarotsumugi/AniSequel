@@ -107,7 +107,17 @@ fun DetailActionRow(
     isDetailLoading: Boolean = false,
     holdDurationSeconds: Int = 3,
     swipeEnabled: Boolean = true,
-    onEditEntry: (() -> Unit)? = null
+    onEditEntry: (() -> Unit)? = null,
+    /**
+     * Opens the recommendation destination seeded with this title.
+     *
+     * Null on a host that has no recommendation route to open — the demo
+     * dashboard, a preview — where the button would be a control that navigates
+     * nowhere. The host closes this sheet before navigating: it is a full-screen
+     * page, and a sheet left drawn over it would be the "window floating over the
+     * destination" this action replaced.
+     */
+    onFindSimilar: (() -> Unit)? = null
 ) {
     val sequel = subject.sequel
     val media = subject.media
@@ -170,6 +180,25 @@ fun DetailActionRow(
             ),
             onClick = { onEditEntry?.invoke() }
         )
+
+        if (onFindSimilar != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onFindSimilar,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .testTag("find_similar_anime")
+            ) {
+                Icon(
+                    imageVector = AppVectorIcons.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Find Similar Anime")
+            }
+        }
 
         // The sheet is opened from four screens and only the dashboard owns a
         // snackbar, so a failed write says so here, under the control that made

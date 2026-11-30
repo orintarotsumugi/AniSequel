@@ -179,6 +179,15 @@ fun SequelDetailSheet(
     /** The same, for the crew row. */
     onOpenStaff: ((Int) -> Unit)? = null,
     /**
+     * Opens the recommendation page with the title currently on this page as its seed.
+     *
+     * A callback for the same reason [onOpenStudio] is one: a recommendation is a
+     * *destination*, and this sheet is a window over whatever opened it. Whoever
+     * owns the sheet closes it and navigates, so no sheet is left floating over the
+     * page it pushed.
+     */
+    onFindSimilar: ((MediaNode) -> Unit)? = null,
+    /**
      * The quick-add state for every title this sheet can show, keyed by media id.
      *
      * A map rather than one value because the sheet walks relations in place: the
@@ -422,6 +431,7 @@ fun SequelDetailSheet(
             onOpenStudio = onOpenStudio,
             onOpenCharacter = onOpenCharacter,
             onOpenStaff = onOpenStaff,
+            onFindSimilar = onFindSimilar,
             themePreferences = themePreferences,
             themeSettings = themeSettings,
             entryEditor = entryEditor,

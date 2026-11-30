@@ -6,7 +6,9 @@ import com.anisequel.domain.ui.AppLayout
 import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.InfoPageStyle
 import com.anisequel.domain.ui.LibraryViewMode
+import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.domain.ui.NavBarLift
+import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.domain.ui.ProgressBarStyle
 
 /**
@@ -69,6 +71,35 @@ val LocalLibraryViewMode = staticCompositionLocalOf { LibraryViewMode.DEFAULT }
  * which still lives in the Library.
  */
 val LocalShowContinueRail = staticCompositionLocalOf { true }
+
+/**
+ * Whether Home draws its "Made for You" rail.
+ *
+ * The rail also carries a hide control in its own header, so this local is what
+ * makes that one tap persist instead of lasting until the next navigation. Off is
+ * not the same as unavailable: the recommendation destination still works, and
+ * Interface > Nova Home sections can put the shelf back.
+ */
+val LocalShowRecommendationRail = staticCompositionLocalOf { true }
+
+/**
+ * How Home's "Made for You" rail draws its cards.
+ *
+ * Dynamic, like [LocalHomeSequelStyle], because a style tap should repaint the
+ * rail and the Settings sample, not the Home hero and its animation. The rail is
+ * the only reader; title-page recommendation shelves stay on their own compact
+ * card so a Home preference cannot silently reshape a title page.
+ */
+val LocalMadeForYouStyle = compositionLocalOf { MadeForYouStyle.DEFAULT }
+
+/**
+ * The reader's order for the new Home's shelves.
+ *
+ * Nova-only for now: classic Home is a single sequel feed and has nowhere to put a
+ * reorderable rail. The read is here rather than in Settings so the page and the
+ * drag preview in Settings are drawn from one stored list.
+ */
+val LocalNovaHomeSectionOrder = staticCompositionLocalOf { NovaHomeSection.DefaultOrder }
 
 /**
  * How the new Home draws its missed sequels: compact rows or poster cards.
