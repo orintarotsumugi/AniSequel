@@ -37,12 +37,12 @@ sealed interface RecommendationResultsState {
     data class Success(
         val items: List<RecommendationResult>,
         val total: Int,
-        /** The server-side offset of [items], so the next page asks for the right slice. */
+        /** The next server-side offset, one past the page [items] came from. */
         val offset: Int,
         val loadingMore: Boolean = false,
         val datasetVersion: String? = null
     ) : RecommendationResultsState {
-        val canLoadMore: Boolean get() = offset + items.size < total
+        val canLoadMore: Boolean get() = items.isNotEmpty() && offset < total
     }
 
     data class Empty(val message: String) : RecommendationResultsState

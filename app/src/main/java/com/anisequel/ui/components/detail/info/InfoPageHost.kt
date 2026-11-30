@@ -39,7 +39,18 @@ fun InfoPageHost(
             onOpenAppearance = onOpenAppearance,
             infoBackdropSource = infoBackdropSource,
             infoBackdropBlur = infoBackdropBlur,
-            infoBackdropTint = infoBackdropTint
+            infoBackdropTint = infoBackdropTint,
+            // Nova-only by design: the classic page is kept exactly as it
+            // shipped, and the recommendation block is part of the new reading
+            // order above Extras.
+            recommendationSection = { sectionModifier ->
+                DetailRecommendationSection(
+                    media = args.subject.media,
+                    onOpenTitle = { node -> args.onOpenMedia(node) },
+                    onFindSimilar = args.onFindSimilar,
+                    modifier = sectionModifier
+                )
+            }
         )
     } else {
         AnimeInfoPage(

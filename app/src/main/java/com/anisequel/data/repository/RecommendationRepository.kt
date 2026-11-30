@@ -120,6 +120,10 @@ class RecommendationRepositoryImpl(
             items = ranked,
             total = response.total,
             offset = response.offset,
+            // Advance by what the service sent, not by what survived local
+            // ranking. Otherwise one filtered candidate makes the next request
+            // overlap this page, and a heavily filtered set never reaches total.
+            nextOffset = response.offset + response.items.size,
             datasetVersion = response.datasetVersion
         )
     }

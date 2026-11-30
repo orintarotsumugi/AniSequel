@@ -49,6 +49,15 @@ class RecommendationViewModel(
     private val _uiState = MutableStateFlow(RecommendationUiState())
     val uiState: StateFlow<RecommendationUiState> = _uiState.asStateFlow()
 
+    /**
+     * The profile the visible results were built from.
+     *
+     * The screen's profile is a draft: editing a chip after Apply is allowed and
+     * must not relabel the results. Paging used that draft, so a reader who changed
+     * a genre and scrolled could append a page ranked against preferences the
+     * visible rows were never ranked against.
+     */
+    private var appliedProfile: RecommendationProfile? = null
     private var searchJob: Job? = null
     private var applyJob: Job? = null
     private var loadMoreJob: Job? = null
@@ -265,6 +274,7 @@ class RecommendationViewModel(
             return
         }
 
+        appliedProfile = profile
         applyJob?.cancel()
         applyJob = viewModelScope.launch {
             _uiState.update {
@@ -293,8 +303,11 @@ class RecommendationViewModel(
     fun loadMore() {
         val current = _uiState.value.results as? RecommendationResultsState.Success ?: return
         if (current.loadingMore || !current.canLoadMore) return
-        val profile = _uiState.value.profile
-        val nextOffset = current.offset + current.items.size
+        val profile = appliedProfile ?: _uiState.value.profile
+        // `offset` already points one past the last page the server gave us.
+        // Adding `items.size` again double-counted engine-filtered duplicates and
+        // could request the same page forever.
+        val nextOffset = current.offset
 
         loadMoreJob?.cancel()
         loadMoreJob = viewModelScope.launch {
@@ -310,7 +323,7 @@ class RecommendationViewModel(
                         results = existing.copy(
                             items = merged,
                             total = page.total.coerceAtLeast(merged.size),
-                            offset = existing.offset,
+                            offset = page.nextOffset,
                             loadingMore = false,
                             datasetVersion = page.datasetVersion ?: existing.datasetVersion
                         )
@@ -333,6 +346,7 @@ class RecommendationViewModel(
 
     /** Every choice back to the shipped defaults, and the stored copy forgotten. */
     fun resetAll() {
+        appliedProfile = null
         searchJob?.cancel()
         applyJob?.cancel()
         loadMoreJob?.cancel()
@@ -435,7 +449,7 @@ private fun com.anisequel.domain.recommend.RecommendationPage.toResultsState(): 
         RecommendationResultsState.Success(
             items = items,
             total = total.coerceAtLeast(items.size),
-            offset = offset,
+            offset = nextOffset,
             datasetVersion = datasetVersion
         )
     }

@@ -76,8 +76,19 @@ data class RecommendationPage(
     val target: RecommendationTarget,
     val items: List<RecommendationResult>,
     val total: Int,
+    /** The server offset this page was requested at. */
     val offset: Int,
+    /**
+     * The offset of the *next* server page.
+     *
+     * Not [offset] plus [items]. The engine may drop candidates the service
+     * returned (no shared genre, adult, below a floor), so adding the visible
+     * rows would ask for an overlapping page and could never reach the end of a
+     * heavily filtered result set. The repository records the raw candidate
+     * count here before local ranking.
+     */
+    val nextOffset: Int = offset + items.size,
     val datasetVersion: String? = null
 ) {
-    val hasMore: Boolean get() = offset + items.size < total
+    val hasMore: Boolean get() = nextOffset < total
 }

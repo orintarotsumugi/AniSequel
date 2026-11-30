@@ -60,6 +60,7 @@ fun NovaOtherScreen(
     onOpenProfile: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenTiers: () -> Unit,
+    onOpenRecommendations: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -152,6 +153,18 @@ fun NovaOtherScreen(
                         title = "Tier Lists",
                         subtitle = "Rank what you have watched or read, then share the board",
                         onClick = onOpenTiers,
+                        wide = true
+                    )
+                }
+                // The same destination as Home's rail, reachable from the feature
+                // hub: a reader who has collapsed the rail should not have to
+                // reopen Settings to find recommendations again.
+                item(key = "recommendations", span = { GridItemSpan(maxLineSpan) }) {
+                    NovaFeatureCard(
+                        icon = AppVectorIcons.AnimeSparkle,
+                        title = "Recommendations",
+                        subtitle = "Picks from your taste, and more like a title you love",
+                        onClick = onOpenRecommendations,
                         wide = true
                     )
                 }

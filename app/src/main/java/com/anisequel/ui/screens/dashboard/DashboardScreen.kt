@@ -66,6 +66,7 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.navigation.MainBarClearance
 import com.anisequel.domain.ui.AppLayout
+import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.ui.components.nova.NovaTopBar
 import com.anisequel.ui.navigation.mainBarClearance
 import com.anisequel.ui.screens.dashboard.ArrivingSection
@@ -85,6 +86,7 @@ import com.anisequel.ui.theme.LocalAppLayout
 import com.anisequel.ui.theme.LocalMainBarLift
 import com.anisequel.ui.theme.LocalNotificationsTopBarShortcut
 import com.anisequel.ui.theme.LocalSearchTopBarShortcut
+import com.anisequel.ui.theme.LocalShowRecommendationRail
 import com.anisequel.ui.theme.LocalTierTopBarShortcut
 import com.anisequel.ui.viewmodel.DashboardEvent
 import com.anisequel.ui.viewmodel.DashboardUiState
@@ -160,6 +162,13 @@ fun DashboardScreen(
      * spend a request on the viewer's own taste.
      */
     madeForYouViewModel: MadeForYouViewModel? = null,
+    /**
+     * Hides the recommendation rail from Home and persists the choice.
+     *
+     * Null on the demo and stranger routes, which have no rail to hide and no
+     * preference owner to write through.
+     */
+    onHideRecommendations: (() -> Unit)? = null,
     /**
      * Opens the recommendation destination. The boolean is "apply the saved profile
      * on arrival" — true for See all, false for Customize and Find Similar.
@@ -528,7 +537,8 @@ fun DashboardScreen(
                                     selectedSequelKey = null
                                     selectedArrivingKey = null
                                     navigatedRelation = media
-                                }
+                                },
+                                onHideRecommendations = onHideRecommendations
                             )
                             },
                             classic = {
@@ -561,6 +571,7 @@ fun DashboardScreen(
                                         selectedArrivingKey = null
                                         navigatedRelation = media
                                     },
+                                    onHideRecommendations = onHideRecommendations,
                                     viewModel = dashboardViewModel
                                 )
                             }
@@ -713,8 +724,10 @@ private fun DashboardClassicList(
     onSeeAllRecommendations: () -> Unit,
     onCustomizeRecommendations: () -> Unit,
     onOpenRecommendation: (MediaNode) -> Unit,
+    onHideRecommendations: (() -> Unit)?,
     viewModel: DashboardViewModel
 ) {
+    val showRecommendationRail = LocalShowRecommendationRail.current
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = onRequestRefresh,
@@ -752,17 +765,24 @@ private fun DashboardClassicList(
                 )
             }
 
-            // Directly under the counts: the discovery shelf, then the reader's own
-            // arriving and watching rows. Drawn here as well as on Nova so switching
-            // layouts cannot make the feature disappear.
-            item(key = "made_for_you", contentType = "rail") {
-                MadeForYouSection(
-                    state = madeForYou,
-                    onSeeAll = onSeeAllRecommendations,
-                    onCustomize = onCustomizeRecommendations,
-                    onOpenTitle = { anime -> onOpenRecommendation(anime.toMediaNode()) },
-                    modifier = Modifier.widthIn(max = MaxContentWidth)
-                )
+            // Directly under the counts on classic Home: the discovery shelf, then
+            // the reader's own arriving and watching rows. Nova Home owns the
+            // reorderable version; this layout keeps its shipped place so switching
+            // layouts is not a second arrangement to learn.
+            if (showRecommendationRail) {
+                item(key = "made_for_you", contentType = "rail") {
+                    MadeForYouSection(
+                        state = madeForYou,
+                        onSeeAll = onSeeAllRecommendations,
+                        onCustomize = onCustomizeRecommendations,
+                        onOpenTitle = { anime -> onOpenRecommendation(anime.toMediaNode()) },
+                        onHide = onHideRecommendations,
+                        // The style picker is under Nova Home sections; classic
+                        // Home keeps the shipped compact rail.
+                        style = MadeForYouStyle.COMPACT,
+                        modifier = Modifier.widthIn(max = MaxContentWidth)
+                    )
+                }
             }
 
             // Above the search bar and the missed-sequel list because it is a
