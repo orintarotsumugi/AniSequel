@@ -1,6 +1,67 @@
 {
   "versions": [
     {
+      "version": "2.7.7",
+      "entries": [
+        {
+          "title": "Made for You gets three small styles",
+          "detail": "Interface > Nova Home sections now offers Compact, Rows and Mini, each with a miniature preview. All three are small shelves: Compact keeps the match badge and one detail line, Rows puts a tiny cover beside the title, and Mini drops the extra metadata. The choice is stored by name and repaints Nova Home without touching the classic layout, which keeps its compact rail."
+        },
+        {
+          "title": "Load more stays on the profile that produced the results",
+          "detail": "Paging used the draft profile, so editing a genre after Apply and then scrolling could append a page ranked against preferences the visible rows were never ranked against. Load more now keeps the applied profile. It also asks for the next server offset counted from every candidate the service returned, not from the rows that survived local filtering, so a filtered page cannot be requested twice."
+        },
+        {
+          "title": "Made for You is quieter, and can disappear",
+          "detail": "The Home rail uses smaller cards, tighter spacing and a lighter heading, and now sits below Missed Sequels by default. A close button at the right of its header hides the shelf immediately and remembers the choice; Interface > Nova Home sections switches it back on."
+        },
+        {
+          "title": "Nova Home in the order you choose",
+          "detail": "Settings > Interface > Nova Home sections lists all four shelves with a miniature preview of each. Drag a row by its handle to reorder Continue Watching, Arriving, Missed Sequels and Made for You; the order saves as stable names and Home draws the same sequence on its next composition. Classic Home is unchanged."
+        },
+        {
+          "title": "Recommendations follow you to the title page and Other",
+          "detail": "Nova title pages now show Recommended for you and Similar to this anime above Extras, using the saved taste profile and a seed taken from the title on screen. Other gains a Recommendations card beside Tier Lists, so the page stays reachable after the Home rail is hidden."
+        },
+        {
+          "title": "Recommendation filters are easier to search, and pages stop repeating",
+          "detail": "Genres now use the same searchable chip section as tags, with exclusions and Clear. The result offset advances by the page the server returned instead of the filtered list size, so Load more cannot re-request the same page or claim there is always more."
+        },
+        {
+          "title": "A recommendation engine built on the reference algorithm",
+          "detail": "Genres are 60% and tags 40% of a match, exactly as the dataset project's get_similar_anime() computes them: shared genres over the target's genres, plus shared tags over the target's tags, at least one shared genre required, matches above 30% kept, sequels filtered by the reference's two-shared-title-words rule, and adult titles always excluded. The older recommend_anime.py ranking is deliberately not mixed in, because its percentages measure something else."
+        },
+        {
+          "title": "Made for You on Home",
+          "detail": "A compact rail under the counts on both Home layouts shows covers, titles, scores and the exact match percentage, with See all and Customize opening the same full recommendation page. The subtitles name the seed anime or the taste profile the matches came from."
+        },
+        {
+          "title": "Find Similar Anime on a title page",
+          "detail": "A button under the existing actions closes the sheet and opens the recommendation page with that title's AniList id as its seed. The page fetches the dataset's own genres and tags for the title before ranking, so AniList's tag vocabulary is never compared with the dataset's."
+        },
+        {
+          "title": "A full-screen preference and filter page",
+          "detail": "Start from an anime or build a taste profile, then choose genres and searchable tags, format, source material, season, year, studio, airing status, country, age rating, data provider and popularity. Each category has its own Clear, genres and tags can be excluded, and Reset all returns every choice to the defaults. The page states which categories match any value and which must all match."
+        },
+        {
+          "title": "Recommendations keep their own state",
+          "detail": "The dataset is read for its filter options, so the page cannot offer a format, year or studio the catalogue does not hold. Loading, empty, failure, not-configured and load-more states are distinct: a missing dataset says which setting to configure instead of drawing an empty list. Applied preferences are stored and restored, and results can be tuned by minimum score, minimum match, count, sort and the sequel filter without altering the 60/40 score."
+        },
+        {
+          "title": "Filtering the board no longer claims every title is ranked",
+          "detail": "The header's unranked line was fed the tray's filtered list, so hiding a status could make it say \"Every title has a tier\" while the progress line still counted the titles the filter had hidden. The subtitle now counts the whole pool; the tray still shows only the titles the filter allows, because it is the drag surface."
+        },
+        {
+          "title": "A pool poster keeps the corner the finger grabbed",
+          "detail": "The tray ghost was centred under the finger by subtracting half a poster's height. That only matched a press in the middle: a press near the top made the poster jump upward as the drag began, and a press near the bottom made it drop below the grip. The ghost now starts at the tile's own top edge and keeps the grabbed point for the whole drag, matching the board's ghost."
+        },
+        {
+          "title": "A pool drag ends when its poster leaves the tray",
+          "detail": "Changing the candidate list replaces the tray's pointer handler, and an empty pool removes it entirely. When a replacement happened without a drag callback, the ghost and the edge auto-scroll could keep running for a title that was no longer in the tray. The screen now clears a drag as soon as its title leaves the visible pool."
+        }
+      ]
+    },
+    {
       "version": "2.7.5",
       "entries": [
         {

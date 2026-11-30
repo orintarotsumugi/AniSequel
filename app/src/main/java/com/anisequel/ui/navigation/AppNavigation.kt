@@ -52,6 +52,8 @@ import com.anisequel.data.repository.JokePreferences
 import com.anisequel.data.repository.InterfacePreferences
 import com.anisequel.data.repository.MainTabPreferences
 import com.anisequel.data.repository.OnboardingPreferences
+import com.anisequel.data.repository.RecommendationPreferences
+import com.anisequel.data.repository.RecommendationRepositoryImpl
 import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.DevicePreferences
 import com.anisequel.data.repository.SeasonalPreferences
@@ -64,16 +66,21 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.components.seasonal.SeasonalParticleHost
 import com.anisequel.ui.screens.login.FirstRunSetupHost
+import com.anisequel.ui.screens.recommend.LocalRecommendationServices
+import com.anisequel.ui.screens.recommend.RecommendationServices
 import com.anisequel.ui.components.seasonal.rememberSeasonalAmbientModifier
 import com.anisequel.ui.theme.LocalAppLayout
 import com.anisequel.ui.theme.LocalConfirmPlanningAdd
 import com.anisequel.ui.theme.LocalHomeSequelStyle
 import com.anisequel.ui.theme.LocalInfoPageStyle
 import com.anisequel.ui.theme.LocalLibraryViewMode
+import com.anisequel.ui.theme.LocalMadeForYouStyle
 import com.anisequel.ui.theme.LocalProgressBarStyle
 import com.anisequel.ui.theme.LocalSetProgressBarStyle
 import com.anisequel.ui.theme.LocalMainBarLift
+import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
 import com.anisequel.ui.theme.LocalShowContinueRail
+import com.anisequel.ui.theme.LocalShowRecommendationRail
 import com.anisequel.ui.theme.LocalSearchAnimeEnabled
 import com.anisequel.ui.theme.LocalSearchMangaEnabled
 import com.anisequel.ui.theme.LocalNotificationsTopBarShortcut
@@ -109,6 +116,29 @@ object AppRoutes {
     const val NOTIFICATION_THREAD_ID_ARG = "threadId"
     const val NOTIFICATION_THREAD_COMMENT_ARG = "comment"
     const val TIER_LIST = "tier_list"
+
+    /**
+     * The dataset-backed recommendation destination.
+     *
+     * Both arguments are optional and always written by [recommendations], so a
+     * plain push is one string. `seedId = -1` means "no seed": a nav argument of
+     * `IntType` cannot parse an empty value, the same trap
+     * [notificationThread] documents, and "absent" only defaults when the
+     * parameter is not present at all.
+     */
+    const val RECOMMENDATIONS = "recommendations?seedId={seedId}&apply={apply}"
+    const val RECOMMENDATION_SEED_ARG = "seedId"
+
+    /**
+     * Whether the page should run its stored profile immediately.
+     *
+     * Home's "See all" means it; "Customize" and a title page's "Find Similar
+     * Anime" do not, because both open a form the reader is meant to adjust first.
+     */
+    const val RECOMMENDATION_APPLY_ARG = "apply"
+
+    fun recommendations(seedId: Int? = null, apply: Boolean = false): String =
+        "recommendations?seedId=${seedId ?: -1}&apply=$apply"
 
     /** The new look's feature hub. Hidden from the classic bar by design. */
     const val OTHER = "other"
@@ -513,6 +543,18 @@ fun AppNavigation(
         )
     }
 
+    // The dataset recommendation service and the reader's saved profile. Both are
+    // application-scoped for the reason every preference here is: Home's rail and
+    // the full screen are two readers of one profile, and a second repository
+    // instance would build a second client for a page and a rail that are usually
+    // opened one after the other. The repository is cheap until its first request
+    // (see `RecommendationRepositoryImpl`), so a launch that never opens the
+    // feature pays nothing but the object.
+    val recommendationRepository = remember { RecommendationRepositoryImpl() }
+    val recommendationPreferences = remember(context) {
+        RecommendationPreferences(context.applicationContext)
+    }
+
     // The inbox preferences and its local read watermark are app-scoped because
     // the inbox and the Settings page are two readers of one answer: a Settings
     // reset that built its own store would leave the inbox still drawing dots from
@@ -827,6 +869,13 @@ fun AppNavigation(
     // added retroactively to a gesture in progress. See SeasonalWind.
     val seasonalAmbient = rememberSeasonalAmbientModifier()
 
+    // The rail and a Nova title page's two recommendation shelves must read one
+    // repository and one saved profile. Remembered so a recomposition of the app
+    // root cannot hand the detail sheet a new, unconfigured client.
+    val recommendationServices = remember(recommendationRepository, recommendationPreferences) {
+        RecommendationServices(recommendationRepository, recommendationPreferences)
+    }
+
     ProvideNovaCovers(aniListRepository) {
         CompositionLocalProvider(
             LocalMediaCardStyle provides cardStyle,
@@ -866,7 +915,11 @@ fun AppNavigation(
             },
             LocalLibraryViewMode provides interfaceSettings.libraryView,
             LocalShowContinueRail provides interfaceSettings.showContinueRail,
+            LocalShowRecommendationRail provides interfaceSettings.showRecommendationRail,
+            LocalMadeForYouStyle provides interfaceSettings.madeForYouStyle,
+            LocalNovaHomeSectionOrder provides interfaceSettings.novaHomeSectionOrder,
             LocalHomeSequelStyle provides interfaceSettings.homeSequelStyle,
+            LocalRecommendationServices provides recommendationServices,
             LocalMainBarLift provides animatedBarLift,
             LocalConfirmPlanningAdd provides quickAddSettings.confirmAdds,
             // Both halves off means the search page has no question left to ask,
@@ -966,7 +1019,30 @@ fun AppNavigation(
                                 signedIn = authenticated != null
                             )
                         },
-                        onSignInAgain = authViewModel::logout
+                        onSignInAgain = authViewModel::logout,
+                        recommendationRepository = recommendationRepository,
+                        recommendationPreferences = recommendationPreferences,
+                        // The one hop from Home's rail (both actions) and from a
+                        // title page's "Find Similar Anime". Nothing else may push
+                        // this route: one destination, one spelling of it.
+                        onOpenRecommendations = { seedId, apply ->
+                            navController.navigateSingle(
+                                AppRoutes.recommendations(seedId = seedId, apply = apply)
+                            )
+                        },
+                        onHideRecommendations = {
+                            appScope.launch {
+                                interfacePreferences.setShowRecommendationRail(false)
+                            }
+                        }
+                    )
+
+                    recommendationDestination(
+                        navController = navController,
+                        recommendationRepository = recommendationRepository,
+                        recommendationPreferences = recommendationPreferences,
+                        aniListRepository = aniListRepository,
+                        entryEditor = sharedEntryEditor
                     )
 
                     profileDestinations(
@@ -1016,7 +1092,10 @@ fun AppNavigation(
                         quickAddPreferences = quickAddPreferences,
                         dashboardViewModel = mainDashboardViewModel,
                         detailHost = detailHost,
-                        entryEditor = sharedEntryEditor
+                        entryEditor = sharedEntryEditor,
+                        onOpenRecommendations = {
+                            navController.navigateSingle(AppRoutes.recommendations())
+                        }
                     )
 
                     settingsDestinations(

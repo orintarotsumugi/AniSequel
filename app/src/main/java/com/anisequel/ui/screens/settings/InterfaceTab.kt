@@ -215,6 +215,12 @@ internal enum class InterfaceSection(
         icon = AppVectorIcons.Tune,
         testTag = "interface_row_layout"
     ),
+    NOVA_HOME(
+        title = "Nova Home sections",
+        subtitle = "Order the shelves and pick the Made for You style",
+        icon = AppVectorIcons.Tune,
+        testTag = "interface_row_nova_home"
+    ),
     SEQUELS(
         title = "Home sequels",
         subtitle = "Rows, cards or banners for the sequel feed",
@@ -286,6 +292,7 @@ private fun InterfaceHub(
             label = "Layout",
             sections = listOf(
                 InterfaceSection.LAYOUT,
+                InterfaceSection.NOVA_HOME,
                 InterfaceSection.SEQUELS,
                 InterfaceSection.LIBRARY
             ),
@@ -335,6 +342,9 @@ private fun InterfaceSectionBody(
             interfacePreferences = interfacePreferences,
             previewEntries = previewEntries,
             barTabs = barTabs
+        )
+        InterfaceSection.NOVA_HOME -> InterfaceNovaHomeSection(
+            interfacePreferences = interfacePreferences
         )
         InterfaceSection.SEQUELS -> InterfaceSequelSection(
             interfacePreferences = interfacePreferences,

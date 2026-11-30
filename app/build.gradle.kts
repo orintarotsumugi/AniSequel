@@ -6,8 +6,8 @@
  * from gradle.properties here - they are asserted to match by
  * `VersionBaselineTest`, which is what keeps the two copies honest.
  */
-val BASELINE_VERSION_NAME = "2.7.5"
-val BASELINE_VERSION_CODE = 710
+val BASELINE_VERSION_NAME = "2.7.7"
+val BASELINE_VERSION_CODE = 711
 
 plugins {
   alias(libs.plugins.android.application)
@@ -96,6 +96,21 @@ android {
     versionName = project.findProperty("anisequelVersionName")?.toString() ?: BASELINE_VERSION_NAME
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // The dataset recommendation service this build talks to.
+    //
+    // Empty by default, and that is the honest state rather than an oversight: the
+    // reference dataset's FastAPI backend does not expose a recommendation endpoint
+    // yet, so any URL written here would make the app advertise a feature against a
+    // host that does not serve it. The screen and Home's rail read this value and
+    // draw a "not configured" state until it is set; see
+    // `docs/recommendation-api.md` for the endpoints the backend must add and the
+    // `anisequelRecommendationApiUrl` Gradle property for the override.
+    buildConfigField(
+      "String",
+      "RECOMMENDATION_API_URL",
+      "\"${project.findProperty("anisequelRecommendationApiUrl") ?: ""}\""
+    )
   }
 
   signingConfigs {
