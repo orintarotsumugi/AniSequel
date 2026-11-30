@@ -6,13 +6,12 @@ import com.anisequel.domain.recommend.RecommendationProfile
 import com.anisequel.domain.recommend.RecommendationResult
 
 /**
- * Whether the screen has a dataset to ask.
+ * Whether the screen's filter vocabulary is ready.
  *
- * Separate from the results so the page can tell "this build has no dataset
- * service" (a configuration fact, with the key to set in the message) from "the
- * request failed" (retryable) and from "nothing matched" (change a filter). The
- * three used to be one error string in most apps, which is why they read the
- * same to a user who can only act on one of them.
+ * It is local now, so there is no "service not configured" state in a normal
+ * build; the branch remains for a demo or test double that genuinely serves
+ * nothing. The distinction still matters: "the vocabulary failed to load" is
+ * retryable, while "nothing matched" is a filter change.
  */
 sealed interface RecommendationDatasetState {
     data object Loading : RecommendationDatasetState
@@ -37,10 +36,13 @@ sealed interface RecommendationResultsState {
     data class Success(
         val items: List<RecommendationResult>,
         val total: Int,
-        /** The next server-side offset, one past the page [items] came from. */
+        /** The next local rank offset, one past the rows [items] came from. */
         val offset: Int,
         val loadingMore: Boolean = false,
-        val datasetVersion: String? = null
+        /** A truthful line describing the target, when the target has one. */
+        val basis: String? = null,
+        /** True when the visible rows were ranked from the viewer's library. */
+        val fromLibrary: Boolean = false
     ) : RecommendationResultsState {
         val canLoadMore: Boolean get() = items.isNotEmpty() && offset < total
     }

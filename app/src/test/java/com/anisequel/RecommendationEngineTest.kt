@@ -109,6 +109,26 @@ class RecommendationEngineTest {
     }
 
     @Test
+    fun `a tag-only target can rank on its tags`() {
+        // The form accepts "at least one genre or tag"; requiring a shared
+        // genre here made a tags-only profile impossible to satisfy.
+        val candidate = anime(
+            id = 1,
+            title = "Tag Match",
+            genres = listOf("Comedy"),
+            tags = listOf("Magic")
+        )
+
+        val results = engine.rank(
+            target(genres = emptyList(), tags = listOf("Magic")),
+            listOf(candidate)
+        )
+
+        assertEquals(1, results.size)
+        assertEquals(40.0, results.single().percentage, 0.0001)
+    }
+
+    @Test
     fun `exactly thirty percent is rejected because the reference uses a strict compare`() {
         // 1 of 2 genres (0.5 * 0.6 = 0.3) and no shared tags.
         val candidate = anime(1, "Half Genre", genres = listOf("Action", "Comedy"))
@@ -321,8 +341,103 @@ class RecommendationEngineTest {
 
         val result = engine.rank(target(), listOf(candidate)).single()
 
-        assertTrue(result.explanation.contains("action"))
-        assertTrue(result.explanation.contains("magic"))
+        assertTrue(result.explanation.contains("Action"))
+        assertTrue(result.explanation.contains("Magic"))
         assertFalse(result.explanation.isBlank())
+    }
+
+    @Test
+    fun `library trait weights replace the equal-count coverage rule`() {
+        val weighted = RecommendationTarget(
+            genres = listOf("Action", "Comedy"),
+            genreWeights = mapOf("action" to 0.9, "comedy" to 0.1)
+        )
+        val results = engine.rank(
+            target = weighted,
+            candidates = listOf(
+                anime(1, "Strong Action", genres = listOf("Action"), tags = emptyList()),
+                anime(2, "Weak Comedy", genres = listOf("Comedy"), tags = emptyList())
+            ),
+            settings = RecommendationSettings(minScore = 0.0, minSimilarityPercentage = 0.0)
+        )
+
+        // 90% of the genre mass * the 60% genre arm. Counting both genres equally
+        // would report 30%, which is the behaviour this weighting replaces only
+        // for library targets.
+        assertEquals(54.0, results.first { it.anime.id == 1 }.percentage, 0.0001)
+        assertEquals(90.0, results.first { it.anime.id == 1 }.similarity.genreSimilarity * 100.0, 0.0001)
+        assertEquals(6.0, results.first { it.anime.id == 2 }.percentage, 0.0001)
+    }
+
+    @Test
+    fun `diversity demotes a near-duplicate when a distinct match ties`() {
+        val genres = (1..6).map { "G$it" }
+        val tags = (1..6).map { "T$it" }
+        val target = RecommendationTarget(
+            genres = genres,
+            tags = tags,
+            fromLibrary = true
+        )
+        // A and B are the same 3+3 half of the target. C is the other half, so all
+        // three are 50% matches, but C tells the reader something new.
+        val a = anime(1, "Half One", genres = genres.take(3), tags = tags.take(3))
+        val b = anime(2, "Same Half", genres = genres.take(3), tags = tags.take(3))
+        val c = anime(3, "Other Half", genres = genres.drop(3), tags = tags.drop(3))
+        val settings = RecommendationSettings(
+            limit = 10,
+            minScore = 0.0,
+            minSimilarityPercentage = 0.0,
+            diversify = true
+        )
+
+        val results = engine.rank(target, listOf(a, b, c), settings)
+
+        assertEquals(listOf(1, 3, 2), results.map { it.anime.id })
+        assertEquals(listOf(50.0, 50.0, 50.0), results.map { it.percentage })
+    }
+
+    @Test
+    fun `diversity lets a distinct lower match overtake a perfect duplicate`() {
+        val target = RecommendationTarget(
+            genres = listOf("Action", "Fantasy"),
+            tags = listOf("Magic", "Dungeon"),
+            fromLibrary = true
+        )
+        val first = anime(1, "Perfect First", genres = listOf("Action", "Fantasy"), tags = listOf("Magic", "Dungeon"))
+        val duplicate = anime(2, "Perfect Duplicate", genres = listOf("Action", "Fantasy"), tags = listOf("Magic", "Dungeon"))
+        val distinct = anime(3, "Genres Only", genres = listOf("Action", "Fantasy"), tags = emptyList())
+        val settings = RecommendationSettings(
+            limit = 10,
+            minScore = 0.0,
+            minSimilarityPercentage = 0.0,
+            diversify = true
+        )
+
+        val results = engine.rank(target, listOf(duplicate, distinct, first), settings)
+
+        // The duplicate is the stronger raw match (100% vs 60%), but after the
+        // first pick it is the same title twice. A flat 0.35 penalty left it at
+        // 65% and still above the distinct row, which is the bug this pins.
+        assertEquals(listOf(1, 3, 2), results.map { it.anime.id })
+        assertEquals(listOf(100.0, 60.0, 100.0), results.map { it.percentage })
+    }
+
+    @Test
+    fun `balanced sort lets quality lift a strong match without changing its percentage`() {
+        val target = RecommendationTarget(
+            genres = listOf("G1", "G2", "G3"),
+            tags = listOf("T1", "T2")
+        )
+        val perfect = anime(1, "Perfect But Weak", genres = listOf("G1", "G2", "G3"), tags = listOf("T1", "T2"), score = 60.0, popularity = 0)
+        val strong = anime(2, "Strong And Loved", genres = listOf("G1", "G2"), tags = listOf("T1", "T2"), score = 95.0, popularity = 1_000_000)
+        val settings = RecommendationSettings(minScore = 0.0)
+
+        val bySimilarity = engine.rank(target, listOf(perfect, strong), settings)
+        val balanced = engine.rank(target, listOf(perfect, strong), settings.copy(sort = RecommendationSort.BALANCED))
+
+        assertEquals(listOf(1, 2), bySimilarity.map { it.anime.id })
+        assertEquals(listOf(2, 1), balanced.map { it.anime.id })
+        assertEquals(100.0, balanced.first { it.anime.id == 1 }.percentage, 0.0001)
+        assertEquals(80.0, balanced.first { it.anime.id == 2 }.percentage, 0.0001)
     }
 }

@@ -20,16 +20,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.recommend.RecommendationFilterCategory
 import com.anisequel.domain.recommend.RecommendationFilterOptions
+import com.anisequel.domain.recommend.RecommendationMode
 import com.anisequel.domain.recommend.RecommendationSort
 
 /**
  * The narrowing and tuning half of the recommendation page.
  *
- * Every option comes from [RecommendationFilterOptions] — the values the dataset
- * says it holds — so nothing here can offer "Movie" to a catalogue with no films,
- * or a year that has no rows. The `source` and `data source` sections are
- * separate cards and separate fields, because they are separate columns: one is
- * the title's original material, the other the provider that collected the row.
+ * Every option comes from [RecommendationFilterOptions], which the local
+ * repository fills from AniList's fixed genre set and its tag collection. Empty
+ * categories are not drawn: a chip that cannot filter anything is a control that
+ * promises to do nothing. `source` and `data source` remain separate: one is the
+ * title's original material, the other the provider that collected the row.
  */
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.recommendationNarrowingItems(
@@ -52,7 +53,8 @@ internal fun LazyListScope.recommendationNarrowingItems(
                     options = options.types,
                     selected = filters.types,
                     onToggle = viewModel::toggleType,
-                    testTagPrefix = "recommendation_type"
+                    testTagPrefix = "recommendation_type",
+                    labelFor = ::recommendationEnumLabel
                 )
             }
         }
@@ -71,7 +73,8 @@ internal fun LazyListScope.recommendationNarrowingItems(
                     options = options.sources,
                     selected = filters.sources,
                     onToggle = viewModel::toggleSource,
-                    testTagPrefix = "recommendation_source"
+                    testTagPrefix = "recommendation_source",
+                    labelFor = ::recommendationEnumLabel
                 )
             }
         }
@@ -89,7 +92,8 @@ internal fun LazyListScope.recommendationNarrowingItems(
                     options = options.seasons,
                     selected = filters.seasons,
                     onToggle = viewModel::toggleSeason,
-                    testTagPrefix = "recommendation_season"
+                    testTagPrefix = "recommendation_season",
+                    labelFor = ::recommendationEnumLabel
                 )
             }
         }
@@ -121,7 +125,7 @@ internal fun LazyListScope.recommendationNarrowingItems(
         item(key = "studios", contentType = "recommendation_controls") {
             SearchableChipSection(
                 title = "Studio",
-                subtitle = "Production studios the dataset records for a title.",
+                subtitle = "Production studios AniList records for a title.",
                 allOptions = options.studios,
                 selected = filters.studios,
                 excluded = emptySet(),
@@ -147,7 +151,8 @@ internal fun LazyListScope.recommendationNarrowingItems(
                     options = options.statuses,
                     selected = filters.statuses,
                     onToggle = viewModel::toggleStatus,
-                    testTagPrefix = "recommendation_status"
+                    testTagPrefix = "recommendation_status",
+                    labelFor = ::recommendationEnumLabel
                 )
             }
         }
@@ -165,7 +170,8 @@ internal fun LazyListScope.recommendationNarrowingItems(
                     options = options.countries,
                     selected = filters.countries,
                     onToggle = viewModel::toggleCountry,
-                    testTagPrefix = "recommendation_country"
+                    testTagPrefix = "recommendation_country",
+                    labelFor = ::recommendationCountryLabel
                 )
             }
         }
@@ -175,7 +181,7 @@ internal fun LazyListScope.recommendationNarrowingItems(
         item(key = "ratings", contentType = "recommendation_controls") {
             RecommendationSectionCard(
                 title = "Age rating",
-                subtitle = "The dataset's own rating band. Adult-only titles are never returned.",
+                subtitle = "AniList's rating band. Adult-only titles are never returned.",
                 onClear = filters.ratings.takeIf { it.isNotEmpty() }?.let {
                     { viewModel.clearCategory(RecommendationFilterCategory.RATINGS) }
                 }
@@ -233,7 +239,8 @@ internal fun LazyListScope.recommendationNarrowingItems(
     item(key = "tuning", contentType = "recommendation_controls") {
         RecommendationSectionCard(
             title = "Result tuning",
-            subtitle = "The match score itself is always genres 60% + tags 40%; these decide how many clear it."
+            subtitle = "The match percentage is measured locally from genres and tags; these decide " +
+                "how many titles clear the floor and in what order."
         ) {
             TuningRow(
                 title = "Minimum score",
@@ -299,7 +306,56 @@ internal fun LazyListScope.recommendationNarrowingItems(
                     modifier = Modifier.testTag("recommendation_exclude_sequels")
                 )
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            TuningSwitch(
+                title = "Hide titles already on my AniList list",
+                checked = state.profile.settings.excludeLibrary,
+                onToggle = viewModel::toggleExcludeLibrary,
+                testTag = "recommendation_exclude_library"
+            )
+
+            // Diversifying is a library-only reorder: seed and taste rankings
+            // are already ordered by the trait match the reader asked for, and
+            // the engine does not apply the diversity pass outside library mode.
+            // Showing a switch that cannot change those rows would be a lie.
+            if (state.profile.mode == RecommendationMode.LIBRARY) {
+                Spacer(modifier = Modifier.height(10.dp))
+                TuningSwitch(
+                    title = "Spread library picks across different clusters",
+                    checked = state.profile.settings.diversify,
+                    onToggle = viewModel::toggleDiversify,
+                    testTag = "recommendation_diversify"
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun TuningSwitch(
+    title: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = { onToggle() },
+            modifier = Modifier.testTag(testTag)
+        )
     }
 }
 
@@ -327,6 +383,25 @@ private fun TuningRow(
             )
         }
     }
+}
+
+/** AniList enum to a chip label; the value itself stays untouched. */
+private fun recommendationEnumLabel(value: String): String =
+    value.split('_').joinToString(" ") { part ->
+        // Preserve the media acronyms readers already know, but title-case
+        // short words too: a 3-letter rule printed "Not YET Released".
+        if (part in ENUM_ACRONYMS) part else part.lowercase().replaceFirstChar { it.titlecase() }
+    }
+
+private val ENUM_ACRONYMS = setOf("TV", "OVA", "ONA")
+
+/** The four AniList country codes this catalogue asks about, spelled out. */
+private fun recommendationCountryLabel(code: String): String = when (code.uppercase()) {
+    "JP" -> "Japan"
+    "CN" -> "China"
+    "KR" -> "South Korea"
+    "TW" -> "Taiwan"
+    else -> code
 }
 
 private const val MAX_VISIBLE_YEARS = 24

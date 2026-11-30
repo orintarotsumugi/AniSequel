@@ -5,7 +5,7 @@ import com.anisequel.data.repository.RecommendationPreferences
 import com.anisequel.data.repository.RecommendationRepository
 
 /**
- * The dataset connection shared by Home and a Nova title page.
+ * The recommendation pipeline shared by Home and a Nova title page.
  *
  * The recommendation rail and the two title-page rails must read one repository
  * and one saved profile. Providing them at the app root is what lets a title page
@@ -17,5 +17,5 @@ data class RecommendationServices(
     val preferences: RecommendationPreferences
 )
 
-/** Null outside the signed-in app graph, where there is no dataset profile. */
+/** Null outside the signed-in app graph, where there is no viewer profile. */
 val LocalRecommendationServices = staticCompositionLocalOf<RecommendationServices?> { null }

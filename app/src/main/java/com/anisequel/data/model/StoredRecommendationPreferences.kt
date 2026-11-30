@@ -140,14 +140,18 @@ data class StoredRecommendationSettings(
     val minSimilarityPercentage: Double = RecommendationSettings.DEFAULT_MIN_SIMILARITY_PERCENTAGE,
     val limit: Int = RecommendationSettings.DEFAULT_LIMIT,
     val excludeSequels: Boolean = true,
-    val sort: String = RecommendationSort.SIMILARITY.name
+    val sort: String = RecommendationSort.SIMILARITY.name,
+    val excludeLibrary: Boolean = true,
+    val diversify: Boolean = true
 ) {
     fun toDomain(): RecommendationSettings = RecommendationSettings(
         minScore = minScore,
         minSimilarityPercentage = minSimilarityPercentage,
         limit = limit,
         excludeSequels = excludeSequels,
-        sort = runCatching { RecommendationSort.valueOf(sort) }.getOrDefault(RecommendationSort.SIMILARITY)
+        sort = runCatching { RecommendationSort.valueOf(sort) }.getOrDefault(RecommendationSort.SIMILARITY),
+        excludeLibrary = excludeLibrary,
+        diversify = diversify
     ).sanitized()
 
     companion object {
@@ -157,7 +161,9 @@ data class StoredRecommendationSettings(
                 minSimilarityPercentage = settings.minSimilarityPercentage,
                 limit = settings.limit,
                 excludeSequels = settings.excludeSequels,
-                sort = settings.sort.name
+                sort = settings.sort.name,
+                excludeLibrary = settings.excludeLibrary,
+                diversify = settings.diversify
             )
     }
 }

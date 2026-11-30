@@ -21,8 +21,8 @@ import kotlinx.coroutines.launch
  * It does not have its own Apply: it renders whatever profile the reader last
  * applied, so the rail and the recommendation screen cannot disagree about what
  * their taste is. That is also why it collects the preference flow and reloads on
- * every change — applying new preferences on the full screen updates Home without a
- * manual refresh, and without Home asking the service on every recomposition.
+ * every change: applying new preferences on the full screen updates Home without a
+ * manual refresh, and without Home recomputing a ranking in composition.
  */
 sealed interface MadeForYouUiState {
     /** No host was supplied (the demo dashboard), so the section is not drawn. */
@@ -32,15 +32,17 @@ sealed interface MadeForYouUiState {
 
     data class Ready(
         val items: List<RecommendationResult>,
-        /** The seed's title, or null for a taste-profile rail. */
+        /** The seed's title, or null for a taste-profile or library rail. */
         val targetTitle: String?,
-        val total: Int
+        val total: Int,
+        /** Where the rail came from, when that is more specific than "your taste". */
+        val basis: String? = null
     ) : MadeForYouUiState
 
-    /** The dataset answered, but there is nothing to show yet. */
+    /** The catalogue answered, but there is nothing to show yet. */
     data class Empty(val hasProfile: Boolean) : MadeForYouUiState
 
-    /** The dataset is not connected, or the request failed. Says which. */
+    /** AniList could not be reached, or the local profile could not be built. */
     data class Unavailable(val message: String, val configurationKey: String?) : MadeForYouUiState
 }
 
@@ -60,9 +62,11 @@ class MadeForYouViewModel(
 
     private suspend fun load(profile: RecommendationProfile) {
         val availability = repository.availability
+        // The local implementation always answers Available; a demo or test
+        // double may still use the old branch to say it serves nothing.
         if (availability is RecommendationRepositoryAvailability.NotConfigured) {
             _uiState.value = MadeForYouUiState.Unavailable(
-                message = "Recommendations need the anime dataset service.",
+                message = "This host has no recommendation source.",
                 configurationKey = availability.configurationKey
             )
             return
@@ -90,7 +94,8 @@ class MadeForYouViewModel(
                 MadeForYouUiState.Ready(
                     items = page.items,
                     targetTitle = page.target.title,
-                    total = page.total
+                    total = page.total,
+                    basis = page.target.basis
                 )
             }
         } catch (cancelled: CancellationException) {

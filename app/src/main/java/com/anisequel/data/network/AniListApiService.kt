@@ -380,6 +380,32 @@ interface AniListApiService {
     ): GraphQLResponse<MediaSearchData>
 
     /**
+     * One page of the local recommendation candidate pool.
+     *
+     * The server-side arguments (genre/tag/format/sort) only decide which
+     * catalogue slice is fetched. No score or ordering from this response is
+     * displayed as a recommendation; [com.anisequel.domain.recommend.RecommendationEngine]
+     * scores every returned node on the device.
+     */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun recommendationCandidates(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<RecommendationCandidateData> =
+        // A default body keeps the many test doubles that implement this
+        // interface from having to stub a method they never call. Retrofit's
+        // proxy still intercepts the annotated method for the real client.
+        error("recommendationCandidates is served by Retrofit")
+
+    /** The AniList tag vocabulary used to populate the narrowing sheet. */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun recommendationTags(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<RecommendationTagCollectionData> =
+        error("recommendationTags is served by Retrofit")
+
+    /**
      * The reachability probe. Deliberately the narrowest call in this interface:
      * see [GraphQLQueries.API_STATUS] for why it asks for the root `__typename`
      * instead of anything the app actually wants.

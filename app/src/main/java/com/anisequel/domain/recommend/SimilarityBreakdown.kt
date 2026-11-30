@@ -62,21 +62,28 @@ class SimilarityCalculator(
         targetGenres: Set<String>,
         targetTags: Set<String>,
         candidateGenres: Set<String>,
-        candidateTags: Set<String>
+        candidateTags: Set<String>,
+        /**
+         * Optional per-trait importance. Empty keeps the reference's count rule;
+         * a library-derived target supplies normalised weights so a genre the
+         * viewer scores highly counts more than one they merely finished.
+         */
+        targetGenreWeights: Map<String, Double> = emptyMap(),
+        targetTagWeights: Map<String, Double> = emptyMap()
     ): SimilarityBreakdown {
         val sharedGenres = targetGenres.intersect(candidateGenres).sorted()
         val sharedTags = targetTags.intersect(candidateTags).sorted()
 
-        val genreSimilarity = if (targetGenres.isEmpty()) {
-            0.0
-        } else {
-            sharedGenres.size.toDouble() / targetGenres.size
-        }
-        val tagSimilarity = if (targetTags.isEmpty()) {
-            0.0
-        } else {
-            sharedTags.size.toDouble() / targetTags.size
-        }
+        val genreSimilarity = coverage(
+            target = targetGenres,
+            shared = sharedGenres,
+            weights = targetGenreWeights
+        )
+        val tagSimilarity = coverage(
+            target = targetTags,
+            shared = sharedTags,
+            weights = targetTagWeights
+        )
 
         return SimilarityBreakdown(
             genreSimilarity = genreSimilarity,
@@ -85,5 +92,23 @@ class SimilarityCalculator(
             sharedGenres = sharedGenres,
             sharedTags = sharedTags
         )
+    }
+
+    /**
+     * Weighted coverage of the target, or the reference's plain count when no
+     * weights were supplied. The denominator is always the target's own mass,
+     * never the candidate's, so a verbose candidate cannot dilute its match.
+     */
+    private fun coverage(
+        target: Set<String>,
+        shared: List<String>,
+        weights: Map<String, Double>
+    ): Double {
+        if (target.isEmpty()) return 0.0
+        if (weights.isEmpty()) return shared.size.toDouble() / target.size
+        val total = target.sumOf { name -> weights[name] ?: 1.0 }
+        if (total <= 0.0) return 0.0
+        val matched = shared.sumOf { name -> weights[name] ?: 1.0 }
+        return (matched / total).coerceIn(0.0, 1.0)
     }
 }
