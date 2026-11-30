@@ -4,6 +4,10 @@
       "version": "2.7.8",
       "entries": [
         {
+          "title": "Tier lists survive a restore and a new phone",
+          "detail": "Restoring an app backup used to replace the tier list store with the backup's older copy, deleting every list made after it and rolling back edits. Restore now merges instead: local lists stay, lists that only exist in the backup are added, the newer copy of a shared list wins, and a list you deleted is never brought back by an older backup. Android cloud backup and device transfer now leave only the session token and the first-run answer behind, so tier lists travel with the rest of the app data."
+        },
+        {
           "title": "Recommendations now run inside the app",
           "detail": "The separate Anime-dataset recommendation service is gone. AniSequel reads the AniList catalogue through the authenticated client it already uses, ranks the candidates on the device, and no longer depends on a build-time URL that was blank in every normal release. Seed mode and By my taste keep the reference algorithm: genres are 60%, tags 40%, the shared-genre gate whenever the target has genres (a tags-only target is measured on its tags), matches above 30% kept, sequels filtered by two shared title words, and adult titles excluded."
         },

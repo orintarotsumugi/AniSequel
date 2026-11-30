@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import com.anisequel.BuildConfig
+import com.anisequel.data.repository.TierListPreferences
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -57,12 +58,22 @@ data class RestoreResult(
  * interrupted restore leaves either the old file or the complete new one. The
  * process is restarted afterwards because DataStore caches parsed files in memory:
  * writing the bytes under a live instance would be undone by its next write.
+ *
+ * Tier lists are the one file merged rather than replaced. They are the only state
+ * here that cannot be fetched again, and a backup is older than the lists made
+ * after it; replacing the file deleted those lists and rolled back later edits.
+ * The staged copy is folded into the live library first, then copied as usual, so
+ * the rest of the restore path stays a plain atomic file replacement.
  */
 object AppBackupManager {
 
     private const val MAX_MANIFEST_BYTES = 64 * 1024
     private const val MAX_RESTORE_BYTES = 8L * 1024 * 1024 * 1024
     private const val RESTORE_DIRECTORY = "anisequel_backup_restore"
+
+    /** The one DataStore file whose contents are merged instead of replaced. */
+    private const val TIER_LIST_STORE =
+        "files/datastore/anisequel_tier_list_prefs.preferences_pb"
 
     private val protectedFileNames = setOf(
         "anisequel_auth_prefs.preferences_pb",
@@ -195,8 +206,25 @@ object AppBackupManager {
                 require(extracted.isNotEmpty()) {
                     "That backup has nothing this app can restore."
                 }
-                extracted.forEach { (name, source) -> copyIntoPlace(context, name, source) }
-                RestoreResult(manifest, extracted.size)
+                var restoredFiles = 0
+                extracted.forEach { (name, source) ->
+                    // Replacing this file would replace every tier list in the app
+                    // with the backup's older snapshot. Merge it into the staged file
+                    // first; if that fails, skip this one file rather than delete the
+                    // local library to make the restore look complete.
+                    val safe = if (name == TIER_LIST_STORE) {
+                        runCatching {
+                            TierListPreferences(context).mergeRestoredStore(source)
+                        }.isSuccess
+                    } else {
+                        true
+                    }
+                    if (safe) {
+                        copyIntoPlace(context, name, source)
+                        restoredFiles++
+                    }
+                }
+                RestoreResult(manifest, restoredFiles)
             } finally {
                 staged.deleteRecursively()
             }
