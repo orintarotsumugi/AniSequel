@@ -43,7 +43,7 @@ fun NavGraphBuilder.dashboardDestinations(
     onOpenLibrary: (String?) -> Unit,
     onSignInAgain: () -> Unit,
     /**
-     * The dataset service behind Home's "Made for You" rail.
+     * The local, AniList-backed service behind Home's "Made for You" rail.
      *
      * Passed rather than reached for inside the screen: the rail and the full
      * recommendation page must read one profile and one configuration, and this is

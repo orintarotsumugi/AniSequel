@@ -2,6 +2,7 @@ package com.anisequel
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -96,8 +97,12 @@ class BackupRulesTest {
     }
 
     /**
-     * The two things the rules exist to keep off a backup: the DataStore file the
-     * OAuth token lives in, and the widget store's cached handle and counts.
+     * The things the rules exist to keep off a backup: the session token, the
+     * first-run answer, and the widget store's cached handle and counts.
+     *
+     * The tier list store is deliberately *not* in that list. Excluding all of
+     * `datastore/` protected the token and silently dropped every saved ranking on
+     * a phone restore; the rules now name the two install-bound files instead.
      *
      * The counts are per document shape rather than "at least one":
      * `backup_rules.xml` has a single `full-backup-content` section, while
@@ -106,11 +111,13 @@ class BackupRulesTest {
      * is the same leak through the other door.
      */
     @Test
-    fun `the session token and the widget store are both excluded`() {
+    fun `the session token, onboarding answer and widget store are excluded`() {
         val expectations = listOf(
-            Triple("app/src/main/res/xml/backup_rules.xml", "datastore/", 1),
+            Triple("app/src/main/res/xml/backup_rules.xml", "datastore/anisequel_auth_prefs.preferences_pb", 1),
+            Triple("app/src/main/res/xml/backup_rules.xml", "datastore/anisequel_onboarding_prefs.preferences_pb", 1),
             Triple("app/src/main/res/xml/backup_rules.xml", "anisequel_widget_cache.xml", 1),
-            Triple("app/src/main/res/xml/data_extraction_rules.xml", "datastore/", 2),
+            Triple("app/src/main/res/xml/data_extraction_rules.xml", "datastore/anisequel_auth_prefs.preferences_pb", 2),
+            Triple("app/src/main/res/xml/data_extraction_rules.xml", "datastore/anisequel_onboarding_prefs.preferences_pb", 2),
             Triple("app/src/main/res/xml/data_extraction_rules.xml", "anisequel_widget_cache.xml", 2)
         )
         expectations.forEach { (path, excluded, expected) ->
@@ -120,6 +127,18 @@ class BackupRulesTest {
                     "extra rule reads as protection that is not there",
                 expected,
                 Regex("""path\s*=\s*"${Regex.escape(excluded)}"""").findAll(source).count()
+            )
+        }
+    }
+
+    @Test
+    fun `the tier list store is not excluded with the session file`() {
+        rulesFiles.forEach { path ->
+            val source = sourceOf(path)
+            assertFalse(
+                "$path still excludes all of datastore/, which drops tier lists on " +
+                    "a restore; exclude the token and onboarding files by name instead",
+                Regex("""path\s*=\s*"datastore/"""").containsMatchIn(source)
             )
         }
     }

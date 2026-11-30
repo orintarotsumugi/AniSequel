@@ -123,10 +123,8 @@ fun RecommendationScreen(
                     contentType = "recommendation_state"
                 ) {
                     DatasetUnavailableCard(
-                        title = "No dataset connected",
-                        message = "This build points at no recommendation service, so there is no catalogue to rank. " +
-                            "The reference dataset's API does not expose recommendations yet — see " +
-                            "docs/recommendation-api.md for the endpoint and the column contract.",
+                        title = "Recommendations are unavailable",
+                        message = "This build has no recommendation repository wired in.",
                         configurationKey = dataset.configurationKey,
                         onRetry = null
                     )
@@ -137,7 +135,7 @@ fun RecommendationScreen(
                     contentType = "recommendation_state"
                 ) {
                     DatasetUnavailableCard(
-                        title = "The dataset did not answer",
+                        title = "The filter list did not load",
                         message = dataset.message,
                         configurationKey = null,
                         onRetry = viewModel::retryDataset
@@ -148,7 +146,7 @@ fun RecommendationScreen(
                     key = "dataset_loading",
                     contentType = "recommendation_state"
                 ) {
-                    LoadingRow("Reading the dataset's filters…")
+                    LoadingRow("Reading AniList's filters…")
                 }
 
                 is RecommendationDatasetState.Ready -> {
@@ -231,7 +229,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationResultI
         ) {
             RecommendationSectionCard(
                 title = "Nothing applied yet",
-                subtitle = "Pick preferences above, then press Apply to rank the dataset against them."
+                subtitle = "Pick preferences above, then press Apply to rank AniList's catalogue " +
+                    "against them on this device."
             ) { }
         }
 
@@ -239,7 +238,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationResultI
             key = "results_loading",
             contentType = "recommendation_state"
         ) {
-            LoadingRow("Ranking the dataset…")
+            LoadingRow("Ranking candidates on this device…")
         }
 
         is RecommendationResultsState.Failed -> item(
@@ -276,18 +275,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationResultI
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${results.items.size} of ${results.total} matches",
+                            // `offset` is the next rank offset, so it is the
+                            // number of rows already accumulated across pages.
+                            // Summing the current page's item count printed 10
+                            // after loading 20.
+                            text = "Showing ${results.offset.coerceAtMost(results.total)} of ${results.total} matches",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        results.datasetVersion?.let { version ->
-                            Text(
-                                text = "Dataset $version",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = results.basis
+                                ?: "Ranked on this device from AniList's catalogue",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -389,15 +391,23 @@ private fun RecommendationHeader(
 }
 
 private fun profileLabel(state: RecommendationUiState): String {
+    // Once results are on screen the header describes what produced them, not
+    // the draft. Editing a seed or a genre after Apply must not relabel rows that
+    // were ranked against the previous profile.
+    (state.results as? RecommendationResultsState.Success)?.basis?.let { return it }
+
     val profile = state.profile
     return when {
         profile.mode == RecommendationMode.SEED && profile.seed != null ->
             "Like ${profile.seed.displayTitle}"
 
+        profile.mode == RecommendationMode.LIBRARY ->
+            "From your AniList library"
+
         profile.genres.isNotEmpty() || profile.tags.isNotEmpty() ->
             "From your taste profile"
 
-        else -> "Personalised picks from the anime dataset"
+        else -> "Personalised picks from AniList's catalogue"
     }
 }
 

@@ -1,14 +1,13 @@
 package com.anisequel.domain.recommend
 
 /**
- * The dataset's string conventions, in one place.
+ * The string conventions the recommendation rules share.
  *
- * The reference implementation (`src/tools.py` in `LeoRigasaki/Anime-dataset`)
- * stores genres and tags as a single delimited column, lowercases both sides
- * before comparing them, and counts shared *title words* to decide whether two
- * entries are the same franchise. Each of those is reproduced here so the engine
- * compares what the reference compares, and so the rules live somewhere a test
- * can reach without a CSV or a network call.
+ * AniList returns genres and tags in its own casing ("Sci-Fi", "Mahou Shoujo"),
+ * while candidate and target may disagree about whitespace or case. Comparing
+ * both sides through one normaliser is what makes those matches reliable, and
+ * the same normaliser feeds the sequel title-word heuristic. Keeping it here
+ * means a rule that runs on a JVM test needs no Android types.
  */
 object RecommendationText {
 
@@ -26,22 +25,6 @@ object RecommendationText {
             if (candidate.isNotEmpty()) normalized.add(candidate)
         }
         return normalized
-    }
-
-    /**
-     * Reads one genre/tag column.
-     *
-     * The dataset writes these semicolon-separated from AniList and
-     * comma-separated in the older MyAnimeList exports, and `_parse_genres`
-     * picks the separator by which character is present. A value holding both
-     * is split on the semicolon, which is also what the reference does.
-     */
-    fun parseList(raw: String?): List<String> {
-        if (raw.isNullOrBlank()) return emptyList()
-        val separator = if (raw.contains(';')) ';' else ','
-        return raw.split(separator)
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
     }
 
     /**

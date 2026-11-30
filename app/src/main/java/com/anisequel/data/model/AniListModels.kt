@@ -390,7 +390,15 @@ data class MediaNode(
      */
     val favourites: Int? = null,
     /** Aggregate public statistics returned by AniList for this title. */
-    val stats: MediaStats? = null
+    val stats: MediaStats? = null,
+    /**
+     * AniList's adult flag. The recommendation candidate and dedicated
+     * recommendation-library queries ask for it so the engine can enforce its
+     * unconditional exclusion even when a response is replayed from the disk
+     * cache. Absent means false, which is also what an older cached response
+     * written before this field existed means.
+     */
+    val isAdult: Boolean = false
 ) {
     /**
      * Overlay of the lazily-fetched detail onto this node.
@@ -452,6 +460,7 @@ data class MediaNode(
         meanScore = detail.meanScore ?: meanScore,
         rankings = detail.rankings ?: rankings,
         tags = detail.tags ?: tags,
+        isAdult = isAdult || detail.isAdult,
         characters = detail.characters ?: characters,
         staff = detail.staff ?: staff,
         relations = detail.relations ?: relations,

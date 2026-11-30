@@ -118,7 +118,7 @@ object AppRoutes {
     const val TIER_LIST = "tier_list"
 
     /**
-     * The dataset-backed recommendation destination.
+     * The local, AniList-backed recommendation destination.
      *
      * Both arguments are optional and always written by [recommendations], so a
      * plain push is one string. `seedId = -1` means "no seed": a nav argument of
@@ -543,18 +543,6 @@ fun AppNavigation(
         )
     }
 
-    // The dataset recommendation service and the reader's saved profile. Both are
-    // application-scoped for the reason every preference here is: Home's rail and
-    // the full screen are two readers of one profile, and a second repository
-    // instance would build a second client for a page and a rail that are usually
-    // opened one after the other. The repository is cheap until its first request
-    // (see `RecommendationRepositoryImpl`), so a launch that never opens the
-    // feature pays nothing but the object.
-    val recommendationRepository = remember { RecommendationRepositoryImpl() }
-    val recommendationPreferences = remember(context) {
-        RecommendationPreferences(context.applicationContext)
-    }
-
     // The inbox preferences and its local read watermark are app-scoped because
     // the inbox and the Settings page are two readers of one answer: a Settings
     // reset that built its own store would leave the inbox still drawing dots from
@@ -670,6 +658,22 @@ fun AppNavigation(
     // reporting the previous account's viewer.
     val signedInViewer by remember(dashboardFlow) {
         derivedStateOf { (dashboardState as? DashboardUiState.Success)?.viewer }
+    }
+
+    // The local recommendation pipeline and the reader's saved profile. Both are
+    // application-scoped for the reason every preference here is: Home's rail and
+    // the full screen are two readers of one profile, and a second instance would
+    // build a second candidate cache. Constructed after the viewer because the
+    // repository needs the signed-in id for library mode; the lambda reads the
+    // current delegated value, so signing in or out does not leave it stale.
+    val recommendationRepository = remember(aniListRepository) {
+        RecommendationRepositoryImpl(
+            aniList = aniListRepository,
+            viewerId = { signedInViewer?.id }
+        )
+    }
+    val recommendationPreferences = remember(context) {
+        RecommendationPreferences(context.applicationContext)
     }
 
     // Whether the *app* is in the foreground, read once here where the lifecycle

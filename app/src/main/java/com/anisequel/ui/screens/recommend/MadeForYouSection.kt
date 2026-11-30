@@ -137,19 +137,19 @@ fun MadeForYouSection(
                     "Tell us what you like"
                 },
                 body = if (state.hasProfile) {
-                    "Your saved preferences match nothing in the dataset right now. Open Customize and widen them."
+                    "Nothing in AniList's catalogue clears the current floors. Open Customize and widen them."
                 } else {
-                    "Pick a few genres or a favourite anime, and recommendations appear here."
+                    "Pick a few genres, a favourite anime, or your AniList library, and recommendations appear here."
                 },
                 actionLabel = "Set preferences",
                 onAction = onCustomize
             )
 
             is MadeForYouUiState.Unavailable -> MadeForYouNote(
-                title = "Recommendations are not connected",
-                body = state.configurationKey?.let { key -> "${state.message} (Set $key.)" }
+                title = "Recommendations could not load",
+                body = state.configurationKey?.let { key -> "${state.message} ($key)" }
                     ?: state.message,
-                actionLabel = "Learn more",
+                actionLabel = "Review preferences",
                 onAction = onCustomize
             )
         }
@@ -158,11 +158,15 @@ fun MadeForYouSection(
 
 private fun subtitleFor(state: MadeForYouUiState): String = when (state) {
     is MadeForYouUiState.Ready -> state.targetTitle?.let { "Because you like $it" }
+        ?: state.basis
         ?: "From your taste profile"
 
-    is MadeForYouUiState.Loading -> "Reading the dataset…"
-    is MadeForYouUiState.Empty -> "Personalised picks from the anime dataset"
-    is MadeForYouUiState.Unavailable -> "The dataset service is not configured"
+    is MadeForYouUiState.Loading -> "Ranking on this device…"
+    is MadeForYouUiState.Empty -> "Personalised picks from AniList's catalogue"
+    // A signed-out library, an empty list and a network failure all land in
+    // Unavailable; the body names the actual one. A subtitle that always blamed
+    // the network was wrong for two of the three.
+    is MadeForYouUiState.Unavailable -> "Could not load this shelf"
     is MadeForYouUiState.Hidden -> ""
 }
 

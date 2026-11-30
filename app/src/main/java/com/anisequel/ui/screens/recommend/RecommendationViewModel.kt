@@ -62,6 +62,25 @@ class RecommendationViewModel(
     private var applyJob: Job? = null
     private var loadMoreJob: Job? = null
 
+    /**
+     * Drops work that belongs to a profile the reader has just left.
+     *
+     * Cancellation is cooperative: a request that already returned can still be
+     * queued to update state. [appliedProfile] is the generation check those
+     * continuations read, so a mode or seed change can never have the previous
+     * request paint its rows over the new form.
+     */
+    private fun cancelInFlight() {
+        searchJob?.cancel()
+        applyJob?.cancel()
+        loadMoreJob?.cancel()
+        appliedProfile = null
+        // Clearing the seed marker is what makes a late seed response harmless:
+        // the continuation checks it before painting, so a mode or seed change
+        // cannot be overwritten by the title the reader just left.
+        _uiState.update { it.copy(applying = false, loadingSeedId = null) }
+    }
+
     init {
         viewModelScope.launch {
             val stored = preferences.load()
@@ -79,7 +98,7 @@ class RecommendationViewModel(
         }
     }
 
-    // ---- dataset -----------------------------------------------------------------
+    // ---- filter vocabulary -------------------------------------------------------
 
     private suspend fun loadOptions() {
         when (val availability = repository.availability) {
@@ -112,16 +131,18 @@ class RecommendationViewModel(
     // ---- the seed ----------------------------------------------------------------
 
     /**
-     * Fetches the dataset's own row for [animeId].
+     * Fetches the seed's row from AniList.
      *
-     * The page's genres and tags have to come from the dataset, not from AniList:
-     * AniList's tag vocabulary and the dataset's are not the same list, and
-     * scoring one against the other would compare names that only look alike.
+     * The recommendation engine and the seed now read one vocabulary: the same
+     * GraphQL fields the title page shows. There is no second dataset whose
+     * "Sci-Fi" might mean a different string.
      */
     private suspend fun loadSeed(animeId: Int) {
+        cancelInFlight()
         _uiState.update { it.copy(loadingSeedId = animeId, notice = null) }
         try {
             val anime = repository.seed(animeId)
+            if (_uiState.value.loadingSeedId != animeId) return
             val profile = _uiState.value.profile.copy(mode = RecommendationMode.SEED, seed = anime)
             _uiState.update {
                 it.copy(
@@ -132,10 +153,11 @@ class RecommendationViewModel(
                     seedSearch = RecommendationSeedSearchState.Idle
                 )
             }
-            preferences.save(profile)
+            saveQuietly(profile)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            if (_uiState.value.loadingSeedId != animeId) return
             _uiState.update { it.copy(loadingSeedId = null, notice = errorText(error)) }
         }
     }
@@ -154,6 +176,10 @@ class RecommendationViewModel(
             _uiState.update { it.copy(seedSearch = RecommendationSeedSearchState.Searching) }
             try {
                 val results = repository.searchSeeds(query)
+                // The request can finish after another keystroke cancelled this
+                // job but before its continuation ran. Only the query that is
+                // still in the box may draw its answer.
+                if (_uiState.value.searchQuery != query) return@launch
                 _uiState.update {
                     it.copy(
                         seedSearch = if (results.isEmpty()) {
@@ -166,6 +192,7 @@ class RecommendationViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                if (_uiState.value.searchQuery != query) return@launch
                 _uiState.update {
                     it.copy(seedSearch = RecommendationSeedSearchState.Failed(errorText(error)))
                 }
@@ -175,6 +202,7 @@ class RecommendationViewModel(
 
     fun selectSeed(anime: DatasetAnime) {
         searchJob?.cancel()
+        cancelInFlight()
         val profile = _uiState.value.profile.copy(mode = RecommendationMode.SEED, seed = anime)
         _uiState.update {
             it.copy(
@@ -188,6 +216,7 @@ class RecommendationViewModel(
     }
 
     fun clearSeed() {
+        cancelInFlight()
         val profile = _uiState.value.profile.copy(seed = null, mode = RecommendationMode.TASTE)
         _uiState.update {
             it.copy(profile = profile, results = RecommendationResultsState.Initial)
@@ -196,7 +225,10 @@ class RecommendationViewModel(
     }
 
     fun setMode(mode: RecommendationMode) {
-        _uiState.update { it.copy(profile = it.profile.copy(mode = mode)) }
+        cancelInFlight()
+        val profile = _uiState.value.profile.copy(mode = mode)
+        _uiState.update { it.copy(profile = profile, results = RecommendationResultsState.Initial) }
+        persist(profile)
     }
 
     // ---- genres and tags ---------------------------------------------------------
@@ -257,6 +289,8 @@ class RecommendationViewModel(
     fun setLimit(limit: Int) = updateSettings { it.copy(limit = limit) }
     fun setSort(sort: RecommendationSort) = updateSettings { it.copy(sort = sort) }
     fun toggleExcludeSequels() = updateSettings { it.copy(excludeSequels = !it.excludeSequels) }
+    fun toggleExcludeLibrary() = updateSettings { it.copy(excludeLibrary = !it.excludeLibrary) }
+    fun toggleDiversify() = updateSettings { it.copy(diversify = !it.diversify) }
 
     // ---- requests ----------------------------------------------------------------
 
@@ -276,25 +310,36 @@ class RecommendationViewModel(
 
         appliedProfile = profile
         applyJob?.cancel()
+        // A page already in flight belongs to the old ranking. Letting it land
+        // after this one would append rows scored against the previous profile.
+        loadMoreJob?.cancel()
         applyJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(applying = true, results = RecommendationResultsState.Loading, notice = null)
             }
             try {
                 val page = repository.recommend(profile.toQuery(offset = 0))
-                _uiState.update {
-                    it.copy(
+                _uiState.update { state ->
+                    // Same generation rule as paging. Cancellation is
+                    // cooperative, so a response that arrives just after a mode
+                    // change must not put its rows over the new form.
+                    if (appliedProfile !== profile) return@update state
+                    state.copy(
                         applying = false,
                         results = page.toResultsState(),
                         notice = null
                     )
                 }
-                preferences.save(profile)
+                if (appliedProfile === profile) saveQuietly(profile)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update {
-                    it.copy(applying = false, results = RecommendationResultsState.Failed(errorText(error)))
+                _uiState.update { state ->
+                    if (appliedProfile !== profile) return@update state
+                    state.copy(
+                        applying = false,
+                        results = RecommendationResultsState.Failed(errorText(error))
+                    )
                 }
             }
         }
@@ -303,10 +348,12 @@ class RecommendationViewModel(
     fun loadMore() {
         val current = _uiState.value.results as? RecommendationResultsState.Success ?: return
         if (current.loadingMore || !current.canLoadMore) return
-        val profile = appliedProfile ?: _uiState.value.profile
-        // `offset` already points one past the last page the server gave us.
-        // Adding `items.size` again double-counted engine-filtered duplicates and
-        // could request the same page forever.
+        // The applied profile is the generation token. If a new Apply or a mode
+        // change replaced it while this page was in flight, the continuation must
+        // not merge rows into the new ranking.
+        val profile = appliedProfile ?: return
+        // The repository already advanced this past the rows it returned. Adding
+        // `items.size` again would skip that many ranked rows between pages.
         val nextOffset = current.offset
 
         loadMoreJob?.cancel()
@@ -317,15 +364,21 @@ class RecommendationViewModel(
             try {
                 val page = repository.recommend(profile.toQuery(offset = nextOffset))
                 _uiState.update { state ->
+                    if (appliedProfile !== profile) return@update state
                     val existing = state.results as? RecommendationResultsState.Success ?: return@update state
                     val merged = (existing.items + page.items).distinctBy { it.anime.id }
+                    // An empty page can still report a non-zero total if the
+                    // catalogue changed between requests. Advancing to that total
+                    // stops "Load more" from asking for the same empty slice again.
+                    val offset = if (page.items.isEmpty()) page.total else page.nextOffset
                     state.copy(
                         results = existing.copy(
                             items = merged,
                             total = page.total.coerceAtLeast(merged.size),
-                            offset = page.nextOffset,
+                            offset = offset,
                             loadingMore = false,
-                            datasetVersion = page.datasetVersion ?: existing.datasetVersion
+                            basis = page.target.basis ?: existing.basis,
+                            fromLibrary = page.target.fromLibrary
                         )
                     )
                 }
@@ -333,8 +386,15 @@ class RecommendationViewModel(
                 throw cancelled
             } catch (error: Exception) {
                 _uiState.update { state ->
+                    if (appliedProfile !== profile) return@update state
                     val existing = state.results as? RecommendationResultsState.Success ?: return@update state
-                    state.copy(results = existing.copy(loadingMore = false))
+                    // The rows already on screen stay. The notice explains why the
+                    // next page did not arrive instead of silently re-enabling a
+                    // button that just failed.
+                    state.copy(
+                        results = existing.copy(loadingMore = false),
+                        notice = errorText(error)
+                    )
                 }
             }
         }
@@ -357,10 +417,14 @@ class RecommendationViewModel(
                 seedSearch = RecommendationSeedSearchState.Idle,
                 results = RecommendationResultsState.Initial,
                 applying = false,
+                // A seed fetch runs inside init rather than a stored job, so
+                // this marker is its cancellation guard. Leaving it set let a
+                // late seed response replace the reset profile.
+                loadingSeedId = null,
                 notice = null
             )
         }
-        viewModelScope.launch { preferences.clear() }
+        viewModelScope.launch { clearQuietly() }
     }
 
     fun dismissNotice() {
@@ -390,20 +454,51 @@ class RecommendationViewModel(
      * so it is worth remembering even before the reader presses Apply.
      */
     private fun persist(profile: RecommendationProfile) {
-        viewModelScope.launch { preferences.save(profile) }
+        viewModelScope.launch { saveQuietly(profile) }
+    }
+
+    /**
+     * A preferences write is not the recommendation. DataStore can fail on a
+     * full or read-only disk, and letting that exception escape this scope would
+     * crash the screen after a ranking that succeeded; catching it here keeps
+     * the rows and leaves the next launch on the previous draft.
+     */
+    private suspend fun saveQuietly(profile: RecommendationProfile) {
+        try {
+            preferences.save(profile)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Nothing actionable: the results are already on screen.
+        }
+    }
+
+    private suspend fun clearQuietly() {
+        try {
+            preferences.clear()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Same boundary as [saveQuietly].
+        }
     }
 
     private fun missingTargetNotice(profile: RecommendationProfile): String =
-        if (profile.mode == RecommendationMode.SEED) {
-            "Choose an anime to base the recommendations on, or switch to By my taste."
-        } else {
-            "Pick at least one genre or tag to describe your taste."
+        when (profile.mode) {
+            RecommendationMode.SEED ->
+                "Choose an anime to base the recommendations on, or switch to By my taste."
+
+            RecommendationMode.LIBRARY ->
+                "Sign in with AniList so your library can be read on this device."
+
+            RecommendationMode.TASTE ->
+                "Pick at least one genre or tag to describe your taste."
         }
 
     private fun notConfiguredNotice(dataset: RecommendationDatasetState): String =
         (dataset as? RecommendationDatasetState.NotConfigured)?.let {
-            "No recommendation dataset is connected. Set ${it.configurationKey} to the dataset service."
-        } ?: "No recommendation dataset is connected."
+            "Recommendations are unavailable in this build (${it.configurationKey})."
+        } ?: "Recommendations are unavailable in this build."
 
     companion object {
         private const val SEARCH_DEBOUNCE_MILLIS = 320L
@@ -424,17 +519,17 @@ class RecommendationViewModel(
 /** The message a failed request earns. Never a stack trace, never a false success. */
 internal fun errorText(error: Throwable): String = when (error) {
     is RecommendationNotConfiguredException ->
-        error.message ?: "No recommendation dataset is connected."
+        error.message ?: "Recommendations are unavailable in this build."
 
     is HttpException -> when (error.code()) {
-        404 -> "The dataset service has no records for that request."
-        429 -> "The dataset service is busy. Try again in a moment."
-        in 500..599 -> "The dataset service is unavailable right now."
-        else -> "The dataset service answered HTTP ${error.code()}."
+        404 -> "AniList has no record for that request."
+        429 -> "AniList is rate-limiting requests. Try again in a minute."
+        in 500..599 -> "AniList is having trouble right now. Try again shortly."
+        else -> "AniList answered HTTP ${error.code()}."
     }
 
     is IOException ->
-        "Could not reach the dataset service. Check your connection and try again."
+        "Could not reach AniList. Check your connection and try again."
 
     else -> error.message?.takeIf { it.isNotBlank() }
         ?: "The recommendation request failed."
@@ -443,14 +538,15 @@ internal fun errorText(error: Throwable): String = when (error) {
 private fun com.anisequel.domain.recommend.RecommendationPage.toResultsState(): RecommendationResultsState =
     if (items.isEmpty()) {
         RecommendationResultsState.Empty(
-            "No titles in the dataset match these preferences. Try widening a filter or lowering the match floor."
+            "No titles in AniList's catalogue match these preferences. Try widening a filter or lowering the match floor."
         )
     } else {
         RecommendationResultsState.Success(
             items = items,
             total = total.coerceAtLeast(items.size),
             offset = nextOffset,
-            datasetVersion = datasetVersion
+            basis = target.basis,
+            fromLibrary = target.fromLibrary
         )
     }
 

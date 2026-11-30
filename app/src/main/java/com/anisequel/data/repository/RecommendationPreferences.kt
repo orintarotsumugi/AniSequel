@@ -26,8 +26,10 @@ private val Context.recommendationDataStore: DataStore<Preferences> by preferenc
  * failure (a file written by an incompatible older build) falls back to the
  * defaults rather than crashing a screen that is only trying to restore a draft.
  *
- * Written on Apply, not on every chip: the reader's *applied* preferences are
- * what should come back, not every experiment they backed out of.
+ * Written on Apply, and when the seed or mode changes, not on every chip: the
+ * reader's *applied* preferences are what should come back, not every genre they
+ * tapped and backed out of. Picking a title is a decision the next Apply needs,
+ * so it is worth remembering before that press.
  */
 class RecommendationPreferences(private val context: Context) {
 
