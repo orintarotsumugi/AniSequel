@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "2.7.9",
+      "entries": [
+        {
+          "title": "Recommendations reach AniList again",
+          "detail": "Apply & recommend was stopping before any candidate request left the device, with the message \"recommendationCandidates is served by Retrofit\". The two recommendation endpoints had fallback bodies for test doubles; Kotlin compiles an interface body to a JVM default method, and Retrofit invokes default methods directly instead of sending the annotated request. Both endpoints are now plain Retrofit declarations, so the existing candidate query runs through the same authenticated AniList client as the rest of the app. The local engine, its scoring and the tag filter are unchanged; the same fix restores the tag vocabulary that fills the narrowing sheet."
+        },
+        {
+          "title": "Nova title pages carry AniList's own recommendations",
+          "detail": "The info page now asks AniList for the Recommendation connection of the title in front of you and draws it above Extras as a horizontal row. It is the same community recommendation data AniList shows on its own title page: posters are filtered to anime, the current title and adult entries are excluded, and tapping one opens it through the existing detail pipeline. The two local shelves are still there, so this adds AniList's answer without replacing the engine, its scoring or any recommendation mode. No external recommendation API was added."
+        }
+      ]
+    },
+    {
       "version": "2.7.8",
       "entries": [
         {
