@@ -1328,6 +1328,24 @@ object GraphQLQueries {
             node { $RELATED_NODE_FIELDS }
           }
         }
+        # AniList's own recommendation row, not the local engine's similar shelf.
+        # perPage's documented ceiling on this connection is 25; the Nova row asks
+        # for twelve so one detail open stays a small addition beside the cast.
+        recommendations(perPage: 12) {
+          nodes {
+            rating
+            mediaRecommendation {
+              id
+              type
+              title { userPreferred romaji english native }
+              format
+              seasonYear
+              averageScore
+              coverImage { extraLarge large medium color }
+              isAdult
+            }
+          }
+        }
         characters(sort: [ROLE, RELEVANCE, ID], perPage: 25) {
           edges {
             role

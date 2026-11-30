@@ -35,6 +35,7 @@ import com.anisequel.domain.card.CardSize
 import com.anisequel.domain.card.MediaCardStyle
 import com.anisequel.domain.ui.AppLayout
 import com.anisequel.domain.ui.PosterSource
+import com.anisequel.domain.ui.posterSourceSwitchPrompt
 import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.domain.ui.NavBarLift
@@ -560,12 +561,16 @@ internal fun CardTextSection(
     }
 }
 
+/** The two ends of a source change, kept together so the dialog cannot guess one. */
+private data class PosterSourceSwitch(val from: PosterSource, val to: PosterSource)
+
 /**
  * The artwork, its source, and what btttr may print on it.
  *
- * The "Clear saved AniList covers?" dialog lives here rather than on the shelf because
- * this is the one control that changes the source; it is asked once per switch, not on
- * arrival, and its confirm action is the reader's, never automatic.
+ * The clear-artwork dialog lives here rather than on the shelf because this is the
+ * one control that changes the source; it is asked once per switch, not on arrival,
+ * and its confirm action is the reader's, never automatic. Its copy names the source
+ * being left and the one being moved to, so it reads correctly in both directions.
  */
 @Composable
 internal fun CardPosterSection(
@@ -582,7 +587,10 @@ internal fun CardPosterSection(
     )
     val design = interfaceSettings.cardDesign
     val context = LocalContext.current
-    var pendingPosterSource by remember { mutableStateOf<PosterSource?>(null) }
+    // Both ends are captured when the switch is tapped: the preference write is
+    // fired before the dialog opens, so reading `posterSource` here later would
+    // always name the source the reader had just moved *to* as the one being left.
+    var pendingPosterSwitch by remember { mutableStateOf<PosterSourceSwitch?>(null) }
 
     SettingsScrollColumn {
         CardPosterPart(
@@ -594,8 +602,11 @@ internal fun CardPosterSection(
             posterSource = interfaceSettings.posterSource,
             onPosterSource = { option ->
                 if (option != interfaceSettings.posterSource) {
+                    pendingPosterSwitch = PosterSourceSwitch(
+                        from = interfaceSettings.posterSource,
+                        to = option
+                    )
                     scope.launch { interfacePreferences.setPosterSource(option) }
-                    pendingPosterSource = option
                 }
             },
             overlays = interfaceSettings.posterOverlays,
@@ -613,19 +624,13 @@ internal fun CardPosterSection(
         Spacer(modifier = Modifier.height(24.dp))
     }
 
-    val asked = pendingPosterSource
-    if (asked != null) {
+    val switch = pendingPosterSwitch
+    if (switch != null) {
+        val prompt = posterSourceSwitchPrompt(from = switch.from, to = switch.to)
         AlertDialog(
-            onDismissRequest = { pendingPosterSource = null },
-            title = { Text("Clear saved AniList covers?") },
-            text = {
-                Text(
-                    "If you switched poster sources, you can clear the saved " +
-                        "AniList cover images so the app reloads artwork. " +
-                        "Clearing can use more data and AniList requests later " +
-                        "because covers will be downloaded again."
-                )
-            },
+            onDismissRequest = { pendingPosterSwitch = null },
+            title = { Text(prompt.title) },
+            text = { Text(prompt.body) },
             confirmButton = {
                 TextButton(onClick = {
                     // The clear deletes Coil's disk cache; doing it on the click
@@ -636,12 +641,12 @@ internal fun CardPosterSection(
                             context.clearCoverCache()
                         }
                     }
-                    pendingPosterSource = null
-                }) { Text("Clear cache") }
+                    pendingPosterSwitch = null
+                }) { Text("Clear saved art") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingPosterSource = null }) {
-                    Text("Keep cache")
+                TextButton(onClick = { pendingPosterSwitch = null }) {
+                    Text("Keep saved art")
                 }
             }
         )

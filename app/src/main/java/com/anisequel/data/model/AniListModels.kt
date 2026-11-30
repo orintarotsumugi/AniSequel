@@ -398,7 +398,18 @@ data class MediaNode(
      * cache. Absent means false, which is also what an older cached response
      * written before this field existed means.
      */
-    val isAdult: Boolean = false
+    val isAdult: Boolean = false,
+    /**
+     * AniList's own user-submitted recommendations for this title.
+     *
+     * Detail query only. This is not the local engine's "similar" shelf: it is
+     * the Recommendation connection AniList shows under a title, and the Nova
+     * page reads it directly so the row is about the title in front of the
+     * reader rather than the saved taste profile. The edge carries a
+     * [MediaNode], the same shape [MediaRelations] already uses; it is only ever
+     * parsed from the detail query, which selects the few fields the row draws.
+     */
+    val recommendations: MediaRecommendationConnection? = null
 ) {
     /**
      * Overlay of the lazily-fetched detail onto this node.
@@ -464,6 +475,7 @@ data class MediaNode(
         characters = detail.characters ?: characters,
         staff = detail.staff ?: staff,
         relations = detail.relations ?: relations,
+        recommendations = detail.recommendations ?: recommendations,
         // The one field where the summary wins rather than the detail. Left
         // uncopied, this dropped the status on a title opened from a list (the
         // list query keeps it on the entry, not the media) and the Info page
@@ -490,6 +502,18 @@ data class MediaNode(
         }
     )
 }
+
+@JsonClass(generateAdapter = true)
+data class MediaRecommendationConnection(
+    val nodes: List<MediaRecommendation>? = null
+)
+
+/** One AniList recommendation edge: the vote count and the media it recommends. */
+@JsonClass(generateAdapter = true)
+data class MediaRecommendation(
+    val rating: Int? = null,
+    val mediaRecommendation: MediaNode? = null
+)
 
 @JsonClass(generateAdapter = true)
 data class MediaStats(
