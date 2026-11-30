@@ -1182,6 +1182,23 @@ writes that could be separated by a crash. The list that existed before this
 change is migrated into the library once, from the two legacy keys, which are
 then left in place as the only copy of an upgrade that cannot be repeated.
 
+### A restore merges, because a backup is not a delete
+
+An app backup is a snapshot of the tier store, and restore used to replace that
+whole DataStore file. A list made after the backup, or an edit made after it, was
+gone as surely as if it had been deleted. Restore now merges the staged backup
+with the live library before the file replacement: local lists survive, lists
+that exist only in the backup are added, and the newer copy of a shared list wins.
+`deleted_ids_v1` is the exception that makes the merge honest - a list the person
+deleted on purpose stays deleted even when an older backup still contains it - and
+a newly created list clears the tombstone when it reuses that id.
+
+The Android auto-backup rules carried the same mistake in a different form: they
+excluded the whole `datastore/` directory to keep the OAuth token off a backup,
+which also kept every saved ranking off a phone transfer. They now name the token
+and first-run files individually. The in-app restore is the one path that can
+overwrite a newer local snapshot, so it is the one path that merges.
+
 ### Every edit is undoable, and the undo is the previous document
 
 The ViewModel keeps a bounded stack of the documents as they were. A snapshot
