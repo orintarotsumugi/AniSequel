@@ -44,6 +44,7 @@ import com.anisequel.domain.recommend.RecommendationResult
 import com.anisequel.domain.recommend.RecommendationText
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.screens.recommend.LocalRecommendationServices
+import com.anisequel.ui.screens.recommend.RecommendationServices
 import com.anisequel.ui.screens.recommend.poster
 import com.anisequel.ui.screens.recommend.toMediaNode
 import kotlinx.coroutines.CancellationException
@@ -76,80 +77,110 @@ internal fun DetailRecommendationSection(
     var data by remember(media.id) { mutableStateOf<DetailRecommendationData?>(null) }
 
     LaunchedEffect(media.id, services) {
-        if (services.repository.availability !is RecommendationRepositoryAvailability.Available) {
-            return@LaunchedEffect
-        }
-        val profile = try {
-            services.preferences.load()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return@LaunchedEffect
-        }
-
-        val similar = try {
-            services.repository.recommend(
-                RecommendationQuery(
-                    seedAnimeId = media.id,
-                    settings = profile.settings.copy(limit = DETAIL_LIMIT),
-                    // Browse filters belong to the recommendation page; a title's
-                    // "more like this" should not vanish because the reader once
-                    // narrowed Home to one season or studio.
-                    filters = RecommendationFilters()
-                )
-            ).items.filterNot { it.anime.id == media.id }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            emptyList()
-        }
-
-        val forYou = if (profile.mode == RecommendationMode.TASTE && profile.hasTarget) {
-            try {
-                services.repository.recommend(
-                    profile.toQuery(offset = 0).copy(
-                        settings = profile.settings.copy(limit = DETAIL_LIMIT)
-                    )
-                ).items.filterNot { result ->
-                    result.anime.id == media.id || similar.any { it.anime.id == result.anime.id }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                emptyList()
-            }
-        } else {
-            emptyList()
-        }
-
-        data = DetailRecommendationData(forYou = forYou, similar = similar)
+        data = loadDetailRecommendations(services, media)
     }
 
     val loaded = data ?: return
     if (loaded.forYou.isEmpty() && loaded.similar.isEmpty()) return
 
+    DetailRecommendationShelves(
+        media = media,
+        data = loaded,
+        onOpenTitle = onOpenTitle,
+        onFindSimilar = onFindSimilar,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun DetailRecommendationShelves(
+    media: MediaNode,
+    data: DetailRecommendationData,
+    onOpenTitle: (MediaNode) -> Unit,
+    onFindSimilar: ((MediaNode) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
     Column(modifier = modifier.fillMaxWidth()) {
-        if (loaded.forYou.isNotEmpty()) {
+        if (data.forYou.isNotEmpty()) {
             DetailRecommendationRail(
                 title = "Recommended for you",
                 subtitle = "Based on the taste you saved",
-                items = loaded.forYou,
+                items = data.forYou,
                 onOpenTitle = onOpenTitle,
                 onSeeAll = null
             )
         }
-        if (loaded.similar.isNotEmpty()) {
-            if (loaded.forYou.isNotEmpty()) Spacer(modifier = Modifier.height(14.dp))
+        if (data.similar.isNotEmpty()) {
+            if (data.forYou.isNotEmpty()) Spacer(modifier = Modifier.height(14.dp))
             DetailRecommendationRail(
                 title = "Similar to this anime",
                 subtitle = "Same genres and tags as ${media.displayName}",
-                items = loaded.similar,
+                items = data.similar,
                 onOpenTitle = onOpenTitle,
                 onSeeAll = onFindSimilar?.let { open -> { open(media) } }
             )
         }
     }
 }
+
+/**
+ * Loads both shelves outside the composable body.
+ *
+ * Both requests share a profile, and either can fail without taking the other
+ * shelf down. Keeping the catches here leaves composition readable and stops a
+ * single failed request from becoming a blank title page.
+ */
+private suspend fun loadDetailRecommendations(
+    services: RecommendationServices,
+    media: MediaNode
+): DetailRecommendationData? {
+    if (services.repository.availability !is RecommendationRepositoryAvailability.Available) {
+        return null
+    }
+    val profile = recommendationCall { services.preferences.load() } ?: return null
+
+    val similar = recommendationCall {
+        services.repository.recommend(
+            RecommendationQuery(
+                seedAnimeId = media.id,
+                settings = profile.settings.copy(limit = DETAIL_LIMIT),
+                // Browse filters belong to the recommendation page; a title
+                // "more like this" should not vanish because the reader once
+                // narrowed Home to one season or studio.
+                filters = RecommendationFilters()
+            )
+        )
+    }?.items.orEmpty().filterNot { it.anime.id == media.id }
+
+    val forYou = if (profile.mode == RecommendationMode.TASTE && profile.hasTarget) {
+        recommendationCall {
+            services.repository.recommend(
+                profile.toQuery(offset = 0).copy(
+                    settings = profile.settings.copy(limit = DETAIL_LIMIT)
+                )
+            )
+        }?.items.orEmpty().filterNot { result ->
+            result.anime.id == media.id || similar.any { it.anime.id == result.anime.id }
+        }
+    } else {
+        emptyList()
+    }
+
+    return DetailRecommendationData(forYou = forYou, similar = similar)
+}
+
+/**
+ * Runs a recommendation request and turns a transport failure into a missing
+ * shelf, while still letting cancellation through.
+ */
+private suspend fun <T> recommendationCall(block: suspend () -> T): T? =
+    try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
 
 private data class DetailRecommendationData(
     val forYou: List<RecommendationResult>,
