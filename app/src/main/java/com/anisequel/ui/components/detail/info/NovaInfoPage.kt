@@ -95,7 +95,7 @@ import kotlinx.coroutines.launch
  * 10. where to watch, external links, themes
  * 11. names/producers, rankings
  * 12. cast, relations, staff
- * 13. recommended for you, similar titles (when a host supplies the slot)
+ * 13. recommended for you, similar titles, AniList's own recommendations (when a host supplies the slot)
  * 14. extras
  *
  * The classic page puts the action row first and the synopsis before the numbers.
@@ -121,11 +121,13 @@ fun NovaInfoPage(
     infoBackdropBlur: InfoBackdropBlur = InfoBackdropBlur.DEFAULT,
     infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT,
     /**
-     * The two recommendations shelves, supplied by [InfoPageHost].
+     * The recommendation shelves, supplied by [InfoPageHost].
      *
      * A slot rather than a repository parameter: this page stays a drawing of the
-     * facts it was given, and the host owns the dataset connection. Null draws no
-     * section at all, which is what keeps previews and screenshot tests offline.
+     * facts it was given, and the host owns the dataset connection. The AniList
+     * shelf travels on the detail node itself, so it needs no extra plumbing; the
+     * local shelves come from the host. Null draws no section at all, which is
+     * what keeps previews and screenshot tests offline.
      */
     recommendationSection: (@Composable (Modifier) -> Unit)? = null
 ) {

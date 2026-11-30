@@ -128,6 +128,24 @@ class MediaDetailQueryTest {
         }
     }
 
+    /**
+     * The AniList recommendation row is part of the detail answer, not a second
+     * request. Both forms must ask for it, or the row is missing for the untyped
+     * callers that open a title from an activity row.
+     */
+    @Test
+    fun `both detail query forms request AniList recommendations`() {
+        listOf(
+            GraphQLQueries.getMediaDetailQuery("ANIME"),
+            GraphQLQueries.getMediaDetailQuery("MANGA"),
+            GraphQLQueries.getMediaDetailQuery(null)
+        ).forEach { query ->
+            assertTrue("recommendations missing:\n$query", query.contains("recommendations(perPage: 12)"))
+            assertTrue("the recommended media is missing:\n$query", query.contains("mediaRecommendation {"))
+            assertTrue("the recommendation rating is missing:\n$query", query.contains("rating"))
+        }
+    }
+
     @Test
     fun `both detail query forms request the media statistics shown in Nova`() {
         listOf(

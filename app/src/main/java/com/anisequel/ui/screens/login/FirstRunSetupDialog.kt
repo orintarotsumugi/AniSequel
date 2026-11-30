@@ -1,28 +1,13 @@
 package com.anisequel.ui.screens.login
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,15 +16,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anisequel.data.backup.AppBackupManager
@@ -57,19 +37,8 @@ import com.anisequel.domain.ui.AppLayout
 import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.domain.ui.DpiMode
 import com.anisequel.domain.ui.PosterSource
-import com.anisequel.domain.ui.UiSize
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveStateChip
-import com.anisequel.ui.screens.settings.AppLayoutPreviews
-import com.anisequel.ui.screens.settings.BackupRestoreCard
-import com.anisequel.ui.screens.settings.MotionSample
-import com.anisequel.ui.screens.settings.RefreshIntervalPicker
-import com.anisequel.ui.screens.settings.SectionCard
-import com.anisequel.ui.screens.settings.SwitchRow
-import com.anisequel.ui.screens.settings.ThemePreviewCard
-import com.anisequel.ui.screens.settings.motionDescription
 import com.anisequel.ui.theme.DialogImmersiveEffect
-import com.anisequel.ui.theme.rememberDeviceDensityDpi
 import com.anisequel.ui.viewmodel.AuthUiState
 import kotlinx.coroutines.launch
 
@@ -125,53 +94,57 @@ internal val SETUP_STEPS = listOf(
     SetupStep(
         label = "Welcome",
         title = "Make AniSequel yours",
-        subtitle = "A few quick choices, then your list is ready. Every one of them can " +
-            "be changed later in Settings.",
+        subtitle = "A few quick choices, then your list is ready. Every preview is the " +
+            "real Settings component, and every choice can be changed later.",
         icon = AppVectorIcons.AnimeSparkle
     ),
     SetupStep(
         label = "Interface",
         title = "Choose a home",
-        subtitle = "The same two layouts Settings offers, drawn with sample posters.",
+        subtitle = "Tap a layout. It is the same live preview, with the same sample " +
+            "posters, that Settings draws.",
         icon = AppVectorIcons.ViewGrid
     ),
     SetupStep(
         label = "Size",
         title = "Set the app size",
-        subtitle = "How large cards, text and gaps are drawn. You can fine-tune it later " +
-            "in Settings > Type & reading.",
+        subtitle = "The sample text is drawn at the size you pick. You can fine-tune it " +
+            "later in Settings > Type & display.",
         icon = AppVectorIcons.Tune
     ),
     SetupStep(
         label = "Posters",
         title = "Choose your poster art",
-        subtitle = "AniList covers, or BetterPosters art when it is available for a title.",
+        subtitle = "The card preview reloads with the source you pick: AniList covers, or " +
+            "BetterPosters art when it is available for a title.",
         icon = AppVectorIcons.SectionAppearance
     ),
     SetupStep(
         label = "Theme",
         title = "Pick a light",
-        subtitle = "Follow the system, or keep the app light or dark whatever the phone does.",
+        subtitle = "The theme card repaints as you choose. Follow the system, or keep the " +
+            "app light or dark whatever the phone does.",
         icon = AppVectorIcons.ThemeDark
     ),
     SetupStep(
         label = "Colours",
         title = "Keep a title's colour",
-        subtitle = "Let the show you open tint the app - and keep that colour when " +
-            "you leave its page.",
+        subtitle = "See an example cover colour tint the app, and keep that colour when " +
+            "you leave a title's page.",
         icon = AppVectorIcons.SectionAppearance
     ),
     SetupStep(
         label = "Motion",
         title = "Set the feel",
-        subtitle = "How pages arrive and controls respond. Chill keeps the spring, " +
-            "Instant removes it.",
+        subtitle = "Tap the sample to replay it. How pages arrive and controls respond; " +
+            "Chill keeps the spring, Instant removes it.",
         icon = AppVectorIcons.SectionMotion
     ),
     SetupStep(
         label = "Jokes",
         title = "Ani-chan's one-liners",
-        subtitle = "An occasional line on the way through. Off is a perfectly good answer.",
+        subtitle = "The pill below is the real toast. An occasional line on the way " +
+            "through; off is a perfectly good answer.",
         icon = AppVectorIcons.Star
     ),
     SetupStep(
@@ -184,8 +157,8 @@ internal val SETUP_STEPS = listOf(
     SetupStep(
         label = "Shortcuts",
         title = "The two extra pages",
-        subtitle = "Add the catalogue search and tier lists to the bar, or keep it to " +
-            "Home, Library and Profile.",
+        subtitle = "The bar below adds the catalogue search and tier lists as you switch " +
+            "them on, or keeps it to Home, Library and Profile.",
         icon = AppVectorIcons.Search
     ),
     SetupStep(
@@ -222,7 +195,6 @@ internal val SETUP_STEPS = listOf(
  * no back-stack entry, so Back means "previous step" and nothing is completed
  * until Finish or Skip is pressed.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FirstRunSetupDialog(
     onboardingPreferences: OnboardingPreferences,
@@ -299,7 +271,7 @@ fun FirstRunSetupDialog(
 
     val isLast = stepIndex == SETUP_STEPS.lastIndex
     // One value for the page's choice controls. The page is a separate composable
-    // so the six-way "which question is this" branch is not counted as part of
+    // so the eleven-way "which question is this" branch is not counted as part of
     // the wizard's own control flow, and the draft keeps its parameter list down
     // to the one object those controls read.
     val draft = SetupDraft(
@@ -382,367 +354,6 @@ fun FirstRunSetupDialog(
                     onContinue = { if (isLast) saveChoices() else stepIndex += 1 }
                 )
             }
-        }
-    }
-}
-
-/**
- * One question's controls, and the welcome page at index zero.
- *
- * The page dispatch lives here, in its own function: the branching across setup
- * steps is not the wizard's control flow, and the wizard is the method the
- * complexity gate measures. Passing the draft as one object keeps the extraction
- * from trading a complexity finding for a long-parameter one.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun SetupStepChoices(
-    index: Int,
-    draft: SetupDraft,
-    onDraftChange: (SetupDraft) -> Unit,
-    onBackupRestored: (() -> Unit)? = null
-) {
-    when (index) {
-        0 -> WelcomePerks()
-        1 -> SectionCard(
-            title = "Interface",
-            icon = AppVectorIcons.ViewGrid,
-            subtitle = "Drawn with the same previews Settings uses"
-        ) {
-            AppLayoutPreviews(
-                selected = AppLayout.fromStorage(draft.layout),
-                entries = emptyList(),
-                onSelect = { onDraftChange(draft.copy(layout = it.storageValue)) },
-                modifier = Modifier.testTag("onboarding_layout")
-            )
-        }
-        2 -> SectionCard(
-            title = "UI size",
-            icon = AppVectorIcons.Tune,
-            subtitle = "Pick a comfortable size now. You can fine-tune the exact density later."
-        ) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("onboarding_ui_size")
-            ) {
-                UiSize.entries.forEach { option ->
-                    ExpressiveStateChip(
-                        label = option.displayName,
-                        selected = UiSize.of(draft.displayDpi) == option,
-                        onClick = { onDraftChange(draft.copy(displayDpi = option.dpi)) },
-                        role = Role.RadioButton,
-                        minTouchTargetHeight = 48.dp,
-                        onClickLabel = "Draw the app at the ${option.displayName} UI size",
-                        modifier = Modifier.testTag("onboarding_ui_size_${option.name.lowercase(java.util.Locale.ROOT)}")
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = UiSize.of(draft.displayDpi)?.blurb
-                    ?: "A custom density. You can adjust it in Settings > Type & reading.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Manual · ${DisplayDpi.clamp(draft.displayDpi)} dpi",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Your device reports ${rememberDeviceDensityDpi()} dpi. " +
-                    "You can switch the app to Automatic density later in " +
-                    "Settings > Display size.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        3 -> SectionCard(
-            title = "Poster art",
-            icon = AppVectorIcons.SectionAppearance,
-            subtitle = "You can change this later in Settings > Interface > Card design"
-        ) {
-            ChoiceChips(
-                values = PosterSource.entries.map { it.storageValue to it.displayName },
-                selected = draft.posterSource,
-                onSelect = { onDraftChange(draft.copy(posterSource = it)) },
-                tag = "onboarding_poster_source"
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = PosterSource.fromStorage(draft.posterSource).blurb,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        4 -> SectionCard(
-            title = "Theme",
-            icon = AppVectorIcons.ThemeDark,
-            subtitle = "A preview of how cards and accents look in the app"
-        ) {
-            ThemePreviewCard(
-                themeSettings = ThemePreferences.ThemeSettings(
-                    themeMode = ThemeMode.fromStorage(draft.theme),
-                    useDynamicColor = true
-                )
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            ChoiceChips(
-                values = listOf(
-                    ThemeMode.SYSTEM.storageValue to "System",
-                    ThemeMode.LIGHT.storageValue to "Light",
-                    ThemeMode.DARK.storageValue to "Dark"
-                ),
-                selected = draft.theme,
-                onSelect = { onDraftChange(draft.copy(theme = it)) },
-                tag = "onboarding_theme"
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = when (ThemeMode.fromStorage(draft.theme)) {
-                    ThemeMode.LIGHT -> "Always light, even if your phone is in dark mode."
-                    ThemeMode.DARK -> "Always dark, even if your phone is in light mode."
-                    else -> "Follows your phone's light or dark appearance."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        5 -> SectionCard(
-            title = "Title colour",
-            icon = AppVectorIcons.SectionAppearance,
-            subtitle = "You can change this later in Settings > Appearance"
-        ) {
-            SwitchRow(
-                title = "Keep a title's colour",
-                subtitle = "Opening a show tints the app, and the colour stays " +
-                    "after you leave its page.",
-                checked = draft.retainAnimeColor,
-                onCheckedChange = { onDraftChange(draft.copy(retainAnimeColor = it)) },
-                modifier = Modifier.testTag("onboarding_retain_anime_color")
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = if (draft.retainAnimeColor) {
-                    "On: the app takes each title's cover colour and keeps the last one."
-                } else {
-                    "Off: every page uses your own theme. You can turn this on later."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        6 -> SectionCard(
-            title = "Motion",
-            icon = AppVectorIcons.SectionMotion,
-            subtitle = "Tap the preview to replay it with the selected style"
-        ) {
-            val selectedMotion = MotionStyle.fromStorage(draft.motion)
-            MotionSample(style = selectedMotion)
-            Spacer(modifier = Modifier.height(10.dp))
-            ChoiceChips(
-                values = MotionStyle.entries.map {
-                    it.storageValue to it.displayName
-                },
-                selected = draft.motion,
-                onSelect = { onDraftChange(draft.copy(motion = it)) },
-                tag = "onboarding_motion"
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = motionDescription(selectedMotion),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        7 -> SectionCard(
-            title = "Jokes",
-            icon = AppVectorIcons.Star
-        ) {
-            SwitchRow(
-                title = "Ani-chan's jokes",
-                subtitle = "Keep the app's occasional one-liners on.",
-                checked = draft.jokesEnabled,
-                onCheckedChange = { onDraftChange(draft.copy(jokesEnabled = it)) },
-                modifier = Modifier.testTag("onboarding_jokes_switch")
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            if (draft.jokesEnabled) {
-                ChoiceChips(
-                    values = JokeFrequency.entries.map {
-                        it.storageValue to it.displayName
-                    },
-                    selected = draft.jokeFrequency,
-                    onSelect = { onDraftChange(draft.copy(jokeFrequency = it)) },
-                    tag = "onboarding_joke_frequency"
-                )
-            }
-        }
-        8 -> SectionCard(
-            title = "List refresh",
-            icon = AppVectorIcons.Refresh,
-            subtitle = "How old your saved list may get before the app asks again"
-        ) {
-            RefreshIntervalPicker(
-                selected = RefreshInterval.fromStorage(draft.refreshInterval),
-                onSelect = { onDraftChange(draft.copy(refreshInterval = it.storageValue)) },
-                tag = "onboarding_refresh_interval",
-                // Shorter than the Settings copy on purpose: this page asks which
-                // interval to start with, and has no saved list yet to describe.
-                detail = { interval ->
-                    when (interval) {
-                        RefreshInterval.ALWAYS ->
-                            "Check every time you return to the app."
-                        RefreshInterval.MANUAL_ONLY ->
-                            "Only the refresh button asks AniList for a new copy."
-                        else ->
-                            "Ask again after ${interval.displayName} of being away. A " +
-                                "shorter interval spends more requests."
-                    }
-                }
-            )
-        }
-        9 -> SectionCard(
-            title = "Top-bar shortcuts",
-            icon = AppVectorIcons.Search
-        ) {
-            SwitchRow(
-                title = "Catalogue search",
-                subtitle = "Add a Search tab and a magnifier shortcut in " +
-                    "both layouts.",
-                checked = draft.searchShortcut,
-                onCheckedChange = { onDraftChange(draft.copy(searchShortcut = it)) },
-                modifier = Modifier.testTag("onboarding_search_shortcut")
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            SwitchRow(
-                title = "Tier lists",
-                subtitle = "Add a Tiers tab and a shortcut in both layouts.",
-                checked = draft.tiersShortcut,
-                onCheckedChange = { onDraftChange(draft.copy(tiersShortcut = it)) },
-                modifier = Modifier.testTag("onboarding_tiers_shortcut")
-            )
-        }
-        10 -> BackupRestoreCard(onRestoreApplied = onBackupRestored)
-    }
-}
-
-/** The wizard's choices, bundled so one page can receive all of them in one value. */
-internal data class SetupDraft(
-    val layout: String,
-    val displayDpi: Int,
-    val posterSource: String,
-    val theme: String,
-    val retainAnimeColor: Boolean,
-    val motion: String,
-    val jokesEnabled: Boolean,
-    val jokeFrequency: String,
-    val refreshInterval: String,
-    val searchShortcut: Boolean,
-    val tiersShortcut: Boolean
-)
-
-/**
- * The welcome page's three promises.
- *
- * A settings card here would have been a fourth switch page; the first page is the
- * only place the setup can say what it is for, so it says it in the app's own
- * vocabulary rather than with a paragraph of prose.
- */
-@Composable
-private fun WelcomePerks() {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            OnboardingPerk(
-                icon = AppVectorIcons.SequelJump,
-                title = "Find what you missed",
-                detail = "Sequels, films and side stories from the shows you finished."
-            )
-            OnboardingPerk(
-                icon = AppVectorIcons.ViewGrid,
-                title = "A home that reads like yours",
-                detail = "Two layouts, a card style and a bar you can rearrange."
-            )
-            OnboardingPerk(
-                icon = AppVectorIcons.Star,
-                title = "Nothing is permanent",
-                detail = "Every choice here lives in Settings afterwards."
-            )
-        }
-    }
-}
-
-@Composable
-private fun OnboardingPerk(icon: ImageVector, title: String, detail: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.secondaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(19.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ChoiceChips(
-    values: List<Pair<String, String>>,
-    selected: String,
-    onSelect: (String) -> Unit,
-    tag: String
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.testTag(tag)
-    ) {
-        values.forEach { (value, label) ->
-            ExpressiveStateChip(
-                label = label,
-                selected = selected == value,
-                onClick = { onSelect(value) },
-                role = Role.RadioButton,
-                minTouchTargetHeight = 48.dp,
-                modifier = Modifier.testTag("${tag}_$value")
-            )
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
@@ -511,6 +512,20 @@ fun AniSequelTheme(
     // write rather than an assignment in the body, and not out of tidiness - a
     // composition that is discarded would leave the assignment behind, describing a
     // theme that never reached the screen.
+    // The previous value is restored when this theme leaves composition. A root
+    // theme never needs it, but first-run setup nests a draft theme around its live
+    // previews to make the Motion page show the style being chosen. Without this,
+    // closing setup would leave the whole app animating at the preview's style until
+    // the root theme happened to recompose.
+    val previousMotionSpeed = remember {
+        com.anisequel.ui.components.expressive.ExpressiveMotion.speed
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            com.anisequel.ui.components.expressive.ExpressiveMotion.speed =
+                previousMotionSpeed
+        }
+    }
     SideEffect {
         com.anisequel.ui.components.expressive.ExpressiveMotion.speed = motionStyle
     }

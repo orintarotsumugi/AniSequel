@@ -259,47 +259,12 @@ internal fun JokeSettingsTab(
  */
 @Composable
 private fun JokePillSample(settings: JokeSettings) {
-    // A shipped line rather than invented copy: a preview that shows a sentence the
-    // app will never say is a preview of a different app.
-    val sampleLine = remember {
-        AppJokes.lines.firstOrNull() ?: "A backlog is a load-bearing word."
-    }
     SectionCard(
         title = "The pill",
         icon = AppVectorIcons.AnimeSparkle,
         subtitle = "The real toast, with your name, stamp and line style"
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("joke_pill_sample"),
-            contentAlignment = Alignment.Center
-        ) {
-            JokeToastPill(
-                joke = sampleLine,
-                golden = settings.goldenJokesEnabled,
-                visible = true,
-                fromBottom = settings.position == JokePosition.BOTTOM,
-                dwell = settings.dwell,
-                // `displayName`/`displayStamp` rather than the raw fields, because
-                // the host draws the fallback for a blank name or stamp and a sample
-                // that drew the blank would be the one place the app's pill looks
-                // broken.
-                speakerName = settings.displayName,
-                stamp = settings.displayStamp,
-                textEffect = settings.textEffect,
-                compact = settings.compact,
-                isFavourite = false,
-                onToggleFavourite = {},
-                onDismiss = {},
-                modifier = Modifier.fillMaxWidth(),
-                // A sample, not the toast: no tap, no ripple, no live region, and
-                // its own tag so a UI check for the live `joke_toast` cannot find two
-                // nodes while Settings is open over one.
-                interactive = false,
-                testTag = "joke_pill_sample_pill"
-            )
-        }
+        JokePillPreview(settings = settings)
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = "This is the toast itself rather than a drawing of it - the same " +
@@ -307,6 +272,51 @@ private fun JokePillSample(settings: JokeSettings) {
                 "name, stamp or line style and it updates here.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * The real toast pill, without the Settings card around it.
+ *
+ * First-run setup reuses this rather than drawing a stand-in, so the joke page shows
+ * the exact surface the reader will meet over the app. The host owns the fallbacks
+ * for a blank name or stamp; drawing the raw fields here would be the one place the
+ * pill looks broken.
+ */
+@Composable
+internal fun JokePillPreview(
+    settings: JokeSettings,
+    modifier: Modifier = Modifier
+) {
+    val sampleLine = remember {
+        AppJokes.lines.firstOrNull() ?: "A backlog is a load-bearing word."
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("joke_pill_sample"),
+        contentAlignment = Alignment.Center
+    ) {
+        JokeToastPill(
+            joke = sampleLine,
+            golden = settings.goldenJokesEnabled,
+            visible = true,
+            fromBottom = settings.position == JokePosition.BOTTOM,
+            dwell = settings.dwell,
+            speakerName = settings.displayName,
+            stamp = settings.displayStamp,
+            textEffect = settings.textEffect,
+            compact = settings.compact,
+            isFavourite = false,
+            onToggleFavourite = {},
+            onDismiss = {},
+            modifier = Modifier.fillMaxWidth(),
+            // A sample, not the toast: no tap, no ripple, no live region, and
+            // its own tag so a UI check for the live `joke_toast` cannot find two
+            // nodes while Settings is open over one.
+            interactive = false,
+            testTag = "joke_pill_sample_pill"
         )
     }
 }

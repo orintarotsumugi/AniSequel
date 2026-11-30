@@ -41,6 +41,22 @@ import retrofit2.http.Body
 import retrofit2.http.Headers
 import retrofit2.http.POST
 
+/**
+ * The Retrofit declaration of AniList's GraphQL endpoint.
+ *
+ * Every annotated method here must stay **abstract**. Retrofit's proxy checks
+ * [java.lang.reflect.Method.isDefault] before it looks for a Retrofit service
+ * method and invokes the default body directly when it finds one. Kotlin 2.2+
+ * emits an interface method with a body as a JVM default method (the old
+ * `-Xjvm-default=disable` behaviour put the body in `DefaultImpls` and kept the
+ * interface method abstract, but that is no longer the default), so a body here
+ * is not a test-only fallback - it silently replaces the network call in the
+ * real app. That is exactly what happened to
+ * [recommendationCandidates] and [recommendationTags]: both had an
+ * `error("... is served by Retrofit")` body, and pressing Apply surfaced that
+ * message instead of candidates. The methods are abstract now, and every test
+ * double answers them with `notServed` if it does not use them.
+ */
 interface AniListApiService {
 
     @POST("/")
@@ -391,19 +407,14 @@ interface AniListApiService {
     @Headers("Content-Type: application/json", "Accept: application/json")
     suspend fun recommendationCandidates(
         @Body request: GraphQLRequest
-    ): GraphQLResponse<RecommendationCandidateData> =
-        // A default body keeps the many test doubles that implement this
-        // interface from having to stub a method they never call. Retrofit's
-        // proxy still intercepts the annotated method for the real client.
-        error("recommendationCandidates is served by Retrofit")
+    ): GraphQLResponse<RecommendationCandidateData>
 
     /** The AniList tag vocabulary used to populate the narrowing sheet. */
     @POST("/")
     @Headers("Content-Type: application/json", "Accept: application/json")
     suspend fun recommendationTags(
         @Body request: GraphQLRequest
-    ): GraphQLResponse<RecommendationTagCollectionData> =
-        error("recommendationTags is served by Retrofit")
+    ): GraphQLResponse<RecommendationTagCollectionData>
 
     /**
      * The reachability probe. Deliberately the narrowest call in this interface:
