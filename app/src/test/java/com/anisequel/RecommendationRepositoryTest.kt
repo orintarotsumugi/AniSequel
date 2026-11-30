@@ -1,20 +1,25 @@
 package com.anisequel
 
-import com.anisequel.data.network.RecommendationApi
-import com.anisequel.data.network.RecommendationAnimeDto
-import com.anisequel.data.network.RecommendationFiltersDto
-import com.anisequel.data.network.RecommendationRequestDto
-import com.anisequel.data.network.RecommendationResponseDto
-import com.anisequel.data.network.RecommendationSearchDto
-import com.anisequel.data.network.RecommendationTargetDto
-import com.anisequel.data.repository.RecommendationNotConfiguredException
-import com.anisequel.data.repository.RecommendationRepository
-import com.anisequel.data.repository.RecommendationRepositoryAvailability
+import com.anisequel.data.model.MediaListCollection
+import com.anisequel.data.model.MediaListEntryItem
+import com.anisequel.data.model.MediaListGroup
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaSearchType
+import com.anisequel.data.model.MediaTag
+import com.anisequel.data.model.MediaTitle
+import com.anisequel.data.model.SimpleMediaListEntry
+import com.anisequel.data.model.StudioConnection
+import com.anisequel.data.model.StudioEdge
+import com.anisequel.data.model.StudioNode
+import com.anisequel.data.repository.AniListRepository
+import com.anisequel.data.repository.RecommendationLibraryUnavailableException
 import com.anisequel.data.repository.RecommendationRepositoryImpl
 import com.anisequel.domain.recommend.DatasetAnime
+import com.anisequel.domain.recommend.RecommendationCandidateRequest
 import com.anisequel.domain.recommend.RecommendationFilters
 import com.anisequel.domain.recommend.RecommendationQuery
 import com.anisequel.domain.recommend.RecommendationSettings
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,311 +30,406 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 /**
- * The repository's half of the contract: availability, mapping, and the fact that
- * it scores candidates itself.
+ * The local repository's contract: AniList in, engine-scored pages out.
  *
- * The last one is the point. A service can return a list and a percentage; this app
- * computes the percentage from the genres and tags it is about to draw, so a
- * fabricated or stale number on the wire cannot reach a card.
+ * The important assertion is the last one in most of these: the percentage and
+ * the explanation come from the rows the page will draw, not from a number a
+ * service supplied. AniList is only the catalogue here.
  */
 class RecommendationRepositoryTest {
 
-    private class FakeApi(
-        private val filters: RecommendationFiltersDto = RecommendationFiltersDto(
-            genres = listOf("fantasy", "Action"),
-            tags = listOf("Magic", "Dungeon"),
-            years = listOf(2020, 2025),
-            dataSources = listOf("anilist")
-        ),
-        private val response: RecommendationResponseDto = emptyResponse(),
-        private val seedRow: RecommendationAnimeDto = row(99, "Seed Show")
-    ) : RecommendationApi {
-        var lastRequest: RecommendationRequestDto? = null
-        var lastSearch: Pair<String, Int>? = null
-        var recommendCalls = 0
+    private class FakeAniList(
+        var candidates: List<MediaNode> = emptyList(),
+        var searchResults: List<MediaNode> = emptyList(),
+        var detail: MediaNode? = null,
+        var library: MediaListCollection? = null,
+        var tags: List<String> = listOf("Magic", "Dungeon")
+    ) : AniListRepository by UnsupportedRepository {
+        override val listMutationVersion = MutableStateFlow(0L)
+        val requests = mutableListOf<RecommendationCandidateRequest>()
+        var searches = 0
+        var libraryFetches = 0
 
-        override suspend fun filters(): RecommendationFiltersDto = filters
-
-        override suspend fun search(query: String, limit: Int): RecommendationSearchDto {
-            lastSearch = query to limit
-            return RecommendationSearchDto(items = listOf(seedRow))
+        override suspend fun recommendationCandidates(
+            request: RecommendationCandidateRequest
+        ): Result<List<MediaNode>> {
+            requests += request
+            return Result.success(candidates)
         }
 
-        override suspend fun anime(animeId: Int): RecommendationAnimeDto = seedRow
+        override suspend fun recommendationTagOptions(): Result<List<String>> =
+            Result.success(tags)
 
-        override suspend fun recommend(request: RecommendationRequestDto): RecommendationResponseDto {
-            recommendCalls++
-            lastRequest = request
-            return response
+        override suspend fun searchMedia(
+            query: String,
+            type: MediaSearchType?
+        ): Result<List<MediaNode>> {
+            searches++
+            return Result.success(searchResults)
         }
 
-        companion object {
-            fun row(id: Int, title: String, genres: List<String> = listOf("Action", "Fantasy"), tags: List<String> = listOf("Magic", "Dungeon"), score: Double = 80.0, adult: Boolean = false) =
-                RecommendationAnimeDto(
-                    animeId = id,
-                    title = title,
-                    genres = genres,
-                    tags = tags,
-                    score = score,
-                    isAdult = adult
-                )
+        override suspend fun getMediaDetail(mediaId: Int, mediaType: String?): Result<MediaNode> =
+            detail?.let { Result.success(it) }
+                ?: Result.failure(IllegalStateException("no detail fixture"))
 
-            fun emptyResponse() = RecommendationResponseDto()
-        }
-    }
-
-    private fun repository(api: RecommendationApi): RecommendationRepositoryImpl =
-        RecommendationRepositoryImpl(
-            baseUrl = "https://dataset.test/",
-            apiFactory = { api }
-        )
-
-    @Test
-    fun `an empty base url is reported as not configured`() {
-        val repository = RecommendationRepositoryImpl(baseUrl = "")
-
-        val availability = repository.availability
-
-        assertTrue(availability is RecommendationRepositoryAvailability.NotConfigured)
-        assertEquals(
-            RecommendationRepository.CONFIGURATION_KEY,
-            (availability as RecommendationRepositoryAvailability.NotConfigured).configurationKey
-        )
-    }
-
-    @Test
-    fun `a configured base url is available`() {
-        val repository = RecommendationRepositoryImpl(baseUrl = "https://dataset.test/")
-
-        assertTrue(repository.availability is RecommendationRepositoryAvailability.Available)
-    }
-
-    @Test
-    fun `requests with no configured service fail explicitly`() = runTest {
-        val repository = RecommendationRepositoryImpl(baseUrl = "")
-
-        try {
-            repository.filterOptions()
-            fail("expected the not-configured failure")
-        } catch (expected: RecommendationNotConfiguredException) {
-            assertNotNull(expected.message)
+        override suspend fun getRecommendationLibrary(
+            userId: Int
+        ): Result<MediaListCollection> {
+            libraryFetches++
+            return library?.let { Result.success(it) }
+                ?: Result.failure(IllegalStateException("no library fixture"))
         }
     }
 
+    private fun repository(
+        aniList: AniListRepository,
+        viewerId: Int? = null
+    ): RecommendationRepositoryImpl = RecommendationRepositoryImpl(
+        aniList = aniList,
+        viewerId = { viewerId },
+        now = { 1_800_000_000_000L }
+    )
+
     @Test
-    fun `filter options are mapped and sorted`() = runTest {
-        val repository = repository(FakeApi())
+    fun `filter options come from AniList's own vocabulary`() = runTest {
+        val repository = repository(FakeAniList(tags = listOf("Magic", "Dungeon")))
 
         val options = repository.filterOptions()
 
-        assertEquals(listOf("Action", "fantasy"), options.genres)
-        assertEquals(listOf("2025", "2020"), options.years.map { it.toString() })
-        assertEquals(listOf("anilist"), options.dataSources)
+        assertTrue(options.genres.contains("Action"))
+        assertEquals(listOf("Magic", "Dungeon"), options.tags)
+        assertTrue(options.types.contains("TV"))
+        // One provider is not a choice; the control is hidden rather than left as a no-op.
+        assertEquals(emptyList<String>(), options.dataSources)
+        assertTrue(options.years.contains(2020))
     }
 
     @Test
     fun `a blank seed search spends no request`() = runTest {
-        val api = FakeApi()
-        val repository = repository(api)
+        val aniList = FakeAniList()
+        val repository = repository(aniList)
 
-        val results = repository.searchSeeds("   ")
-
-        assertTrue(results.isEmpty())
-        assertNull(api.lastSearch)
+        assertTrue(repository.searchSeeds("   ").isEmpty())
+        assertEquals(0, aniList.searches)
     }
 
     @Test
-    fun `a seed search maps the dataset rows`() = runTest {
-        val api = FakeApi()
-        val repository = repository(api)
+    fun `a seed search maps AniList's rows into the engine's shape`() = runTest {
+        val aniList = FakeAniList(
+            searchResults = listOf(node(9, "Seed Show", listOf("Action"), listOf("Magic")))
+        )
+        val repository = repository(aniList)
 
         val results = repository.searchSeeds("seed")
 
-        assertEquals("seed" to RecommendationRepository.SEARCH_LIMIT, api.lastSearch)
+        assertEquals(1, aniList.searches)
+        assertEquals(9, results.single().id)
         assertEquals("Seed Show", results.single().title)
-        assertEquals(listOf("Action", "Fantasy"), results.single().genres)
+        assertEquals(listOf("Action"), results.single().genres)
+        assertEquals("AniList", results.single().dataSource)
     }
 
     @Test
-    fun `one dataset row is fetched by AniList id`() = runTest {
-        val repository = repository(FakeApi())
-
-        val anime = repository.seed(99)
-
-        assertEquals(99, anime.id)
-    }
-
-    @Test
-    fun `recommendations are scored by the engine from the target's own data`() = runTest {
-        val api = FakeApi(
-            response = RecommendationResponseDto(
-                target = RecommendationTargetDto(
-                    animeId = 1,
-                    title = "Seed Show",
-                    genres = listOf("Action", "Fantasy"),
-                    tags = listOf("Magic", "Dungeon")
-                ),
-                items = listOf(
-                    // A perfect match, and one with no shared genre at all.
-                    FakeApi.row(2, "Perfect"),
-                    FakeApi.row(3, "No Shared Genre", genres = listOf("Comedy"), tags = listOf("Magic"))
-                ),
-                total = 2,
-                offset = 0,
-                datasetVersion = "2026-11-29"
+    fun `recommendations are scored locally and adult rows never reach the page`() = runTest {
+        val seed = node(99, "Seed Show", listOf("Action", "Fantasy"), listOf("Magic", "Dungeon"))
+        val aniList = FakeAniList(
+            detail = seed,
+            candidates = listOf(
+                node(2, "Perfect Match", listOf("Action", "Fantasy"), listOf("Magic", "Dungeon")),
+                node(3, "Different Genre", listOf("Comedy"), listOf("Magic")),
+                node(4, "Adult Match", listOf("Action", "Fantasy"), listOf("Magic", "Dungeon"), adult = true)
             )
         )
-        val repository = repository(api)
+        val repository = repository(aniList)
 
         val page = repository.recommend(
-            RecommendationQuery(seedAnimeId = 1, settings = RecommendationSettings(limit = 10))
+            RecommendationQuery(
+                seedAnimeId = 99,
+                settings = RecommendationSettings(limit = 10, excludeLibrary = false)
+            )
         )
 
-        assertEquals(1, page.items.size)
-        assertEquals("Perfect", page.items.single().anime.title)
+        assertEquals(listOf(2), page.items.map { it.anime.id })
         assertEquals(100.0, page.items.single().percentage, 0.0001)
-        assertEquals("2026-11-29", page.datasetVersion)
-        assertEquals(2, page.total)
-        // Two candidates came back and one survived the engine. The next page
-        // must start after both candidates, or the filtered one is fetched again
-        // and a heavily filtered set never reaches its total.
-        assertEquals(2, page.nextOffset)
-        assertFalse(page.hasMore)
+        assertEquals(1, page.total)
+        assertFalse(page.items.single().anime.isAdult)
     }
 
     @Test
-    fun `the engine re-applies the adult exclusion to whatever the service returned`() = runTest {
-        val api = FakeApi(
-            response = RecommendationResponseDto(
-                target = RecommendationTargetDto(genres = listOf("Action"), tags = listOf("Magic")),
-                items = listOf(
-                    FakeApi.row(2, "Adult", genres = listOf("Action"), tags = listOf("Magic"), adult = true),
-                    FakeApi.row(3, "Ordinary", genres = listOf("Action"), tags = listOf("Magic"))
-                ),
-                total = 2
-            )
+    fun `narrowing genres and tags are also candidate slices`() = runTest {
+        val seed = node(99, "Seed Show", listOf("Action"), listOf("Magic"))
+        val aniList = FakeAniList(
+            detail = seed,
+            candidates = listOf(node(2, "Perfect", listOf("Action", "Comedy"), listOf("Magic", "Parody")))
         )
-        val repository = repository(api)
-
-        val page = repository.recommend(
-            RecommendationQuery(tasteGenres = listOf("Action"), tasteTags = listOf("Magic"))
-        )
-
-        assertEquals(listOf(3), page.items.map { it.anime.id })
-    }
-
-    @Test
-    fun `the request carries the seed, the filters and the page window`() = runTest {
-        val api = FakeApi(response = RecommendationResponseDto(target = RecommendationTargetDto(genres = listOf("Action"), tags = listOf("Magic"))))
-        val repository = repository(api)
+        val repository = repository(aniList)
 
         repository.recommend(
             RecommendationQuery(
-                seedAnimeId = 42,
-                settings = RecommendationSettings(limit = 20, minScore = 70.0, excludeSequels = false),
-                filters = RecommendationFilters(excludeGenres = setOf("Ecchi"), types = setOf("TV")),
-                offset = 20
+                seedAnimeId = 99,
+                settings = RecommendationSettings(excludeLibrary = false),
+                filters = RecommendationFilters(
+                    includeGenres = setOf("Comedy"),
+                    includeTags = setOf("Parody"),
+                    types = setOf("TV"),
+                    years = setOf(2020),
+                    sources = setOf("ORIGINAL"),
+                    countries = setOf("JP")
+                )
             )
         )
 
-        val request = api.lastRequest
-        assertNotNull(request)
-        assertEquals(42, request?.seedAnimeId)
-        assertEquals(20, request?.limit)
-        assertEquals(20, request?.offset)
-        assertEquals(70.0, request?.minScore ?: 0.0, 0.0001)
-        assertEquals(false, request?.excludeSequels)
-        assertEquals(listOf("Ecchi"), request?.filters?.excludeGenres)
-        assertEquals(listOf("TV"), request?.filters?.types)
+        assertTrue(aniList.requests.any { it.genres == listOf("Comedy") })
+        assertTrue(aniList.requests.any { it.tags == listOf("Parody") })
+        assertTrue(aniList.requests.all { it.formats == listOf("TV") })
+        assertTrue(aniList.requests.all { it.seasonYear == 2020 })
+        assertTrue(aniList.requests.all { it.source == "ORIGINAL" })
+        assertTrue(aniList.requests.all { it.country == "JP" })
     }
 
     @Test
-    fun `taste mode sends the selections instead of a seed id`() = runTest {
-        val api = FakeApi(response = RecommendationResponseDto(target = RecommendationTargetDto(genres = listOf("Action"), tags = listOf("Magic"))))
-        val repository = repository(api)
-
-        repository.recommend(
-            RecommendationQuery(tasteGenres = listOf("Action"), tasteTags = listOf("Magic"))
+    fun `paging slices the full local ranking instead of refetching one page`() = runTest {
+        val aniList = FakeAniList(
+            candidates = (1..5).map { id ->
+                node(100 + id, "Title $id", listOf("Action"), listOf("Magic"))
+            }
+        )
+        val repository = repository(aniList)
+        val query = RecommendationQuery(
+            tasteGenres = listOf("Action"),
+            tasteTags = listOf("Magic"),
+            settings = RecommendationSettings(limit = 2, excludeLibrary = false)
         )
 
-        val request = api.lastRequest
-        assertNull(request?.seedAnimeId)
-        assertEquals(listOf("Action"), request?.genres)
-        assertEquals(listOf("Magic"), request?.tags)
+        val first = repository.recommend(query)
+        val second = repository.recommend(query.copy(offset = first.nextOffset))
+
+        assertEquals(5, first.total)
+        assertEquals(2, first.items.size)
+        assertEquals(2, first.nextOffset)
+        assertEquals(2, second.items.size)
+        assertEquals(4, second.nextOffset)
+        assertTrue(first.items.map { it.anime.id }.intersect(second.items.map { it.anime.id }.toSet()).isEmpty())
     }
 
     @Test
-    fun `an empty page is still a page rather than an error`() = runTest {
-        val api = FakeApi(
-            response = RecommendationResponseDto(
-                target = RecommendationTargetDto(genres = listOf("Action"), tags = listOf("Magic")),
-                items = emptyList(),
-                total = 0
+    fun `a later page reuses the first ranking instead of touching AniList again`() = runTest {
+        val seed = node(99, "Seed Show", listOf("Action"), listOf("Magic"))
+        val aniList = FakeAniList(
+            detail = seed,
+            candidates = (1..4).map { id ->
+                node(100 + id, "Title $id", listOf("Action"), listOf("Magic"))
+            }
+        )
+        val repository = repository(aniList)
+        val query = RecommendationQuery(
+            seedAnimeId = 99,
+            settings = RecommendationSettings(limit = 2, excludeLibrary = false)
+        )
+
+        val first = repository.recommend(query)
+        val requestsAfterFirstPage = aniList.requests.size
+        val second = repository.recommend(query.copy(offset = first.nextOffset))
+
+        assertEquals(2, first.items.size)
+        assertEquals(2, second.items.size)
+        assertEquals(requestsAfterFirstPage, aniList.requests.size)
+    }
+
+    @Test
+    fun `library mode builds a weighted profile and hides titles already on the list`() = runTest {
+        val aniList = FakeAniList(
+            library = library(
+                LibraryRow(1, "Loved Action", listOf("Action"), listOf("Magic"), 92.0, "COMPLETED"),
+                LibraryRow(2, "Loved Action 2", listOf("Action"), listOf("Magic"), 88.0, "COMPLETED"),
+                LibraryRow(3, "Dropped Comedy", listOf("Comedy"), listOf("Romance"), 30.0, "DROPPED")
+            ),
+            candidates = listOf(
+                node(1, "Loved Action", listOf("Action"), listOf("Magic")),
+                node(10, "New Action", listOf("Action"), listOf("Magic")),
+                node(11, "Action Drama", listOf("Action", "Drama"), listOf("Magic")),
+                node(12, "Comedy Magic", listOf("Comedy"), listOf("Magic"))
             )
         )
-        val repository = repository(api)
+        val repository = repository(aniList, viewerId = 7)
+        val query = RecommendationQuery(
+            settings = RecommendationSettings(limit = 10),
+            fromLibrary = true
+        )
 
-        val page = repository.recommend(RecommendationQuery(tasteGenres = listOf("Action")))
+        val page = repository.recommend(query)
 
-        assertTrue(page.items.isEmpty())
-        assertEquals(0, page.total)
-        assertEquals(1, api.recommendCalls)
+        assertTrue(page.target.fromLibrary)
+        assertNotNull(page.target.basis)
+        assertTrue(page.target.genreWeights.keys.contains("action"))
+        assertTrue(page.target.tagWeights.keys.contains("magic"))
+        assertEquals(listOf(10, 11), page.items.map { it.anime.id })
+        assertEquals(10, page.items.first().anime.id)
     }
 
     @Test
-    fun `a candidate the engine rejects never reaches the page`() = runTest {
-        val api = FakeApi(
-            response = RecommendationResponseDto(
-                target = RecommendationTargetDto(genres = listOf("Action", "Fantasy"), tags = emptyList()),
-                // Exactly the floor: one of two genres and no tags, which the strict
-                // `> 0.3` comparison rejects.
-                items = listOf(FakeApi.row(2, "Weak", genres = listOf("Action", "Comedy"), tags = emptyList())),
-                total = 1
+    fun `a custom list does not count the same entry twice`() = runTest {
+        val base = library(
+            LibraryRow(1, "One", listOf("Action"), listOf("Magic"), 90.0, "COMPLETED")
+        )
+        // AniList returns custom lists as additional groups. The same entry in a
+        // status list and a custom list used to double its weight and inflate the
+        // "From N titles" line.
+        val duplicated = base.copy(
+            lists = base.lists.orEmpty() + base.lists.orEmpty().map {
+                it.copy(name = "Custom")
+            }
+        )
+        val repository = repository(FakeAniList(library = duplicated), viewerId = 7)
+
+        val page = repository.recommend(
+            RecommendationQuery(
+                settings = RecommendationSettings(excludeLibrary = false),
+                fromLibrary = true
             )
         )
-        val repository = repository(api)
 
-        val page = repository.recommend(RecommendationQuery(tasteGenres = listOf("Action", "Fantasy")))
-
-        assertTrue(page.items.isEmpty())
+        assertEquals("From 1 title in your library", page.target.basis)
     }
 
     @Test
-    fun `a dataset row maps onto the engine's model`() = runTest {
-        val api = FakeApi(
-            response = RecommendationResponseDto(
-                target = RecommendationTargetDto(genres = listOf("Action"), tags = listOf("Magic")),
-                items = listOf(
-                    RecommendationAnimeDto(
-                        animeId = 7,
-                        title = "Mapped",
-                        genres = listOf("Action", "Fantasy"),
-                        tags = listOf("Magic", "Dungeon"),
-                        type = "TV",
-                        episodes = 12,
-                        score = 88.5,
-                        popularity = 1234,
-                        studios = listOf("MAPPA"),
-                        countryOfOrigin = "JP",
-                        dataSource = "anilist"
-                    )
-                ),
-                total = 1
-            )
+    fun `the library profile is cached until the list mutation version moves`() = runTest {
+        val aniList = FakeAniList(
+            library = library(
+                LibraryRow(1, "One", listOf("Action"), listOf("Magic"), 90.0, "COMPLETED")
+            ),
+            candidates = listOf(node(2, "Two", listOf("Action"), listOf("Magic")))
         )
-        val repository = repository(api)
+        val repository = repository(aniList, viewerId = 7)
+        val query = RecommendationQuery(
+            settings = RecommendationSettings(excludeLibrary = false),
+            fromLibrary = true
+        )
 
-        val item: DatasetAnime = repository
-            .recommend(RecommendationQuery(tasteGenres = listOf("Action")))
-            .items
-            .single()
-            .anime
+        repository.recommend(query)
+        // A different page size misses the ranking cache, so this must still
+        // exercise the taste cache rather than the cached ranking.
+        repository.recommend(query.copy(settings = query.settings.copy(limit = 2)))
+        assertEquals(1, aniList.libraryFetches)
+
+        aniList.listMutationVersion.value = 1L
+        repository.recommend(query.copy(settings = query.settings.copy(limit = 3)))
+        assertEquals(2, aniList.libraryFetches)
+    }
+
+    @Test
+    fun `library mode signed out fails with an actionable message`() = runTest {
+        val repository = repository(FakeAniList(), viewerId = null)
+
+        try {
+            repository.recommend(RecommendationQuery(fromLibrary = true))
+            fail("expected the signed-out failure")
+        } catch (expected: RecommendationLibraryUnavailableException) {
+            assertTrue(expected.message.orEmpty().contains("Sign in"))
+        }
+    }
+
+    @Test
+    fun `a seed title maps onto the engine's media row`() = runTest {
+        val seed = node(
+            id = 7,
+            title = "Mapped",
+            genres = listOf("Action", "Fantasy"),
+            tags = listOf("Magic"),
+            score = 88,
+            studios = listOf("MAPPA"),
+            status = "PLANNING"
+        )
+        val repository = repository(FakeAniList(detail = seed))
+
+        val item: DatasetAnime = repository.seed(7)
 
         assertEquals("TV", item.type)
         assertEquals(12, item.episodes)
-        assertEquals(88.5, item.score ?: 0.0, 0.0001)
+        assertEquals(88.0, item.score ?: 0.0, 0.0001)
         assertEquals(listOf("MAPPA"), item.studios)
         assertEquals("JP", item.countryOfOrigin)
-        assertEquals("anilist", item.dataSource)
+        assertEquals("PLANNING", item.libraryStatus)
+        assertEquals("AniList", item.dataSource)
     }
+
+    @Test
+    fun `an empty candidate answer is a page rather than an error`() = runTest {
+        val repository = repository(FakeAniList(), viewerId = null)
+
+        val page = repository.recommend(
+            RecommendationQuery(
+                tasteGenres = listOf("Action"),
+                settings = RecommendationSettings(excludeLibrary = false)
+            )
+        )
+
+        assertTrue(page.items.isEmpty())
+        assertEquals(0, page.total)
+        assertNull(page.target.seedAnimeId)
+    }
+
+    private data class LibraryRow(
+        val id: Int,
+        val title: String,
+        val genres: List<String>,
+        val tags: List<String>,
+        val score: Double,
+        val status: String
+    )
+
+    private fun library(vararg rows: LibraryRow): MediaListCollection = MediaListCollection(
+        lists = listOf(
+            MediaListGroup(
+                name = "Completed",
+                status = "COMPLETED",
+                entries = rows.map { row ->
+                    MediaListEntryItem(
+                        status = row.status,
+                        score = row.score,
+                        updatedAt = 1_700_000_000,
+                        media = node(
+                            id = row.id,
+                            title = row.title,
+                            genres = row.genres,
+                            tags = row.tags,
+                            score = row.score.toInt()
+                        )
+                    )
+                }
+            )
+        )
+    )
+
+    private fun node(
+        id: Int,
+        title: String,
+        genres: List<String> = listOf("Action"),
+        tags: List<String> = listOf("Magic"),
+        score: Int = 80,
+        adult: Boolean = false,
+        studios: List<String> = emptyList(),
+        status: String? = null
+    ): MediaNode = MediaNode(
+        id = id,
+        title = MediaTitle(romaji = title, english = title),
+        type = "ANIME",
+        format = "TV",
+        status = "FINISHED",
+        episodes = 12,
+        season = "WINTER",
+        seasonYear = 2020,
+        averageScore = score,
+        popularity = 10_000,
+        countryOfOrigin = "JP",
+        genres = genres,
+        tags = tags.map { MediaTag(name = it, rank = 80) },
+        studios = StudioConnection(
+            edges = studios.map { StudioEdge(isMain = true, node = StudioNode(name = it)) }
+        ),
+        source = "ORIGINAL",
+        isAdult = adult,
+        coverImage = null,
+        mediaListEntry = status?.let { SimpleMediaListEntry(status = it) }
+    )
 }

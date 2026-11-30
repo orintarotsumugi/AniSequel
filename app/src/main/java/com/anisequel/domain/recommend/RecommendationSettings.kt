@@ -12,7 +12,15 @@ enum class RecommendationSort(val label: String) {
     SIMILARITY("Best match"),
     SCORE("Highest score"),
     POPULARITY("Most popular"),
-    MATCH_COUNT("Most shared traits")
+    MATCH_COUNT("Most shared traits"),
+
+    /**
+     * A hybrid for library discovery: similarity still leads, but a well-rated,
+     * reasonably popular title can outrank a marginally closer match. The
+     * percentage on the card remains the measured similarity, never this order's
+     * score; see [RecommendationEngine].
+     */
+    BALANCED("Best balance")
 }
 
 /**
@@ -28,7 +36,21 @@ data class RecommendationSettings(
     val minSimilarityPercentage: Double = DEFAULT_MIN_SIMILARITY_PERCENTAGE,
     val limit: Int = DEFAULT_LIMIT,
     val excludeSequels: Boolean = true,
-    val sort: RecommendationSort = RecommendationSort.SIMILARITY
+    val sort: RecommendationSort = RecommendationSort.SIMILARITY,
+    /**
+     * Skip titles already anywhere on the viewer's AniList list. On by default:
+     * a recommendation screen whose first page is the library the reader just
+     * left is not discovery. The candidate query still carries their status so a
+     * reader who turns this off sees an honest "on your list" badge.
+     */
+    val excludeLibrary: Boolean = true,
+    /**
+     * Spread the top page across different genre/tag clusters instead of letting
+     * one very close neighbour fill it. Only applied to the library target and
+     * to the two similarity-led orders, where it cannot contradict "Highest
+     * score" or "Most popular".
+     */
+    val diversify: Boolean = true
 ) {
     /** Clamps values that could only arrive from a hand-edited stored copy. */
     fun sanitized(): RecommendationSettings = copy(

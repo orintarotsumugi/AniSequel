@@ -57,9 +57,10 @@ import kotlinx.coroutines.CancellationException
  * because that is the last informational card, and a recommendation is the next
  * action rather than another fact about the title.
  *
- * Hidden completely when the dataset is not configured or both requests return
- * nothing. A heading over an empty rail is worse than no section: it promises
- * recommendations and then shows a blank strip.
+ * Hidden completely when both requests return nothing. A heading over an empty
+ * rail is worse than no section: it promises recommendations and then shows a
+ * blank strip. The requests are local AniList reads; a transport failure drops
+ * one shelf rather than the whole card.
  */
 @Composable
 internal fun DetailRecommendationSection(
@@ -68,9 +69,9 @@ internal fun DetailRecommendationSection(
     onFindSimilar: ((MediaNode) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    // The dataset is anime-only. A manga title's id belongs to a different
-    // namespace, so seeding this shelf with one would silently recommend an anime
-    // that happens to share a number.
+    // This shelf's catalogue path is anime-only. A manga title's id belongs to a
+    // different namespace, so seeding it would silently recommend an anime that
+    // happens to share a number.
     if (media.type != null && !media.type.equals("ANIME", ignoreCase = true)) return
 
     val services = LocalRecommendationServices.current ?: return
@@ -104,7 +105,11 @@ private fun DetailRecommendationShelves(
         if (data.forYou.isNotEmpty()) {
             DetailRecommendationRail(
                 title = "Recommended for you",
-                subtitle = "Based on the taste you saved",
+                subtitle = if (data.forYouFromLibrary) {
+                    "From the scores and tags in your AniList library"
+                } else {
+                    "Based on the taste you saved"
+                },
                 items = data.forYou,
                 onOpenTitle = onOpenTitle,
                 onSeeAll = null
@@ -152,7 +157,8 @@ private suspend fun loadDetailRecommendations(
         )
     }?.items.orEmpty().filterNot { it.anime.id == media.id }
 
-    val forYou = if (profile.mode == RecommendationMode.TASTE && profile.hasTarget) {
+    val forYouFromLibrary = profile.mode == RecommendationMode.LIBRARY
+    val forYou = if (profile.mode != RecommendationMode.SEED && profile.hasTarget) {
         recommendationCall {
             services.repository.recommend(
                 profile.toQuery(offset = 0).copy(
@@ -166,7 +172,11 @@ private suspend fun loadDetailRecommendations(
         emptyList()
     }
 
-    return DetailRecommendationData(forYou = forYou, similar = similar)
+    return DetailRecommendationData(
+        forYou = forYou,
+        similar = similar,
+        forYouFromLibrary = forYouFromLibrary
+    )
 }
 
 /**
@@ -184,7 +194,8 @@ private suspend fun <T> recommendationCall(block: suspend () -> T): T? =
 
 private data class DetailRecommendationData(
     val forYou: List<RecommendationResult>,
-    val similar: List<RecommendationResult>
+    val similar: List<RecommendationResult>,
+    val forYouFromLibrary: Boolean
 )
 
 @Composable

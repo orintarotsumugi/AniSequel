@@ -1,11 +1,12 @@
 package com.anisequel.domain.recommend
 
 /**
- * The values the dataset offers for each filter, as the backend reports them.
+ * The values the recommendation filter sheet offers.
  *
- * Fetched, never hardcoded: the reference dataset is refreshed daily, so a
- * hardcoded genre list would drift from the rows it is meant to filter. Every
- * list here is sorted by the mapping layer for stable chip order.
+ * Genres are AniList's fixed genre list; tags come from its own tag collection,
+ * fetched once and cached because AniList adds tags over time. Formats, sources,
+ * seasons, statuses and countries are AniList enums. Every list is sorted by the
+ * repository for stable chip order.
  */
 data class RecommendationFilterOptions(
     val genres: List<String> = emptyList(),
@@ -28,39 +29,68 @@ data class RecommendationFilterOptions(
     }
 }
 
-/** Which of the two discovery modes the screen is in. */
+/** Which of the three discovery modes the screen is in. */
 enum class RecommendationMode(val label: String) {
     /** Similar to one chosen title: its genres and tags are the target. */
     SEED("By anime"),
 
     /** Built from manually chosen genres and tags. */
-    TASTE("By my taste")
+    TASTE("By my taste"),
+
+    /**
+     * Built on the device from the viewer's own AniList list.
+     *
+     * This is the one mode with no values to pick: the library is already the
+     * opinion, and the repository reads it through the same authenticated
+     * AniList client every other screen uses. It was added because the manual
+     * mode could only represent the genres and tags a reader remembered to tap,
+     * not the scores and completion history that say which of them they actually
+     * finish.
+     */
+    LIBRARY("My library")
 }
 
 /**
  * The genres and tags a recommendation is measured against.
  *
- * For [RecommendationMode.SEED] the backend echoes the seed row's own values;
- * for [RecommendationMode.TASTE] it echoes the preferences the app sent. Either
- * way the app scores candidates from this data with [SimilarityCalculator], so
- * the percentage on a card is always derived from values the app can show.
+ * For [RecommendationMode.SEED] the repository fills it from the seed's AniList
+ * record; for [RecommendationMode.TASTE] from the chips the reader picked; for
+ * [RecommendationMode.LIBRARY] from the weighted traits of their own list. The
+ * app scores every candidate from this data with [SimilarityCalculator], so the
+ * percentage on a card is always derived from values the app can show.
  */
 data class RecommendationTarget(
     val seedAnimeId: Int? = null,
     /** The seed's romanised title, used for the display line and the sequel heuristic. */
     val title: String? = null,
     val genres: List<String> = emptyList(),
-    val tags: List<String> = emptyList()
+    val tags: List<String> = emptyList(),
+    /**
+     * Per-trait importance for a library-derived target, normalised to 0..1.
+     *
+     * Empty in the manual and seed modes, where every chosen trait counts once.
+     * The calculator uses the maps only when they are present, so the reference's
+     * 60/40 count rule is untouched for the two modes that shipped first.
+     */
+    val genreWeights: Map<String, Double> = emptyMap(),
+    val tagWeights: Map<String, Double> = emptyMap(),
+    /** Main studios the profile leans toward; used for the reason line, not the denominator. */
+    val studios: List<String> = emptyList(),
+    /** A truthful sentence describing where the target came from, when there is one. */
+    val basis: String? = null,
+    /** True only for [RecommendationMode.LIBRARY], so local-only policies can opt in. */
+    val fromLibrary: Boolean = false
 ) {
     val isEmpty: Boolean get() = genres.isEmpty() && tags.isEmpty()
 }
 
 /**
- * One request to the recommendation service.
+ * One local recommendation request.
  *
- * The target is described only for [RecommendationMode.TASTE]: in seed mode the
- * backend owns the seed row, and sending its genres back to it would let a stale
- * copy on the device overwrite the dataset's current one.
+ * The target is not repeated here: the repository resolves it from the seed id,
+ * these taste lists, or [fromLibrary], and the page returns the target it
+ * actually used. That keeps the displayed target and the measured target the
+ * same value instead of two copies that can drift.
  */
 data class RecommendationQuery(
     val seedAnimeId: Int? = null,
@@ -68,27 +98,32 @@ data class RecommendationQuery(
     val tasteTags: List<String> = emptyList(),
     val settings: RecommendationSettings = RecommendationSettings.Default,
     val filters: RecommendationFilters = RecommendationFilters(),
-    val offset: Int = 0
+    val offset: Int = 0,
+    /**
+     * Build the target from the viewer's AniList list instead of the two lists
+     * above. Explicit rather than inferred from empty values: a manual mode with
+     * nothing selected must stay an error, not silently become "use my library".
+     */
+    val fromLibrary: Boolean = false
 )
 
 /** One page of ranked recommendations, plus what the ranking was measured against. */
 data class RecommendationPage(
     val target: RecommendationTarget,
     val items: List<RecommendationResult>,
+    /** How many rows survived the whole local ranking. */
     val total: Int,
-    /** The server offset this page was requested at. */
+    /** The rank offset this page was sliced at. */
     val offset: Int,
     /**
-     * The offset of the *next* server page.
+     * The rank offset of the next page.
      *
-     * Not [offset] plus [items]. The engine may drop candidates the service
-     * returned (no shared genre, adult, below a floor), so adding the visible
-     * rows would ask for an overlapping page and could never reach the end of a
-     * heavily filtered result set. The repository records the raw candidate
-     * count here before local ranking.
+     * "Load more" reuses the ranking that produced the previous page, so this
+     * offset refers to the same ordered list. [offset] plus [items] would be
+     * wrong when a page returned no rows; the repository then reports the end of
+     * the ranking instead of asking for the same empty slice forever.
      */
-    val nextOffset: Int = offset + items.size,
-    val datasetVersion: String? = null
+    val nextOffset: Int = offset + items.size
 ) {
     val hasMore: Boolean get() = nextOffset < total
 }

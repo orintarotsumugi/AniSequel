@@ -54,9 +54,9 @@ import com.anisequel.ui.components.cards.PosterPlaceholder
  * page's states is a change there.
  *
  * Genre and tag chips are the reader's selection list, the similarity target in
- * taste mode, and a narrowing in seed mode. They are one set on purpose: two
- * lists would let a profile say "recommend me Action" while a filter said "only
- * Comedy".
+ * taste mode, and a narrowing in seed and library modes. They are one set on
+ * purpose: two lists would let a profile say "recommend me Action" while a filter
+ * said "only Comedy".
  */
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.recommendationChoiceItems(
@@ -76,7 +76,7 @@ internal fun LazyListScope.recommendationChoiceItems(
     item(key = "mode", contentType = "recommendation_controls") {
         RecommendationSectionCard(
             title = "Start from",
-            subtitle = "An anime's own genres and tags, or a profile you build yourself."
+            subtitle = "One title you like, genres you pick, or the AniList library you already keep."
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RecommendationMode.entries.forEach { mode ->
@@ -87,6 +87,25 @@ internal fun LazyListScope.recommendationChoiceItems(
                         modifier = Modifier.testTag("recommendation_mode_${mode.name.lowercase()}")
                     )
                 }
+            }
+        }
+    }
+
+    if (state.profile.mode == RecommendationMode.LIBRARY) {
+        item(key = "library", contentType = "recommendation_controls") {
+            RecommendationSectionCard(
+                title = "Your library is the profile",
+                subtitle = "AniSequel reads the scores, statuses, genres and tags already on your " +
+                    "AniList list, then ranks AniList's catalogue on this device. No other " +
+                    "recommendation service is called."
+            ) {
+                Text(
+                    text = "Signed out, this mode asks you to sign in. Genres and tags below " +
+                        "still narrow the result if you want to steer it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("recommendation_library_note")
+                )
             }
         }
     }
@@ -106,12 +125,16 @@ internal fun LazyListScope.recommendationChoiceItems(
     }
 
     item(key = "genres", contentType = "recommendation_controls") {
-        // Genres get the same search field as tags: the dataset exposes enough of
+        // Genres get the same search field as tags: AniList exposes enough of
         // them that a wall of chips was the control readers scrolled past. The
         // exclusion half stays, because "not this genre" is a real preference.
         SearchableChipSection(
             title = "Genres",
-            subtitle = "Any selected genre matches. The search narrows the chip list.",
+            subtitle = if (state.profile.mode == RecommendationMode.LIBRARY) {
+                "Optional: selected genres narrow the library-derived list."
+            } else {
+                "Any selected genre matches. The search narrows the chip list."
+            },
             allOptions = options.genres,
             selected = state.profile.genres,
             excluded = state.profile.excludedGenres,
@@ -126,7 +149,11 @@ internal fun LazyListScope.recommendationChoiceItems(
     item(key = "tags", contentType = "recommendation_controls") {
         SearchableChipSection(
             title = "Tags",
-            subtitle = "Tags are 40% of the match score — the colour of a show, not just its category.",
+            subtitle = if (state.profile.mode == RecommendationMode.LIBRARY) {
+                "Optional: selected tags narrow the library-derived list."
+            } else {
+                "Tags are 40% of the match score — the colour of a show, not just its category."
+            },
             allOptions = options.tags,
             selected = state.profile.tags,
             excluded = state.profile.excludedTags,
@@ -152,9 +179,9 @@ private fun SeedSection(
     RecommendationSectionCard(
         title = "Anime",
         subtitle = if (seed != null) {
-            "Recommendations are measured against this title's dataset genres and tags."
+            "Recommendations are measured against this title's AniList genres and tags."
         } else {
-            "Search the dataset for the title to start from."
+            "Search AniList for the title to start from."
         },
         onClear = if (seed != null) onClear else null
     ) {
@@ -170,7 +197,7 @@ private fun SeedSection(
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "Loading that title's dataset record…",
+                    text = "Loading that title's AniList record…",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -199,12 +226,12 @@ private fun SeedSection(
                     Spacer(modifier = Modifier.height(8.dp))
                     when (searchState) {
                         RecommendationSeedSearchState.Searching -> Text(
-                            text = "Searching the dataset…",
+                            text = "Searching AniList…",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        RecommendationSeedSearchState.Empty -> SectionNote("No dataset rows match that title.")
+                        RecommendationSeedSearchState.Empty -> SectionNote("No AniList titles match that search.")
 
                         is RecommendationSeedSearchState.Failed -> SectionNote(searchState.message)
 
@@ -264,7 +291,7 @@ private fun SelectedSeedCard(seed: DatasetAnime) {
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${seed.tags.size} tags in the dataset",
+                text = "${seed.tags.size} tags in AniList's records",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -367,7 +394,9 @@ internal fun RecommendationChipGroup(
     selected: Set<String>,
     onToggle: (String) -> Unit,
     testTagPrefix: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Display only. The selected value and its test tag stay the AniList enum. */
+    labelFor: (String) -> String = { it }
 ) {
     FlowRow(
         modifier = modifier.fillMaxWidth(),
@@ -378,7 +407,7 @@ internal fun RecommendationChipGroup(
             FilterChip(
                 selected = option in selected,
                 onClick = { onToggle(option) },
-                label = { Text(option) },
+                label = { Text(labelFor(option)) },
                 leadingIcon = if (option in selected) {
                     {
                         Icon(
@@ -479,7 +508,7 @@ internal fun SearchableChipSection(
         onClear = if (selected.isNotEmpty() || excluded.isNotEmpty()) onClear else null
     ) {
         if (allOptions.isEmpty()) {
-            SectionNote("The dataset has not reported these yet.")
+            SectionNote("AniList has not reported these yet.")
             return@RecommendationSectionCard
         }
         OutlinedTextField(

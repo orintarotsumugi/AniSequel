@@ -1,14 +1,8 @@
 package com.anisequel
 
-import com.anisequel.data.network.RecommendationAnimeDto
-import com.anisequel.data.network.RecommendationFiltersDto
-import com.anisequel.data.network.RecommendationResponseDto
-import com.anisequel.data.network.toDomain
-import com.anisequel.data.network.toRequest
-import com.anisequel.domain.recommend.RecommendationFilters
-import com.anisequel.domain.recommend.RecommendationMode
-import com.anisequel.domain.recommend.RecommendationProfile
-import com.anisequel.domain.recommend.RecommendationSettings
+import com.anisequel.data.network.RecommendationCandidateData
+import com.anisequel.data.network.RecommendationTagCollectionData
+import com.anisequel.data.repository.toRecommendationDataset
 import com.squareup.moshi.Moshi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,156 +11,111 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The wire format, in both directions.
+ * The two GraphQL envelopes the local pipeline adds.
  *
- * The dataset is collected nightly and its rows legitimately miss fields — a score
- * that was never computed, a cover that failed to download, a provider column added
- * after the first sync. A payload missing any of them must decode into the engine's
- * model with a documented default rather than failing the whole page.
+ * They are deliberately thin: the only job is to decode AniList's own Media
+ * nodes without inventing a score. A missing optional field must not fail the
+ * page, and the mapper must carry the fields the engine measures.
  */
 class RecommendationJsonTest {
 
     private val moshi: Moshi = Moshi.Builder().build()
 
     @Test
-    fun `a full payload decodes every field the card and engine use`() {
+    fun `a candidate page decodes AniList media and carries the mapping fields`() {
         val json = """
             {
-              "target": {"anime_id": 1, "title": "Seed", "genres": ["Action"], "tags": ["Magic"]},
-              "items": [{
-                "anime_id": 2,
-                "title": "Candidate",
-                "english_title": "Candidate EN",
-                "japanese_title": "候補",
-                "cover_image": "https://example.test/cover.png",
-                "banner_image": "https://example.test/banner.png",
-                "type": "TV",
-                "episodes": 12,
-                "status": "FINISHED",
-                "source": "MANGA",
-                "season": "WINTER",
-                "season_year": 2025,
-                "studios": ["MAPPA"],
-                "genres": ["Action", "Fantasy"],
-                "tags": ["Magic"],
-                "rating": "pg_13",
-                "score": 84.5,
-                "popularity": 1000,
-                "members": 2000,
-                "country_of_origin": "JP",
-                "is_adult": false,
-                "data_source": "anilist",
-                "synopsis": "A synopsis.",
-                "site_url": "https://anilist.co/anime/2"
-              }],
-              "total": 5,
-              "offset": 0,
-              "dataset_version": "2026-11-29"
+              "Page": {
+                "media": [{
+                  "id": 2,
+                  "type": "ANIME",
+                  "title": {"romaji": "Candidate", "english": "Candidate EN", "native": "候補"},
+                  "format": "TV",
+                  "status": "FINISHED",
+                  "episodes": 12,
+                  "season": "WINTER",
+                  "seasonYear": 2025,
+                  "averageScore": 84,
+                  "meanScore": 80,
+                  "popularity": 1000,
+                  "genres": ["Action", "Fantasy"],
+                  "tags": [
+                    {"name": "Magic", "rank": 90, "isMediaSpoiler": false},
+                    {"name": "Hidden", "rank": 90, "isMediaSpoiler": true}
+                  ],
+                  "studios": {"edges": [
+                    {"isMain": true, "node": {"id": 1, "name": "MAPPA"}},
+                    {"isMain": false, "node": {"id": 2, "name": "Publisher"}}
+                  ]},
+                  "source": "MANGA",
+                  "isAdult": false,
+                  "countryOfOrigin": "JP",
+                  "bannerImage": "https://example.test/banner.png",
+                  "description": "A synopsis.",
+                  "siteUrl": "https://anilist.co/anime/2",
+                  "coverImage": {"extraLarge": "https://example.test/cover.png"},
+                  "mediaListEntry": {"status": "PLANNING", "progress": 0}
+                }]
+              }
             }
         """.trimIndent()
 
-        val response = moshi.adapter(RecommendationResponseDto::class.java).fromJson(json)!!
+        val data = moshi.adapter(RecommendationCandidateData::class.java).fromJson(json)!!
+        val node = data.page!!.media.single()
+        val anime = node.toRecommendationDataset()
 
-        assertEquals(5, response.total)
-        assertEquals("2026-11-29", response.datasetVersion)
-        assertEquals("Seed", response.target.title)
-        assertEquals(listOf("Action", "Fantasy"), response.items.single().genres)
-
-        val anime = response.items.single().toDomain()
-        assertEquals(2, anime.id)
-        assertEquals("Candidate", anime.title)
-        assertEquals("Candidate EN", anime.englishTitle)
+        assertEquals("Candidate EN", anime.title)
         assertEquals("TV", anime.type)
-        assertEquals(12, anime.episodes)
-        assertEquals("MANGA", anime.source)
-        assertEquals(2025, anime.seasonYear)
+        assertEquals(84.0, anime.score ?: 0.0, 0.0001)
+        assertEquals(listOf("Action", "Fantasy"), anime.genres)
+        assertEquals(listOf("Magic"), anime.tags)
         assertEquals(listOf("MAPPA"), anime.studios)
-        assertEquals(84.5, anime.score ?: 0.0, 0.0001)
-        assertEquals("anilist", anime.dataSource)
+        assertEquals("PLANNING", anime.libraryStatus)
+        assertEquals("JP", anime.countryOfOrigin)
+        assertEquals("https://example.test/banner.png", anime.bannerImage)
+        assertEquals("A synopsis.", anime.synopsis)
+        assertEquals("AniList", anime.dataSource)
         assertFalse(anime.isAdult)
     }
 
     @Test
-    fun `missing optional fields decode into documented defaults`() {
-        val json = """{"anime_id": 3, "title": "Minimal", "items": [{"anime_id": 4}]}"""
+    fun `a sparse candidate still decodes into documented defaults`() {
+        val json = """{"Page": {"media": [{"id": 4, "title": {"romaji": "Minimal"}}]}}"""
 
-        val response = moshi.adapter(RecommendationResponseDto::class.java).fromJson(json)!!
+        val data = moshi.adapter(RecommendationCandidateData::class.java).fromJson(json)!!
+        val anime = data.page!!.media.single().toRecommendationDataset()
 
-        val anime = response.items.single().toDomain()
         assertEquals(4, anime.id)
-        assertEquals("", anime.title)
+        assertEquals("Minimal", anime.title)
         assertNull(anime.score)
         assertNull(anime.coverImage)
         assertTrue(anime.genres.isEmpty())
         assertTrue(anime.tags.isEmpty())
         assertFalse(anime.isAdult)
-        assertEquals(0, response.total)
     }
 
     @Test
-    fun `filters decode with every list optional`() {
-        val json = """{"genres": ["Action"], "years": [2025, 2020]}"""
+    fun `an empty page is a valid answer`() {
+        val data = moshi.adapter(RecommendationCandidateData::class.java)
+            .fromJson("""{"Page": {"media": []}}""")!!
 
-        val filters = moshi.adapter(RecommendationFiltersDto::class.java).fromJson(json)!!
-
-        assertEquals(listOf("Action"), filters.genres)
-        assertTrue(filters.tags.isEmpty())
-        assertTrue(filters.dataSources.isEmpty())
-        assertEquals(listOf(2025, 2020), filters.years)
+        assertTrue(data.page!!.media.isEmpty())
     }
 
     @Test
-    fun `a seed request omits the taste fields and carries its filters`() {
-        // The profile's own `excludedGenres` is what `toFilters()` folds in: a
-        // narrowing set on `filters` alone is replaced, which is why an exclusion
-        // has one home in the profile.
-        val query = RecommendationProfile(
-            mode = RecommendationMode.SEED,
-            genres = setOf("Action"),
-            excludedGenres = setOf("Ecchi"),
-            filters = RecommendationFilters(types = setOf("TV"))
-        ).copy(
-            settings = RecommendationSettings(limit = 20)
-        ).toQuery().copy(seedAnimeId = 42)
+    fun `the tag envelope decodes AniList's rank and adult flag`() {
+        val json = """
+            {"MediaTagCollection": [
+              {"name": "Magic", "rank": 90, "isAdult": false},
+              {"name": "Nsfw Tag", "rank": 10, "isAdult": true}
+            ]}
+        """.trimIndent()
 
-        val json = moshi.adapter(com.anisequel.data.network.RecommendationRequestDto::class.java)
-            .toJson(query.toRequest())
+        val data = moshi.adapter(RecommendationTagCollectionData::class.java).fromJson(json)!!
 
-        assertTrue(json.contains("\"seed_anime_id\":42"))
-        assertTrue(json.contains("\"exclude_genres\":[\"Ecchi\"]"))
-        assertTrue(json.contains("\"types\":[\"TV\"]"))
-        assertTrue(json.contains("\"limit\":20"))
-        assertTrue(json.contains("\"sort\":\"similarity\""))
-    }
-
-    @Test
-    fun `a taste request omits the seed id`() {
-        val query = RecommendationProfile(
-            mode = RecommendationMode.TASTE,
-            genres = setOf("Action"),
-            tags = setOf("Magic")
-        ).toQuery()
-
-        val json = moshi.adapter(com.anisequel.data.network.RecommendationRequestDto::class.java)
-            .toJson(query.toRequest())
-
-        val request = query.toRequest()
-        assertFalse(json.contains("seed_anime_id"))
-        assertTrue(json.contains("\"genres\":[\"Action\"]"))
-        assertTrue(json.contains("\"tags\":[\"Magic\"]"))
-        // A selected chip is both the taste target and a narrowing filter; the
-        // contract in docs/recommendation-api.md asks for it in both places.
-        assertEquals(listOf("Action"), request.filters.genres)
-        assertEquals(listOf("Magic"), request.filters.tags)
-    }
-
-    @Test
-    fun `a row without an anime id still decodes`() {
-        val json = """{"title": "No id"}"""
-
-        val dto = moshi.adapter(RecommendationAnimeDto::class.java).fromJson(json)!!
-
-        assertEquals(0, dto.animeId)
-        assertEquals("No id", dto.title)
+        assertEquals(2, data.tags.size)
+        assertEquals("Magic", data.tags.first().name)
+        assertEquals(90, data.tags.first().rank)
+        assertTrue(data.tags.last().isAdult)
     }
 }

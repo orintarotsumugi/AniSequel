@@ -36,18 +36,23 @@ object MatchExplanation {
     private const val MAX_NAMED_GENRES = 3
     private const val MAX_NAMED_TAGS = 3
 
-    fun describe(result: SimilarityBreakdown, targetTitle: String?): String {
+    fun describe(
+        result: SimilarityBreakdown,
+        targetTitle: String?,
+        basis: String? = null,
+        sharedStudio: String? = null
+    ): String {
         val genres = result.sharedGenres
         val tags = result.sharedTags
 
-        if (genres.isEmpty() && tags.isEmpty()) {
-            return "No shared traits in the dataset's records"
+        if (genres.isEmpty() && tags.isEmpty() && sharedStudio.isNullOrBlank()) {
+            return "No shared genres or tags in AniList's records"
         }
 
-        val lead = if (!targetTitle.isNullOrBlank()) {
-            "Because you like ${targetTitle.trim()}"
-        } else {
-            "Matches your taste profile"
+        val lead = when {
+            !targetTitle.isNullOrBlank() -> "Because you like ${targetTitle.trim()}"
+            !basis.isNullOrBlank() -> basis.trim()
+            else -> "Matches your taste profile"
         }
 
         val parts = buildList {
@@ -62,6 +67,9 @@ object MatchExplanation {
                     if (tags.size == 1) "the tag ${tags.first()}"
                     else "tags ${joined(tags)}"
                 )
+            }
+            if (!sharedStudio.isNullOrBlank()) {
+                add("studio ${sharedStudio.trim()}")
             }
         }
 

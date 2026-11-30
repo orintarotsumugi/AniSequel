@@ -34,9 +34,9 @@ import com.anisequel.ui.viewmodel.rememberPlanningAddHost
  * A recommended title's own page, over the recommendation screen.
  *
  * The same shape a notification's media target uses: fetch by id, then draw the
- * real [SequelDetailSheet]. The dataset row only handed over an AniList id, so
- * opening the AniList app or a web page would be the only alternative — and the
- * app already has the page.
+ * real [SequelDetailSheet]. The recommendation row only handed over an AniList
+ * id, so opening the AniList app or a web page would be the only alternative —
+ * and the app already has the page.
  *
  * Following a relation replaces the id rather than stacking a second sheet, which
  * is what the sheet does when its host owns the subject.
