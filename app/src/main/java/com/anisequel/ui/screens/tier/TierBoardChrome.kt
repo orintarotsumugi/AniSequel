@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.TierMediaType
 import com.anisequel.domain.tier.unseedableCount
@@ -62,6 +63,20 @@ import com.anisequel.ui.theme.AniSequelTheme
  * `TierBoardToolbar.kt` when the lock and export actions pushed this file past
  * the length one reviewer can hold in a pass.
  */
+
+/**
+ * How many titles in the whole pool have no tier, before the filter is applied.
+ *
+ * The header's progress line and title are totals, so its unranked line has to be
+ * one too. It used to receive the tray's visible list: hiding a status could make
+ * the subtitle say "Every title has a tier" while the title above it still read
+ * "2 of 10 ranked". The tray remains filtered - it is the drag surface, and it
+ * must only offer titles the filter allows - so its count is deliberately separate.
+ */
+internal fun tierBoardUnrankedCount(
+    candidates: List<TierCandidate>,
+    assignment: TierAssignment
+): Int = candidates.count { it.mediaId !in assignment.tierIdByMediaId }
 
 /** The title line of the board header, honest about pool state. */
 internal fun tierBoardHeaderTitle(

@@ -46,6 +46,8 @@ import com.anisequel.data.model.VoiceActorCredit
 import com.anisequel.data.model.toLoadedState
 import com.anisequel.data.network.AniListApiService
 import com.anisequel.data.network.AniListErrorKind
+import com.anisequel.data.network.RecommendationCandidateData
+import com.anisequel.data.network.RecommendationTagCollectionData
 import com.anisequel.data.network.AniListException
 import com.anisequel.data.repository.AniListRepositoryImpl
 import kotlinx.coroutines.test.runTest
@@ -532,6 +534,17 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
     override suspend fun deleteActivityReply(
         request: GraphQLRequest
     ): GraphQLResponse<DeleteActivityReplyData> = notServed("deleteActivityReply")
+
+    // The recommendation endpoints are abstract on the Retrofit interface so the
+    // proxy can dispatch them. This double does not recommend, so it refuses
+    // rather than inventing a candidate page or a tag vocabulary.
+    override suspend fun recommendationCandidates(
+        request: GraphQLRequest
+    ): GraphQLResponse<RecommendationCandidateData> = notServed("recommendationCandidates")
+
+    override suspend fun recommendationTags(
+        request: GraphQLRequest
+    ): GraphQLResponse<RecommendationTagCollectionData> = notServed("recommendationTags")
 
     // The reachability probe, added with the status strip. These tests do not
     // check reachability; refusing keeps an accidental call from inventing one.

@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
+import com.anisequel.data.model.posterUrl
 import com.anisequel.data.repository.RecommendationRepositoryAvailability
 import com.anisequel.domain.recommend.RecommendationFilters
 import com.anisequel.domain.recommend.RecommendationMode
@@ -50,17 +51,21 @@ import com.anisequel.ui.screens.recommend.toMediaNode
 import kotlinx.coroutines.CancellationException
 
 /**
- * The two recommendation shelves on a Nova title page.
+ * The recommendation shelves on a Nova title page.
  *
- * Unlike Home's rail, these are about the title in front of the reader: one is
- * seeded from it, the other is the saved taste profile. They sit above Extras
- * because that is the last informational card, and a recommendation is the next
- * action rather than another fact about the title.
+ * The first two are local: one is seeded from the title, the other is the saved
+ * taste profile. The last is AniList's own user-submitted Recommendation
+ * connection for this title, so it is about the title in front of the reader
+ * rather than the viewer's library. All of them sit above Extras because that is
+ * the last informational card, and a recommendation is the next action rather
+ * than another fact about the title.
  *
- * Hidden completely when both requests return nothing. A heading over an empty
+ * Hidden completely when every source returns nothing. A heading over an empty
  * rail is worse than no section: it promises recommendations and then shows a
- * blank strip. The requests are local AniList reads; a transport failure drops
- * one shelf rather than the whole card.
+ * blank strip. The local requests are AniList reads too; a transport failure
+ * drops one shelf rather than the whole card. The AniList shelf does not depend
+ * on [LocalRecommendationServices], so it still shows when the local pipeline is
+ * unavailable (signed out, for example).
  */
 @Composable
 internal fun DetailRecommendationSection(
@@ -71,22 +76,32 @@ internal fun DetailRecommendationSection(
 ) {
     // This shelf's catalogue path is anime-only. A manga title's id belongs to a
     // different namespace, so seeding it would silently recommend an anime that
-    // happens to share a number.
+    // happens to share a number. The AniList connection is filtered to anime for
+    // the same reason.
     if (media.type != null && !media.type.equals("ANIME", ignoreCase = true)) return
 
-    val services = LocalRecommendationServices.current ?: return
+    val aniListItems = remember(media.id, media.recommendations) {
+        media.aniListRecommendations()
+    }
+    val services = LocalRecommendationServices.current
     var data by remember(media.id) { mutableStateOf<DetailRecommendationData?>(null) }
 
     LaunchedEffect(media.id, services) {
-        data = loadDetailRecommendations(services, media)
+        data = services?.let { loadDetailRecommendations(it, media) }
     }
 
-    val loaded = data ?: return
-    if (loaded.forYou.isEmpty() && loaded.similar.isEmpty()) return
+    val loaded = data
+    if (aniListItems.isEmpty() &&
+        loaded?.forYou.isNullOrEmpty() &&
+        loaded?.similar.isNullOrEmpty()
+    ) {
+        return
+    }
 
     DetailRecommendationShelves(
         media = media,
         data = loaded,
+        aniListItems = aniListItems,
         onOpenTitle = onOpenTitle,
         onFindSimilar = onFindSimilar,
         modifier = modifier
@@ -96,34 +111,63 @@ internal fun DetailRecommendationSection(
 @Composable
 private fun DetailRecommendationShelves(
     media: MediaNode,
-    data: DetailRecommendationData,
+    data: DetailRecommendationData?,
+    aniListItems: List<MediaNode>,
     onOpenTitle: (MediaNode) -> Unit,
     onFindSimilar: ((MediaNode) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    val local = data
     Column(modifier = modifier.fillMaxWidth()) {
-        if (data.forYou.isNotEmpty()) {
+        if (local != null && local.forYou.isNotEmpty()) {
             DetailRecommendationRail(
                 title = "Recommended for you",
-                subtitle = if (data.forYouFromLibrary) {
+                subtitle = if (local.forYouFromLibrary) {
                     "From the scores and tags in your AniList library"
                 } else {
                     "Based on the taste you saved"
                 },
-                items = data.forYou,
-                onOpenTitle = onOpenTitle,
+                entries = local.forYou,
+                key = { it.anime.id },
                 onSeeAll = null
-            )
+            ) { result ->
+                DetailRecommendationCard(
+                    result = result,
+                    onClick = { onOpenTitle(result.anime.toMediaNode()) }
+                )
+            }
         }
-        if (data.similar.isNotEmpty()) {
-            if (data.forYou.isNotEmpty()) Spacer(modifier = Modifier.height(14.dp))
+        if (local != null && local.similar.isNotEmpty()) {
+            if (local.forYou.isNotEmpty()) Spacer(modifier = Modifier.height(14.dp))
             DetailRecommendationRail(
                 title = "Similar to this anime",
                 subtitle = "Same genres and tags as ${media.displayName}",
-                items = data.similar,
-                onOpenTitle = onOpenTitle,
+                entries = local.similar,
+                key = { it.anime.id },
                 onSeeAll = onFindSimilar?.let { open -> { open(media) } }
-            )
+            ) { result ->
+                DetailRecommendationCard(
+                    result = result,
+                    onClick = { onOpenTitle(result.anime.toMediaNode()) }
+                )
+            }
+        }
+        if (aniListItems.isNotEmpty()) {
+            if (local?.forYou?.isNotEmpty() == true || local?.similar?.isNotEmpty() == true) {
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+            DetailRecommendationRail(
+                title = "AniList viewers recommend",
+                subtitle = "From AniList's recommendations for ${media.displayName}",
+                entries = aniListItems,
+                key = { it.id },
+                onSeeAll = null
+            ) { node ->
+                AniListRecommendationCard(
+                    media = node,
+                    onClick = { onOpenTitle(node) }
+                )
+            }
         }
     }
 }
@@ -199,12 +243,13 @@ private data class DetailRecommendationData(
 )
 
 @Composable
-private fun DetailRecommendationRail(
+private fun <T> DetailRecommendationRail(
     title: String,
     subtitle: String,
-    items: List<RecommendationResult>,
-    onOpenTitle: (MediaNode) -> Unit,
-    onSeeAll: (() -> Unit)?
+    entries: List<T>,
+    key: (T) -> Any,
+    onSeeAll: (() -> Unit)?,
+    card: @Composable (T) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -242,11 +287,8 @@ private fun DetailRecommendationRail(
             contentPadding = PaddingValues(horizontal = 0.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(items, key = { it.anime.id }) { result ->
-                DetailRecommendationCard(
-                    result = result,
-                    onClick = { onOpenTitle(result.anime.toMediaNode()) }
-                )
+            items(entries, key = key) { entry ->
+                card(entry)
             }
         }
     }
@@ -306,4 +348,66 @@ private fun DetailRecommendationCard(
     }
 }
 
+@Composable
+private fun AniListRecommendationCard(
+    media: MediaNode,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(108.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag("detail_anilist_recommendation_card")
+    ) {
+        Box(
+            modifier = Modifier
+                .width(108.dp)
+                .height(154.dp)
+                .clip(RoundedCornerShape(14.dp))
+        ) {
+            PosterPlaceholder(title = media.displayName, modifier = Modifier.fillMaxSize())
+            AsyncImage(
+                model = media.posterUrl,
+                contentDescription = media.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = media.displayName,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * The AniList connection, reduced to the posters the row can open.
+ *
+ * AniList can recommend a manga from an anime, or the same title back to itself;
+ * neither belongs in an anime row. The rating is AniList's aggregate user
+ * rating for the edge, so sorting by it puts the strongest recommendations first.
+ * Adult entries are dropped without consulting a setting: this row is drawn on a
+ * title page, where the same unconditional filter already applies to the local
+ * candidate pool.
+ */
+internal fun MediaNode.aniListRecommendations(): List<MediaNode> =
+    recommendations?.nodes.orEmpty()
+        .sortedByDescending { it.rating ?: 0 }
+        .mapNotNull { it.mediaRecommendation }
+        .filter { recommendation ->
+            recommendation.id > 0 &&
+                recommendation.id != id &&
+                recommendation.type.equals("ANIME", ignoreCase = true) &&
+                !recommendation.isAdult
+        }
+        .distinctBy { it.id }
+        .take(ANILIST_DETAIL_LIMIT)
+
 private const val DETAIL_LIMIT = 6
+private const val ANILIST_DETAIL_LIMIT = 12

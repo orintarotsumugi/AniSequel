@@ -89,11 +89,14 @@ internal fun previewTitle(entry: MediaListEntryItem?): String =
  * minis to demonstrate structure without pretending these are the reader's own
  * entries. Real entries always win when present.
  */
+/** The blue of the first sample cover, shared by previews that tint from one. */
+internal const val SAMPLE_PREVIEW_COVER_COLOR = "#5B8DEF"
+
 private val samplePreviewEntries: List<MediaListEntryItem> = listOf(
     samplePreviewEntry(
         id = 1,
         title = "Example Series",
-        color = "#5B8DEF"
+        color = SAMPLE_PREVIEW_COVER_COLOR
     ),
     samplePreviewEntry(
         id = 2,
@@ -138,3 +141,14 @@ internal fun previewEntry(
     val source = if (entries.isEmpty()) samplePreviewEntries else entries
     return source[index % source.size]
 }
+
+/**
+ * A short sample row for a preview with no library behind it.
+ *
+ * First-run setup runs before the dashboard has fetched anything, but its card
+ * preview is still the Settings component. This feeds that component a labelled
+ * sample rather than teaching it a second empty state, and repeats the three
+ * built-in entries when more cells are needed.
+ */
+internal fun previewSamples(count: Int = 6): List<MediaListEntryItem> =
+    List(count.coerceAtLeast(1)) { index -> previewEntry(emptyList(), index)!! }

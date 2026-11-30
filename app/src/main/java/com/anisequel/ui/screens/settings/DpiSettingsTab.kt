@@ -189,6 +189,30 @@ internal fun TypeSpecimenCard(
         subtitle = "The type and scale you are reading this in",
         modifier = modifier
     ) {
+        TypeSpecimenPreview(
+            fontScale = themeSettings?.fontScale,
+            displayDpi = effectiveDpi,
+            automatic = automatic
+        )
+    }
+}
+
+/**
+ * The actual type specimen, without the Settings card around it.
+ *
+ * First-run setup shows the same specimen inside its own card and needs the draft
+ * density to reach it; Settings passes the loaded preferences. Keeping the drawing
+ * here means the two can never show different copy or a different readout for the
+ * same density.
+ */
+@Composable
+internal fun TypeSpecimenPreview(
+    fontScale: Float?,
+    displayDpi: Int?,
+    automatic: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = "Aa",
             style = MaterialTheme.typography.displaySmall,
@@ -207,16 +231,16 @@ internal fun TypeSpecimenCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = themeSettings?.fontScale?.let { "${(it * 100).roundToInt()}% text" }
+                text = fontScale?.let { "${(it * 100).roundToInt()}% text" }
                     ?: "Reading your text size",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 text = when {
-                    effectiveDpi == null -> "Reading your display size"
-                    automatic -> "Automatic · $effectiveDpi dpi"
-                    else -> "Manual · $effectiveDpi dpi"
+                    displayDpi == null -> "Reading your display size"
+                    automatic -> "Automatic · $displayDpi dpi"
+                    else -> "Manual · $displayDpi dpi"
                 },
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,

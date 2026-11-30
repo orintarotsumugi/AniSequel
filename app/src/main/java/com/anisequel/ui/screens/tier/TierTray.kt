@@ -106,9 +106,11 @@ import com.anisequel.ui.components.expressive.bouncyPress
  * `Surface` would clip it away for the entire part of the gesture that matters.
  *
  * [windowX] and [windowY] are the finger; [liftedY] is the poster's top edge. The
- * two Y values are separate because a poster is carried by its middle - offsetting
- * by half its height is what stops the ghost appearing to jump upwards the instant
- * a drag begins.
+ * two Y values are separate because the ghost keeps the exact grip it was picked
+ * up with: a press near the top of a tile does not make the poster jump upward,
+ * and a press near the bottom does not drop it below the finger. The old half-height
+ * offset centred the poster on the finger, which only looked right when the press
+ * happened to land in the middle.
  */
 @Stable
 internal class TierTrayDrag {
@@ -259,8 +261,10 @@ internal fun TierTray(
                         drag.mediaId = candidates[slot].mediaId
                         drag.windowX = trayWindowX + offset.x
                         drag.windowY = trayWindowY + offset.y
-                        // Carried by its middle, not its top edge.
-                        drag.liftedY = drag.windowY - tileHeightPx / 2f
+                        // The tile's own top edge, not half a poster above the
+                        // finger: the grip is preserved for the whole gesture, and
+                        // the ghost starts exactly where the poster was drawn.
+                        drag.liftedY = trayWindowY + postersTopPx
                         drag.grabOffsetX = offset.x -
                             (paddingPx + slot * (tileWidthPx + gapPx) - scroll)
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
