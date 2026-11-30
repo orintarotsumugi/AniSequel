@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -26,6 +27,7 @@ import com.anisequel.data.model.posterUrl
 import com.anisequel.data.model.withListStatus
 import com.anisequel.data.repository.QuickAddPreferences
 import com.anisequel.domain.ui.HomeSequelStyle
+import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.QuickFilterBar
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -39,7 +41,9 @@ import com.anisequel.ui.screens.recommend.MadeForYouSection
 import com.anisequel.ui.screens.recommend.MadeForYouUiState
 import com.anisequel.ui.screens.recommend.toMediaNode
 import com.anisequel.ui.theme.LocalHomeSequelStyle
+import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
 import com.anisequel.ui.theme.LocalShowContinueRail
+import com.anisequel.ui.theme.LocalShowRecommendationRail
 import com.anisequel.ui.viewmodel.DashboardUiState
 
 /**
@@ -48,10 +52,11 @@ import com.anisequel.ui.viewmodel.DashboardUiState
  * ## What is different from the classic dashboard
  *
  * The classic page is a sequel feed with a top bar; this page is a *shelf*: what
- * you have, what you are in the middle of, and then the recommendations. The
- * order is the whole redesign - the list counts and the two Continue rails are
- * above the sequels, so returning to the app answers "where was I?" before it
- * asks "what next?".
+ * you have, what you are in the middle of, and then whatever else the reader put
+ * there. Nova defaults to Continue Watching, Arriving, Missed Sequels and Made for
+ * You, and Interface > Nova Home sections can move those four; the list counts and
+ * the shortcuts stay above them, so returning to the app answers "where was I?"
+ * before it asks "what next?".
  *
  * Everything is still the same state and the same writes. The page reads
  * [DashboardUiState.Success] and calls the dashboard's own callbacks, which is
@@ -101,10 +106,19 @@ fun NovaHomeScreen(
     onSeeAllRecommendations: () -> Unit = {},
     onCustomizeRecommendations: () -> Unit = {},
     onOpenRecommendation: (MediaNode) -> Unit = {},
+    /**
+     * Hides the recommendation rail from Home and persists the choice.
+     *
+     * Null where there is no preference to write (the demo), so the rail does not
+     * draw a close button that cannot close anything.
+     */
+    onHideRecommendations: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val showContinueRail = LocalShowContinueRail.current
     val continueEntries = if (showContinueRail) state.continueWatching else emptyList()
+    val showRecommendationRail = LocalShowRecommendationRail.current
+    val sectionOrder = LocalNovaHomeSectionOrder.current
     val viewer = state.viewer
 
     // The whole list's size, not the completed tally: the shortcut says "your
@@ -146,6 +160,210 @@ fun NovaHomeScreen(
     val mangaCover = remember(mangaCovers) { mangaCovers.randomOrNull() }
 
     val maxWidth = 640.dp
+
+    fun LazyListScope.emitContinueWatching() {
+        if (continueEntries.isEmpty()) return
+        item(key = "continue_watching", contentType = "rail") {
+            NovaContinueRail(
+                title = "Continue Watching",
+                entries = continueEntries,
+                onOpen = { entry ->
+                    SeasonalWind.stir()
+                    onOpenMedia(entry.media.withListStatus(entry.status))
+                },
+                modifier = Modifier.widthIn(max = maxWidth)
+            )
+        }
+    }
+
+    fun LazyListScope.emitRecommendations() {
+        if (!showRecommendationRail || madeForYou is MadeForYouUiState.Hidden) return
+        item(key = "made_for_you", contentType = "rail") {
+            MadeForYouSection(
+                state = madeForYou,
+                onSeeAll = onSeeAllRecommendations,
+                onCustomize = onCustomizeRecommendations,
+                onOpenTitle = { anime -> onOpenRecommendation(anime.toMediaNode()) },
+                onHide = onHideRecommendations,
+                modifier = Modifier.widthIn(max = maxWidth)
+            )
+        }
+    }
+
+    fun LazyListScope.emitArriving() {
+        if (!arrivingEnabled || state.arriving.isEmpty()) return
+        // Arriving rows are their own section on both layouts, with the reader's
+        // compact/separate settings honoured by the same composable - see
+        // `ArrivingSection`.
+        item(key = "arriving_section", contentType = "arriving") {
+            ArrivingSection(
+                entries = state.arriving,
+                maxWidth = maxWidth,
+                onEntryClick = onOpenArriving,
+                compact = arrivingCompact,
+                separateGroups = arrivingSeparateGroups
+            )
+        }
+    }
+
+    fun LazyListScope.emitMissedSequels() {
+        item(key = "sequels_header", contentType = "header") {
+            NovaSectionHeading(
+                title = "Missed Sequels",
+                count = state.missedSequels.size,
+                modifier = Modifier
+                    .widthIn(max = maxWidth)
+                    .padding(horizontal = 20.dp)
+            )
+        }
+
+        item(key = "sequels_search", contentType = "controls") {
+            NovaSearchRow(
+                query = filterCriteria.searchQuery,
+                onQueryChange = onSearch,
+                onOpenFilter = onOpenFilter,
+                modifier = Modifier.widthIn(max = maxWidth)
+            )
+        }
+
+        item(key = "sequels_filters", contentType = "controls") {
+            QuickFilterBar(
+                filterCriteria = filterCriteria,
+                onStatusSelected = onStatusSelected,
+                onFormatSelected = onFormatSelected,
+                onClearAll = onClearFilters,
+                modifier = Modifier.widthIn(max = maxWidth)
+            )
+        }
+
+        if (state.missedSequels.isEmpty()) {
+            item(key = "sequels_empty", contentType = "state") {
+                NovaEmptyNote(
+                    text = if (filterCriteria.isNarrowing) {
+                        "Nothing matches these filters. Clear them to see everything again."
+                    } else {
+                        "No missed sequels right now - your franchises are all caught up."
+                    },
+                    modifier = Modifier.widthIn(max = maxWidth)
+                )
+            }
+        } else {
+            items(
+                items = state.missedSequels,
+                key = { "${it.parentId}_${it.sequelId}" },
+                contentType = { "sequel_row" }
+            ) { sequel ->
+                val entryModifier = Modifier
+                    .widthIn(max = maxWidth)
+                    .padding(horizontal = 20.dp)
+                    .animateItem(
+                        placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                        fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                        fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                    )
+                // The reader's chosen shape for this list, read *here* rather than
+                // in the page's own scope. Both arms draw the same sequel and call
+                // the same callbacks - the setting moves the artwork, not the
+                // behaviour - and reading it inside an item means a style switch
+                // recomposes the rows instead of the page above them, whose hero and
+                // Continue rail would otherwise rebuild and replay their opening
+                // animations on the spot.
+                val sequelStyle = LocalHomeSequelStyle.current
+                when (sequelStyle) {
+                    HomeSequelStyle.CARDS -> NovaSequelCard(
+                        sequel = sequel,
+                        onOpen = { onOpenSequel(sequel) },
+                        onAddToPlanning = { onAddToPlanning(sequel) },
+                        onAddToWatching = { onAddToWatching(sequel) },
+                        onHide = { onHide(sequel) },
+                        holdDurationSeconds = quickAddSettings.holdDurationSeconds,
+                        swipeEnabled = quickAddSettings.swipeEnabled,
+                        modifier = entryModifier
+                    )
+                    HomeSequelStyle.BANNER -> NovaSequelBanner(
+                        sequel = sequel,
+                        onOpen = { onOpenSequel(sequel) },
+                        onAddToPlanning = { onAddToPlanning(sequel) },
+                        onAddToWatching = { onAddToWatching(sequel) },
+                        onHide = { onHide(sequel) },
+                        holdDurationSeconds = quickAddSettings.holdDurationSeconds,
+                        swipeEnabled = quickAddSettings.swipeEnabled,
+                        modifier = entryModifier
+                    )
+                    HomeSequelStyle.TICKET -> NovaSequelTicket(
+                        sequel = sequel,
+                        onOpen = { onOpenSequel(sequel) },
+                        onAddToPlanning = { onAddToPlanning(sequel) },
+                        onAddToWatching = { onAddToWatching(sequel) },
+                        onHide = { onHide(sequel) },
+                        holdDurationSeconds = quickAddSettings.holdDurationSeconds,
+                        swipeEnabled = quickAddSettings.swipeEnabled,
+                        modifier = entryModifier
+                    )
+                    HomeSequelStyle.POLAROID -> NovaSequelPolaroid(
+                        sequel = sequel,
+                        onOpen = { onOpenSequel(sequel) },
+                        onAddToPlanning = { onAddToPlanning(sequel) },
+                        onAddToWatching = { onAddToWatching(sequel) },
+                        onHide = { onHide(sequel) },
+                        holdDurationSeconds = quickAddSettings.holdDurationSeconds,
+                        swipeEnabled = quickAddSettings.swipeEnabled,
+                        modifier = entryModifier
+                    )
+                    HomeSequelStyle.DECK -> NovaSequelDeck(
+                        sequel = sequel,
+                        onOpen = { onOpenSequel(sequel) },
+                        onAddToPlanning = { onAddToPlanning(sequel) },
+                        onAddToWatching = { onAddToWatching(sequel) },
+                        onHide = { onHide(sequel) },
+                        holdDurationSeconds = quickAddSettings.holdDurationSeconds,
+                        swipeEnabled = quickAddSettings.swipeEnabled,
+                        modifier = entryModifier
+                    )
+                    HomeSequelStyle.FILMSTRIP -> NovaSequelFilmstrip(
+                        sequel = sequel,
+                        onOpen = { onOpenSequel(sequel) },
+                        onAddToPlanning = { onAddToPlanning(sequel) },
+                        onAddToWatching = { onAddToWatching(sequel) },
+                        onHide = { onHide(sequel) },
+                        holdDurationSeconds = quickAddSettings.holdDurationSeconds,
+                        swipeEnabled = quickAddSettings.swipeEnabled,
+                        modifier = entryModifier
+                    )
+                    HomeSequelStyle.SPOTLIGHT -> NovaSequelSpotlight(
+                        sequel = sequel,
+                        onOpen = { onOpenSequel(sequel) },
+                        onAddToPlanning = { onAddToPlanning(sequel) },
+                        onAddToWatching = { onAddToWatching(sequel) },
+                        onHide = { onHide(sequel) },
+                        holdDurationSeconds = quickAddSettings.holdDurationSeconds,
+                        swipeEnabled = quickAddSettings.swipeEnabled,
+                        modifier = entryModifier
+                    )
+                    HomeSequelStyle.SHELF -> NovaSequelShelfCard(
+                        sequel = sequel,
+                        onOpen = { onOpenSequel(sequel) },
+                        onAddToPlanning = { onAddToPlanning(sequel) },
+                        onAddToWatching = { onAddToWatching(sequel) },
+                        onHide = { onHide(sequel) },
+                        holdDurationSeconds = quickAddSettings.holdDurationSeconds,
+                        swipeEnabled = quickAddSettings.swipeEnabled,
+                        modifier = entryModifier
+                    )
+                    HomeSequelStyle.ROWS -> NovaSequelRow(
+                        sequel = sequel,
+                        onOpen = { onOpenSequel(sequel) },
+                        onAddToPlanning = { onAddToPlanning(sequel) },
+                        onAddToWatching = { onAddToWatching(sequel) },
+                        onHide = { onHide(sequel) },
+                        holdDurationSeconds = quickAddSettings.holdDurationSeconds,
+                        swipeEnabled = quickAddSettings.swipeEnabled,
+                        modifier = entryModifier
+                    )
+                }
+            }
+        }
+    }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -213,206 +431,18 @@ fun NovaHomeScreen(
                 }
             }
 
-            if (continueEntries.isNotEmpty()) {
-                item(key = "continue_watching", contentType = "rail") {
-                    NovaContinueRail(
-                        title = "Continue Watching",
-                        entries = continueEntries,
-                        onOpen = { entry ->
-                            SeasonalWind.stir()
-                            onOpenMedia(entry.media.withListStatus(entry.status))
-                        },
-                        modifier = Modifier.widthIn(max = maxWidth)
-                    )
+            // The reader's shelf order, not a hard-coded sequence. The default puts
+            // Made for You below the missed sequels, so the list they opened Home
+            // for is not pushed down by a discovery rail. Settings draws the same
+            // four names and writes the same list; see Interface > Nova Home.
+            sectionOrder.forEach { section ->
+                when (section) {
+                    NovaHomeSection.CONTINUE_WATCHING -> emitContinueWatching()
+                    NovaHomeSection.RECOMMENDATIONS -> emitRecommendations()
+                    NovaHomeSection.ARRIVING -> emitArriving()
+                    NovaHomeSection.MISSED_SEQUELS -> emitMissedSequels()
                 }
             }
-
-            // Above the arriving rows and the missed-sequel feed: this is the
-            // discovery shelf, and "what next" reads better before "what you
-            // already track" than after it. Hidden entirely when the host passed
-            // no state (see the parameter's note).
-            item(key = "made_for_you", contentType = "rail") {
-                MadeForYouSection(
-                    state = madeForYou,
-                    onSeeAll = onSeeAllRecommendations,
-                    onCustomize = onCustomizeRecommendations,
-                    onOpenTitle = { anime -> onOpenRecommendation(anime.toMediaNode()) },
-                    modifier = Modifier.widthIn(max = maxWidth)
-                )
-            }
-
-            if (arrivingEnabled && state.arriving.isNotEmpty()) {
-                // Arriving rows are their own section on both layouts, with the
-                // reader's compact/separate settings honoured by the same
-                // composable - see `ArrivingSection`.
-                item(key = "arriving_section", contentType = "arriving") {
-                    ArrivingSection(
-                        entries = state.arriving,
-                        maxWidth = maxWidth,
-                        onEntryClick = onOpenArriving,
-                        compact = arrivingCompact,
-                        separateGroups = arrivingSeparateGroups
-                    )
-                }
-            }
-
-            item(key = "sequels_header", contentType = "header") {
-                NovaSectionHeading(
-                    title = "Missed Sequels",
-                    count = state.missedSequels.size,
-                    modifier = Modifier
-                        .widthIn(max = maxWidth)
-                        .padding(horizontal = 20.dp)
-                )
-            }
-
-            item(key = "sequels_search", contentType = "controls") {
-                NovaSearchRow(
-                    query = filterCriteria.searchQuery,
-                    onQueryChange = onSearch,
-                    onOpenFilter = onOpenFilter,
-                    modifier = Modifier.widthIn(max = maxWidth)
-                )
-            }
-
-            item(key = "sequels_filters", contentType = "controls") {
-                QuickFilterBar(
-                    filterCriteria = filterCriteria,
-                    onStatusSelected = onStatusSelected,
-                    onFormatSelected = onFormatSelected,
-                    onClearAll = onClearFilters,
-                    modifier = Modifier.widthIn(max = maxWidth)
-                )
-            }
-
-            if (state.missedSequels.isEmpty()) {
-                item(key = "sequels_empty", contentType = "state") {
-                    NovaEmptyNote(
-                        text = if (filterCriteria.isNarrowing) {
-                            "Nothing matches these filters. Clear them to see everything again."
-                        } else {
-                            "No missed sequels right now - your franchises are all caught up."
-                        },
-                        modifier = Modifier.widthIn(max = maxWidth)
-                    )
-                }
-            } else {
-                items(
-                    items = state.missedSequels,
-                    key = { "${it.parentId}_${it.sequelId}" },
-                    contentType = { "sequel_row" }
-                ) { sequel ->
-                    val entryModifier = Modifier
-                        .widthIn(max = maxWidth)
-                        .padding(horizontal = 20.dp)
-                        .animateItem(
-                            placementSpec = ExpressiveMotion.DefaultSpatialOffset,
-                            fadeInSpec = ExpressiveMotion.ListItemFadeIn,
-                            fadeOutSpec = ExpressiveMotion.ListItemFadeOut
-                        )
-                    // The reader's chosen shape for this list, read *here* rather than
-                    // in the page's own scope. Both arms draw the same sequel and call
-                    // the same callbacks - the setting moves the artwork, not the
-                    // behaviour - and reading it inside an item means a style switch
-                    // recomposes the rows instead of the page above them, whose hero and
-                    // Continue rail would otherwise rebuild and replay their opening
-                    // animations on the spot.
-                    val sequelStyle = LocalHomeSequelStyle.current
-                    when (sequelStyle) {
-                        HomeSequelStyle.CARDS -> NovaSequelCard(
-                            sequel = sequel,
-                            onOpen = { onOpenSequel(sequel) },
-                            onAddToPlanning = { onAddToPlanning(sequel) },
-                            onAddToWatching = { onAddToWatching(sequel) },
-                            onHide = { onHide(sequel) },
-                            holdDurationSeconds = quickAddSettings.holdDurationSeconds,
-                            swipeEnabled = quickAddSettings.swipeEnabled,
-                            modifier = entryModifier
-                        )
-                        HomeSequelStyle.BANNER -> NovaSequelBanner(
-                            sequel = sequel,
-                            onOpen = { onOpenSequel(sequel) },
-                            onAddToPlanning = { onAddToPlanning(sequel) },
-                            onAddToWatching = { onAddToWatching(sequel) },
-                            onHide = { onHide(sequel) },
-                            holdDurationSeconds = quickAddSettings.holdDurationSeconds,
-                            swipeEnabled = quickAddSettings.swipeEnabled,
-                            modifier = entryModifier
-                        )
-                        HomeSequelStyle.TICKET -> NovaSequelTicket(
-                            sequel = sequel,
-                            onOpen = { onOpenSequel(sequel) },
-                            onAddToPlanning = { onAddToPlanning(sequel) },
-                            onAddToWatching = { onAddToWatching(sequel) },
-                            onHide = { onHide(sequel) },
-                            holdDurationSeconds = quickAddSettings.holdDurationSeconds,
-                            swipeEnabled = quickAddSettings.swipeEnabled,
-                            modifier = entryModifier
-                        )
-                        HomeSequelStyle.POLAROID -> NovaSequelPolaroid(
-                            sequel = sequel,
-                            onOpen = { onOpenSequel(sequel) },
-                            onAddToPlanning = { onAddToPlanning(sequel) },
-                            onAddToWatching = { onAddToWatching(sequel) },
-                            onHide = { onHide(sequel) },
-                            holdDurationSeconds = quickAddSettings.holdDurationSeconds,
-                            swipeEnabled = quickAddSettings.swipeEnabled,
-                            modifier = entryModifier
-                        )
-                        HomeSequelStyle.DECK -> NovaSequelDeck(
-                            sequel = sequel,
-                            onOpen = { onOpenSequel(sequel) },
-                            onAddToPlanning = { onAddToPlanning(sequel) },
-                            onAddToWatching = { onAddToWatching(sequel) },
-                            onHide = { onHide(sequel) },
-                            holdDurationSeconds = quickAddSettings.holdDurationSeconds,
-                            swipeEnabled = quickAddSettings.swipeEnabled,
-                            modifier = entryModifier
-                        )
-                        HomeSequelStyle.FILMSTRIP -> NovaSequelFilmstrip(
-                            sequel = sequel,
-                            onOpen = { onOpenSequel(sequel) },
-                            onAddToPlanning = { onAddToPlanning(sequel) },
-                            onAddToWatching = { onAddToWatching(sequel) },
-                            onHide = { onHide(sequel) },
-                            holdDurationSeconds = quickAddSettings.holdDurationSeconds,
-                            swipeEnabled = quickAddSettings.swipeEnabled,
-                            modifier = entryModifier
-                        )
-                        HomeSequelStyle.SPOTLIGHT -> NovaSequelSpotlight(
-                            sequel = sequel,
-                            onOpen = { onOpenSequel(sequel) },
-                            onAddToPlanning = { onAddToPlanning(sequel) },
-                            onAddToWatching = { onAddToWatching(sequel) },
-                            onHide = { onHide(sequel) },
-                            holdDurationSeconds = quickAddSettings.holdDurationSeconds,
-                            swipeEnabled = quickAddSettings.swipeEnabled,
-                            modifier = entryModifier
-                        )
-                        HomeSequelStyle.SHELF -> NovaSequelShelfCard(
-                            sequel = sequel,
-                            onOpen = { onOpenSequel(sequel) },
-                            onAddToPlanning = { onAddToPlanning(sequel) },
-                            onAddToWatching = { onAddToWatching(sequel) },
-                            onHide = { onHide(sequel) },
-                            holdDurationSeconds = quickAddSettings.holdDurationSeconds,
-                            swipeEnabled = quickAddSettings.swipeEnabled,
-                            modifier = entryModifier
-                        )
-                        HomeSequelStyle.ROWS -> NovaSequelRow(
-                            sequel = sequel,
-                            onOpen = { onOpenSequel(sequel) },
-                            onAddToPlanning = { onAddToPlanning(sequel) },
-                            onAddToWatching = { onAddToWatching(sequel) },
-                            onHide = { onHide(sequel) },
-                            holdDurationSeconds = quickAddSettings.holdDurationSeconds,
-                            swipeEnabled = quickAddSettings.swipeEnabled,
-                            modifier = entryModifier
-                        )
-                    }
-                }
-            }
-
         }
     }
 }

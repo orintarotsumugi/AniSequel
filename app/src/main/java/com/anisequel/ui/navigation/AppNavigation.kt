@@ -66,16 +66,21 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.components.seasonal.SeasonalParticleHost
 import com.anisequel.ui.screens.login.FirstRunSetupHost
+import com.anisequel.ui.screens.recommend.LocalRecommendationServices
+import com.anisequel.ui.screens.recommend.RecommendationServices
 import com.anisequel.ui.components.seasonal.rememberSeasonalAmbientModifier
 import com.anisequel.ui.theme.LocalAppLayout
 import com.anisequel.ui.theme.LocalConfirmPlanningAdd
 import com.anisequel.ui.theme.LocalHomeSequelStyle
 import com.anisequel.ui.theme.LocalInfoPageStyle
 import com.anisequel.ui.theme.LocalLibraryViewMode
+import com.anisequel.ui.theme.LocalMadeForYouStyle
 import com.anisequel.ui.theme.LocalProgressBarStyle
 import com.anisequel.ui.theme.LocalSetProgressBarStyle
 import com.anisequel.ui.theme.LocalMainBarLift
+import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
 import com.anisequel.ui.theme.LocalShowContinueRail
+import com.anisequel.ui.theme.LocalShowRecommendationRail
 import com.anisequel.ui.theme.LocalSearchAnimeEnabled
 import com.anisequel.ui.theme.LocalSearchMangaEnabled
 import com.anisequel.ui.theme.LocalNotificationsTopBarShortcut
@@ -864,6 +869,13 @@ fun AppNavigation(
     // added retroactively to a gesture in progress. See SeasonalWind.
     val seasonalAmbient = rememberSeasonalAmbientModifier()
 
+    // The rail and a Nova title page's two recommendation shelves must read one
+    // repository and one saved profile. Remembered so a recomposition of the app
+    // root cannot hand the detail sheet a new, unconfigured client.
+    val recommendationServices = remember(recommendationRepository, recommendationPreferences) {
+        RecommendationServices(recommendationRepository, recommendationPreferences)
+    }
+
     ProvideNovaCovers(aniListRepository) {
         CompositionLocalProvider(
             LocalMediaCardStyle provides cardStyle,
@@ -903,7 +915,11 @@ fun AppNavigation(
             },
             LocalLibraryViewMode provides interfaceSettings.libraryView,
             LocalShowContinueRail provides interfaceSettings.showContinueRail,
+            LocalShowRecommendationRail provides interfaceSettings.showRecommendationRail,
+            LocalMadeForYouStyle provides interfaceSettings.madeForYouStyle,
+            LocalNovaHomeSectionOrder provides interfaceSettings.novaHomeSectionOrder,
             LocalHomeSequelStyle provides interfaceSettings.homeSequelStyle,
+            LocalRecommendationServices provides recommendationServices,
             LocalMainBarLift provides animatedBarLift,
             LocalConfirmPlanningAdd provides quickAddSettings.confirmAdds,
             // Both halves off means the search page has no question left to ask,
@@ -1013,6 +1029,11 @@ fun AppNavigation(
                             navController.navigateSingle(
                                 AppRoutes.recommendations(seedId = seedId, apply = apply)
                             )
+                        },
+                        onHideRecommendations = {
+                            appScope.launch {
+                                interfacePreferences.setShowRecommendationRail(false)
+                            }
                         }
                     )
 
@@ -1071,7 +1092,10 @@ fun AppNavigation(
                         quickAddPreferences = quickAddPreferences,
                         dashboardViewModel = mainDashboardViewModel,
                         detailHost = detailHost,
-                        entryEditor = sharedEntryEditor
+                        entryEditor = sharedEntryEditor,
+                        onOpenRecommendations = {
+                            navController.navigateSingle(AppRoutes.recommendations())
+                        }
                     )
 
                     settingsDestinations(

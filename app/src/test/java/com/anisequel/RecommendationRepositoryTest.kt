@@ -17,6 +17,7 @@ import com.anisequel.domain.recommend.RecommendationQuery
 import com.anisequel.domain.recommend.RecommendationSettings
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -189,6 +190,11 @@ class RecommendationRepositoryTest {
         assertEquals(100.0, page.items.single().percentage, 0.0001)
         assertEquals("2026-11-29", page.datasetVersion)
         assertEquals(2, page.total)
+        // Two candidates came back and one survived the engine. The next page
+        // must start after both candidates, or the filtered one is fetched again
+        // and a heavily filtered set never reaches its total.
+        assertEquals(2, page.nextOffset)
+        assertFalse(page.hasMore)
     }
 
     @Test

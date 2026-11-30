@@ -106,33 +106,21 @@ internal fun LazyListScope.recommendationChoiceItems(
     }
 
     item(key = "genres", contentType = "recommendation_controls") {
-        RecommendationSectionCard(
+        // Genres get the same search field as tags: the dataset exposes enough of
+        // them that a wall of chips was the control readers scrolled past. The
+        // exclusion half stays, because "not this genre" is a real preference.
+        SearchableChipSection(
             title = "Genres",
-            subtitle = "Any selected genre matches. Tap again to remove one.",
-            onClear = if (state.profile.genres.isNotEmpty() || state.profile.excludedGenres.isNotEmpty()) {
-                onClearGenres
-            } else {
-                null
-            }
-        ) {
-            if (options.genres.isEmpty()) {
-                SectionNote("The dataset has not reported its genres yet.")
-            } else {
-                RecommendationChipGroup(
-                    options = options.genres,
-                    selected = state.profile.genres,
-                    onToggle = onToggleGenre,
-                    testTagPrefix = "recommendation_genre"
-                )
-                ExcludeChips(
-                    options = options.genres,
-                    selected = state.profile.excludedGenres,
-                    onToggle = onToggleExcludedGenre,
-                    label = "Exclude genres",
-                    testTagPrefix = "recommendation_exclude_genre"
-                )
-            }
-        }
+            subtitle = "Any selected genre matches. The search narrows the chip list.",
+            allOptions = options.genres,
+            selected = state.profile.genres,
+            excluded = state.profile.excludedGenres,
+            onToggle = onToggleGenre,
+            onToggleExcluded = onToggleExcludedGenre,
+            onClear = onClearGenres,
+            searchHint = "Search genres",
+            testTagPrefix = "recommendation_genre"
+        )
     }
 
     item(key = "tags", contentType = "recommendation_controls") {

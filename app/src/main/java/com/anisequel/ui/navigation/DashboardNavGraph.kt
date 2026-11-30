@@ -53,6 +53,8 @@ fun NavGraphBuilder.dashboardDestinations(
     recommendationPreferences: RecommendationPreferences,
     /** Where "See all" and "Customize", and a title page's "Find Similar Anime", land. */
     onOpenRecommendations: (seedId: Int?, apply: Boolean) -> Unit,
+    /** Hides the rail from its own header; Interface > Nova Home sections restores it. */
+    onHideRecommendations: () -> Unit,
     /**
      * Whether the app itself is in the foreground.
      *
@@ -86,6 +88,7 @@ fun NavGraphBuilder.dashboardDestinations(
                 quickAddPreferences = quickAddPreferences,
                 madeForYouViewModel = madeForYouViewModel,
                 onOpenRecommendations = onOpenRecommendations,
+                onHideRecommendations = onHideRecommendations,
                 // The cast and crew rows open a profile sheet in-app. Null on the
                 // demo route below, which is why this is passed rather than read
                 // off a ViewModel: the demo deliberately has none.

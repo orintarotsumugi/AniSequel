@@ -95,7 +95,8 @@ import kotlinx.coroutines.launch
  * 10. where to watch, external links, themes
  * 11. names/producers, rankings
  * 12. cast, relations, staff
- * 13. extras
+ * 13. recommended for you, similar titles (when a host supplies the slot)
+ * 14. extras
  *
  * The classic page puts the action row first and the synopsis before the numbers.
  * That is a reading page; this one is a decision page - "what is this, how is it
@@ -118,7 +119,15 @@ fun NovaInfoPage(
     onOpenAppearance: (() -> Unit)? = null,
     infoBackdropSource: InfoBackdropSource = InfoBackdropSource.DEFAULT,
     infoBackdropBlur: InfoBackdropBlur = InfoBackdropBlur.DEFAULT,
-    infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT
+    infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT,
+    /**
+     * The two recommendations shelves, supplied by [InfoPageHost].
+     *
+     * A slot rather than a repository parameter: this page stays a drawing of the
+     * facts it was given, and the host owns the dataset connection. Null draws no
+     * section at all, which is what keeps previews and screenshot tests offline.
+     */
+    recommendationSection: (@Composable (Modifier) -> Unit)? = null
 ) {
     with(args) {
     val media = subject.media
@@ -467,7 +476,13 @@ private fun LazyListScope.novaPageItems(
         visible = sections.hasStaff
     ) { InfoStaffSection(media = media, onOpenStaff = onOpenStaff, modifier = it) }
 
-    cardItem(key = "nova_extras", index = 18, entranceKey = revealKey) {
+    recommendationSection?.let { section ->
+        cardItem(key = "nova_recommendations", index = 18, entranceKey = revealKey) {
+            section(it)
+        }
+    }
+
+    cardItem(key = "nova_extras", index = 19, entranceKey = revealKey) {
         InfoExtrasCard(media = media, onOpenCover = onOpenCover, modifier = it)
     }
     }

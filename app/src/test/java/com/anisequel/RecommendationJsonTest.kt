@@ -150,9 +150,14 @@ class RecommendationJsonTest {
         val json = moshi.adapter(com.anisequel.data.network.RecommendationRequestDto::class.java)
             .toJson(query.toRequest())
 
+        val request = query.toRequest()
         assertFalse(json.contains("seed_anime_id"))
         assertTrue(json.contains("\"genres\":[\"Action\"]"))
         assertTrue(json.contains("\"tags\":[\"Magic\"]"))
+        // A selected chip is both the taste target and a narrowing filter; the
+        // contract in docs/recommendation-api.md asks for it in both places.
+        assertEquals(listOf("Action"), request.filters.genres)
+        assertEquals(listOf("Magic"), request.filters.tags)
     }
 
     @Test

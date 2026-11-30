@@ -35,7 +35,8 @@ fun NavGraphBuilder.otherDestinations(
     quickAddPreferences: QuickAddPreferences,
     dashboardViewModel: DashboardViewModel?,
     detailHost: MediaDetailHost,
-    entryEditor: EntryEditor?
+    entryEditor: EntryEditor?,
+    onOpenRecommendations: () -> Unit
 ) {
     composable(AppRoutes.OTHER) {
         NovaOtherScreen(
@@ -50,6 +51,7 @@ fun NavGraphBuilder.otherDestinations(
             onOpenTiers = {
                 navController.navigateToMainTab(MainTab.TIERS, signedIn = signedIn)
             },
+            onOpenRecommendations = onOpenRecommendations,
             onOpenSettings = { navController.navigateSingle(AppRoutes.SETTINGS) }
         )
     }
