@@ -177,63 +177,34 @@ internal fun ThemeSongPlayerDialog(
                     }
                 }
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                ) {
-                    if (checkingVideo) {
-                        CheckingStage()
-                    } else if (!useAudio && video != null && !videoFailed) {
-                        VideoStage(
-                            url = video,
-                            onFailure = {
-                                videoFailed = true
-                                if (audio == null) audioFailed = true
-                            }
-                        )
-                    } else if (useAudio && audio != null && !audioFailed) {
-                        AudioStage(
-                            url = audio,
-                            artworkUrl = theme.artworkUrl,
-                            title = theme.title,
-                            artist = theme.artist,
-                            onFailure = { audioFailed = true }
-                        )
-                    } else {
-                        ThemePlaybackFailure(
-                            hasAudio = audio != null && !audioFailed,
-                            onPlayAudio = if (audio != null) {
-                                { useAudio = true }
-                            } else {
-                                null
-                            },
-                            onOpenExternal = external?.let { url ->
-                                { openExternalUrlOrCopy(context, url) }
-                            }
-                        )
-                    }
-                }
-
-                if (video != null && audio != null && !videoFailed && !audioFailed && !checkingVideo) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PlaybackModeButton(
-                            label = "Video",
-                            selected = !useAudio,
-                            testTag = "theme_player_video",
-                            onClick = { useAudio = false }
-                        )
-                        PlaybackModeButton(
-                            label = "Audio",
-                            selected = useAudio,
-                            testTag = "theme_player_audio",
-                            onClick = { useAudio = true }
-                        )
-                    }
-                }
+                ThemeSongPlayerStage(
+                    video = video,
+                    audio = audio,
+                    useAudio = useAudio,
+                    checkingVideo = checkingVideo,
+                    videoFailed = videoFailed,
+                    audioFailed = audioFailed,
+                    artworkUrl = theme.artworkUrl,
+                    title = theme.title,
+                    artist = theme.artist,
+                    external = external,
+                    onVideoFailed = {
+                        videoFailed = true
+                        if (audio == null) audioFailed = true
+                    },
+                    onAudioFailed = { audioFailed = true },
+                    onPlayAudio = audio?.let { { useAudio = true } },
+                    onOpenExternal = { url -> openExternalUrlOrCopy(context, url) }
+                )
+                ThemeSongPlaybackModeRow(
+                    video = video,
+                    audio = audio,
+                    useAudio = useAudio,
+                    checkingVideo = checkingVideo,
+                    videoFailed = videoFailed,
+                    audioFailed = audioFailed,
+                    onUseAudio = { useAudio = it }
+                )
 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     ThemeFact("Song", theme.title ?: "Not listed")
@@ -272,6 +243,100 @@ internal fun ThemeSongPlayerDialog(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
             }
+        }
+    }
+}
+
+/**
+ * The Video/Audio switch, shown only once both tracks are known to work.
+ *
+ * It used to sit in the dialog body beside the stage, which made the dialog's one
+ * ordering rule - a control that changes the track waits for the codec probe - a
+ * condition among the layout. The rule is the whole function here.
+ */
+@Composable
+private fun ThemeSongPlaybackModeRow(
+    video: String?,
+    audio: String?,
+    useAudio: Boolean,
+    checkingVideo: Boolean,
+    videoFailed: Boolean,
+    audioFailed: Boolean,
+    onUseAudio: (Boolean) -> Unit
+) {
+    if (video != null && audio != null && !videoFailed && !audioFailed && !checkingVideo) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlaybackModeButton(
+                label = "Video",
+                selected = !useAudio,
+                testTag = "theme_player_video",
+                onClick = { onUseAudio(false) }
+            )
+            PlaybackModeButton(
+                label = "Audio",
+                selected = useAudio,
+                testTag = "theme_player_audio",
+                onClick = { onUseAudio(true) }
+            )
+        }
+    }
+}
+
+/**
+ * The media half of the theme player.
+ *
+ * It is separate from [ThemeSongPlayerDialog] because the dialog also owns the probe,
+ * the track switch, the facts and the browser escape hatch. Keeping the four states
+ * here makes the order explicit: check, video, audio, then the failure panel.
+ */
+@Composable
+private fun ThemeSongPlayerStage(
+    video: String?,
+    audio: String?,
+    useAudio: Boolean,
+    checkingVideo: Boolean,
+    videoFailed: Boolean,
+    audioFailed: Boolean,
+    artworkUrl: String?,
+    title: String?,
+    artist: String?,
+    external: String?,
+    onVideoFailed: () -> Unit,
+    onAudioFailed: () -> Unit,
+    onPlayAudio: (() -> Unit)?,
+    onOpenExternal: (String) -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+    ) {
+        if (checkingVideo) {
+            CheckingStage()
+        } else if (!useAudio && video != null && !videoFailed) {
+            VideoStage(
+                url = video,
+                onFailure = onVideoFailed
+            )
+        } else if (useAudio && audio != null && !audioFailed) {
+            AudioStage(
+                url = audio,
+                artworkUrl = artworkUrl,
+                title = title,
+                artist = artist,
+                onFailure = onAudioFailed
+            )
+        } else {
+            ThemePlaybackFailure(
+                hasAudio = audio != null && !audioFailed,
+                onPlayAudio = onPlayAudio,
+                onOpenExternal = external?.let { url ->
+                    { onOpenExternal(url) }
+                }
+            )
         }
     }
 }

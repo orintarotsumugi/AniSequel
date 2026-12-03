@@ -68,62 +68,17 @@ internal fun createNovaTrailerPlayer(
     onSignal: (NovaTrailerSignal) -> Unit
 ): WebView {
     val webView = WebView(context)
-    var revealed = false
-    // Set by the page's onReady. Until then the failure watchdog has work to do.
-    var ready = false
-    // Show the view, and optionally start playback once it is actually visible.
-    //
-    // The IFrame API's ready event and the reveal watchdog can both ask to show the
-    // view, so the visibility half is idempotent. Playback is not tied to it: a slow
-    // page can be revealed by the watchdog and only become ready afterwards. Starting
-    // the player while the WebView is still INVISIBLE is the one ordering this file
-    // exists to avoid - Chromium has no visible view to attach the video surface to,
-    // so the page can run its audio with no picture. The page therefore has no
-    // `autoplay=1`, and its `onReady` does not call `playVideo()`; this is the only
-    // place automatic playback starts, after `visibility` has been switched and the
-    // frame that carries it has been posted.
-    val showPlayer: (Boolean) -> Unit = player@{ play ->
-        if (!isCurrentAttempt()) return@player
-        if (!revealed && !isDismissing()) {
-            revealed = true
-            webView.visibility = View.VISIBLE
-            onReveal()
-        }
-        if (play && !isDismissing()) {
-            // `visibility` is a property write, not a draw. `postOnAnimation` runs at the
-            // start of the next frame, before that frame has been traversed and drawn, so
-            // a play command posted there still reaches Chromium before the view it is
-            // attached to has presented a frame - the ordering that leaves audio playing
-            // over a black picture. The inner `post` is a message on the main looper and
-            // is not delivered until the frame that switched the view on has finished.
-            webView.postOnAnimation {
-                if (isDismissing() || !isCurrentAttempt() || !webView.isAttachedToWindow) {
-                    return@postOnAnimation
-                }
-                if (webView.visibility != View.VISIBLE) return@postOnAnimation
-                webView.post {
-                    if (!isDismissing() && isCurrentAttempt() &&
-                        webView.isAttachedToWindow && webView.visibility == View.VISIBLE
-                    ) {
-                        playNovaTrailer(webView)
-                    }
-                }
-            }
-        }
-    }
-    // Everything the page says is dropped once the window is on its way out: a state
-    // change arriving mid-fade would repaint a panel the reader has already closed.
-    val deliver: (NovaTrailerSignal) -> Unit = deliver@{ signal ->
-        // A retry replaces this `WebView`, but a console line already on its way from
-        // the old page can still arrive after the new attempt has started loading.
-        // Applying it would reveal, play or fail a stage built for a different page.
-        if (!isCurrentAttempt()) return@deliver
-        if (signal is NovaTrailerSignal.Ready) {
-            ready = true
-            showPlayer(true)
-        }
-        if (!isDismissing()) onSignal(signal)
-    }
+    // The reveal/play state lives beside the WebView it belongs to. A retry replaces
+    // both together; a callback from the old page is dropped by the attempt guard.
+    val binding = NovaTrailerPlayerBinding(
+        webView = webView,
+        isDismissing = isDismissing,
+        isCurrentAttempt = isCurrentAttempt,
+        onReveal = onReveal,
+        onSignal = onSignal
+    )
+    val showPlayer = binding.show
+    val deliver = binding.deliver
     webView.apply {
         // Keep the native video surface opaque. The visibility switch above is the
         // only reveal mechanism; a fractional alpha can put the video through a
@@ -228,7 +183,7 @@ internal fun createNovaTrailerPlayer(
     // not mistaken for a broken one.
     val revealTimeout = Runnable { showPlayer(false) }
     val failureTimeout = Runnable {
-        if (!ready && !isDismissing()) {
+        if (!binding.ready && !isDismissing()) {
             onSignal(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_TIMEOUT))
         }
     }
@@ -727,3 +682,79 @@ private val NOVA_TRAILER_WRAPPER_JS = """
       first.parentNode.insertBefore(api, first);
     })();
 """.trimIndent()
+
+/**
+ * The reveal and play state for one attempt on one WebView.
+ *
+ * It lives beside the WebView rather than in [createNovaTrailerPlayer] because a retry
+ * replaces both together: a console line already on its way from the old page must not
+ * reveal, play or fail a stage built for the new one. Keeping the callbacks here also
+ * keeps the factory's ordering guarantees readable instead of buried in its settings.
+ */
+private class NovaTrailerPlayerBinding(
+    private val webView: WebView,
+    private val isDismissing: () -> Boolean,
+    private val isCurrentAttempt: () -> Boolean,
+    private val onReveal: () -> Unit,
+    private val onSignal: (NovaTrailerSignal) -> Unit
+) {
+    private var revealed = false
+    // Set by the page's onReady. Until then the failure watchdog has work to do.
+    var ready = false
+        private set
+
+    // Show the view, and optionally start playback once it is actually visible.
+    //
+    // The IFrame API's ready event and the reveal watchdog can both ask to show the
+    // view, so the visibility half is idempotent. Playback is not tied to it: a slow
+    // page can be revealed by the watchdog and only become ready afterwards. Starting
+    // the player while the WebView is still INVISIBLE is the one ordering this file
+    // exists to avoid - Chromium has no visible view to attach the video surface to,
+    // so the page can run its audio with no picture. The page therefore has no
+    // `autoplay=1`, and its `onReady` does not call `playVideo()`; this is the only
+    // place automatic playback starts, after `visibility` has been switched and the
+    // frame that carries it has been posted.
+    val show: (Boolean) -> Unit = player@{ play ->
+        if (!isCurrentAttempt()) return@player
+        if (!revealed && !isDismissing()) {
+            revealed = true
+            webView.visibility = View.VISIBLE
+            onReveal()
+        }
+        if (play && !isDismissing()) {
+            // `visibility` is a property write, not a draw. `postOnAnimation` runs at the
+            // start of the next frame, before that frame has been traversed and drawn, so
+            // a play command posted there still reaches Chromium before the view it is
+            // attached to has presented a frame - the ordering that leaves audio playing
+            // over a black picture. The inner `post` is a message on the main looper and
+            // is not delivered until the frame that switched the view on has finished.
+            webView.postOnAnimation {
+                if (isDismissing() || !isCurrentAttempt() || !webView.isAttachedToWindow) {
+                    return@postOnAnimation
+                }
+                if (webView.visibility != View.VISIBLE) return@postOnAnimation
+                webView.post {
+                    if (!isDismissing() && isCurrentAttempt() &&
+                        webView.isAttachedToWindow && webView.visibility == View.VISIBLE
+                    ) {
+                        playNovaTrailer(webView)
+                    }
+                }
+            }
+        }
+    }
+
+    // Everything the page says is dropped once the window is on its way out: a state
+    // change arriving mid-fade would repaint a panel the reader has already closed.
+    val deliver: (NovaTrailerSignal) -> Unit = deliver@{ signal ->
+        // A retry replaces this `WebView`, but a console line already on its way from
+        // the old page can still arrive after the new attempt has started loading.
+        // Applying it would reveal, play or fail a stage built for a different page.
+        if (!isCurrentAttempt()) return@deliver
+        if (signal is NovaTrailerSignal.Ready) {
+            ready = true
+            show(true)
+        }
+        if (!isDismissing()) onSignal(signal)
+    }
+}
