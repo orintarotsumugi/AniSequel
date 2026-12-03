@@ -36,6 +36,9 @@ internal const val NOVA_TRAILER_CODE_TIMEOUT = -1
 /** The IFrame API script itself did not load, so no player can ever appear. */
 internal const val NOVA_TRAILER_CODE_NO_PLAYER = -2
 
+/** Chromium's renderer process died; its view is dead pixels and dead scripts. */
+internal const val NOVA_TRAILER_CODE_RENDERER_GONE = -3
+
 /**
  * What to tell the reader about a refused video.
  *
@@ -47,6 +50,7 @@ internal const val NOVA_TRAILER_CODE_NO_PLAYER = -2
 internal fun novaTrailerFailureReason(code: Int): String = when (code) {
     NOVA_TRAILER_CODE_TIMEOUT -> "YouTube did not answer in time."
     NOVA_TRAILER_CODE_NO_PLAYER -> "The YouTube player could not be loaded."
+ NOVA_TRAILER_CODE_RENDERER_GONE -> "The in-app browser stopped while loading the trailer."
     2 -> "YouTube did not recognise this video."
     5 -> "This video cannot play in the in-app player."
     100 -> "This video was removed or is private."

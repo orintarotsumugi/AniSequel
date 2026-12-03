@@ -2,30 +2,82 @@ package com.anisequel.ui.components.detail.info
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.ThemeSong
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.repository.AniThemes
+import com.anisequel.data.repository.ThemeSongsFetch
+import com.anisequel.data.repository.themeSongsEligible
+
+/**
+ * The rail's load, in the four states it can actually be in.
+ *
+ * [Loading] is distinct from [Loaded] with no cards: one is "still asking", the
+ * other is "AnimeThemes has none here", and a rail that drew both as absent was
+ * the reason a slow request looked exactly like a title with no themes. [Failed]
+ * is distinct from both so the failure can offer a retry instead of a hole.
+ */
+@Immutable
+internal sealed interface ThemeSongsState {
+    data object NotApplicable : ThemeSongsState
+    data object Loading : ThemeSongsState
+    data class Loaded(val songs: List<ThemeSong>) : ThemeSongsState
+    data object Failed : ThemeSongsState
+}
+
+/**
+ * The load plus the one action the rail can take on it.
+ *
+ * A stable object rather than a bare [ThemeSongsState] because the retry has to
+ * re-run the effect, and the section has to be skippable while the rest of the
+ * page recomposes: an interface with a lambda field would be read as unstable and
+ * redraw the whole rail on every scroll-derived frame.
+ */
+@Immutable
+internal data class ThemeSongsUiState(
+    val state: ThemeSongsState,
+    val retry: () -> Unit
+)
 
 @Composable
-internal fun rememberThemeSongs(media: MediaNode): State<List<ThemeSong>> {
+internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
     val artwork = media.bannerImage?.takeIf { it.isNotBlank() }
         ?: media.coverImage?.bestUrl
-    return produceState(
-        initialValue = emptyList(),
-        // The namespace, not the raw type: a summary's missing type made this
-        // fetch restart on the detail arrival, and the producer briefly cleared
-        // the row. `themes` itself refuses manga, which are not AnimeThemes data.
-        media.namespaceKey,
-        artwork
-    ) {
-        value = AniThemes.repository().themes(media.id, media.type, artwork)
+    // The namespace, not the raw type: a summary's missing type used to make this
+    // fetch restart on the detail arrival. The type is still a key because an
+    // unknown type that turns out to be MANGA must stop the request and drop the
+    // loading rail rather than sit under a title that can never have themes.
+    var attempt by remember(media.namespaceKey, media.type) { mutableIntStateOf(0) }
+    var load by remember(media.namespaceKey, media.type) {
+        mutableStateOf(
+            if (themeSongsEligible(media.type)) ThemeSongsState.Loading
+            else ThemeSongsState.NotApplicable
+        )
+    }
+    LaunchedEffect(media.namespaceKey, media.type, artwork, attempt) {
+        if (!themeSongsEligible(media.type)) {
+            load = ThemeSongsState.NotApplicable
+            return@LaunchedEffect
+        }
+        load = ThemeSongsState.Loading
+        load = when (val result = AniThemes.repository().load(media.id, media.type, artwork)) {
+            is ThemeSongsFetch.Success -> ThemeSongsState.Loaded(result.songs)
+            ThemeSongsFetch.Failure -> ThemeSongsState.Failed
+        }
+    }
+    return remember(load) {
+        ThemeSongsUiState(state = load, retry = { attempt += 1 })
     }
 }
 

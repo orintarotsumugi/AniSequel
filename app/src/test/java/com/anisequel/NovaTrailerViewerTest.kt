@@ -2,6 +2,7 @@ package com.anisequel
 
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_BASE_URL
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_NO_PLAYER
+import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_RENDERER_GONE
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_TIMEOUT
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_ORIGIN
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_PAUSE_JS
@@ -781,4 +782,68 @@ class NovaTrailerSessionTest {
         session.detach(android.webkit.WebView(RuntimeEnvironment.getApplication()))
         assertFalse(session.isPlaying)
     }
+
+ /**
+ * The page is hidden for as long as Chromium needs to become a player.
+ *
+ * A WebView that is `INVISIBLE` while it parses the wrapper and the embed can be
+ * told by Chromium that it is not worth drawing, and the first visible frame is
+ * then a black one - the same report the layer tests describe, from the other
+ * side. `setOffscreenPreRaster(true)` keeps a picture ready without moving the
+ * video into the view's own layer, which is what those tests forbid. No JVM test
+ * can see a frame; this pins the configuration.
+ */
+ @Test
+ fun `the hidden player stays rasterized`() {
+ val text = codeOnly(File(root, EMBED).readText())
+
+ assertTrue(text.contains("settings.setOffscreenPreRaster(true)"))
+ }
+
+ /**
+ * The wrapper names the hosts it is about to need, before the iframe is parsed.
+ *
+ * The embed is loaded while the view is still hidden, so the connection setup -
+ * DNS, TCP, TLS - is the first thing between the tap and a picture. Preconnecting
+ * starts it with the document instead of after the iframe is parsed.
+ */
+ @Test
+ fun `the wrapper preconnects the player hosts`() {
+ val html = novaTrailerEmbedHtml("dQw4w9WgXcQ")
+
+ val nocookie = html.indexOf("rel='preconnect' href='https://www.youtube-nocookie.com'")
+ val iframe = html.indexOf("<iframe")
+ assertTrue("the player host is preconnected", nocookie >= 0)
+ assertTrue("the preconnect precedes the frame that needs it", nocookie < iframe)
+ // The API script is fetched from youtube.com, the posters from i.ytimg.com:
+ // without either, the preconnect only helps the first of three requests.
+ assertTrue(html.contains("href='https://www.youtube.com'"))
+ assertTrue(html.contains("href='https://i.ytimg.com'"))
+ }
+
+ /**
+ * A dead renderer is a failure with an explanation, not a frozen last frame.
+ *
+ * Chromium kills the renderer under memory pressure, and the trailer dialog on
+ * top of a long title page is exactly that moment. The view keeps the pixels it
+ * last drew while every script is gone, so the page can never report anything
+ * again. Returning `false` from `onRenderProcessGone`, which is the default,
+ * makes the platform terminate the app instead.
+ */
+ @Test
+ fun `a dead renderer is reported and retried, not fatal`() {
+ val embed = codeOnly(File(root, EMBED).readText())
+ val start = embed.indexOf("override fun onRenderProcessGone(")
+ assertTrue("the player handles a dead renderer", start >= 0)
+ val handler = embed.substring(start).substringBefore("override fun shouldOverrideUrlLoading(")
+ val viewer = codeOnly(File(root, VIEWER).readText())
+
+ assertTrue(handler.contains("NOVA_TRAILER_CODE_RENDERER_GONE"))
+ assertTrue("the app handled the crash", handler.contains("return true"))
+ // The panel explains it in the reader's words, and the retry rebuilds the
+ // player: a renderer that died can answer differently next time.
+ assertTrue(novaTrailerFailureReason(NOVA_TRAILER_CODE_RENDERER_GONE).isNotBlank())
+ assertTrue(isNovaTrailerRetryable(NOVA_TRAILER_CODE_RENDERER_GONE))
+ assertTrue(viewer.contains("NOVA_TRAILER_CODE_RENDERER_GONE"))
+ }
 }
