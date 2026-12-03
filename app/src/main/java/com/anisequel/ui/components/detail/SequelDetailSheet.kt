@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anisequel.AniSequelApplication
 import com.anisequel.data.model.MediaCoverKey
 import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaNode
@@ -73,6 +74,7 @@ import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.DialogImmersiveEffect
 import com.anisequel.ui.theme.LocalImmersiveMode
 import com.anisequel.ui.theme.immersiveDisplayInsets
+import com.anisequel.ui.viewmodel.DantotsuCommentsStore
 import com.anisequel.ui.viewmodel.QuickAddStatus
 import com.anisequel.ui.viewmodel.quickAddKey
 import kotlinx.coroutines.CoroutineScope
@@ -267,6 +269,24 @@ fun SequelDetailSheet(
     // as anime, so that fill is a no-op, while an anime/manga id collision still
     // gets a different list.
     val infoListState = key(subject.media.namespaceKey) { rememberLazyListState() }
+    val commentsListState = key(subject.media.namespaceKey) { rememberLazyListState() }
+
+    val commentsRepository = remember(context) {
+        (context.applicationContext as? AniSequelApplication)?.dantotsuCommentsRepository
+    }
+    val commentsStore = remember(subject.media.namespaceKey, commentsRepository, entryEditor == null) {
+        commentsRepository?.let { repo ->
+            DantotsuCommentsStore(
+                repository = repo,
+                scope = scope,
+                initialMedia = media,
+                isDemo = entryEditor == null
+            )
+        }
+    }
+    LaunchedEffect(commentsStore, media) {
+        commentsStore?.updateMediaContext(media)
+    }
 
     val editState = remember(subject.media.namespaceKey) { EntryEditState() }
     // Same namespace as the state above: a null-to-ANIME fill used to re-run
@@ -360,9 +380,17 @@ fun SequelDetailSheet(
     var showAppearance by rememberSaveable(subject.media.namespaceKey) {
         mutableStateOf(false)
     }
+    var showComments by rememberSaveable(subject.media.namespaceKey) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(showComments, commentsStore) {
+        if (showComments) {
+            commentsStore?.ensureStarted()
+        }
+    }
     // Back unwinds the topmost detail layer first: appearance editor, My Entry,
-    // then the title page. The overlay's state lives in the hoisted motion object
-    // so this window's dismissal callback can make the same decision as the
+    // Comments, then the title page. The overlay's state lives in the hoisted motion
+    // object so this window's dismissal callback can make the same decision as the
     // visible controls.
     val entrySheet = rememberDetailEntrySheetMotion(
         mediaId = subject.mediaId,
@@ -377,6 +405,7 @@ fun SequelDetailSheet(
             when {
                 showAppearance -> showAppearance = false
                 entrySheet.show -> entrySheet.close()
+                showComments -> showComments = false
                 else -> handleDismiss()
             }
         },
@@ -439,6 +468,10 @@ fun SequelDetailSheet(
             editState = editState,
             showAppearance = showAppearance,
             onShowAppearanceChange = { showAppearance = it },
+            showComments = showComments,
+            onShowCommentsChange = { showComments = it },
+            commentsStore = commentsStore,
+            commentsListState = commentsListState,
             showEntrySheet = entrySheet.show,
             onShowEntrySheetChange = entrySheet.onShowChange,
             sheetOffset = entrySheet.offset,

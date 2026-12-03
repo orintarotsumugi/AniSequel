@@ -14,6 +14,9 @@
             path="datastore/anisequel_auth_prefs.preferences_pb" />
         <exclude
             domain="file"
+            path="datastore/anisequel_dantotsu_comments_prefs.preferences_pb" />
+        <exclude
+            domain="file"
             path="datastore/anisequel_onboarding_prefs.preferences_pb" />
         <!-- The widget store: handle, counts and watched titles; see backup_rules.xml. -->
         <exclude
@@ -24,6 +27,9 @@
         <exclude
             domain="file"
             path="datastore/anisequel_auth_prefs.preferences_pb" />
+        <exclude
+            domain="file"
+            path="datastore/anisequel_dantotsu_comments_prefs.preferences_pb" />
         <exclude
             domain="file"
             path="datastore/anisequel_onboarding_prefs.preferences_pb" />

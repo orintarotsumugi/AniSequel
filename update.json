@@ -1,7 +1,7 @@
 {
-  "version": "2.7.9",
-  "version_code": 713,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v2.7.9",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v2.7.9/anisequel-universal.apk",
-  "notes": "- Recommendations reach AniList again: Apply & recommend was stopping before any candidate request left the device, with the message \"recommendationCandidates is served by Retrofit\". The two recommendation endpoints had fallback bodies for test doubles; Kotlin compiles an interface body to a JVM default method, and Retrofit invokes default methods directly instead of sending the annotated request. Both endpoints are now plain Retrofit declarations, so the existing candidate query runs through the same authenticated AniList client as the rest of the app. The local engine, its scoring and the tag filter are unchanged; the same fix restores the tag vocabulary that fills the narrowing sheet.\n- Nova title pages carry AniList's own recommendations: the info page reads the title's Recommendation connection and draws an anime-only row above Extras, with the current and adult titles filtered out and taps opening through the existing detail pipeline. The local shelves remain; no external recommendation API was added."
+  "version": "2.8.0",
+  "version_code": 714,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v2.8.0",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v2.8.0/anisequel-universal.apk",
+  "notes": "- Dantotsu Comment DB on title detail sheets: Every anime and manga detail sheet now includes a Comments tab in the floating capsule backed by Dantotsu Comment DB. You can browse paginated discussions, expand threaded replies, sort by newest, oldest, or votes, filter by episode or chapter tag, upvote or downvote, edit or delete your comments, report rule violations, and compose rich Markdown with spoiler tags, GIFs, and uploaded images.\n- Automatic episode and chapter tagging: Top-level comments automatically pick up your current AniList episode or chapter progress as their tag when posting, instead of interrupting you with a popup prompt every time you tap Post. You can still tap the inline tag pill inside the composer to change or clear it before sending, and the 10 community rules are shown before your first submission."
 }
