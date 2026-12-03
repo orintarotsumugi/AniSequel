@@ -17,7 +17,7 @@
  },
  {
    "title": "Themes play in the title page, with their artist and audio",
-   "detail": "Tapping a theme used to hand a .webm link to the browser, which could not tell the page that the CDN link was dead or the codec unsupported. The section is now one Anime Themes rail with separate Openings and Endings tabs, each card showing its song, performer and episode range. A card opens an in-app player with the platform video controls, an audio-track switch when AnimeThemes lists one, and a clear failure state with the browser as the fallback. Nothing is downloaded or played until a card is tapped, and closing the player releases it."
+   "detail": "Tapping a theme used to hand a .webm link to the browser, which could not tell the page that the CDN link was dead or the codec unsupported. The section is now one Anime Themes rail with separate Openings and Endings tabs, each card showing its song, performer and episode range. A card opens an in-app player with the platform video controls, an audio-track switch when AnimeThemes lists one, and a clear failure state with the browser as the fallback. The player reads the stream's video track and checks the device for a decoder before it starts, so an unsupported codec goes to the audio track instead of a black frame; a probe that cannot read the header stays optimistic and the existing failure fallback still runs. Nothing is downloaded or played until a card is tapped, and closing the player releases it. The browser stays as the permanent escape hatch for archival or otherwise unplayable media."
  }
       ]
     },

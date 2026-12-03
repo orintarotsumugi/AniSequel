@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,16 +69,31 @@ import com.anisequel.ui.components.openExternalUrlOrCopy
  * Media3 is the right answer for a player that owns playback for the app -
  * queueing, subtitles, background audio, a notification. This is the opposite:
  * one six-second .webm clicked from a card, with no queue and no second screen.
- * Adding ExoPlayer would put a media dependency and a second surface lifecycle
+ * That is the threshold, and it is deliberate: when theme playback grows a
+ * queue, PiP, subtitles or background audio, this dialog moves to Media3. Until
+ * then ExoPlayer would put a media dependency and a second surface lifecycle
  * into a page whose whole job is reading, to replace a VideoView the platform
  * already ships. VideoView handles the WebM streams AnimeThemes serves on
  * API 31+, and MediaController supplies seek and play/pause without a custom
  * transport row.
  *
+ * ## The track is chosen on evidence
+ *
+ * Before this dialog draws a video surface it asks
+ * [ThemeSongCodecProbe.canDecodeVideo] whether the platform has a decoder for
+ * that stream's video track. The old order started the video and offered audio
+ * only after `onError` - a reactive fallback that turns an unsupported codec into
+ * a black frame and a second tap. The probe is optimistic on an unreadable
+ * header, so the `onError` fallback stays as the safety net; only a positive
+ * "no video track" or "no decoder" answer steers the dialog to audio before
+ * playback starts.
+ *
  * It is still an in-app dialog rather than an external Intent. The old comment
  * here argued for the Intent; the failure it hid is that a browser cannot tell
  * this page that a CDN link is dead or that the codec is unsupported. The page
- * can, and the audio fallback below is only reachable because it can.
+ * can, and the audio fallback below is only reachable because it can. The browser
+ * stays as the permanent escape hatch for archival or otherwise unsupported
+ * media; it is never the default.
  *
  * ## What is deliberately absent
  *
@@ -95,6 +112,17 @@ internal fun ThemeSongPlayerDialog(
     var useAudio by remember(theme.label) { mutableStateOf(video == null) }
     var videoFailed by remember(theme.label) { mutableStateOf(false) }
     var audioFailed by remember(theme.label) { mutableStateOf(false) }
+    // The stage stays off the video track until the device has answered whether it
+    // can decode that track. Starting video first and waiting for onError is the
+    // reactive fallback this check exists to remove; it stays as the safety net for
+    // a stream the probe could not read.
+    var checkingVideo by remember(theme.label) { mutableStateOf(video != null && audio != null) }
+    LaunchedEffect(theme.label, video, audio) {
+        if (video != null && audio != null) {
+            if (!ThemeSongCodecProbe.canDecodeVideo(video)) useAudio = true
+            checkingVideo = false
+        }
+    }
     val external = if (useAudio) audio else video
 
     Dialog(
@@ -157,7 +185,9 @@ internal fun ThemeSongPlayerDialog(
                         .clip(RoundedCornerShape(24.dp))
                         .background(Color.White.copy(alpha = 0.06f))
                 ) {
-                    if (!useAudio && video != null && !videoFailed) {
+                    if (checkingVideo) {
+                        CheckingStage()
+                    } else if (!useAudio && video != null && !videoFailed) {
                         VideoStage(
                             url = video,
                             onFailure = {
@@ -188,7 +218,7 @@ internal fun ThemeSongPlayerDialog(
                     }
                 }
 
-                if (video != null && audio != null && !videoFailed && !audioFailed) {
+                if (video != null && audio != null && !videoFailed && !audioFailed && !checkingVideo) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PlaybackModeButton(
                             label = "Video",
@@ -423,6 +453,36 @@ private fun AudioStage(
                 )
             }
         }
+    }
+}
+
+/**
+ * The short window between opening the dialog and knowing which track can play.
+ *
+ * The probe is a network read of the container header. Drawing the video surface
+ * during it would start the very playback the answer is about, so the stage waits
+ * with the dialog's own black backing and a single progress mark. The label says
+ * what is being waited on; a bare spinner over black reads as a stuck player.
+ */
+@Composable
+private fun CheckingStage() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .padding(24.dp)
+            .testTag("theme_player_checking")
+    ) {
+        CircularProgressIndicator(
+            color = Color.White.copy(alpha = 0.82f),
+            strokeWidth = 3.dp,
+            modifier = Modifier.size(36.dp)
+        )
+        Text(
+            text = "Checking this theme's video…",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.72f)
+        )
     }
 }
 

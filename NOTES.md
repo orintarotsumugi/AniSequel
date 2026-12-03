@@ -78,6 +78,34 @@ and both are released when the dialog closes. Nothing is fetched, buffered or
 played until the reader taps a card, and there is no queue, no PiP and no
 background playback.
 
+### The limits are decisions, not gaps
+
+- **Media3 waits for a reason to exist.** Queueing, PiP, subtitles and background
+  audio are the four things a dialog-owned `VideoView` cannot do correctly. The
+  theme player grows into ExoPlayer when it needs one of them, not before; until
+  then the media dependency and the second surface lifecycle cost more than the
+  one clip they would replace.
+- **The track is chosen on evidence, not on a failed first attempt.**
+  `ThemeSongCodecProbe` reads the stream's container header on the IO dispatcher,
+  gets the video track's `MediaFormat`, and asks `MediaCodecList` whether a
+  decoder exists before the dialog draws a video surface. The old order played the
+  video and offered audio only after `onError`, which is a black frame and a
+  second tap on exactly the device the fallback is for. The probe is optimistic
+  when the header cannot be read, so the reactive fallback remains as the safety
+  net; only a positive "no video track" or "no decoder" answer chooses audio
+  ahead of time. The waiting state says it is checking the video rather than
+  drawing a spinner over nothing.
+- **The rail has no loading placeholder yet.** An empty slot costs the page a
+  14dp gap, so the section stays absent until it has cards. If a real fetch makes
+  the page jump noticeable - the row appearing and moving the content below it -
+  the fix is a small placeholder with the rail's own height, not a spinner that
+  claims the row exists. No evidence of that jump has been collected, so this is a
+  deliberate omission rather than an unfinished state.
+- **The browser fallback is permanent.** "Open in browser" is not scaffolding for
+  the in-app player being finished. AnimeThemes can keep an archival entry whose
+  CDN is gone, and a device can lack a decoder no preflight can add. The browser
+  is the honest last answer for both; it is never the first.
+
 **The action row is one control or two, and the button knows which.** Every
 title that is not already on one of the viewer's lists gets the quick-add
 control: tap plans it, hold or swipe moves it to Currently Watching. A
@@ -4836,6 +4864,10 @@ interpolated into markup, so it is validated rather than escaped), the host allo
 the watch-page rule, the hardware layer, the drawn-frame play order, the stage having no
 clip or graphics layer, the retry identity on both callbacks, the application hardware
 opt-in, the close order and the bound-slider form.
+`ThemeSongPlaybackPolicyTest` pins that the theme dialog draws its video stage only after
+the codec probe has answered, and that an unreadable header stays optimistic instead of
+becoming an audio-only verdict. The probe itself needs a device and a network; the suite
+pins the order and the fallback, not the decoder.
 `NovaTrailerSessionTest` drives the state machine: refusal-is-final, timeout-is-not,
 buffering keeps the glyph, ended parks at the duration, a snapshot moves the clock
 without becoming a second source of truth, a retry clears everything, and every command is
