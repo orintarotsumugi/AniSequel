@@ -811,16 +811,10 @@ fun AppNavigation(
                 // of them is not a reason to yank them off it. The bar already
                 // shows the page as current, and Home is one tap away - the
                 // emission is about the session, not about where they were.
-                if (currentRoute != AppRoutes.DASHBOARD &&
-                    currentRoute != AppRoutes.LIBRARY &&
-                    // Every one of the bar's pages belongs here, including the
-                    // optional ones: an auth emission is not a reason to pull a
-                    // reader off a page the bar is currently showing as theirs.
-                    currentRoute != AppRoutes.SEARCH &&
-                    currentRoute != AppRoutes.TIER_LIST &&
-                    currentRoute != ProfileRoutes.OWN_ROUTE &&
-                    currentRoute != AppRoutes.SETTINGS
-                ) {
+                // Every one of the bar's pages belongs to this set, including the
+                // optional ones: an auth emission is not a reason to pull a
+                // reader off a page the bar is currently showing as theirs.
+                if (!currentRoute.isMainChromeRoute()) {
                     navController.navigate(AppRoutes.DASHBOARD) {
                         popUpTo(AppRoutes.LOGIN) { inclusive = true }
                     }
@@ -841,13 +835,7 @@ fun AppNavigation(
                 // the reader off them either - and a dropped session would leave
                 // them looking at demo data with no dashboard, no sign-in and no
                 // way forward but Back.
-                if (currentRoute == AppRoutes.DASHBOARD ||
-                    currentRoute == AppRoutes.SETTINGS ||
-                    currentRoute == AppRoutes.TIER_LIST ||
-                    currentRoute == AppRoutes.LIBRARY ||
-                    currentRoute == AppRoutes.SEARCH ||
-                    currentRoute == ProfileRoutes.OWN_ROUTE
-                ) {
+                if (currentRoute.isMainChromeRoute()) {
                     // `popUpTo(0)` is not a destination - it popped nothing and
                     // left the dashboard underneath the login screen, so signing
                     // out and back in replayed the old dashboard state.
@@ -1211,6 +1199,23 @@ fun AppNavigation(
         }
     }
 }
+
+/**
+ * The destinations the bottom bar treats as its own pages.
+ *
+ * An auth emission is not a reason to move a reader off a page the bar is
+ * showing as current, in either direction: a session that arrives while they
+ * are on one of these leaves them there, and a session that goes replaces the
+ * chart underneath it with the login screen instead of popping to Home. Naming
+ * the set once keeps those two rules from drifting apart.
+ */
+private fun String?.isMainChromeRoute(): Boolean =
+ this == AppRoutes.DASHBOARD ||
+ this == AppRoutes.LIBRARY ||
+ this == AppRoutes.SEARCH ||
+ this == AppRoutes.TIER_LIST ||
+ this == ProfileRoutes.OWN_ROUTE ||
+ this == AppRoutes.SETTINGS
 
 /**
  * The demo profile's name.
