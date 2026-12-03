@@ -165,6 +165,11 @@ class DantotsuCommentsStore(
                 it.copy(
                     isLoading = !hasExisting,
                     isRefreshing = hasExisting,
+                    // A pagination request is cancelled by this start, and a
+                    // cancelled coroutine rethrows before it can clear its own
+                    // flag. Left set, the list's footer spun forever under a
+                    // thread that had already been replaced.
+                    isLoadingMore = false,
                     loadError = null
                 )
             }
@@ -180,7 +185,14 @@ class DantotsuCommentsStore(
         loadJob?.cancel()
         loadMoreJob?.cancel()
         loadJob = scope.launch {
-            _state.update { it.copy(isRefreshing = true, loadError = null) }
+            _state.update {
+                it.copy(
+                    isRefreshing = true,
+                    // Same cancelled-footer trap as start().
+                    isLoadingMore = false,
+                    loadError = null
+                )
+            }
             if (!isDemo) {
                 runCatching { repository.ensureSession() }
             }
@@ -204,6 +216,7 @@ class DantotsuCommentsStore(
                     totalPages = page.totalPages,
                     isLoading = false,
                     isRefreshing = false,
+                    isLoadingMore = false,
                     loadError = null
                 )
             }
@@ -214,6 +227,7 @@ class DantotsuCommentsStore(
                 it.copy(
                     isLoading = false,
                     isRefreshing = false,
+                    isLoadingMore = false,
                     loadError = e.message ?: "Failed to load comments."
                 )
             }

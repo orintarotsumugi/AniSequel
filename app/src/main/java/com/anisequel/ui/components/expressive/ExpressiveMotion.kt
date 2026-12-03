@@ -463,6 +463,42 @@ object ExpressiveMotion {
         }
 
     /**
+     * The [SettleSpatial] counterpart for `animateDpAsState`.
+     *
+     * For a `Dp` that has a hard lower bound the bouncier [FastSpatialDp] cannot
+     * honour. The Info page's backdrop blur is the case that exposed it: a spring
+     * back to `0.dp` spends a few frames below zero, and `Modifier.blur` may not
+     * receive a negative radius. The old code tested `radius > 0.dp` every frame,
+     * so the blur layer was removed on the undershoot and re-added on the way back
+     * - a one-frame flicker at the end of the cross-fade. No overshoot means a
+     * radius reaches zero and stays there.
+     */
+    val SettleSpatialDp: FiniteAnimationSpec<Dp> get() =
+        when (speed) {
+            com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
+            com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+            com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessHigh
+            )
+            com.anisequel.data.repository.MotionStyle.CHILL -> spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+            com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessLow
+            )
+            com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessVeryLow
+            )
+        }
+
+    /**
      * The empty-state orb's slow morph loop.
      *
      * This is the one spec in the file that is not a spring, for a mechanical

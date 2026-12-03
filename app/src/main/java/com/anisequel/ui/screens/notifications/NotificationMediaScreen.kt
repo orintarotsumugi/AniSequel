@@ -20,16 +20,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.detailFor
+import com.anisequel.data.model.mediaCoverKey
+import com.anisequel.data.model.withSummaryProgress
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.RepositoryEntryEditor
 import com.anisequel.ui.components.detail.SequelDetailSheet
+import com.anisequel.ui.viewmodel.MediaDetailHost
 
 /**
  * A notification's media target, opened as the real title sheet inside the app.
@@ -39,48 +44,80 @@ import com.anisequel.ui.components.detail.SequelDetailSheet
  * data: the repository can fetch a title by id alone, so the inbox can open the
  * same sheet with the same write access the Library has.
  *
- * The fetch happens here rather than through `MediaDetailHost` because this is
- * the only page that opens one title from an id with no summary in hand. Going
- * through the shared store would draw a sheet with no title while it waited and
- * would need a host parameter for no benefit; the fetch already returns every
- * field the sheet reads.
+ * The first title is fetched here because this is the only page that opens one
+ * from an id with no summary in hand: the shared store has no node to draw while
+ * it waits, and this route needs to say why the open failed. Everything after
+ * that first title - the friends row and a relation the reader follows - goes
+ * through [MediaDetailHost] like every other host, so the same cache, the same
+ * loading flags and the same friends request answer this page too.
  */
 @Composable
 internal fun NotificationMediaScreen(
     mediaId: Int,
     mediaType: String?,
     repository: AniListRepository,
+    detailHost: MediaDetailHost,
     entryEditor: RepositoryEntryEditor?,
     onBack: () -> Unit,
-    onOpenMedia: (Int, String?) -> Unit,
     onOpenStudio: (Int, String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var media by remember(mediaId, mediaType) { mutableStateOf<MediaNode?>(null) }
     var error by remember(mediaId, mediaType) { mutableStateOf<String?>(null) }
     var attempt by remember(mediaId, mediaType) { mutableIntStateOf(0) }
+    // A relation followed from the first title replaces the page in place, the
+    // way every other host walks a franchise; it does not push a second copy of
+    // this route. The shared host then owns that title's detail and friends.
+    var navigated by remember(mediaId, mediaType) { mutableStateOf<MediaNode?>(null) }
+
+    val details by detailHost.details.collectAsStateWithLifecycle()
+    val friendRows by detailHost.friends.collectAsStateWithLifecycle()
+    val friendsLoading by detailHost.friendsLoading.collectAsStateWithLifecycle()
+    val detailLoading by detailHost.loading.collectAsStateWithLifecycle()
 
     LaunchedEffect(mediaId, mediaType, attempt) {
         media = null
         error = null
+        navigated = null
         repository.getMediaDetail(mediaId, mediaType)
             .onSuccess { media = it }
             .onFailure { error = it.message ?: "Couldn't open that title." }
     }
 
+    // The first title's detail is the request above; a relation's is the shared
+    // host's. Friends are always the host's, which is what was missing here: the
+    // sheet's default `onLoadFriends` is a no-op, so this route drew the friends
+    // slot as an empty list forever.
+    val shown = navigated?.let { summary ->
+        details.detailFor(summary)?.withSummaryProgress(summary) ?: summary
+    } ?: media
+    LaunchedEffect(shown?.id, shown?.type, navigated) {
+        shown?.let { node ->
+            if (navigated != null) detailHost.onLoadDetail(node.id, node.type)
+            detailHost.onLoadFriends(node.id, node.type)
+        }
+    }
+
     BackHandler(onBack = onBack)
 
-    val loaded = media
+    val loaded = shown
     when {
         loaded != null -> SequelDetailSheet(
             subject = AnimeDetailSubject.Media(loaded),
             onDismiss = onBack,
             onAddToPlanning = { _ -> },
-            onLoadDetail = { _, _ -> },
-            isDetailLoading = false,
+            onLoadDetail = { id, type ->
+                // The route handles the title it opened; a relation walked to
+                // from inside the sheet goes through the shared cache.
+                if (navigated != null) detailHost.onLoadDetail(id, type)
+            },
+            onLoadFriends = detailHost.onLoadFriends,
+            friends = friendRows[loaded.mediaCoverKey].orEmpty(),
+            isFriendsLoading = loaded.mediaCoverKey in friendsLoading,
+            isDetailLoading = loaded.mediaCoverKey in detailLoading,
             canWriteToAniList = entryEditor != null,
             entryEditor = entryEditor,
-            onOpenMedia = { node -> onOpenMedia(node.id, node.type) },
+            onOpenMedia = { node -> navigated = node },
             onOpenStudio = onOpenStudio
         )
 

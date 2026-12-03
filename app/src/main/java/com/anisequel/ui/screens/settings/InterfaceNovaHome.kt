@@ -59,9 +59,6 @@ import kotlin.math.roundToInt
  * arranging the page while trying to read it. The rows carry a small drawing of
  * the real shelf instead of a generic list icon, so "Move Arriving above Missed
  * Sequels" is a picture before it is a gesture.
- *
- * Nova-only. Classic Home is one sequel feed in a fixed order, and showing it a
- * reorder control would promise a layout it does not have.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -94,7 +91,7 @@ internal fun InterfaceNovaHomeSection(
             subtitle = "Drag a row by its handle. The preview shows the shelf you are moving."
         ) {
             Text(
-                text = "Nova only. Classic Home keeps its shipped order.",
+                text = "Home draws these shelves in this order. Changes apply immediately.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

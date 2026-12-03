@@ -47,21 +47,19 @@ import com.anisequel.ui.theme.LocalShowRecommendationRail
 import com.anisequel.ui.viewmodel.DashboardUiState
 
 /**
- * The new Home.
+ * Home.
  *
- * ## What is different from the classic dashboard
+ * ## The shelf
  *
- * The classic page is a sequel feed with a top bar; this page is a *shelf*: what
- * you have, what you are in the middle of, and then whatever else the reader put
- * there. Nova defaults to Continue Watching, Arriving, Missed Sequels and Made for
- * You, and Interface > Nova Home sections can move those four; the list counts and
- * the shortcuts stay above them, so returning to the app answers "where was I?"
- * before it asks "what next?".
+ * The page is a *shelf*: what you have, what you are in the middle of, and then
+ * whatever else the reader put there. Home defaults to Continue Watching,
+ * Arriving, Missed Sequels and Made for You, and Interface > Nova Home sections
+ * can move those four; the list counts and the shortcuts stay above them, so
+ * returning to the app answers "where was I?" before it asks "what next?".
  *
- * Everything is still the same state and the same writes. The page reads
- * [DashboardUiState.Success] and calls the dashboard's own callbacks, which is
- * what makes the two layouts a setting rather than two apps: a planning add from
- * either one lands in the same cache and the same snackbar.
+ * Everything is the same state and the same writes as the rest of the app. The
+ * page reads [DashboardUiState.Success] and calls the dashboard's own callbacks,
+ * so a planning add from a rail lands in the same cache and the same snackbar.
  *
  * ## Performance
  *
@@ -192,9 +190,8 @@ fun NovaHomeScreen(
 
     fun LazyListScope.emitArriving() {
         if (!arrivingEnabled || state.arriving.isEmpty()) return
-        // Arriving rows are their own section on both layouts, with the reader's
-        // compact/separate settings honoured by the same composable - see
-        // `ArrivingSection`.
+        // Arriving rows are their own section, with the reader's compact/separate
+        // settings honoured by the same composable - see `ArrivingSection`.
         item(key = "arriving_section", contentType = "arriving") {
             ArrivingSection(
                 entries = state.arriving,

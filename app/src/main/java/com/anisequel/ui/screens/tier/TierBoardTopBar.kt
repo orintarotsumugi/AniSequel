@@ -160,7 +160,7 @@ internal fun TierBoardTopBar(
  *
  * The actions were plain `IconButton`s, so pressing one of them was the only
  * place in the tier screen that answered a finger with nothing. The same glyph in
- * `AniTopAppBar` springs, and a control that does not move under a thumb reads as
+ * the top bar springs, and a control that does not move under a thumb reads as
  * disabled next to the ones that do. The interaction source is shared with the
  * clickable so a gesture that turns into a scroll cancels the press instead of
  * leaving the icon squashed for the whole fling.

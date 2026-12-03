@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,7 +63,6 @@ import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.cardPosterUrl
-import com.anisequel.ui.components.detail.info.AnimeInfoPage
 import com.anisequel.ui.components.detail.info.DetailAppearanceLayer
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveNavigationBar
@@ -105,7 +102,7 @@ import kotlinx.coroutines.launch
  * The page, and the viewer's own entry when the page has write access to it. The
  * page used to be three tabs - story, specs, entry - which split one title's
  * information across two of them and left the reader to hold the halves in their
- * head; it is now one scroll (see [AnimeInfoPage]) and the capsule switches between
+ * head; it is now one scroll and the capsule switches between
  * *reading* and *editing*, which is the only distinction left that means anything.
  */
 @Composable
@@ -128,8 +125,13 @@ fun SequelDetailSheet(
      * failure mode: a signed-out session or a spent request budget must not stop
      * the detail page from drawing. See
      * [com.anisequel.ui.viewmodel.MediaDetailStore.loadFriends].
+     *
+     * No default on purpose. It used to be a silent no-op, and the notification
+     * route omitted it - every other part of that page loaded while the friends
+     * row stayed empty forever. A host that cannot load friends must now pass an
+     * explicit no-op and say why, instead of inheriting one.
      */
-    onLoadFriends: (Int, String?) -> Unit = { _, _ -> },
+    onLoadFriends: (Int, String?) -> Unit,
     isDetailLoading: Boolean,
     /**
      * The followed users who have this title on their list: active entries first,
@@ -153,9 +155,10 @@ fun SequelDetailSheet(
      * Opens a related title in place of the current one.
      *
      * The host owns the subject, so "go to the next title in this franchise" is a
-     * state change on its side rather than a second sheet. See
-     * [com.anisequel.ui.components.detail.info.InfoRelationsSection] for why this
-     * replaces rather than stacks.
+     * state change on its side rather than a second sheet. This window keeps the
+     * pages it replaces, though: Back unwinds to the title the reader came from
+     * before it closes. See [DetailSubjectStack] and
+     * [com.anisequel.ui.components.detail.info.InfoRelationsSection].
      */
     onOpenMedia: (MediaNode) -> Unit = {},
     /**
@@ -230,7 +233,32 @@ fun SequelDetailSheet(
     entryEditor: EntryEditor? = null
 ) {
     if (subject == null) return
-    val media = subject.media
+
+    // The pages this window has shown. A relation still replaces the page rather
+    // than opening a second dialog, but the replaced page is kept so Back can
+    // return to it instead of closing the whole window. Before this list, walking
+    // from a title to a relation and pressing Back landed on whatever screen had
+    // opened the first title - Home, for a card on the dashboard.
+    val subjectStack = remember { DetailSubjectStack(subject) }
+    val shownSubject = subjectStack.current
+    val media = shownSubject.media
+    // The host owns its own selected subject, so opening a relation starts two
+    // things: this stack gains the summary the tap carried, and the host starts
+    // resolving the same title. The summary paints immediately; the host's answer
+    // replaces it when it lands.
+    val openNestedTitle: (MediaNode) -> Unit = { node ->
+        if (node.namespaceKey != subjectStack.current.media.namespaceKey) {
+            subjectStack.push(AnimeDetailSubject.Media(node))
+        }
+        onOpenMedia(node)
+    }
+    // A host's subject is the page it selected, not necessarily the page on top
+    // after Back. Only the page with the same namespace may be refreshed here: a
+    // slow detail response for a title the reader already backed out of must not
+    // push it forward again.
+    LaunchedEffect(subject) {
+        subjectStack.replaceCurrent(subject)
+    }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -243,63 +271,68 @@ fun SequelDetailSheet(
     )
     val immersive = LocalImmersiveMode.current
 
-    // The page's scroll position is hoisted out of `AnimatedContent`, and so is the
-    // in-progress edit below, for the same reason: `AnimatedContent` disposes the
-    // destination it animates away from. Held here, coming back from the editor lands
-    // on the card the reader left, and the draft in the editor survives the round
-    // trip - it used to be re-fetched from AniList on every switch, which is a network
-    // request per tap on the capsule.
-    // Keyed on the media id, which is what makes walking a franchise work: tapping a
-    // relation swaps the subject, and without the key the new title would inherit the
-    // old one's scroll offset - so following a prequel dropped the reader into the
-    // middle of a page they had never seen. `key` rather than putting the id in a
-    // `remember` key, because `rememberLazyListState` takes no keys and the state has
-    // to be *discarded*, not re-read.
+    // The page's scroll position and the in-progress entry are kept per title, by
+    // namespace, rather than discarded when the subject changes. That is what makes
+    // Back return to the card the reader left, not to the top of the page, and it
+    // keeps a half-typed draft alive across a relation hop. The old code discarded
+    // both on every subject swap because a relation was one-way.
     //
-    // The **type** is part of every key here, not just the id. AniList numbers
-    // `anime/` and `manga/` independently, so a relation from one namespace to the
-    // other can arrive carrying the same number: keyed on the id alone, the new
-    // title inherited the old one's scroll, its half-typed draft and its saved
-    // destination - and the entry tab then saved the *old* title's progress under
-    // the new title's id.
     // The namespace, not the raw type. A summary arrives with `type = null` and a
     // frame later the detail response says "ANIME"; keying on the raw type made
-    // Compose discard this list state on that fill and the sheet jumped back to
-    // the top while the reader was already scrolling. `namespaceKey` treats null
-    // as anime, so that fill is a no-op, while an anime/manga id collision still
-    // gets a different list.
-    val infoListState = key(subject.media.namespaceKey) { rememberLazyListState() }
-    val commentsListState = key(subject.media.namespaceKey) { rememberLazyListState() }
+    // Compose discard this state on that fill and the page jumped to the top while
+    // the reader was already scrolling. `namespaceKey` treats null as anime, so
+    // that fill is one page, while an anime/manga id collision still gets a
+    // different state.
+    val infoListStates = remember { mutableMapOf<String, LazyListState>() }
+    val infoListState = remember(shownSubject.media.namespaceKey) {
+        infoListStates.getOrPut(shownSubject.media.namespaceKey) { LazyListState() }
+    }
+    val commentsListStates = remember { mutableMapOf<String, LazyListState>() }
+    val commentsListState = remember(shownSubject.media.namespaceKey) {
+        commentsListStates.getOrPut(shownSubject.media.namespaceKey) { LazyListState() }
+    }
 
     val commentsRepository = remember(context) {
         (context.applicationContext as? AniSequelApplication)?.dantotsuCommentsRepository
     }
-    val commentsStore = remember(subject.media.namespaceKey, commentsRepository, entryEditor == null) {
+    val commentsStores = remember(commentsRepository, entryEditor == null) {
+        mutableMapOf<String, DantotsuCommentsStore>()
+    }
+    val commentsStore = remember(
+        commentsRepository,
+        entryEditor == null,
+        shownSubject.media.namespaceKey
+    ) {
         commentsRepository?.let { repo ->
-            DantotsuCommentsStore(
-                repository = repo,
-                scope = scope,
-                initialMedia = media,
-                isDemo = entryEditor == null
-            )
+            commentsStores.getOrPut(shownSubject.media.namespaceKey) {
+                DantotsuCommentsStore(
+                    repository = repo,
+                    scope = scope,
+                    initialMedia = media,
+                    isDemo = entryEditor == null
+                )
+            }
         }
     }
     LaunchedEffect(commentsStore, media) {
         commentsStore?.updateMediaContext(media)
     }
 
-    val editState = remember(subject.media.namespaceKey) { EntryEditState() }
+    val editStates = remember { mutableMapOf<String, EntryEditState>() }
+    val editState = remember(shownSubject.media.namespaceKey) {
+        editStates.getOrPut(shownSubject.media.namespaceKey) { EntryEditState() }
+    }
     // Same namespace as the state above: a null-to-ANIME fill used to re-run
     // this load and overwrite whatever the reader had typed into My Entry.
-    LaunchedEffect(subject.media.namespaceKey, entryEditor) {
-        if (entryEditor != null) editState.load(entryEditor, subject.mediaId)
+    LaunchedEffect(shownSubject.media.namespaceKey, entryEditor) {
+        if (entryEditor != null) editState.load(entryEditor, shownSubject.mediaId)
     }
 
     // The ticker stops with the window, and the first load is not gated: see
     // [DetailRefreshEffect].
     DetailRefreshEffect(
-        mediaId = subject.mediaId,
-        mediaType = subject.media.type,
+        mediaId = shownSubject.mediaId,
+        mediaType = shownSubject.media.type,
         onLoadDetail = onLoadDetail,
         onLoadFriends = onLoadFriends
     )
@@ -307,7 +340,7 @@ fun SequelDetailSheet(
     // The palette effect waits for DataStore and reads the cover actually on
     // screen; both reasons are documented in [DetailPaletteEffect].
     DetailPaletteEffect(
-        subject = subject,
+        subject = shownSubject,
         media = media,
         themeSettings = themeSettings,
         themePreferences = themePreferences
@@ -377,7 +410,7 @@ fun SequelDetailSheet(
     // editor dismissed the *whole title page* and dropped the reader back on
     // the list they opened it from. Back now closes the editor first, exactly
     // like its own Back control; only the next Back leaves the title.
-    var showAppearance by rememberSaveable(subject.media.namespaceKey) {
+    var showAppearance by rememberSaveable(shownSubject.media.namespaceKey) {
         mutableStateOf(false)
     }
     var showComments by rememberSaveable(subject.media.namespaceKey) {
@@ -389,12 +422,12 @@ fun SequelDetailSheet(
         }
     }
     // Back unwinds the topmost detail layer first: appearance editor, My Entry,
-    // Comments, then the title page. The overlay's state lives in the hoisted motion
-    // object so this window's dismissal callback can make the same decision as the
-    // visible controls.
+    // Comments, then the pages this window replaced, then the window itself. The
+    // overlay's state lives in the hoisted motion object so this window's dismissal
+    // callback can make the same decision as the visible controls.
     val entrySheet = rememberDetailEntrySheetMotion(
-        mediaId = subject.mediaId,
-        mediaKey = subject.media.namespaceKey,
+        mediaId = shownSubject.mediaId,
+        mediaKey = shownSubject.media.namespaceKey,
         entryEditor = entryEditor,
         editState = editState,
         scope = scope
@@ -406,6 +439,15 @@ fun SequelDetailSheet(
                 showAppearance -> showAppearance = false
                 entrySheet.show -> entrySheet.close()
                 showComments -> showComments = false
+                subjectStack.canGoBack -> {
+                    subjectStack.pop()
+                    // The host still points at the page being left, and its
+                    // friends/loading buckets are keyed by that subject. Tell it
+                    // to select the page underneath as well: without this the
+                    // restored page would draw the next title's friends until
+                    // some later interaction moved the host.
+                    onOpenMedia(subjectStack.current.media)
+                }
                 else -> handleDismiss()
             }
         },
@@ -439,7 +481,7 @@ fun SequelDetailSheet(
             LocalDetailCoverTarget provides coverFlight.pageTarget
         ) {
         SequelDetailPage(
-            subject = subject,
+            subject = shownSubject,
             onDismiss = handleDismiss,
             modifier = modifier,
             entrance = entrance,
@@ -453,10 +495,10 @@ fun SequelDetailSheet(
             swipeEnabled = swipeEnabled,
             onAddToPlanning = onAddToPlanning,
             onAddToWatching = onAddToWatching,
-            quickAddStatus = quickAddStatuses[quickAddKey(subject.media)] ?: QuickAddStatus(),
+            quickAddStatus = quickAddStatuses[quickAddKey(shownSubject.media)] ?: QuickAddStatus(),
             onAddMediaToPlanning = onAddMediaToPlanning,
             onAddMediaToWatching = onAddMediaToWatching,
-            onOpenMedia = onOpenMedia,
+            onOpenMedia = openNestedTitle,
             onOpenStudio = onOpenStudio,
             onOpenCharacter = onOpenCharacter,
             onOpenStaff = onOpenStaff,

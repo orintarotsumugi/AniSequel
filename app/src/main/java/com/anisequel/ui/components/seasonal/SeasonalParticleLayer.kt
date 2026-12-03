@@ -70,10 +70,10 @@ private const val MIN_FACE_RATIO = 0.24f
 private const val UNDER_FACE_LIGHT = 0.78f
 
 /**
- * The frame budget the layer falls back to: update the clock at most sixty times a
- * second. The reader's own cap wins over this - see [frameHz] - and the loop's
- * floor is `MAX_SEASONAL_FRAME_HZ`, not this number, so a 120 Hz choice can actually
- * be paced at 120.
+ * The frame budget used only when a caller does not pass its own [frameHz].
+ *
+ * Callers pass the resolved rate, so this is not a cap: Auto on a 120 Hz screen
+ * passes 120, and the loop's floor is `MAX_SEASONAL_FRAME_HZ`, not this number.
  */
 private const val FRAME_SECONDS = 1f / DEFAULT_SEASONAL_FRAME_HZ
 
@@ -82,6 +82,17 @@ private const val FRAME_SECONDS = 1f / DEFAULT_SEASONAL_FRAME_HZ
  * by the length of the pause and every particle teleports.
  */
 private const val MAX_STEP_SECONDS = 0.1f
+
+/**
+ * Tolerance for a vsync timestamp that lands a nanosecond under the budget.
+ *
+ * Android reports a 60Hz frame as 16,666,666ns while `1f / 60f` is 16.6666675ms.
+ * Comparing those two floats exactly made every other frame "too early" and the
+ * sky stepped at 30Hz on a 60Hz screen; 120, 144 and 240 lost every other frame
+ * for the same reason. A microsecond is far below one frame and still covers the
+ * timestamp's own rounding.
+ */
+private const val STEP_EPSILON_SECONDS = 1e-6f
 
 /** How much of the layer's width a full gust from one side can displace a shape. */
 private const val GUST_WIDTH = 0.16f
@@ -523,34 +534,67 @@ private fun DrawScope.drawTapRipple(
 /**
  * The frame loop, paced.
  *
- * A step is only handed on once [FRAME_SECONDS] has accumulated, so a 120Hz display
- * drives the sky at the same rate as a 60Hz one, and a step is capped at
- * [MAX_STEP_SECONDS] so a stall - returning from a pause, a breakpoint, a cold
- * first frame - moves the particles a little rather than flinging them all the way
- * across the screen. The raw frame timestamp goes with the step because the wind
- * has to decay exactly once per frame even when two layers are alive.
+ * A step is handed on once enough whole `frameSeconds` intervals have accumulated.
+ * The caller passes `1f / frameHz`, so a 120Hz choice is paced at 120 and Auto can
+ * follow a 144/165Hz panel instead of being stuck at the old sixty default. The
+ * platform's frame period is often a nanosecond under the nominal budget, so the
+ * comparison allows [STEP_EPSILON_SECONDS]; without it every other frame was
+ * "early" and a 60Hz sky stepped at 30. A step can cover a dropped frame or a short
+ * stall, but is capped at [MAX_STEP_SECONDS] so returning from a pause, a breakpoint
+ * or a cold first frame moves the particles a little rather than flinging them all
+ * the way across the screen. The raw frame timestamp goes with the step because the
+ * wind has to decay exactly once per step even when two layers are alive.
  */
 private suspend fun seasonalClock(
     frameSeconds: Float = FRAME_SECONDS,
     onStep: (step: Float, frameNanos: Long) -> Unit
 ) {
     var lastFrame = 0L
-    var accumulated = 0f
-    val budget = frameSeconds.coerceAtLeast(1f / MAX_SEASONAL_FRAME_HZ)
+    val clock = SeasonalStepClock(frameSeconds)
     while (true) {
         val frame = withFrameNanos { it }
         val elapsed = if (lastFrame == 0L) 0L else frame - lastFrame
         lastFrame = frame
-        accumulated += elapsed / 1_000_000_000f
-        if (accumulated < budget) continue
-        val step = accumulated.coerceAtMost(MAX_STEP_SECONDS)
+        val step = clock.advance(elapsed / 1_000_000_000f) ?: continue
         onStep(step, frame)
-        // Subtract the budget rather than clearing the accumulator. Resetting it
-        // threw away the overshoot on every step: a 120 Hz panel stepping on a
-        // 60 Hz budget produced a step every third frame (~40 Hz), and the 45 Hz
-        // tier on a 60 Hz panel fell to 30. Keeping the remainder lets the next
-        // frame decide immediately, which is what makes the requested rate real.
-        accumulated = if (accumulated > MAX_STEP_SECONDS) 0f else accumulated - budget
+    }
+}
+
+/**
+ * The accumulator behind [seasonalClock], kept pure so the pacing rules have a
+ * test that does not need a frame clock.
+ *
+ * The clock hands on a whole number of `budget` intervals, not the raw elapsed
+ * time. That is what keeps a 120Hz sky on a 144Hz panel at 120 instead of
+ * collapsing to every other frame, and it is why the remainder stays in the
+ * accumulator. The old loop handed on the whole accumulator but subtracted only
+ * the budget: the overshoot was counted once in that step and again in the next,
+ * so one dropped frame on a 120Hz panel left the sky at double speed until a
+ * long stall reset it. Here the step is exactly what is consumed, so a dropped
+ * frame is delivered once and the clock does not gain speed. [maxStep] still
+ * caps a genuine stall so returning from the background cannot teleport the sky.
+ */
+internal class SeasonalStepClock(
+    frameSeconds: Float,
+    private val maxStep: Float = MAX_STEP_SECONDS
+) {
+    private val budget = frameSeconds.coerceAtLeast(1f / MAX_SEASONAL_FRAME_HZ)
+    private var accumulated = 0f
+
+    /** Adds [elapsedSeconds] and returns the step to draw, or null before the budget. */
+    fun advance(elapsedSeconds: Float): Float? {
+        accumulated += elapsedSeconds
+        if (accumulated + STEP_EPSILON_SECONDS < budget) return null
+        // A dropped frame can cover several budgets; a real stall is capped at
+        // maxStep. Consuming whole budgets, rather than the raw accumulator, is
+        // what preserves the target cadence when the panel is not a multiple of it.
+        val maxSteps = (maxStep / budget).toInt().coerceAtLeast(1)
+        val wholeSteps = (accumulated / budget).toInt().coerceIn(1, maxSteps)
+        val step = (wholeSteps * budget).coerceAtMost(minOf(accumulated, maxStep))
+        accumulated -= step
+        // Anything beyond the cap is the length of the pause, not animation work.
+        if (accumulated > maxStep) accumulated = 0f
+        return step
     }
 }
 

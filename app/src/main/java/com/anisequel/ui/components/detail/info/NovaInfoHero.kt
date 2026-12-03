@@ -113,12 +113,12 @@ import kotlinx.coroutines.delay
  * The Nova title page's hero: the key art, the poster and the one control that
  * matters.
  *
- * ## Where this departs from the classic hero
+ * ## Where this departs from a banner hero
  *
- * The classic hero is a 340dp banner with a poster sitting on its lower edge and
+ * A banner hero is a 340dp banner with a poster sitting on its lower edge and
  * the title beside it, and it *collapses*: the lockup fades as the page scrolls
- * and a docked bar takes over. That page is still the shipped one, and this does
- * not replace it - see [com.anisequel.domain.ui.InfoPageStyle].
+ * and a docked bar takes over. That page is no longer reachable from the app, and
+ * its enum and stored preference are gone; this hero is the one every route draws.
  *
  * The redesign follows the reference screenshots instead: the artwork runs from
  * under the status bar to the first card, the poster and title are a lockup near
@@ -130,7 +130,7 @@ import kotlinx.coroutines.delay
  *
  * The page backdrop is the reader's blur choice; the hero is the one place the
  * title's own picture is the subject, so it stays sharp and the gradient does the
- * legibility work. The same rule the classic hero adopted after its 26dp blur was
+ * legibility work. The same rule the banner hero adopted after its 26dp blur was
  * removed: a hero is what a reader decides a title looks like.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -151,7 +151,7 @@ internal fun NovaInfoHero(
     val context = LocalContext.current
     val immersive = LocalImmersiveMode.current
     var posterBounds by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
-    // The classic hero's hold-to-copy shortcut, kept: the title is the one thing a
+    // The banner hero's hold-to-copy shortcut, kept: the title is the one thing a
     // reader takes out of this page, and the full name sheet in Extras is the
     // discoverable path rather than a replacement for the gesture.
     // Keyed on the type as well as the id, like `posterBounds` above: following a
@@ -169,7 +169,7 @@ internal fun NovaInfoHero(
     }
     val openCover: () -> Unit = { onOpenCover(posterBounds) }
     // The backdrop's tap target draws no ripple - inking a rectangle over the
-    // artwork is the thing the classic hero deliberately avoids - but it still
+    // artwork is the thing the banner hero deliberately avoids - but it still
     // needs an interaction source to be a well-formed clickable.
     val backdropInteraction = remember { MutableInteractionSource() }
 
@@ -183,7 +183,7 @@ internal fun NovaInfoHero(
 
     // The cover's own colour, held back toward the sheet's surface. It is the
     // placeholder before the image decodes, the poster's shadow, and the wash the
-    // bottom scrim lands on - one colour from one picture, as in the classic hero.
+    // bottom scrim lands on - one colour from one picture, as in the banner hero.
     val coverSeed = CoverColors.color(poster)
         ?: CoverColors.color(media.posterUrl)
         ?: media.posterColor.toCoverColorOrNull()
@@ -761,7 +761,7 @@ private val HERO_MIN_HEIGHT = 430.dp
 /**
  * How far the artwork drifts against the scroll.
  *
- * Smaller than the classic hero's lockup lift: the art here is full-bleed and the
+ * Smaller than the banner hero's lockup lift: the art here is full-bleed and the
  * lockup does not leave, so a large translation would expose the surface at the top
  * edge during the first 200dp rather than creating depth.
  */

@@ -311,10 +311,10 @@ internal fun MainBar(
             .padding(bottom = LocalMainBarLift.current.dp),
         contentAlignment = Alignment.Center
     ) {
-        // One bar for both looks. The new look used to redraw this as its own
-        // simpler capsule, which quietly cost the hold-and-swipe gesture and made
-        // "the same tab" behave differently depending on a setting. The layout
-        // switch changes pages, not navigation.
+        // One bar for every page. A second, simpler capsule used to be drawn for
+        // Home, which quietly cost the hold-and-swipe gesture and made "the same
+        // tab" behave differently depending on a setting. A look changes pages,
+        // not navigation.
         ExpressiveNavigationBar(
             destinations = destinations,
             selectedIndex = selectedIndex,

@@ -8,14 +8,12 @@ import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.viewmodel.QuickAddStatus
 
 /**
- * Everything the two Info page styles receive that is not a modifier or a
- * hoisted scroll state.
+ * Everything the title page receives that is not a modifier or a hoisted scroll
+ * state.
  *
- * The classic and Nova pages take the same information and the same callbacks, but
- * used to spell out twenty parameters each. That was not only a duplicate-code
- * finding: adding a callback meant editing two lists that had to stay in lockstep,
- * and the host that draws whichever style the reader picked passed the same twenty
- * arguments twice. One value keeps the styles substitutable.
+ * The page used to spell out twenty parameters at its call site. Adding a callback
+ * meant editing a list that had to stay in lockstep with the host. One value keeps
+ * the host and the page in step, and remains the sheet's one source of callbacks.
  */
 @Immutable
 data class InfoPageArgs(

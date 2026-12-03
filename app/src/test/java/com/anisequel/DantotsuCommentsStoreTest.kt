@@ -15,6 +15,7 @@ import com.anisequel.data.repository.DantotsuCommentsRepository
 import com.anisequel.data.repository.DantotsuSessionStorage
 import com.anisequel.ui.viewmodel.DantotsuCommentsStore
 import com.anisequel.ui.viewmodel.DantotsuPostOutcome
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Response
@@ -69,6 +71,8 @@ class DantotsuCommentsStoreTest {
         var lastPostedTag: Int? = null
         var lastPostedParentId: Int? = null
         var failNextVote = false
+        /** Holds page 2 so a test can cancel a pagination call in flight. */
+        var pageTwoGate: CompletableDeferred<Unit>? = null
         var commentsResponse = DantotsuCommentsPageResponse(
             comments = listOf(
                 DantotsuCommentDto(
@@ -107,7 +111,10 @@ class DantotsuCommentsStoreTest {
             tag: Int?,
             sort: String?,
             authToken: String?
-        ): Response<DantotsuCommentsPageResponse> = Response.success(commentsResponse)
+        ): Response<DantotsuCommentsPageResponse> {
+            if (page == 2) pageTwoGate?.await()
+            return Response.success(commentsResponse)
+        }
 
         override suspend fun getReplies(
             parentId: Int,
@@ -245,5 +252,38 @@ class DantotsuCommentsStoreTest {
         assertEquals(4, comment.upvotes)
         assertEquals(0, comment.userVoteType)
         assertTrue(commentsStore.state.value.statusMessage != null)
+    }
+
+    @Test
+    fun `refresh clears the pagination spinner of the load more it cancels`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = FakeDantotsuCommentsApi().apply {
+            pageTwoGate = gate
+            commentsResponse = commentsResponse.copy(totalPages = 2)
+        }
+        val repo = buildRepo(api)
+        val media = MediaNode(id = 16498, type = "ANIME", status = "FINISHED", episodes = 25)
+        val commentsStore = DantotsuCommentsStore(
+            repository = repo,
+            scope = backgroundScope,
+            initialMedia = media,
+            isDemo = false,
+            lazyStart = false
+        )
+        runCurrent()
+        assertEquals(2, commentsStore.state.value.totalPages)
+
+        commentsStore.loadMore()
+        runCurrent()
+        assertTrue(commentsStore.state.value.isLoadingMore)
+
+        commentsStore.refresh()
+        runCurrent()
+
+        // Cancellation rethrows before loadMore's own catch can clear the flag;
+        // the incoming first-page request owns the state and must clear it.
+        assertFalse(commentsStore.state.value.isLoadingMore)
+        assertTrue(commentsStore.state.value.nodes.isNotEmpty())
+        gate.cancel()
     }
 }

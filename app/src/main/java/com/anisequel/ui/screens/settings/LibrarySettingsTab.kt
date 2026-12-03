@@ -226,7 +226,7 @@ private fun TopBarSectionCard(mainTabPreferences: MainTabPreferences) {
         } else {
             SwitchRow(
                 title = "Tier lists shortcut",
-                subtitle = "Show the tier lists button in the top bar in both layouts. " +
+                subtitle = "Show the tier lists button in the top bar. " +
                     "This does not add a Tiers tab; the two switches are separate.",
                 checked = tierTopBar == true,
                 onCheckedChange = { enabled ->
@@ -239,7 +239,7 @@ private fun TopBarSectionCard(mainTabPreferences: MainTabPreferences) {
 
             SwitchRow(
                 title = "Catalogue search shortcut",
-                subtitle = "Show the magnifier in the top bar in both layouts. This does " +
+                subtitle = "Show the magnifier in the top bar. This does " +
                     "not add a Search tab; the two switches are separate.",
                 checked = searchTopBar == true,
                 onCheckedChange = { enabled ->
@@ -252,7 +252,7 @@ private fun TopBarSectionCard(mainTabPreferences: MainTabPreferences) {
 
             SwitchRow(
                 title = "Notification bell",
-                subtitle = "Show the inbox bell in the top bar in both layouts. Turning it" +
+                subtitle = "Show the inbox bell in the top bar. Turning it" +
                     " off does not disable the inbox; the notification centre is still" +
                     " reachable from Notification settings.",
                 checked = notificationsTopBar == true,

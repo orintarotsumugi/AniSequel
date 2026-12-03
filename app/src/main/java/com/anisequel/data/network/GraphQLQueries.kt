@@ -1328,9 +1328,9 @@ object GraphQLQueries {
             node { $RELATED_NODE_FIELDS }
           }
         }
-        # AniList's own recommendation row, not the local engine's similar shelf.
-        # perPage's documented ceiling on this connection is 25; the Nova row asks
-        # for twelve so one detail open stays a small addition beside the cast.
+        # The Nova page's only recommendation row, for anime and manga alike.
+        # perPage's documented ceiling on this connection is 25; the row asks for
+        # twelve so one detail open stays a small addition beside the cast.
         recommendations(perPage: 12) {
           nodes {
             rating

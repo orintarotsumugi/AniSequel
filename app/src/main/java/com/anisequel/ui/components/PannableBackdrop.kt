@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,6 +33,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import coil.compose.AsyncImage
+import com.anisequel.data.repository.MotionStyle
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import kotlin.math.max
 import kotlin.math.min
 
@@ -166,11 +169,13 @@ fun PannableBackdrop(
     var offsetX by remember(model) { mutableFloatStateOf(0f) }
     var offsetY by remember(model) { mutableFloatStateOf(0f) }
 
-    // The four conditions are the whole cost of this. `drift` is the caller's
+    // The five conditions are the whole cost of this. `drift` is the caller's
     // choice; the zoom check stops the sweep the moment the reader takes over; and
     // the slack check is what keeps a square banner from running an infinite
     // transition whose answer is always zero - the one thing AGENTS.md §3 says an
-    // indefinite animation may not be.
+    // indefinite animation may not be. The motion-style check is the other half of
+    // that rule: the sweep used to keep drifting for a reader who had chosen Instant,
+    // which is a decorative loop arguing with the setting that exists to stop it.
     //
     // The visibility check is the newest. A profile banner is the *first* thing to
     // leave a profile page when the reader scrolls, but a `rememberInfiniteTransition`
@@ -185,11 +190,19 @@ fun PannableBackdrop(
     val drifting = drift &&
         resumed &&
         visibleInWindow &&
+        ExpressiveMotion.speed != MotionStyle.INSTANT &&
         zoom <= BACKDROP_MIN_ZOOM &&
         backdropHorizontalLimit(
             containerWidth, containerHeight, imageSize.width, imageSize.height, zoom, fit
         ) > 0f
 
+    // The phase the sweep is holding when it is not running. A zoom, a scroll out
+    // of the window and a trip to the background all remove the transition below;
+    // without this the draw fallback was `drift = 0f`, so the picture snapped to
+    // the centre of its crop at the exact moment the reader pinched it and then
+    // started its next sweep from the centre again. A paused sweep should freeze
+    // where it was, not rewind.
+    val heldDriftPhase = remember(model) { mutableFloatStateOf(0f) }
     val driftPhase: State<Float>?
     if (drifting) {
         val transition = rememberInfiniteTransition(label = "backdrop_drift")
@@ -199,19 +212,16 @@ fun PannableBackdrop(
             // Reverse rather than Restart: a restart snaps the picture back to the
             // left edge every period, which reads as a stutter rather than a sweep.
             //
-            // The half-period offset is the fix for the *first* frame. `animateFloat`
-            // starts at its `initialValue`, and -1 is the far-left end of the pan
-            // range, so every banner jumped sideways to its leftmost crop the instant
-            // its pixels landed and then drifted right from there. Fast-forwarding
-            // to the middle of the cycle starts the sweep at the centre, which is
-            // where the picture already was, so the image settles and then moves
-            // instead of snapping first. The same start is reused after a pause or
-            // a re-entry, which is why resuming a profile no longer jumps either.
+            // The start offset is derived from the phase the previous sweep stopped
+            // at, so a zoom or a pause resumes the same crop instead of jumping back
+            // to the middle. On the first run the held phase is zero, which gives
+            // the half-period fast-forward the old code used: the picture starts
+            // centred, where it already was, and drifts out from there.
             animationSpec = infiniteRepeatable(
                 animation = tween(DRIFT_PERIOD_MILLIS, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse,
                 initialStartOffset = StartOffset(
-                    DRIFT_PERIOD_MILLIS / 2,
+                    driftStartOffsetMillis(heldDriftPhase.floatValue),
                     StartOffsetType.FastForward
                 )
             ),
@@ -219,6 +229,17 @@ fun PannableBackdrop(
         )
     } else {
         driftPhase = null
+    }
+    // Capture the last drawn phase as the transition leaves composition. Reading
+    // it in `onDispose` rather than collecting the state every frame keeps the
+    // running sweep out of a per-frame coroutine; `DisposableEffect` is keyed on
+    // the state itself, so it fires exactly when the transition is replaced or
+    // removed.
+    DisposableEffect(driftPhase) {
+        val phase = driftPhase
+        onDispose {
+            if (phase != null) heldDriftPhase.floatValue = phase.value
+        }
     }
 
     // `transformable` rather than a `pointerInput` with
@@ -332,6 +353,12 @@ fun PannableBackdrop(
                         // and rebuild the transform; the image only needs its layer
                         // invalidated while the sweep is moving.
                         //
+                        // When the transition is gone the held phase is what the
+                        // picture was last showing. Falling back to zero here was a
+                        // second snap hiding behind the first: even after the paused
+                        // phase was remembered, the frame that removed the transition
+                        // still drew the centre crop because it read a constant.
+                        //
                         // A banner with no measured size is drawn with
                         // `ContentScale.Crop` below, so this identity transform is
                         // the correct one for that frame rather than a stretched
@@ -344,7 +371,7 @@ fun PannableBackdrop(
                             zoom = zoom,
                             offsetX = offsetX,
                             offsetY = offsetY,
-                            drift = driftPhase?.value ?: 0f,
+                            drift = driftPhase?.value ?: heldDriftPhase.floatValue,
                             anchor = anchor(),
                             fit = fit
                         )
@@ -432,6 +459,21 @@ private const val BACKDROP_MAX_ZOOM = 4f
  * it - the drift should be discovered rather than announced.
  */
 private const val DRIFT_PERIOD_MILLIS = 24_000
+
+/**
+ * Fast-forward into one drift leg so the sweep starts at [phase].
+ *
+ * The cycle is -1 -> 1 over [DRIFT_PERIOD_MILLIS], then back. A phase in that
+ * range maps to the outbound leg; stopping at the exact endpoint would ask for an
+ * offset equal to the leg's duration, so it is held one millisecond short and
+ * lets the transition's own reverse carry it back.
+ */
+private fun driftStartOffsetMillis(phase: Float): Int {
+    val fraction = (phase.coerceIn(-1f, 1f) + 1f) / 2f
+    return (fraction * DRIFT_PERIOD_MILLIS)
+        .toInt()
+        .coerceIn(0, DRIFT_PERIOD_MILLIS - 1)
+}
 
 /** Where the picture sits once the container, the image and the gesture are known. */
 internal data class BackdropTransform(

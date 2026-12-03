@@ -381,9 +381,7 @@ class SettingsLayoutTest {
             // would still fail here.
             settings + "CardDesignPreview.kt" to "the picker's preview",
             "app/src/main/java/com/anisequel/ui/screens/profile/ProfileLibraryTab.kt" to
-                "the Library grid",
-            "app/src/main/java/com/anisequel/ui/components/cards/SequelPoster.kt" to
-                "the dashboard's poster"
+                "the Library grid"
         )
         surfaces.forEach { (path, who) ->
             assertTrue(
@@ -392,15 +390,6 @@ class SettingsLayoutTest {
                 source(path).contains("MediaPosterCell(")
             )
         }
-
-        val details = source(
-            "app/src/main/java/com/anisequel/ui/components/cards/SequelCardDetails.kt"
-        )
-        assertTrue(
-            "the details column reads the style, so it cannot keep drawing a score " +
-                "the poster already shows",
-            details.contains("style.scoreOwner")
-        )
     }
 
     @Test

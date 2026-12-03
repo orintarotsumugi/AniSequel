@@ -17,7 +17,7 @@ import com.anisequel.ui.viewmodel.DashboardViewModel
 import com.anisequel.ui.viewmodel.MediaDetailHost
 
 /**
- * The new look's feature hub.
+ * The feature hub.
  *
  * Its own route rather than a sheet because it is a page in the reference this
  * layout follows, and because every card on it is a real destination the reader

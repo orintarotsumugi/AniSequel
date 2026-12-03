@@ -79,7 +79,7 @@ internal fun TextStyle.withLeadingFactor(factor: Float): TextStyle =
  * The ratios are the original pair against `headlineSmall`'s 22sp base, so the
  * design is identical at 100%: 30sp leading and -0.4sp tracking.
  *
- * Shared by the classic and Nova heroes because the two draw the same lockup, and
+ * Shared by the title heroes because they draw the same lockup, and
  * two copies of these two numbers is how one of them would keep the old bug.
  */
 internal fun TextStyle.asHeroTitle(): TextStyle = copy(

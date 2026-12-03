@@ -55,7 +55,17 @@ fun detectSeasonalQualityTier(context: Context): SeasonalQualityTier {
 data class SeasonalScreen(
     val currentHz: Float,
     val supportedHz: List<Float>
-)
+) {
+    /**
+     * The fastest mode this screen reports.
+     *
+     * Auto has to see the panel's modes, not only the one the system happens to
+     * have selected. A reader who left the phone at 60Hz still owns a 120Hz panel,
+     * and the launch overlay asks for the high frame-rate category when this is
+     * above 60 so the compositor can actually deliver it.
+     */
+    fun peakHz(): Float = (supportedHz + currentHz).maxOrNull() ?: 0f
+}
 
 fun detectSeasonalScreen(context: Context): SeasonalScreen {
     val display = runCatching { context.display }.getOrNull()

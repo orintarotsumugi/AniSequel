@@ -24,7 +24,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -448,7 +451,10 @@ fun ExpressiveSegmentedBar(
 }
 
 /**
- * Filter chip whose corners and padding smoothly animate on selection.
+ * Filter chip whose colour, corners and scale animate on selection.
+ *
+ * Callers can pass [animateSelection] false when the chip is one of several on a
+ * draft page and the state change should be immediate; the tap still answers.
  *
  * [minTouchTargetHeight] opts a call site into a full-size tap target. The chip
  * is `labelMedium` inside 7dp of vertical padding, which is about 30dp - short of
@@ -479,33 +485,68 @@ fun ExpressiveStateChip(
      * "checked" about a choice that cannot be unchecked.
      */
     role: Role = Role.Checkbox,
+    /**
+     * Whether the chip animates its own selection.
+     *
+     * True in settings and filters, where a chip is a control the reader is
+     * settling on. False in first-run setup: a page can hold ten of these, the
+     * reader taps several in a row, and each selection used to start a colour
+     * pair, a scale and a corner-radius spring on every chip in the row
+     * simultaneously - while the page's live preview was also repainting. The
+     * chips still answer a press; only the state change is immediate.
+     */
+    animateSelection: Boolean = true,
     /** What the tap will do, for a chip whose label is only a name. */
     onClickLabel: String? = null
 ) {
-    val background = rememberStateColor(
-        active = selected,
-        whenInactive = containerColor,
-        whenActive = selectedContainerColor,
-        animationSpec = ExpressiveMotion.FastEffects,
-        label = "chip_container"
-    )
-    val foreground = rememberStateColor(
-        active = selected,
-        whenInactive = contentColor,
-        whenActive = selectedContentColor,
-        animationSpec = ExpressiveMotion.FastEffects,
-        label = "chip_content"
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (selected) 1f else 0.97f,
-        animationSpec = ExpressiveMotion.SelectionScale,
-        label = "chip_scale"
-    )
-    val cornerRadius by animateDpAsState(
-        targetValue = if (selected) 12.dp else 20.dp,
-        animationSpec = ExpressiveMotion.FastSpatialDp,
-        label = "chip_corner_radius"
-    )
+    val background = if (animateSelection) {
+        rememberStateColor(
+            active = selected,
+            whenInactive = containerColor,
+            whenActive = selectedContainerColor,
+            animationSpec = ExpressiveMotion.FastEffects,
+            label = "chip_container"
+        )
+    } else if (selected) {
+        selectedContainerColor
+    } else {
+        containerColor
+    }
+    val foreground = if (animateSelection) {
+        rememberStateColor(
+            active = selected,
+            whenInactive = contentColor,
+            whenActive = selectedContentColor,
+            animationSpec = ExpressiveMotion.FastEffects,
+            label = "chip_content"
+        )
+    } else if (selected) {
+        selectedContentColor
+    } else {
+        contentColor
+    }
+    // The two transform values are kept as State and read only inside
+    // graphicsLayer below. Reading the delegated values here would recompose the
+    // whole chip - text, colours and semantics - on every frame of a selection
+    // spring; a layer update is all that changes.
+    val scale: State<Float> = if (animateSelection) {
+        animateFloatAsState(
+            targetValue = if (selected) 1f else 0.97f,
+            animationSpec = ExpressiveMotion.SelectionScale,
+            label = "chip_scale"
+        )
+    } else {
+        remember(selected) { mutableFloatStateOf(if (selected) 1f else 0.97f) }
+    }
+    val cornerRadius: State<Dp> = if (animateSelection) {
+        animateDpAsState(
+            targetValue = if (selected) 12.dp else 20.dp,
+            animationSpec = ExpressiveMotion.FastSpatialDp,
+            label = "chip_corner_radius"
+        )
+    } else {
+        remember(selected) { mutableStateOf(if (selected) 12.dp else 20.dp) }
+    }
 
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -513,13 +554,17 @@ fun ExpressiveStateChip(
         modifier = modifier
             .bouncyPress(pressedScale = 0.95f, interactionSource = interactionSource)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val currentScale = scale.value
+                scaleX = currentScale
+                scaleY = currentScale
+                // The clip is the layer's shape, so the radius spring is also
+                // consumed without a composition pass.
+                shape = RoundedCornerShape(cornerRadius.value)
+                clip = true
             }
-            // Before the clip and the click, so the minimum is inside the hit
-            // area rather than padding the chip after the fact.
+            // Before the click, so the minimum is inside the hit area rather than
+            // padding the chip after the fact.
             .defaultMinSize(minHeight = minTouchTargetHeight)
-            .clip(RoundedCornerShape(cornerRadius))
             .background(background)
             .clickable(
                 interactionSource = interactionSource,

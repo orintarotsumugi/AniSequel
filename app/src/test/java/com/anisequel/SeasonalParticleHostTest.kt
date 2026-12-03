@@ -2,6 +2,7 @@ package com.anisequel
 
 import com.anisequel.domain.seasonal.SeasonalEffect
 import com.anisequel.domain.seasonal.isWinterSnow
+import com.anisequel.ui.components.seasonal.SeasonalStepClock
 import com.anisequel.ui.components.seasonal.seasonalGlyphLegend
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,6 +137,38 @@ class SeasonalParticleHostTest {
     }
 
     @Test
+    fun `a vsync a nanosecond under the budget still steps`() {
+        // Android's 60Hz frame is 16,666,666ns, while 1f / 60f is 16.6666675ms.
+        // Without the tolerance this single comparison made every other frame a
+        // no-op, which is a 30Hz sky on a 60Hz screen.
+        val frame = 16_666_666f / 1_000_000_000f
+        val clock = SeasonalStepClock(frameSeconds = 1f / 60f)
+        assertEquals(frame, clock.advance(frame)!!, 1e-7f)
+    }
+
+    @Test
+    fun `a dropped frame is consumed once rather than doubling the next step`() {
+        // One 60Hz interval on a 120Hz budget is a dropped frame. The next normal
+        // interval must be that interval alone: the old clock subtracted only the
+        // budget, kept the rest, and handed 16.7ms for every 8.3ms frame afterwards.
+        val clock = SeasonalStepClock(frameSeconds = 1f / 120f)
+        assertEquals(1f / 60f, clock.advance(1f / 60f)!!, 1e-4f)
+        assertEquals(1f / 120f, clock.advance(1f / 120f)!!, 1e-4f)
+    }
+
+    @Test
+    fun `a 120 target on a 144 panel does not collapse to every other frame`() {
+        // 144 / 120 is not an integer. Resetting the accumulator after each step
+        // rounded this down to a step every other frame (72Hz); draining a whole
+        // budget and keeping the remainder holds the requested cadence.
+        val clock = SeasonalStepClock(frameSeconds = 1f / 120f)
+        val frame = 1f / 144f
+        assertTrue("the first 144Hz frame is too early to step", clock.advance(frame) == null)
+        assertEquals(1f / 120f, clock.advance(frame)!!, 1e-4f)
+        assertEquals(1f / 120f, clock.advance(frame)!!, 1e-4f)
+    }
+
+    @Test
     fun `the sky settles and reacts, and the layer is wired to both`() {
         assertTrue(
             "the layer never creates a drift, so the settle switch does nothing",
@@ -259,6 +292,10 @@ class SeasonalParticleHostTest {
         assertTrue(
             "the category is never released when the sky is off or capped",
             host.contains("REQUESTED_FRAME_RATE_CATEGORY_DEFAULT")
+        )
+        assertTrue(
+            "the high category outlives this host: navigating away must reset it",
+            host.contains("DisposableEffect") && host.contains("onDispose")
         )
         // The loop's floor used to be sixty seconds of frame time, which ignored a
         // faster choice rather than honouring it: whatever the reader picked, the

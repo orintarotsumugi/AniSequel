@@ -52,8 +52,7 @@ import com.anisequel.ui.theme.LocalNovaBackdropBlur
  * spring from `ExpressiveMotion`. What is new here is the composition - a
  * translucent shelf over a faint ambient wash, and a rounded square app mark -
  * because a layout can feel like a different app without becoming a different
- * design system. That is also what makes switching back to the classic layout
- * safe: nothing in the palette or the motion changed.
+ * design system. Nothing in the palette or the motion changed to get here.
  */
 
 /** The shape every shelf and header in the new layout shares. */
@@ -165,9 +164,9 @@ private fun novaBlur(enabled: Boolean, radius: Dp): Modifier =
  * does. It carries the status-bar inset itself because it is handed to
  * `Scaffold` as a custom `topBar`, which does not add the inset for us.
  *
- * The settings control is the same destination the classic bar's gear opens, and
- * the avatar is the shared [ProfileAvatarButton], so the two entries to a
- * profile cannot drift about whether they are tappable while the viewer loads.
+ * The settings control opens the same destination as the bar's gear, and the
+ * avatar is the shared [ProfileAvatarButton], so the two entries to a profile
+ * cannot drift about whether they are tappable while the viewer loads.
  */
 @Composable
 fun NovaTopBar(

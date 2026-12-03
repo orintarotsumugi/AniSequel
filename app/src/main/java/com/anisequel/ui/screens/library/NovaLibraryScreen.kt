@@ -51,22 +51,21 @@ import com.anisequel.ui.theme.LocalLibraryViewMode
 import kotlinx.coroutines.launch
 
 /**
- * The new look's Library.
+ * The Library.
  *
  * ## What the shape does differently
  *
- * The classic Library is a single scrolling grid whose first rows are its
- * controls. That is a good browsing surface and a poor *answering* surface: the
- * type, the status and the sort all live inside the thing that scrolls away.
- * Here the header stays put - which list this is, how many are in it, and the
- * status row with its counts - and only the posters move underneath. It is the
- * reference layout's split, and it is the reason the type can be a two-way
- * choice rather than a third "All" bucket.
+ * A single scrolling grid puts its controls inside the thing that scrolls away.
+ * That is a good browsing surface and a poor *answering* surface: the type, the
+ * status and the sort all leave the screen. Here the header stays put - which
+ * list this is, how many are in it, and the status row with its counts - and only
+ * the posters move underneath. It is the reference layout's split, and it is the
+ * reason the type can be a two-way choice rather than a third "All" bucket.
  *
- * The filters, counts and ordering are the *same pure functions* the classic
- * page uses (`filterLibrary`, `libraryCounts`, `sortLibrary`), so a title can
- * never be filed differently depending on which look is on. Only the drawing is
- * new.
+ * The filters, counts and ordering are the *same pure functions* a profile's
+ * Library tab uses (`filterLibrary`, `libraryCounts`, `sortLibrary`), so a title
+ * can never be filed differently depending on where it is drawn. Only the
+ * drawing is new.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

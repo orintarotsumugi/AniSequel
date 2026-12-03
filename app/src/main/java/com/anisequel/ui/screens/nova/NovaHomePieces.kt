@@ -194,7 +194,7 @@ private fun NovaContinueCard(
  *
  * The planning control is the shared [QuickAddPlanningButton], which is how the
  * tick/cross confirmation reaches this layout without a second implementation -
- * and why the setting switches both looks at once.
+ * and why the row and the card share one control.
  */
 @Composable
 fun NovaSequelRow(
@@ -469,12 +469,10 @@ fun NovaSequelCard(
 /**
  * What the new Home draws while its first answer is in flight.
  *
- * The classic dashboard's skeleton is built from the classic page's sections -
- * a stats banner, a search field, five sequel cards - and drawing it under the
- * new look put the new bar over a page the reader had not chosen: the loading
- * state was the only screen in the app that ignored the layout setting. This
- * mirrors the shelf instead: the centred greeting, the two shortcut cards, the
- * continue rail and the rows below.
+ * The skeleton mirrors the shelf: the centred greeting, the two shortcut cards,
+ * the continue rail and the rows below. A generic dashboard skeleton - a stats
+ * banner, a search field, five sequel cards - described a page that no longer
+ * exists and put the top bar over different geometry.
  *
  * One shimmer clock for the whole page, and no scrolling - there is nothing to
  * scroll to yet, and a skeleton that can be dragged implies content behind it.

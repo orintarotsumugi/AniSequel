@@ -112,20 +112,6 @@ class UiTickerDisciplineTest {
     }
 
     @Test
-    fun `the refresh button keeps its name while it spins`() {
-        val source = ui("components/AniTopAppBar.kt")
-        assertTrue(
-            "the refresh button is described only by its icon, so the spinner leaves " +
-                "TalkBack with an unnamed disabled button for the whole refresh",
-            source.contains("\"Refreshing lists\"")
-        )
-        assertTrue(
-            "the resting name disappeared from the refresh button",
-            source.contains("\"Refresh lists\"")
-        )
-    }
-
-    @Test
     fun `the avatar button is described while it is disabled`() {
         val source = ui("components/ProfileAvatarButton.kt")
         assertTrue(
