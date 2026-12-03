@@ -402,12 +402,13 @@ data class MediaNode(
     /**
      * AniList's own user-submitted recommendations for this title.
      *
-     * Detail query only. This is not the local engine's "similar" shelf: it is
-     * the Recommendation connection AniList shows under a title, and the Nova
-     * page reads it directly so the row is about the title in front of the
-     * reader rather than the saved taste profile. The edge carries a
-     * [MediaNode], the same shape [MediaRelations] already uses; it is only ever
-     * parsed from the detail query, which selects the few fields the row draws.
+     * Detail query only. The Nova page's recommendation row is built from this
+     * connection, not from the local engine's taste profile: it is the
+     * Recommendation connection AniList shows under a title, so the row is about
+     * the title in front of the reader and works for manga as well as anime. The
+     * edge carries a [MediaNode], the same shape [MediaRelations] already uses; it
+     * is only ever parsed from the detail query, which selects the few fields the
+     * row draws.
      */
     val recommendations: MediaRecommendationConnection? = null
 ) {

@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,7 +38,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.ShimmerBox
+import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.rememberShimmerPhase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -80,8 +84,11 @@ import java.util.concurrent.TimeUnit
  * was doing a quarter of a second in, which reads as a broken card. So a document
  * that animates ([novaSvgIsAnimated]) keeps a real renderer while it is on screen
  * and gives it up when it scrolls away; a static one keeps the bitmap. The same
- * fallback serves a reader who has switched the system's animations off: nothing is
- * moving for them, so the still is the whole picture ([novaSvgCanBeCaptured]).
+ * fallback serves a reader who has switched the system's animations off, or who
+ * chose [MotionStyle.INSTANT] in the app: nothing is moving for them, so the still
+ * is the whole picture ([novaSvgCanBeCaptured]). The app setting has to be folded
+ * in here because Chromium only reads the *system* animator flag; without it an
+ * animated stat card kept scrolling under the one motion setting that says stop.
  *
  * ## What is not negotiable
  *
@@ -202,7 +209,12 @@ internal fun NovaDynamicSvg(
     modifier: Modifier = Modifier
 ) {
     var state by remember(url) { mutableStateOf<NovaSvgState>(NovaSvgState.Loading) }
-    var visible by remember(url) { mutableStateOf(false) }
+    // Not keyed on the URL: visibility belongs to this layout slot, not to the
+    // document in it. Keying it meant a different card reusing the slot started
+    // false and waited for another layout callback - and when the bounds and
+    // aspect ratio had not changed, that callback never came, so the new card
+    // never asked for its SVG.
+    var visible by remember { mutableStateOf(false) }
     val rootView = LocalView.current.rootView
 
     LaunchedEffect(url) {
@@ -231,12 +243,24 @@ internal fun NovaDynamicSvg(
             // plate, painted by the same skeleton every other screen uses
             // (`ShimmerBox`). The slot already reserved `DEFAULT_SVG_ASPECT`, so
             // nothing moves when the card arrives.
-            NovaSvgState.Loading -> ShimmerBox(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(DEFAULT_SVG_ASPECT),
-                shape = MaterialTheme.shapes.medium
-            )
+            NovaSvgState.Loading -> {
+                // The fetch itself waits for [visible]; the plate must wait with it.
+                // A card below the fold used to keep its own infinite shimmer running
+                // while the download had not even been asked for, so a long bio paid
+                // for a dozen sweeps nobody could see.
+                val phase = if (visible) {
+                    rememberShimmerPhase()
+                } else {
+                    remember { mutableFloatStateOf(0f) }
+                }
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(DEFAULT_SVG_ASPECT),
+                    shape = MaterialTheme.shapes.medium,
+                    phase = phase
+                )
+            }
 
             is NovaSvgState.Ready -> NovaSvgArtwork(url = url, asset = current.asset)
 
@@ -264,7 +288,9 @@ internal fun NovaDynamicSvg(
  */
 @Composable
 private fun NovaSvgArtwork(url: String, asset: NovaSvgAsset) {
-    if (novaSvgCanBeCaptured(asset, ValueAnimator.areAnimatorsEnabled())) {
+    val animatorsEnabled = ValueAnimator.areAnimatorsEnabled() &&
+        ExpressiveMotion.speed != MotionStyle.INSTANT
+    if (novaSvgCanBeCaptured(asset, animatorsEnabled)) {
         NovaSvgStillArtwork(url = url, asset = asset)
     } else {
         NovaSvgLiveArtwork(url = url, asset = asset)
@@ -350,7 +376,10 @@ private fun NovaSvgStillArtwork(url: String, asset: NovaSvgAsset) {
  */
 @Composable
 private fun NovaSvgLiveArtwork(url: String, asset: NovaSvgAsset) {
-    var onScreen by remember(url) { mutableStateOf(false) }
+    // Same reason as [NovaDynamicSvg]: the slot is on screen, whichever card is
+    // in it. Keying this on the URL would blank a live card whose replacement
+    // happened to have the same bounds.
+    var onScreen by remember { mutableStateOf(false) }
     val rootView = LocalView.current.rootView
 
     Box(

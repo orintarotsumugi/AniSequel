@@ -6,18 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -30,7 +19,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 
@@ -39,11 +27,11 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
  *
  * ## Why this exists
  *
- * `DashboardLoadingView` renders five [ShimmerCard]s at once. Each card used to
- * own a `rememberInfiniteTransition` and read its animated value while building
- * a `Brush`, which put a per-frame read in the *composition*: five simultaneous
- * full recompositions of five composables, five `List<Color>` allocations, and
- * five new `LinearGradient` shaders per frame, for the length of a network scan
+ * A list-shaped waiting state draws a dozen blocks at once, and each block used
+ * to own a `rememberInfiniteTransition` and read its animated value while
+ * building a `Brush`. That put a per-frame read in the *composition*: a dozen
+ * simultaneous full recompositions, a dozen `List<Color>` allocations, and a
+ * dozen new `LinearGradient` shaders per frame, for the length of a network scan
  * on a large account.
  *
  * Hoisting the transition means one driver for the whole list rather than one per
@@ -197,98 +185,6 @@ fun ShimmerBox(
     phase: State<Float> = rememberShimmerPhase()
 ) {
     Box(modifier = modifier.clip(shape).shimmerBackground(phase))
-}
-
-@Composable
-fun ShimmerCard(
-    modifier: Modifier = Modifier,
-    phase: State<Float> = rememberShimmerPhase()
-) {
-    val boxShape = MaterialTheme.shapes.extraSmall
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = CardDefaults.outlinedCardBorder()
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            // Header bar shimmer
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.6f)
-                    .height(20.dp)
-                    .clip(boxShape)
-                    .shimmerBackground(phase)
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                // Poster shimmer
-                Box(
-                    modifier = Modifier
-                        .width(104.dp)
-                        .height(148.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .shimmerBackground(phase)
-                )
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(148.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.9f)
-                                .height(18.dp)
-                                .clip(boxShape)
-                                .shimmerBackground(phase)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.6f)
-                                .height(14.dp)
-                                .clip(boxShape)
-                                .shimmerBackground(phase)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 54.dp, height = 20.dp)
-                                    .clip(boxShape)
-                                    .shimmerBackground(phase)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 54.dp, height = 20.dp)
-                                    .clip(boxShape)
-                                    .shimmerBackground(phase)
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp)
-                            .clip(boxShape)
-                            .shimmerBackground(phase)
-                    )
-                }
-            }
-        }
-    }
 }
 
 /**

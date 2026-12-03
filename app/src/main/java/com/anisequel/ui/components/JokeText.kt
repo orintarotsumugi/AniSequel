@@ -111,12 +111,18 @@ private fun TypewriterLine(
     style: TextStyle
 ) {
     val codePoints = remember(line) { line.codePointCount(0, line.length) }
+    val resumed = rememberIsResumed()
     // Counted in code points rather than chars: half a surrogate pair renders as a
     // replacement glyph, and a saved line or a stamp can legitimately contain one.
     var shown by remember(line) { mutableIntStateOf(0) }
 
-    LaunchedEffect(line, stepMillis) {
-        shown = 0
+    LaunchedEffect(line, stepMillis, resumed) {
+        // The reveal is a timed loop, not a spring: left running behind another
+        // app it finished every character where nobody could see it, and the
+        // reader returned to a full line that had silently typed itself. The
+        // counter is not reset here, so a pause freezes the line mid-reveal and
+        // resume carries on from the same character.
+        if (!resumed) return@LaunchedEffect
         while (shown < codePoints) {
             delay(stepMillis)
             shown += 1
@@ -135,10 +141,11 @@ private fun WordWriterLine(
     style: TextStyle
 ) {
     val words = remember(line) { line.split(' ') }
+    val resumed = rememberIsResumed()
     var shown by remember(line) { mutableIntStateOf(0) }
 
-    LaunchedEffect(line, stepMillis) {
-        shown = 0
+    LaunchedEffect(line, stepMillis, resumed) {
+        if (!resumed) return@LaunchedEffect
         while (shown < words.size) {
             delay(stepMillis)
             shown += 1

@@ -29,6 +29,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
@@ -118,7 +121,16 @@ internal fun NovaWavyRing(
     // One question, asked once: every loop this ring can run is gated on the same
     // three facts - the caller allows motion, the view is on screen, and the reader
     // has not asked for Instant.
-    val motionEnabled = animate && rememberIsResumed() &&
+    //
+    // "On screen" used to be an assumption rather than a check, and it was false:
+    // the summary strip's rings sit in the detail page's scrolling column, so a
+    // ring scrolled out of the viewport stayed composed - with its own infinite
+    // transition - for as long as the page stayed open. The doc on the loop helper
+    // already promised a ring nobody is looking at costs nothing; this is the
+    // measurement that makes the promise true.
+    val hostView = LocalView.current
+    var onScreen by remember { mutableStateOf(false) }
+    val motionEnabled = animate && rememberIsResumed() && onScreen &&
         ExpressiveMotion.speed != MotionStyle.INSTANT
     val loops = rememberNovaRingLoops(enabled = motionEnabled)
 
@@ -128,7 +140,19 @@ internal fun NovaWavyRing(
     val outline = remember { Path() }
     val accent = remember { Path() }
 
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier.onGloballyPositioned { coordinates ->
+            if (!coordinates.isAttached) return@onGloballyPositioned
+            val bounds = coordinates.boundsInWindow()
+            onScreen = bounds.height > 0f &&
+                bounds.width > 0f &&
+                bounds.bottom > 0f &&
+                bounds.top < hostView.height.toFloat() &&
+                bounds.right > 0f &&
+                bounds.left < hostView.width.toFloat()
+        },
+        contentAlignment = Alignment.Center
+    ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             // `fill.value` and both loop values are read here, in the draw lambda: the
             // animations redraw this Canvas and nothing else.
@@ -150,7 +174,8 @@ internal fun NovaWavyRing(
 }
 
 /**
- * The determinate ring's entrance: a spring from nothing to the share on screen.
+ * The determinate ring's entrance: a spring from nothing to the share on screen,
+ * settling on the fraction rather than bouncing past it.
  *
  * The "already played" flag is saved for the same reason the progress bar saves its
  * own: a `LazyColumn` disposes the items it has scrolled past, so a plain `remember`
@@ -175,7 +200,9 @@ private fun rememberNovaRingFill(
             return@LaunchedEffect
         }
         played = true
-        if (animate) fill.animateTo(target, ExpressiveMotion.FastSpatial) else fill.snapTo(target)
+        // Settle, not Fast: the ring is a measurement, so a frame of the spring
+        // must not paint more of the score than the score is.
+        if (animate) fill.animateTo(target, ExpressiveMotion.SettleSpatial) else fill.snapTo(target)
     }
     return fill
 }

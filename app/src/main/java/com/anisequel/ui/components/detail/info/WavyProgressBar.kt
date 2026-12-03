@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,6 +25,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
@@ -57,12 +61,14 @@ import com.anisequel.ui.theme.AniSequelTheme
  *
  * ## Motion
  *
- * The fill springs up from zero once per bar, with [ExpressiveMotion.FastSpatial]
- * - a bar that fills on arrival says "this is how far in you are" without the
- * viewer having to read the number beside it. The travelling phase is one
- * `rememberInfiniteTransition`, and it only runs when there is progress to show:
- * an idle bar has nothing to travel, and a looping animation on a screenful of
- * cards is exactly what the motion rules cap.
+ * The fill arrives once per bar with [ExpressiveMotion.SettleSpatial] - a bar
+ * that fills on arrival says "this is how far in you are" without the viewer
+ * having to read the number beside it. Settle rather than Fast: the fill is the
+ * progress, and a bouncy spring carries it past the true fraction and back, so a
+ * 7/12 title briefly paints more than seven episodes watched. The travelling
+ * phase is one `rememberInfiniteTransition`, and it only runs when there is
+ * progress to show: an idle bar has nothing to travel, and a looping animation on
+ * a screenful of cards is exactly what the motion rules cap.
  *
  * Both halves of that description were wrong in the code that this KDoc was
  * written for: the travelling phase was read in composition, so the card did
@@ -97,7 +103,7 @@ fun WavyProgressBar(
      *
      * An id is not an identity on its own, either. A walk crosses the anime/manga
      * boundary, where `anime/7` and `manga/7` are different shows, so the caller
-     * passes type *and* id (see [InfoProgressCard]); keyed on the id alone the saved
+     * passes type *and* id (see [NovaProgressCard]); keyed on the id alone the saved
      * flag survived the crossing and the second title's bar arrived full again.
      */
     entranceKey: Any? = null,
@@ -154,7 +160,7 @@ fun WavyProgressBar(
     // remembered fill sitting at zero for a bar that should be half full.
     LaunchedEffect(entranceKey, target, animate) {
         if (animate) {
-            fill.animateTo(target, ExpressiveMotion.FastSpatial)
+            fill.animateTo(target, ExpressiveMotion.SettleSpatial)
         } else {
             fill.snapTo(target)
         }
@@ -173,16 +179,24 @@ fun WavyProgressBar(
     //
     // Null while there is nothing to travel: an idle bar draws a still wave, and a
     // looping animation on a screenful of cards is exactly what the motion rules
-    // cap.
+    // cap. The earlier version deliberately did *not* gate on `target`, on the
+    // theory that flipping the composable shape at the moment a title gains its
+    // first episode would rebuild the transition under the reader. It also kept
+    // one infinite transition alive for every untouched bar on the page, and a
+    // transition nobody reads still asks the frame clock to wake every frame.
+    // Starting one when the fill starts is a single allocation at the same moment
+    // the fill's own `Animatable` starts; there is no visible rebuild to avoid.
     //
-    // Gated on the *clock*, not on the progress. It used to be `if (target > 0f)`,
-    // which flipped the composable shape every time a title went from untouched to
-    // one episode in - and back on the way through a list - disposing and
-    // rebuilding the transition at the exact moment the reader interacts with the
-    // bar. Whether the loop is allowed to exist at all is a visibility and a
-    // motion-style question, which is what [rememberIsResumed] and the Instant
-    // style answer; `target` only decides whether the phase is *read*, below.
+    // What is left is a visibility and motion-style question. [rememberIsResumed]
+    // answers only the lifecycle half: the bars live in a scrolling page, so a bar
+    // scrolled out of the window stayed composed and kept its own transition alive.
+    // Window bounds answer the other half, and the loop is null whenever either
+    // answer is no.
+    val hostView = LocalView.current
+    var onScreen by remember { mutableStateOf(false) }
     val animates = animate &&
+        target > 0f &&
+        onScreen &&
         rememberIsResumed() &&
         ExpressiveMotion.speed != MotionStyle.INSTANT
     val cycle: State<Float>? = if (animates) {
@@ -213,6 +227,16 @@ fun WavyProgressBar(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
+            .onGloballyPositioned { coordinates ->
+                if (!coordinates.isAttached) return@onGloballyPositioned
+                val bounds = coordinates.boundsInWindow()
+                onScreen = bounds.height > 0f &&
+                    bounds.width > 0f &&
+                    bounds.bottom > 0f &&
+                    bounds.top < hostView.height.toFloat() &&
+                    bounds.right > 0f &&
+                    bounds.left < hostView.width.toFloat()
+            }
     ) {
         val midY = size.height / 2f
         val wavelength = size.width / WAVES_ACROSS

@@ -22,7 +22,8 @@ middleman server.
 
 **Jump to:** [Features](#features) | [Install](#install) |
 [Build](#build-it) | [How it works](#how-it-works) | [Docs](#documentation) |
-[Contributing](#contributing) | [License](#license)
+[Contributing](#contributing) | [Contributors](#contributors) |
+[License](#license)
 
 ---
 
@@ -321,6 +322,29 @@ expensive way. The short version:
 - If a bug reached a build, the regression test is the deliverable.
 - `./gradlew test` must be green; CI is the final build. Lint is advisory, not
   the gate.
+
+---
+
+## Contributors
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="https://github.com/orintarotsumugi">
+        <img src="https://avatars.githubusercontent.com/u/139042138?s=256" width="96" height="96" alt="orintarotsumugi" />
+      </a><br />
+      <b><a href="https://github.com/orintarotsumugi">orintarotsumugi</a></b><br />
+      <sub>Creator and maintainer</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="https://github.com/itsmechinmoy">
+        <img src="https://avatars.githubusercontent.com/u/167056923?s=256" width="96" height="96" alt="itsmechinmoy" />
+      </a><br />
+      <b><a href="https://github.com/itsmechinmoy">itsmechinmoy</a></b><br />
+      <sub>Added the Dantotsu Comment DB comment system</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

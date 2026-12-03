@@ -107,7 +107,7 @@ internal fun DeviceCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.testTag("seasonal_frame_rate_row")
         ) {
-            // Enum order, so the row runs Auto - 30 - 60 - 120 - 144 and does not
+            // Enum order, so the row runs Auto - 60 - 120 - 144 and does not
             // reshuffle itself when the panel changes rate under the reader.
             SeasonalFrameRate.entries.forEach { option ->
                 AnimatedVisibility(
@@ -230,7 +230,7 @@ private fun screenReport(screen: SeasonalScreen, resolvedHz: Int, tierName: Stri
             else "This screen reports no rate"
         )
         if (rates.isNotEmpty()) append(", and can be set to ${rates.joinToString(", ")} Hz")
-        append(". The sky is stepping at $resolvedHz Hz on the $tierName drawing budget.")
+        append(". The sky is stepping at $resolvedHz Hz with the $tierName quality budget.")
     }
 }
 

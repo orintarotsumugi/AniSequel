@@ -23,7 +23,7 @@ class InfoFullScreenInsetTest {
     @Test
     fun `the info list does not consume the navigation band twice`() {
         val page = source(
-            "app/src/main/java/com/anisequel/ui/components/detail/info/InfoPage.kt"
+            "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoPage.kt"
         )
 
         assertFalse(
@@ -40,7 +40,7 @@ class InfoFullScreenInsetTest {
     @Test
     fun `hero actions and the detail capsule lift in immersive mode`() {
         val hero = source(
-            "app/src/main/java/com/anisequel/ui/components/detail/info/InfoHero.kt"
+            "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoHero.kt"
         )
         val sheet = source(
             "app/src/main/java/com/anisequel/ui/components/detail/SequelDetailSheet.kt"

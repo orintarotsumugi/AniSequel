@@ -211,16 +211,13 @@ now reports `hasVisualOverflow` from layout, and the flag is sticky — once
 expanded every paragraph is unbounded, so a mirrored flag would make "Show less"
 vanish the moment it was pressed.
 
-### The second title page
+### One title page
 
-Settings → Interface → App layout also offers an **Info page** choice: Classic is
-the page above, and Nova is a second shell over the same data. The choice is a
-separate preference (`info_page_style`, `InfoPageStyle`) rather than a third
-value on `AppLayout`, because the Home look and the title-page look are different
-questions; an install that never touches the switch now opens in Nova, while an
-explicit Classic choice is kept. The detail
-sheet dispatches once, in `SequelDetailSheet`, and the two pages share every
-section composable, the scroll-derived helpers and the entry editor.
+Every title opens the Nova page. There is no second shell and no Info page
+preference: `SequelDetailSheet` dispatches once, and `NovaInfoPage` owns the
+scroll-derived helpers, the section composables and the entry editor. The classic
+page and its Settings choice were removed; a leftover value in DataStore is never
+read, and every title opens Nova.
 
 The redesign changes the *reading order*, not the facts. The hero is the
 full-bleed key art (banner or cover, following the reader's backdrop source),

@@ -452,6 +452,17 @@ fun AniSequelTheme(
     /** Subtle blur accents on Nova/home backdrops; off by default for performance. */
     novaBackdropBlur: Boolean = false,
     /**
+     * Whether a scheme change cross-fades every colour role.
+     *
+     * True for the app: a title opening and a wallpaper change both rely on the
+     * scheme easing rather than cutting. False while the stored scheme is still
+     * being read - the first target is only the default, and animating 48 roles
+     * away from it spends the launch's spare frames on a transition the reader
+     * never asked to see - and for first-run setup previews, which are a draft
+     * theme nested inside a page of chips. See [rememberAnimatedColorScheme].
+     */
+    animateColors: Boolean = true,
+    /**
      * The display density the whole app draws at, in dpi.
      *
      * A theme parameter rather than a wrapper around the Activity's content because
@@ -596,7 +607,7 @@ fun AniSequelTheme(
     // Every role eases to its new value instead of cutting. This is read after
     // the true-black and custom-background overrides so those are animated too,
     // and it is the scheme the M3 components actually receive.
-    val animatedColorScheme = rememberAnimatedColorScheme(colorScheme)
+    val animatedColorScheme = rememberAnimatedColorScheme(colorScheme, animateColors)
 
     // The reader's type, resolved once per change: the family from the local
     // files (or the system face) and the whole scale at their reading size. Keyed

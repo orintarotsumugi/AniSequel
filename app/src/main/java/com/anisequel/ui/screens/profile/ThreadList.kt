@@ -16,9 +16,15 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +34,29 @@ import com.anisequel.domain.usecase.CommentWindow
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.viewmodel.CommentThreadStore
+
+/**
+ * How long a comment fetch gets before its skeleton is allowed to paint.
+ *
+ * A thread opened from a warm feed often answers within a frame or two, and drawing
+ * the skeleton on the first frame made that fast answer flash: three grey rows
+ * appeared, the shimmer moved a few pixels, and the real comments replaced them.
+ * Waiting a beat first means a fast thread never shows the skeleton at all, while
+ * a slow one still gets the shape of the rows it is waiting for. The wait is well
+ * under the time a reader reads as "working", so it does not turn a normal open
+ * into a blank pause.
+ */
+internal const val COMMENT_SKELETON_REVEAL_DELAY_MILLIS = 180L
+
+/**
+ * Whether the comment skeleton has waited long enough to be worth drawing.
+ *
+ * Split out of the composable so the one decision a device cannot show a unit
+ * test - "a fast answer never reaches the skeleton" - is a plain comparison. The
+ * wait starts when a fetch begins and the remembered value resets on the next one.
+ */
+internal fun commentSkeletonDue(isLoading: Boolean, waitedMillis: Long): Boolean =
+    isLoading && waitedMillis >= COMMENT_SKELETON_REVEAL_DELAY_MILLIS
 
 /**
  * The list itself: which waiting state is drawn, the rows that sit above the
@@ -75,6 +104,24 @@ internal fun ColumnScope.ThreadList(
         // row" effect expects an empty list, not fifty rows of somebody else's
         // conversation.
         key(state.activityId) {
+            // Held back for a beat: a cached thread never reaches this state, and an
+            // uncached one that answers quickly should not rent the screen for a
+            // skeleton it is about to replace. Keying the remembered wait on the
+            // fetch resets it to zero in the same composition that starts the next
+            // one, rather than leaving last fetch's 180 behind for a frame.
+            var waitedMillis by remember(state.activityId, state.isLoading) {
+                mutableLongStateOf(0L)
+            }
+            LaunchedEffect(state.activityId, state.isLoading) {
+                if (state.isLoading) {
+                    delay(COMMENT_SKELETON_REVEAL_DELAY_MILLIS)
+                    waitedMillis = COMMENT_SKELETON_REVEAL_DELAY_MILLIS
+                }
+            }
+            val showSkeleton = commentSkeletonDue(
+                isLoading = state.isLoading,
+                waitedMillis = waitedMillis
+            )
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
                 // The list is keyed by reply id, and a repeated key is a hard
@@ -103,33 +150,7 @@ internal fun ColumnScope.ThreadList(
                 }
 
                 when {
-                    state.isLoading -> item(key = "loading", contentType = "loading") {
-                        // The rows that are coming, at the sizes they will have. A
-                        // spinner here was the one waiting state in the app whose shape
-                        // was already known and thrown away.
-                        //
-                        // The shimmer is owned by this item rather than by the sheet: an
-                        // infinite transition composed above the list kept ticking while
-                        // comments were on screen and while the editor covered them, for
-                        // a skeleton that was not drawn. Composed here, it exists only
-                        // for as long as the waiting state does.
-                        // The rows that replace it already fade in on the list's effect
-                        // tokens; this slot was the one that simply vanished, so the wait
-                        // ended in a cut. On the same pair the swap reads as one state
-                        // becoming the next rather than as a screen being swapped out.
-                        CommentRowsSkeleton(
-                            phase = rememberShimmerPhase(),
-                            modifier = Modifier.animateItem(
-                                // The placement spec too: without it this slot kept
-                                // Compose's default spring, so the skeleton moved on a
-                                // different physics from every row that replaced it and
-                                // ignored the Motion style setting while doing so.
-                                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
-                                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
-                                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
-                            )
-                        )
-                    }
+                    state.isLoading -> if (showSkeleton) commentSkeletonItem()
 
                     state.replies.isEmpty() -> threadEmptyContent(
                         state = state,
@@ -198,6 +219,43 @@ internal fun ColumnScope.ThreadList(
                 }
             )
         }
+    }
+}
+
+/**
+ * The comment skeleton as one lazy item.
+ *
+ * Kept beside [ThreadList] rather than inline in its when: the hold-back is a
+ * condition on the *branch*, and nesting the item under it only to indent it back
+ * again makes the loading state harder to read than the rows it stands in for.
+ */
+private fun LazyListScope.commentSkeletonItem() {
+    item(key = "loading", contentType = "loading") {
+        // The rows that are coming, at the sizes they will have. A spinner here was
+        // the one waiting state in the app whose shape was already known and thrown
+        // away.
+        //
+        // The shimmer is owned by this item rather than by the sheet: an infinite
+        // transition composed above the list kept ticking while comments were on
+        // screen and while the editor covered them, for a skeleton that was not
+        // drawn. Composed here, it exists only for as long as the waiting state
+        // does.
+        // The rows that replace it already fade in on the list's effect tokens; this
+        // slot was the one that simply vanished, so the wait ended in a cut. On the
+        // same pair the swap reads as one state becoming the next rather than as a
+        // screen being swapped out.
+        CommentRowsSkeleton(
+            phase = rememberShimmerPhase(),
+            modifier = Modifier.animateItem(
+                // The placement spec too: without it this slot kept Compose's
+                // default spring, so the skeleton moved on a different physics from
+                // every row that replaced it and ignored the Motion style setting
+                // while doing so.
+                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+            )
+        )
     }
 }
 

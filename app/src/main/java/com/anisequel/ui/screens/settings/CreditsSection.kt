@@ -97,7 +97,7 @@ import com.anisequel.ui.theme.AniSequelTheme
 internal fun CreditsSectionBody(modifier: Modifier = Modifier) {
     SettingsScrollColumn(modifier) {
         DeveloperCard()
-        HelpersCard()
+        ContributorsCard()
         MentionsCard()
         Spacer(modifier = Modifier.height(24.dp))
     }
@@ -189,17 +189,17 @@ private fun DeveloperCard() {
 }
 
 /**
- * Three developers whose apps this one learned from.
+ * The other people who made this app better.
  *
  * A `SectionCard` rather than three hero cards: they are one subject ("the help"),
  * and three surfaces with a border each would read as three sections of the page.
  */
 @Composable
-private fun HelpersCard() {
+private fun ContributorsCard() {
     SectionCard(
-        title = "Helpers",
+        title = "Contributors",
         icon = AppVectorIcons.SectionHelp,
-        subtitle = "Other app developers who made this one better"
+        subtitle = "People who made this app better"
     ) {
         HELPERS.forEachIndexed { index, credit ->
             if (index > 0) {
@@ -525,8 +525,9 @@ private val HELPERS = listOf(
         // have here. Pinned as his own URL rather than re-hosted, so the credit
         // points at the source of the image he chose.
         avatarUrl = "https://files.catbox.moe/o45l03.gif",
-        note = "Maintaining Dantotsu from Rebelonion, and a lot of help with this " +
-            "app and its suggestions.",
+        note = "Added the Dantotsu Comment DB comment system to this app. " +
+            "Maintains Dantotsu from Rebelonion, and a lot of help with this app " +
+            "and its suggestions.",
         apps = listOf(
             CreditLink(
                 label = "Dantotsu",

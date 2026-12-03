@@ -56,6 +56,20 @@ class ProfileDetailUniversalityTest {
     private val profileDestination = source("com/anisequel/ui/navigation/ProfileDestination.kt")
     private val profileScreen = source("com/anisequel/ui/screens/profile/UserProfileScreen.kt")
     private val homeTab = source("com/anisequel/ui/screens/profile/ProfileHomeTab.kt")
+    private val infoPageHost = source(
+        "com/anisequel/ui/components/detail/info/InfoPageHost.kt"
+    )
+    private val interfaceSections = source("com/anisequel/ui/screens/settings/InterfaceSections.kt")
+    private val settingsSearch = source(
+        "com/anisequel/ui/screens/settings/SettingsSearchIndex.kt"
+    )
+    private val notificationScreen = source(
+        "com/anisequel/ui/screens/notifications/NotificationMediaScreen.kt"
+    )
+    private val notificationNav = source(
+        "com/anisequel/ui/navigation/NotificationNavGraph.kt"
+    )
+    private val detailSheet = source("com/anisequel/ui/components/detail/SequelDetailSheet.kt")
 
     /**
      * The route call sites, read from every `*NavGraph.kt` builder rather than
@@ -96,6 +110,94 @@ class ProfileDetailUniversalityTest {
         assertTrue(
             "ProfileDestination has to forward the host to the screen it builds",
             profileDestination.contains("detailHost = detailHost")
+        )
+    }
+
+    @Test
+    fun `the title page is Nova from every entry point`() {
+        assertTrue(
+            "the shared host must draw the one page, not switch on a setting",
+            infoPageHost.contains("NovaInfoPage(")
+        )
+        assertFalse(
+            "the classic page was the second layout; keeping its branch lets the " +
+                "same title open differently again",
+            infoPageHost.contains("AnimeInfoPage(") || infoPageHost.contains("useNova")
+        )
+        assertFalse(
+            "a selector for a page that can no longer be chosen is a dead control",
+            interfaceSections.contains("info_page_style_row")
+        )
+        assertFalse(
+            "search must not offer a setting the Interface page no longer has",
+            settingsSearch.contains("id = \"info_page\"")
+        )
+    }
+
+    @Test
+    fun `the shared sheet cannot inherit a friends no-op`() {
+        assertTrue(
+            "the sheet must still take a friends loader",
+            detailSheet.contains("onLoadFriends: (Int, String?) -> Unit")
+        )
+        assertFalse(
+            "a default loader is how the notification route lost the row: every host " +
+                "compiled while one of them silently loaded nothing",
+            detailSheet.contains("onLoadFriends: (Int, String?) -> Unit =")
+        )
+    }
+
+    @Test
+    fun `every detail sheet host loads friends`() {
+        val sheets = listOf(
+            "com/anisequel/ui/screens/dashboard/DashboardScreen.kt",
+            "com/anisequel/ui/screens/library/LibraryScreen.kt",
+            "com/anisequel/ui/screens/nova/NovaScheduleScreen.kt",
+            "com/anisequel/ui/screens/nova/NovaSearchScreen.kt",
+            "com/anisequel/ui/screens/profile/UserProfileScreen.kt",
+            "com/anisequel/ui/screens/studio/StudioScreen.kt",
+            "com/anisequel/ui/screens/notifications/NotificationMediaScreen.kt"
+        )
+        sheets.forEach { relative ->
+            val text = source(relative)
+            val calls = Regex("""SequelDetailSheet\(""").findAll(text)
+            assertTrue("$relative no longer opens the shared sheet", calls.any())
+            calls.forEach { match ->
+                val call = text.substring(
+                    match.range.first,
+                    minOf(text.length, match.range.first + 1_400)
+                )
+                assertTrue(
+                    "$relative opens SequelDetailSheet without onLoadFriends; the " +
+                        "sheet's default is a no-op, so that host silently loses the " +
+                        "friends row",
+                    call.contains("onLoadFriends")
+                )
+                assertTrue(
+                    "$relative opens SequelDetailSheet without a friends list",
+                    call.contains("friends =")
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `a notification's title draws the shared friends row`() {
+        assertTrue(
+            "the notification media route must receive the app's one host",
+            notificationNav.contains("detailHost = detailHost")
+        )
+        assertTrue(
+            "the screen must take that host rather than fetching apart from it",
+            notificationScreen.contains("detailHost: MediaDetailHost")
+        )
+        assertTrue(
+            "and it must hand the sheet the host's friends request",
+            notificationScreen.contains("onLoadFriends = detailHost.onLoadFriends")
+        )
+        assertTrue(
+            "the card reads the row by the same key the host filed it under",
+            notificationScreen.contains("friends = friendRows[loaded.mediaCoverKey]")
         )
     }
 

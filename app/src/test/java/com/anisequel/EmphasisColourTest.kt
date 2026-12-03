@@ -347,7 +347,6 @@ class EmphasisColourTest {
             "ui/screens/settings/SettingsChoiceChip.kt" to "emphasis.disabled",
             "ui/screens/settings/SettingsHub.kt" to "rememberVerdictColor",
             "ui/screens/settings/SettingsComponents.kt" to "rememberStateColor",
-            "ui/screens/settings/LayoutPreviews.kt" to "emphasis.skeleton",
             "ui/screens/settings/MotionSection.kt" to "emphasis.divider",
             "ui/screens/settings/SequelStylePreviews.kt" to "alpha = 0.68f",
             "ui/components/EngagementAction.kt" to "emphasis.disabled",

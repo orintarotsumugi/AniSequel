@@ -9,12 +9,9 @@ import com.anisequel.data.model.NextAiringEpisode
 import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.data.model.airingCountdown
 import com.anisequel.data.model.airingLineAt
-import com.anisequel.data.model.progressCardStatesAiring
 import com.anisequel.data.model.upcomingAiring
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -40,10 +37,9 @@ import org.junit.Test
  */
 class AiringLineTest {
 
-    // Relative to the real clock, not a fixed instant: `progressCardStatesAiring`
-    // reads the wall clock (it is a composition-time property, not a pure
-    // function), so a fixture pinned to 2023 was describing an airing two years
-    // past and the predicate answered false for a show that is about to air.
+    // Relative to the real clock, not a fixed instant: the airing predicates read
+    // the wall clock, so a fixture pinned to 2023 was describing an airing two
+    // years past and answered false for a show that is about to air.
     private val now = System.currentTimeMillis() / 1000 * 1000
     private val seconds = now / 1000
 
@@ -160,19 +156,5 @@ class AiringLineTest {
         assertNull(finished.upcomingAiring(now))
         assertNull(finished.airingCountdown(now))
         assertNull(finished.airingLineAt(now)?.sentence)
-    }
-
-    @Test
-    fun `the progress card only claims the sentence when it can print it`() {
-        // True only when the wave can be drawn *and* the line has a number and a
-        // time - the combination that leaves the details grid silent.
-        assertTrue(anime(episodes = 12).progressCardStatesAiring)
-        // The bug: a tracked show with an unannounced length has progress and an
-        // airing, but no wave - so the grid was told the progress card had it.
-        assertFalse(anime(episodes = null).progressCardStatesAiring)
-        // No progress recorded, no progress card.
-        assertFalse(anime(progress = null).progressCardStatesAiring)
-        // No airing at all, nothing for the card to state.
-        assertFalse(anime(airingAt = null).progressCardStatesAiring)
     }
 }
