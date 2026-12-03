@@ -118,13 +118,20 @@ internal fun DantotsuCommentComposerSheet(
     fun restyleAttachedPhoto(url: String, style: EmbedStyle) {
         val span = MediaAttachment.embedSpanFor(draft.text, url) ?: return
         val markup = MediaAttachment.embedMarkdown(url, style.width, style.framing)
+        // `replaceEmbedSpan` returns the edit, not a field value: the activity
+        // composer feeds it through `apply`, but this sheet owns a raw
+        // `TextFieldValue`, so the draft and its caret have to be rebuilt here.
+        val edit = replaceEmbedSpan(
+            text = draft.text,
+            span = span,
+            markup = markup,
+            selectionStart = draft.selection.start,
+            selectionEnd = draft.selection.end
+        )
         onDraftChange(
-            replaceEmbedSpan(
-                text = draft.text,
-                span = span,
-                markup = markup,
-                selectionStart = draft.selection.start,
-                selectionEnd = draft.selection.end
+            TextFieldValue(
+                text = edit.text,
+                selection = TextRange(edit.selectionStart, edit.selectionEnd)
             ).clippedToCommentLimit()
         )
     }
