@@ -1,17 +1,35 @@
 package com.anisequel
 
 import com.anisequel.data.model.themeSongsSummary
+import com.anisequel.data.network.AnimeThemeArtistDto
+import com.anisequel.data.network.AnimeThemeArtistNameDto
+import com.anisequel.data.network.AnimeThemeAudioDto
 import com.anisequel.data.network.AnimeThemeDto
 import com.anisequel.data.network.AnimeThemeEntryDto
+import com.anisequel.data.network.AnimeThemeEntryGraphQlDto
+import com.anisequel.data.network.AnimeThemeGraphQlDto
+import com.anisequel.data.network.AnimeThemePerformanceDto
 import com.anisequel.data.network.AnimeThemeSongDto
+import com.anisequel.data.network.AnimeThemeSongGraphQlDto
+import com.anisequel.data.network.AnimeThemeTitleDto
+import com.anisequel.data.network.AnimeThemeVideoConnectionDto
 import com.anisequel.data.network.AnimeThemeVideoDto
+import com.anisequel.data.network.AnimeThemeVideoGraphQlDto
+import com.anisequel.data.network.ANIME_THEMES_GRAPHQL_URL
+import com.anisequel.data.network.AnimeThemesGraphQlAnimeDto
+import com.anisequel.data.network.AnimeThemesResourceConnectionDto
+import com.anisequel.data.network.AnimeThemesResourceDto
+import com.anisequel.data.network.hasAniListResource
+import com.anisequel.data.network.toDto
 import com.anisequel.data.network.toThemeSongs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The anime title page's opening/ending row, mapped from AnimeThemes' JSON.
+ * The anime title page's opening/ending row, mapped from AnimeThemes' GraphQL.
  *
  * The section is the only part of the page fed by a service other than AniList,
  * and the response has three shapes that bite in review rather than on a device:
@@ -118,5 +136,99 @@ class ThemeSongsTest {
         assertEquals("2 openings · 2 endings", songs.themeSongsSummary())
         assertEquals("1 opening", songs.take(1).themeSongsSummary())
         assertEquals("1 ending", songs.drop(2).take(1).themeSongsSummary())
+ }
+
+ @Test
+ fun `the GraphQL endpoint is the documented one`() {
+ assertEquals("https://graphql.animethemes.moe/", ANIME_THEMES_GRAPHQL_URL)
+ }
+
+ /**
+  * The GraphQL shape is the one the request now reads. Its performer, audio and
+  * episode fields are what the card and the player draw, and the JSON:API model
+  * never had any of them - so the mapping is pinned here rather than by a
+  * network test.
+  */
+ @Test
+ fun `the GraphQL mapper keeps the artist, audio and episode range`() {
+ val anime = AnimeThemesGraphQlAnimeDto(
+ id = 16498,
+ resources = AnimeThemesResourceConnectionDto(
+ nodes = listOf(AnimeThemesResourceDto(site = "ANILIST", externalId = 16498))
+ ),
+ animethemes = listOf(
+ AnimeThemeGraphQlDto(
+ id = 1,
+ type = "ED",
+ sequence = 1,
+ slug = "ED1",
+ song = AnimeThemeSongGraphQlDto(
+ title = AnimeThemeTitleDto(romaji = "Utsukushiki Zankoku na Sekai"),
+ performances = listOf(
+ AnimeThemePerformanceDto(
+ artist = AnimeThemeArtistDto(
+ name = AnimeThemeArtistNameDto(main = "Youko Hikasa")
+ )
+ )
+ )
+ ),
+ animethemeentries = listOf(
+ AnimeThemeEntryGraphQlDto(
+ episodes = "1-13",
+ spoiler = true,
+ videos = AnimeThemeVideoConnectionDto(
+ nodes = listOf(
+ AnimeThemeVideoGraphQlDto(
+ link = "https://v.animethemes.moe/x.webm",
+ audio = AnimeThemeAudioDto(link = "https://a.animethemes.moe/x.ogg")
+ )
+ )
+ )
+ )
+ )
+ )
+ )
+ )
+
+ val song = anime.animethemes.orEmpty().map { it.toDto() }.toThemeSongs("cover").single()
+
+ assertEquals("Youko Hikasa", song.artist)
+ assertEquals("https://a.animethemes.moe/x.ogg", song.audioUrl)
+ assertEquals("1-13", song.episodes)
+ assertTrue(song.spoiler)
+ }
+
+ /**
+  * The service can answer with a title of a different namespace under the same
+  * id. The resource mapping is the only field that disproves it, so an answer
+  * without a matching ANILIST resource must never become a card.
+  */
+ @Test
+ fun `the mapper refuses a candidate whose AniList resource does not match`() {
+ val wrongSite = AnimeThemesGraphQlAnimeDto(
+ id = 7,
+ resources = AnimeThemesResourceConnectionDto(
+ nodes = listOf(AnimeThemesResourceDto(site = "MAL", externalId = 7))
+ )
+ )
+ val wrongId = AnimeThemesGraphQlAnimeDto(
+ id = 7,
+ resources = AnimeThemesResourceConnectionDto(
+ nodes = listOf(AnimeThemesResourceDto(site = "ANILIST", externalId = 8))
+ )
+ )
+ val right = AnimeThemesGraphQlAnimeDto(
+ id = 7,
+ resources = AnimeThemesResourceConnectionDto(
+ nodes = listOf(
+ AnimeThemesResourceDto(site = "MAL", externalId = 7),
+ AnimeThemesResourceDto(site = "ANILIST", externalId = 7)
+ )
+ )
+ )
+
+ assertFalse(wrongSite.hasAniListResource(7))
+ assertFalse(wrongId.hasAniListResource(7))
+ assertTrue(right.hasAniListResource(7))
+ }
     }
-}

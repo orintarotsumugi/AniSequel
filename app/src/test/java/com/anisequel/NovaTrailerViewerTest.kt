@@ -217,13 +217,20 @@ class NovaTrailerViewerTest {
         val embed = codeOnly(File(root, EMBED).readText())
 
         val visible = embed.indexOf("webView.visibility = View.VISIBLE")
-        val play = embed.indexOf("playNovaTrailer(webView)")
         assertTrue("the view has to be shown somewhere", visible >= 0)
+        val animation = embed.indexOf("webView.postOnAnimation", visible)
+        val drawn = embed.indexOf("webView.post {", animation)
+        val play = embed.indexOf("playNovaTrailer(webView)", drawn)
         assertTrue("and the play command has to follow that switch", play > visible)
         assertTrue(
             "the play command has to wait for the visibility change to reach the window",
-            embed.contains("webView.postOnAnimation")
+            animation >= 0
         )
+        // `postOnAnimation` runs before the frame is drawn. A message posted from
+        // inside it is delivered after that frame has been traversed, so this is the
+        // first point at which Chromium has a visible surface to attach the picture to.
+        assertTrue("the play has to wait for a frame that was actually drawn", drawn > animation)
+        assertTrue("and the play command has to follow that frame", play > drawn)
         assertFalse("the page must not start itself while hidden", embed.contains("autoplay=1"))
         assertFalse(
             "onReady must not play before the reveal",
@@ -431,6 +438,27 @@ class NovaTrailerViewerTest {
         assertTrue(text.contains("webView.visibility = View.VISIBLE"))
     }
 
+    /**
+     * The video surface is not wrapped in a Compose layer.
+     *
+     * `Modifier.clip` and `Modifier.graphicsLayer` both render the node, and the
+     * `AndroidView` inside it, into an offscreen RenderNode. Chromium composites the
+     * video plane on its own path, outside that node, so the page can draw normally
+     * with no video in it - the exact "audio is working, the picture is black"
+     * report. The stage therefore keeps only size, a background and a test tag; the
+     * black backing is painted behind the view, never used to composite it.
+     */
+    @Test
+    fun `the video surface is not clipped or composited by compose`() {
+        val viewer = codeOnly(File(root, VIEWER).readText())
+        val stage = viewer
+            .substringAfter("private fun NovaTrailerStage(")
+            .substringBefore("private fun NovaTrailerTimeline(")
+
+        assertFalse("a clip is an offscreen layer around the video surface", stage.contains(".clip("))
+        assertFalse("a graphics layer is the same trap", stage.contains("graphicsLayer"))
+    }
+
     @Test
     fun `a console line is a signal only when it is one the page wrote`() {
         assertEquals(
@@ -501,6 +529,41 @@ class NovaTrailerViewerTest {
         assertFalse(isNovaTrailerRetryable(101))
         assertFalse(isNovaTrailerRetryable(150))
         assertFalse(isNovaTrailerRetryable(153))
+    }
+
+    /**
+     * The application itself is on the hardware path.
+     *
+     * A WebView can only hand Chromium a video surface from a hardware-accelerated
+     * window. The platform default is on, but a build that sets it off at the
+     * application level draws the player chrome and leaves the picture black on every
+     * device, with no code in the trailer to blame. The manifest says it explicitly.
+     */
+    @Test
+    fun `the application draws the trailer on the hardware path`() {
+        val manifest = File(root, "app/src/main/AndroidManifest.xml").readText()
+
+        assertTrue(manifest.contains("android:hardwareAccelerated=\"true\""))
+    }
+
+    /**
+     * A retry builds a new `WebView`; the old page may still be talking.
+     *
+     * A console line already in flight when the reader taps retry arrives on the same
+     * main thread after the old view is released. Without an identity check it would
+     * reveal the new attempt - or mark it failed - before the new page has said
+     * anything, which is the old `onReady`-after-`onError` disagreement one attempt
+     * removed. The captured attempt is what makes the old page a stranger.
+     */
+    @Test
+    fun `a page a retry replaced cannot signal the new attempt`() {
+        val embed = codeOnly(File(root, EMBED).readText())
+        val viewer = codeOnly(File(root, VIEWER).readText())
+
+        assertTrue(embed.contains("isCurrentAttempt: () -> Boolean"))
+        assertTrue("a late ready from the old page must not reveal the new stage", embed.contains("if (!isCurrentAttempt()) return@player"))
+        assertTrue("and a late failure must not replace it either", embed.contains("if (!isCurrentAttempt()) return@deliver"))
+        assertTrue(viewer.contains("isCurrentAttempt = { session.attempt == attempt }"))
     }
 
     private fun codeOnly(text: String): String =
