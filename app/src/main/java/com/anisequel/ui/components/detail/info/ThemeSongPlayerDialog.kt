@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -290,7 +291,7 @@ private fun ThemeSongPlaybackModeRow(
  * here makes the order explicit: check, video, audio, then the failure panel.
  */
 @Composable
-private fun ThemeSongPlayerStage(
+private fun ColumnScope.ThemeSongPlayerStage(
     video: String?,
     audio: String?,
     useAudio: Boolean,
