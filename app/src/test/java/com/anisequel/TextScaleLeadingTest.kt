@@ -45,7 +45,7 @@ import org.junit.Test
  *   [asHeroTitle] - keep that property at every stop the slider offers;
  * - no source file pins a `lineHeight` to a literal on a style whose font size is
  *   still the theme's, which is the exact shape of the bug. The miniature preview
- *   styles in `LayoutPreviews.kt` pin *both* size and leading, so they are a
+ *   styles in `PreviewMiniStyles.kt` pin *both* size and leading, so they are a
  *   different thing and are allowed by the last rule.
  */
 class TextScaleLeadingTest {

@@ -71,7 +71,6 @@ import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.domain.color.ArgbHex
 import com.anisequel.domain.list.ListStatuses
-import com.anisequel.domain.ui.InfoPageStyle
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.domain.ui.SequelSeason
 import com.anisequel.ui.components.AppVectorIcons
@@ -82,7 +81,6 @@ import com.anisequel.ui.components.cards.LocalPosterUniqueSeasons
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.posterLookupTitle
 import com.anisequel.ui.components.detail.comments.MediaCommentsPage
-import com.anisequel.ui.components.detail.info.AnimeInfoPage
 import com.anisequel.ui.components.detail.info.InfoPageArgs
 import com.anisequel.ui.components.detail.info.InfoPageHost
 import com.anisequel.ui.components.detail.info.DetailAppearanceLayer
@@ -95,7 +93,6 @@ import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.CoverColors
 import com.anisequel.ui.theme.DialogImmersiveEffect
 import com.anisequel.ui.theme.LocalImmersiveMode
-import com.anisequel.ui.theme.LocalInfoPageStyle
 import com.anisequel.ui.theme.immersiveDisplayInsets
 import com.anisequel.ui.viewmodel.DantotsuCommentsStore
 import com.anisequel.ui.viewmodel.QuickAddStatus
@@ -209,7 +206,6 @@ internal fun SequelDetailPage(
 
         Box(modifier = Modifier.fillMaxSize()) {
             InfoPageHost(
-                useNova = LocalInfoPageStyle.current == InfoPageStyle.NOVA,
                 args = InfoPageArgs(
                     subject = subject,
                     isDetailLoading = isDetailLoading,

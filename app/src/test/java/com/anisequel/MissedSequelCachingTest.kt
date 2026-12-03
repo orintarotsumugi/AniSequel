@@ -13,7 +13,7 @@ import org.junit.Test
 /**
  * The derived values on [MissedSequel] are memoised.
  *
- * `SequelCard` reads `description`, `topTags`, `topRanking` and `airingSeason`
+ * The Home sequel card reads `description`, `topTags`, `topRanking` and `airingSeason`
  * for every visible row, and it recomposes on every scroll frame. Recomputing
  * them meant re-running the synopsis regex and re-filtering/re-sorting/mapping
  * the tag list a few hundred times a second to produce the same value each time.

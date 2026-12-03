@@ -15,10 +15,10 @@ import org.junit.Test
  * and nothing else. The card names the watched entry the recommendation hangs off,
  * which is the one line on the page that points at a *different* title, and the
  * `onOpenMedia` lambda that would have followed it was already in scope at the call
- * site in `infoPageItems` and simply was not passed. So a tap on the card did
+ * site in the page's section list and simply was not passed. So a tap on the card did
  * nothing at all: no ripple, no navigation, no accessibility action. The dashboard's
- * own relation banner had been given exactly this tap (`SequelRelationBanner`,
- * `onOpenParent`) and the detail page's copy of the same idea never was.
+ * own missed-sequel row had been given exactly this tap and the detail page's copy
+ * of the same idea never was.
  *
  * The caption was built as `"${relationLabel} to watched entry"` while
  * `relationLabel` already ends in its preposition - "Sequel to", "Prequel to",
@@ -40,7 +40,7 @@ class InfoParentCardTapTest {
 
     private val pageItemsFile = File(
         findProjectRoot(),
-        "app/src/main/java/com/anisequel/ui/components/detail/info/InfoPageItems.kt"
+        "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoPage.kt"
     )
 
     private fun findProjectRoot(): File {
@@ -99,8 +99,8 @@ class InfoParentCardTapTest {
         )
         assertTrue(
             "the parent is in no list the dashboard holds, so the tap must build the " +
-                "summary the sheet resolves - the same route SequelRelationBanner " +
-                "takes. Passing nothing leaves the card inert:\n$call",
+                "summary the sheet resolves - the same route the dashboard's own " +
+                "relation row takes. Passing nothing leaves the card inert:\n$call",
             call.contains("onOpenMedia(sequel.toParentSummary())")
         )
     }

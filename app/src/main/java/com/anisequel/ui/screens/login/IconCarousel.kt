@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberIsResumed
@@ -76,6 +77,11 @@ import kotlinx.coroutines.delay
  * hidden screen - but the reader came back to an icon chosen by a timer that
  * had been racing their absence, and a decorative rail is not worth waking the
  * frame clock for while the screen is not in front of anybody.
+ *
+ * [MotionStyle.INSTANT] stops it for the same reason the shimmer stops: a
+ * decorative loop that keeps changing under a setting called Instant is the one
+ * motion the reader explicitly asked not to see. The first icon stays painted,
+ * so the rail still fills its slot.
  */
 @Composable
 fun IconCarousel(
@@ -94,13 +100,14 @@ fun IconCarousel(
 
     var index by remember { mutableIntStateOf(0) }
     val resumed = rememberIsResumed()
+    val instant = ExpressiveMotion.speed == MotionStyle.INSTANT
 
-    LaunchedEffect(resumed, icons.size, intervalMillis) {
+    LaunchedEffect(resumed, instant, icons.size, intervalMillis) {
         // Not `if` around the effect but inside it: returning from the body
         // ends the coroutine, which is what stops the delay; a conditional
         // `LaunchedEffect` outside the composition would just leave the old
         // one running when the key changed.
-        if (!resumed) return@LaunchedEffect
+        if (!resumed || instant) return@LaunchedEffect
         while (true) {
             delay(intervalMillis)
             index = (index + 1) % icons.size

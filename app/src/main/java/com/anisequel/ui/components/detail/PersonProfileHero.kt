@@ -46,7 +46,7 @@ import com.anisequel.ui.components.openExternalUrl
  * shared subject is the layout, not a reason to change.
  *
  * The title page's hero, at the size a person's artwork can carry it. The artwork is
- * the key visual (see `InfoHero` for why it is the poster and not the banner, and why
+ * the key visual (see `NovaInfoHero` for why it is the poster and not the banner, and why
  * it is sharp), the scrim does the legibility, and the cover itself is a rounded
  * rectangle - the shape every other cover in the app is.
  *

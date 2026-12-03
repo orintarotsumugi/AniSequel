@@ -10,6 +10,7 @@ import com.anisequel.data.network.DantotsuCommentsApi
 import com.anisequel.data.network.DantotsuCommentsClient
 import com.anisequel.data.network.DantotsuCommentsException
 import com.anisequel.domain.comments.CommentSortOrder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -174,20 +175,51 @@ class DantotsuCommentsRepository(
         }
     }
 
+    /**
+     * A read with the viewer's token when there is one, and the same one-shot 401
+     * refresh the mutations use.
+     *
+     * Reads were the only calls that never retried. A cached session can be
+     * revoked before its six-day clock runs out - a sign-in elsewhere, a server
+     * cleanup - and then the thread answered "unauthorized" until the app was
+     * restarted, while posting would have refreshed and succeeded. Reads still
+     * work anonymously, so a failed refresh is not an error in itself: the first
+     * 401 is what gets reported.
+     */
+    private suspend fun <T> withOptionalSessionCall(
+        block: suspend (String?) -> Response<T>
+    ): Response<T> {
+        var response = block(optionalAuthHeader())
+        if (response.code() == 401) {
+            // A cancelled read must stay cancelled: swallowing CancellationException
+            // here would send the retry the caller already walked away from.
+            val refreshed = try {
+                ensureSession(forceRefresh = true)?.authToken
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (refreshed != null) response = block(refreshed)
+        }
+        return response
+    }
+
     suspend fun getComments(
         mediaId: Int,
         page: Int = 1,
         tag: Int? = null,
         sort: CommentSortOrder = CommentSortOrder.NEWEST
     ): DantotsuCommentPage {
-        val token = optionalAuthHeader()
-        val response = api.getComments(
-            mediaId = mediaId,
-            page = page,
-            tag = tag,
-            sort = sort.apiValue,
-            authToken = token
-        )
+        val response = withOptionalSessionCall { token ->
+            api.getComments(
+                mediaId = mediaId,
+                page = page,
+                tag = tag,
+                sort = sort.apiValue,
+                authToken = token
+            )
+        }
         if (response.code() == 404) {
             return DantotsuCommentPage(emptyList(), 1)
         }
@@ -205,12 +237,13 @@ class DantotsuCommentsRepository(
         parentCommentId: Int,
         page: Int = 1
     ): DantotsuCommentPage {
-        val token = optionalAuthHeader()
-        val response = api.getReplies(
-            parentId = parentCommentId,
-            page = page,
-            authToken = token
-        )
+        val response = withOptionalSessionCall { token ->
+            api.getReplies(
+                parentId = parentCommentId,
+                page = page,
+                authToken = token
+            )
+        }
         if (response.code() == 404) {
             return DantotsuCommentPage(emptyList(), 1)
         }
@@ -244,8 +277,9 @@ class DantotsuCommentsRepository(
     }
 
     suspend fun getSingleComment(commentId: Int): DantotsuComment? {
-        val token = optionalAuthHeader()
-        val response = api.getSingleComment(commentId = commentId, authToken = token)
+        val response = withOptionalSessionCall { token ->
+            api.getSingleComment(commentId = commentId, authToken = token)
+        }
         if (response.code() == 404) return null
         if (!response.isSuccessful) throw parseResponseError(response)
         return response.body()?.toDomain()

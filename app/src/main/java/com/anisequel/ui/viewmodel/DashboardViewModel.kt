@@ -1067,9 +1067,8 @@ class DashboardViewModel(
     /**
      * Fetches a few manga covers for Home's Manga shortcut.
      *
-     * Called only while the new look is showing. The classic dashboard has no
-     * Manga shortcut, and asking on every dashboard load would spend one of
-     * AniList's 30-a-minute requests on a page that cannot display the answer.
+     * Called by Home's Manga shortcut. Asking on every dashboard load would spend
+     * one of AniList's 30-a-minute requests before the page can display the answer.
      *
      * Runs beside the list rather than inside `recompute`: it is a cover on a
      * shortcut, not part of what the page is about. The answer is patched into
@@ -1104,10 +1103,9 @@ class DashboardViewModel(
     /**
      * Fetches one random popular anime's artwork for the new Home's shortcut cards.
      *
-     * Called only while the new look is showing, for the same reason as
-     * [ensureMangaPreview]: the classic dashboard has no Anime List card, and one
-     * of AniList's thirty-a-minute requests is too much to spend on a page that
-     * cannot display the answer.
+     * Called by Home's Anime List card, for the same reason as
+     * [ensureMangaPreview]: one of AniList's thirty-a-minute requests is too much
+     * to spend before the page can display the answer.
      *
      * The answer is patched into the current state rather than kept beside it, so
      * a filter keystroke that lands while the draw is in flight cannot replace a

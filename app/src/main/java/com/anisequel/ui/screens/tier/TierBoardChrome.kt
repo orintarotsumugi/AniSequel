@@ -158,9 +158,12 @@ internal fun TierBoardHeader(
     onAddTitles: () -> Unit
 ) {
     val fraction = if (total > 0) (ranked.toFloat() / total).coerceIn(0f, 1f) else 0f
+    // Settle, not Fast: this fraction counts ranked titles out of all titles, so
+    // an overshoot claims more are ranked than actually are. The bar is a total,
+    // not a flourish, and the count beside it does not overshoot.
     val progress by animateFloatAsState(
         targetValue = fraction,
-        animationSpec = ExpressiveMotion.FastSpatial,
+        animationSpec = ExpressiveMotion.SettleSpatial,
         label = "tier_progress"
     )
 

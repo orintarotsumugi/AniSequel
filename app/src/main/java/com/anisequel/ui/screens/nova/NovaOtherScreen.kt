@@ -46,7 +46,7 @@ import com.anisequel.ui.components.nova.NovaSectionHeading
 import com.anisequel.ui.components.nova.NovaSurface
 
 /**
- * The new look's "Other" hub.
+ * The "Other" hub.
  *
  * The reference layout this follows groups feature cards under Anime and Manga;
  * the cards here name only things this app actually has. That rule is the whole

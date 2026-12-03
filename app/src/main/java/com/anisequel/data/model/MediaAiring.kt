@@ -128,20 +128,6 @@ private fun Long.isStillAhead(nowMillis: Long): Boolean =
 private const val AIRING_GRACE_MILLIS = 15 * 60_000L
 
 /**
- * Whether the progress card states the countdown itself.
- *
- * The progress card owns the sentence for a title the reader is tracking, and the
- * details grid draws it only for the titles it does not. That split is what keeps
- * one clock per page - but the split used to be `hasProgressCard`, which is
- * "a wave can be drawn", and a wave needs the episode *total* as well as the
- * viewer's progress. So a tracked show whose length is unannounced fell into
- * neither card: no wave to draw, and the grid had been told the progress card was
- * speaking. The card now asks whether the sentence will actually be printed.
- */
-val MediaNode.progressCardStatesAiring: Boolean
-    get() = hasProgressCard && airingLineAt() != null
-
-/**
  * How far through this entry the viewer is, as a 0..1 fraction.
  *
  * Null when there is nothing meaningful to show - no total episode count, or no

@@ -46,7 +46,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
  * [graphicsLayer] block rather than passed to it. Reading a `State` inside the
  * layer block invalidates only the draw phase, so a press animates without
  * recomposing the composable it is attached to. That matters most on
- * `SequelCard`, where one of these sits on every row of a `LazyColumn`.
+ * the Home sequel card, where one of these sits on every row of a `LazyColumn`.
  *
  * The `composed {}` wrapper is what costs this its remaining recomposition: a
  * composable factory modifier is never skipped, so each call site gets a scope
@@ -200,7 +200,7 @@ fun Modifier.expressiveHoldGesture(
     // Read through state rather than captured by `pointerInput(Unit)`, which never
     // restarts. A lazy slot reused for another title kept the lambda from its first
     // composition, so holding a recycled card opened the media it used to show - the
-    // same hazard `InfoHero` documents for its title.
+    // same hazard `NovaInfoHero` documents for its title.
     val currentOnHold by rememberUpdatedState(onHold)
     val currentOnClick by rememberUpdatedState(onClick)
 

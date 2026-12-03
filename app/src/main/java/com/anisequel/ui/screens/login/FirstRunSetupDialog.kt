@@ -33,7 +33,6 @@ import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.domain.jokes.JokeFrequency
-import com.anisequel.domain.ui.AppLayout
 import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.domain.ui.DpiMode
 import com.anisequel.domain.ui.PosterSource
@@ -97,13 +96,6 @@ internal val SETUP_STEPS = listOf(
         subtitle = "A few quick choices, then your list is ready. Every preview is the " +
             "real Settings component, and every choice can be changed later.",
         icon = AppVectorIcons.AnimeSparkle
-    ),
-    SetupStep(
-        label = "Interface",
-        title = "Choose a home",
-        subtitle = "Tap a layout. It is the same live preview, with the same sample " +
-            "posters, that Settings draws.",
-        icon = AppVectorIcons.ViewGrid
     ),
     SetupStep(
         label = "Size",
@@ -188,10 +180,13 @@ internal val SETUP_STEPS = listOf(
  *
  * ## Why a dialog and not a route
  *
- * The host draws this above the app's graph while auth is still resolving, before
- * there is a destination to be on. A route would have to be entered and left by
- * the navigation graph, and the "leave" is what tells the app the setup is done -
- * a back press that pops a route silently would count as a finish. The dialog has
+ * The host draws this instead of the app's graph once auth resolves and the
+ * stored first-run answer is false, before there is a destination to be on. The
+ * graph used to compose underneath the dialog, which started the dashboard and
+ * its list request behind an opaque screen on the reader's first frames; the
+ * wizard needs none of it. A route would have to be entered and left by the
+ * navigation graph, and the "leave" is what tells the app the setup is done - a
+ * back press that pops a route silently would count as a finish. The dialog has
  * no back-stack entry, so Back means "previous step" and nothing is completed
  * until Finish or Skip is pressed.
  */
@@ -210,10 +205,9 @@ fun FirstRunSetupDialog(
     // reads the platform's press state rather than a second pointer loop, and the
     // same spring the primary button beside it uses.
     val backSource = remember { MutableInteractionSource() }
-    // Nova + system theme + normal jokes is the recommended first-run path: it
-    // shows the app's current strengths without hiding any existing data, while
-    // every choice remains editable in Settings.
-    var layout by rememberSaveable { mutableStateOf(AppLayout.NOVA.storageValue) }
+    // System theme + normal jokes is the recommended first-run path: it shows the
+    // app's current strengths without hiding any existing data, while every choice
+    // remains editable in Settings.
     var displayDpi by rememberSaveable { mutableIntStateOf(DisplayDpi.DEFAULT_DPI) }
     var posterSource by rememberSaveable { mutableStateOf(PosterSource.DEFAULT.storageValue) }
     var theme by rememberSaveable { mutableStateOf(ThemeMode.SYSTEM.storageValue) }
@@ -241,7 +235,6 @@ fun FirstRunSetupDialog(
         if (finishing) return@save
         finishing = true
         scope.launch {
-            interfacePreferences.setLayout(AppLayout.fromStorage(layout))
             // The size chosen here is a number, so it only takes effect in Manual.
             // Automatic stays available in Settings > Display size as an advanced
             // choice for readers on tablets and foldables.
@@ -271,11 +264,10 @@ fun FirstRunSetupDialog(
 
     val isLast = stepIndex == SETUP_STEPS.lastIndex
     // One value for the page's choice controls. The page is a separate composable
-    // so the eleven-way "which question is this" branch is not counted as part of
+    // so the ten-way "which question is this" branch is not counted as part of
     // the wizard's own control flow, and the draft keeps its parameter list down
     // to the one object those controls read.
     val draft = SetupDraft(
-        layout = layout,
         displayDpi = displayDpi,
         posterSource = posterSource,
         theme = theme,
@@ -288,7 +280,6 @@ fun FirstRunSetupDialog(
         tiersShortcut = tiersShortcut
     )
     val onDraftChange: (SetupDraft) -> Unit = { updated ->
-        layout = updated.layout
         displayDpi = updated.displayDpi
         posterSource = updated.posterSource
         theme = updated.theme

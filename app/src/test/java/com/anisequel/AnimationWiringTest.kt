@@ -1,5 +1,6 @@
 package com.anisequel
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -172,7 +173,6 @@ class AnimationWiringTest {
     fun `fixed-size crossfades drop the box animation`() {
         listOf(
             "app/src/main/java/com/anisequel/ui/components/expressive/AnimatedCounter.kt",
-            "app/src/main/java/com/anisequel/ui/components/AniTopAppBar.kt",
             "app/src/main/java/com/anisequel/ui/screens/login/IconCarousel.kt"
         ).forEach { path ->
             assertTrue(
@@ -395,6 +395,118 @@ class AnimationWiringTest {
         assertFalse(
             "the bare default fades in and ignores the motion style",
             code.contains("Modifier.animateItem()") || row.contains("Modifier.animateItem()")
+        )
+    }
+
+    /**
+     * First-run setup is the app's first impression, and it used to animate the
+     * whole theme on every tap.
+     *
+     * The draft preview is a nested theme, so its 48-role cross-fade ran inside
+     * the page beside the chips; the chips themselves also started a colour,
+     * scale and corner-radius spring per choice. Both are snapshots of a draft,
+     * not live theme changes, so both must stay off. The launch theme is seeded
+     * by the stored answer and must not animate the default scheme away either.
+     */
+    @Test
+    fun setupPreviewsSnapTheirDraftTheme() {
+        val previews = source(
+            "app/src/main/java/com/anisequel/ui/screens/login/FirstRunSetupPreviews.kt"
+        )
+        assertTrue(
+            "the setup preview must not cross-fade 48 roles on every chip tap",
+            previews.contains("animateColors = false")
+        )
+
+        val pages = source(
+            "app/src/main/java/com/anisequel/ui/screens/login/FirstRunSetupPages.kt"
+        )
+        assertEquals(
+            "every setup chip site must skip its selection spring",
+            2,
+            pages.split("animateSelection = false").size - 1
+        )
+
+        val activity = source("app/src/main/java/com/anisequel/MainActivity.kt")
+        assertTrue(
+            "the launch must snap the default scheme until the stored one is read",
+            activity.contains("animateColors = themeSettings.isLoaded")
+        )
+    }
+
+    /**
+     * The wizard owns the first-run screen; the app graph must not load behind it.
+     *
+     * `DashboardViewModel` loads in its `init`, so composing `NavHost` under the
+     * opaque dialog started the viewer and list requests on the same frames as the
+     * setup's own animations. The early return has to come before the graph.
+     */
+    @Test
+    fun theSetupIsDrawnBeforeTheNavigationGraph() {
+        val navigation = source("app/src/main/java/com/anisequel/ui/navigation/AppNavigation.kt")
+        val early = navigation.indexOf(
+            "if (onboardingCompleted == false && authState is AuthUiState.Authenticated)"
+        )
+        val graph = navigation.indexOf("NavHost(")
+        val dashboard = navigation.indexOf("val mainDashboardViewModel")
+
+        assertTrue("the first-run early return is missing", early >= 0)
+        assertTrue("the navigation graph is missing", graph >= 0)
+        assertTrue("the dashboard ViewModel is missing", dashboard >= 0)
+        assertTrue(
+            "the graph is composed before the setup early return, so Home loads " +
+                "behind the wizard",
+            early < graph
+        )
+        assertTrue(
+            "the dashboard ViewModel is built before the setup early return, so " +
+                "its init starts the viewer and list requests behind the wizard",
+            early < dashboard
+        )
+    }
+
+    /**
+     * A typewriter that adds a fixed number of characters per frame runs at twice
+     * the speed on a 120Hz panel. The greeting must derive its advance from elapsed
+     * time instead, so the same sentence takes the same number of seconds everywhere.
+     */
+    @Test
+    fun `greeting typing is paced by time rather than by frames`() {
+        val code = source(
+            "app/src/main/java/com/anisequel/ui/components/nova/NovaGreeting.kt"
+        )
+
+        assertTrue(
+            "the greeting's reveal rate must be independent of the display",
+            code.contains("GREETING_CHARS_PER_SECOND")
+        )
+        assertTrue(
+            "the reveal must advance from elapsed nanoseconds",
+            code.contains("elapsedSeconds * GREETING_CHARS_PER_SECOND")
+        )
+        assertFalse(
+            "three characters per frame doubles the speed at 120Hz",
+            code.contains("shown + 3")
+        )
+    }
+
+    /**
+     * The M3 loader owns an indefinite animation; leaving it composed after its card
+     * scrolls away keeps asking the frame clock for work nobody can see.
+     */
+    @Test
+    fun `the loading indicator stops outside the window`() {
+        val code = source(
+            "app/src/main/java/com/anisequel/ui/components/expressive/ExpressiveIndicators.kt"
+        )
+
+        assertTrue(
+            "the loader must observe its window bounds",
+            code.contains("rememberLoadingVisibility") && code.contains("boundsInWindow")
+        )
+        assertTrue(
+            "the visible branch is what may run the indefinite loader",
+            code.contains("visible && ExpressiveMotion.speed")
         )
     }
 
