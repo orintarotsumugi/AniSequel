@@ -45,6 +45,25 @@ data class ThemeSong(
     val isEnding: Boolean get() = type.equals("ED", ignoreCase = true)
 }
 
+/**
+ * Which tab the rail can actually draw, given the reader's saved choice.
+ *
+ * The saved selection is a preference, not a promise that the list still has that
+ * side. A refresh can take the endings away under a reader who had Endings up, and
+ * the old code kept the flag and drew an empty rail with the openings one chip
+ * away. Returning the only non-empty side is what makes the tab survive a list
+ * that changed under it.
+ */
+fun List<ThemeSong>.themeSongsShowEndings(selectedEndings: Boolean): Boolean {
+    val hasOpenings = any { it.isOpening }
+    val hasEndings = any { it.isEnding }
+    return when {
+        !hasEndings -> false
+        !hasOpenings -> true
+        else -> selectedEndings
+    }
+}
+
 /** The header second line: "2 openings · 2 endings". */
 fun List<ThemeSong>.themeSongsSummary(): String {
     val openings = count { it.isOpening }

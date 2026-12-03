@@ -5,6 +5,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,7 +60,9 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.anisequel.data.model.ThemeSong
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.openExternalUrlOrCopy
 
 /**
@@ -599,22 +602,42 @@ private fun PlaybackModeButton(
     testTag: String,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) Color.White.copy(alpha = 0.18f) else Color.Transparent,
+        animationSpec = ExpressiveMotion.FastColorEffects,
+        label = "playback_mode_container"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = Color.White.copy(alpha = if (selected) 0.42f else 0.16f),
+        animationSpec = ExpressiveMotion.FastColorEffects,
+        label = "playback_mode_border"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.58f),
+        animationSpec = ExpressiveMotion.FastColorEffects,
+        label = "playback_mode_content"
+    )
+
     Surface(
         shape = ExpressiveShapes.pill,
-        color = if (selected) Color.White.copy(alpha = 0.18f) else Color.Transparent,
-        border = BorderStroke(
-            1.dp,
-            Color.White.copy(alpha = if (selected) 0.42f else 0.16f)
-        ),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
             .semantics { this.selected = selected }
-            .clickable(role = Role.Tab, onClick = onClick)
+            .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            )
             .testTag(testTag)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.58f),
+            color = contentColor,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
     }
