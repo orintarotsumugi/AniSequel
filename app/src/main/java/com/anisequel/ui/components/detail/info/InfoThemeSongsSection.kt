@@ -99,7 +99,7 @@ import com.anisequel.ui.components.expressive.bouncyPress
  * than a gallery of its DVD case.
  */
 @Composable
-fun InfoThemeSongsSection(
+internal fun InfoThemeSongsSection(
     state: ThemeSongsUiState,
     modifier: Modifier = Modifier
 ) {
@@ -260,7 +260,7 @@ private fun ThemeSongsLoading() {
                     .size(width = 212.dp, height = 124.dp)
                     .background(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(MediumCorner)
+                        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner)
                     )
             ) {
                 Column(

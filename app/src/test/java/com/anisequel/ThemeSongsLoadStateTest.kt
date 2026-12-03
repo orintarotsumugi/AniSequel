@@ -38,7 +38,7 @@ class ThemeSongsLoadStateTest {
  * [answers] is consumed in order and its last entry repeats, so a failure
  * followed by a success is two calls rather than a fixed script length.
  */
- private class ScriptedApi(private vararg val answers: Result<List<ThemeSong>>) : AnimeThemesApi() {
+ private class ScriptedApi(private val answers: List<Result<List<ThemeSong>>>) : AnimeThemesApi() {
  var calls = 0
  private set
 
@@ -54,7 +54,7 @@ class ThemeSongsLoadStateTest {
 
  @Test
  fun `a failed request is not a title with no themes`() = runBlocking {
- val api = ScriptedApi(Result.failure(IOException("timeout")))
+ val api = ScriptedApi(listOf(Result.failure(IOException("timeout"))))
  var now = 0L
  val repository = repositoryFor(api) { now }
 
@@ -69,7 +69,7 @@ class ThemeSongsLoadStateTest {
 
  @Test
  fun `an answer with no themes is a success and is cached`() = runBlocking {
- val api = ScriptedApi(Result.success(emptyList()))
+ val api = ScriptedApi(listOf(Result.success(emptyList())))
  var now = 0L
  val repository = repositoryFor(api) { now }
 
@@ -83,10 +83,10 @@ class ThemeSongsLoadStateTest {
 
  @Test
  fun `a retry after a failure reaches the service and its answer replaces the failure`() = runBlocking {
- val api = ScriptedApi(
+ val api = ScriptedApi(listOf(
  Result.failure(IOException("offline")),
  Result.success(listOf(aSong))
- )
+ ))
  val repository = repositoryFor(api) { 0L }
 
  assertEquals(ThemeSongsFetch.Failure, repository.load(1, "ANIME", null))
@@ -99,7 +99,7 @@ class ThemeSongsLoadStateTest {
 
  @Test
  fun `manga never reach the service and are never a failure`() = runBlocking {
- val api = ScriptedApi(Result.failure(IOException("should not be asked")))
+ val api = ScriptedApi(listOf(Result.failure(IOException("should not be asked"))))
  val repository = repositoryFor(api) { 0L }
 
  // A manga has no themes by definition. Treating that as a failure would
