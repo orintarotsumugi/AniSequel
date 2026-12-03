@@ -50,12 +50,13 @@ import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.screens.profile.libraryProgressLabel
 
 /**
- * The column arithmetic and row surfaces the two Library looks share.
+ * The column arithmetic and row surfaces the Library, a profile's list and the
+ * Settings previews share.
  *
- * The classic Library used to be a fixed three-column grid no matter what the
- * Interface page said, so choosing "List" or "Shelf" changed the preview and
- * nothing on the page. Both looks now read [LibraryViewMode] through the same
- * helpers, which is what makes the setting mean one thing rather than two.
+ * A fixed three-column grid used to ignore the Interface page, so choosing "List"
+ * or "Shelf" changed the preview and nothing on the page. Every surface now reads
+ * [LibraryViewMode] through the same helpers, which is what makes the setting
+ * mean one thing rather than several.
  */
 
 /**

@@ -193,7 +193,7 @@ class AnimeCoverThemeWiringTest {
     @Test
     fun `the hero prefers the extracted cover colour`() {
         val hero = source(
-            "app/src/main/java/com/anisequel/ui/components/detail/info/InfoHero.kt"
+            "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoHero.kt"
         )
 
         assertTrue(

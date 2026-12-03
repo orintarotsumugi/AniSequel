@@ -32,7 +32,6 @@ import com.anisequel.data.repository.MotionStyle
 import com.anisequel.data.repository.RefreshInterval
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.domain.jokes.JokeFrequency
-import com.anisequel.domain.ui.AppLayout
 import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.domain.ui.UiSize
@@ -48,7 +47,6 @@ import java.util.Locale
 
 /** The wizard's choices, bundled so one page can receive all of them in one value. */
 internal data class SetupDraft(
-    val layout: String,
     val displayDpi: Int,
     val posterSource: String,
     val theme: String,
@@ -65,8 +63,8 @@ internal data class SetupDraft(
  * One question's controls, and the welcome page at index zero.
  *
  * Every picture on these pages is a Settings preview rather than a drawing made
- * for setup: the layout picker, card frame, theme card, type specimen, motion
- * sample, toast pill and bottom bar all come from `ui/screens/settings`. The page
+ * for setup: the card frame, theme card, type specimen, motion sample, toast
+ * pill and bottom bar all come from `ui/screens/settings`. The page
  * brings the question and the draft; the preview components bring the pixels.
  *
  * The branching lives here, in its own function: it is not the wizard's control
@@ -86,15 +84,6 @@ internal fun SetupStepChoices(
             WelcomePerks()
         }
         1 -> SectionCard(
-            title = "Home layout",
-            icon = AppVectorIcons.ViewGrid,
-            subtitle = "Tap either layout. These are the same previews Settings draws."
-        ) {
-            SetupLayoutPreview(draft) { layout ->
-                onDraftChange(draft.copy(layout = layout.storageValue))
-            }
-        }
-        2 -> SectionCard(
             title = "Display size",
             icon = AppVectorIcons.Tune,
             subtitle = "The sample is drawn at the size you tap. Fine-tune it later in " +
@@ -116,6 +105,7 @@ internal fun SetupStepChoices(
                         onClick = { onDraftChange(draft.copy(displayDpi = option.dpi)) },
                         role = Role.RadioButton,
                         minTouchTargetHeight = 48.dp,
+                        animateSelection = false,
                         onClickLabel = "Draw the app at the ${option.displayName} UI size",
                         modifier = Modifier.testTag(
                             "onboarding_ui_size_${option.name.lowercase(Locale.ROOT)}"
@@ -145,7 +135,7 @@ internal fun SetupStepChoices(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        3 -> SectionCard(
+        2 -> SectionCard(
             title = "Poster art",
             icon = AppVectorIcons.SectionAppearance,
             subtitle = "The preview reloads with the source you pick. Change it later in " +
@@ -166,7 +156,7 @@ internal fun SetupStepChoices(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        4 -> SectionCard(
+        3 -> SectionCard(
             title = "Theme",
             icon = AppVectorIcons.ThemeDark,
             subtitle = "The card repaints as you choose. It is the same theme preview " +
@@ -197,7 +187,7 @@ internal fun SetupStepChoices(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        5 -> SectionCard(
+        4 -> SectionCard(
             title = "Title colour",
             icon = AppVectorIcons.SectionAppearance,
             subtitle = "An example cover colour, applied the way the app applies a real one."
@@ -224,7 +214,7 @@ internal fun SetupStepChoices(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        6 -> SectionCard(
+        5 -> SectionCard(
             title = "Motion",
             icon = AppVectorIcons.SectionMotion,
             subtitle = "Tap the sample to replay it with the selected spring."
@@ -247,7 +237,7 @@ internal fun SetupStepChoices(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        7 -> SectionCard(
+        6 -> SectionCard(
             title = "Jokes",
             icon = AppVectorIcons.Star,
             subtitle = "The pill below is the real toast, not a drawing of it."
@@ -283,7 +273,7 @@ internal fun SetupStepChoices(
                 )
             }
         }
-        8 -> SectionCard(
+        7 -> SectionCard(
             title = "List refresh",
             icon = AppVectorIcons.Refresh,
             subtitle = "How old your saved list may get before the app asks again"
@@ -307,7 +297,7 @@ internal fun SetupStepChoices(
                 }
             )
         }
-        9 -> SectionCard(
+        8 -> SectionCard(
             title = "Top-bar shortcuts",
             icon = AppVectorIcons.Search,
             subtitle = "The bar below adds each page as you switch it on."
@@ -316,8 +306,7 @@ internal fun SetupStepChoices(
             Spacer(modifier = Modifier.height(12.dp))
             SwitchRow(
                 title = "Catalogue search",
-                subtitle = "Add a Search tab and a magnifier shortcut in " +
-                    "both layouts.",
+                subtitle = "Add a Search tab and a magnifier shortcut to the bar.",
                 checked = draft.searchShortcut,
                 onCheckedChange = { onDraftChange(draft.copy(searchShortcut = it)) },
                 modifier = Modifier.testTag("onboarding_search_shortcut")
@@ -325,13 +314,13 @@ internal fun SetupStepChoices(
             Spacer(modifier = Modifier.height(8.dp))
             SwitchRow(
                 title = "Tier lists",
-                subtitle = "Add a Tiers tab and a shortcut in both layouts.",
+                subtitle = "Add a Tiers tab and a shortcut to the bar.",
                 checked = draft.tiersShortcut,
                 onCheckedChange = { onDraftChange(draft.copy(tiersShortcut = it)) },
                 modifier = Modifier.testTag("onboarding_tiers_shortcut")
             )
         }
-        10 -> BackupRestoreCard(onRestoreApplied = onBackupRestored)
+        9 -> BackupRestoreCard(onRestoreApplied = onBackupRestored)
     }
 }
 
@@ -365,7 +354,7 @@ private fun WelcomePerks() {
             OnboardingPerk(
                 icon = AppVectorIcons.ViewGrid,
                 title = "A home that reads like yours",
-                detail = "Two layouts, a card style and a bar you can rearrange."
+                detail = "A Nova shelf, a card style and a bar you can lift."
             )
             OnboardingPerk(
                 icon = AppVectorIcons.Star,
@@ -430,6 +419,7 @@ private fun ChoiceChips(
                 onClick = { onSelect(value) },
                 role = Role.RadioButton,
                 minTouchTargetHeight = 48.dp,
+                animateSelection = false,
                 modifier = Modifier.testTag("${tag}_$value")
             )
         }

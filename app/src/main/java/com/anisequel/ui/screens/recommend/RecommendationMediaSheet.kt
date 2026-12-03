@@ -39,7 +39,10 @@ import com.anisequel.ui.viewmodel.rememberPlanningAddHost
  * and the app already has the page.
  *
  * Following a relation replaces the id rather than stacking a second sheet, which
- * is what the sheet does when its host owns the subject.
+ * is what the detail window does when its host owns the subject. The previous
+ * title is kept by that window, so its Back control returns here; this preview
+ * keeps the current page mounted while the next id resolves, or the window - and
+ * the history with it - would be destroyed at the first hop.
  */
 @Composable
 internal fun RecommendationMediaSheet(
@@ -49,16 +52,23 @@ internal fun RecommendationMediaSheet(
     onDismiss: () -> Unit
 ) {
     var currentId by remember(mediaId) { mutableIntStateOf(mediaId) }
-    var media by remember(currentId) { mutableStateOf<MediaNode?>(null) }
+    // Keyed on the root id, not on the current one: a relation must not clear the
+    // page that is already open. The sheet owns the history of replaced titles,
+    // and it cannot keep that history if this host removes it for the length of
+    // one network request. The previous page stays behind the new summary until
+    // the response arrives.
+    var media by remember(mediaId) { mutableStateOf<MediaNode?>(null) }
     var error by remember(currentId) { mutableStateOf<String?>(null) }
     var attempt by remember(currentId) { mutableIntStateOf(0) }
+    var loading by remember(mediaId) { mutableStateOf(true) }
 
     LaunchedEffect(currentId, attempt) {
-        media = null
         error = null
+        loading = true
         repository.getMediaDetail(currentId, "ANIME")
             .onSuccess { media = it }
             .onFailure { error = it.message ?: "Couldn't open that title." }
+        loading = false
     }
 
     BackHandler(onBack = onDismiss)
@@ -72,7 +82,11 @@ internal fun RecommendationMediaSheet(
             onDismiss = onDismiss,
             onAddToPlanning = { _ -> },
             onLoadDetail = { _, _ -> },
-            isDetailLoading = false,
+            // This is the recommendation system's standalone preview: it has no
+            // MediaDetailHost, so there is no friends store to ask. Passing the
+            // no-op explicitly keeps that a decision rather than an omitted default.
+            onLoadFriends = { _, _ -> },
+            isDetailLoading = loading,
             canWriteToAniList = entryEditor != null,
             entryEditor = entryEditor,
             onOpenMedia = { node -> currentId = node.id },

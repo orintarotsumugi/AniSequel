@@ -129,7 +129,7 @@ fun SequelInfoChip(
     // `onSurfaceVariant` - a value that never changes - so the animation could
     // never run: it only allocated an animation state, subscribed to the frame
     // clock and recomposed on every frame change, forever, to draw a constant
-    // colour. And this chip is inside `SequelCard`, which recomposes for every
+    // colour. And this chip is inside the Home sequel card, which recomposes for every
     // visible row on every scroll frame, so that cost was paid a few hundred
     // times a second to do nothing.
     val tint = MaterialTheme.colorScheme.onSurfaceVariant

@@ -359,9 +359,13 @@ private fun DistributionBarRow(
     // `fillMaxWidth(fraction)`, which recomposed, re-measured and re-laid-out
     // every bar in the drawer on every frame of every spring - a statistics
     // sheet animating up to a dozen bars at once is exactly where that shows.
+    //
+    // Settle, not Fast: these bars are the distribution itself. A bouncy spring
+    // drew "12 titles" as longer than its true share and then recovered, which is
+    // read as a wrong count, not as weight.
     val animatedFraction = animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = ExpressiveMotion.FastSpatial,
+        animationSpec = ExpressiveMotion.SettleSpatial,
         label = "nova_stat_distribution_bar"
     )
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

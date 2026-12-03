@@ -35,10 +35,10 @@ import com.anisequel.ui.theme.LocalMadeForYouStyle
  * All applies the stored profile on the way in, Customize opens on the preference
  * panel — so there is one recommendation implementation behind both.
  *
- * A single small horizontal rail, never a second feed. Nova Home picks one of
- * [MadeForYouStyle]'s compact shapes; classic Home keeps the shipped one. It sits
- * at the bottom of Nova Home by default, below the missed sequels, so a page of
- * discovery cannot push the list the reader opened Home for off the screen.
+ * A single small horizontal rail, never a second feed. Home picks one of
+ * [MadeForYouStyle]'s compact shapes. It sits at the bottom of Home by default,
+ * below the missed sequels, so a page of discovery cannot push the list the
+ * reader opened Home for off the screen.
  */
 @Composable
 fun MadeForYouSection(
@@ -53,18 +53,10 @@ fun MadeForYouSection(
      * would do nothing is not drawn. See [com.anisequel.ui.theme.LocalShowRecommendationRail].
      */
     onHide: (() -> Unit)? = null,
-    /**
-     * A fixed card shape, or null to follow the Nova Home preference.
-     *
-     * Classic Home passes [MadeForYouStyle.COMPACT] on purpose: the style picker
-     * lives under Interface > Nova Home sections, so it must not silently reshape
-     * the classic layout the reader kept.
-     */
-    style: MadeForYouStyle? = null,
     modifier: Modifier = Modifier
 ) {
     if (state is MadeForYouUiState.Hidden) return
-    val resolvedStyle = style ?: LocalMadeForYouStyle.current
+    val resolvedStyle = LocalMadeForYouStyle.current
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(

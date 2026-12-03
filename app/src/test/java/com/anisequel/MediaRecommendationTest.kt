@@ -16,7 +16,9 @@ import org.junit.Test
  * The AniList Recommendation connection on a detail response.
  *
  * The edge carries a [MediaNode], like the relations connection already does;
- * this pins both the decode and the detail merge the Nova row depends on.
+ * this pins the decode, the detail merge and the namespace filter the one Nova
+ * row depends on. That row used to be anime-only because the local shelves beside
+ * it were; the API connection supports both namespaces.
  */
 class MediaRecommendationTest {
 
@@ -102,6 +104,35 @@ class MediaRecommendationTest {
         val items = media.aniListRecommendations()
 
         assertEquals(listOf(2, 4), items.map { it.id })
+    }
+
+    @Test
+    fun `a manga page keeps manga and drops anime and adult edges`() {
+        val recommendations = MediaRecommendationConnection(
+            nodes = listOf(
+                MediaRecommendation(
+                    rating = 20,
+                    mediaRecommendation = MediaNode(id = 4, type = "ANIME")
+                ),
+                MediaRecommendation(
+                    rating = 9,
+                    mediaRecommendation = MediaNode(id = 2, type = "MANGA")
+                ),
+                MediaRecommendation(
+                    rating = 40,
+                    mediaRecommendation = MediaNode(id = 5, type = "MANGA", isAdult = true)
+                ),
+                MediaRecommendation(
+                    rating = 8,
+                    mediaRecommendation = MediaNode(id = 2, type = "MANGA")
+                )
+            )
+        )
+        val media = MediaNode(id = 1, type = "MANGA", recommendations = recommendations)
+
+        val items = media.aniListRecommendations()
+
+        assertEquals(listOf(2), items.map { it.id })
     }
 
     @Test

@@ -317,7 +317,7 @@ internal fun CommentComposer(
  * the embed that is already in the text - out of the composer's own body.
  */
 @Composable
-private fun PhotoEmbedCommands(
+internal fun PhotoEmbedCommands(
     pane: Int,
     draftText: String,
     photo: PhotoAttachment,
@@ -354,7 +354,7 @@ private fun PhotoEmbedCommands(
  * part that has to be normalised before it reaches any markup helper.
  */
 @Composable
-private fun InsertMarkupHost(
+internal fun InsertMarkupHost(
     kind: InsertKind?,
     draft: TextFieldValue,
     onDismiss: () -> Unit,

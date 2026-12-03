@@ -481,7 +481,11 @@ class MainActivity : ComponentActivity() {
                 customFontBoldPath = themeSettings.customFontBoldPath,
                 systemFont = themeSettings.systemFont,
                 titleScrollDpPerSecond = themeSettings.titleScrollDpPerSecond,
-                novaBackdropBlur = themeSettings.novaBackdropBlur
+                novaBackdropBlur = themeSettings.novaBackdropBlur,
+                // The launch gate below holds the UI until this is true, so
+                // this only affects the frame where the stored scheme replaces
+                // the default: snap that one, then animate every later change.
+                animateColors = themeSettings.isLoaded
             ) {
                 CompositionLocalProvider(
                     LocalImmersiveMode provides themeSettings.immersive

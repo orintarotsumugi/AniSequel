@@ -176,7 +176,7 @@ class SpoilerAndThemeOverrideTest {
         assertFalse(
             "nothing after the chip may take a tap, or a thumb resting on the card " +
                 "hides what is being read:\n$block",
-            block.substringAfter("if (revealed) {").contains("clickable")
+            block.substringAfter("AnimatedVisibility(").contains("clickable")
         )
         assertEquals(
             "the chip is the only control: one clickable in the whole block",

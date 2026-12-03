@@ -1,19 +1,41 @@
 package com.anisequel.ui.components.novamarkdown
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -21,6 +43,10 @@ import com.anisequel.data.model.EntityPreview
 import com.anisequel.data.model.EntityPreviewKey
 import com.anisequel.data.model.MediaCover
 import com.anisequel.data.model.MediaCoverKey
+import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.theme.withLeadingFactor
 
@@ -170,38 +196,11 @@ private fun NovaParagraph(paragraph: NovaBlock.Paragraph) {
     // other, and a GIF between two words is not a new paragraph. The old Column
     // is what drew every icon on its own line, one under the next.
     if (paragraph.inlines.containsNovaImage() && scope.maxLines == Int.MAX_VALUE) {
-        val arrangement = when (paragraph.align) {
-            NovaAlign.Center -> Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-            NovaAlign.End -> Arrangement.spacedBy(6.dp, Alignment.End)
-            else -> Arrangement.spacedBy(6.dp)
-        }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = arrangement,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            paragraph.inlines.toNovaSegments().forEach { segment ->
-                when (segment) {
-                    is NovaSegment.Run -> if (segment.tokens.isNotEmpty()) {
-                        Text(
-                            text = buildNovaAnnotatedString(
-                                segment.tokens,
-                                onLinkClick = { openExternalUrlOrCopy(context, it) },
-                                italic = italic
-                            ),
-                            style = MaterialTheme.typography.bodyMedium.withLeadingFactor(SYNOPSIS_LEADING_FACTOR),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = textAlign
-                        )
-                    }
-
-                    is NovaSegment.Picture -> NovaInlinePicture(
-                        segment.image,
-                        segment.targetUrl
-                    )
-                }
-            }
-        }
+        NovaFlowingInlines(
+            inlines = paragraph.inlines,
+            align = paragraph.align,
+            italic = italic
+        )
         return
     }
 
@@ -229,12 +228,190 @@ private fun NovaParagraph(paragraph: NovaBlock.Paragraph) {
     )
 }
 
+/**
+ * The prose and pictures of a paragraph, laid out together.
+ *
+ * Split out of [NovaParagraph] because a revealed inline spoiler is the same
+ * problem one level down: its text and its GIF have to share the flow, and the
+ * spoiler's own chip has to stay in the paragraph while the picture is hidden.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NovaFlowingInlines(
+    inlines: List<NovaInline>,
+    align: NovaAlign,
+    italic: Boolean
+) {
+    val context = LocalContext.current
+    val textAlign = align.toTextAlign()
+    val arrangement = when (align) {
+        NovaAlign.Center -> Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+        NovaAlign.End -> Arrangement.spacedBy(6.dp, Alignment.End)
+        else -> Arrangement.spacedBy(6.dp)
+    }
+
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = arrangement,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        inlines.toNovaSegments().forEach { segment ->
+            when (segment) {
+                is NovaSegment.Run -> if (segment.tokens.isNotEmpty()) {
+                    Text(
+                        text = buildNovaAnnotatedString(
+                            segment.tokens,
+                            onLinkClick = { openExternalUrlOrCopy(context, it) },
+                            italic = italic
+                        ),
+                        style = MaterialTheme.typography.bodyMedium
+                            .withLeadingFactor(SYNOPSIS_LEADING_FACTOR),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = textAlign
+                    )
+                }
+
+                is NovaSegment.Picture -> NovaInlinePicture(
+                    segment.image,
+                    segment.targetUrl
+                )
+
+                is NovaSegment.Spoiler -> NovaInlineSpoiler(
+                    spoiler = segment.spoiler,
+                    align = align,
+                    italic = italic
+                )
+            }
+        }
+    }
+}
+
+/**
+ * An inline spoiler that hides a picture, as a chip over its own content.
+ *
+ * A paragraph whose spoiler holds a GIF was drawn as one `Text`, and a bitmap
+ * cannot live in an `AnnotatedString`: the picture fell back to its alt text and
+ * the reader saw a filename instead of the image the author hid. The segmenter
+ * split it out here instead, so the chip keeps the content covered until it is
+ * tapped and the revealed body can still lay a picture out beside its words.
+ */
+@Composable
+private fun NovaInlineSpoiler(
+    spoiler: NovaInline.Spoiler,
+    align: NovaAlign,
+    italic: Boolean
+) {
+    var revealed by rememberSaveable { mutableStateOf(false) }
+    val action = if (revealed) "Hide spoiler" else "Show spoiler"
+    val label = if (spoiler.label.isNullOrBlank()) {
+        action
+    } else {
+        action + ": " + spoiler.label
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+    val chevron by animateFloatAsState(
+        targetValue = if (revealed) 180f else 0f,
+        animationSpec = ExpressiveMotion.FastSpatial,
+        label = "inline_spoiler_chevron"
+    )
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Surface(
+            shape = ExpressiveShapes.pill,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = contentColor,
+            border = BorderStroke(
+                1.dp,
+                contentColor.copy(alpha = if (revealed) 0.32f else 0.16f)
+            ),
+            modifier = Modifier
+                .wrapContentWidth()
+                .clickable(
+                    interactionSource = interactionSource,
+                    onClick = { revealed = !revealed }
+                )
+                .bouncyPress(pressedScale = 0.95f, interactionSource = interactionSource)
+                .testTag("nova_markdown_inline_spoiler_chip")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .wrapContentWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Icon(
+                    imageVector = AppVectorIcons.TextSpoiler,
+                    contentDescription = null,
+                    tint = contentColor.copy(alpha = 0.85f),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Icon(
+                    imageVector = AppVectorIcons.ExpandMore,
+                    contentDescription = null,
+                    tint = contentColor.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { rotationZ = chevron }
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = revealed,
+            enter = expandVertically(animationSpec = ExpressiveMotion.FastSpatialSize) +
+                fadeIn(animationSpec = ExpressiveMotion.FastSpatial),
+            exit = shrinkVertically(animationSpec = ExpressiveMotion.FastSpatialSize) +
+                fadeOut(animationSpec = ExpressiveMotion.FastSpatial)
+        ) {
+            Surface(
+                shape = ExpressiveShapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, contentColor.copy(alpha = 0.14f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NovaFlowingInlines(
+                        inlines = spoiler.children,
+                        align = align,
+                        italic = italic
+                    )
+                }
+            }
+        }
+    }
+}
+
 private sealed interface NovaSegment {
     data class Run(val tokens: List<NovaInline>) : NovaSegment
     data class Picture(
         val image: NovaInline.Image,
         val targetUrl: String?
     ) : NovaSegment
+
+    /**
+     * A spoiler whose payload includes a picture.
+     *
+     * A text-only spoiler stays inside [Run], where the annotated string's
+     * clickable placeholder is cheaper than a composable per link. Only the
+     * picture case has to leave: a bitmap cannot be annotated, and drawing its
+     * alt text in the clear would both lose the image and defeat the lid.
+     */
+    data class Spoiler(val spoiler: NovaInline.Spoiler) : NovaSegment
 }
 
 /**
@@ -266,8 +443,16 @@ private fun List<NovaInline>.toNovaSegments(): List<NovaSegment> {
 
                 // A spoiler is an inline control, not a container the segmenter may
                 // open. Descending here would draw its bitmap in the clear and reveal
-                // what the author hid; the annotated run keeps it behind the lid.
-                token is NovaInline.Spoiler -> run += token
+                // what the author hid. A text-only spoiler stays in the annotated
+                // run; one holding a picture becomes its own segment, where the
+                // renderer can keep the picture behind the reveal chip and still
+                // lay it out as a bitmap rather than as its alt text.
+                token is NovaInline.Spoiler -> if (token.children.containsNovaImage()) {
+                    flush()
+                    segments += NovaSegment.Spoiler(token)
+                } else {
+                    run += token
+                }
 
                 token.nestedInlines().containsNovaImage() -> {
                     walk(

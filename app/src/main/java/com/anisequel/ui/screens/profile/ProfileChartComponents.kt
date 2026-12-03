@@ -339,9 +339,11 @@ internal fun BarRow(
 ) {
     // The value only paints the bar. Keeping the State object and reading it in
     // drawBehind avoids recomposing the whole chart row on every spring frame.
+    // Settle, not Fast: the bar's length is the row's share, so an overshoot
+    // briefly claims a larger share than the data has.
     val width = animateFloatAsState(
         targetValue = row.share.coerceIn(MIN_BAR_SHARE, 1f),
-        animationSpec = ExpressiveMotion.FastSpatial,
+        animationSpec = ExpressiveMotion.SettleSpatial,
         label = "bar_${row.label}"
     )
 

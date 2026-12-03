@@ -40,8 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -64,13 +62,13 @@ import com.anisequel.ui.components.expressive.bouncyPress
 import java.util.Locale
 
 /**
- * The three surfaces the Nova title page adds to the Info vocabulary.
+ * The three summary surfaces of the title page.
  *
  * They live together because they are the page's *summary*: the numbers, the
  * progress and the trailer are what a reader looks at before deciding whether to
- * read the synopsis or the cast. The cards the two pages share - synopsis,
- * details, categories, the rows - stay in their own files, so this one has no
- * second copy of them to drift from.
+ * read the synopsis or the cast. The section cards - synopsis, details,
+ * categories, the rows - stay in their own files, so this one has no second copy
+ * of them to drift from.
  */
 
 /** One number in [NovaStatsCard], with the label the reference prints under it. */
@@ -174,8 +172,8 @@ internal fun novaLengthLabel(media: MediaNode): String = when {
  * The values are deliberately *not* the details card's rows. That card prints what
  * production knows - source, season, country, dates - and printing "Popularity"
  * there as well would make one fact appear twice on the same scroll under two
- * headings, which is the duplication the classic page's KDoc already argues
- * against. This card owns the four numbers; the details card owns the rest.
+ * headings, which is the duplication the details card's own KDoc argues against.
+ * This card owns the four numbers; the details card owns the rest.
  *
  * The countdown is the fifth fact and is not a fifth column: it is a sentence, not
  * a number, so it gets its own line across the strip. It is also the one value on
@@ -215,16 +213,13 @@ internal fun NovaStatsCard(
     val stats = remember(media) { novaStatsFor(media) }
     // Only anime carry `nextAiringEpisode`.
     //
-    // This used to be gated on `hasProgressCard` as well, because the classic
-    // page's progress card states the sentence for a tracked title and this strip
-    // was told to stay out of its way. But `hasProgressCard` means "a wave can be
-    // drawn", and a wave needs the episode *total* - so for a currently airing show
-    // whose length AniList has not announced, and for every show the reader has not
-    // added, the strip dropped the one fact a running show is opened for. The
-    // progress card cannot exist without the total either, so the countdown was
-    // simply gone on this page. It is drawn here for any anime with an airing now,
-    // and the Details card is told to skip its own row (see `InfoSpecsCard`'s
-    // `showAiring`), so there is still exactly one clock per page.
+    // The gate is not `hasProgressCard`: that means "a wave can be drawn", and a
+    // wave needs the episode *total*. For a currently airing show whose length
+    // AniList has not announced, and for every show the reader has not added, that
+    // gate dropped the one fact a running show is opened for. The countdown is
+    // drawn here for any anime with an airing, and the Details card is told to
+    // skip its own row (see `InfoSpecsCard`'s `showAiring`), so there is still
+    // exactly one clock per page.
     //
     // The gate is `stats.isEmpty() && countdown == null`, not `stats.isEmpty()`:
     // a show with no score, popularity or length still has a countdown to print,
@@ -362,15 +357,14 @@ internal fun NovaStatsCard(
     }
 }
 
-
 /**
  * The watched share as the page's own wave.
  *
- * Same [WavyProgressBar] as the classic page, not a second drawing of one: the wave
- * is the app's progress mark, and two versions of it a layout switch apart would be
- * two different answers to "how far in am I". The card around it is the new part -
- * a capsule-width surface with the count on the same line as the label, so the
- * wave is read *with* the number rather than under a card heading.
+ * Same [WavyProgressBar] used by the other progress surfaces, not a second drawing
+ * of one: the wave is the app's progress mark, and two versions of it would be two
+ * different answers to "how far in am I". The card around it is the new part - a
+ * capsule-width surface with the count on the same line as the label, so the wave
+ * is read *with* the number rather than under a card heading.
  */
 @Composable
 internal fun NovaProgressCard(

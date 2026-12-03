@@ -73,7 +73,7 @@ internal object SettingsSearch {
 
     /** The five settings offered before the reader has typed anything. */
     private val suggestionIds = listOf(
-        "info_page",
+        "bar_lift",
         "theme_mode",
         "app_lock",
         "interface_motion",
@@ -120,7 +120,7 @@ internal object SettingsSearch {
     }
 
     /** The chips offered when a query matched nothing. */
-    fun emptyStateQueries(): List<String> = listOf("Info page", "Dark mode", "App lock", "Updates")
+    fun emptyStateQueries(): List<String> = listOf("Info page backdrop", "Dark mode", "App lock", "Updates")
 
     /**
      * The character ranges in [text] a search for [query] should highlight.
@@ -227,25 +227,12 @@ internal object SettingsSearch {
 
         add(
             searchResult(
-                id = "info_page",
-                page = SettingsPage.UI,
-                interfaceSection = InterfaceSection.LAYOUT,
-                title = "Info page",
-                subtitle = "Classic or Nova title-page layout",
-                eyebrow = "Interface · App layout",
-                icon = AppVectorIcons.SectionAppearance,
-                keywords = "title page classic nova info page layout appearance skin",
-                priority = 60
-            )
-        )
-        add(
-            searchResult(
                 id = "bar_lift",
                 page = SettingsPage.UI,
                 interfaceSection = InterfaceSection.LAYOUT,
                 title = "Bottom bar lift",
                 subtitle = "Float the main bar above the screen edge",
-                eyebrow = "Interface · App layout",
+                eyebrow = "Interface · Bar and rail",
                 icon = AppVectorIcons.Tune,
                 keywords = "navigation bar float padding lift",
                 priority = 20

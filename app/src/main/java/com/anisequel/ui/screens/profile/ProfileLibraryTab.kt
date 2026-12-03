@@ -661,9 +661,9 @@ fun ProfileLibraryTab(
         onRefreshManga = onRefreshManga
     )
     // The Interface page's Library view applies here too. It used to be read only
-    // by the new look, so choosing "List" or "Shelf" changed the preview and
-    // nothing on the page a Classic reader actually browses. The grouping is the
-    // same status order the new Library uses, computed once per filtered list.
+    // by the Library page, so choosing "List" or "Shelf" changed that page and
+    // nothing on a profile's list. The grouping is the same status order the
+    // Library uses, computed once per filtered list.
     val viewMode = LocalLibraryViewMode.current
     val grouped = remember(visible) { groupedLibraryEntries(visible) }
     val unclassified = remember(visible) { unclassifiedLibraryEntries(visible) }

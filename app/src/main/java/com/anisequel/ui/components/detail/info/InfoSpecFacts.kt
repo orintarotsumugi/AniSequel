@@ -29,10 +29,9 @@ internal fun infoSpecFacts(
     showPopularity: Boolean,
     showLength: Boolean = true
 ): List<Pair<String, String>> = buildList {
-    // Nova already states the length in its four-up strip, so its Details card
-    // asks for the production facts only; the classic page has no strip and keeps
-    // the length rows. The flag is also the reason the strip can say "Chapters"
-    // while the grid below it does not.
+    // The four-up strip may already state the length, so the Details card can ask
+    // for production facts only. The flag is also the reason the strip can say
+    // "Chapters" while the grid below it does not.
     if (showLength) {
         if (media.isManga) {
             val chapters = media.chapters?.takeIf { it > 0 }

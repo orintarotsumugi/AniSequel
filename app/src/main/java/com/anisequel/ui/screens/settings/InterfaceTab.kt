@@ -1,21 +1,12 @@
 package com.anisequel.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -210,8 +201,8 @@ internal enum class InterfaceSection(
     override val testTag: String
 ) : SettingsShelfSection {
     LAYOUT(
-        title = "App layout",
-        subtitle = "Shelf or classic, the Info page, bar lift and Home rail",
+        title = "Bar and rail",
+        subtitle = "Bottom bar lift and the Continue Watching rail",
         icon = AppVectorIcons.Tune,
         testTag = "interface_row_layout"
     ),
@@ -340,7 +331,6 @@ private fun InterfaceSectionBody(
     when (section) {
         InterfaceSection.LAYOUT -> InterfaceLayoutSection(
             interfacePreferences = interfacePreferences,
-            previewEntries = previewEntries,
             barTabs = barTabs
         )
         InterfaceSection.NOVA_HOME -> InterfaceNovaHomeSection(

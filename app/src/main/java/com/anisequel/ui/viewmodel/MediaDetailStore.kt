@@ -210,7 +210,14 @@ class MediaDetailStore(
      * this" would be a lie about which of the two happened.
      */
     fun loadFriends(mediaId: Int, mediaType: String? = null) {
-        val key = cacheKey(mediaId, mediaType)
+        // Friends are looked up by the card that draws them, and every screen's
+        // card key goes through `MediaNode.mediaCoverKey`, which treats an absent
+        // type as ANIME. The detail cache deliberately uses UNSPECIFIED for the
+        // same input; filing friends there was a key no screen had, so a typeless
+        // arriving/activity summary fetched the row and then never drew it. The
+        // friends request is untyped by design (AniList answers the node the id
+        // names), so ANIME is the same answer the card is asking about.
+        val key = friendsKey(mediaId, mediaType)
         val known = friendsCache[key]
         var stale = false
         known?.let { list ->
@@ -390,6 +397,19 @@ class MediaDetailStore(
      */
     private fun cacheKey(mediaId: Int, mediaType: String?): MediaCoverKey =
         MediaCoverKey(mediaType ?: UNSPECIFIED, mediaId)
+
+    /**
+     * The key a friends row is filed under.
+     *
+     * Kept apart from [cacheKey] because the two maps have different readers. The
+     * detail map is looked up by [MediaDetailStore.cached], which may legitimately
+     * be asked about a summary that does not know its type; the friends map is
+     * looked up by the card as `media.mediaCoverKey`, and that property has always
+     * treated an absent type as ANIME. Filing friends under UNSPECIFIED made those
+     * two answers disagree, so the request completed and the card stayed empty.
+     */
+    private fun friendsKey(mediaId: Int, mediaType: String?): MediaCoverKey =
+        MediaCoverKey(mediaType ?: "ANIME", mediaId)
 
     /**
      * Bumped by [clear] and checked by every launch before it writes back.

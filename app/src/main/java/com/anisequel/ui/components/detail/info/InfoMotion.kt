@@ -101,15 +101,20 @@ private val REVEAL_RISE = 20.dp
  * The Info page states its score in a chip over the artwork, and a chip that reads
  * "87%" from the first frame is a label rather than a measurement - it appears with
  * the page, before the reader has looked at it, and gives no sign that anything was
- * counted. Counting it in on `DefaultSpatial` is the same motion the sections around
- * it use, and it is what makes the number read as the *result* of the page having
- * loaded.
+ * counted. Counting it in on the page's own settle spring is the same kind of motion
+ * the sections around it use, and it is what makes the number read as the *result*
+ * of the page having loaded.
  *
- * Three constraints, each of which was a way to get this wrong:
+ * Four constraints, each of which was a way to get this wrong:
  *
  * - the target is a `Float` in the `Animatable` and rounded on the way out, because
  *   an integer spring stops short of its last step and leaves "86%" on a score of
  *   87;
+ * - the spring is `SettleSpatial`, not `DefaultSpatial`: an overshooting count
+ *   briefly reads 88 or 89 on a score of 87, and a number the reader is meant to
+ *   trust must not show a value that never existed. This is the same rule
+ *   `AnimatedCounter` enforces with `FastEffectsInt`; the score keeps the spatial
+ *   weight without the false frames;
  * - `played` is `rememberSaveable` and keyed on the title, for the same reason
  *   [sectionReveal] is: a recycled list item would otherwise re-count a number the
  *   reader has already watched arrive, and a new title under the same item would
@@ -129,7 +134,7 @@ internal fun rememberCountingUp(target: Int, entranceKey: Any?): State<Int> {
     LaunchedEffect(entranceKey, target, animate) {
         played = true
         if (animate) {
-            counter.animateTo(target.toFloat(), ExpressiveMotion.DefaultSpatial)
+            counter.animateTo(target.toFloat(), ExpressiveMotion.SettleSpatial)
         } else {
             counter.snapTo(target.toFloat())
         }
@@ -139,7 +144,7 @@ internal fun rememberCountingUp(target: Int, entranceKey: Any?): State<Int> {
 
 /**
  * The handover between the hero's title lockup and the docked bar, as shares of
- * [AnimeInfoPage]'s collapse.
+ * the Info page's collapse.
  *
  * These three live together, in one file, because they are one gesture split across
  * two: the lockup fades out across `START..END` and the bar fades in at [DOCKED_BAR_AT],

@@ -9,7 +9,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.data.repository.ThemeMode
@@ -18,14 +17,12 @@ import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.card.MediaCardStyle
 import com.anisequel.domain.jokes.JokeFrequency
 import com.anisequel.domain.jokes.JokeSettings
-import com.anisequel.domain.ui.AppLayout
 import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.domain.ui.DpiMode
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.ui.components.cards.LocalPosterSource
 import com.anisequel.ui.navigation.enabledMainTabs
-import com.anisequel.ui.screens.settings.AppLayoutPreviews
 import com.anisequel.ui.screens.settings.BottomBarLiftPreview
 import com.anisequel.ui.screens.settings.CardDesignPreview
 import com.anisequel.ui.screens.settings.JokePillPreview
@@ -41,10 +38,9 @@ import com.anisequel.ui.theme.AniSequelTheme
  *
  * The walk used to describe each choice with chips and a paragraph, and its few
  * pictures were bespoke drawings that could drift from the controls they stood in
- * for. Every panel here calls the component Settings itself renders - layout
- * previews, the card-design frame, the theme card, the type specimen, the real
- * toast pill and the bottom bar - so a preview cannot disagree with the app it is
- * previewing.
+ * for. Every panel here calls the component Settings itself renders - the
+ * card-design frame, the theme card, the type specimen, the real toast pill and
+ * the bottom bar - so a preview cannot disagree with the app it is previewing.
  *
  * ## Why a nested theme
  *
@@ -59,22 +55,6 @@ import com.anisequel.ui.theme.AniSequelTheme
 internal fun SetupWelcomePreview(draft: SetupDraft) {
     SetupLiveTheme(draft) {
         ThemePreviewCard(themeSettings = draftThemeSettings(draft))
-    }
-}
-
-/** The two Settings home previews, with the draft layout selected. */
-@Composable
-internal fun SetupLayoutPreview(
-    draft: SetupDraft,
-    onLayout: (AppLayout) -> Unit
-) {
-    SetupLiveTheme(draft) {
-        AppLayoutPreviews(
-            selected = AppLayout.fromStorage(draft.layout),
-            entries = previewSamples(6),
-            onSelect = onLayout,
-            modifier = Modifier.testTag("onboarding_layout")
-        )
     }
 }
 
@@ -102,8 +82,9 @@ internal fun SetupSizePreview(draft: SetupDraft) {
  * The real card-design frame with sample posters from the selected source.
  *
  * The label says "sample" because setup has no library yet; the frame, spacing,
- * card and bar are the ones Settings draws. Overriding LocalPosterSource is what
- * makes the BetterPosters choice reach the preview when it can.
+ * card and bar are the ones Settings draws. Overriding [LocalPosterSource] here,
+ * beside the setup host providing the BetterPosters API, is what makes the
+ * BetterPosters choice reach the preview.
  */
 @Composable
 internal fun SetupPosterPreview(draft: SetupDraft) {
@@ -206,6 +187,11 @@ private fun SetupLiveTheme(
         animeThemeActive = retainedAnimeColor != null,
         animeThemeColorHex = retainedAnimeColor,
         animeThemeRetainedColorHex = retainedAnimeColor,
+        // The draft is not the app's live theme, and every chip tap updates it.
+        // Letting the 48-role scheme cross-fade run inside the preview made a
+        // page of choices repaint through a spring per role on every tap; the
+        // preview's job is to show the destination, not to animate the journey.
+        animateColors = false,
         displayDpi = DisplayDpi.clamp(draft.displayDpi),
         dpiMode = DpiMode.MANUAL
     ) {

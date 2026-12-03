@@ -48,7 +48,7 @@ import com.anisequel.ui.components.cards.PosterPlaceholder
 /**
  * The choosing half of the recommendation page: mode, seed, genres and tags.
  *
- * A `LazyListScope` extension for the same reason `infoPageItems` is one — the
+ * A `LazyListScope` extension for the same reason the Info page's list is one — the
  * screen owns *when* the page shows preferences and results, this owns *what* the
  * preference section contains. Adding a category is a change here; retiming the
  * page's states is a change there.

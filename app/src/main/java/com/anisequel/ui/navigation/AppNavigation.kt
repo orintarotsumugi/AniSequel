@@ -69,10 +69,8 @@ import com.anisequel.ui.screens.login.FirstRunSetupHost
 import com.anisequel.ui.screens.recommend.LocalRecommendationServices
 import com.anisequel.ui.screens.recommend.RecommendationServices
 import com.anisequel.ui.components.seasonal.rememberSeasonalAmbientModifier
-import com.anisequel.ui.theme.LocalAppLayout
 import com.anisequel.ui.theme.LocalConfirmPlanningAdd
 import com.anisequel.ui.theme.LocalHomeSequelStyle
-import com.anisequel.ui.theme.LocalInfoPageStyle
 import com.anisequel.ui.theme.LocalLibraryViewMode
 import com.anisequel.ui.theme.LocalMadeForYouStyle
 import com.anisequel.ui.theme.LocalProgressBarStyle
@@ -140,7 +138,7 @@ object AppRoutes {
     fun recommendations(seedId: Int? = null, apply: Boolean = false): String =
         "recommendations?seedId=${seedId ?: -1}&apply=$apply"
 
-    /** The new look's feature hub. Hidden from the classic bar by design. */
+    /** The feature hub reached from the bar's More action. */
     const val OTHER = "other"
 
     /** Airing and announced titles from the viewer's list, opened from Other. */
@@ -594,6 +592,38 @@ fun AppNavigation(
         return
     }
 
+    // The setup is a full-screen dialog in its own window, but the navigation
+    // graph used to be composed underneath it. On a fresh install that graph
+    // built the dashboard, whose ViewModel starts the viewer and list requests in
+    // its init, and every poster row behind an opaque screen began loading on the
+    // same frames the reader was choosing their first theme. The wizard needs
+    // none of that, so draw only the wizard while it is the answer; the app opens
+    // after Finish or Skip writes the completion flag.
+    if (onboardingCompleted == false && authState is AuthUiState.Authenticated) {
+        // The setup's card preview asks for the same BetterPosters art the app
+        // draws. These three are the only app providers that preview reads
+        // through the card itself; the rest of the root provider block below is
+        // deliberately not composed, because it is the dashboard plumbing the
+        // wizard is being separated from.
+        CompositionLocalProvider(
+            LocalPosterOverlays provides interfaceSettings.posterOverlays,
+            LocalPosterUniqueSeasons provides interfaceSettings.posterUniqueSeasons,
+            LocalBetterPosters provides betterPosters
+        ) {
+            FirstRunSetupHost(
+                completed = false,
+                authState = authState,
+                onboardingPreferences = onboardingPreferences,
+                interfacePreferences = interfacePreferences,
+                themePreferences = themePreferences,
+                jokePreferences = jokePreferences,
+                mainTabPreferences = mainTabPreferences,
+                refreshIntervalPreferences = refreshIntervalPreferences
+            )
+        }
+        return
+    }
+
     // The signed-in dashboard is scoped to the activity, not to its destination,
     // for two reasons: rotating the device used to throw it away and re-fetch the
     // user's entire list, and Settings needs the same viewer profile that the
@@ -767,6 +797,12 @@ fun AppNavigation(
 
     // React to auth state changes to navigate automatically.
     LaunchedEffect(authState) {
+        // The first-run branch above returns before NavHost composes, so this
+        // effect can be the first post-setup composition's effect while the
+        // controller still has no destination. There is no page to leave and no
+        // back stack to pop; the graph's own start destination is already the
+        // signed-in page.
+        if (navController.currentDestination == null) return@LaunchedEffect
         when (authState) {
             is AuthUiState.Authenticated -> {
                 val currentRoute = navController.currentDestination?.route
@@ -775,16 +811,10 @@ fun AppNavigation(
                 // of them is not a reason to yank them off it. The bar already
                 // shows the page as current, and Home is one tap away - the
                 // emission is about the session, not about where they were.
-                if (currentRoute != AppRoutes.DASHBOARD &&
-                    currentRoute != AppRoutes.LIBRARY &&
-                    // Every one of the bar's pages belongs here, including the
-                    // optional ones: an auth emission is not a reason to pull a
-                    // reader off a page the bar is currently showing as theirs.
-                    currentRoute != AppRoutes.SEARCH &&
-                    currentRoute != AppRoutes.TIER_LIST &&
-                    currentRoute != ProfileRoutes.OWN_ROUTE &&
-                    currentRoute != AppRoutes.SETTINGS
-                ) {
+                // Every one of the bar's pages belongs to this set, including the
+                // optional ones: an auth emission is not a reason to pull a
+                // reader off a page the bar is currently showing as theirs.
+                if (!currentRoute.isMainChromeRoute()) {
                     navController.navigate(AppRoutes.DASHBOARD) {
                         popUpTo(AppRoutes.LOGIN) { inclusive = true }
                     }
@@ -805,13 +835,7 @@ fun AppNavigation(
                 // the reader off them either - and a dropped session would leave
                 // them looking at demo data with no dashboard, no sign-in and no
                 // way forward but Back.
-                if (currentRoute == AppRoutes.DASHBOARD ||
-                    currentRoute == AppRoutes.SETTINGS ||
-                    currentRoute == AppRoutes.TIER_LIST ||
-                    currentRoute == AppRoutes.LIBRARY ||
-                    currentRoute == AppRoutes.SEARCH ||
-                    currentRoute == ProfileRoutes.OWN_ROUTE
-                ) {
+                if (currentRoute.isMainChromeRoute()) {
                     // `popUpTo(0)` is not a destination - it popped nothing and
                     // left the dashboard underneath the login screen, so signing
                     // out and back in replayed the old dashboard state.
@@ -903,14 +927,9 @@ fun AppNavigation(
             LocalPosterOverlays provides interfaceSettings.posterOverlays,
             LocalPosterUniqueSeasons provides interfaceSettings.posterUniqueSeasons,
             LocalBetterPosters provides betterPosters,
-            LocalAppLayout provides interfaceSettings.layout,
-            // The title page is its own choice, not part of the Home layout: a
-            // reader can keep the classic Home and open the redesigned title page,
-            // and this is the one place that answer is provided.
-            LocalInfoPageStyle provides interfaceSettings.infoPageStyle,
-            // The progress style is shared by both title pages: the cards are the
-            // same composables, so a reader who picks the rocket on Nova must not
-            // meet the wave again after switching back to Classic.
+            // The progress style outlives one title: the cards are the same
+            // composables on every route, so a reader who picks the rocket must
+            // meet it again on the next title.
             LocalProgressBarStyle provides interfaceSettings.progressBarStyle,
             LocalSetProgressBarStyle provides remember(interfacePreferences, appScope) {
                 { style: ProgressBarStyle ->
@@ -1176,21 +1195,27 @@ fun AppNavigation(
                     settings = jokeSettings,
                     favourites = jokeFavourites
                 )
-
-                FirstRunSetupHost(
-                    completed = onboardingCompleted == true,
-                    authState = authState,
-                    onboardingPreferences = onboardingPreferences,
-                    interfacePreferences = interfacePreferences,
-                    themePreferences = themePreferences,
-                    jokePreferences = jokePreferences,
-                    mainTabPreferences = mainTabPreferences,
-                    refreshIntervalPreferences = refreshIntervalPreferences
-                )
             }
         }
     }
 }
+
+/**
+ * The destinations the bottom bar treats as its own pages.
+ *
+ * An auth emission is not a reason to move a reader off a page the bar is
+ * showing as current, in either direction: a session that arrives while they
+ * are on one of these leaves them there, and a session that goes replaces the
+ * chart underneath it with the login screen instead of popping to Home. Naming
+ * the set once keeps those two rules from drifting apart.
+ */
+private fun String?.isMainChromeRoute(): Boolean =
+ this == AppRoutes.DASHBOARD ||
+ this == AppRoutes.LIBRARY ||
+ this == AppRoutes.SEARCH ||
+ this == AppRoutes.TIER_LIST ||
+ this == ProfileRoutes.OWN_ROUTE ||
+ this == AppRoutes.SETTINGS
 
 /**
  * The demo profile's name.

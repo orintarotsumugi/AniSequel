@@ -11,16 +11,17 @@ import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
 
 /**
- * Draws whichever Info page style the reader selected.
+ * Draws the one title page every route opens.
  *
- * The two pages take the same [InfoPageArgs]; only their internal composition
- * differs. Keeping the choice here means the sheet builds one argument value
- * instead of repeating it into two twenty-parameter calls, which is how the
- * styles drifted apart before.
+ * It used to switch between the shipped card stack and Nova from a Settings
+ * preference. That switch is gone: the same title opened from Home, a
+ * notification, a profile or a studio is now the same page, because a reader
+ * who saw two different layouts for one show had no way to tell which one held
+ * the facts or where the entry controls lived. [InfoPageArgs] is unchanged, so
+ * the sheet still builds one argument value rather than two calls that drift.
  */
 @Composable
 fun InfoPageHost(
-    useNova: Boolean,
     args: InfoPageArgs,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
@@ -30,38 +31,22 @@ fun InfoPageHost(
     infoBackdropBlur: InfoBackdropBlur = InfoBackdropBlur.DEFAULT,
     infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT
 ) {
-    if (useNova) {
-        NovaInfoPage(
-            args = args,
-            modifier = modifier,
-            listState = listState,
-            bottomContentPadding = bottomContentPadding,
-            onOpenAppearance = onOpenAppearance,
-            infoBackdropSource = infoBackdropSource,
-            infoBackdropBlur = infoBackdropBlur,
-            infoBackdropTint = infoBackdropTint,
-            // Nova-only by design: the classic page is kept exactly as it
-            // shipped, and the recommendation block is part of the new reading
-            // order above Extras.
-            recommendationSection = { sectionModifier ->
-                DetailRecommendationSection(
-                    media = args.subject.media,
-                    onOpenTitle = { node -> args.onOpenMedia(node) },
-                    onFindSimilar = args.onFindSimilar,
-                    modifier = sectionModifier
-                )
-            }
-        )
-    } else {
-        AnimeInfoPage(
-            args = args,
-            modifier = modifier,
-            listState = listState,
-            bottomContentPadding = bottomContentPadding,
-            onOpenAppearance = onOpenAppearance,
-            infoBackdropSource = infoBackdropSource,
-            infoBackdropBlur = infoBackdropBlur,
-            infoBackdropTint = infoBackdropTint
-        )
-    }
+    NovaInfoPage(
+        args = args,
+        modifier = modifier,
+        listState = listState,
+        bottomContentPadding = bottomContentPadding,
+        onOpenAppearance = onOpenAppearance,
+        infoBackdropSource = infoBackdropSource,
+        infoBackdropBlur = infoBackdropBlur,
+        infoBackdropTint = infoBackdropTint,
+        // The recommendation row is part of the reading order above Extras.
+        recommendationSection = { sectionModifier ->
+            DetailRecommendationSection(
+                media = args.subject.media,
+                onOpenTitle = { node -> args.onOpenMedia(node) },
+                modifier = sectionModifier
+            )
+        }
+    )
 }

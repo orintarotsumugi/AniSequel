@@ -47,7 +47,7 @@ import com.anisequel.ui.components.expressive.expressiveHoldGesture
 /**
  * One title on a studio's shelf: poster, name, and what kind of thing it is.
  *
- * Not [com.anisequel.ui.components.cards.SequelPoster]: that card is built around a
+ * Not the Info page's hero poster: that card is built around a
  * [com.anisequel.data.model.MissedSequel], and a studio page has bare
  * [MediaNode]s - there is no parent title and no "you have not seen this" story to
  * tell, which is the entire point of the other card. Forcing these into that shape

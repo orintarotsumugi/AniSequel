@@ -40,9 +40,31 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.anisequel.ui.components.cards.unseamedCover
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/**
+ * How long the page may take to lay out its hero before the flight gives up.
+ *
+ * A duration, not a frame count: four frames is 67ms on a 60Hz phone and 33ms on
+ * a 120Hz one, and the high-refresh case is exactly where a cold first layout can
+ * miss the budget and skip the flight entirely.
+ */
+private const val TARGET_WAIT_MILLIS = 67L
+
+/**
+ * How long the copy gets to decode its picture before the flight is called off.
+ *
+ * A poster the reader just tapped is usually in Coil's disk cache, so this is a
+ * handful of frames; the cap exists for the cold case - a first open after a
+ * process start, or a slow disk - where waiting would turn "the cover flies" into
+ * "the page takes a moment to open". 100ms is below the threshold where a tap
+ * starts to feel unanswered. It used to be six frames, which halved on a 120Hz
+ * panel and abandoned the very flight this wait exists to protect.
+ */
+private const val COPY_WAIT_MILLIS = 100L
 
 /**
  * The poster rectangle a press started from, remembered across the window gap.
@@ -56,7 +78,7 @@ import kotlin.math.sin
  *
  * The list writes its poster's rectangle on the press that opens the page, and
  * the page takes it back on its first composition. A press, not the click, for
- * the same reason [SequelPoster] records bounds at all: the rect is where the
+ * the same reason the Info hero records bounds at all: the rect is where the
  * finger was, and by the time the click fires the sheet is already composing.
  *
  * Entries are short-lived and capped. A deep link or a notification opens the
@@ -64,17 +86,6 @@ import kotlin.math.sin
  * tapped a minute ago is worse than no flight at all - it would fly in from
  * wherever that poster used to be.
  */
-/**
- * How long the copy gets to decode its picture before the flight is called off.
- *
- * A poster the reader just tapped is usually in Coil's disk cache, so this is a
- * handful of frames; the cap exists for the cold case - a first open after a
- * process start, or a slow disk - where waiting would turn "the cover flies" into
- * "the page takes a moment to open". Six frames at 60Hz is 100ms, which is below
- * the threshold where a tap starts to feel unanswered.
- */
-private const val COPY_WAIT_FRAMES = 6
-
 internal object DetailCoverFlight {
     private const val FRESH_MILLIS = 2_000L
     // Narrower than [FRESH_MILLIS]: this window has to contain the press that
@@ -339,7 +350,7 @@ internal fun SheetCoverFlight(
     // to, not at the hero's. A plain `rememberAsyncImagePainter` has no layout size
     // resolver, so the copy used to decode the poster at its original size - a
     // different cache key from the card that was on screen a frame earlier, and a
-    // decode that regularly outlived COPY_WAIT_FRAMES. The open then gave up and
+    // decode that regularly outlived the copy's wait. The open then gave up and
     // cut to the page, which is why the flight "sometimes" ran. Asking for the
     // card's rectangle is a memory-cache hit, and the small upscale to the hero is
     // the flight anyway: the same picture, growing.
@@ -457,7 +468,7 @@ internal class DetailCoverFlightState(
     private var anchoredAt: IntOffset? = null
 
     // Set when the page never measured a poster for this open - a text page, a
-    // cover that failed to decode, or a hero that was more than four frames
+    // cover that failed to decode, or a hero that was more than the layout budget
     // late. There is no copy to land, so the page has to keep drawing its own
     // poster; [reveal] would otherwise hold it hidden for the page's whole life
     // and the flight's seam would be a missing picture instead of a smooth one.
@@ -683,11 +694,29 @@ internal class DetailCoverFlightState(
 }
 
 /**
+ * Waits for [ready] on the frame clock, but only for [millis] of real time.
+ *
+ * This used to count frames, which quietly changed the budget with the display:
+ * four frames is 67ms at 60Hz and 33ms at 120Hz, so a cold layout or decode that
+ * missed the shorter window abandoned the flight - the page then cut in without
+ * the poster moving, or popped the poster in at the end. The frame wait is kept
+ * so the condition is checked after layout rather than busy-polling; the timeout
+ * is what makes the budget independent of the panel.
+ */
+private suspend fun awaitFlightBudget(millis: Long, ready: () -> Boolean): Boolean =
+    withTimeoutOrNull(millis) {
+        while (!ready()) {
+            withFrameNanos { }
+        }
+        true
+    } ?: false
+
+/**
  * Remembers this open's flight, and runs the copy in once the page has laid out.
  *
  * The hero reports its rectangle during layout, so the spring waits for it - a
- * bounded number of frames, because a page that never draws a poster (a text
- * page, a cover that fails to decode) must not keep the copy off stage forever.
+ * bounded duration, because a page that never draws a poster (a text page, a
+ * cover that fails to decode) must not keep the copy off stage forever.
  */
 @Composable
 internal fun rememberDetailCoverFlight(urls: List<String?>): DetailCoverFlightState {
@@ -700,12 +729,7 @@ internal fun rememberDetailCoverFlight(urls: List<String?>): DetailCoverFlightSt
     val state = remember(origin) { DetailCoverFlightState(origin, target, progress) }
     LaunchedEffect(state) {
         if (origin == null) return@LaunchedEffect
-        var waited = 0
-        while (!target.filled && waited < 4) {
-            withFrameNanos { }
-            waited++
-        }
-        if (!target.filled) {
+        if (!awaitFlightBudget(TARGET_WAIT_MILLIS) { target.filled }) {
             state.abandon()
             return@LaunchedEffect
         }
@@ -716,12 +740,7 @@ internal fun rememberDetailCoverFlight(urls: List<String?>): DetailCoverFlightSt
         // animation and then popped the poster in at the end - the one frame the
         // flight exists to avoid.
         state.arm()
-        waited = 0
-        while (!state.copyIsReady && waited < COPY_WAIT_FRAMES) {
-            withFrameNanos { }
-            waited++
-        }
-        if (!state.copyIsReady) {
+        if (!awaitFlightBudget(COPY_WAIT_MILLIS) { state.copyIsReady }) {
             state.abandon()
             return@LaunchedEffect
         }

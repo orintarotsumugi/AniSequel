@@ -190,7 +190,7 @@ class CastAndSpoilerTest {
             "and the chip is drawn before the revealed surface, so it sits on the " +
                 "block's top edge:\n$source",
             Regex(
-                """testTag\("nova_markdown_spoiler_chip"\)[\s\S]{0,2400}?if \(revealed\) \{\s*\n\s*Surface\("""
+                """testTag\("nova_markdown_spoiler_chip"\)[\s\S]{0,2400}?AnimatedVisibility\(\s*\n\s*visible = revealed"""
             ).containsMatchIn(source)
         )
     }
@@ -272,7 +272,7 @@ class CastAndSpoilerTest {
         val block = source.substringAfter("internal fun NovaSpoiler(").substringBefore("\n\n/**")
         assertFalse(
             "the revealed text has to behave like any other paragraph:\n$block",
-            block.substringAfter("if (revealed) {").contains("clickable")
+            block.substringAfter("AnimatedVisibility(").contains("clickable")
         )
 
         assertTrue(

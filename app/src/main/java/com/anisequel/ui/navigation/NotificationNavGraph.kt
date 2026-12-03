@@ -86,11 +86,9 @@ fun NavGraphBuilder.notificationDestinations(
             mediaId = mediaId,
             mediaType = mediaType,
             repository = aniListRepository,
+            detailHost = detailHost,
             entryEditor = entryEditor,
             onBack = { navController.popBackStack() },
-            onOpenMedia = { id, type ->
-                navController.navigateSingle(AppRoutes.notificationMedia(id, type))
-            },
             onOpenStudio = { id, name ->
                 navController.navigateSingle(StudioRoutes.studio(id, name))
             }

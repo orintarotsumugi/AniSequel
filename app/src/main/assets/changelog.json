@@ -1,6 +1,43 @@
 {
   "versions": [
     {
+      "version": "2.8.1",
+      "entries": [
+        {
+          "title": "Spoilers now hide and reveal their GIFs",
+          "detail": "A GIF wrapped in a spoiler tag rendered as its filename instead of the animation, because a picture cannot be drawn inside the single text run the inline spoiler used. The spoiler now splits out of that run, keeps the image behind its Show spoiler chip, and lays the revealed GIF out as a picture beside the rest of the sentence. Opening and closing a spoiler now expands and fades its contents instead of snapping to the new height."
+        },
+        {
+          "title": "The Dantotsu composer now matches the activity editor",
+          "detail": "Writing a Dantotsu comment used to offer six toolbar buttons and write a bare image link. It now has the same format bar as activity comments - bold, italic, underline, strike, spoiler, code, headings, quotes, lists, centred text, links, YouTube and WebM - plus the insert dialog, the photo size and framing chips, GIF size choices, and spoiler markup that matches the app. Uploaded photos are written with the selected width and framing instead of always as a plain image."
+        },
+        {
+          "title": "Load more cannot leave a spinner behind",
+          "detail": "Refreshing or changing the sort while another page was loading cancelled that request, and the cancelled request never cleared its loading flag, so the footer kept spinning under a thread that had already been replaced. Every first-page load now resets the pagination state. Comment reads also refresh an expired Dantotsu session once and retry, as posting and voting already did, instead of reporting the thread as unauthorized until the app restarted."
+        },
+        {
+          "title": "A fast comment load no longer flashes its skeleton",
+          "detail": "Opening a comment thread from a warm feed could answer in a frame or two, but the sheet painted three shimmering placeholder rows first and replaced them before the sweep had moved. The skeleton now waits a short beat before it appears: a quick answer goes straight to the comments, while a slower one still shows the shape of the rows it is waiting for. Cached threads and refreshes are unchanged."
+        },
+        {
+          "title": "One recommendation row, for anime and manga",
+          "detail": "The Nova Info page no longer draws the local Recommended for you and Similar to this anime shelves. It now shows one short Recommendation row built from AniList's own Recommendation connection, with the title's type underneath - Similar to this anime or Similar to this manga - and the same namespace filter for both. Removing the two local rails also removes two recommendation requests from every title open; the API row rides on the detail response the page already fetched."
+        },
+        {
+          "title": "Back returns to the title you left",
+          "detail": "Opening a related or recommended title from a Nova Info page used to replace that page, so Back closed the whole title window and dropped the reader on Home. The window now keeps the pages it replaced: Back unwinds the appearance editor and My Entry first, then the title pages one at a time, and only closes at the first page. Each title keeps its own scroll position and its half-typed entry draft. Every host of the shared page uses the same history - the dashboard, library, profiles, studio, Nova search and schedule, notifications, and the recommendation preview."
+        },
+        {
+          "title": "Setup answers without the wait",
+          "detail": "Choosing an option in first-run setup used to animate every chip in the row at once - a colour pair, a scale and a corner-radius spring - while the live preview beside it also ran a 48-role theme cross-fade. Setup's chips now change selection immediately, the draft preview snaps to the chosen scheme instead of cross-fading, and moving between pages fades and scales rather than sliding both pages through layout on every frame. The wizard also no longer composes Home behind its full-screen dialog, so the dashboard's viewer and list requests start after Finish instead of competing with the page the reader is choosing. The rest of the app keeps its animated chips and theme transitions."
+        },
+        {
+          "title": "The first launch snaps its theme",
+          "detail": "A cold start could compose once with the default colour scheme before the stored theme had been read, so the first frame was also the start of a 48-role colour animation while the app was still building its first screen. The scheme now snaps until the stored theme is loaded and animates normally afterwards. First-run setup uses the same no-animation path for its draft preview because it is not the app's live theme yet."
+        }
+      ]
+    },
+    {
       "version": "2.8.0",
       "entries": [
         {

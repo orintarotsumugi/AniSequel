@@ -50,11 +50,33 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
  * foreground/background pair in step for the whole animation.
  */
 @Composable
-internal fun rememberAnimatedColorScheme(target: ColorScheme): ColorScheme {
-    // Both tokens are `snap()` under MotionStyle.INSTANT, so this stays a stable
-    // sequence of composable calls whatever the motion setting is. A conditional
-    // early return here would insert and remove 48 animation slots when the style
-    // changed, resetting them to their targets.
+internal fun rememberAnimatedColorScheme(
+    target: ColorScheme,
+    /**
+     * Whether the roles cross-fade.
+     *
+     * A cold launch can reach this before the stored theme has been read: the
+     * first target is the default scheme, the DataStore answer replaces it a
+     * frame or two later, and the 48-role cross-fade then runs while the app is
+     * still putting its first screen together. That is a lot of composition and
+     * colour work at the exact moment there is no spare frame. Callers that know
+     * the target is not settled yet pass `false`, which returns the scheme
+     * directly; the first animated call after that starts its animations at the
+     * settled target, so nothing is replayed.
+     *
+     * Onboarding previews also pass `false`. They are a draft theme inside a
+     * page whose chips are being tapped, and the cross-fade was making every tap
+     * repaint the entire preview through 48 springs.
+     */
+    animate: Boolean = true
+): ColorScheme {
+    if (!animate) return target
+
+    // Both tokens are `snap()` under MotionStyle.INSTANT, so the motion setting
+    // changes what the animations do, not which animation slots exist. The early
+    // return above is different: callers only move `animate` once, from false to
+    // true, and that is exactly when the 48 slots should start existing - at the
+    // settled target, so they do not replay the launch.
     val spec: FiniteAnimationSpec<Color> = ExpressiveMotion.ThemeColorEffects
     val surfaceSpec: FiniteAnimationSpec<Color> = ExpressiveMotion.SurfaceColorEffects
 

@@ -30,6 +30,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.rememberIsResumed
+
+/**
+ * Reading pace of the greeting's second line, independent of the display.
+ *
+ * This is the old 60Hz cadence (three characters every 16.7ms) expressed as a
+ * rate, so a 120/144Hz panel gets the same sentence at the same speed instead of
+ * a faster one. See [TypewriterLine].
+ */
+private const val GREETING_CHARS_PER_SECOND = 180f
 
 private val greetings = listOf(
     "Hey" to "what are we watching today?",
@@ -222,12 +232,21 @@ fun NovaGreeting(viewerName: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * The greeting's second line, typed on one character step per frame.
+ * The greeting's second line, typed at a fixed reading pace.
  *
- * One state change per frame rather than one per letter: the text is a `String`
- * slice, and a 60fps reveal needs 60 recompositions of a single `Text`, which is
- * cheaper than a per-letter `AnimatedContent` and does not animate the block's
- * width. Two characters per frame keeps a long line under a second.
+ * The reveal is timed, not counted in frames. It used to add three characters per
+ * frame, which meant a 120Hz phone typed twice as fast as a 60Hz one - the line
+ * was over before the eye found it on exactly the screens this app now asks for
+ * their highest refresh rate. The loop still wakes on the frame clock, so it never
+ * updates faster than the display can draw, but the characters advanced are
+ * derived from the nanoseconds that actually elapsed.
+ *
+ * The frame loop is gated on [rememberIsResumed]: it used to keep requesting
+ * frames while the app was in the background, and - because the effect restarted
+ * with `shown = 0` on every lifecycle change - a greeting interrupted halfway
+ * through typing started over from its first letter on the way back. The partial
+ * line now stays where it was and finishes when the screen resumes; only a new
+ * greeting (a new `text`, so a new `remember` slot) starts at zero.
  *
  * The caret is part of the drawn string so the space it occupies does not collapse
  * the line while the text is still arriving.
@@ -243,16 +262,29 @@ private fun TypewriterLine(
     color: androidx.compose.ui.graphics.Color
 ) {
     val instant = ExpressiveMotion.speed == MotionStyle.INSTANT
+    val resumed = rememberIsResumed()
     var shown by remember(text) { mutableIntStateOf(0) }
-    LaunchedEffect(text, instant) {
+    LaunchedEffect(text, instant, resumed) {
         if (instant) {
             shown = text.length
             return@LaunchedEffect
         }
-        shown = 0
+        // Do not reset `shown` here: a pause is not a new line, and restarting
+        // the reveal from the first glyph is the stutter this gate exists to
+        // remove. A new `text` already starts from its own fresh state above.
+        if (!resumed) return@LaunchedEffect
+        var lastFrame = withFrameNanos { it }
+        var pendingChars = 0f
         while (shown < text.length) {
-            withFrameNanos { }
-            shown = (shown + 3).coerceAtMost(text.length)
+            val frame = withFrameNanos { it }
+            val elapsedSeconds = (frame - lastFrame) / 1_000_000_000f
+            lastFrame = frame
+            pendingChars += elapsedSeconds * GREETING_CHARS_PER_SECOND
+            val advance = pendingChars.toInt()
+            if (advance > 0) {
+                pendingChars -= advance
+                shown = (shown + advance).coerceAtMost(text.length)
+            }
         }
     }
     val typing = shown < text.length

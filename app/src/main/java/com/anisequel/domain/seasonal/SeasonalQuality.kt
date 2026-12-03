@@ -32,12 +32,12 @@ enum class SeasonalQuality(
     HIGH(
         storageValue = "high",
         displayName = "High-end",
-        blurb = "Full count, full drawings, sixty updates a second."
+        blurb = "Full count and full drawings, at the sky's own frame rate."
     ),
     MID(
         storageValue = "mid",
         displayName = "Mid-range",
-        blurb = "Fewer flakes, still detailed, a calmer frame budget."
+        blurb = "Fewer flakes, still detailed, a calmer drawing budget."
     ),
     LOW(
         storageValue = "low",
@@ -77,8 +77,6 @@ enum class SeasonalQualityTier(
     /** Ceiling on how many particles a density of 1 is allowed to ask for. */
     val particleCap: Int,
     val minParticles: Int,
-    /** How often the clock is allowed to step, in updates per second. */
-    val frameHz: Int,
     /**
      * Whether snow gets its branches and piles get a dense scatter of glyphs.
      *
@@ -100,7 +98,6 @@ enum class SeasonalQualityTier(
     HIGH(
         particleCap = MAX_SEASONAL_PARTICLES,
         minParticles = MIN_SEASONAL_PARTICLES,
-        frameHz = 60,
         detailedDrawing = true,
         // Three columns rather than two: a glyph every eight dp across a phone is a
         // carpet of leaf paths, not a drift with things lying on it - and each one is a
@@ -111,7 +108,6 @@ enum class SeasonalQualityTier(
     MID(
         particleCap = 40,
         minParticles = MIN_SEASONAL_PARTICLES,
-        frameHz = 45,
         detailedDrawing = true,
         pileGlyphStep = 4,
         relaxPiles = true
@@ -119,7 +115,6 @@ enum class SeasonalQualityTier(
     LOW(
         particleCap = 18,
         minParticles = 6,
-        frameHz = 30,
         detailedDrawing = false,
         pileGlyphStep = 6,
         relaxPiles = false

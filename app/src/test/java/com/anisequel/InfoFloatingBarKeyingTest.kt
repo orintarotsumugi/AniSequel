@@ -9,7 +9,7 @@ import java.io.File
  *
  * ## What was broken
  *
- * `AnimeInfoPage` derived two things from the `LazyListState`:
+ * The Info page derived two things from the `LazyListState`:
  *
  * ```kotlin
  * val collapse = remember(listState, collapseDistance) { derivedStateOf { ... } }
@@ -31,7 +31,7 @@ import java.io.File
  * exceeded, and the new title opened with its hero at the top **and** the docked
  * bar already drawn over it.
  *
- * `InfoHero` and `InfoFloatingBar` each carry their own "Open on AniList" and
+ * The hero and `InfoFloatingBar` each carry their own "Open on AniList" and
  * "Close" controls, deliberately - one belongs to the hero and one to the bar, and
  * they hand over as the page scrolls (see `DOCKED_BAR_AT` and `LOCKUP_FADE_FROM`
  * in `InfoMotion.kt`). Drawn together they are two of each in the same corner of a
@@ -63,7 +63,7 @@ class InfoFloatingBarKeyingTest {
 
     private val infoPage = File(
         findProjectRoot(),
-        "app/src/main/java/com/anisequel/ui/components/detail/info/InfoPage.kt"
+        "app/src/main/java/com/anisequel/ui/components/detail/info/InfoScroll.kt"
     )
 
     private fun findProjectRoot(): File {

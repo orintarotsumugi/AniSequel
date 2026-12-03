@@ -6,8 +6,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Source-level guards for the Library's two grids, which are what a type switch
- * between the anime and manga halves breaks.
+ * Source-level guards for the Library and profile grids, which are what a type
+ * switch between the anime and manga halves breaks.
  *
  * The failure it pins: scrolling in one half, switching to the other, switching
  * back quickly, and finding covers drawn across each other and over the shelf
@@ -40,10 +40,10 @@ class LibrarySwitchStabilityTest {
 
     private val novaGrid = source("ui/screens/library/NovaLibraryCards.kt")
     private val novaScreen = source("ui/screens/library/NovaLibraryScreen.kt")
-    private val classicTab = source("ui/screens/profile/ProfileLibraryTab.kt")
+    private val profileGrid = source("ui/screens/profile/ProfileLibraryTab.kt")
 
     @Test
-    fun `the new look's grid is rebuilt for each media type`() {
+    fun `the Library grid is rebuilt for each media type`() {
         assertTrue(
             "the anime and manga grids must not share one lazy layout's state",
             novaGrid.contains("key(isManga) {")
@@ -55,20 +55,20 @@ class LibrarySwitchStabilityTest {
     }
 
     @Test
-    fun `the classic grid is rebuilt for each type scope`() {
+    fun `the profile grid is rebuilt for each type scope`() {
         assertTrue(
             "ANIME, MANGA and ALL are three different key sets",
-            classicTab.contains("key(type) {")
+            profileGrid.contains("key(type) {")
         )
         assertTrue(
             "the keyed block has to contain the grid, not sit beside it",
-            classicTab.indexOf("key(type) {") < classicTab.indexOf("LazyVerticalGrid(")
+            profileGrid.indexOf("key(type) {") < profileGrid.indexOf("LazyVerticalGrid(")
         )
     }
 
     @Test
     fun `a type switch resets the scroll without suspending`() {
-        listOf("new look" to novaScreen, "classic" to classicTab).forEach { (name, code) ->
+        listOf("Library" to novaScreen, "profile" to profileGrid).forEach { (name, code) ->
             assertTrue(
                 "$name: the reset must be applied by the next measure pass",
                 code.contains("requestScrollToItem(0)")
@@ -87,8 +87,8 @@ class LibrarySwitchStabilityTest {
             novaGrid.contains("Modifier.animateItem(")
         )
         assertTrue(
-            "the classic grid shares the same behaviour",
-            classicTab.contains("Modifier.animateItem(")
+            "the profile grid shares the same behaviour",
+            profileGrid.contains("Modifier.animateItem(")
         )
     }
 

@@ -108,8 +108,7 @@ fun DeviceManagerTab(
             offered = availableSeasonalFrameRates(screen.currentHz, screen.supportedHz),
             resolvedHz = seasonalFrameHz(
                 rate = settings.frameRate,
-                tierHz = resolvedQuality.frameHz,
-                deviceHz = screen.currentHz
+                deviceHz = screen.peakHz()
             ),
             screen = screen,
             tierName = SeasonalQuality.of(resolvedQuality)

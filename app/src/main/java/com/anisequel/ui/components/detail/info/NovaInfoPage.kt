@@ -26,9 +26,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anisequel.data.model.MediaFriend
-import com.anisequel.data.model.MediaNode
-import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.ThemeSong
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.hasProgressCard
@@ -41,12 +38,11 @@ import com.anisequel.data.model.trailerYoutubeUrl
 import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
-import com.anisequel.ui.components.detail.AnimeDetailSubject
+import com.anisequel.ui.components.cards.cardPosterUrl
+import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.AnimeRankingsSection
 import com.anisequel.ui.components.detail.DetailActionRow
 import com.anisequel.ui.components.detail.FullScreenCoverViewer
-import com.anisequel.ui.components.cards.cardPosterUrl
-import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.toParentSummary
 import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.theme.CoverColors
@@ -55,29 +51,17 @@ import com.anisequel.ui.theme.LocalAppDarkTheme
 import com.anisequel.ui.theme.LocalImmersiveMode
 import com.anisequel.ui.theme.immersiveDisplayInsets
 import com.anisequel.ui.theme.rememberAnimatedColorScheme
-import com.anisequel.ui.viewmodel.QuickAddStatus
 import kotlinx.coroutines.launch
 
 /**
- * The redesigned title page: the same facts as [AnimeInfoPage], read in the order
- * the reference clients use.
+ * The title page: the facts read in the order the reference clients use.
  *
- * ## Why this is a second page rather than a restyle of the first
+ * ## The shape
  *
- * The classic page is a scroll of cards under a hero that collapses away. That is
- * a good shape for reading a synopsis and a cast list, and it is the shape every
- * existing install already knows. The redesign is not that shape with rounder
- * corners: the artwork is the page's ground, the identity is a poster lockup, and
- * the first thing under it is the four numbers a reader compares between titles.
- * Trying to express both from one composable would mean a branch on every section -
- * which is the kind of file this project's rules split rather than grow.
- *
- * So the two pages share the *sections*, not the shell. Synopses, details,
- * categories, the cast, the relations, the extras and the backdrop are the same
- * composables on both; only the hero, the section order and the three summary
- * surfaces in `NovaInfoCards.kt` are new. A fix to a section therefore reaches
- * both pages, and a difference between them is a decision someone wrote down
- * rather than a copy that drifted.
+ * The artwork is the page's ground, the identity is a poster lockup, and the first
+ * thing under it is the four numbers a reader compares between titles. The shell
+ * is this file; the sections, the hero, the backdrop and the scroll helpers live
+ * in their own files, so a fix to one of them cannot become a copy that drifts.
  *
  * ## The section order
  *
@@ -95,13 +79,12 @@ import kotlinx.coroutines.launch
  * 10. where to watch, external links, themes
  * 11. names/producers, rankings
  * 12. cast, relations, staff
- * 13. recommended for you, similar titles, AniList's own recommendations (when a host supplies the slot)
+ * 13. AniList's recommendations for this title, for anime and manga alike (when a host supplies the slot)
  * 14. extras
  *
- * The classic page puts the action row first and the synopsis before the numbers.
- * That is a reading page; this one is a decision page - "what is this, how is it
- * rated, where am I in it" comes before the prose, which is what the screenshots
- * the redesign was drawn from do.
+ * This is a decision page - "what is this, how is it rated, where am I in it"
+ * comes before the prose, which is what the screenshots the redesign was drawn
+ * from do.
  *
  * ## What it does not do
  *
@@ -121,13 +104,12 @@ fun NovaInfoPage(
     infoBackdropBlur: InfoBackdropBlur = InfoBackdropBlur.DEFAULT,
     infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT,
     /**
-     * The recommendation shelves, supplied by [InfoPageHost].
+     * AniList's recommendation row, supplied by [InfoPageHost].
      *
      * A slot rather than a repository parameter: this page stays a drawing of the
-     * facts it was given, and the host owns the dataset connection. The AniList
-     * shelf travels on the detail node itself, so it needs no extra plumbing; the
-     * local shelves come from the host. Null draws no section at all, which is
-     * what keeps previews and screenshot tests offline.
+     * facts it was given. The connection travels on the detail node itself, so it
+     * needs no separate request. Null draws no section at all, which is what keeps
+     * previews and screenshot tests offline.
      */
     recommendationSection: (@Composable (Modifier) -> Unit)? = null
 ) {
@@ -178,10 +160,9 @@ fun NovaInfoPage(
     val pageScheme = rememberAnimatedColorScheme(correctedScheme)
 
     val themeSongs by rememberThemeSongs(media)
-    // The same scroll-derived values as the classic page, from the same helpers:
-    // the backdrop hand-off and the docked bar's threshold are properties of the
-    // *page*, not of its hero, and two copies of either would drift the first time
-    // one of them moved.
+    // Scroll-derived values from the shared helpers: the backdrop hand-off and the
+    // docked bar's threshold are properties of the *page*, not of its hero, and two
+    // copies of either would drift the first time one of them moved.
     val collapse = rememberInfoCollapse(listState)
     val heroBottom = rememberHeroBottom(listState)
     val showFloatingBar by rememberShowFloatingBar(collapse)
@@ -223,9 +204,9 @@ fun NovaInfoPage(
                     .fillMaxSize()
                     .testTag("nova_info_page"),
                 contentPadding = PaddingValues(bottom = bottomContentPadding),
-                // Tighter than the classic page's 16dp: the stats strip and the
-                // progress card are one block of summary, and a full card gap between
-                // them would read them as two unrelated sections.
+                // Tighter than the usual card gap: the stats strip and the progress
+                // card are one block of summary, and a full card gap between them
+                // would read them as two unrelated sections.
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item(key = "nova_hero", contentType = "nova_hero") {
@@ -282,13 +263,12 @@ fun NovaInfoPage(
 /**
  * The redesigned page's section list.
  *
- * The gating is the same contract [infoPageItems] documents: an item that would
- * draw nothing is not added, because `Arrangement.spacedBy` charges every item its
- * gap whether or not its content produced a pixel. The list uses the same
- * [cardItem] / [rowItem] helpers as the classic page so the inset and the entrance
- * stagger cannot be written twice, and the keys are prefixed `nova_` so a title
- * walked from one page style to the other never reuses the other page's saved
- * state under the same key.
+ * The gating contract is the page's own: an item that would draw nothing is not
+ * added, because `Arrangement.spacedBy` charges every item its gap whether or not
+ * its content produced a pixel. The list uses the shared [cardItem] / [rowItem]
+ * helpers so the inset and the entrance stagger cannot be written twice, and the
+ * keys are prefixed `nova_` so they cannot collide with saved item state from any
+ * other list.
  */
 private fun LazyListScope.novaPageItems(
     args: InfoPageArgs,
