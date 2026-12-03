@@ -24,9 +24,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -36,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,11 +99,17 @@ import com.anisequel.ui.components.expressive.bouncyPress
  * than a gallery of its DVD case.
  */
 @Composable
-fun InfoThemeSongsSection(
-    themes: List<ThemeSong>,
+internal fun InfoThemeSongsSection(
+    state: ThemeSongsUiState,
     modifier: Modifier = Modifier
 ) {
-    if (themes.isEmpty()) return
+    val load = state.state
+    if (load is ThemeSongsState.NotApplicable) return
+    val themes = if (load is ThemeSongsState.Loaded) load.songs else emptyList()
+    // A settled empty answer is not a rail. The page's own gate already drops the
+    // slot, and this guard keeps a caller that ignores the gate from drawing the
+    // heading alone.
+    if (load is ThemeSongsState.Loaded && themes.isEmpty()) return
 
     val openings = remember(themes) { themes.filter { it.isOpening } }
     val endings = remember(themes) { themes.filter { it.isEnding } }
@@ -127,90 +136,207 @@ fun InfoThemeSongsSection(
         // scrolls sideways, so it promised a destination that does not exist.
         InfoAccentHeading(
             title = "Anime Themes",
-            subtitle = themes.themeSongsSummary()
+            // The subtitle is the only line that has an answer while the request is
+            // still out or has failed. A blank or a zero count would read as a
+            // settled empty row, which is the state this distinction exists to
+            // keep apart.
+            subtitle = when (load) {
+                ThemeSongsState.Loading -> "Finding this title's openings and endings..."
+                ThemeSongsState.Failed -> "Openings and endings did not load"
+                else -> themes.themeSongsSummary()
+            }
         )
 
-        if (hasBoth) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        when (load) {
+            ThemeSongsState.Loading -> ThemeSongsLoading()
+            ThemeSongsState.Failed -> ThemeSongsFailure(onRetry = state.retry)
+            is ThemeSongsState.Loaded -> {
+                if (hasBoth) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = PAGE_INSET)
+                    ) {
+                        ThemeFilterChip(
+                            label = "Openings",
+                            count = openings.size,
+                            selected = !showingEndings,
+                            testTag = "theme_filter_openings",
+                            onClick = { showEndings = false }
+                        )
+                        ThemeFilterChip(
+                            label = "Endings",
+                            count = endings.size,
+                            selected = showingEndings,
+                            testTag = "theme_filter_endings",
+                            onClick = { showEndings = true }
+                        )
+                    }
+                }
+
+                AnimatedContent(
+                    targetState = showingEndings,
+                    transitionSpec = {
+                        // A third of the rail keeps the motion legible; a full-width slide
+                        // would put the incoming cards under the reader's thumb before they
+                        // settle. Enter and exit mirror, so the swap reads as one movement.
+                        val direction = if (targetState) 1 else -1
+                        (
+                            slideInHorizontally(
+                                animationSpec = ExpressiveMotion.FastSpatialOffset
+                            ) { width -> direction * width / 3 } +
+                            fadeIn(animationSpec = ExpressiveMotion.FastEffects)
+                        ).togetherWith(
+                            slideOutHorizontally(
+                                animationSpec = ExpressiveMotion.FastSpatialOffset
+                            ) { width -> -direction * width / 3 } +
+                            fadeOut(animationSpec = ExpressiveMotion.FastEffects)
+                        ).using(SizeTransform(clip = false))
+                    },
+                    label = "theme_song_tab",
+                    modifier = Modifier.fillMaxWidth()
+                ) { endingsTab ->
+                    val visible = if (endingsTab) endings else openings
+                    LazyRow(
+                        // Edge-to-edge, like the cast and relations rows: the artwork is the
+                        // point, and a card row clipped at the page 20dp inset reads as a
+                        // grid that failed to fill.
+                        contentPadding = PaddingValues(horizontal = PAGE_INSET),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        // The label is the card identity unless the service answers two
+                        // themes with the same one - an OP whose slug is shared, or two
+                        // entries with no slug and no sequence, both of which fall back to
+                        // OP. A repeated key is not a doubled row: Compose throws
+                        // Key "..." was already used, and the sheet that was opening the
+                        // title closes the app instead. The position disambiguates without
+                        // affecting anything visible, and the row is static per title.
+                        itemsIndexed(
+                            items = visible,
+                            key = { index, theme -> "theme_${theme.label}#$index" }
+                        ) { _, theme ->
+                            ThemeSongCard(theme = theme)
+                        }
+                    }
+                }
+                Text(
+                    text = "Themes from AnimeThemes.moe",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    modifier = Modifier
+                        .padding(horizontal = PAGE_INSET)
+                        .clickable {
+                            openExternalUrlOrCopy(context, "https://animethemes.moe/")
+                        }
+                        .testTag("theme_songs_attribution")
+                )
+            }
+            ThemeSongsState.NotApplicable -> Unit
+        }
+    }
+}
+/**
+ * The rail's loading slot, at the cards' own height.
+ *
+ * Not a spinner and not a wavy ring: those animate indefinitely and would claim a
+ * request is still moving after the answer arrived. Three static card-shaped blocks
+ * hold the rail's height, and the subtitle carries the only live fact - that the
+ * request is still out.
+ */
+@Composable
+private fun ThemeSongsLoading() {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = PAGE_INSET),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("info_theme_songs_loading")
+    ) {
+        items(count = 3, key = { index -> "theme_loading_$index" }) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PAGE_INSET)
+                    .size(width = 212.dp, height = 124.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner)
+                    )
             ) {
-                ThemeFilterChip(
-                    label = "Openings",
-                    count = openings.size,
-                    selected = !showingEndings,
-                    testTag = "theme_filter_openings",
-                    onClick = { showEndings = false }
-                )
-                ThemeFilterChip(
-                    label = "Endings",
-                    count = endings.size,
-                    selected = showingEndings,
-                    testTag = "theme_filter_endings",
-                    onClick = { showEndings = true }
-                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 48.dp, height = 16.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                                shape = RoundedCornerShape(percent = 50)
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.74f)
+                            .height(10.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                                shape = RoundedCornerShape(percent = 50)
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.46f)
+                            .height(8.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
+                                shape = RoundedCornerShape(percent = 50)
+                            )
+                    )
+                }
             }
         }
+    }
+}
 
-        AnimatedContent(
-            targetState = showingEndings,
-            transitionSpec = {
-                // A third of the rail keeps the motion legible; a full-width slide
-                // would put the incoming cards under the reader's thumb before they
-                // settle. Enter and exit mirror, so the swap reads as one movement.
-                val direction = if (targetState) 1 else -1
-                (
-                    slideInHorizontally(
-                        animationSpec = ExpressiveMotion.FastSpatialOffset
-                    ) { width -> direction * width / 3 } +
-                        fadeIn(animationSpec = ExpressiveMotion.FastEffects)
-                    ).togetherWith(
-                    slideOutHorizontally(
-                        animationSpec = ExpressiveMotion.FastSpatialOffset
-                    ) { width -> -direction * width / 3 } +
-                        fadeOut(animationSpec = ExpressiveMotion.FastEffects)
-                ).using(SizeTransform(clip = false))
-            },
-            label = "theme_song_tab",
-            modifier = Modifier.fillMaxWidth()
-        ) { endingsTab ->
-            val visible = if (endingsTab) endings else openings
-            LazyRow(
-                // Edge-to-edge, like the cast and relations rows: the artwork is the
-                // point, and a card row clipped at the page 20dp inset reads as a
-                // grid that failed to fill.
-                contentPadding = PaddingValues(horizontal = PAGE_INSET),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
+/**
+ * A failed request, with the one action a failure allows.
+ *
+ * A timeout is not a refusal: the same request can answer on the next tap. The
+ * card stays close to the rail's height instead of a full-size error panel, so a
+ * drop in the third-party service costs the page a retry line, not a screen.
+ */
+@Composable
+private fun ThemeSongsFailure(onRetry: () -> Unit) {
+    Surface(
+        shape = ExpressiveShapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_INSET)
+            .testTag("info_theme_songs_error")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+        ) {
+            Text(
+                text = "Themes couldn't load.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.testTag("theme_songs_retry")
             ) {
-                // The label is the card identity unless the service answers two
-                // themes with the same one - an OP whose slug is shared, or two
-                // entries with no slug and no sequence, both of which fall back to
-                // OP. A repeated key is not a doubled row: Compose throws
-                // Key "..." was already used, and the sheet that was opening the
-                // title closes the app instead. The position disambiguates without
-                // affecting anything visible, and the row is static per title.
-                itemsIndexed(
-                    items = visible,
-                    key = { index, theme -> "theme_${theme.label}#$index" }
-                ) { _, theme ->
-                    ThemeSongCard(theme = theme)
-                }
+                Text("Retry")
             }
         }
-        Text(
-            text = "Themes from AnimeThemes.moe",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-            modifier = Modifier
-                .padding(horizontal = PAGE_INSET)
-                .clickable {
-                    openExternalUrlOrCopy(context, "https://animethemes.moe/")
-                }
-                .testTag("theme_songs_attribution")
-        )
     }
 }
 
