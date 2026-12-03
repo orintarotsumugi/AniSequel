@@ -40,6 +40,16 @@ internal const val NOVA_TRAILER_CODE_NO_PLAYER = -2
 internal const val NOVA_TRAILER_CODE_RENDERER_GONE = -3
 
 /**
+ * The page itself did not arrive: no network, a refused connection, an error response.
+ *
+ * Its own code rather than the watchdog's, because the two answer differently. A
+ * watchdog timeout means the player was slow; this means nothing was ever there, and the
+ * reason is the device's connection, so the panel can offer a retry that will work once
+ * the signal is back rather than blaming the video.
+ */
+internal const val NOVA_TRAILER_CODE_LOAD_FAILED = -4
+
+/**
  * What to tell the reader about a refused video.
  *
  * The codes are YouTube's, so the sentences are the ones a reader can act on: a private
@@ -51,6 +61,7 @@ internal fun novaTrailerFailureReason(code: Int): String = when (code) {
     NOVA_TRAILER_CODE_TIMEOUT -> "YouTube did not answer in time."
     NOVA_TRAILER_CODE_NO_PLAYER -> "The YouTube player could not be loaded."
  NOVA_TRAILER_CODE_RENDERER_GONE -> "The in-app browser stopped while loading the trailer."
+ NOVA_TRAILER_CODE_LOAD_FAILED -> "The player page could not be reached. Check the connection and try again."
     2 -> "YouTube did not recognise this video."
     5 -> "This video cannot play in the in-app player."
     100 -> "This video was removed or is private."

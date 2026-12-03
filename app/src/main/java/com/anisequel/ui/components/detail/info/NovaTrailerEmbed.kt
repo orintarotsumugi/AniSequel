@@ -1,16 +1,21 @@
 package com.anisequel.ui.components.detail.info
 
+import android.app.Activity
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.anisequel.ui.components.findActivity
 import com.anisequel.ui.components.openExternalUrlOrCopy
 import java.net.URLEncoder
 import java.util.Locale
@@ -110,6 +115,17 @@ internal fun createNovaTrailerPlayer(
  // a picture ready, so the platform default layer above still owns the surface.
  settings.setOffscreenPreRaster(true)
  setLayerType(View.LAYER_TYPE_NONE, null)
+ // Important, and not lowered when the view scrolls away.
+ //
+ // The default priority lets Chromium drop this renderer under memory pressure
+ // *while it is still visible*, which puts the black frame back by the shortest
+ // route: the view keeps its pixels, the renderer that could repaint them is
+ // gone, and the crash path only fires when the process dies, not when it is
+ // first considered expendable. `false` is deliberate - "waive when invisible"
+ // is off. The player is only ever hidden behind the reveal switch for the
+ // length of a load, and that hidden stretch is exactly what the preraster
+ // above is for.
+ setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.allowFileAccess = false
@@ -126,6 +142,10 @@ internal fun createNovaTrailerPlayer(
         settings.setSupportMultipleWindows(false)
         webChromeClient = NovaTrailerChromeClient(
             webView = this,
+            // The Activity is found here rather than passed in: the dialog is
+            // composed before its window is attached, and the context the factory
+            // is handed is a theme wrapper, not the Activity.
+            activity = webView.context.findActivity(),
             onSignal = deliver
         )
         settings.setSupportZoom(false)
@@ -174,6 +194,33 @@ internal fun createNovaTrailerPlayer(
                     openExternalUrlOrCopy(context, target)
                 }
                 return true
+            }
+            // A page that never arrives used to be silence. The wrapper held one
+            // iframe, so an offline phone or a refused connection left the view
+            // invisible until the watchdog fired, and then the panel said YouTube
+            // did not answer in time about a device with no network. The main
+            // frame is the only frame read here: the embed requests ads, posters
+            // and measurement beacons, and one of those failing is not the
+            // trailer failing. The panel offers a retry, and that is the right
+            // answer for both of these - the connection is back or it is not.
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (request?.isForMainFrame != true || isDismissing()) return
+                onSignal(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_LOAD_FAILED))
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?
+            ) {
+                // A 4xx/5xx on the wrapper or the frame is the same dead end as
+                // a transport error; a subresource error is the player carrying on.
+                if (request?.isForMainFrame != true || isDismissing()) return
+                onSignal(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_LOAD_FAILED))
             }
             // The deprecated `(WebView, String)` overload is gone rather
             // than suppressed: the platform stopped calling it in API 24
@@ -429,10 +476,12 @@ internal fun readNovaTrailerSnapshot(
 @Suppress("OVERRIDE_DEPRECATION")
 internal class NovaTrailerChromeClient(
     private val webView: WebView,
+    private val activity: Activity?,
     private val onSignal: (NovaTrailerSignal) -> Unit
 ) : WebChromeClient() {
     private var customView: View? = null
     private var customViewCallback: CustomViewCallback? = null
+    private var previousOrientation: Int? = null
 
     override fun onShowCustomView(view: View, callback: CustomViewCallback) {
         val root = webView.rootView as? ViewGroup
@@ -442,6 +491,13 @@ internal class NovaTrailerChromeClient(
         }
         customView = view
         customViewCallback = callback
+        // The surface is a native Android view, so it has to occupy the window
+        // itself. Rotating the Activity is what makes it a landscape video instead
+        // of a letterboxed portrait one; the prior orientation is kept so hiding
+        // the surface puts the reader back where they were, even if the device had
+        // its own rotation lock.
+        previousOrientation = activity?.requestedOrientation
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         root.addView(
             view,
             ViewGroup.LayoutParams(
@@ -467,6 +523,10 @@ internal class NovaTrailerChromeClient(
         val view = customView ?: return
         (view.parent as? ViewGroup)?.removeView(view)
         customView = null
+        previousOrientation?.let { orientation ->
+            activity?.requestedOrientation = orientation
+        }
+        previousOrientation = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
     }

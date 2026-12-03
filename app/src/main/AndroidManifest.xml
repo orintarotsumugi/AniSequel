@@ -41,8 +41,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
 
+        <!--
+             Rotation is handled in place. The theme player asks for landscape
+             while a video plays, and without these flags that request would
+             recreate the Activity and close the Compose dialog the moment the
+             picture appeared. Compose redraws from the configuration change
+             itself; the dialog's state is the only thing that must survive.
+        -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="true"
             android:launchMode="singleTask"
             android:theme="@style/Theme.MyApplication">

@@ -126,7 +126,9 @@ fun NovaInfoPage(
     // composables, so a local set of colours would have to be threaded into each
     // one.
     val darkTheme = LocalAppDarkTheme.current
- val poster = remember(media) { cardPosterUrl(media) ?: media.posterUrl }
+ // cardPosterUrl is composable and owns its own remembered lookup, so it is
+ // read directly rather than captured by a non-composable remember block.
+ val poster = cardPosterUrl(media) ?: media.posterUrl
  val coverSeed = remember(media) {
  CoverColors.color(poster)
  ?: CoverColors.color(media.posterUrl)

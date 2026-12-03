@@ -541,7 +541,11 @@ object AppCustomVectors {
      * corner marks a "collapse" glyph uses, which is how the player's expand
      * button could read as its opposite. The shafts make the direction
      * unambiguous.
-     */
+      *
+ * [FullscreenCollapse] is the same drawing reversed: the arrows point back in,
+ * so the button that leaves fullscreen cannot be mistaken for the one that
+ * enters it.
+*/
     val FullscreenExpand: ImageVector by lazy {
         ImageVector.Builder(
             name = "FullscreenExpand",
@@ -585,7 +589,59 @@ object AppCustomVectors {
                 lineTo(10.5f, 13.5f)
             }
         }.build()
-    }
+ }
+
+/**
+ * Leave fullscreen vector icon: [FullscreenExpand] with every arrow reversed.
+ *
+ * A vector of its own rather than the expand glyph turned by `graphicsLayer`:
+ * a control is read from its picture, and the picture has to be the one the
+ * reader is about to get.
+ */
+val FullscreenCollapse: ImageVector by lazy {
+ ImageVector.Builder(
+ name = "FullscreenCollapse",
+ defaultWidth = 24.dp,
+ defaultHeight = 24.dp,
+ viewportWidth = 24f,
+ viewportHeight = 24f
+ ).apply {
+ path(
+ stroke = SolidColor(Color.White),
+ strokeLineWidth = 1.8f,
+ strokeLineCap = StrokeCap.Round,
+ strokeLineJoin = StrokeJoin.Round
+ ) {
+ // Top-left arrow.
+ moveTo(9.5f, 4f)
+ lineTo(4f, 4f)
+ lineTo(4f, 9.5f)
+ moveTo(9.5f, 9.5f)
+ lineTo(4f, 4f)
+
+ // Top-right arrow.
+ moveTo(14.5f, 4f)
+ lineTo(20f, 4f)
+ lineTo(20f, 9.5f)
+ moveTo(14.5f, 9.5f)
+ lineTo(20f, 4f)
+
+ // Bottom-right arrow.
+ moveTo(20f, 14.5f)
+ lineTo(20f, 20f)
+ lineTo(14.5f, 20f)
+ moveTo(14.5f, 14.5f)
+ lineTo(20f, 20f)
+
+ // Bottom-left arrow.
+ moveTo(4f, 14.5f)
+ lineTo(4f, 20f)
+ lineTo(9.5f, 20f)
+ moveTo(9.5f, 14.5f)
+ lineTo(4f, 20f)
+ }
+ }.build()
+}
 
     /**
      * The comment composer's bold control.

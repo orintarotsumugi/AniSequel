@@ -37,6 +37,20 @@ internal sealed interface ThemeSongsState {
 }
 
 /**
+ * Whether the rail has anything to draw, including its own waiting and failure.
+ *
+ * Loading and Failed both keep the slot: one has a skeleton to draw, the other a
+ * retry, and collapsing either before the answer arrives is the page jump this
+ * state exists to avoid. A settled empty answer is still absent, because there is
+ * no card to draw.
+ */
+internal fun ThemeSongsState.hasThemeRail(): Boolean = when (this) {
+ ThemeSongsState.NotApplicable -> false
+ ThemeSongsState.Loading, ThemeSongsState.Failed -> true
+ is ThemeSongsState.Loaded -> songs.isNotEmpty()
+}
+
+/**
  * The load plus the one action the rail can take on it.
  *
  * A stable object rather than a bare [ThemeSongsState] because the retry has to

@@ -1,6 +1,7 @@
 package com.anisequel
 
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_BASE_URL
+import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_LOAD_FAILED
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_NO_PLAYER
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_RENDERER_GONE
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_TIMEOUT
@@ -518,6 +519,7 @@ class NovaTrailerViewerTest {
         assertTrue(novaTrailerFailureReason(153).contains("referrer"))
         assertTrue(novaTrailerFailureReason(NOVA_TRAILER_CODE_TIMEOUT).contains("did not answer"))
         assertTrue(novaTrailerFailureReason(NOVA_TRAILER_CODE_NO_PLAYER).contains("could not be loaded"))
+        assertTrue(novaTrailerFailureReason(NOVA_TRAILER_CODE_LOAD_FAILED).contains("could not be reached"))
         // Every code has a sentence; an unknown one is not a blank panel.
         assertTrue(novaTrailerFailureReason(7).isNotBlank())
         assertNotEquals(novaTrailerFailureReason(2), novaTrailerFailureReason(100))
@@ -525,6 +527,7 @@ class NovaTrailerViewerTest {
         // A retry only makes sense for the failures that are about this attempt.
         assertTrue(isNovaTrailerRetryable(NOVA_TRAILER_CODE_TIMEOUT))
         assertTrue(isNovaTrailerRetryable(NOVA_TRAILER_CODE_NO_PLAYER))
+        assertTrue(isNovaTrailerRetryable(NOVA_TRAILER_CODE_LOAD_FAILED))
         assertTrue(isNovaTrailerRetryable(5))
         assertFalse(isNovaTrailerRetryable(100))
         assertFalse(isNovaTrailerRetryable(101))
@@ -567,20 +570,20 @@ class NovaTrailerViewerTest {
         assertTrue(viewer.contains("isCurrentAttempt = { session.attempt == attempt }"))
     }
 
-    private fun codeOnly(text: String): String =
-        text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
+ private fun codeOnly(text: String): String =
+ text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
 
-    private val root: File = findProjectRoot()
+ private val root: File = findProjectRoot()
 
-    private fun findProjectRoot(): File {
-        val start = File(System.getProperty("user.dir") ?: ".")
-        var candidate: File? = start
-        while (candidate != null) {
-            if (File(candidate, "gradle.properties").isFile) return candidate
-            candidate = candidate.parentFile
-        }
-        error("could not locate gradle.properties from $start")
-    }
+ private fun findProjectRoot(): File {
+ val start = File(System.getProperty("user.dir") ?: ".")
+ var candidate: File? = start
+ while (candidate != null) {
+ if (File(candidate, "gradle.properties").isFile) return candidate
+ candidate = candidate.parentFile
+ }
+ error("could not locate gradle.properties from $start")
+ }
 
     private companion object {
         const val VIEWER =
@@ -604,11 +607,37 @@ class NovaTrailerViewerTest {
 @Config(sdk = [34])
 class NovaTrailerSessionTest {
 
+
+    private fun codeOnly(text: String): String =
+        text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
+
+    private val root: File = findProjectRoot()
+
+    private fun findProjectRoot(): File {
+        val start = File(System.getProperty("user.dir") ?: ".")
+        var candidate: File? = start
+        while (candidate != null) {
+            if (File(candidate, "gradle.properties").isFile) return candidate
+            candidate = candidate.parentFile
+        }
+ error("could not locate gradle.properties from $start")
+ }
+
     private fun readySession(duration: Float = 240f): NovaTrailerSession {
         val session = NovaTrailerSession()
         session.onSignal(NovaTrailerSignal.Ready(duration))
         return session
     }
+
+
+ private companion object {
+ const val VIEWER =
+ "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerViewer.kt"
+ const val EMBED =
+ "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerEmbed.kt"
+ const val SESSION =
+ "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerSession.kt"
+ }
 
     @Test
     fun `ready carries the duration and unlocks the controls`() {
@@ -834,9 +863,15 @@ class NovaTrailerSessionTest {
  fun `a dead renderer is reported and retried, not fatal`() {
  val embed = codeOnly(File(root, EMBED).readText())
  val start = embed.indexOf("override fun onRenderProcessGone(")
+ // The same panel carries a page that never arrived, and only a main-frame
+ // error counts: an ad or poster failing is not the trailer failing.
+ val embedText = File(root, EMBED).readText()
+ assertTrue(embedText.contains("override fun onReceivedError("))
+ assertTrue(embedText.contains("override fun onReceivedHttpError("))
+ assertTrue(embedText.contains("request?.isForMainFrame != true"))
+
  assertTrue("the player handles a dead renderer", start >= 0)
  val handler = embed.substring(start).substringBefore("override fun shouldOverrideUrlLoading(")
- val viewer = codeOnly(File(root, VIEWER).readText())
 
  assertTrue(handler.contains("NOVA_TRAILER_CODE_RENDERER_GONE"))
  assertTrue("the app handled the crash", handler.contains("return true"))
@@ -844,6 +879,6 @@ class NovaTrailerSessionTest {
  // player: a renderer that died can answer differently next time.
  assertTrue(novaTrailerFailureReason(NOVA_TRAILER_CODE_RENDERER_GONE).isNotBlank())
  assertTrue(isNovaTrailerRetryable(NOVA_TRAILER_CODE_RENDERER_GONE))
- assertTrue(viewer.contains("NOVA_TRAILER_CODE_RENDERER_GONE"))
+ assertTrue(embed.contains("NOVA_TRAILER_CODE_RENDERER_GONE"))
  }
 }
