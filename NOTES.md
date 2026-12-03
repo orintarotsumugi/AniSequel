@@ -57,6 +57,27 @@ It replaces three tabs — Story, Specs, My Entry — which had split one title'
 information across two of them. Five decisions are worth knowing before changing
 it.
 
+**The theme row is matched by AniList resource, not by name.** AnimeThemes is the
+one second service on the page, and it is asked for `findAnimeByExternalSite`
+with the title's AniList id over the documented GraphQL endpoint. The answer is
+still checked for an `ANILIST` resource carrying that same id before a single
+card is built: a similar romanisation, a reused number or a service-side mapping
+change then loses the section instead of printing another show's songs under
+this title. Manga never send the request, and every failure path - offline, 404,
+a CDN link, a body that is no longer JSON - resolves to no section rather than a
+failed page. The section is cached per `(type, id)` because openings change on
+the scale of a broadcast season, but an empty answer expires after ten minutes
+so one dropped request does not hide the row for the session.
+
+**The player is a dialog, not a media stack.** Media3 is the right dependency
+for a player the app owns; this is one six-second `.webm` opened from a card,
+so the framework `VideoView` and its `MediaController` do the job without a new
+dependency. Video and audio are separate tracks in the AnimeThemes entry, so the
+dialog offers the audio track when the video is absent or the decoder refuses it,
+and both are released when the dialog closes. Nothing is fetched, buffered or
+played until the reader taps a card, and there is no queue, no PiP and no
+background playback.
+
 **The action row is one control or two, and the button knows which.** Every
 title that is not already on one of the viewer's lists gets the quick-add
 control: tap plans it, hold or swipe moves it to Currently Watching. A
@@ -4762,20 +4783,31 @@ black" report. So:
 
 - `alpha = 1f` always, and the reveal is a `visibility` switch
   (`WebView.visibility = View.VISIBLE` once YouTube says ready), never a fade.
-- **Playback starts only after that switch.** The iframe has no `autoplay=1` and
-  `onReady` does not call `playVideo()`; the factory shows the view and posts the play
-  command on the next animation frame. A hidden WebView can play audio without ever
-  attaching Chromium's video surface, and showing it afterwards does not guarantee the
-  surface appears. Pinning the order is the point: `NovaTrailerViewerTest` reads the
-  HTML and the factory and fails if autoplay or an early `playVideo()` comes back.
+- **Playback starts only after that switch, on a frame that has been drawn.** The
+  iframe has no `autoplay=1` and `onReady` does not call `playVideo()`; the factory
+  shows the view, waits for the next animation frame, and posts the play command from
+  inside that frame. `postOnAnimation` alone is not enough: it runs before the frame has
+  been traversed and drawn, so the play call still reaches Chromium before the visible
+  view has presented anything. The inner `post` is delivered after that traversal,
+  which is the first point at which the video surface has a visible frame to attach to.
+  A hidden WebView can play audio without ever attaching that surface, and showing it
+  afterwards does not guarantee the surface appears. `NovaTrailerViewerTest` reads the
+  order and fails if autoplay or an early `playVideo()` comes back.
+- **The stage is not clipped or wrapped in a Compose graphics layer.** `Modifier.clip`
+  and `graphicsLayer` both render the node, and the `AndroidView` inside it, offscreen;
+  Chromium composites the video plane on its own path, outside that node, so the page
+  can draw with no picture in it. The stage keeps only its size and a black backing
+  painted *behind* the view. This is the same failure as the old `alpha`/`scale`
+  animation from the other side, and it was still present after those were removed.
 - `setLayerType(View.LAYER_TYPE_NONE, null)` explicitly. This used to force
   `LAYER_TYPE_HARDWARE` for the same symptom; that layer did not fix it and is exactly
   the configuration the report was against, because a view-level layer wraps Chromium's
   output in one render node while the video plane is composited on Chromium's path.
   `LAYER_TYPE_SOFTWARE` cannot hold a video surface at all — the same report from the
   other side, and the app never sets it. The window's own hardware acceleration is the
-  platform's job; do not reintroduce a per-view layer without a device trace that names
-  the missing layer.
+  platform's job, but the application opts in explicitly in `AndroidManifest.xml` so a
+  build cannot turn it off at the application level and take the video plane with it.
+  Do not reintroduce a per-view layer without a device trace that names the missing layer.
 - The black backing behind the frame does fade, which is safe: a background is painted
   *beneath* its child and never composites it. It fades only on the way out; faded in, the
   loading ring would sit over the page showing through the frame.
@@ -4801,7 +4833,9 @@ truth is a `WebView` the composition owns, and it needs no scope.
 
 `NovaTrailerViewerTest` pins the protocol strings, the id alphabet (an id is
 interpolated into markup, so it is validated rather than escaped), the host allowlist and
-the watch-page rule, the hardware layer, the close order and the bound-slider form.
+the watch-page rule, the hardware layer, the drawn-frame play order, the stage having no
+clip or graphics layer, the retry identity on both callbacks, the application hardware
+opt-in, the close order and the bound-slider form.
 `NovaTrailerSessionTest` drives the state machine: refusal-is-final, timeout-is-not,
 buffering keeps the glyph, ended parks at the duration, a snapshot moves the clock
 without becoming a second source of truth, a retry clears everything, and every command is

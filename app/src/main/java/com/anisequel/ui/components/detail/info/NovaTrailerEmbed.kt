@@ -63,6 +63,7 @@ internal fun createNovaTrailerPlayer(
     context: Context,
     html: String,
     isDismissing: () -> Boolean,
+    isCurrentAttempt: () -> Boolean,
     onReveal: () -> Unit,
     onSignal: (NovaTrailerSignal) -> Unit
 ): WebView {
@@ -81,21 +82,42 @@ internal fun createNovaTrailerPlayer(
     // `autoplay=1`, and its `onReady` does not call `playVideo()`; this is the only
     // place automatic playback starts, after `visibility` has been switched and the
     // frame that carries it has been posted.
-    val showPlayer: (Boolean) -> Unit = { play ->
+    val showPlayer: (Boolean) -> Unit = player@{ play ->
+        if (!isCurrentAttempt()) return@player
         if (!revealed && !isDismissing()) {
             revealed = true
             webView.visibility = View.VISIBLE
             onReveal()
         }
         if (play && !isDismissing()) {
+            // `visibility` is a property write, not a draw. `postOnAnimation` runs at the
+            // start of the next frame, before that frame has been traversed and drawn, so
+            // a play command posted there still reaches Chromium before the view it is
+            // attached to has presented a frame - the ordering that leaves audio playing
+            // over a black picture. The inner `post` is a message on the main looper and
+            // is not delivered until the frame that switched the view on has finished.
             webView.postOnAnimation {
-                if (!isDismissing()) playNovaTrailer(webView)
+                if (isDismissing() || !isCurrentAttempt() || !webView.isAttachedToWindow) {
+                    return@postOnAnimation
+                }
+                if (webView.visibility != View.VISIBLE) return@postOnAnimation
+                webView.post {
+                    if (!isDismissing() && isCurrentAttempt() &&
+                        webView.isAttachedToWindow && webView.visibility == View.VISIBLE
+                    ) {
+                        playNovaTrailer(webView)
+                    }
+                }
             }
         }
     }
     // Everything the page says is dropped once the window is on its way out: a state
     // change arriving mid-fade would repaint a panel the reader has already closed.
-    val deliver: (NovaTrailerSignal) -> Unit = { signal ->
+    val deliver: (NovaTrailerSignal) -> Unit = deliver@{ signal ->
+        // A retry replaces this `WebView`, but a console line already on its way from
+        // the old page can still arrive after the new attempt has started loading.
+        // Applying it would reveal, play or fail a stage built for a different page.
+        if (!isCurrentAttempt()) return@deliver
         if (signal is NovaTrailerSignal.Ready) {
             ready = true
             showPlayer(true)

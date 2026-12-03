@@ -4,9 +4,21 @@
       "version": "2.8.2",
       "entries": [
         {
+          "title": "The trailer picture waits for a visible frame",
+          "detail": "The viewer could play the trailer's audio over a black picture. The video surface was being handed to Chromium before the view had drawn a visible frame, and the stage's rounded clip wrapped the AndroidView in an offscreen Compose layer that the video plane is not part of. Playback now waits until the frame that shows the viewer has finished drawing, and the stage is no longer clipped or wrapped in a graphics layer. The application also opts into hardware acceleration explicitly, so a build cannot turn the video plane off at the manifest. A retry now ignores console lines from the page it replaced, and a WebView reload after rotation releases the old player before building a new one."
+        },
+        {
           "title": "One contributor, and the rest are helpers",
           "detail": "The Credits page and the README listed itsmechinmoy beside the people who helped around the app, so the Dantotsu comment system read as one more suggestion. itsmechinmoy now has a Contributor card of their own, and the other names sit under Helpers."
-        }
+        },
+ {
+   "title": "Anime themes now read the current AnimeThemes API",
+   "detail": "The Openings & Endings row was built on the retired AnimeThemes JSON:API, which returns no performer, no audio track and no proof that the anime it found is the one on screen. The section now asks the documented GraphQL endpoint for the AniList resource mapping on the title, its themes, their performers and their video and audio links. A theme is only shown when the answer carries an ANILIST resource with this exact id, so a similar name or a reused number cannot put another show's songs under this title. Manga still requests nothing."
+ },
+ {
+   "title": "Themes play in the title page, with their artist and audio",
+   "detail": "Tapping a theme used to hand a .webm link to the browser, which could not tell the page that the CDN link was dead or the codec unsupported. The section is now one Anime Themes rail with separate Openings and Endings tabs, each card showing its song, performer and episode range. A card opens an in-app player with the platform video controls, an audio-track switch when AnimeThemes lists one, and a clear failure state with the browser as the fallback. Nothing is downloaded or played until a card is tapped, and closing the player releases it."
+ }
       ]
     },
     {
