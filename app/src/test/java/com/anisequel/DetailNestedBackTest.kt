@@ -85,4 +85,14 @@ class DetailNestedBackTest {
             recommendation.contains("media = null")
         )
     }
+
+    private fun findProjectRoot(): File {
+        val start = File(System.getProperty("user.dir") ?: ".")
+        var candidate: File? = start
+        while (candidate != null) {
+            if (File(candidate, "gradle.properties").isFile) return candidate
+            candidate = candidate.parentFile
+        }
+        error("could not locate gradle.properties from $start")
+    }
 }
