@@ -1,9 +1,22 @@
 package com.anisequel.ui.components.detail.info
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -30,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -41,9 +56,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.anisequel.data.model.ThemeSong
+import com.anisequel.data.model.themeSongsShowEndings
 import com.anisequel.data.model.themeSongsSummary
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.openExternalUrlOrCopy
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 
@@ -91,7 +108,12 @@ fun InfoThemeSongsSection(
     var showEndings by rememberSaveable(themes) {
         mutableStateOf(openings.isEmpty() && endings.isNotEmpty())
     }
-    val visible = if (showEndings) endings else openings
+    // The saved choice is a preference, not a promise that the side it names is
+    // still in the list. A refresh can drop every ending under a reader who had
+    // Endings up, and the old code kept the flag and drew an empty rail with the
+    // openings one chip away. [themeSongsShowEndings] resolves the choice against
+    // the list the page actually has.
+    val showingEndings = themes.themeSongsShowEndings(showEndings)
     val context = LocalContext.current
 
     Column(
@@ -118,43 +140,66 @@ fun InfoThemeSongsSection(
                 ThemeFilterChip(
                     label = "Openings",
                     count = openings.size,
-                    selected = !showEndings,
+                    selected = !showingEndings,
                     testTag = "theme_filter_openings",
                     onClick = { showEndings = false }
                 )
                 ThemeFilterChip(
                     label = "Endings",
                     count = endings.size,
-                    selected = showEndings,
+                    selected = showingEndings,
                     testTag = "theme_filter_endings",
                     onClick = { showEndings = true }
                 )
             }
         }
 
-        LazyRow(
-            // Edge-to-edge, like the cast and relations rows: the artwork is the
-            // point, and a card row clipped at the page 20dp inset reads as a
-            // grid that failed to fill.
-            contentPadding = PaddingValues(horizontal = PAGE_INSET),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        AnimatedContent(
+            targetState = showingEndings,
+            transitionSpec = {
+                // A third of the rail keeps the motion legible; a full-width slide
+                // would put the incoming cards under the reader's thumb before they
+                // settle. Enter and exit mirror, so the swap reads as one movement.
+                val direction = if (targetState) 1 else -1
+                (
+                    slideInHorizontally(
+                        animationSpec = ExpressiveMotion.FastSpatialOffset
+                    ) { width -> direction * width / 3 } +
+                        fadeIn(animationSpec = ExpressiveMotion.FastEffects)
+                    ).togetherWith(
+                    slideOutHorizontally(
+                        animationSpec = ExpressiveMotion.FastSpatialOffset
+                    ) { width -> -direction * width / 3 } +
+                        fadeOut(animationSpec = ExpressiveMotion.FastEffects)
+                ).using(SizeTransform(clip = false))
+            },
+            label = "theme_song_tab",
             modifier = Modifier.fillMaxWidth()
-        ) {
-            // The label is the card identity unless the service answers two
-            // themes with the same one - an OP whose slug is shared, or two
-            // entries with no slug and no sequence, both of which fall back to
-            // OP. A repeated key is not a doubled row: Compose throws
-            // Key "..." was already used, and the sheet that was opening the
-            // title closes the app instead. The position disambiguates without
-            // affecting anything visible, and the row is static per title.
-            itemsIndexed(
-                items = visible,
-                key = { index, theme -> "theme_${theme.label}#$index" }
-            ) { _, theme ->
-                ThemeSongCard(theme = theme)
+        ) { endingsTab ->
+            val visible = if (endingsTab) endings else openings
+            LazyRow(
+                // Edge-to-edge, like the cast and relations rows: the artwork is the
+                // point, and a card row clipped at the page 20dp inset reads as a
+                // grid that failed to fill.
+                contentPadding = PaddingValues(horizontal = PAGE_INSET),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                // The label is the card identity unless the service answers two
+                // themes with the same one - an OP whose slug is shared, or two
+                // entries with no slug and no sequence, both of which fall back to
+                // OP. A repeated key is not a doubled row: Compose throws
+                // Key "..." was already used, and the sheet that was opening the
+                // title closes the app instead. The position disambiguates without
+                // affecting anything visible, and the row is static per title.
+                itemsIndexed(
+                    items = visible,
+                    key = { index, theme -> "theme_${theme.label}#$index" }
+                ) { _, theme ->
+                    ThemeSongCard(theme = theme)
+                }
             }
         }
-
         Text(
             text = "Themes from AnimeThemes.moe",
             style = MaterialTheme.typography.labelSmall,
@@ -177,24 +222,54 @@ private fun ThemeFilterChip(
     testTag: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        shape = ExpressiveShapes.pill,
-        color = if (selected) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
         } else {
             Color.Transparent
         },
-        border = BorderStroke(
-            1.dp,
-            if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.52f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        ),
+        animationSpec = ExpressiveMotion.FastColorEffects,
+        label = "theme_chip_container"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.52f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = ExpressiveMotion.FastColorEffects,
+        label = "theme_chip_border"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = ExpressiveMotion.FastColorEffects,
+        label = "theme_chip_label"
+    )
+    val countColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f)
+        },
+        animationSpec = ExpressiveMotion.FastColorEffects,
+        label = "theme_chip_count"
+    )
+
+    Surface(
+        shape = ExpressiveShapes.pill,
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
+            .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
             .selectable(
                 selected = selected,
+                interactionSource = interactionSource,
+                indication = null,
                 role = Role.Tab,
                 onClick = onClick
             )
@@ -205,45 +280,75 @@ private fun ThemeFilterChip(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         ) {
+            // A fixed 6dp gutter, not a dot that appears and disappears: the
+            // selected chip would otherwise widen and shove its neighbour while
+            // the colour is still animating. The dot itself springs in.
+            Box(modifier = Modifier.size(6.dp)) {
+                AnimatedVisibility(
+                    visible = selected,
+                    enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                        scaleIn(
+                            animationSpec = ExpressiveMotion.PressSpatialOut,
+                            initialScale = 0.4f
+                        ),
+                    exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
+                        scaleOut(
+                            animationSpec = ExpressiveMotion.PressSpatialIn,
+                            targetScale = 0.4f
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(labelColor, CircleShape)
+                    )
+                }
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                color = labelColor
             )
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f)
-                }
+                color = countColor
             )
         }
     }
 }
 
-@Composable
 /**
  * One theme: its artwork, its role, and the controls that play it.
  */
+@Composable
 private fun ThemeSongCard(theme: ThemeSong) {
     val playable = !theme.videoUrl.isNullOrBlank() || !theme.audioUrl.isNullOrBlank()
     val interactionSource = remember { MutableInteractionSource() }
     // Not saved: a dialog that outlived process death would open and start
- // a stream on a page the reader never tapped again.
- var playing by remember(theme.label) { mutableStateOf(false) }
+    // a stream on a page the reader never tapped again.
+    var playing by remember(theme.label) { mutableStateOf(false) }
+    val pressed by interactionSource.collectIsPressedAsState()
+    // The corner opens up under the finger. It is a draw-time shape change, not a
+    // size change: the card keeps its 212x124 slot while the corner grows, so the
+    // rail cannot reflow around a tap.
+    val cornerRadius by animateDpAsState(
+        targetValue = if (pressed && playable) {
+            ExpressiveShapes.LargeCorner
+        } else {
+            ExpressiveShapes.MediumCorner
+        },
+        animationSpec = ExpressiveMotion.FastSpatialDp,
+        label = "theme_card_corner"
+    )
 
     Surface(
-        shape = ExpressiveShapes.small,
+        shape = RoundedCornerShape(cornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
         modifier = Modifier
-            .size(width = 212.dp, height = 116.dp)
+            .size(width = 212.dp, height = 124.dp)
             .then(
                 if (playable) {
                     Modifier
@@ -273,16 +378,26 @@ private fun ThemeSongCard(theme: ThemeSong) {
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            // The scrim is black rather than a theme colour because the artwork
-            // underneath is arbitrary and has to darken under every palette.
+            // A cinematic scrim rather than a flat 48% wash: the top keeps the
+            // role badge legible, the centre keeps the play mark and the art, and
+            // the bottom darkens enough for two lines of white text. Black because
+            // the artwork underneath is arbitrary and has to darken under every
+            // palette.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.48f))
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.50f),
+                            0.38f to Color.Transparent,
+                            0.62f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.90f)
+                        )
+                    )
             )
 
             Surface(
-                shape = RoundedCornerShape(percent = 50),
+                shape = ExpressiveShapes.pill,
                 color = Color.Black.copy(alpha = 0.58f),
                 modifier = Modifier
                     .align(Alignment.TopStart)

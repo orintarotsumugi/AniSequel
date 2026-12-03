@@ -1,5 +1,6 @@
 package com.anisequel
 
+import com.anisequel.data.model.themeSongsShowEndings
 import com.anisequel.data.model.themeSongsSummary
 import com.anisequel.data.network.AnimeThemeArtistDto
 import com.anisequel.data.network.AnimeThemeArtistNameDto
@@ -136,6 +137,24 @@ class ThemeSongsTest {
         assertEquals("2 openings · 2 endings", songs.themeSongsSummary())
         assertEquals("1 opening", songs.take(1).themeSongsSummary())
         assertEquals("1 ending", songs.drop(2).take(1).themeSongsSummary())
+ }
+
+ @Test
+ fun `the tab follows the themes that survived a refresh`() {
+ val both = listOf(
+ theme("OP", slug = "OP1"),
+ theme("ED", slug = "ED1")
+ ).toThemeSongs(null)
+ val openingsOnly = listOf(theme("OP", slug = "OP1")).toThemeSongs(null)
+ val endingsOnly = listOf(theme("ED", slug = "ED1")).toThemeSongs(null)
+
+ assertFalse(both.themeSongsShowEndings(selectedEndings = false))
+ assertTrue(both.themeSongsShowEndings(selectedEndings = true))
+ // A refresh can empty the side the reader had up. The flag is a
+ // preference, not a promise, so the rail resolves back to the side that
+ // still has cards instead of drawing an empty row under an Endings chip.
+ assertFalse(openingsOnly.themeSongsShowEndings(selectedEndings = true))
+ assertTrue(endingsOnly.themeSongsShowEndings(selectedEndings = false))
  }
 
  @Test
