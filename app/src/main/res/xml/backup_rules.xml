@@ -25,6 +25,9 @@
         path="datastore/anisequel_auth_prefs.preferences_pb" />
     <exclude
         domain="file"
+        path="datastore/anisequel_dantotsu_comments_prefs.preferences_pb" />
+    <exclude
+        domain="file"
         path="datastore/anisequel_onboarding_prefs.preferences_pb" />
     <!--
         The widget store: the signed-in handle, the viewer's counts and the titles

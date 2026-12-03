@@ -861,6 +861,116 @@ object AppExtraVectors {
             }
         }.build()
     }
+
+    /** Upvote chevron-arrow for Dantotsu comment voting. */
+    val VoteUp: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "VoteUp",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 5.5f)
+                lineTo(5.5f, 12.5f)
+                moveTo(12f, 5.5f)
+                lineTo(18.5f, 12.5f)
+                moveTo(12f, 5.5f)
+                lineTo(12f, 18.5f)
+            }
+        }.build()
+    }
+
+    /** Downvote chevron-arrow for Dantotsu comment voting. */
+    val VoteDown: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "VoteDown",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 18.5f)
+                lineTo(5.5f, 11.5f)
+                moveTo(12f, 18.5f)
+                lineTo(18.5f, 11.5f)
+                moveTo(12f, 18.5f)
+                lineTo(12f, 5.5f)
+            }
+        }.build()
+    }
+
+    /** Three descending lines representing comment sort order. */
+    val SortOrder: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "SortOrder",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round
+            ) {
+                moveTo(4f, 7f)
+                lineTo(20f, 7f)
+                moveTo(4f, 12f)
+                lineTo(15f, 12f)
+                moveTo(4f, 17f)
+                lineTo(10f, 17f)
+            }
+        }.build()
+    }
+
+    /** Rules / shield-checklist mark for Dantotsu community guidelines. */
+    val CommunityRules: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "CommunityRules",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 2.8f)
+                lineTo(19f, 5.6f)
+                lineTo(19f, 11.3f)
+                curveTo(19f, 15.8f, 16.1f, 19.6f, 12f, 21.2f)
+                curveTo(7.9f, 19.6f, 5f, 15.8f, 5f, 11.3f)
+                lineTo(5f, 5.6f)
+                close()
+            }
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9f, 12f)
+                lineTo(11f, 14f)
+                lineTo(15.2f, 9.8f)
+            }
+        }.build()
+    }
     /*
      * Nearly every glyph in this file is built the same way: a builder, one `path`
      * per stroke, and nothing but moveTo / lineTo / curveTo / close. Worth stating,

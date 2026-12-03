@@ -353,6 +353,10 @@ object AppVectorIcons {
     val Redo = Icons.AutoMirrored.Filled.Redo
     val NewReleases = Icons.Outlined.NewReleases
     val FullscreenExpand = AppCustomVectors.FullscreenExpand
+    val VoteUp = AppExtraVectors.VoteUp
+    val VoteDown = AppExtraVectors.VoteDown
+    val SortOrder = AppExtraVectors.SortOrder
+    val CommunityRules = AppExtraVectors.CommunityRules
 
     // The six motion styles are deliberately *not* listed here. Their glyphs are
     // one family with one mapping (`motionGlyph` in `icons/MotionVectors.kt`), and a

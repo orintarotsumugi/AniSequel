@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "2.8.0",
+      "entries": [
+        {
+          "title": "Dantotsu Comment DB on title detail sheets",
+          "detail": "Every anime and manga detail sheet now includes a Comments tab in the floating capsule backed by Dantotsu Comment DB. You can browse paginated discussions, expand threaded replies, sort by newest, oldest, or votes, filter by episode or chapter tag, upvote or downvote, edit or delete your comments, report rule violations, and compose rich Markdown with spoiler tags, GIFs, and uploaded images."
+        },
+        {
+          "title": "Automatic episode and chapter tagging",
+          "detail": "Top-level comments automatically pick up your current AniList episode or chapter progress as their tag when posting, instead of interrupting you with a popup prompt every time you tap Post. You can still tap the inline tag pill inside the composer to change or clear it before sending, and the 10 community rules are shown before your first submission."
+        }
+      ]
+    },
+    {
       "version": "2.7.9",
       "entries": [
         {
