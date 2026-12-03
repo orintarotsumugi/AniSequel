@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -194,11 +195,12 @@ fun WavyProgressBar(
     // answer is no.
     val hostView = LocalView.current
     var onScreen by remember { mutableStateOf(false) }
-    val animates = animate &&
-        target > 0f &&
-        onScreen &&
-        rememberIsResumed() &&
-        ExpressiveMotion.speed != MotionStyle.INSTANT
+    val animates = shouldAnimateWavyProgress(
+        animate = animate,
+        target = target,
+        onScreen = onScreen,
+        resumed = rememberIsResumed()
+    )
     val cycle: State<Float>? = if (animates) {
         val transition = rememberInfiniteTransition(label = "wavy_progress_bar")
         transition.animateFloat(
@@ -230,12 +232,7 @@ fun WavyProgressBar(
             .onGloballyPositioned { coordinates ->
                 if (!coordinates.isAttached) return@onGloballyPositioned
                 val bounds = coordinates.boundsInWindow()
-                onScreen = bounds.height > 0f &&
-                    bounds.width > 0f &&
-                    bounds.bottom > 0f &&
-                    bounds.top < hostView.height.toFloat() &&
-                    bounds.right > 0f &&
-                    bounds.left < hostView.width.toFloat()
+                onScreen = bounds.isVisibleIn(hostView.width, hostView.height)
             }
     ) {
         val midY = size.height / 2f
@@ -306,6 +303,34 @@ fun WavyProgressBar(
         )
     }
 }
+
+/**
+ * Whether the travelling phase is worth a frame clock this frame.
+ *
+ * Every term is a reason to hold still: an idle bar, a bar scrolled out of the
+ * window, a paused Activity, a caller that asked for no motion, and a reader who
+ * chose Instant. Named rather than left as a five-term `&&` in the body so the
+ * condition can be read as a sentence.
+ */
+private fun shouldAnimateWavyProgress(
+    animate: Boolean,
+    target: Float,
+    onScreen: Boolean,
+    resumed: Boolean
+): Boolean = animate &&
+    target > 0f &&
+    onScreen &&
+    resumed &&
+    ExpressiveMotion.speed != MotionStyle.INSTANT
+
+/** Whether any part of this bounds rectangle is inside the window. */
+private fun Rect.isVisibleIn(hostWidth: Int, hostHeight: Int): Boolean =
+    height > 0f &&
+        width > 0f &&
+        bottom > 0f &&
+        top < hostHeight.toFloat() &&
+        right > 0f &&
+        left < hostWidth.toFloat()
 
 private fun buildWave(
     path: Path,

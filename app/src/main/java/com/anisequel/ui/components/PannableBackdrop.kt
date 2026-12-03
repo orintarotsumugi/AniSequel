@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -187,14 +188,15 @@ fun PannableBackdrop(
     val resumed = rememberIsResumed()
     val hostView = LocalView.current
     var visibleInWindow by remember { mutableStateOf(false) }
-    val drifting = drift &&
-        resumed &&
-        visibleInWindow &&
-        ExpressiveMotion.speed != MotionStyle.INSTANT &&
-        zoom <= BACKDROP_MIN_ZOOM &&
-        backdropHorizontalLimit(
+    val drifting = shouldDriftBackdrop(
+        drift = drift,
+        resumed = resumed,
+        visibleInWindow = visibleInWindow,
+        zoom = zoom,
+        horizontalLimit = backdropHorizontalLimit(
             containerWidth, containerHeight, imageSize.width, imageSize.height, zoom, fit
-        ) > 0f
+        )
+    )
 
     // The phase the sweep is holding when it is not running. A zoom, a scroll out
     // of the window and a trip to the background all remove the transition below;
@@ -299,10 +301,7 @@ fun PannableBackdrop(
                     return@onGloballyPositioned
                 }
                 val bounds = coordinates.boundsInWindow()
-                val visible = bounds.right > 0f &&
-                    bounds.left < hostView.width &&
-                    bounds.bottom > 0f &&
-                    bounds.top < hostView.height
+                val visible = bounds.isVisibleInWindow(hostView.width, hostView.height)
                 if (visibleInWindow != visible) visibleInWindow = visible
             }
             .onSizeChanged {
@@ -438,6 +437,35 @@ fun PannableBackdrop(
  * compares false against every bound while poisoning every multiplication it
  * reaches. See the `onSuccess` call site for the profile whose banner vanished.
  */
+/**
+ * Whether the sweep should run this frame.
+ *
+ * Every term is a reason to hold still: the caller's choice, a paused Activity,
+ * a banner scrolled out of the window, a reader who chose Instant, a picture the
+ * reader has zoomed themselves, and a picture with no sideways slack to cross.
+ * The clamp below the call site is what keeps a sweeping banner inside its box;
+ * this only decides whether there is anything to sweep across.
+ */
+private fun shouldDriftBackdrop(
+ drift: Boolean,
+ resumed: Boolean,
+ visibleInWindow: Boolean,
+ zoom: Float,
+ horizontalLimit: Float
+): Boolean = drift &&
+ resumed &&
+ visibleInWindow &&
+ ExpressiveMotion.speed != MotionStyle.INSTANT &&
+ zoom <= BACKDROP_MIN_ZOOM &&
+ horizontalLimit > 0f
+
+/** Whether any part of this bounds rectangle is inside the window. */
+private fun Rect.isVisibleInWindow(hostWidth: Int, hostHeight: Int): Boolean =
+ right > 0f &&
+ left < hostWidth &&
+ bottom > 0f &&
+ top < hostHeight
+
 internal fun Size.isUsableBackdropSize(): Boolean =
     width.isFinite() && height.isFinite() && width > 0f && height > 0f
 
