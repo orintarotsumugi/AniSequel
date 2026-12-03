@@ -7,6 +7,7 @@ import com.anisequel.data.diagnostics.CrashReports
 import com.anisequel.data.network.NetworkClient
 import com.anisequel.data.repository.AuthRepository
 import com.anisequel.data.repository.AuthRepositoryImpl
+import com.anisequel.data.repository.DantotsuCommentsRepository
 import com.anisequel.data.repository.DiagnosticsPreferences
 import com.anisequel.data.repository.StartupWarmup
 
@@ -31,6 +32,14 @@ class AniSequelApplication : Application(), ImageLoaderFactory {
      */
     val authRepository: AuthRepository by lazy {
         AuthRepositoryImpl(applicationContext)
+    }
+
+    /**
+     * The one Dantotsu Comment DB repository for the process, sharing [authRepository]
+     * so cached 6-day sessions and account changes stay consistent across every detail sheet.
+     */
+    val dantotsuCommentsRepository: DantotsuCommentsRepository by lazy {
+        DantotsuCommentsRepository(applicationContext, authRepository)
     }
 
     /**

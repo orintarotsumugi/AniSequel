@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
  * photo AniList then cannot display - and the reader is told on the row that earned
  * it, rather than finding out from somebody else's reply.
  */
-internal data class PhotoAttachment(
+data class PhotoAttachment(
     val launch: () -> Unit,
     val isUploading: Boolean,
     val note: String?,
@@ -46,7 +46,7 @@ internal data class PhotoAttachment(
 )
 
 @Composable
-internal fun rememberPhotoAttachment(
+fun rememberPhotoAttachment(
     onUploaded: (String) -> Unit
 ): PhotoAttachment {
     val scope = rememberCoroutineScope()

@@ -93,7 +93,7 @@ import com.anisequel.ui.viewmodel.GifSearchStore
  * than a 104dp cell can decode. See `booruTileUrl`.
  */
 @Composable
-internal fun ColumnScope.GifBrowser(
+fun ColumnScope.GifBrowser(
     store: GifSearchStore,
     /** The resolved index the store is searching - the source of the pane's chips. */
     provider: GifProvider,
