@@ -214,6 +214,40 @@ fun InfoThemeSongsSection(
     }
 }
 
+/**
+ * The selected chip's dot, in a fixed 6dp gutter.
+ *
+ * It is its own composable because a top-level [AnimatedVisibility] is shadowed by
+ * the `RowScope` overload inside the chip's row, and an unqualified call there
+ * cannot pick the one that is not an extension. The gutter stays measured whether
+ * the dot is up or not, so selecting a tab cannot widen its chip and shove the
+ * neighbour while the colour is still animating.
+ */
+@Composable
+private fun ThemeChipDot(visible: Boolean, color: Color) {
+    Box(modifier = Modifier.size(6.dp)) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                scaleIn(
+                    animationSpec = ExpressiveMotion.PressSpatialOut,
+                    initialScale = 0.4f
+                ),
+            exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
+                scaleOut(
+                    animationSpec = ExpressiveMotion.PressSpatialIn,
+                    targetScale = 0.4f
+                )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(color, CircleShape)
+            )
+        }
+    }
+}
+
 @Composable
 private fun ThemeFilterChip(
     label: String,
@@ -280,30 +314,7 @@ private fun ThemeFilterChip(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         ) {
-            // A fixed 6dp gutter, not a dot that appears and disappears: the
-            // selected chip would otherwise widen and shove its neighbour while
-            // the colour is still animating. The dot itself springs in.
-            Box(modifier = Modifier.size(6.dp)) {
-                AnimatedVisibility(
-                    visible = selected,
-                    enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
-                        scaleIn(
-                            animationSpec = ExpressiveMotion.PressSpatialOut,
-                            initialScale = 0.4f
-                        ),
-                    exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
-                        scaleOut(
-                            animationSpec = ExpressiveMotion.PressSpatialIn,
-                            targetScale = 0.4f
-                        )
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(labelColor, CircleShape)
-                    )
-                }
-            }
+            ThemeChipDot(visible = selected, color = labelColor)
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
