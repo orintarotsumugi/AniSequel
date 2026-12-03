@@ -10,11 +10,16 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
  * AnimeThemes.moe public GraphQL API, read for one title's openings and endings.
+ *
+ * Open so a test can subclass [themes] and count the requests a title makes: the
+ * question "was a failed request cached as no themes" is about calls, and the only
+ * honest way to ask it is with an API that answers on cue instead of a network.
  *
  * ## Why AniSequel talks to a second service at all
  *
@@ -39,8 +44,12 @@ import java.util.concurrent.TimeUnit
  *   its own OkHttpClient with no interceptors, for the same reason WidgetCover
  *   and UpdateManager build theirs.
  * - **Never block the page.** The request has short timeouts, runs on
- *   Dispatchers.IO, and every failure path returns an empty list. A title page
- *   that waited on a third party would trade a section for the whole screen.
+ *   Dispatchers.IO, and a failure is thrown to the repository that asked. A title
+ *   page that waited on a third party would trade a section for the whole screen.
+ *   The exception is deliberate: an empty list is a real answer - the service has
+ *   no themes for this id - and returning it for a timeout too made a dead request
+ *   indistinguishable from a settled one, including to the cache in
+ *   [com.anisequel.data.repository.ThemeSongsRepository].
  * - **Never invent a match.** findAnimeByExternalSite is asked for the AniList
  *   id, and the answer is still checked for an ANILIST resource carrying that id
  *   before a song is returned. A service-side mapping change then loses the
@@ -49,7 +58,7 @@ import java.util.concurrent.TimeUnit
 /** The documented GraphQL endpoint. Not the retired JSON:API host. */
 internal const val ANIME_THEMES_GRAPHQL_URL = "https://graphql.animethemes.moe/"
 
-class AnimeThemesApi(
+open class AnimeThemesApi(
     private val client: OkHttpClient = defaultClient(),
     moshi: Moshi = NetworkClient.json
 ) {
@@ -66,46 +75,39 @@ class AnimeThemesApi(
      * least matches the page the cards sit on; the artwork is decorative and
      * the badge and song title carry the meaning.
      */
-    suspend fun themes(anilistId: Int, artworkUrl: String?): List<ThemeSong> =
+    open suspend fun themes(anilistId: Int, artworkUrl: String?): List<ThemeSong> =
         withContext(Dispatchers.IO) {
-            val request = runCatching {
-                val body = requestAdapter.toJson(
-                    AnimeThemesGraphQlRequest(
-                        query = THEMES_QUERY,
-                        variables = AnimeThemesVariables(id = listOf(anilistId))
-                    )
+            val body = requestAdapter.toJson(
+                AnimeThemesGraphQlRequest(
+                    query = THEMES_QUERY,
+                    variables = AnimeThemesVariables(id = listOf(anilistId))
                 )
-                Request.Builder()
-                    .url(ANIME_THEMES_GRAPHQL_URL)
-                    .header("Accept", "application/json")
-                    .header("Content-Type", "application/json")
-                    .post(body.toRequestBody(JSON_MEDIA_TYPE))
-                    .build()
-            }.getOrNull() ?: return@withContext emptyList()
+            )
+            val request = Request.Builder()
+                .url(ANIME_THEMES_GRAPHQL_URL)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .post(body.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
 
-            try {
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@withContext emptyList()
-                    val body = response.body?.string() ?: return@withContext emptyList()
-                    val parsed = runCatching { responseAdapter.fromJson(body) }.getOrNull()
-                        ?: return@withContext emptyList()
-                    // A candidate whose resource mapping does not carry this
-                    // exact AniList id is not this title, however similar its
-                    // name looks. The section is optional, so no match is the
-                    // only honest answer.
-                    parsed.data?.anime.orEmpty()
-                        .firstOrNull { it.hasAniListResource(anilistId) }
-                        ?.animethemes.orEmpty()
-                        .map { it.toDto() }
-                        .toThemeSongs(artworkUrl)
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("AnimeThemes answered HTTP ${response.code}")
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                // Leaving the page cancels this; that is not a failure to report.
-                throw e
-            } catch (e: Exception) {
-                // Offline, a 404, a CDN hiccup, a body that is suddenly HTML: all
-                // of them mean "no themes to show", never "fail the title page".
-                emptyList()
+                val payload = response.body?.string()
+                    ?: throw IOException("AnimeThemes answered with no body")
+                val parsed = responseAdapter.fromJson(payload)
+                    ?: throw IOException("AnimeThemes answered with no JSON object")
+                // A candidate whose resource mapping does not carry this
+                // exact AniList id is not this title, however similar its
+                // name looks. The section is optional, so no match is the
+                // only honest answer, and it is a *successful* empty answer:
+                // the repository may cache it and the rail may say so.
+                parsed.data?.anime.orEmpty()
+                    .firstOrNull { it.hasAniListResource(anilistId) }
+                    ?.animethemes.orEmpty()
+                    .map { it.toDto() }
+                    .toThemeSongs(artworkUrl)
             }
         }
 

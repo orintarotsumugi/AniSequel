@@ -5,6 +5,7 @@ import android.graphics.Color as AndroidColor
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -102,7 +103,13 @@ internal fun createNovaTrailerPlayer(
         // missing layer: the platform default is the path Chromium's compositor is
         // tested on, and a layer workaround only moves the black rectangle to a
         // different WebView version. `NovaTrailerViewerTest` pins this configuration.
-        setLayerType(View.LAYER_TYPE_NONE, null)
+        // The view is INVISIBLE until the page reports a player, which is a long
+ // enough hidden stretch that Chromium can decide it has nothing to draw. The
+ // preraster keeps the first visible frame from being a black one, and it does
+ // not put the video in the view's own layer: it only asks the renderer to have
+ // a picture ready, so the platform default layer above still owns the surface.
+ settings.setOffscreenPreRaster(true)
+ setLayerType(View.LAYER_TYPE_NONE, null)
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.allowFileAccess = false
@@ -130,6 +137,28 @@ internal fun createNovaTrailerPlayer(
         webViewClient = object : WebViewClient() {
             // There is deliberately no `onPageFinished` reveal: it fires for the
             // wrapper, i.e. for the HTML this app wrote, and not for the player.
+ // A renderer that dies is reported instead of left as a dead frame. Chromium
+ // kills the renderer under memory pressure - the trailer dialog on top of a
+ // long title page is exactly that moment - and the view keeps its last
+ // pixels while every script, including the wrapper's, is gone. Nothing the
+ // page could say afterwards is true, so it is a declared failure with its own
+ // code: the panel explains it, the retry rebuilds the player, and the session
+ // takes no further console line from the corpse.
+ override fun onRenderProcessGone(
+ view: WebView?,
+ detail: RenderProcessGoneDetail?
+ ): Boolean {
+ // Ready or not, the renderer is gone: a player that had already started
+ // was drawing a picture the reader can no longer pause or seek. Reporting
+ // it after ready is what turns a frozen last frame into the retry panel.
+ if (!isDismissing()) {
+ onSignal(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_RENDERER_GONE))
+ }
+ // True means this app handled the crash. Returning false makes the
+ // platform terminate the process, which is what a reader would see as
+ // the app closing when the trailer previews fill memory.
+ return true
+ }
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
@@ -559,6 +588,14 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
     }
     return buildString {
         append("<!doctype html><html><head>")
+ // The page knows the three hosts it is about to need before it parses the
+ // iframe, so a trailer that used to start on a cold DNS and TLS handshake
+ // starts on the connection instead. crossorigin because the requests are
+ // credential-less: without it the preconnect opens a pool the player does
+ // not use. Single quotes so the markup needs no Kotlin escapes.
+ append("<link rel='preconnect' href='https://www.youtube-nocookie.com' crossorigin>")
+ append("<link rel='preconnect' href='https://www.youtube.com' crossorigin>")
+ append("<link rel='preconnect' href='https://i.ytimg.com' crossorigin>")
         append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1\">")
         append("<style>")
         append("html,body{margin:0;padding:0;background:#000;height:100%;overflow:hidden;}")

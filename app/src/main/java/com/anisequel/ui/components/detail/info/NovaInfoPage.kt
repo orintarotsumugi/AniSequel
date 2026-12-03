@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anisequel.data.model.ThemeSong
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.hasProgressCard
 import com.anisequel.data.model.isManga
@@ -127,15 +126,19 @@ fun NovaInfoPage(
     // composables, so a local set of colours would have to be threaded into each
     // one.
     val darkTheme = LocalAppDarkTheme.current
-    val poster = cardPosterUrl(media) ?: media.posterUrl
-    val coverSeed = CoverColors.color(poster)
-        ?: CoverColors.color(media.posterUrl)
-        ?: media.posterColor.toCoverColorOrNull()
+ val poster = remember(media) { cardPosterUrl(media) ?: media.posterUrl }
+ val coverSeed = remember(media) {
+ CoverColors.color(poster)
+ ?: CoverColors.color(media.posterUrl)
+ ?: media.posterColor.toCoverColorOrNull()
+ }
     // The artwork's second hue, if the quantizer found one. Passing it makes
     // tertiary - and the fixed roles built from it - the cover's own second
     // colour instead of the synthetic +60 rotation Material uses for a wallpaper
     // there is no better information about.
-    val coverAccent = CoverColors.accent(poster) ?: CoverColors.accent(media.posterUrl)
+ val coverAccent = remember(media) {
+ CoverColors.accent(poster) ?: CoverColors.accent(media.posterUrl)
+ }
     val standingScheme = MaterialTheme.colorScheme
     val derivedScheme = remember(coverSeed, coverAccent, darkTheme) {
         coverSeed?.let { seed ->
@@ -159,7 +162,7 @@ fun NovaInfoPage(
     }
     val pageScheme = rememberAnimatedColorScheme(correctedScheme)
 
-    val themeSongs by rememberThemeSongs(media)
+    val themeSongs = rememberThemeSongs(media)
     // Scroll-derived values from the shared helpers: the backdrop hand-off and the
     // docked bar's threshold are properties of the *page*, not of its hero, and two
     // copies of either would drift the first time one of them moved.
@@ -273,7 +276,7 @@ fun NovaInfoPage(
 private fun LazyListScope.novaPageItems(
     args: InfoPageArgs,
     sections: InfoSections,
-    themeSongs: List<ThemeSong>,
+    themeSongs: ThemeSongsUiState,
     context: android.content.Context,
     recommendationSection: (@Composable (Modifier) -> Unit)?,
     onOpenCover: () -> Unit
@@ -422,8 +425,12 @@ private fun LazyListScope.novaPageItems(
         key = "nova_theme_songs",
         index = 12,
         entranceKey = revealKey,
-        visible = themeSongs.isNotEmpty()
-    ) { InfoThemeSongsSection(themes = themeSongs, modifier = it) }
+        // Loading and Failed both keep the slot: one has a skeleton to draw,
+            // the other a retry, and collapsing either before the answer arrives
+            // is the jump this state exists to avoid. A settled empty answer is
+            // still absent, because there is no card to draw.
+            visible = themeSongs.state.hasThemeRail()
+    ) { InfoThemeSongsSection(state = themeSongs, modifier = it) }
 
     cardItem(
         key = "nova_meta_rows",

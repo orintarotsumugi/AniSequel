@@ -1,5 +1,22 @@
 {
   "versions": [
+ {
+ "version": "2.8.3",
+ "entries": [
+ {
+ "title": "The theme rail says whether it is loading, empty, or broken",
+ "detail": "Openings & Endings had one way to be absent: no cards. A title with no themes, a request still on its way and a request that timed out all drew the same nothing, and the timeout was cached as if AnimeThemes had answered with an empty list, so a retry inside ten minutes never left the device. The rail now shows three card-shaped placeholders at the cards' own height while the request is out, a line with Retry when it fails, and nothing at all when AnimeThemes really has no themes for the title. A failure is no longer stored, so Retry reaches the service the moment it is tapped."
+ },
+ {
+ "title": "The trailer opens on a warmed player and survives a crashed renderer",
+ "detail": "The in-app trailer used to build its first connection only once the embed asked for it, which is the slowest part of a cold open on a phone. The wrapper page now preconnects the player, the API and the poster hosts before the embed is parsed, and the hidden web view keeps a frame ready instead of being treatable as nothing to draw. If Android's browser process is killed under memory pressure mid-trailer, the last picture used to freeze with every script gone; that is now a stated failure with an explanation and a retry, and playback state has one more way to be wrong instead of a still frame."
+ },
+ {
+ "title": "The info page does less work per frame",
+ "detail": "The title page redraws as it scrolls and again whenever the themes arrive, and it was quantizing the cover into a colour scheme on every one of those passes. The poster, both cover colours and the scheme built from them are now worked out once per title, so a scroll frame reads them instead of quantizing the artwork again. The rail also has one state object instead of a list refreshed on every arrival, so the page redraws its items once when the themes land rather than on every pass in between."
+ }
+ ]
+ },
     {
       "version": "2.8.2",
       "entries": [
