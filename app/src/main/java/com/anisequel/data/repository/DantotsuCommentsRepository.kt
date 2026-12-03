@@ -88,7 +88,7 @@ class DantotsuCommentsRepository(
             val now = nowMillis()
             val fresh = current != null &&
                 current.anilistTokenHash == anilistHash &&
-                (now - current.issuedAtMillis) < SESSION_LIFETIME_MILLIS
+                now - current.issuedAtMillis < SESSION_LIFETIME_MILLIS
 
             if (!forceRefresh && fresh) {
                 if (verifiedThisLaunch) {

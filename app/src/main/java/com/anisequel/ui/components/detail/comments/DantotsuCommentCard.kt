@@ -39,7 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -105,96 +107,136 @@ internal fun DantotsuCommentCard(
                 onFilterTag = onFilterTag
             )
 
-            AnimatedVisibility(
-                visible = node.repliesLoading || node.repliesError != null || node.repliesExpanded,
-                enter = fadeIn(ExpressiveMotion.FastEffects) + expandVertically(ExpressiveMotion.FastSpatialSize),
-                exit = fadeOut(ExpressiveMotion.FastEffects) + shrinkVertically(ExpressiveMotion.FastSpatialSize)
-            ) {
-                val railColor = MaterialTheme.colorScheme.outlineVariant
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp, start = 8.dp)
-                        .drawBehind {
-                            drawLine(
-                                color = railColor,
-                                start = Offset(4.dp.toPx(), 4.dp.toPx()),
-                                end = Offset(4.dp.toPx(), size.height - 4.dp.toPx()),
-                                strokeWidth = 2.dp.toPx(),
-                                cap = StrokeCap.Round
-                            )
+            CommentRepliesSection(
+                node = node,
+                isManga = isManga,
+                currentUserId = currentUserId,
+                canMutate = canMutate,
+                onVote = onVote,
+                onToggleReplies = onToggleReplies,
+                onEdit = onEdit,
+                onDelete = onDelete,
+                onReport = onReport,
+                onFilterTag = onFilterTag
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommentRepliesSection(
+    node: DantotsuCommentNode,
+    isManga: Boolean,
+    currentUserId: String?,
+    canMutate: Boolean,
+    onVote: (commentId: Int, voteType: Int) -> Unit,
+    onToggleReplies: (commentId: Int) -> Unit,
+    onEdit: (DantotsuComment) -> Unit,
+    onDelete: (DantotsuComment) -> Unit,
+    onReport: (DantotsuComment) -> Unit,
+    onFilterTag: (Int) -> Unit
+) {
+    val comment = node.comment
+    AnimatedVisibility(
+        visible = node.repliesLoading || node.repliesError != null || node.repliesExpanded,
+        enter = fadeIn(ExpressiveMotion.FastEffects) + expandVertically(ExpressiveMotion.FastSpatialSize),
+        exit = fadeOut(ExpressiveMotion.FastEffects) + shrinkVertically(ExpressiveMotion.FastSpatialSize)
+    ) {
+        val railColor = MaterialTheme.colorScheme.outlineVariant
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, start = 8.dp)
+                .drawBehind {
+                    drawLine(
+                        color = railColor,
+                        start = Offset(4.dp.toPx(), 4.dp.toPx()),
+                        end = Offset(4.dp.toPx(), size.height - 4.dp.toPx()),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+                .padding(start = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            when {
+                node.repliesLoading -> RepliesLoadingRow()
+                node.repliesError != null -> RepliesErrorRow(
+                    error = node.repliesError,
+                    onRetry = { onToggleReplies(comment.id) }
+                )
+                node.replies.isEmpty() -> {
+                    Text(
+                        text = "No replies yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+                else -> {
+                    node.replies.forEachIndexed { idx, reply ->
+                        if (idx > 0) {
+                            HorizontalDivider(color = AniSequelTheme.emphasis.divider)
                         }
-                        .padding(start = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    when {
-                        node.repliesLoading -> {
-                            Row(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ExpressiveLoadingIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "Loading replies...",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        node.repliesError != null -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = node.repliesError,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(onClick = { onToggleReplies(comment.id) }) {
-                                    Text("Retry")
-                                }
-                            }
-                        }
-                        node.replies.isEmpty() -> {
-                            Text(
-                                text = "No replies yet.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            )
-                        }
-                        else -> {
-                            node.replies.forEachIndexed { idx, reply ->
-                                if (idx > 0) {
-                                    HorizontalDivider(color = AniSequelTheme.emphasis.divider)
-                                }
-                                DantotsuCommentContent(
-                                    comment = reply,
-                                    isManga = isManga,
-                                    isOwnComment = currentUserId != null && reply.userId == currentUserId,
-                                    canMutate = canMutate,
-                                    showReplyButton = false,
-                                    replyCount = 0,
-                                    repliesExpanded = false,
-                                    onVote = { voteType -> onVote(reply.id, voteType) },
-                                    onToggleReplies = {},
-                                    onReply = {},
-                                    onEdit = { onEdit(reply) },
-                                    onDelete = { onDelete(reply) },
-                                    onReport = { onReport(reply) },
-                                    onFilterTag = onFilterTag
-                                )
-                            }
-                        }
+                        DantotsuCommentContent(
+                            comment = reply,
+                            isManga = isManga,
+                            isOwnComment = currentUserId != null && reply.userId == currentUserId,
+                            canMutate = canMutate,
+                            showReplyButton = false,
+                            replyCount = 0,
+                            repliesExpanded = false,
+                            onVote = { voteType -> onVote(reply.id, voteType) },
+                            onToggleReplies = {},
+                            onReply = {},
+                            onEdit = { onEdit(reply) },
+                            onDelete = { onDelete(reply) },
+                            onReport = { onReport(reply) },
+                            onFilterTag = onFilterTag
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RepliesLoadingRow() {
+    Row(
+        modifier = Modifier.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ExpressiveLoadingIndicator(
+            modifier = Modifier.size(16.dp),
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            text = "Loading replies...",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun RepliesErrorRow(
+    error: String,
+    onRetry: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = error,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onRetry) {
+            Text("Retry")
         }
     }
 }
@@ -216,291 +258,395 @@ private fun DantotsuCommentContent(
     onReport: () -> Unit,
     onFilterTag: (Int) -> Unit
 ) {
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-    var menuExpanded by remember { mutableStateOf(false) }
-    val relativeTime = remember(comment.timestamp) { formatIsoRelativeTime(comment.timestamp) }
-
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (!comment.profilePictureUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = comment.profilePictureUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = comment.username.firstOrNull()?.uppercase() ?: "?",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = comment.username.ifBlank { "User #${comment.userId}" },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isOwnComment) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (comment.isAdmin) {
-                        RoleBadge("ADMIN")
-                    } else if (comment.isMod) {
-                        RoleBadge("MOD")
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (relativeTime.isNotEmpty()) {
-                        Text(
-                            text = relativeTime,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (comment.totalVotes != 0) {
-                        Text(
-                            text = "\u00b7 ${comment.totalVotes} karma",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            if (comment.tag != null && comment.tag > 0) {
-                Surface(
-                    modifier = Modifier
-                        .clip(ExpressiveShapes.pill)
-                        .clickable { onFilterTag(comment.tag) },
-                    shape = ExpressiveShapes.pill,
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Text(
-                        text = DantotsuAutoTag.formatChip(comment.tag, isManga),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-
-            Box {
-                IconButton(
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = AppVectorIcons.ActivityManage,
-                        contentDescription = "Comment actions",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Copy text") },
-                        onClick = {
-                            menuExpanded = false
-                            clipboard.setText(AnnotatedString(comment.content))
-                        }
-                    )
-                    if (isOwnComment && !comment.deleted) {
-                        DropdownMenuItem(
-                            text = { Text("Edit") },
-                            onClick = {
-                                menuExpanded = false
-                                onEdit()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            }
-                        )
-                    }
-                    if (canMutate && !isOwnComment && !comment.deleted) {
-                        DropdownMenuItem(
-                            text = { Text("Report") },
-                            onClick = {
-                                menuExpanded = false
-                                onReport()
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
+        CommentAuthorHeader(
+            comment = comment,
+            isManga = isManga,
+            isOwnComment = isOwnComment,
+            canMutate = canMutate,
+            onEdit = onEdit,
+            onDelete = onDelete,
+            onReport = onReport,
+            onFilterTag = onFilterTag
+        )
         Spacer(modifier = Modifier.height(8.dp))
-
-        if (comment.deleted || comment.content == "[deleted]") {
-            Text(
-                text = "[deleted]",
-                style = MaterialTheme.typography.bodyMedium,
-                fontStyle = FontStyle.Italic,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            NovaMarkdownWithCovers(markdown = comment.content)
-        }
-
+        CommentBodyContent(comment = comment)
         Spacer(modifier = Modifier.height(8.dp))
+        CommentActionFooter(
+            comment = comment,
+            showReplyButton = showReplyButton,
+            replyCount = replyCount,
+            repliesExpanded = repliesExpanded,
+            canMutate = canMutate,
+            onVote = onVote,
+            onToggleReplies = onToggleReplies,
+            onReply = onReply
+        )
+    }
+}
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            VoteControl(
-                icon = AppVectorIcons.VoteUp,
-                contentDescription = "Upvote",
-                selected = comment.userVoteType == 1,
-                selectedTint = MaterialTheme.colorScheme.primary,
-                onClick = { onVote(1) }
+@Composable
+private fun CommentAuthorHeader(
+    comment: DantotsuComment,
+    isManga: Boolean,
+    isOwnComment: Boolean,
+    canMutate: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onReport: () -> Unit,
+    onFilterTag: (Int) -> Unit
+) {
+    val relativeTime = remember(comment.timestamp) { formatIsoRelativeTime(comment.timestamp) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CommentAuthorAvatar(
+            url = comment.profilePictureUrl,
+            username = comment.username
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        CommentAuthorMeta(
+            comment = comment,
+            isOwnComment = isOwnComment,
+            relativeTime = relativeTime,
+            modifier = Modifier.weight(1f)
+        )
+        if (comment.tag != null && comment.tag > 0) {
+            CommentTagPill(
+                tag = comment.tag,
+                isManga = isManga,
+                onClick = { onFilterTag(comment.tag) }
             )
+            Spacer(modifier = Modifier.width(4.dp))
+        }
+        CommentOverflowMenu(
+            comment = comment,
+            isOwnComment = isOwnComment,
+            canMutate = canMutate,
+            onEdit = onEdit,
+            onDelete = onDelete,
+            onReport = onReport
+        )
+    }
+}
+
+@Composable
+private fun CommentAuthorAvatar(
+    url: String?,
+    username: String
+) {
+    if (!url.isNullOrBlank()) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
             Text(
-                text = comment.score.toString(),
+                text = username.firstOrNull()?.uppercase() ?: "?",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommentAuthorMeta(
+    comment: DantotsuComment,
+    isOwnComment: Boolean,
+    relativeTime: String,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = comment.username.ifBlank { "User #${comment.userId}" },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = when (comment.userVoteType) {
-                    1 -> MaterialTheme.colorScheme.primary
-                    -1 -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurface
+                color = if (isOwnComment) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
                 },
-                modifier = Modifier.padding(horizontal = 4.dp)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            VoteControl(
-                icon = AppVectorIcons.VoteDown,
-                contentDescription = "Downvote",
-                selected = comment.userVoteType == -1,
-                selectedTint = MaterialTheme.colorScheme.error,
-                onClick = { onVote(-1) }
-            )
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            if (showReplyButton && replyCount > 0) {
-                val source = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 36.dp)
-                        .bouncyPress(interactionSource = source, pressedScale = 0.94f)
-                        .clip(ExpressiveShapes.pill)
-                        .background(
-                            if (repliesExpanded) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            }
-                        )
-                        .clickable(
-                            interactionSource = source,
-                            indication = null,
-                            onClick = onToggleReplies
-                        )
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = AppVectorIcons.ActivityReplies,
-                        contentDescription = null,
-                        tint = if (repliesExpanded) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = if (repliesExpanded) {
-                            "Hide ($replyCount)"
-                        } else {
-                            "$replyCount ${if (replyCount == 1) "reply" else "replies"}"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (repliesExpanded) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
+            if (comment.isAdmin) {
+                RoleBadge("ADMIN")
+            } else if (comment.isMod) {
+                RoleBadge("MOD")
             }
-
-            if (showReplyButton && canMutate && !comment.deleted) {
-                val source = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 36.dp)
-                        .bouncyPress(interactionSource = source, pressedScale = 0.94f)
-                        .clip(ExpressiveShapes.pill)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(
-                            interactionSource = source,
-                            indication = null,
-                            onClick = onReply
-                        )
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Reply",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (relativeTime.isNotEmpty()) {
+                Text(
+                    text = relativeTime,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (comment.totalVotes != 0) {
+                Text(
+                    text = "\u00b7 ${comment.totalVotes} karma",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
 }
 
 @Composable
+private fun CommentTagPill(
+    tag: Int,
+    isManga: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .clip(ExpressiveShapes.pill)
+            .clickable(onClick = onClick),
+        shape = ExpressiveShapes.pill,
+        color = MaterialTheme.colorScheme.secondaryContainer
+    ) {
+        Text(
+            text = DantotsuAutoTag.formatChip(tag, isManga),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun CommentOverflowMenu(
+    comment: DantotsuComment,
+    isOwnComment: Boolean,
+    canMutate: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onReport: () -> Unit
+) {
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box {
+        IconButton(
+            onClick = { menuExpanded = true },
+            modifier = Modifier.size(36.dp)
+        ) {
+            Icon(
+                imageVector = AppVectorIcons.ActivityManage,
+                contentDescription = "Comment actions",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text("Copy text") },
+                onClick = {
+                    menuExpanded = false
+                    clipboard.setText(AnnotatedString(comment.content))
+                }
+            )
+            if (isOwnComment && !comment.deleted) {
+                DropdownMenuItem(
+                    text = { Text("Edit") },
+                    onClick = {
+                        menuExpanded = false
+                        onEdit()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        menuExpanded = false
+                        onDelete()
+                    }
+                )
+            }
+            if (canMutate && !isOwnComment && !comment.deleted) {
+                DropdownMenuItem(
+                    text = { Text("Report") },
+                    onClick = {
+                        menuExpanded = false
+                        onReport()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentBodyContent(comment: DantotsuComment) {
+    if (comment.deleted || comment.content == "[deleted]") {
+        Text(
+            text = "[deleted]",
+            style = MaterialTheme.typography.bodyMedium,
+            fontStyle = FontStyle.Italic,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else {
+        NovaMarkdownWithCovers(markdown = comment.content)
+    }
+}
+
+@Composable
+private fun CommentActionFooter(
+    comment: DantotsuComment,
+    showReplyButton: Boolean,
+    replyCount: Int,
+    repliesExpanded: Boolean,
+    canMutate: Boolean,
+    onVote: (Int) -> Unit,
+    onToggleReplies: () -> Unit,
+    onReply: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        VoteControl(
+            icon = AppVectorIcons.VoteUp,
+            contentDescription = "Upvote",
+            selected = comment.userVoteType == 1,
+            selectedTint = MaterialTheme.colorScheme.primary,
+            onClick = { onVote(1) }
+        )
+        Text(
+            text = comment.score.toString(),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = when (comment.userVoteType) {
+                1 -> MaterialTheme.colorScheme.primary
+                -1 -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.onSurface
+            },
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        VoteControl(
+            icon = AppVectorIcons.VoteDown,
+            contentDescription = "Downvote",
+            selected = comment.userVoteType == -1,
+            selectedTint = MaterialTheme.colorScheme.error,
+            onClick = { onVote(-1) }
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        if (showReplyButton && replyCount > 0) {
+            RepliesTogglePill(
+                replyCount = replyCount,
+                expanded = repliesExpanded,
+                onClick = onToggleReplies
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        if (showReplyButton && canMutate && !comment.deleted) {
+            ReplyActionPill(onClick = onReply)
+        }
+    }
+}
+
+@Composable
+private fun RepliesTogglePill(
+    replyCount: Int,
+    expanded: Boolean,
+    onClick: () -> Unit
+) {
+    val source = remember { MutableInteractionSource() }
+    val bgColor = if (expanded) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val fgColor = if (expanded) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 36.dp)
+            .bouncyPress(interactionSource = source, pressedScale = 0.94f)
+            .clip(ExpressiveShapes.pill)
+            .background(bgColor)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = AppVectorIcons.ActivityReplies,
+            contentDescription = null,
+            tint = fgColor,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = if (expanded) {
+                "Hide ($replyCount)"
+            } else {
+                "$replyCount ${if (replyCount == 1) "reply" else "replies"}"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = fgColor
+        )
+    }
+}
+
+@Composable
+private fun ReplyActionPill(onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 36.dp)
+            .bouncyPress(interactionSource = source, pressedScale = 0.94f)
+            .clip(ExpressiveShapes.pill)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Reply",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
 private fun VoteControl(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     contentDescription: String,
     selected: Boolean,
-    selectedTint: androidx.compose.ui.graphics.Color,
+    selectedTint: Color,
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }

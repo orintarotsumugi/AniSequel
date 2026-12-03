@@ -1,7 +1,6 @@
 package com.anisequel.ui.components.detail.comments
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -61,12 +59,14 @@ import com.anisequel.data.repository.CommentMediaSettings
 import com.anisequel.data.repository.MediaPreferences
 import com.anisequel.domain.comments.DantotsuAutoTag
 import com.anisequel.domain.comments.DantotsuCommentLimits
+import com.anisequel.domain.gif.GifProvider
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.novamarkdown.NovaMarkdownWithCovers
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.screens.profile.GifBrowser
+import com.anisequel.ui.screens.profile.PhotoAttachment
 import com.anisequel.ui.screens.profile.rememberPhotoAttachment
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.viewmodel.GifSearchStore
@@ -97,60 +97,9 @@ internal fun DantotsuCommentComposerSheet(
     var pane by rememberSaveable { mutableIntStateOf(PANE_WRITE) }
     var showTagEditor by remember { mutableStateOf(false) }
 
-    val context = LocalContext.current
-    val mediaPreferences = remember(context) { MediaPreferences(context.applicationContext) }
-    val commentMediaSettings by mediaPreferences.settings.collectAsStateWithLifecycle(
-        initialValue = CommentMediaSettings()
-    )
-    val gifScope = rememberCoroutineScope()
-    val gifProvider = commentMediaSettings.resolvedGifProvider
-    val gifApi = remember(
-        gifProvider,
-        commentMediaSettings.tenorApiKey,
-        commentMediaSettings.klipyApiKey,
-        commentMediaSettings.giphyApiKey
-    ) {
-        gifSearchApiFor(
-            gifProvider,
-            commentMediaSettings.tenorApiKey,
-            commentMediaSettings.klipyApiKey,
-            commentMediaSettings.giphyApiKey
-        )
-    }
-    val gifStore = remember(gifScope, gifApi) {
-        GifSearchStore(scope = gifScope, provider = gifApi)
-    }
-
-    fun clipAndAssign(text: String, selectionStart: Int, selectionEnd: Int) {
-        val clipped = DantotsuCommentLimits.clip(text)
-        val start = selectionStart.coerceIn(0, clipped.length)
-        val end = selectionEnd.coerceIn(0, clipped.length)
-        onDraftChange(TextFieldValue(clipped, TextRange(start, end)))
-    }
-
-    fun wrapSelection(prefix: String, suffix: String, placeholder: String) {
-        val text = draft.text
-        val selStart = draft.selection.min.coerceIn(0, text.length)
-        val selEnd = draft.selection.max.coerceIn(0, text.length)
-        val inner = if (selStart == selEnd) placeholder else text.substring(selStart, selEnd)
-        val inserted = "$prefix$inner$suffix"
-        val next = text.substring(0, selStart) + inserted + text.substring(selEnd)
-        val caretStart = selStart + prefix.length
-        val caretEnd = caretStart + inner.length
-        clipAndAssign(next, caretStart, caretEnd)
-    }
-
-    fun insertLineBlock(snippet: String) {
-        val text = draft.text
-        val pos = draft.selection.max.coerceIn(0, text.length)
-        val prefix = if (pos > 0 && text[pos - 1] != '\n') "\n" else ""
-        val next = text.substring(0, pos) + prefix + snippet + text.substring(pos)
-        val newCursor = pos + prefix.length + snippet.length
-        clipAndAssign(next, newCursor, newCursor)
-    }
-
+    val (gifProvider, gifStore) = rememberComposerGifStore()
     val photo = rememberPhotoAttachment { url ->
-        insertLineBlock("![image]($url)")
+        onDraftChange(draft.insertBlock("![image]($url)"))
     }
 
     val focusRequester = remember { FocusRequester() }
@@ -159,9 +108,6 @@ internal fun DantotsuCommentComposerSheet(
         withFrameNanos { }
         runCatching { focusRequester.requestFocus() }
     }
-
-    val verdict = DantotsuCommentLimits.check(draft.text)
-    val canSend = verdict == DantotsuCommentLimits.Verdict.Valid && !isPosting && !photo.isUploading
 
     if (showTagEditor) {
         DantotsuTagDialog(
@@ -187,245 +133,332 @@ internal fun DantotsuCommentComposerSheet(
                 .fillMaxHeight(0.86f)
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onDismiss, enabled = !isPosting) {
-                    Text("Cancel")
-                }
-                Text(
-                    text = when {
-                        editingTarget != null -> "Edit Comment"
-                        replyTarget != null -> "Write a Reply"
-                        else -> "Write a Comment"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = pane == PANE_PREVIEW,
-                    onClick = { pane = if (pane == PANE_PREVIEW) PANE_WRITE else PANE_PREVIEW },
-                    label = { Text(if (pane == PANE_PREVIEW) "Write" else "Preview") }
-                )
-            }
+            ComposerSheetHeader(
+                title = composerTitle(replyTarget, editingTarget),
+                pane = pane,
+                isPosting = isPosting,
+                onTogglePreview = { pane = if (pane == PANE_PREVIEW) PANE_WRITE else PANE_PREVIEW },
+                onDismiss = onDismiss
+            )
 
             HorizontalDivider(color = AniSequelTheme.emphasis.divider)
 
-            if (replyTarget != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                    shape = ExpressiveShapes.pill,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = "Replying to ${replyTarget.username.ifBlank { "comment #${replyTarget.id}" }}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-            } else if (editingTarget == null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val tagLabel = when {
-                        composerTag != null && composerTag == autoTag ->
-                            "Auto-tag: ${DantotsuAutoTag.formatChip(composerTag, isManga)}"
-                        composerTag != null ->
-                            "Tag: ${DantotsuAutoTag.formatChip(composerTag, isManga)}"
-                        else -> "No episode/chapter tag"
-                    }
-                    FilterChip(
-                        selected = composerTag != null,
-                        onClick = { showTagEditor = true },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AppVectorIcons.Tag,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text(tagLabel) }
-                    )
-                    if (composerTag != null) {
-                        Text(
-                            text = "Tap to change",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
+            ComposerContextBanner(
+                replyTarget = replyTarget,
+                editingTarget = editingTarget,
+                isManga = isManga,
+                composerTag = composerTag,
+                autoTag = autoTag,
+                onEditTag = { showTagEditor = true }
+            )
 
-            Box(
+            ComposerBodyPane(
+                pane = pane,
+                draft = draft,
+                isPosting = isPosting,
+                focusRequester = focusRequester,
+                gifStore = gifStore,
+                gifProvider = gifProvider,
+                onDraftChange = { onDraftChange(it.clippedToCommentLimit()) },
+                onSelectGif = { url ->
+                    onDraftChange(draft.insertBlock("![gif]($url)"))
+                    pane = PANE_WRITE
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-            ) {
-                when (pane) {
-                    PANE_GIFS -> {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            GifBrowser(
-                                store = gifStore,
-                                provider = gifProvider,
-                                onUse = { url ->
-                                    insertLineBlock("![gif]($url)")
-                                    pane = PANE_WRITE
-                                }
-                            )
-                        }
-                    }
-                    PANE_PREVIEW -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .padding(16.dp)
-                        ) {
-                            if (draft.text.isBlank()) {
-                                Text(
-                                    text = "Nothing to preview yet.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                NovaMarkdownWithCovers(markdown = draft.text)
-                            }
-                        }
-                    }
-                    else -> {
-                        OutlinedTextField(
-                            value = draft,
-                            onValueChange = { next ->
-                                val clipped = DantotsuCommentLimits.clip(next.text)
-                                val start = next.selection.start.coerceIn(0, clipped.length)
-                                val end = next.selection.end.coerceIn(0, clipped.length)
-                                onDraftChange(next.copy(text = clipped, selection = TextRange(start, end)))
-                            },
-                            placeholder = {
-                                Text("Share your thoughts... (English only; wrap spoilers in ||text||)")
-                            },
-                            enabled = !isPosting,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight()
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                .focusRequester(focusRequester)
-                        )
-                    }
-                }
-            }
+            )
 
-            if (postError != null) {
-                Text(
-                    text = postError,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
-            photo.note?.let { uploadNote ->
-                Text(
-                    text = uploadNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-                )
-            }
+            ComposerStatusNotes(postError = postError, uploadNote = photo.note)
 
             HorizontalDivider(color = AniSequelTheme.emphasis.divider)
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    ComposerToolIcon(
-                        icon = AppVectorIcons.TextSpoiler,
-                        contentDescription = "Insert spoiler tag",
-                        onClick = { wrapSelection("||", "||", "spoiler") }
-                    )
-                    ComposerToolIcon(
-                        icon = AppVectorIcons.TextBold,
-                        contentDescription = "Bold",
-                        onClick = { wrapSelection("**", "**", "bold") }
-                    )
-                    ComposerToolIcon(
-                        icon = AppVectorIcons.TextItalic,
-                        contentDescription = "Italic",
-                        onClick = { wrapSelection("*", "*", "italic") }
-                    )
-                    ComposerToolIcon(
-                        icon = AppVectorIcons.TextQuote,
-                        contentDescription = "Quote",
-                        onClick = { insertLineBlock("> ") }
-                    )
-                    ComposerToolIcon(
-                        icon = AppVectorIcons.AnimatedGif,
-                        contentDescription = "Insert GIF",
-                        active = pane == PANE_GIFS,
-                        onClick = { pane = if (pane == PANE_GIFS) PANE_WRITE else PANE_GIFS }
-                    )
-                    ComposerToolIcon(
-                        icon = AppVectorIcons.PhotoUpload,
-                        contentDescription = "Upload photo",
-                        enabled = !photo.isUploading,
-                        onClick = photo.launch
-                    )
-                }
+            ComposerToolbarFooter(
+                draft = draft,
+                pane = pane,
+                photo = photo,
+                isPosting = isPosting,
+                submitLabel = composerSubmitLabel(photo.isUploading, isPosting, replyTarget, editingTarget),
+                onWrap = { prefix, suffix, placeholder ->
+                    onDraftChange(draft.wrapSelection(prefix, suffix, placeholder))
+                },
+                onQuote = { onDraftChange(draft.insertBlock("> ")) },
+                onToggleGifs = { pane = if (pane == PANE_GIFS) PANE_WRITE else PANE_GIFS },
+                onSubmit = onSubmit
+            )
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.width(8.dp))
+@Composable
+private fun rememberComposerGifStore(): Pair<GifProvider, GifSearchStore> {
+    val context = LocalContext.current
+    val mediaPreferences = remember(context) { MediaPreferences(context.applicationContext) }
+    val settings by mediaPreferences.settings.collectAsStateWithLifecycle(
+        initialValue = CommentMediaSettings()
+    )
+    val scope = rememberCoroutineScope()
+    val provider = settings.resolvedGifProvider
+    val api = remember(provider, settings.tenorApiKey, settings.klipyApiKey, settings.giphyApiKey) {
+        gifSearchApiFor(provider, settings.tenorApiKey, settings.klipyApiKey, settings.giphyApiKey)
+    }
+    val store = remember(scope, api) { GifSearchStore(scope = scope, provider = api) }
+    return provider to store
+}
 
-                Text(
-                    text = "${draft.text.length}/${DantotsuCommentLimits.MAX_COMMENT_LENGTH}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (draft.text.length >= DantotsuCommentLimits.MAX_COMMENT_LENGTH) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
+@Composable
+private fun ComposerSheetHeader(
+    title: String,
+    pane: Int,
+    isPosting: Boolean,
+    onTogglePreview: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(onClick = onDismiss, enabled = !isPosting) {
+            Text("Cancel")
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        FilterChip(
+            selected = pane == PANE_PREVIEW,
+            onClick = onTogglePreview,
+            label = { Text(if (pane == PANE_PREVIEW) "Write" else "Preview") }
+        )
+    }
+}
+
+@Composable
+private fun ComposerContextBanner(
+    replyTarget: DantotsuComment?,
+    editingTarget: DantotsuComment?,
+    isManga: Boolean,
+    composerTag: Int?,
+    autoTag: Int?,
+    onEditTag: () -> Unit
+) {
+    if (replyTarget != null) {
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+            shape = ExpressiveShapes.pill,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = "Replying to ${replyTarget.username.ifBlank { "comment #${replyTarget.id}" }}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
+        return
+    }
+    if (editingTarget != null) return
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        FilterChip(
+            selected = composerTag != null,
+            onClick = onEditTag,
+            leadingIcon = {
+                Icon(
+                    imageVector = AppVectorIcons.Tag,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
                 )
+            },
+            label = { Text(autoTagChipLabel(composerTag, autoTag, isManga)) }
+        )
+        if (composerTag != null) {
+            Text(
+                text = "Tap to change",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Button(
-                    onClick = onSubmit,
-                    enabled = canSend
-                ) {
-                    if (isPosting || photo.isUploading) {
-                        ExpressiveLoadingIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
-                    Text(
-                        when {
-                            photo.isUploading -> "Uploading..."
-                            isPosting -> "Sending..."
-                            editingTarget != null -> "Save"
-                            replyTarget != null -> "Reply"
-                            else -> "Post"
-                        }
-                    )
+@Composable
+private fun ComposerBodyPane(
+    pane: Int,
+    draft: TextFieldValue,
+    isPosting: Boolean,
+    focusRequester: FocusRequester,
+    gifStore: GifSearchStore,
+    gifProvider: GifProvider,
+    onDraftChange: (TextFieldValue) -> Unit,
+    onSelectGif: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        when (pane) {
+            PANE_GIFS -> {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    GifBrowser(store = gifStore, provider = gifProvider, onUse = onSelectGif)
                 }
             }
+            PANE_PREVIEW -> {
+                ComposerPreviewPane(text = draft.text)
+            }
+            else -> {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    placeholder = {
+                        Text("Share your thoughts... (English only; wrap spoilers in ||text||)")
+                    },
+                    enabled = !isPosting,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .focusRequester(focusRequester)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComposerPreviewPane(text: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        if (text.isBlank()) {
+            Text(
+                text = "Nothing to preview yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            NovaMarkdownWithCovers(markdown = text)
+        }
+    }
+}
+
+@Composable
+private fun ComposerStatusNotes(
+    postError: String?,
+    uploadNote: String?
+) {
+    postError?.let { error ->
+        Text(
+            text = error,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+    }
+    uploadNote?.let { note ->
+        Text(
+            text = note,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun ComposerToolbarFooter(
+    draft: TextFieldValue,
+    pane: Int,
+    photo: PhotoAttachment,
+    isPosting: Boolean,
+    submitLabel: String,
+    onWrap: (prefix: String, suffix: String, placeholder: String) -> Unit,
+    onQuote: () -> Unit,
+    onToggleGifs: () -> Unit,
+    onSubmit: () -> Unit
+) {
+    val canSend = DantotsuCommentLimits.check(draft.text) == DantotsuCommentLimits.Verdict.Valid &&
+        !isPosting &&
+        !photo.isUploading
+    val atLimit = draft.text.length >= DantotsuCommentLimits.MAX_COMMENT_LENGTH
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            ComposerToolIcon(
+                icon = AppVectorIcons.TextSpoiler,
+                contentDescription = "Insert spoiler tag",
+                onClick = { onWrap("||", "||", "spoiler") }
+            )
+            ComposerToolIcon(
+                icon = AppVectorIcons.TextBold,
+                contentDescription = "Bold",
+                onClick = { onWrap("**", "**", "bold") }
+            )
+            ComposerToolIcon(
+                icon = AppVectorIcons.TextItalic,
+                contentDescription = "Italic",
+                onClick = { onWrap("*", "*", "italic") }
+            )
+            ComposerToolIcon(
+                icon = AppVectorIcons.TextQuote,
+                contentDescription = "Quote",
+                onClick = onQuote
+            )
+            ComposerToolIcon(
+                icon = AppVectorIcons.AnimatedGif,
+                contentDescription = "Insert GIF",
+                active = pane == PANE_GIFS,
+                onClick = onToggleGifs
+            )
+            ComposerToolIcon(
+                icon = AppVectorIcons.PhotoUpload,
+                contentDescription = "Upload photo",
+                enabled = !photo.isUploading,
+                onClick = photo.launch
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "${draft.text.length}/${DantotsuCommentLimits.MAX_COMMENT_LENGTH}",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (atLimit) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Button(onClick = onSubmit, enabled = canSend) {
+            if (isPosting || photo.isUploading) {
+                ExpressiveLoadingIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(submitLabel)
         }
     }
 }
@@ -460,4 +493,60 @@ private fun ComposerToolIcon(
             modifier = Modifier.size(20.dp)
         )
     }
+}
+
+private fun composerTitle(replyTarget: DantotsuComment?, editingTarget: DantotsuComment?): String = when {
+    editingTarget != null -> "Edit Comment"
+    replyTarget != null -> "Write a Reply"
+    else -> "Write a Comment"
+}
+
+private fun composerSubmitLabel(
+    isUploading: Boolean,
+    isPosting: Boolean,
+    replyTarget: DantotsuComment?,
+    editingTarget: DantotsuComment?
+): String = when {
+    isUploading -> "Uploading..."
+    isPosting -> "Sending..."
+    editingTarget != null -> "Save"
+    replyTarget != null -> "Reply"
+    else -> "Post"
+}
+
+private fun autoTagChipLabel(composerTag: Int?, autoTag: Int?, isManga: Boolean): String = when {
+    composerTag != null && composerTag == autoTag ->
+        "Auto-tag: ${DantotsuAutoTag.formatChip(composerTag, isManga)}"
+    composerTag != null ->
+        "Tag: ${DantotsuAutoTag.formatChip(composerTag, isManga)}"
+    else -> "No episode/chapter tag"
+}
+
+private fun TextFieldValue.clippedToCommentLimit(): TextFieldValue {
+    val clipped = DantotsuCommentLimits.clip(text)
+    val start = selection.start.coerceIn(0, clipped.length)
+    val end = selection.end.coerceIn(0, clipped.length)
+    return copy(text = clipped, selection = TextRange(start, end))
+}
+
+private fun TextFieldValue.wrapSelection(
+    prefix: String,
+    suffix: String,
+    placeholder: String
+): TextFieldValue {
+    val selStart = selection.min.coerceIn(0, text.length)
+    val selEnd = selection.max.coerceIn(0, text.length)
+    val inner = if (selStart == selEnd) placeholder else text.substring(selStart, selEnd)
+    val next = text.substring(0, selStart) + prefix + inner + suffix + text.substring(selEnd)
+    val caretStart = selStart + prefix.length
+    val caretEnd = caretStart + inner.length
+    return TextFieldValue(next, TextRange(caretStart, caretEnd)).clippedToCommentLimit()
+}
+
+private fun TextFieldValue.insertBlock(snippet: String): TextFieldValue {
+    val pos = selection.max.coerceIn(0, text.length)
+    val prefix = if (pos > 0 && text[pos - 1] != '\n') "\n" else ""
+    val next = text.substring(0, pos) + prefix + snippet + text.substring(pos)
+    val cursor = pos + prefix.length + snippet.length
+    return TextFieldValue(next, TextRange(cursor, cursor)).clippedToCommentLimit()
 }
