@@ -338,10 +338,13 @@ private fun NovaTrailerStage(
         Box(
             modifier = Modifier
                 .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
-                .clip(MaterialTheme.shapes.medium)
+                // No `clip` and no `graphicsLayer`: both wrap this node, and the
+                // `AndroidView` inside it, in an offscreen Compose layer. Chromium
+                // composites the video plane on its own path, outside that layer, so
+                // the page draws with no video in it - audio over a black frame.
                 // Drawn, not faded: a layer alpha here would composite the video plane
-                // with the rest of the frame, which is the black-picture failure the
-                // player's layer comment describes.
+                // with the rest of the frame, which is the same failure from the other
+                // side. The WebView's own opaque background supplies the black.
                 .drawBehind { drawRect(Color.Black.copy(alpha = backingAlpha())) }
         ) {
             if (!session.revealed) {
@@ -357,7 +360,8 @@ private fun NovaTrailerStage(
             // Keyed on the attempt: a retry must build a new `WebView`, not reload the
             // one that just failed. The old view is released first, so its page is
             // destroyed before the new one is created.
-            key(session.attempt) {
+            val attempt = session.attempt
+            key(attempt) {
                 AndroidView(
                     modifier = Modifier
                         .fillMaxSize()
@@ -367,6 +371,7 @@ private fun NovaTrailerStage(
                             context = context,
                             html = html,
                             isDismissing = { dismissing },
+                            isCurrentAttempt = { session.attempt == attempt },
                             onReveal = session::onRevealed,
                             onSignal = session::onSignal
                         ).also { session.attach(it) }

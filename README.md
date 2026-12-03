@@ -22,8 +22,8 @@ middleman server.
 
 **Jump to:** [Features](#features) | [Install](#install) |
 [Build](#build-it) | [How it works](#how-it-works) | [Docs](#documentation) |
-[Contributing](#contributing) | [Contributors](#contributors) |
-[License](#license)
+[Contributing](#contributing) | [Contributor](#contributor) |
+[Helpers](#helpers) | [License](#license)
 
 ---
 
@@ -325,23 +325,44 @@ expensive way. The short version:
 
 ---
 
-## Contributors
+## Contributor
 
 <table>
   <tr>
-    <td align="center" width="50%">
+    <td align="center" width="100%">
+      <a href="https://github.com/itsmechinmoy">
+        <img src="https://avatars.githubusercontent.com/u/167056923?s=256" width="96" height="96" alt="itsmechinmoy" />
+      </a><br />
+      <b><a href="https://github.com/itsmechinmoy">itsmechinmoy</a></b><br />
+      <sub>Added the Dantotsu Comment DB comment system</sub>
+    </td>
+  </tr>
+</table>
+
+## Helpers
+
+<table>
+  <tr>
+    <td align="center" width="33%">
       <a href="https://github.com/orintarotsumugi">
         <img src="https://avatars.githubusercontent.com/u/139042138?s=256" width="96" height="96" alt="orintarotsumugi" />
       </a><br />
       <b><a href="https://github.com/orintarotsumugi">orintarotsumugi</a></b><br />
       <sub>Creator and maintainer</sub>
     </td>
-    <td align="center" width="50%">
-      <a href="https://github.com/itsmechinmoy">
-        <img src="https://avatars.githubusercontent.com/u/167056923?s=256" width="96" height="96" alt="itsmechinmoy" />
+    <td align="center" width="33%">
+      <a href="https://github.com/aayush2622">
+        <img src="https://avatars.githubusercontent.com/u/99584765?s=256" width="96" height="96" alt="aayush2622" />
       </a><br />
-      <b><a href="https://github.com/itsmechinmoy">itsmechinmoy</a></b><br />
-      <sub>Added the Dantotsu Comment DB comment system</sub>
+      <b><a href="https://github.com/aayush2622">aayush2622</a></b><br />
+      <sub>Made Dartotsu, and helped with this app</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="https://github.com/RyanYuuki">
+        <img src="https://avatars.githubusercontent.com/u/108048963?s=256" width="96" height="96" alt="RyanYuuki" />
+      </a><br />
+      <b><a href="https://github.com/RyanYuuki">RyanYuuki</a></b><br />
+      <sub>Made AnymeX, which this app's polish is measured against</sub>
     </td>
   </tr>
 </table>
