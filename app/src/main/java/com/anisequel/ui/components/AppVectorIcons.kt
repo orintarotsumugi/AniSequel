@@ -353,6 +353,7 @@ object AppVectorIcons {
     val Redo = Icons.AutoMirrored.Filled.Redo
     val NewReleases = Icons.Outlined.NewReleases
     val FullscreenExpand = AppCustomVectors.FullscreenExpand
+ val FullscreenCollapse = AppCustomVectors.FullscreenCollapse
     val VoteUp = AppExtraVectors.VoteUp
     val VoteDown = AppExtraVectors.VoteDown
     val SortOrder = AppExtraVectors.SortOrder
