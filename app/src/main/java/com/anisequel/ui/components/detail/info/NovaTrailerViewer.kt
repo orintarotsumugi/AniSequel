@@ -1,11 +1,13 @@
 package com.anisequel.ui.components.detail.info
 
+import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -76,7 +77,6 @@ import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.theme.DialogImmersiveEffect
 import com.anisequel.ui.theme.LocalImmersiveMode
 import com.anisequel.ui.theme.immersiveDisplayInsets
-import kotlinx.coroutines.launch
 
 /**
  * The trailer, playing over the page, in a window the reader can actually drive.
@@ -133,71 +133,28 @@ internal fun NovaTrailerViewer(
     val entrance = remember(videoId) { Animatable(0f) }
     var isClosing by rememberSaveable(videoId) { mutableStateOf(false) }
     var fullscreen by rememberSaveable(videoId) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val playable = remember(videoId) { TrailerResolver.isVideoId(videoId) }
     val externalUrl = remember(videoId, fallbackUrl) {
         fallbackUrl.takeIf { it.isNotBlank() } ?: TrailerResolver.watchUrl(videoId)
     }
 
-    LaunchedEffect(videoId) {
-        entrance.snapTo(0f)
-        entrance.animateTo(1f, ExpressiveMotion.SettleSpatial)
-    }
-
-    // A dialog is not a destination, so the platform never stops it: the trailer kept
-    // playing behind the home screen. The first reading of `rememberIsResumed` is not a
-    // transition - it reports false until the activity's own ON_RESUME arrives - and
-    // acting on it would pause the player on the frame it was opened.
-    val resumed = rememberIsResumed()
-    var lastResumed by remember(videoId) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(resumed) {
-        val previous = lastResumed
-        lastResumed = resumed
-        if (previous == null) return@LaunchedEffect
-        if (resumed) controller.resumeFromBackground() else controller.pauseForBackground()
-    }
+    NovaTrailerViewerEffects(
+        videoId = videoId,
+        activity = activity,
+        initialOrientation = initialOrientation,
+        entrance = entrance,
+        fullscreen = fullscreen,
+        playable = playable,
+        isClosing = isClosing,
+        controller = controller,
+        onDismiss = onDismiss,
+        onExitFullscreen = { fullscreen = false }
+    )
 
     val close: () -> Unit = {
         if (!isClosing) {
             isClosing = true
-            // Sound first: the exit spring runs for a few hundred milliseconds, and
-            // the trailer used to play over all of it. The WebView is left attached
-            // until the dialog is disposed, so its last frame is the picture that
-            // fades out rather than a black hole where the player was.
             controller.pauseForBackground()
-        }
-    }
-    // The one close path: the button, the back gesture and the platform's dismiss all
-    // land here, so the animation runs once and `onDismiss` is called once.
-    LaunchedEffect(videoId, isClosing) {
-        if (!isClosing) return@LaunchedEffect
-        entrance.animateTo(0f, ExpressiveMotion.SettleSpatial)
-        onDismiss()
-    }
-
-    LaunchedEffect(activity, fullscreen, isClosing, playable) {
-        // The orientation is restored on dispose, after the dialog is gone. Asking for
-        // it here while the close is running would rebuild the Activity under the
-        // exit spring and cut the animation in half.
-        if (isClosing) return@LaunchedEffect
-        activity?.requestedOrientation = if (fullscreen && playable) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            initialOrientation
-        }
-    }
-
-    BackHandler(enabled = fullscreen && playable && !isClosing) {
-        fullscreen = false
-    }
-
-    // Releasing here covers the whole surface: the composition leaving is the one
-    // moment no more commands may be sent to the page. `AndroidView`'s own release
-    // destroys the view it built; this releases the controller that owns the timers.
-    DisposableEffect(activity, initialOrientation) {
-        onDispose {
-            controller.release()
-            activity?.requestedOrientation = initialOrientation
         }
     }
 
@@ -227,6 +184,72 @@ internal fun NovaTrailerViewer(
             close()
         }
     )
+}
+
+@Composable
+private fun NovaTrailerViewerEffects(
+    videoId: String,
+    activity: Activity?,
+    initialOrientation: Int,
+    entrance: Animatable<Float, AnimationVector1D>,
+    fullscreen: Boolean,
+    playable: Boolean,
+    isClosing: Boolean,
+    controller: TrailerPlayerController,
+    onDismiss: () -> Unit,
+    onExitFullscreen: () -> Unit
+) {
+    LaunchedEffect(videoId) {
+        entrance.snapTo(0f)
+        entrance.animateTo(1f, ExpressiveMotion.SettleSpatial)
+    }
+
+    // A dialog is not a destination, so the platform never stops it: the trailer kept
+    // playing behind the home screen. The first reading of `rememberIsResumed` is not a
+    // transition - it reports false until the activity's own ON_RESUME arrives - and
+    // acting on it would pause the player on the frame it was opened.
+    val resumed = rememberIsResumed()
+    var lastResumed by remember(videoId) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(resumed) {
+        val previous = lastResumed
+        lastResumed = resumed
+        if (previous == null) return@LaunchedEffect
+        if (resumed) controller.resumeFromBackground() else controller.pauseForBackground()
+    }
+
+    // The one close path: the button, the back gesture and the platform's dismiss all
+    // land here, so the animation runs once and `onDismiss` is called once.
+    LaunchedEffect(videoId, isClosing) {
+        if (!isClosing) return@LaunchedEffect
+        entrance.animateTo(0f, ExpressiveMotion.SettleSpatial)
+        onDismiss()
+    }
+
+    LaunchedEffect(activity, fullscreen, isClosing, playable) {
+        // The orientation is restored on dispose, after the dialog is gone. Asking for
+        // it here while the close is running would rebuild the Activity under the
+        // exit spring and cut the animation in half.
+        if (isClosing) return@LaunchedEffect
+        activity?.requestedOrientation = if (fullscreen && playable) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            initialOrientation
+        }
+    }
+
+    BackHandler(enabled = fullscreen && playable && !isClosing) {
+        onExitFullscreen()
+    }
+
+    // Releasing here covers the whole surface: the composition leaving is the one
+    // moment no more commands may be sent to the page. `AndroidView`'s own release
+    // destroys the view it built; this releases the controller that owns the timers.
+    DisposableEffect(activity, initialOrientation) {
+        onDispose {
+            controller.release()
+            activity?.requestedOrientation = initialOrientation
+        }
+    }
 }
 
 @Composable
