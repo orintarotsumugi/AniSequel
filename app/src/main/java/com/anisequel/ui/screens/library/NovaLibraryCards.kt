@@ -45,6 +45,7 @@ import com.anisequel.data.model.namespaceKey
 import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.MarqueeText
+import com.anisequel.ui.components.cards.LibraryRating
 import com.anisequel.ui.components.cards.LocalCardDesign
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.cards.ListOwner
