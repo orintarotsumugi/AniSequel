@@ -134,6 +134,7 @@ class ThemePreferences(context: Context) {
         val INFO_BACKDROP_SOURCE = stringPreferencesKey("info_backdrop_source")
         val INFO_BACKDROP_BLUR = stringPreferencesKey("info_backdrop_blur")
         val INFO_BACKDROP_TINT = stringPreferencesKey("info_backdrop_tint")
+        val INFO_SHOW_WATCH_TIME = booleanPreferencesKey("info_show_watch_time")
 
         /** Subtle blur on Nova backdrop accents; off by default for performance. */
         val NOVA_BACKDROP_BLUR = booleanPreferencesKey("nova_backdrop_blur")
@@ -221,6 +222,14 @@ class ThemePreferences(context: Context) {
         val infoBackdropSource: InfoBackdropSource = InfoBackdropSource.DEFAULT,
         val infoBackdropBlur: InfoBackdropBlur = InfoBackdropBlur.DEFAULT,
         val infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT,
+        /**
+         * Whether the title page draws the estimated-time-watched line.
+         *
+         * On by default because the estimate is part of what the page was built
+         * to answer, and off is the reader's own choice in the page's appearance
+         * editor - not a Settings page three screens away from the line it hides.
+         */
+        val showInfoWatchTime: Boolean = true,
         /** Subtle blur on Nova UI backdrops; off by default. */
         val novaBackdropBlur: Boolean = false,
         /** False only until the stored values have actually been read once. */
@@ -300,6 +309,9 @@ class ThemePreferences(context: Context) {
             infoBackdropTint = InfoBackdropTint.fromStorage(
                 preferences[Keys.INFO_BACKDROP_TINT]
             ),
+            // Absent means shown: an install that has never opened the page's
+            // appearance editor gets the line the feature shipped with.
+            showInfoWatchTime = preferences[Keys.INFO_SHOW_WATCH_TIME] ?: true,
             novaBackdropBlur = preferences[Keys.NOVA_BACKDROP_BLUR] ?: false,
             isLoaded = true
         )
@@ -462,6 +474,20 @@ class ThemePreferences(context: Context) {
     suspend fun setInfoBackdropTint(tint: InfoBackdropTint) {
         appContext.themeDataStore.edit { preferences ->
             preferences[Keys.INFO_BACKDROP_TINT] = tint.storageValue
+        }
+    }
+
+    /**
+     * Shows or hides the title page's estimated-time-watched line.
+     *
+     * The line is derived from progress and runtime, so hiding it loses no data;
+     * it is a reading preference, not a feature switch. The page's appearance
+     * editor writes it so the reader sees the line disappear under the same thumb
+     * that hid it.
+     */
+    suspend fun setShowInfoWatchTime(show: Boolean) {
+        appContext.themeDataStore.edit { preferences ->
+            preferences[Keys.INFO_SHOW_WATCH_TIME] = show
         }
     }
 
@@ -704,6 +730,7 @@ class ThemePreferences(context: Context) {
             preferences.remove(Keys.INFO_BACKDROP_SOURCE)
             preferences.remove(Keys.INFO_BACKDROP_BLUR)
             preferences.remove(Keys.INFO_BACKDROP_TINT)
+            preferences.remove(Keys.INFO_SHOW_WATCH_TIME)
             preferences.remove(Keys.NOVA_BACKDROP_BLUR)
             // Back to the bars, which is the default this app ships with.
             // The reading font, size and title scroll are their own page's choices

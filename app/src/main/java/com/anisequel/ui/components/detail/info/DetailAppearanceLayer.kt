@@ -33,6 +33,7 @@ internal fun DetailAppearanceLayer(
         source = settings.infoBackdropSource,
         blur = settings.infoBackdropBlur,
         tint = settings.infoBackdropTint,
+        showWatchTime = settings.showInfoWatchTime,
         onSelectSource = { chosen ->
             scope.launch { preferences.setInfoBackdropSource(chosen) }
         },
@@ -42,11 +43,15 @@ internal fun DetailAppearanceLayer(
         onSelectTint = { chosen ->
             scope.launch { preferences.setInfoBackdropTint(chosen) }
         },
+        onShowWatchTimeChange = { show ->
+            scope.launch { preferences.setShowInfoWatchTime(show) }
+        },
         onReset = {
             scope.launch {
                 preferences.setInfoBackdropSource(InfoBackdropSource.DEFAULT)
                 preferences.setInfoBackdropBlur(InfoBackdropBlur.DEFAULT)
                 preferences.setInfoBackdropTint(InfoBackdropTint.DEFAULT)
+                preferences.setShowInfoWatchTime(true)
             }
         },
         onClose = onClose,

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +18,19 @@ import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+
+/**
+ * Whether the page's one-time section stagger may still start.
+ *
+ * The page closes this the first time the list leaves the top. A section that is
+ * composed after that starts at rest instead of fading in under a scrolling
+ * finger; the provider lives in `NovaInfoPage`, beside the list it watches.
+ */
+internal val LocalInfoEntranceOpen = compositionLocalOf { true }
+
+/** Where a section starts: settled when its reveal is over or was never opened. */
+internal fun sectionRevealStart(played: Boolean, entranceOpen: Boolean): Float =
+    if (played || !entranceOpen) 1f else 0f
 
 /**
  * The staggered entrance for one section of the Info page.
@@ -56,15 +70,35 @@ import kotlin.math.roundToInt
  * reader left said "already played", and the new title's sections appeared all
  * at once instead of being laid out. `WavyProgressBar` had exactly this bug and
  * names the same fix.
+ *
+ * ## It belongs to the opening, not to the scroll
+ *
+ * A `LazyColumn` composes a section only when it nears the viewport. So the flag
+ * above alone still let a card first reached ten seconds after opening start its
+ * own fade-and-rise at that moment: the page animated under the reader's finger
+ * and a scroll looked like a reload. [LocalInfoEntranceOpen] is closed as soon as
+ * the list leaves the top, and a section first composed after that starts at rest.
+ * Sections that were already composed when the page opened keep the animation
+ * they started - the gate is read once, not on every scroll frame.
  */
 @Composable
 fun Modifier.sectionReveal(index: Int, entranceKey: Any? = null): Modifier {
     if (ExpressiveMotion.speed == MotionStyle.INSTANT) return this
 
+    val entranceOpen = LocalInfoEntranceOpen.current
+    // Read once, when this section is first composed. If the gate closes while a
+    // revealed section is still animating, re-reading it would cancel that spring
+    // half way through; a section that was already animating keeps its answer.
+    val animate = remember(entranceKey) { entranceOpen }
     var played by rememberSaveable(entranceKey) { mutableStateOf(false) }
-    val progress = remember(entranceKey) { Animatable(if (played) 1f else 0f) }
+    val progress = remember(entranceKey) {
+        Animatable(sectionRevealStart(played, animate))
+    }
     LaunchedEffect(entranceKey) {
-        if (played) return@LaunchedEffect
+        if (played || !animate) {
+            played = true
+            return@LaunchedEffect
+        }
         delay((index.coerceIn(0, MAX_STAGGERED_SECTIONS) * STAGGER_MILLIS).toLong())
         // Marked before the spring rather than after it: a card can be scrolled out
         // from under a running animation, and one that comes back should know its
@@ -80,12 +114,14 @@ fun Modifier.sectionReveal(index: Int, entranceKey: Any? = null): Modifier {
 }
 
 /**
- * How many sections a first open staggers in.
+ * The highest section index a first open staggers.
  *
- * Seven, because the hero is section zero and the last staggered section lands at
- * 294ms ([MAX_STAGGERED_SECTIONS] x [STAGGER_MILLIS]). Past that the delay between
- * the first and the last is longer than the animation itself, and a page that
- * trickles reads as slow rather than as sequenced - so the tail arrives together.
+ * Seven, because the first card is index one - the hero is item zero and belongs
+ * to the page's own entrance rather than to this stagger - and the last delayed
+ * section then lands at 294ms ([MAX_STAGGERED_SECTIONS] x [STAGGER_MILLIS]). Past
+ * that the delay between the first and the last is longer than the animation
+ * itself, and a page that trickles reads as slow rather than as sequenced - so the
+ * tail arrives together.
  */
 private const val MAX_STAGGERED_SECTIONS = 7
 
@@ -160,6 +196,19 @@ internal fun rememberCountingUp(target: Int, entranceKey: Any?): State<Int> {
 internal const val LOCKUP_FADE_FROM = 0.5f
 
 internal const val LOCKUP_FADE_TO = 0.8f
+
+/**
+ * The lockup's opacity at a share of the collapse.
+ *
+ * Before [LOCKUP_FADE_FROM] the lockup is the page's only title and stays solid;
+ * from there to [LOCKUP_FADE_TO] it hands over to the docked bar, which arrives at
+ * [DOCKED_BAR_AT]. This was only documented for a while - the three constants
+ * existed, the bar used one, and nothing read the fade - so the title stayed at
+ * full strength behind the bar that was already showing the same words.
+ */
+internal fun lockupAlpha(collapse: Float): Float =
+    ((LOCKUP_FADE_TO - collapse) / (LOCKUP_FADE_TO - LOCKUP_FADE_FROM))
+        .coerceIn(0f, 1f)
 
 /** Past this share of the collapse, the docked bar is the way out of the page. */
 internal const val DOCKED_BAR_AT = 0.55f

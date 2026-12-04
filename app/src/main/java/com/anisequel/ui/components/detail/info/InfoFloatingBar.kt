@@ -229,7 +229,7 @@ fun InfoFloatingBar(
                             .background(onContainer.copy(alpha = 0.18f))
                     )
                     HeroIconButton(
-                        icon = AppVectorIcons.Close,
+                        icon = AppVectorIcons.InfoClose,
                         label = "Close",
                         onClick = onClose,
                         tint = onContainer

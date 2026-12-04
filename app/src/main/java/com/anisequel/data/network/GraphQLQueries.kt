@@ -1131,6 +1131,37 @@ object GraphQLQueries {
     }
 
     /**
+     * One more page of a title's recommendations, and nothing else.
+     *
+     * The detail query's first page is fixed at twelve; this is the follow-up the
+     * Nova row asks for when the reader reaches its end. `perPage` is clamped by
+     * the repository to the connection's documented ceiling of 25, because asking
+     * for more is a 400 rather than a short page.
+     *
+     * `sort: RATING_DESC` on both documents, so page two continues the order page
+     * one arrived in instead of appending a differently sorted batch. The type is
+     * a variable for the same reason the detail query documents: an AniList id is
+     * not unique across anime and manga, and an untyped request can resolve to the
+     * other namespace.
+     */
+    fun getMediaRecommendationsQuery(): String = """
+        query MediaRecommendations(${'$'}id: Int, ${'$'}type: MediaType, ${'$'}page: Int, ${'$'}perPage: Int) {
+          Media(id: ${'$'}id, type: ${'$'}type) {
+            id
+            recommendations(page: ${'$'}page, perPage: ${'$'}perPage, sort: RATING_DESC) {
+              pageInfo { hasNextPage }
+              nodes {
+                rating
+                mediaRecommendation {
+                  ${RECOMMENDATION_NODE_FIELDS}
+                }
+              }
+            }
+          }
+        }
+    """.trimIndent()
+
+    /**
      * One studio, and one page of everything it has worked on.
      *
      * ## Why this is `Studio.media` and not `Page.media`
@@ -1201,6 +1232,25 @@ object GraphQLQueries {
                 siteUrl
                 startDate { year month day }
                 coverImage { extraLarge large color }
+    """
+
+    /**
+     * The fields one recommendation card draws.
+     *
+     * Shared by the detail query's first page and the row's paged follow-up, so
+     * the cards appended at the end of the rail draw the same node shape as the
+     * first twelve. The node is deliberately narrow: it is repeated for every
+     * edge, and the full detail fetch happens when the reader opens one.
+     */
+    private val RECOMMENDATION_NODE_FIELDS = """
+              id
+              type
+              title { userPreferred romaji english native }
+              format
+              seasonYear
+              averageScore
+              coverImage { extraLarge large medium color }
+              isAdult
     """
 
     /**
@@ -1333,18 +1383,14 @@ object GraphQLQueries {
         # The Nova page's only recommendation row, for anime and manga alike.
         # perPage's documented ceiling on this connection is 25; the row asks for
         # twelve so one detail open stays a small addition beside the cast.
-        recommendations(perPage: 12) {
+        # pageInfo is the row's "load more" signal: without it reaching the end
+        # of the rail looks like the end of the list even when AniList has more.
+        recommendations(perPage: 12, sort: RATING_DESC) {
+          pageInfo { hasNextPage }
           nodes {
             rating
             mediaRecommendation {
-              id
-              type
-              title { userPreferred romaji english native }
-              format
-              seasonYear
-              averageScore
-              coverImage { extraLarge large medium color }
-              isAdult
+              ${RECOMMENDATION_NODE_FIELDS}
             }
           }
         }

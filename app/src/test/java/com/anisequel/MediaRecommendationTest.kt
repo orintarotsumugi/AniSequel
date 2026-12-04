@@ -4,6 +4,8 @@ import com.anisequel.data.model.MediaDetailData
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaRecommendation
 import com.anisequel.data.model.MediaRecommendationConnection
+import com.anisequel.data.model.MediaRecommendationsData
+import com.anisequel.ui.components.detail.info.aniListRecommendationNodes
 import com.anisequel.ui.components.detail.info.aniListRecommendations
 import com.squareup.moshi.Moshi
 import org.junit.Assert.assertEquals
@@ -63,6 +65,50 @@ class MediaRecommendationTest {
         assertEquals(86, media.averageScore)
         assertEquals("https://example.test/cover.png", media.coverImage?.extraLarge)
         assertFalse(media.isAdult)
+    }
+
+    @Test
+    fun `a paged recommendation response decodes its has-next signal`() {
+        val json = """
+            {
+              "Media": {
+                "id": 1,
+                "recommendations": {
+                  "pageInfo": {"hasNextPage": true},
+                  "nodes": [{
+                    "rating": 42,
+                    "mediaRecommendation": {
+                      "id": 2,
+                      "type": "ANIME",
+                      "title": {"romaji": "Recommended"}
+                    }
+                  }]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val data = moshi.adapter(MediaRecommendationsData::class.java).fromJson(json)!!
+        val connection = data.media!!.recommendations!!
+
+        assertTrue(connection.pageInfo?.hasNextPage == true)
+        assertEquals(2, connection.nodes!!.single().mediaRecommendation!!.id)
+    }
+
+    @Test
+    fun `page two obeys the same namespace and adult rules as page one`() {
+        val media = MediaNode(id = 1, type = "ANIME")
+        val pageTwo = listOf(
+            MediaRecommendation(rating = 9, mediaRecommendation = MediaNode(id = 2, type = "ANIME")),
+            MediaRecommendation(rating = 8, mediaRecommendation = MediaNode(id = 3, type = "MANGA")),
+            MediaRecommendation(rating = 7, mediaRecommendation = MediaNode(id = 1, type = "ANIME")),
+            MediaRecommendation(rating = 6, mediaRecommendation = MediaNode(id = 4, type = "ANIME", isAdult = true)),
+            MediaRecommendation(rating = 5, mediaRecommendation = MediaNode(id = 2, type = "ANIME"))
+        )
+
+        val items = media.aniListRecommendationNodes(pageTwo)
+
+        assertEquals(listOf(2), items.map { it.id })
     }
 
     @Test
