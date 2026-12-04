@@ -44,6 +44,7 @@ import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.pageUrl
 import com.anisequel.data.model.posterUrl
 import com.anisequel.data.model.trailerYoutubeUrl
+import com.anisequel.domain.trailer.TrailerResolver
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.detail.saveCoverToGallery
@@ -201,7 +202,7 @@ private fun ExtraTrailerRow(
     // Validated exactly as the player validates it: an id that is not
     // `[A-Za-z0-9_-]` is not a video, and the embed is refused rather than
     // escaped into a page with scripting on.
-    val videoId = media.trailer?.id?.takeIf { isNovaTrailerId(it) }
+    val videoId = media.trailer?.id?.takeIf(TrailerResolver::isVideoId)
     var playing by remember(media.namespaceKey) { mutableStateOf(false) }
 
     InfoExtraRow(

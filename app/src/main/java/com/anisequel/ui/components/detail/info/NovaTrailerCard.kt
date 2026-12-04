@@ -46,6 +46,7 @@ import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.trailerYoutubeUrl
+import com.anisequel.domain.trailer.TrailerResolver
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.unseamedCover
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -73,7 +74,7 @@ import com.anisequel.ui.components.openExternalUrlOrCopy
  * malformed id would open the viewer on an empty frame - a black player with no way
  * to tell it from a trailer that refused to play. Those taps go to the browser
  * instead: the card's own escape hatch, taken before the dead player is opened rather
- * than from inside it. See [isNovaTrailerId].
+ * than from inside it. See [TrailerResolver.isVideoId].
  */
 @Composable
 internal fun NovaTrailerCard(
@@ -82,7 +83,7 @@ internal fun NovaTrailerCard(
 ) {
     val url = media.trailerYoutubeUrl ?: return
     val trailerId = media.trailer?.id?.takeIf { it.isNotBlank() } ?: return
-    val videoId = trailerId.takeIf { isNovaTrailerId(it) }
+    val videoId = trailerId.takeIf(TrailerResolver::isVideoId)
     val context = LocalContext.current
     // Keyed on [trailerId], not on the validated id: a trailer whose id YouTube could
     // not have issued opens the browser instead of the player, and its card still

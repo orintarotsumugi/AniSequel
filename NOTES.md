@@ -331,24 +331,19 @@ YouTube's only action on a refused video is "Watch on YouTube", and letting that
 load in the player replaced the video with the watch page in a 16:9 hole with no
 back button.
 
-The player's reveal is a visibility switch, not an alpha animation. A `WebView` is an
-interop view: it draws above every Compose node, and a `graphicsLayer { alpha }` or a
-scale around it can leave the page's chrome and audio running while the video plane is
-black. The viewer therefore keeps the WebView at `alpha = 1f`, starts it `INVISIBLE`,
-and switches it to `VISIBLE` once the page reports ready (or the reveal watchdog gives
-up on waiting); the Compose loading ring is a sibling above that still-hidden view, not
-a fade over a live surface. The scrim and the chrome still animate because they are
-Compose content and never composite the player. `AnimationWiringTest` and
-`NovaTrailerViewerTest` pin the opaque view and the discrete switch so a later
-`animateFloatAsState` cannot quietly put alpha back.
-
-Visibility alone was not enough: the wrapper used to load with `autoplay=1` and its
-`onReady` called `playVideo()` while the WebView was still `INVISIBLE`. Chromium can
-run the page's audio in that state, but it has no visible view to attach the video
-surface to, and revealing the WebView after playback began can leave the picture
-behind. The iframe now loads without autoplay, `onReady` only reports, and the factory
-shows the WebView and posts the play command on the next animation frame. That is the
-only automatic playback start; see `createNovaTrailerPlayer`.
+The player's stage is visible from creation, not a hidden view that is revealed. A
+`WebView` is an interop view: it draws above every Compose node, and a
+`graphicsLayer { alpha }`, a clip, or an `INVISIBLE` start can leave Chromium's video
+plane unattached while the page keeps running - the audio-over-black picture this
+system was rebuilt to end. The 2.8.4 factory creates the view `VISIBLE`, at
+`alpha = 1f`, with no forced layer, no clip and no scale around it; the dialog window
+is opaque black; and the loading ring is a Compose sibling above an already-visible
+player, not a curtain in front of a hidden one. Readiness comes from the IFrame API's
+own `onReady`, carried out as a console line and reduced by `TrailerPlayerState`;
+`onPageFinished` is deliberately `= Unit`, because it fires for the wrapper document,
+not for the player. A page that never reports ready is a watchdog failure with a
+retry, and a retry replaces the `AndroidView` under a new attempt key instead of
+reloading the dead page.
 
 The frame is 16:9 at the window's width only *while that fits*. It was
 `fillMaxWidth().aspectRatio(16f / 9f)` with the title row above it and the escape
@@ -4730,6 +4725,8 @@ runs the JVM suite, and the PR says which of those were not executed locally.
 
 ## 2.7.3: the trailer plays here, and the app drives it
 
+> **Superseded by the 2.8.4 replacement below.** This section records why the first in-app player was built the way it was; the hidden-view start, the `fs=1` embed and the `NovaTrailerSession` state machine described in it no longer ship. The visible-from-creation player and the split files in 2.8.4 are the current ones.
+
 The trailer was the one thing on a title page that still left the app. It now opens a
 viewer over the page, and the viewer is three files because it has three reasons to
 change: a web page that can only speak in strings, a state machine that has to agree
@@ -5078,3 +5075,57 @@ diversity demotion and `BALANCED`. `RecommendationJsonTest` pins the GraphQL
 response mapping and its sparse defaults. `LibraryTasteProfileTest` pins the
 score/status traps and display casing. CI is the build; no local Android SDK was
 used to claim a device run.
+
+
+## 2.8.4: the trailer is visible from its first frame
+
+The 2.7.3 player was one 767-line file and it treated a hidden WebView as a loading
+state. That is the bug: Chromium can run the page's audio before the view has a
+displayed surface, and the video plane then has nowhere to attach. The replacement
+splits the work by responsibility so no one file can hold the whole failure again.
+
+- `domain/trailer/TrailerResolver.kt` resolves what the source actually sent. It
+  accepts a bare id only when the site is YouTube or blank, normalises HTTPS
+  `youtu.be`, `watch?v=`, `/embed/`, `/shorts/`, `/live/`, `/v/` and `/e/` links,
+  rejects user-info, playlists, non-YouTube hosts and non-HTTPS pages, and requires
+  the eleven-character `[A-Za-z0-9_-]` alphabet. Explicit YouTube URLs resolve even
+  when the declared site is not YouTube; a query with a duplicate or malformed `v`
+  is not guessed at.
+- `trailer/TrailerEmbedPage.kt` owns the wrapper document, the four-value snapshot
+  protocol and the navigation policy. The iframe is
+  `youtube-nocookie.com/embed/<id>` with `playsinline=1`, `rel=0`,
+  `modestbranding=1`, `fs=0`, `controls=0`, `autoplay=0`, `mute=0`,
+  `enablejsapi=1`, and the app id as `origin` and `widget_referrer`. The page
+  is loaded under `NOVA_TRAILER_BASE_URL` so the `Referer` exists, and the origin
+  is not a YouTube host, which is what avoids the 152/153 refusals. The page reports
+  `anisequel:trailer-ready:<seconds>`, `-state:<code>` and `-error:<code>` as
+  console lines; commands go in through `evaluateJavascript`. There is no
+  `@JavascriptInterface`.
+- `trailer/TrailerWebViewFactory.kt` builds one visible, opaque view: JavaScript
+  and DOM storage on; file and content access off; mixed content
+  `MIXED_CONTENT_NEVER_ALLOW`; no multiple windows; no camera or microphone;
+  default layer; media gesture not required because the app's own transport starts
+  playback. It loads only after attach, layout and a non-zero size. A main-frame
+  load error or a destroyed renderer becomes a failure signal, never a silent black
+  frame and never a process termination.
+- `trailer/TrailerPlayerState.kt` is the one reducer: loading, ready, ended and a
+  final failure per attempt; playback state, position, duration and mute; a retry
+  counter. It also parses the page's signals and snapshot, so a protocol drift fails
+  a JVM test instead of a device.
+- `trailer/TrailerPlayerController.kt` owns the WebView reference, attempt
+  generation, watchdog, polling only while playing, background pause/resume and
+  release. A stale callback from a replaced attempt is ignored. Closing pauses the
+  page before the exit animation and the dialog's dispose restores the reader's
+  orientation.
+- `NovaTrailerViewer.kt` and `NovaTrailerControls.kt` draw the stage, loading and
+  refusal overlays, timeline and transport. The stage is never faded, clipped or
+  given a graphics layer; fullscreen is an in-app 16:9 layout that rotates the
+  dialog, restores the original orientation, and keeps `fs=0` so YouTube does not
+  open a second fullscreen surface.
+
+The regression tests are source pins because the failures live in what a `WebView`
+is given, not in a value a JVM test can read: `TrailerResolverTest`,
+`TrailerPlayerStateTest`, `TrailerEmbedPageTest`, `NovaTrailerViewerTest`, and the
+animation/typography pins in `AnimationWiringTest` and `CountedCopyTest`.
+Nothing here was run on a device in this environment; CI compiles it, and the PR
+separates the confirmed causes from the ones that still need a phone.
