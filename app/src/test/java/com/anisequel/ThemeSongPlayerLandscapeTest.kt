@@ -5,14 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The theme player is the one screen in the app that asks for an orientation.
+ * The theme player opens in the portrait sheet and rotates only on request.
  *
  * Three separate changes carry that, and losing any one of them makes the player
  * fail in a different way on a phone: without the manifest's `configChanges` the
  * landscape request recreates the Activity and closes the dialog the reader just
  * opened; without the restore the reader's own rotation lock is gone after the
  * dialog closes; without the theatre layout the picture lands in a 16:9 hole
- * inside a portrait sheet, which is the thing the request was for.
+ * inside a portrait sheet, which is what the explicit fullscreen control is for.
  */
 class ThemeSongPlayerLandscapeTest {
 
@@ -31,16 +31,16 @@ class ThemeSongPlayerLandscapeTest {
  }
 
  @Test
- fun `the player asks for landscape and gives the old value back`() {
+ fun `the player starts portrait and rotates only on request`() {
  val dialog = codeOnly(File(root, DIALOG).readText())
 
  assertTrue("the theatre is the state", dialog.contains("var theater by remember(theme.label)"))
  assertTrue(
- "a video theme opens wide",
- dialog.contains("mutableStateOf(video != null)")
+ "opening a video theme stays in the portrait sheet",
+ dialog.contains("var theater by remember(theme.label) { mutableStateOf(false) }")
  )
  assertTrue(
- "and asks the window for it",
+ "the fullscreen control is the one that asks for landscape",
  dialog.contains("ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE")
  )
  assertTrue(
