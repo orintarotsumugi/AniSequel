@@ -73,6 +73,10 @@ class AniListErrorMappingTest {
     private class FakeService(
         private val viewerResponse: () -> GraphQLResponse<ViewerData> = { errorGraphQL("Invalid token") }
     ) : AniListApiService {
+    override suspend fun getMediaRecommendations(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.MediaRecommendationsData> =
+        throw UnsupportedOperationException("getMediaRecommendations is not served by this double")
     override suspend fun getThread(
         request: GraphQLRequest
     ): GraphQLResponse<com.anisequel.data.model.ThreadDetailData> =
@@ -399,6 +403,10 @@ private fun errorGraphQL(message: String, status: Int? = null) =
 class RequestCoalescingPolicyTest {
 
     private class CountingService : AniListApiService {
+    override suspend fun getMediaRecommendations(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.MediaRecommendationsData> =
+        throw UnsupportedOperationException("getMediaRecommendations is not served by this double")
         override suspend fun getThread(
             request: GraphQLRequest
         ): GraphQLResponse<com.anisequel.data.model.ThreadDetailData> =
