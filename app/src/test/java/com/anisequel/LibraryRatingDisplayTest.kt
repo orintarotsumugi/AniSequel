@@ -1,8 +1,10 @@
 package com.anisequel
 
+import com.anisequel.data.network.GraphQLQueries
 import com.anisequel.ui.components.cards.formatOwnerRating
 import com.anisequel.ui.components.detail.ScoreFormat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -47,5 +49,14 @@ class LibraryRatingDisplayTest {
     @Test
     fun `an unknown format prints the only denominator that is known`() {
         assertEquals("80/100", formatOwnerRating(80.0, null))
+    }
+
+    @Test
+    fun `both profile documents carry the scale the cards need`() {
+        // Without the field the cards fall back to /100, which is still true but
+        // loses the distinction the reader came for. The viewer document feeds the
+        // reader's own Library and the profile document feeds a borrowed grid.
+        assertTrue(GraphQLQueries.GET_VIEWER.contains("mediaListOptions { scoreFormat }"))
+        assertTrue(GraphQLQueries.GET_USER_OVERVIEW.contains("mediaListOptions { scoreFormat }"))
     }
 }
