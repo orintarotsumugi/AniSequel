@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.clampedProgress
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.estimatedWatchTimeLabel
@@ -98,7 +99,7 @@ import kotlinx.coroutines.launch
  * rules keep out. The existing Info/My Entry capsule stays exactly as it is.
  */
 @Composable
-fun NovaInfoPage(
+internal fun NovaInfoPage(
     args: InfoPageArgs,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),

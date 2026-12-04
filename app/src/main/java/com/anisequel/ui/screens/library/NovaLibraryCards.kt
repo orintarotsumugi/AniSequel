@@ -682,7 +682,7 @@ private fun NovaPosterCaption(
     entry: MediaListEntryItem,
     isManga: Boolean,
     large: Boolean,
-    rating: Int?,
+    rating: LibraryRating?,
     design: CardDesign
 ) {
     val media = entry.media
@@ -711,7 +711,7 @@ private fun NovaPosterCaption(
     if (shownRating != null) {
         if (design.showTitles) Spacer(modifier = Modifier.height(1.dp))
         Text(
-            text = "★ $shownRating",
+            text = "★ ${shownRating.label}",
             style = cardRatingStyle(design),
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
@@ -837,7 +837,7 @@ private fun NovaLibraryRow(
             val design = LocalCardDesign.current
             if (score != null && design.showScores) {
                 Text(
-                    text = "★ $score",
+                    text = "★ ${score.label}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary

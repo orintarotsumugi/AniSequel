@@ -77,6 +77,8 @@ data class ViewerProfile(
     val privacy: String? = null,
     /** Whether the viewer (or the account) is blocking this profile. */
     val isBlocked: Boolean? = null,
+    /** The scoring scale this account uses for its lists. */
+    val mediaListOptions: MediaListOptions? = null,
     val statistics: UserStatistics? = null
 ) {
     /** True when AniList will not answer this profile's list for the viewer. */

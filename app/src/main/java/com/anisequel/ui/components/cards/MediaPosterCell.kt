@@ -131,7 +131,7 @@ fun MediaPosterCell(
     coverUrl: String?,
     coverColor: Color?,
     title: String,
-    score: Int?,
+    score: LibraryRating?,
     modifier: Modifier = Modifier,
     style: MediaCardStyle = LocalMediaCardStyle.current,
     aspect: Float = POSTER_ASPECT,
@@ -225,7 +225,7 @@ fun MediaPosterCell(
                 )
             } else {
                 Text(
-                    text = "$shownScore%",
+                    text = shownScore.label,
                     style = ratingStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -246,7 +246,7 @@ fun MediaPosterCell(
  */
 @Composable
 private fun PosterScoreBadge(
-    score: Int?,
+    score: LibraryRating?,
     modifier: Modifier = Modifier,
     textStyle: TextStyle = MaterialTheme.typography.labelSmall
 ) {
@@ -266,7 +266,7 @@ private fun PosterScoreBadge(
         )
         Spacer(modifier = Modifier.width(3.dp))
         Text(
-            text = "$score%",
+            text = score.label,
             style = textStyle,
             color = Color.White,
             fontWeight = FontWeight.Bold
@@ -283,7 +283,7 @@ private fun PosterScoreBadge(
  */
 @Composable
 fun ScoreBanner(
-    score: Int,
+    score: LibraryRating,
     modifier: Modifier = Modifier,
     /**
      * The reader's rating size, already resolved. A default rather than a required
@@ -292,7 +292,7 @@ fun ScoreBanner(
      */
     textStyle: TextStyle = MaterialTheme.typography.labelMedium
 ) {
-    val strong = score >= 80
+    val strong = score.normalized >= 80
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -316,7 +316,7 @@ fun ScoreBanner(
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
-            text = "$score%",
+            text = score.label,
             style = textStyle,
             fontWeight = FontWeight.Bold,
             color = if (strong) Color.White else MaterialTheme.colorScheme.onSecondaryContainer
@@ -338,7 +338,7 @@ private fun PosterArtwork(
     coverUrl: String?,
     coverColor: Color?,
     title: String,
-    score: Int?,
+    score: LibraryRating?,
     scoreCorner: PosterCorner?,
     titleOverlaid: Boolean,
     style: MediaCardStyle,
