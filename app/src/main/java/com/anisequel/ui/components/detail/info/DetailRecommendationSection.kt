@@ -134,23 +134,45 @@ internal fun DetailRecommendationSection(
             entries = items,
             listState = listState,
             key = { it.id },
-            footer = if (loader != null && (hasNextPage || isLoadingMore || loadFailed)) {
-                {
-                    RecommendationMoreCard(
-                        isLoading = isLoadingMore,
-                        failed = loadFailed,
-                        onLoadMore = { scope.launch { loadNextPage() } }
-                    )
-                }
-            } else {
-                null
-            }
+            footer = recommendationFooter(
+                loader = loader,
+                hasNextPage = hasNextPage,
+                isLoadingMore = isLoadingMore,
+                loadFailed = loadFailed,
+                onLoadMore = { scope.launch { loadNextPage() } }
+            )
         ) { node ->
             RecommendationCard(
                 media = node,
                 onClick = { onOpenTitle(node) }
             )
         }
+    }
+}
+
+/**
+ * The end-of-row card, or no footer at all.
+ *
+ * Kept out of the section body so the section's own branching stays about the
+ * list: whether the loader can page and whether the last request failed are
+ * three booleans that used to sit inside the layout expression.
+ */
+private fun recommendationFooter(
+    loader: DetailRecommendationLoader?,
+    hasNextPage: Boolean,
+    isLoadingMore: Boolean,
+    loadFailed: Boolean,
+    onLoadMore: () -> Unit
+): (@Composable () -> Unit)? {
+    val showFooter = loader != null && (hasNextPage || isLoadingMore || loadFailed)
+    if (!showFooter) return null
+
+    return {
+        RecommendationMoreCard(
+            isLoading = isLoadingMore,
+            failed = loadFailed,
+            onLoadMore = onLoadMore
+        )
     }
 }
 
