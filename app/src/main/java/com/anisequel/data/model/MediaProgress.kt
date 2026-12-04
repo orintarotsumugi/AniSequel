@@ -171,7 +171,7 @@ fun MediaNode.estimatedWatchTimeFraction(entry: SimpleMediaListEntry? = mediaLis
     if (isManga) return null
     val total = progressTotalUnits ?: return null
     val watched = entry?.progress ?: return null
-    return (watched.coerceIn(0, total)).toFloat() / total.toFloat()
+    return watched.coerceIn(0, total).toFloat() / total.toFloat()
 }
 
 /**
