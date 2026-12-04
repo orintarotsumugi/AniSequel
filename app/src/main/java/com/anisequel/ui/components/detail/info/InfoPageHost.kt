@@ -21,7 +21,7 @@ import com.anisequel.data.repository.InfoBackdropTint
  * the sheet still builds one argument value rather than two calls that drift.
  */
 @Composable
-fun InfoPageHost(
+internal fun InfoPageHost(
     args: InfoPageArgs,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),

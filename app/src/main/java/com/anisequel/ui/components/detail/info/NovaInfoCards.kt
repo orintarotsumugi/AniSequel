@@ -195,7 +195,19 @@ internal fun NovaStatsCard(
      * item and make every card below jump up. The placeholders are the four labels
      * the strip is about to carry, with the numbers still shimmering.
      */
-    isLoading: Boolean = false
+    isLoading: Boolean = false,
+    /**
+     * How long the viewer has spent on this title, already formatted, or null.
+     *
+     * A slot rather than a fifth statistic: the strip is a row of four numbers a
+     * reader compares between titles, and a time-watched value is a sentence
+     * derived from the progress below it. It is drawn under the strip in the same
+     * card so the estimator sits with the facts it multiplies - progress and
+     * runtime - rather than in a card of its own. Null draws nothing at all, so a
+     * title with no runtime, no progress or a manga keeps the strip exactly as it
+     * was.
+     */
+    estimatedWatchTime: String? = null
 ) {
     // `namespaceKey`, not the raw `type`: an anime summary arrives with a null
     // type and the detail fills in "ANIME", and those are the same namespace, so
@@ -230,8 +242,9 @@ internal fun NovaStatsCard(
     // Loading and *empty*: a summary node that already carries some numbers keeps
     // them on screen while the rest arrives, rather than replacing live data with
     // shimmer it already has.
-    val placeholder = isLoading && stats.isEmpty() && airing == null
-    if (stats.isEmpty() && airing == null && !placeholder) return
+    val hasWatchTime = estimatedWatchTime != null
+    val placeholder = isLoading && stats.isEmpty() && airing == null && !hasWatchTime
+    if (stats.isEmpty() && airing == null && !placeholder && !hasWatchTime) return
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -339,6 +352,46 @@ internal fun NovaStatsCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
+                }
+            }
+
+            if (estimatedWatchTime != null) {
+                // The same seam the countdown uses, because this is a second line
+                // under the same strip rather than a new section of the card.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f)
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("nova_info_watch_time"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.Schedule,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Estimated time watched",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                        )
+                        Text(
+                            text = estimatedWatchTime,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
                 }
             }

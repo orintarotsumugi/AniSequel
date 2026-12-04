@@ -1,6 +1,14 @@
 {
   "versions": [
  {
+ "version": "2.8.5",
+ "entries": [
+ {"title": "Progress and status are editable on the info page", "detail": "A tracked title now carries a My Entry card under its hero with a status picker, a step down and a step up, and the actual count it writes - 7 watched, 9 / 12 watched, 15 read or 15 / 30 chapters read. A title whose total AniList has not announced still steps one unit at a time and says why there is no denominator instead of printing 7 / 0. A manga keeps its volume progress, the full editor is one tap away, and read-only or signed-out pages draw no controls at all."},
+ {"title": "Quick edits and the full editor cannot overwrite each other", "detail": "Each tap updates the count immediately, then one serialized whole-entry save carries the change, so rapid taps collapse into the latest value rather than racing. A save that fails rolls the card back to the confirmed entry and reports the failure. While My Entry holds staged changes the quick controls stay disabled and point there, because merging two edits the reader cannot see would commit fields they never sent."},
+ {"title": "The summary now estimates time watched", "detail": "Watched episodes times the episode runtime, drawn under the stats strip as Estimated time watched - 24m, 1h, 2h 41m or 28h 15m. It follows a quick edit immediately and is hidden when the runtime, the viewer's progress or a known positive count is missing, and on manga."}
+ ]
+ },
+ {
  "version": "2.8.4",
  "entries": [
  {"title": "The trailer plays on its first visible frame", "detail": "The player used to stay invisible until the page had finished loading, and a WebView that is hidden while Chromium builds its video surface can play the audio over a black picture. The trailer view is now visible from the first frame it is attached, with the loading ring drawn as a sibling above it, and the transport unlocks on YouTube's own ready event instead of on a page load."},

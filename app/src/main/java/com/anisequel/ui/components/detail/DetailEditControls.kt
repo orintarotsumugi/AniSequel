@@ -166,6 +166,52 @@ internal fun SimpleMediaListEntry.toDraft(format: ScoreFormat?): EntryDraft {
     )
 }
 
+/**
+ * The draft as the summary node AniList's read types use.
+ *
+ * The inline editor holds an optimistic [EntryDraft] so a tap is visible before
+ * the request lands, and the shared cards below the hero read a
+ * [SimpleMediaListEntry] - they were written against the query's own model and
+ * repainting them from a second shape would fork the status/progress formatting.
+ * The conversion is one-way on purpose: [toDraft] is the read path and this is
+ * the optimistic shorthand, not a second source of truth.
+ */
+internal fun EntryDraft.toSimpleEntry(mediaId: Int): SimpleMediaListEntry = SimpleMediaListEntry(
+    id = entryId,
+    status = status,
+    mediaId = mediaId,
+    progress = progress,
+    progressVolumes = progressVolumes,
+    score = score,
+    isPrivate = isPrivate,
+    notes = notes,
+    startedAt = startedAt,
+    completedAt = completedAt,
+    scoreFormat = scoreFormat?.apiValue
+)
+
+/**
+ * The whole-entry mutation for this draft.
+ *
+ * The save is a snapshot, not a patch: every carried field has to travel, or
+ * AniList clears the ones this call omits. [toSaveVariables] already encodes
+ * that rule for the nullable fields (volumes and notes are omitted when the
+ * caller does not edit them), so this only has to hand it the draft's values
+ * unchanged. Used by the inline status/progress controls as well as the full
+ * tab, which is what keeps those two save paths from sending different fields.
+ */
+internal fun EntryDraft.toMediaEntryEdit(mediaId: Int): MediaEntryEdit = MediaEntryEdit(
+    mediaId = mediaId,
+    status = status,
+    progress = progress,
+    progressVolumes = progressVolumes,
+    score = score,
+    startedAt = startedAt,
+    completedAt = completedAt,
+    isPrivate = isPrivate,
+    notes = notes
+)
+
 /** A whole score as "8", a fractional one as "8.5" - and never as "8.0". */
 internal fun formatScore(score: Double): String =
     if (score == score.toInt().toDouble()) score.toInt().toString() else "$score"
@@ -206,6 +252,18 @@ internal class EntryEditState {
      * a save that left the baseline behind would leave the button enabled forever.
      */
     private var confirmed by mutableStateOf<EntryDraft?>(null)
+
+    /**
+     * The last entry AniList confirmed, as a whole snapshot.
+     *
+     * The inline controls save from this rather than from [draft]: a staged score
+     * or date edit must not be committed by a tap on the progress stepper. It is
+     * also what the inline card draws while it has no optimistic value of its own,
+     * so the reader sees the entry the server holds, not the one the form is
+     * halfway through.
+     */
+    val confirmedEntry: EntryDraft?
+        get() = confirmed
 
     /**
      * The editable copy of the entry, and the one thing that hangs off it changing.
