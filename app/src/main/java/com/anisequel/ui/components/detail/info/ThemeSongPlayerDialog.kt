@@ -134,19 +134,21 @@ internal fun ThemeSongPlayerDialog(
         }
     }
  val external = externalThemeUrl(video, audio, useAudio)
-    // The player opens in landscape when there is a picture to watch. A theme is a
-    // title sequence, not a vertical clip: drawing one in a 16:9 hole on a portrait
-    // phone leaves a stamp in the middle of a black screen. Audio-only themes stay
-    // where they are, because there is no picture to widen.
+    // A theme no longer turns the phone sideways just because it has a picture.
+    // Opening from a card lands in the portrait sheet like every other detail
+    // surface; landscape is an explicit choice made with the fullscreen control.
+    // The old automatic request was also the fragile part of opening the player -
+    // the window was already being composed while the Activity's orientation
+    // changed underneath it.
     //
     // The Activity deliberately does not pin an orientation. This is the one surface
-    // that asks for one, and it hands the previous value back when it closes: the
+    // that can ask for one, and it hands the previous value back when it closes: the
     // reader's own rotation lock must survive the player.
     val activity = remember(context) { context.findActivity() }
     val initialOrientation = remember(activity, theme.label) {
         activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
-    var theater by remember(theme.label) { mutableStateOf(video != null) }
+    var theater by remember(theme.label) { mutableStateOf(false) }
     LaunchedEffect(activity, theme.label, theater, video) {
         if (activity != null) {
             activity.requestedOrientation = if (theater && video != null) {

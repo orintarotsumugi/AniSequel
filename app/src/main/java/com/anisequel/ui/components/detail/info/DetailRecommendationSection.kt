@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -111,6 +112,16 @@ private fun <T> DetailRecommendationRail(
     }
 }
 
+/**
+ * The poster's radius, and only the poster's.
+ *
+ * This used to be 14.dp on the whole column. On a 108.dp card that made the
+ * artwork read as a capsule, and the outer clip cut the second title line at
+ * the bottom corners even though the line sat below the picture. The artwork
+ * keeps a normal poster edge; the title is left unclipped.
+ */
+private val RecommendationPosterShape = RoundedCornerShape(10.dp)
+
 @Composable
 private fun RecommendationCard(
     media: MediaNode,
@@ -119,7 +130,6 @@ private fun RecommendationCard(
     Column(
         modifier = Modifier
             .width(108.dp)
-            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .testTag("detail_anilist_recommendation_card")
     ) {
@@ -127,7 +137,7 @@ private fun RecommendationCard(
             modifier = Modifier
                 .width(108.dp)
                 .height(154.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RecommendationPosterShape)
         ) {
             PosterPlaceholder(title = media.displayName, modifier = Modifier.fillMaxSize())
             AsyncImage(
@@ -144,7 +154,10 @@ private fun RecommendationCard(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            // A hair of inset keeps the first and last glyphs off the card's
+            // edge, where the old rounded clip was shaving them.
+            modifier = Modifier.padding(horizontal = 1.dp)
         )
     }
 }
