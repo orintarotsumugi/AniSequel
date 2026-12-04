@@ -26,13 +26,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.anisequel.data.model.clampedProgress
 import com.anisequel.data.model.displayName
+import com.anisequel.data.model.estimatedWatchTimeLabel
 import com.anisequel.data.model.hasProgressCard
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.pageUrl
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.posterUrl
+import com.anisequel.data.model.steppedProgress
 import com.anisequel.data.model.trailerYoutubeUrl
 import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource
@@ -43,6 +46,7 @@ import com.anisequel.ui.components.detail.AnimeRankingsSection
 import com.anisequel.ui.components.detail.DetailActionRow
 import com.anisequel.ui.components.detail.FullScreenCoverViewer
 import com.anisequel.ui.components.detail.toParentSummary
+import com.anisequel.ui.components.detail.toSimpleEntry
 import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.theme.CoverColors
 import com.anisequel.ui.theme.DynamicThemeBuilder
@@ -50,6 +54,7 @@ import com.anisequel.ui.theme.LocalAppDarkTheme
 import com.anisequel.ui.theme.LocalImmersiveMode
 import com.anisequel.ui.theme.immersiveDisplayInsets
 import com.anisequel.ui.theme.rememberAnimatedColorScheme
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -114,6 +119,15 @@ fun NovaInfoPage(
 ) {
     with(args) {
     val media = subject.media
+    // The inline editor writes optimistically, and this is the one place that
+    // turns its draft into the summary model the hero and cards already read.
+    // Doing it here - rather than threading a second entry parameter through
+    // every section - is what makes the status capsule, the progress bar, the
+    // stepper and the watch-time line move off the same tap.
+    val inlineDraft = quickEditState?.pending ?: editState?.confirmedEntry
+    val pageMedia = remember(media, inlineDraft) {
+        inlineDraft?.let { media.copy(mediaListEntry = it.toSimpleEntry(media.id)) } ?: media
+    }
     val context = LocalContext.current
     val immersive = LocalImmersiveMode.current
 
@@ -173,7 +187,7 @@ fun NovaInfoPage(
     val showFloatingBar by rememberShowFloatingBar(collapse)
     val readProgress = rememberReadProgress(listState)
     val scope = rememberCoroutineScope()
-    val sections = remember(media) { infoSectionsFor(media) }
+    val sections = remember(pageMedia) { infoSectionsFor(pageMedia) }
 
     val openOnAniList: () -> Unit = remember(context, media.pageUrl) {
         { openExternalUrlOrCopy(context, media.pageUrl) }
@@ -216,7 +230,7 @@ fun NovaInfoPage(
             ) {
                 item(key = "nova_hero", contentType = "nova_hero") {
                     NovaInfoHero(
-                        media = media,
+                        media = pageMedia,
                         relationLabel = subject.sequel?.relationLabel,
                         collapse = { collapse.value },
                         onOpenCover = { origin ->
@@ -234,9 +248,11 @@ fun NovaInfoPage(
 
                 novaPageItems(
                     args = args,
+                    pageMedia = pageMedia,
                     sections = sections,
                     themeSongs = themeSongs,
                     context = context,
+                    scope = scope,
                     recommendationSection = recommendationSection,
                     onOpenCover = {
                         // Not the poster, so no rectangle to expand from. Clearing the
@@ -277,22 +293,88 @@ fun NovaInfoPage(
  */
 private fun LazyListScope.novaPageItems(
     args: InfoPageArgs,
+    pageMedia: MediaNode,
     sections: InfoSections,
     themeSongs: ThemeSongsUiState,
     context: android.content.Context,
+    scope: CoroutineScope,
     recommendationSection: (@Composable (Modifier) -> Unit)?,
     onOpenCover: () -> Unit
 ) {
     with(args) {
-    val media = subject.media
+    val media = pageMedia
     val revealKey = media.namespaceKey
     val tracked = media.mediaListEntry?.status != null
+    val inlineQuickEdit = quickEditState
+    val inlineEditor = entryEditor
+    val inlineEditState = editState
+    val quickEditorVisible = canWriteToAniList && tracked &&
+        inlineQuickEdit != null && inlineEditor != null && inlineEditState != null
+    val quickDraft = inlineQuickEdit?.pending ?: inlineEditState?.confirmedEntry
+    val estimatedWatchTime = media.estimatedWatchTimeLabel()
 
     subject.sequel?.let { sequel ->
         cardItem(key = "nova_parent", index = 1, entranceKey = revealKey) {
             InfoParentCard(
                 sequel = sequel,
                 onOpenParent = { onOpenMedia(sequel.toParentSummary()) },
+                modifier = it
+            )
+        }
+    }
+
+    // The inline editor sits directly under the hero: status and progress are the
+    // two facts a reader changes while reading, and pushing them below the stats
+    // strip would put the action under the numbers it changes.
+    if (quickEditorVisible) {
+        // quickEditorVisible is the single gate; the non-null locals make the
+        // callbacks below readable and keep the compiler from needing a !! on
+        // every line.
+        val quickState = inlineQuickEdit!!
+        val quickEditor = inlineEditor!!
+        val editorState = inlineEditState!!
+        cardItem(key = "nova_quick_edit", index = 2, entranceKey = revealKey) {
+            NovaQuickEditCard(
+                media = media,
+                status = media.mediaListEntry?.status,
+                progress = media.mediaListEntry?.progress ?: 0,
+                isEntryLoading = quickDraft == null,
+                isSaving = quickState.isSaving,
+                enabled = quickState.canEdit(editorState, hasEntry = quickDraft != null),
+                statusMenuOpen = quickState.statusMenuOpen,
+                error = quickState.error,
+                loadError = editorState.loadError,
+                unsavedEditorChanges = editorState.hasUnsavedChanges,
+                onStatusMenuOpenChange = { quickState.statusMenuOpen = it },
+                onStatusChange = { status ->
+                    quickState.apply(
+                        scope = scope,
+                        editor = quickEditor,
+                        editState = editorState,
+                        mediaId = media.id
+                    ) { draft ->
+                        draft.copy(
+                            status = status,
+                            progress = media.clampedProgress(draft.progress)
+                        )
+                    }
+                },
+                onStepProgress = { delta ->
+                    quickState.apply(
+                        scope = scope,
+                        editor = quickEditor,
+                        editState = editorState,
+                        mediaId = media.id
+                    ) { draft ->
+                        val next = media.steppedProgress(draft.progress, delta)
+                        if (next == null || next == draft.progress) {
+                            draft
+                        } else {
+                            draft.copy(progress = next)
+                        }
+                    }
+                },
+                onEditEntry = onEditEntry,
                 modifier = it
             )
         }
@@ -332,9 +414,14 @@ private fun LazyListScope.novaPageItems(
         key = "nova_stats",
         index = 3,
         entranceKey = revealKey,
-        visible = novaHasStats(media) || isDetailLoading
+        visible = novaHasStats(media) || isDetailLoading || estimatedWatchTime != null
     ) {
-        NovaStatsCard(media = media, modifier = it, isLoading = isDetailLoading)
+        NovaStatsCard(
+            media = media,
+            modifier = it,
+            isLoading = isDetailLoading,
+            estimatedWatchTime = estimatedWatchTime
+        )
     }
 
     cardItem(
