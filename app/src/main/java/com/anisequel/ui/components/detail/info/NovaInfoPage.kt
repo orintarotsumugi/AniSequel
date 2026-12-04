@@ -12,11 +12,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -58,6 +61,7 @@ import com.anisequel.ui.theme.LocalImmersiveMode
 import com.anisequel.ui.theme.immersiveDisplayInsets
 import com.anisequel.ui.theme.rememberAnimatedColorScheme
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -222,51 +226,68 @@ internal fun NovaInfoPage(
                 heroBottom = { heroBottom.value }
             )
 
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("nova_info_page"),
-                contentPadding = PaddingValues(bottom = bottomContentPadding),
-                // Tighter than the usual card gap: the stats strip and the progress
-                // card are one block of summary, and a full card gap between them
-                // would read them as two unrelated sections.
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                item(key = "nova_hero", contentType = "nova_hero") {
-                    NovaInfoHero(
-                        media = pageMedia,
-                        relationLabel = subject.sequel?.relationLabel,
-                        collapse = { collapse.value },
-                        onOpenCover = { origin ->
-                            coverOrigin = origin
+            // The section stagger belongs to the first viewport. LazyColumn only
+            // composes a card when it nears the viewport, so without this gate every
+            // section first reached while scrolling started its own fade-and-rise -
+            // the page kept animating under the finger and a normal scroll looked
+            // like a reload. Closed on the first scroll and never reopened: returning
+            // to the top must not restart an entrance the reader already watched.
+            var entranceOpen by remember(listState) { mutableStateOf(true) }
+            LaunchedEffect(listState) {
+                snapshotFlow {
+                    listState.firstVisibleItemIndex > 0 ||
+                        listState.firstVisibleItemScrollOffset > 0
+                }.first { it }
+                entranceOpen = false
+            }
+
+            CompositionLocalProvider(LocalInfoEntranceOpen provides entranceOpen) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("nova_info_page"),
+                    contentPadding = PaddingValues(bottom = bottomContentPadding),
+                    // Tighter than the usual card gap: the stats strip and the progress
+                    // card are one block of summary, and a full card gap between them
+                    // would read them as two unrelated sections.
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item(key = "nova_hero", contentType = "nova_hero") {
+                        NovaInfoHero(
+                            media = pageMedia,
+                            relationLabel = subject.sequel?.relationLabel,
+                            collapse = { collapse.value },
+                            onOpenCover = { origin ->
+                                coverOrigin = origin
+                                showCover = true
+                            },
+                            onClose = onClose,
+                            onOpenAppearance = onOpenAppearance,
+                            onEditEntry = onEditEntry,
+                            canWriteToAniList = canWriteToAniList,
+                            onOpenStudio = onOpenStudio,
+                            backdropSource = infoBackdropSource
+                        )
+                    }
+
+                    novaPageItems(
+                        args = args,
+                        pageMedia = pageMedia,
+                        sections = sections,
+                        themeSongs = themeSongs,
+                        context = context,
+                        scope = scope,
+                        showInfoWatchTime = showInfoWatchTime,
+                        recommendationSection = recommendationSection,
+                        onOpenCover = {
+                            // Not the poster, so no rectangle to expand from. Clearing the
+                            // previous one matters when a relation was opened first.
+                            coverOrigin = null
                             showCover = true
-                        },
-                        onClose = onClose,
-                        onOpenAppearance = onOpenAppearance,
-                        onEditEntry = onEditEntry,
-                        canWriteToAniList = canWriteToAniList,
-                        onOpenStudio = onOpenStudio,
-                        backdropSource = infoBackdropSource
+                        }
                     )
                 }
-
-                novaPageItems(
-                    args = args,
-                    pageMedia = pageMedia,
-                    sections = sections,
-                    themeSongs = themeSongs,
-                    context = context,
-                    scope = scope,
-                    showInfoWatchTime = showInfoWatchTime,
-                    recommendationSection = recommendationSection,
-                    onOpenCover = {
-                        // Not the poster, so no rectangle to expand from. Clearing the
-                        // previous one matters when a relation was opened first.
-                        coverOrigin = null
-                        showCover = true
-                    }
-                )
             }
 
             InfoFloatingBar(

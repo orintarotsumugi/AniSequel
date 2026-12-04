@@ -111,6 +111,10 @@ object AppVectorIcons {
     val Calendar = Icons.Default.CalendarMonth
     val Warning = Icons.Default.Warning
     val Close = Icons.Default.Close
+
+    // The Info page's close at 19dp. The filled Material X closes into a knot at
+    // that size; this is the same idea drawn as two round-capped strokes.
+    val InfoClose = AppCustomVectors.InfoClose
     val Done = Icons.Default.Done
     val List = Icons.AutoMirrored.Filled.List
     val OpenInBrowser = Icons.Default.OpenInBrowser

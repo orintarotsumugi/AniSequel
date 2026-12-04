@@ -296,7 +296,13 @@ internal fun NovaInfoHero(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
-                .sectionReveal(0, entranceKey = media.namespaceKey),
+                // The sheet's own entrance already fades and lifts this page; a
+                // section reveal here started the lockup a second time, so the
+                // poster and title arrived after the artwork and the close control
+                // had already settled. The lockup belongs to the page's entrance.
+                // It does fade on its own as the page scrolls - `lockupAlpha` owns
+                // that curve.
+                .graphicsLayer { alpha = lockupAlpha(collapse()) },
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             HeroLockup(
@@ -355,7 +361,7 @@ private fun BoxScope.HeroTopControls(
             .testTag("nova_detail_back")
     ) {
         HeroIconButton(
-            icon = AppVectorIcons.Close,
+            icon = AppVectorIcons.InfoClose,
             label = "Close",
             onClick = onClose
         )
