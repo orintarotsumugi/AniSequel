@@ -530,7 +530,7 @@ private val DEVELOPER = Credit(
     handle = "orintarotsumugi",
     avatarUrl = "https://avatars.githubusercontent.com/u/139042138?s=256",
     profileUrl = "https://github.com/orintarotsumugi",
-    note = "Solo developer of AniSequel",
+    note = "Creator and maintainer of AniSequel",
     apps = emptyList()
 )
 
