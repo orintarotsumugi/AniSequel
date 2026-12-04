@@ -118,7 +118,7 @@ class NovaWatchTimeTest {
         assertEquals("7 watched", anime(episodes = null, duration = 24).quickProgressLabel(7))
         assertEquals("15 / 30 chapters read", anime(episodes = 30, isManga = true).quickProgressLabel(15))
         assertEquals("15 read", anime(episodes = null, isManga = true).quickProgressLabel(15))
-        assertEquals("0 watched", anime(episodes = 12, duration = 24).quickProgressLabel(-3))
+        assertEquals("0 / 12 watched", anime(episodes = 12, duration = 24).quickProgressLabel(-3))
         assertEquals("12 / 12 watched", anime(episodes = 12, duration = 24).quickProgressLabel(13))
     }
 
