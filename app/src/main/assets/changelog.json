@@ -1,6 +1,14 @@
 {
   "versions": [
  {
+ "version": "2.8.4",
+ "entries": [
+ {"title": "The trailer plays on its first visible frame", "detail": "The player used to stay invisible until the page had finished loading, and a WebView that is hidden while Chromium builds its video surface can play the audio over a black picture. The trailer view is now visible from the first frame it is attached, with the loading ring drawn as a sibling above it, and the transport unlocks on YouTube's own ready event instead of on a page load."},
+ {"title": "The trailer controls are the app's, and fullscreen rotates", "detail": "Play, pause, ten-second skips, mute, the timeline and fullscreen are one native bar under the picture; YouTube's own controls stay off so there is one answer to each tap. The timeline follows a four-value snapshot from the page, and fullscreen rotates only the player's dialog, restores the reader's orientation on close, and never composites the native video view."},
+ {"title": "A refused or frozen trailer says what happened and offers a way out", "detail": "A video the owner blocked, a missing referrer, a dead renderer and an offline phone now have separate messages and retry rules instead of the same silent frame. The watch page stays out of the player, external pages open in the browser or the YouTube app, and closing the dialog pauses the page before the exit animation starts."}
+ ]
+ },
+ {
  "version": "2.8.3",
  "entries": [
     {

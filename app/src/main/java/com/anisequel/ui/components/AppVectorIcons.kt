@@ -145,6 +145,11 @@ object AppVectorIcons {
     // accident when a third page wants a lawn.
     val Seasonal = AppExtraVectors.SeasonalSky
     val Play = Icons.Default.PlayArrow
+    // The trailer transport's mute pair. Drawn here rather than taken from the icon
+    // font: the player's play, pause, rewind and forward marks are all hand-authored,
+    // and one font glyph in that row weighs differently at every font scale.
+    val VolumeUp = AppCustomVectors.VolumeUp
+    val VolumeOff = AppCustomVectors.VolumeOff
 
     /**
      * The mark beside a *chapter* count, where [Play] sits beside an episode count.

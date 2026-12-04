@@ -288,13 +288,14 @@ class AnimationWiringTest {
     }
 
     /**
-     * A video WebView must not be faded through a Compose compositing layer.
-     *
-     * The native view draws above Compose content and its video plane can be lost when
-     * alpha or scale compositing is applied around it. The viewer therefore keeps the
-     * view fully opaque and switches visibility only after the player is ready; the
-     * loading ring remains visible until that hand-off (or the watchdog fallback).
-     */
+ * A video WebView must never be hidden or composited by the layer around it.
+ *
+ * The native view draws above Compose content and its video plane can be lost when
+ * alpha or scale compositing is applied around it, or when Chromium is asked to
+ * attach a surface to a view the app has made invisible. The viewer therefore keeps
+ * the view visible from creation and puts the loading ring in a sibling layer; the
+ * controls unlock on the player's ready event, not on the view being revealed.
+ */
     @Test
     fun `the trailer video surface is revealed without alpha compositing`() {
         // The two files split by responsibility: the view and its layer rules live
@@ -302,7 +303,7 @@ class AnimationWiringTest {
         // viewer. Reading one file for both was the assertion, not the requirement -
         // and it failed the build the moment the WebView moved.
         val player = source(
-            "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerEmbed.kt"
+            "app/src/main/java/com/anisequel/ui/components/detail/info/trailer/TrailerWebViewFactory.kt"
         )
         val viewer = source(
             "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerViewer.kt"
@@ -313,21 +314,21 @@ class AnimationWiringTest {
             player.contains("alpha = 1f")
         )
         assertTrue(
-            "the video surface stays hidden until the player can be revealed",
-            player.contains("visibility = View.INVISIBLE")
+            "the video surface is visible from creation, not hidden while it loads",
+            player.contains("visibility = View.VISIBLE")
         )
         assertTrue(
-            "the readiness callback reveals the real video surface discretely",
-            player.contains("webView.visibility = View.VISIBLE")
+            "there is no hidden state to reveal: the view exists visible",
+            player.contains("visibility = View.VISIBLE")
         )
         assertTrue(
             "the WebView stays on the platform default layer: a forced layer can leave " +
                 "the video plane black while the page keeps drawing",
-            player.contains("setLayerType(View.LAYER_TYPE_NONE, null)")
+            !player.contains("setLayerType(")
         )
         assertFalse(
             "a forced layer over Chromium's video plane is the black-picture bug back",
-            player.contains("setLayerType(View.LAYER_TYPE_HARDWARE")
+            player.contains("setLayerType(")
         )
         val playerViewModifier = viewer
             .substringAfter("private fun NovaTrailerStage(")
@@ -357,8 +358,8 @@ class AnimationWiringTest {
             viewer.contains("entrance.snapTo(1f)")
         )
         assertTrue(
-            "the loading ring stays mounted only while the WebView is hidden",
-            viewer.contains("if (!session.revealed)") && viewer.contains("NovaWavyRing(")
+            "the loading ring is a sibling over the visible player",
+            viewer.contains("if (playback.phase == TrailerPhase.Loading)") && viewer.contains("NovaTrailerLoading()")
         )
         assertTrue(
             "the platform's own dim is the hard cut this dialog must not draw",
