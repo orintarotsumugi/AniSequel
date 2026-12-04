@@ -1,6 +1,7 @@
 package com.anisequel
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPath
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.icons.AppCustomVectors
 import com.anisequel.ui.components.icons.AppExtraVectors
@@ -28,13 +29,14 @@ import java.lang.reflect.Method
  */
 class VectorIconsTest {
 
-    /** The six icons whose geometry was redrawn; none may be renamed away. */
+    /** The icons whose geometry was redrawn; none may be renamed away. */
     private val redesigned = listOf(
         "CalendarClock",
         "CheckDouble",
         "FranchiseBranch",
         "FullscreenExpand",
         "MotionBolt",
+        "MotionDream",
         "SurfaceTones"
     )
 
@@ -104,6 +106,27 @@ class VectorIconsTest {
                 "style its own mark in MotionVectors and map it in motionGlyph.",
             MotionStyle.entries.size,
             names.distinct().size
+        )
+    }
+
+    /**
+     * Two style names are not two marks.
+     *
+     * The distinct-name check above passed while Dreamy was still Floaty's dot
+     * trail at a smaller size: the property names differed, but the drawing was
+     * the same idea. Compare the path structure as well, so a future edit cannot
+     * turn one choice back into a scaled copy of the other.
+     */
+    @Test
+    fun `the two drifting styles are not one drawing at two sizes`() {
+        val floaty = MotionVectors.MotionDrift.root.filterIsInstance<VectorPath>()
+        val dreamy = MotionVectors.MotionDream.root.filterIsInstance<VectorPath>()
+
+        assertFalse(
+            "Dreamy is still Floaty's dot trail at a smaller size; a reader choosing " +
+                "between Floaty and Dreamy is shown the same picture twice.",
+            floaty.size == dreamy.size &&
+                floaty.map { it.pathData.size } == dreamy.map { it.pathData.size }
         )
     }
 

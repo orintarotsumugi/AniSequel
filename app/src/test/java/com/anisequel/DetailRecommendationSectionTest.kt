@@ -70,6 +70,14 @@ class DetailRecommendationSectionTest {
     }
 
     @Test
+    fun reachingTheEndAsksAniListForTheNextPage() {
+        assertTrue(section.contains("LocalDetailRecommendationLoader.current"))
+        assertTrue(section.contains("snapshotFlow { nearEnd }"))
+        assertTrue(section.contains("hasNextPage"))
+        assertTrue(section.contains("detail_recommendation_more"))
+    }
+
+    @Test
     fun theFilterFollowsThePagesNamespace() {
         assertTrue(
             section.contains("val wantedType = if (isManga) \"MANGA\" else \"ANIME\"")

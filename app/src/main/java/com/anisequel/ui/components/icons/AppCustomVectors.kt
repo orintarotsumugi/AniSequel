@@ -393,10 +393,10 @@ object AppCustomVectors {
      *
      * The Theme tab's Background card changes how dark the app's surfaces are,
      * which is a layered-tones job — hence the offset stack rather than a single
-     * split shape. It stays distinct from `Contrast`, the About card's
-     * half-circle, at the 20dp a section header renders it at. The old glyph was
-     * one square bisected down the middle, which read as a "flip" or "compare"
-     * control instead of depth.
+     * split shape. It stays distinct from `Contrast`, whose half-circle reads as
+     * a brightness control at the 20dp a section header renders it at. The old
+     * glyph was one square bisected down the middle, which read as a "flip" or
+     * "compare" control instead of depth.
      */
     val SurfaceTones: ImageVector by lazy {
         ImageVector.Builder(
@@ -484,11 +484,11 @@ object AppCustomVectors {
     }
 
     /**
-     * Motion bolt / lightning for the "Chill" motion style.
+     * Motion bolt / lightning for the "Snappy" motion style.
      *
-     * Chill is the full expressive physics — the spring with the most energy — so
-     * it gets a bolt with three trailing speed lines, while Smooth gets calm
-     * waves. The old bolt was a zigzag whose halves met at a single point and
+     * Snappy is the short, quick token in the set, so it gets a bolt with three
+     * trailing speed lines, while Smooth gets calm waves and Chill gets the
+     * spring. The old bolt was a zigzag whose halves met at a single point and
      * filled in at small sizes, reading as a blob. The bolt stays filled and the
      * speed lines are stroked so they remain hairlines and the bolt keeps its hard
      * edges — the one place a fill and a stroke genuinely both belong.
@@ -597,50 +597,56 @@ object AppCustomVectors {
  * A vector of its own rather than the expand glyph turned by `graphicsLayer`:
  * a control is read from its picture, and the picture has to be the one the
  * reader is about to get.
+ *
+ * The first version put each arrowhead in the outer corner and ran the shaft
+ * from the centre out to it, so the glyph still pointed away from the middle -
+ * the expand picture with its brackets swapped. The head now sits at the end of
+ * the shaft nearest the centre, and the shaft starts in the corner: four arrows
+ * travelling inward, which is what the button does.
  */
 val FullscreenCollapse: ImageVector by lazy {
- ImageVector.Builder(
- name = "FullscreenCollapse",
- defaultWidth = 24.dp,
- defaultHeight = 24.dp,
- viewportWidth = 24f,
- viewportHeight = 24f
- ).apply {
- path(
- stroke = SolidColor(Color.White),
- strokeLineWidth = 1.8f,
- strokeLineCap = StrokeCap.Round,
- strokeLineJoin = StrokeJoin.Round
- ) {
- // Top-left arrow.
- moveTo(9.5f, 4f)
- lineTo(4f, 4f)
- lineTo(4f, 9.5f)
- moveTo(9.5f, 9.5f)
- lineTo(4f, 4f)
+    ImageVector.Builder(
+        name = "FullscreenCollapse",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            // Top-left arrow.
+            moveTo(4f, 4f)
+            lineTo(9.5f, 9.5f)
+            moveTo(9.5f, 9.5f)
+            lineTo(5.5f, 9.5f)
+            lineTo(9.5f, 5.5f)
 
- // Top-right arrow.
- moveTo(14.5f, 4f)
- lineTo(20f, 4f)
- lineTo(20f, 9.5f)
- moveTo(14.5f, 9.5f)
- lineTo(20f, 4f)
+            // Top-right arrow.
+            moveTo(20f, 4f)
+            lineTo(14.5f, 9.5f)
+            moveTo(14.5f, 9.5f)
+            lineTo(18.5f, 9.5f)
+            lineTo(14.5f, 5.5f)
 
- // Bottom-right arrow.
- moveTo(20f, 14.5f)
- lineTo(20f, 20f)
- lineTo(14.5f, 20f)
- moveTo(14.5f, 14.5f)
- lineTo(20f, 20f)
+            // Bottom-right arrow.
+            moveTo(20f, 20f)
+            lineTo(14.5f, 14.5f)
+            moveTo(14.5f, 14.5f)
+            lineTo(18.5f, 14.5f)
+            lineTo(14.5f, 18.5f)
 
- // Bottom-left arrow.
- moveTo(4f, 14.5f)
- lineTo(4f, 20f)
- lineTo(9.5f, 20f)
- moveTo(9.5f, 14.5f)
- lineTo(4f, 20f)
- }
- }.build()
+            // Bottom-left arrow.
+            moveTo(4f, 20f)
+            lineTo(9.5f, 14.5f)
+            moveTo(9.5f, 14.5f)
+            lineTo(5.5f, 14.5f)
+            lineTo(9.5f, 18.5f)
+        }
+    }.build()
 }
 
     /**

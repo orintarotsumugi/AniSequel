@@ -13,12 +13,12 @@ build tier boards and keep your AniList activity in sync - all in one Android ap
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203%20Expressive-4285F4?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-12%2B%20(API%2031)-3DDC84?logo=android&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-197%20JVM%20classes-6E56CF)
+![Tests](https://img.shields.io/badge/tests-294%20JVM%20classes-6E56CF)
 
 Not on the Play Store. Every release is a signed universal APK on
 [GitHub Releases](https://github.com/orintarotsumugi/AniSequel/releases), with a
 self-contained updater in the app - no Play Services, no AniSequel account, no
-middleman server.
+middleman server. The current release is **2.8.6**.
 
 **Jump to:** [Features](#features) | [Install](#install) |
 [Build](#build-it) | [How it works](#how-it-works) | [Docs](#documentation) |
@@ -26,7 +26,6 @@ middleman server.
 [Contributor](#contributor) | [Helpers](#helpers) | [License](#license)
 
 ---
-
 ## Features
 
 ### Find what you missed
@@ -34,12 +33,16 @@ middleman server.
 - **Franchise traversal, not title matching.** A show's `relations` graph is
   walked in both directions, so renamed continuations, films and side stories are
   found even when the title gives nothing away.
-- **A dashboard of what is due.** Missed sequels, what is arriving (one row by
-  default, or the **Airing now** and **Upcoming** groups in Settings), recent
-  activity, lists and stats - plus a **Schedule** page for what airs next.
+- **A home that says what is due.** Continue Watching, Currently arriving (one
+  strip by default, or separate **Airing now** and **Upcoming** groups), the
+  Missed Sequels feed and Made for You - the shelves reorder by drag, Continue
+  Watching and Made for You switch off, and each shelf has its own card style. A
+  **Schedule** page lists what airs next from your list.
+- **An "Other Features" hub** for everything that is not a feed: Schedule, Tier
+  Lists, Recommendations, the Library, your Profile and Settings, in one grid.
 - **A catalogue you can browse.** Word-by-word search with a debounce and a stale
-  response guard, result cards that report type, format, score and year, and any
-  full card opening its in-app title page.
+  response guard, separate anime and manga halves, result cards that report type,
+  format, score and year, and any full card opening its in-app title page.
 - **Filters that narrow without lying.** Relation type, status, genre (collapsible),
   score and episode floors, a name search, a status/genre/studio sheet for the
   tier pool, and hidden titles with undo.
@@ -48,22 +51,50 @@ middleman server.
 
 ### Read a title completely
 
-- **One page per title**: synopsis, categories, themes, cast, crew, studios,
-  openings and endings, the rest of the franchise, friends' progress, and an entry
-  editor on a second capsule.
+- **One page per title, in either layout** - Nova or Classic - with synopsis,
+  categories, themes, cast, crew, studios, openings and endings, where to watch,
+  external links, the rest of the franchise, friends' progress, AniList's own
+  recommendations, the trailer and the theme songs.
+- **The trailer plays inside the page**, on a player warmed before the tap, with
+  the app's own controls; a refused, blocked or crashed renderer says what
+  happened and offers a way out instead of a black frame.
+- **Theme songs from AnimeThemes.moe** - OP/ED lists with the artist and an audio
+  track, a player that opens where you tapped it (landscape only when you ask for
+  fullscreen), and a save to your phone when you want to keep one.
+- **Progress and status are editable where you see them.** A My Entry card under
+  the hero carries a status picker, a step down, a step up and the actual count it
+  writes - `7 watched`, `9 / 12 watched`, `15 read`, `15 / 30 chapters read`.
+  A title whose total AniList has not announced steps one unit at a time and says
+  why there is no denominator instead of printing `7 / 0`; a manga keeps its
+  volume progress; the full editor is one tap away.
+- **Estimated time watched.** Watched episodes times the episode runtime, drawn
+  under the stats strip as `24m`, `1h`, `2h 41m` or `28h 15m`. It follows a
+  quick edit immediately, and hides when the runtime, the progress or a known
+  positive episode count is missing - and on manga, which has no runtime.
 - **Studios and people are destinations too.** Every credit opens the studio's
   filmography; every face opens the character, staff or voice-actor sheet.
+- **Comments from the Dantotsu Comment DB** on a title, beside AniList's own
+  activity: quote, attach a photo, search GIFs, and reply from the thread.
 - **Long titles scroll** instead of being cut, on cards, captions and activity rows.
 
 ### Keep your list
 
-- **Home, Library, Search, Tiers, Profile.** One shared bottom bar - lifted from a
-  slider with a live preview - holding a hold-to-swipe gesture. Search and Tiers
-  are opt-in for the bar and also reachable from the top bar and the Library trophy.
+- **Home, Library, Search, Tiers, Profile.** One shared bottom bar with a
+  hold-and-swipe gesture. Search and Tiers are opt-in for the bar and also
+  reachable from the top bar, the Other hub, and the Library page.
+- **Eleven library layouts.** Poster grid, compact grid, list, grouped, table,
+  cover wall, big cards, shelf, mosaic, grouped covers and spotlight - with the
+  progress style, poster source (AniList or BetterPosters rendered posters) and
+  caption options chosen from the same page.
 - **One-tap Planning.** OAuth against your own AniList account. Tap to plan, hold
   or swipe to start watching, from any recommendation or title page - and a title
   already on a list shows its status instead, because AniList's add mutation
   overwrites the entry.
+- **Ratings on the account's own scale.** A personal score prints its real
+  denominator - `8/10`, `80/100`, `8.5/10`, `4/5`, `2/3` - on the grid, the
+  list and table rows, borrowed profiles and the Settings preview. Only the
+  community average keeps its percent sign, because it is the only number there
+  that is a percentage.
 - **A tier list you build your own way.** Rows are yours to rename, recolour,
   add, remove and reorder - the S/A/B/C/D/F template is a default, not a cage -
   and each row carries an editable AniList score band, so one tap seeds the
@@ -77,41 +108,50 @@ middleman server.
   status/genre/studio filters narrow the pool, every edit undoes and redoes, and
   a lock turns the board into read-only browsing that still scrolls and zooms.
 - **Zoom and share the board.** Pinch it from 35% to 200%, choose whether
-  captions sit under or on the covers, and export one full-board PNG at up to
-  4K - rendered from the same layout the screen drew, not a screenshot of the
-  viewport, with the heading's own show/size/font controls and a lossless SVG
-  renderer behind it. The lists save as local projects in a library that offers
-  to resume the last one you opened.
+  captions sit under or on the covers, and export one full-board PNG at 1080,
+  2160 or 3840 pixels wide - rendered from the same layout the screen drew, not
+  a screenshot of the viewport, with the heading's own show/size/font controls and
+  a lossless SVG renderer behind it. The export is shared or written to
+  `Pictures/AniSequel`. Lists save as local projects in a library that offers to
+  resume the last one you opened.
 - **Stats and social.** Score distribution, heatmaps, weekly charts, favourites,
   followers, and a comment thread you can quote, attach photos to, and search GIFs
   in - with an inbox you can reply from or dismiss a row out of, and what arrived
   since you last read marked as new. A local-first notification centre collects
   likes, replies, mentions, follows, airing episodes, media changes, submissions
-  and messages, with its own read mark on this device. Optional background alerts
-  can wake the phone for new events; they are off until enabled, and they are a
-  periodic AniList check rather than instant push.
+  and messages, with its own read mark on this device.
+- **Background alerts are opt-in polling**, not push: a periodic WorkManager job
+  (30 minutes by default, anything from 15 minutes to a day) asks AniList for new
+  events and posts real Android notifications. It is cancelled on sign-out and
+  when the switch is off, and Android may delay a run past its interval.
 
 ### Make it yours
 
-- **Nova or Classic, chosen by looking at it.** First-run setup picks the layout,
-  theme, motion feel, joke frequency and top-bar shortcuts from previews drawn by
-  the same cells the app uses - and every one of them stays in Settings.
+- **Nova or Classic, chosen by looking at it.** First-run setup walks through
+  display size, poster source, theme, retained cover colour, motion, Ani-chan,
+  refresh and the two bar shortcuts - each from a live preview drawn by the same
+  cells the app uses - and every answer stays in Settings.
 - **Material 3 Expressive throughout** - spring physics, expressive shapes, a
-  blurred key visual behind every title, and a theme that can follow the cover you
-  are looking at.
-- **Five motion styles**, each with its own glyph and a preview that travels and
-  presses; type size (75-175%) and an imported font of your own, or a Google Font
-  you downloaded once and can pick again from the list of stored families; five palettes,
-  Material You, true black, and background canvases.
-- **Ani-chan**, the joke pill: name, stamp, compact mode, five tones (dark
-  included), opt-in moments for app open, tab change and refresh, and optional
-  typewriter / word-by-word / fade-up reveals - all off unless asked for.
+  blurred key visual behind every title, and a theme that can carry the cover you
+  are looking at into the page and, at the strength you pick, into the app.
+- **Six motion styles** - Instant, Smooth, Snappy, Chill (the default), Floaty and
+  Dreamy - each previewed on the spot; type size from 75% to 175% in five-percent
+  steps, a font you imported or a Google Font downloaded once; eleven palettes
+  beside Material You and true black, and a choice of screen backdrop.
+- **Ani-chan**, the joke pill: name, stamp, compact mode, five tones (Feelings,
+  Backlog, Craft, Dark, and Ani-chan & the app), opt-in moments for app open, tab
+  change, list adds and search, and optional typewriter / word-by-word / fade-up
+  reveals - all off unless asked for.
 - **A seasonal sky you can pace**: spring sakura and clover, summer dandelion,
-  autumn maple, oak and ginkgo, winter snow - with density, size, speed and a
-  quality tier decided per phone.
-- **Device management.** What this screen runs at and can be set to, and how much
-  disk the cover art may take - 256 MB up to 5 GB.
+  autumn maple, oak and ginkgo, winter snow - with density, size, speed, a
+  frame-rate ceiling and a quality tier decided per phone.
+- **Device management.** What this screen runs at and can be set to, an app lock,
+  and how much disk the cover art may take - 256 MB, 512 MB, 1 GB or 5 GB, with
+  the used size shown and a one-tap clear.
 - **Full screen on request**, cutout-safe, with the bars one edge-swipe away.
+- **Backup and restore** with the scope you choose - settings and lists, the
+  offline snapshots, and the re-downloadable cover cache are separable - into one
+  archive that is validated before it touches app storage.
 - **Four home-screen widgets**, a resumable updater with signature checks, and a
   crash-report flow that is off until you turn it on.
 
@@ -120,10 +160,9 @@ middleman server.
 No offline-first database (a stale list gives confidently wrong answers) and no
 push backend: there is no Firebase, no server and no instant delivery, because
 AniList offers this app no event stream. The in-app notification centre still
-refreshes when it is opened or pulled. Separately, background alerts are an
-**opt-in** WorkManager job that asks AniList for new events on a schedule (30
-minutes by default, 15 at the fastest) and posts real Android notifications; it
-is cancelled on sign-out and when the switch is off. More, with reasoning, in
+refreshes when it is opened or pulled, and background alerts are the opt-in
+WorkManager job described above. Streaming links open the service in its own app
+or browser; AniSequel never proxies video. More, with reasoning, in
 [NOTES.md](NOTES.md#deliberate-non-goals).
 
 ---
@@ -145,7 +184,7 @@ the app.
 
 ## Build it
 
-JDK 21, Android SDK 37, Gradle comes with the wrapper.
+JDK 21, Android SDK 37, Gradle 9.6.1 (the wrapper pins it).
 
 ```bash
 ./gradlew test              # JVM unit tests - the real gate
@@ -153,7 +192,7 @@ JDK 21, Android SDK 37, Gradle comes with the wrapper.
 ./gradlew assembleRelease   # signed release APK
 ```
 
-`assembleRelease` falls back to the debug keystore when no release key is
+`assembleRelease` falls back to `debug.keystore` when no release key is
 configured, so it always produces something installable - but read
 [Release signing](#release-signing) before you trust that output.
 
@@ -166,7 +205,7 @@ Prerequisites, pinned dependency versions and the reason for each pin live in
 
 ```
 ui/          Compose screens + ViewModels, widgets         (presentation)
-domain/      use cases, tier list, profile layout, motion  (pure Kotlin, no Android)
+domain/      use cases, tiers, recommendations, motion      (pure Kotlin, no Android)
 data/        Retrofit + GraphQL, repositories, snapshots, updater
 ```
 
@@ -174,9 +213,10 @@ data/        Retrofit + GraphQL, repositories, snapshots, updater
   ViewModels; the one place it is not Compose is `ui/widget/`, which the launcher
   inflates in its own process. `domain/` is pure Kotlin - the use cases
   (`FindMissedSequelsUseCase`, `FindArrivingEntriesUseCase`,
-  `BuildListInsightsUseCase`, ...), the tier list, the profile layout rules and
-  the motion geometry - with no Android imports. `data/` is Retrofit, Moshi,
-  OkHttp, `AniListApiService` with its query strings in `GraphQLQueries.kt`,
+  `BuildListInsightsUseCase`, ...), the tier list, the recommendation engine and
+  taste profile, the profile layout rules, the seasonal particles and the motion
+  geometry - with no Android imports. `data/` is Retrofit, Moshi, OkHttp,
+  `AniListApiService` with its query strings in `GraphQLQueries.kt`,
   `AuthRepository` and the OAuth token in DataStore, and `SnapshotStore`.
 - **One backend, and it is AniList's.** No AniSequel server. AniList speaks only
   GraphQL, so every "endpoint" is a POST to `/graphql` with a query string body.
@@ -184,14 +224,25 @@ data/        Retrofit + GraphQL, repositories, snapshots, updater
   burst limiter; `RequestCoalescer` collapses identical in-flight queries. The
   update manifest gets its own `OkHttpClient`, so the AniList interceptor can
   never attach a bearer token to a public file.
+- **A few services beside AniList, each for one section.** AnimeThemes.moe for
+  openings and endings (AniList has none), BetterPosters for rendered covers,
+  LiveChart for an airing poster, the Dantotsu Comment DB for comments, the
+  AniList OAuth and image CDNs for GIFs and photo attachments. Each is a small
+  Retrofit or OkHttp client in `data/network/`, and each is optional: a section
+  whose service fails says so instead of blanking the page.
+- **Recommendations run on the device.** A taste profile is built from your own
+  library, ranked by a pure Kotlin engine, and explained with the genres and tags
+  that earned the score. There is no external recommendation API, and paging and
+  filtering stay local.
 - **The list is expensive and goes stale.** One `MediaListCollection` is the
   biggest request the app makes against an API of roughly thirty a minute. The
-  repository reuses it for the interval chosen in Settings, and
-  `ListFreshnessWatch` re-checks on every resume and every return to the
-  dashboard - never in the background, because WorkManager cannot run that often
-  and would burn the request budget on a list nobody is reading.
+  repository reuses it for the interval chosen in Settings (always, 15 minutes,
+  30 minutes, an hour, a day or a week), and `ListFreshnessWatch` re-checks on
+  every resume and every return to the dashboard - never in the background,
+  because WorkManager cannot run that often and would burn the request budget on
+  a list nobody is reading.
 - **Closing the app does not throw the list away.** `SnapshotStore` keeps one
-  atomic JSON file per kind, with the window that kind deserves: thirty minutes
+  atomic JSON file per kind, with the window that kind deserves: a short window
   for the viewer, the refresh interval for lists, a day for a title's facts. A
   mutation or a sign-out takes the disk copy with it.
 - **The updater is its own small system**: manifest from a release asset, a
@@ -215,6 +266,7 @@ The repository's docs are a small library; this README is the door.
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The exhaustive spec: layers, sequence diagrams, the multi-module plan |
 | [docs/ANISEQUEL_2_4.md](docs/ANISEQUEL_2_4.md) | AniSequel 2.4 redesign direction, audit baseline and acceptance criteria |
+| [docs/recommendations.md](docs/recommendations.md) | How the recommendation engine scores a title, and what it refuses to do |
 | [NOTES.md](NOTES.md) | Why the weird parts are weird. Read a section before changing its screen |
 | [BUILDING.md](BUILDING.md) | Prerequisites, tests, signing, CI, version numbers, APK size |
 | [UPDATER.md](UPDATER.md) | The update system end to end, and the failures it grew out of |
@@ -237,12 +289,12 @@ AniSequel/
 │   └── src/
 │       ├── main/
 │       │   ├── java/com/anisequel/
-│       │   │   ├── data/          network, repository, update, changelog
-│       │   │   ├── domain/        use cases, tier, profile layout, motion, color
+│       │   │   ├── data/          network, repositories, backup, update, diagnostics
+│       │   │   ├── domain/        use cases, tier, recommend, seasonal, motion, color
 │       │   │   └── ui/            screens, components, theme, viewmodel, widget
 │       │   ├── assets/            changelog.json
-│       │   └── res/               the widget XML, adaptive icon, strings
-│       └── test/                  197 JVM test classes (there is no androidTest/)
+│       │   └── res/               widget layouts and XML, adaptive icon, strings
+│       └── test/                  294 JVM test classes (there is no androidTest/)
 ├── gradle/libs.versions.toml      every version, with its reasoning inline
 ├── update.json                    what the updater reads from the release asset
 ├── LICENSE                        MIT - use it, keep the notice
@@ -254,6 +306,9 @@ package was renamed away from the Android Studio default, but the application ID
 is the identity every installed copy answers to and **cannot** change: editing it
 makes the next release a different app, and every existing install rejects it.
 The same trap as rotating the key.
+
+`compileSdk` is 37 because the Compose 1.12 line requires it; `targetSdk` stays at
+36 until the Android 17 behaviour review is done, and `minSdk` is 31.
 
 ---
 

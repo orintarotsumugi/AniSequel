@@ -20,6 +20,7 @@ import com.anisequel.data.model.MangaPreviewData
 import com.anisequel.data.model.MediaListCollectionData
 import com.anisequel.data.model.MediaListEntryData
 import com.anisequel.data.model.MediaDetailData
+import com.anisequel.data.model.MediaRecommendationsData
 import com.anisequel.data.model.MediaSearchData
 import com.anisequel.data.model.NotificationsData
 import com.anisequel.data.model.CharacterProfileData
@@ -117,6 +118,20 @@ interface AniListApiService {
     suspend fun getMediaDetail(
         @Body request: GraphQLRequest
     ): GraphQLResponse<MediaDetailData>
+
+    /**
+     * One more page of a title's AniList recommendations.
+     *
+     * Separate from [getMediaDetail] because the detail query cannot paginate:
+     * it is one cached document per title, and re-fetching all of it to append
+     * twelve edges would pay for the cast, staff, relations and synopsis again.
+     * This asks only the recommendation connection.
+     */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun getMediaRecommendations(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<MediaRecommendationsData>
 
     /**
      * One studio and one page of its work.

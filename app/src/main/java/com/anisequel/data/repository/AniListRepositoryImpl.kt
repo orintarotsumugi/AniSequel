@@ -24,6 +24,7 @@ import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaListCollection
 import com.anisequel.data.model.MediaName
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaRecommendationPage
 import com.anisequel.data.model.MediaSearchType
 import com.anisequel.data.model.NotificationNode
 import com.anisequel.data.model.NotificationPage
@@ -339,6 +340,15 @@ class AniListRepositoryImpl(
          * lot of cards keeps their full cast/studio trees resident.
          */
         const val MAX_DETAIL_CACHE_NODES = 128
+
+        /**
+         * The most recommendation edges AniList accepts in one request.
+         *
+         * The connection documents 25 (the root `Page` allows 50, which is where
+         * a copied constant would come from). Asking for more is a 400, so the
+         * repository clamps rather than trusting the row's page size.
+         */
+        const val MAX_RECOMMENDATIONS_PER_PAGE = 25
 
         /**
          * Soft cap on cached cover URLs.
@@ -1501,6 +1511,32 @@ class AniListRepositoryImpl(
             storeDetail(cacheKey, node)
             node
         }
+    }
+
+    override suspend fun getMediaRecommendations(
+        mediaId: Int,
+        mediaType: String?,
+        page: Int,
+        perPage: Int
+    ): Result<MediaRecommendationPage> = execute(
+        GraphQLRequest(
+            query = GraphQLQueries.getMediaRecommendationsQuery(),
+            variables = buildMap {
+                put("id", mediaId)
+                mediaType?.let { put("type", it.uppercase(Locale.ROOT)) }
+                put("page", page.coerceAtLeast(1))
+                // 25 is the documented ceiling on this connection; asking for
+                // more is a 400, not a short page.
+                put("perPage", perPage.coerceIn(1, MAX_RECOMMENDATIONS_PER_PAGE))
+            }
+        ),
+        apiService::getMediaRecommendations
+    ).mapRequire {
+        val connection = it.media?.recommendations
+        MediaRecommendationPage(
+            recommendations = connection?.nodes.orEmpty(),
+            hasNextPage = connection?.pageInfo?.hasNextPage == true
+        )
     }
 
     /** Memory half of [knownDetail], on the status-keyed window below. */

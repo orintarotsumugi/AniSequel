@@ -15,6 +15,7 @@ import com.anisequel.data.model.MediaEntryEdit
 import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaListCollection
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaRecommendationPage
 import com.anisequel.data.model.MediaSearchType
 import com.anisequel.data.model.MessageNode
 import com.anisequel.data.model.NotificationPage
@@ -198,6 +199,25 @@ interface AniListRepository {
      * opens, and asking for them up front makes AniList fail on large lists).
      */
     suspend fun getMediaDetail(mediaId: Int, mediaType: String? = null): Result<MediaNode>
+
+    /**
+     * One more page of a title's AniList recommendations.
+     *
+     * The detail response carries the first twelve edges, because that is what
+     * one page open costs beside its cast and staff. This asks for the rest on
+     * demand when a reader reaches the end of the row; it deliberately does not
+     * touch the detail cache, because appending twelve edges is not a reason to
+     * refetch a synopsis and a cast list.
+     *
+     * Defaulted to refuse like every other optional read, so a demo or test double
+     * keeps compiling and the row simply stops at the first page.
+     */
+    suspend fun getMediaRecommendations(
+        mediaId: Int,
+        mediaType: String?,
+        page: Int,
+        perPage: Int = 12
+    ): Result<MediaRecommendationPage> = unsupported("getMediaRecommendations")
 
     /**
      * One studio, with one page of everything it worked on.
