@@ -140,7 +140,14 @@ class MediaDetailQueryTest {
             GraphQLQueries.getMediaDetailQuery("MANGA"),
             GraphQLQueries.getMediaDetailQuery(null)
         ).forEach { query ->
-            assertTrue("recommendations missing:\n$query", query.contains("recommendations(perPage: 12)"))
+            assertTrue(
+                "recommendations missing:\n$query",
+                query.contains("recommendations(perPage: 12, sort: RATING_DESC)")
+            )
+            assertTrue(
+                "the row cannot tell whether another page exists:\n$query",
+                query.contains("pageInfo { hasNextPage }")
+            )
             assertTrue("the recommended media is missing:\n$query", query.contains("mediaRecommendation {"))
             assertTrue("the recommendation rating is missing:\n$query", query.contains("rating"))
         }

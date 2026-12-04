@@ -70,7 +70,6 @@ import com.anisequel.ui.components.icons.filled.Wifi
 import com.anisequel.ui.components.icons.filled.WifiOff
 import com.anisequel.ui.components.icons.outlined.Api
 import com.anisequel.ui.components.icons.outlined.ColorLens
-import com.anisequel.ui.components.icons.outlined.Contrast
 import com.anisequel.ui.components.icons.outlined.DarkMode
 import com.anisequel.ui.components.icons.outlined.FavoriteBorder
 import com.anisequel.ui.components.icons.outlined.LightMode
@@ -112,6 +111,10 @@ object AppVectorIcons {
     val Calendar = Icons.Default.CalendarMonth
     val Warning = Icons.Default.Warning
     val Close = Icons.Default.Close
+
+    // The Info page's close at 19dp. The filled Material X closes into a knot at
+    // that size; this is the same idea drawn as two round-capped strokes.
+    val InfoClose = AppCustomVectors.InfoClose
     val Done = Icons.Default.Done
     val List = Icons.AutoMirrored.Filled.List
     val OpenInBrowser = Icons.Default.OpenInBrowser
@@ -341,7 +344,10 @@ object AppVectorIcons {
     val DevicePhone = Icons.Default.Phone
     val SectionAppearance = Icons.Outlined.ColorLens
     val SectionAniList = Icons.Outlined.Api
-    val SectionAbout = Icons.Outlined.Contrast
+    // The About shelf carried a contrast half-circle, which names a display
+    // setting rather than the page that holds the build, privacy and credits.
+    // Diagnostics moved from Info to Warning so the two rows do not share a mark.
+    val SectionAbout = Icons.Default.Info
     val SectionUpdates = Icons.Default.SystemUpdate
     val SectionHelp = Icons.AutoMirrored.Filled.MenuBook
     val SectionBackground = AppCustomVectors.SurfaceTones
@@ -358,7 +364,7 @@ object AppVectorIcons {
     val Redo = Icons.AutoMirrored.Filled.Redo
     val NewReleases = Icons.Outlined.NewReleases
     val FullscreenExpand = AppCustomVectors.FullscreenExpand
- val FullscreenCollapse = AppCustomVectors.FullscreenCollapse
+    val FullscreenCollapse = AppCustomVectors.FullscreenCollapse
     val VoteUp = AppExtraVectors.VoteUp
     val VoteDown = AppExtraVectors.VoteDown
     val SortOrder = AppExtraVectors.SortOrder

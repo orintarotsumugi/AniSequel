@@ -3,6 +3,9 @@ package com.anisequel
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.data.model.clampedProgress
+import com.anisequel.data.model.estimatedTotalWatchTimeLabel
+import com.anisequel.data.model.estimatedTotalWatchTimeMinutes
+import com.anisequel.data.model.estimatedWatchTimeFraction
 import com.anisequel.data.model.estimatedWatchTimeLabel
 import com.anisequel.data.model.estimatedWatchTimeMinutes
 import com.anisequel.data.model.formatWatchTime
@@ -101,6 +104,47 @@ class NovaWatchTimeTest {
 
         assertEquals(Int.MAX_VALUE.toLong() * 24L, minutes)
         assertTrue(title.estimatedWatchTimeLabel(entry(progress = Int.MAX_VALUE))!!.endsWith("m"))
+    }
+
+    @Test
+    fun `the whole series is the episode total times the runtime`() {
+        val title = anime(episodes = 12, duration = 24)
+
+        assertEquals(288L, title.estimatedTotalWatchTimeMinutes())
+        assertEquals("4h 48m", title.estimatedTotalWatchTimeLabel())
+    }
+
+    @Test
+    fun `a series without an announced length has no total and no bar`() {
+        val airing = anime(episodes = null, duration = 24)
+
+        assertNull(airing.estimatedTotalWatchTimeMinutes())
+        assertNull(airing.estimatedTotalWatchTimeLabel())
+        assertNull(airing.estimatedWatchTimeFraction(entry(progress = 7)))
+        assertNull(anime(episodes = 12, duration = null).estimatedTotalWatchTimeMinutes())
+        assertNull(anime(episodes = 0, duration = 24).estimatedWatchTimeFraction(entry(progress = 0)))
+    }
+
+    @Test
+    fun `a manga never gets a watch-time bar even with episodes in the payload`() {
+        val title = anime(episodes = 30, duration = 5, isManga = true)
+
+        assertNull(title.estimatedTotalWatchTimeMinutes())
+        assertNull(title.estimatedWatchTimeFraction(entry(progress = 15, volumes = 3)))
+    }
+
+    @Test
+    fun `the bar is the watched share of the announced episodes`() {
+        val title = anime(episodes = 12, duration = 24)
+
+        assertEquals(7f / 12f, title.estimatedWatchTimeFraction(entry(progress = 7))!!, 0.0001f)
+        assertEquals(0f, title.estimatedWatchTimeFraction(entry(progress = 0))!!, 0.0001f)
+        // An over-total entry is a bad payload; the bar ends at full, not past it.
+        assertEquals(1f, title.estimatedWatchTimeFraction(entry(progress = 99))!!, 0.0001f)
+        // No tracked entry means no watched share, rather than an empty bar for
+        // a title the reader has not added to a list.
+        assertNull(title.estimatedWatchTimeFraction(entry = null))
+        assertNull(title.estimatedWatchTimeFraction(entry(progress = null)))
     }
 
     @Test

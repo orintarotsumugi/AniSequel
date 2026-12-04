@@ -1,6 +1,7 @@
 package com.anisequel
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -103,12 +104,13 @@ class ThemeSongPlayerLandscapeTest {
  }
 
  @Test
- fun `the collapse glyph is its own drawing, not a reversed picture`() {
- val icons = File(root, ICONS).readText()
+ fun `the collapse glyph points inward, not outward`() {
+ val icons = codeOnly(File(root, ICONS).readText())
  val collapse = icons.substringAfter("val FullscreenCollapse: ImageVector by lazy {")
  .substringBefore("}.build()")
  val expand = icons.substringAfter("val FullscreenExpand: ImageVector by lazy {")
  .substringBefore("}.build()")
+ val collapseCode = collapse.replace(Regex("\\s+"), " ")
  val collapseName = "name = \"FullscreenCollapse\""
 
  assertTrue(collapse.contains(collapseName))
@@ -119,6 +121,26 @@ class ThemeSongPlayerLandscapeTest {
  assertTrue(
  "and so does the expand glyph it answers",
  expand.split("moveTo(").size - 1 == 8
+ )
+ assertTrue(
+ "the top-left head has to sit at the centre end of the shaft, or the glyph reads as expand",
+ collapseCode.contains(
+ "moveTo(4f, 4f) lineTo(9.5f, 9.5f) moveTo(9.5f, 9.5f) " +
+ "lineTo(5.5f, 9.5f) lineTo(9.5f, 5.5f)"
+ )
+ )
+ assertTrue(
+ "the opposite arrow must mirror it, not point back out",
+ collapseCode.contains(
+ "moveTo(20f, 20f) lineTo(14.5f, 14.5f) moveTo(14.5f, 14.5f) " +
+ "lineTo(18.5f, 14.5f) lineTo(14.5f, 18.5f)"
+ )
+ )
+ assertFalse(
+ "the outer-corner head is back: that is the expand picture with its brackets swapped",
+ collapseCode.contains(
+ "moveTo(9.5f, 4f) lineTo(4f, 4f) lineTo(4f, 9.5f)"
+ )
  )
  }
 

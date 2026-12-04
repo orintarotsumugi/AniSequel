@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -207,7 +209,24 @@ internal fun NovaStatsCard(
      * title with no runtime, no progress or a manga keeps the strip exactly as it
      * was.
      */
-    estimatedWatchTime: String? = null
+    estimatedWatchTime: String? = null,
+    /**
+     * How long the whole series would take, or null when it has no known length.
+     *
+     * The denominator the progress bar needs. It is the *series* estimate - the
+     * announced episode count times the runtime - and not the watched time, so a
+     * completed title reads full instead of the bar always ending at 100% by
+     * construction.
+     */
+    estimatedTotalWatchTime: String? = null,
+    /**
+     * The watched share of the announced episode count, 0..1, or null.
+     *
+     * Null removes the bar rather than drawing an empty one: a series whose
+     * episode total AniList has not announced has no denominator, which is the
+     * same reason the quick editor refuses to print "7 / 0".
+     */
+    watchTimeFraction: Float? = null
 ) {
     // `namespaceKey`, not the raw `type`: an anime summary arrives with a null
     // type and the detail fills in "ANIME", and those are the same namespace, so
@@ -367,30 +386,54 @@ internal fun NovaStatsCard(
                             MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f)
                         )
                 )
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("nova_info_watch_time"),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Icon(
-                        imageVector = AppVectorIcons.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = AppVectorIcons.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Estimated time watched",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    Text(
+                        text = estimatedWatchTime,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        textAlign = TextAlign.Center
+                    )
+                    // The bar is the episode share, and the caption under it is the
+                    // same share in time. Both are drawn only when AniList has
+                    // announced an episode total: an empty bar over "0 / 0" would
+                    // be the quick editor's old lie in a different shape.
+                    if (watchTimeFraction != null && estimatedTotalWatchTime != null) {
+                        LinearProgressIndicator(
+                            progress = { watchTimeFraction.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(percent = 50)),
+                            color = MaterialTheme.colorScheme.tertiary,
+                            trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f)
                         )
                         Text(
-                            text = estimatedWatchTime,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            text = "$estimatedWatchTime of $estimatedTotalWatchTime",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center
                         )
                     }
                 }

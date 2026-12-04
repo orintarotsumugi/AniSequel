@@ -39,6 +39,8 @@ import com.anisequel.ui.components.cards.LocalPosterUniqueSeasons
 import com.anisequel.ui.components.cards.LocalScoreFormat
 import com.anisequel.ui.components.detail.RepositoryEntryEditor
 import com.anisequel.ui.components.detail.ScoreFormat
+import com.anisequel.ui.components.detail.info.LocalDetailRecommendationLoader
+import com.anisequel.ui.components.detail.info.detailRecommendationLoader
 import com.anisequel.ui.components.novamarkdown.ProvideNovaCovers
 import com.anisequel.data.network.NetworkClient
 import com.anisequel.data.repository.AniListRepositoryImpl
@@ -906,6 +908,12 @@ fun AppNavigation(
         RecommendationServices(recommendationRepository, recommendationPreferences)
     }
 
+    // The title page's "load more" follows the same repository the detail cache
+    // uses, provided rather than threaded through eight sheet call sites.
+    val detailRecommendationLoader = remember(aniListRepository) {
+        aniListRepository?.let(::detailRecommendationLoader)
+    }
+
     ProvideNovaCovers(aniListRepository) {
         CompositionLocalProvider(
             LocalMediaCardStyle provides cardStyle,
@@ -937,6 +945,7 @@ fun AppNavigation(
             LocalPosterOverlays provides interfaceSettings.posterOverlays,
             LocalPosterUniqueSeasons provides interfaceSettings.posterUniqueSeasons,
             LocalBetterPosters provides betterPosters,
+            LocalDetailRecommendationLoader provides detailRecommendationLoader,
             // The progress style outlives one title: the cards are the same
             // composables on every route, so a reader who picks the rocket must
             // meet it again on the next title.

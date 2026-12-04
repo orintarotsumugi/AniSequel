@@ -28,6 +28,9 @@ class DetailNestedBackTest {
     private val recommendation = source(
         "app/src/main/java/com/anisequel/ui/screens/recommend/RecommendationMediaSheet.kt"
     )
+    private val page = source(
+        "app/src/main/java/com/anisequel/ui/components/detail/SequelDetailPage.kt"
+    )
 
     @Test
     fun `a relation is pushed before the host is asked to resolve it`() {
@@ -69,6 +72,43 @@ class DetailNestedBackTest {
         assertTrue(
             "Back leaves the host pointing at the page it just left:\n$branch",
             branch.contains("onOpenMedia(subjectStack.current.media)")
+        )
+    }
+
+    @Test
+    fun `opening My Entry closes the Comments page underneath it`() {
+        val edit = page
+            .substringAfter("onEditEntry = {")
+            .substringBefore("}")
+        val closeComments = edit.indexOf("onShowCommentsChange(false)")
+        val openEntry = edit.indexOf("onShowEntrySheetChange(true)")
+
+        assertTrue(
+            "My Entry no longer opens the editor: " + edit,
+            openEntry >= 0
+        )
+        assertTrue(
+            "My Entry is opened without closing Comments, so the editor is drawn " +
+                "over the thread and dismissing it uncovers a page the reader had " +
+                "already left: " + edit,
+            closeComments >= 0 && closeComments < openEntry
+        )
+    }
+
+    @Test
+    fun `the Comments layer is keyed to the page it covers`() {
+        assertTrue(
+            "the Comments layer follows the host's subject instead of the page the " +
+                "dialog is drawing, so a relation can carry it onto the next title:\n$sheet",
+            sheet.contains(
+                "var showComments by rememberSaveable(shownSubject.media.namespaceKey)"
+            )
+        )
+        assertFalse(
+            "the Comments layer is keyed to the host prop again:\n$sheet",
+            sheet.contains(
+                "var showComments by rememberSaveable(subject.media.namespaceKey)"
+            )
         )
     }
 

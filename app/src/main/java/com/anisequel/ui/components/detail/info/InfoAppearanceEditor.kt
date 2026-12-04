@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -96,9 +97,11 @@ internal fun InfoAppearanceEditor(
     source: InfoBackdropSource,
     blur: InfoBackdropBlur,
     tint: InfoBackdropTint,
+    showWatchTime: Boolean,
     onSelectSource: (InfoBackdropSource) -> Unit,
     onSelectBlur: (InfoBackdropBlur) -> Unit,
     onSelectTint: (InfoBackdropTint) -> Unit,
+    onShowWatchTimeChange: (Boolean) -> Unit,
     onReset: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -264,6 +267,41 @@ internal fun InfoAppearanceEditor(
                         enabled = backdropOn,
                         onSelect = { index -> onSelectTint(InfoBackdropTint.entries[index]) }
                     )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                AppearanceGroup(
+                    title = "Estimated time watched",
+                    subtitle = "The watch-time line and its episode progress bar under the stats."
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("info_appearance_watch_time"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (showWatchTime) "Shown" else "Hidden",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (showWatchTime) {
+                                    "Watched episodes times the runtime, with the share of the series."
+                                } else {
+                                    "The page keeps the rest of its stats and progress card."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = showWatchTime,
+                            onCheckedChange = onShowWatchTimeChange,
+                            modifier = Modifier.testTag("info_appearance_watch_time_switch")
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))

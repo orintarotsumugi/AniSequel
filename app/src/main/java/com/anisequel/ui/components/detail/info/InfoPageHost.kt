@@ -29,7 +29,8 @@ internal fun InfoPageHost(
     onOpenAppearance: (() -> Unit)? = null,
     infoBackdropSource: InfoBackdropSource = InfoBackdropSource.DEFAULT,
     infoBackdropBlur: InfoBackdropBlur = InfoBackdropBlur.DEFAULT,
-    infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT
+    infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT,
+    showInfoWatchTime: Boolean = true
 ) {
     NovaInfoPage(
         args = args,
@@ -40,6 +41,7 @@ internal fun InfoPageHost(
         infoBackdropSource = infoBackdropSource,
         infoBackdropBlur = infoBackdropBlur,
         infoBackdropTint = infoBackdropTint,
+        showInfoWatchTime = showInfoWatchTime,
         // The recommendation row is part of the reading order above Extras.
         recommendationSection = { sectionModifier ->
             DetailRecommendationSection(

@@ -421,7 +421,12 @@ fun SequelDetailSheet(
     var showAppearance by rememberSaveable(shownSubject.media.namespaceKey) {
         mutableStateOf(false)
     }
-    var showComments by rememberSaveable(subject.media.namespaceKey) {
+    // Keyed on the page the dialog is actually drawing, not the host's prop. The
+    // two can disagree for the frames after a relation is pushed while the host's
+    // detail request is still in flight; keying on the prop let the Comments layer
+    // survive the hop and then appear over the next title's Info page. Every other
+    // overlay here already follows shownSubject.
+    var showComments by rememberSaveable(shownSubject.media.namespaceKey) {
         mutableStateOf(false)
     }
     LaunchedEffect(showComments, commentsStore) {

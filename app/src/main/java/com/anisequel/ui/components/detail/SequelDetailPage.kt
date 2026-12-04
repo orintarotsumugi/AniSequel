@@ -236,7 +236,8 @@ internal fun SequelDetailPage(
                 bottomContentPadding = navClearance,
                 infoBackdropSource = themeSettings.infoBackdropSource,
                 infoBackdropBlur = themeSettings.infoBackdropBlur,
-                infoBackdropTint = themeSettings.infoBackdropTint
+                infoBackdropTint = themeSettings.infoBackdropTint,
+                showInfoWatchTime = themeSettings.showInfoWatchTime
             )
 
             AnimatedVisibility(
@@ -276,7 +277,16 @@ internal fun SequelDetailPage(
                     if (showEntrySheet) closeEntrySheet()
                     onShowCommentsChange(true)
                 },
-                onEditEntry = { onShowEntrySheetChange(true) }
+                // My Entry is a tab beside Comments, not a second layer over it. This
+                // used to leave showComments true, so tapping My Entry from the
+                // thread drew the editor over a still-composed Comments page, and
+                // dismissing the editor uncovered that page again even though the
+                // reader had moved on. Close it first, the same way selecting Info
+                // does.
+                onEditEntry = {
+                    onShowCommentsChange(false)
+                    onShowEntrySheetChange(true)
+                }
             )
 
             SequelDetailEntryOverlay(

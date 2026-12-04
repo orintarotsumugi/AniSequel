@@ -397,6 +397,10 @@ private class FakeService(
     private val staff: () -> GraphQLResponse<StaffProfileData> = { notServed("getStaffProfile") },
     private val saveReply: () -> GraphQLResponse<SaveActivityReplyData> = { notServed("saveActivityReply") }
 ) : AniListApiService {
+    override suspend fun getMediaRecommendations(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.MediaRecommendationsData> =
+        throw UnsupportedOperationException("getMediaRecommendations is not served by this double")
     override suspend fun getThread(
         request: GraphQLRequest
     ): GraphQLResponse<com.anisequel.data.model.ThreadDetailData> =
