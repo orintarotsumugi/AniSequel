@@ -88,230 +88,292 @@ internal fun NovaQuickEditCard(
     onEditEntry: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    val safeProgress = media.clampedProgress(progress)
-    val total = media.progressTotalUnits
-    val hasNotAired = media.hasNotAired
-    val canStepUp = !hasNotAired && (total == null || safeProgress < total) &&
-        safeProgress < Int.MAX_VALUE
-    val canStepDown = !hasNotAired && safeProgress > 0
     val controlsEnabled = enabled && !isEntryLoading && !unsavedEditorChanges
+    val editAction = onEditEntry
+    val trailing: (@Composable () -> Unit)? = if (editAction != null) {
+        { QuickEditEntryButton(editAction, !isSaving) }
+    } else {
+        null
+    }
 
     InfoCard(
         title = "My Entry",
         icon = AppVectorIcons.EditEntry,
-        trailing = if (onEditEntry != null) {
-            {
-                TextButton(
-                    onClick = onEditEntry,
-                    // Opening the full form mid-save would let it load the entry
-                    // the server is about to replace, and the response would then
-                    // land over whatever the reader started editing there.
-                    enabled = !isSaving,
-                    modifier = Modifier.testTag("nova_quick_edit_entry")
-                ) {
-                    Text("Edit Entry")
-                }
-            }
-        } else {
-            null
-        },
+        trailing = trailing,
         modifier = modifier.testTag("nova_quick_edit_card")
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(if (controlsEnabled) 1f else 0.65f)
-                        .clickable(
-                            enabled = controlsEnabled,
-                            onClick = { onStatusMenuOpenChange(true) }
-                        )
-                        .testTag("nova_quick_status")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = statusIcon(status),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Status",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = statusLabel(status, media.isManga),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            imageVector = AppVectorIcons.ExpandMore,
-                            contentDescription = "Change status",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                DropdownMenu(
-                    expanded = statusMenuOpen,
-                    onDismissRequest = { onStatusMenuOpenChange(false) }
-                ) {
-                    ENTRY_STATUSES.forEach { option ->
-                        val selected = ListStatuses.normalize(status) == option.apiValue
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = option.labelFor(media.isManga),
-                                    fontWeight = if (selected) {
-                                        FontWeight.SemiBold
-                                    } else {
-                                        FontWeight.Normal
-                                    },
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = statusIcon(option.apiValue),
-                                    contentDescription = null,
-                                    tint = if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            },
-                            trailingIcon = if (selected) {
-                                {
-                                    Icon(
-                                        imageVector = AppVectorIcons.Done,
-                                        contentDescription = "Current status",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            onClick = {
-                                onStatusMenuOpenChange(false)
-                                onStatusChange(option.apiValue)
-                            },
-                            modifier = Modifier.testTag(
-                                "nova_quick_status_option_" +
-                                    option.apiValue.lowercase(Locale.ROOT)
-                            )
-                        )
-                    }
-                }
-            }
+            QuickStatusPicker(
+                status = status,
+                isManga = media.isManga,
+                enabled = controlsEnabled,
+                menuOpen = statusMenuOpen,
+                onMenuOpenChange = onStatusMenuOpenChange,
+                onStatusChange = onStatusChange
+            )
+            QuickProgressStepper(
+                media = media,
+                progress = progress,
+                enabled = controlsEnabled,
+                onStep = onStepProgress
+            )
+            QuickEditFeedback(
+                isEntryLoading = isEntryLoading,
+                error = error,
+                loadError = loadError,
+                unsavedEditorChanges = unsavedEditorChanges,
+                isSaving = isSaving
+            )
+        }
+    }
+}
 
-            if (!hasNotAired) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StepButton(
-                        icon = AppVectorIcons.StepDown,
-                        contentDescription = "Decrease progress",
-                        testTag = "nova_quick_minus",
-                        enabled = controlsEnabled && canStepDown,
-                        onClick = { onStepProgress(-1) }
-                    )
-                    Text(
-                        text = media.quickProgressLabel(safeProgress),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("nova_quick_progress")
-                    )
-                    StepButton(
-                        icon = AppVectorIcons.StepUp,
-                        contentDescription = "Increase progress",
-                        testTag = "nova_quick_plus",
-                        enabled = controlsEnabled && canStepUp,
-                        onClick = { onStepProgress(+1) }
-                    )
-                }
+/** The one tap out to the full form, disabled while a quick write is in flight. */
+@Composable
+private fun QuickEditEntryButton(onClick: () -> Unit, enabled: Boolean) {
+    TextButton(
+        onClick = onClick,
+        // Opening the full form mid-save would let it load the entry the server
+        // is about to replace, and the response would then land over whatever the
+        // reader started editing there.
+        enabled = enabled,
+        modifier = Modifier.testTag("nova_quick_edit_entry")
+    ) {
+        Text("Edit Entry")
+    }
+}
 
-                val missingTotal = media.missingProgressTotalMessage()
-                if (missingTotal != null) {
+/**
+ * The status row and its menu.
+ *
+ * Split out of the card so the card keeps one branch per concern rather than
+ * the menu's five. The menu is also where the selected row's three colours are
+ * decided; that belongs beside the rows it colours, not beside the stepper.
+ */
+@Composable
+private fun QuickStatusPicker(
+    status: String?,
+    isManga: Boolean,
+    enabled: Boolean,
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit,
+    onStatusChange: (String) -> Unit
+) {
+    Box {
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (enabled) 1f else 0.65f)
+                .clickable(
+                    enabled = enabled,
+                    onClick = { onMenuOpenChange(true) }
+                )
+                .testTag("nova_quick_status")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = statusIcon(status),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = missingTotal,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("nova_quick_unknown_total")
-                    )
-                }
-            }
-
-            // The unsaved-editor line has its own row below; repeating the same
-            // sentence here would be one reason printed twice.
-            val message = loadError ?: if (!unsavedEditorChanges) error else null
-            if (isEntryLoading && loadError == null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ExpressiveLoadingIndicator(modifier = Modifier.size(16.dp))
-                    Text(
-                        text = "Loading your entry…",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Status",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            } else if (message != null) {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("nova_quick_error")
-                )
-            }
-            if (unsavedEditorChanges && !isEntryLoading) {
-                Text(
-                    text = com.anisequel.ui.components.detail.UNSAVED_EDITOR_MESSAGE,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("nova_quick_unsaved_editor")
-                )
-            }
-            if (isSaving) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ExpressiveLoadingIndicator(modifier = Modifier.size(16.dp))
                     Text(
-                        text = "Saving…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("nova_quick_saving")
+                        text = statusLabel(status, isManga),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Icon(
+                    imageVector = AppVectorIcons.ExpandMore,
+                    contentDescription = "Change status",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { onMenuOpenChange(false) }
+        ) {
+            ENTRY_STATUSES.forEach { option ->
+                val selected = ListStatuses.normalize(status) == option.apiValue
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = option.labelFor(isManga),
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = statusIcon(option.apiValue),
+                            contentDescription = null,
+                            tint = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    trailingIcon = if (selected) {
+                        {
+                            Icon(
+                                imageVector = AppVectorIcons.Done,
+                                contentDescription = "Current status",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onMenuOpenChange(false)
+                        onStatusChange(option.apiValue)
+                    },
+                    modifier = Modifier.testTag(
+                        "nova_quick_status_option_" +
+                            option.apiValue.lowercase(Locale.ROOT)
+                    )
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The progress count and its two steps, plus the missing-total explanation.
+ *
+ * The clamp and the ceiling are read here rather than in the card: this is the
+ * only widget that needs to know whether a plus tap is allowed, and the estimate
+ * above it reads the same pure helpers from the effective entry.
+ */
+@Composable
+private fun QuickProgressStepper(
+    media: MediaNode,
+    progress: Int,
+    enabled: Boolean,
+    onStep: (Int) -> Unit
+) {
+    if (media.hasNotAired) return
+    val safeProgress = media.clampedProgress(progress)
+    val total = media.progressTotalUnits
+    val canStepUp = (total == null || safeProgress < total) && safeProgress < Int.MAX_VALUE
+    val canStepDown = safeProgress > 0
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        StepButton(
+            icon = AppVectorIcons.StepDown,
+            contentDescription = "Decrease progress",
+            testTag = "nova_quick_minus",
+            enabled = enabled && canStepDown,
+            onClick = { onStep(-1) }
+        )
+        Text(
+            text = media.quickProgressLabel(safeProgress),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("nova_quick_progress")
+        )
+        StepButton(
+            icon = AppVectorIcons.StepUp,
+            contentDescription = "Increase progress",
+            testTag = "nova_quick_plus",
+            enabled = enabled && canStepUp,
+            onClick = { onStep(+1) }
+        )
+    }
+
+    val missingTotal = media.missingProgressTotalMessage()
+    if (missingTotal != null) {
+        Text(
+            text = missingTotal,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("nova_quick_unknown_total")
+        )
+    }
+}
+
+/** Loading, save failure, blocked-editor and saving lines, one per state. */
+@Composable
+private fun QuickEditFeedback(
+    isEntryLoading: Boolean,
+    error: String?,
+    loadError: String?,
+    unsavedEditorChanges: Boolean,
+    isSaving: Boolean
+) {
+    // The unsaved-editor line has its own row below; repeating the same
+    // sentence here would be one reason printed twice.
+    val message = loadError ?: if (!unsavedEditorChanges) error else null
+    if (isEntryLoading && loadError == null) {
+        QuickLoadingRow("Loading your entry…")
+    } else if (message != null) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag("nova_quick_error")
+        )
+    }
+    if (unsavedEditorChanges && !isEntryLoading) {
+        Text(
+            text = com.anisequel.ui.components.detail.UNSAVED_EDITOR_MESSAGE,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag("nova_quick_unsaved_editor")
+        )
+    }
+    if (isSaving) {
+        QuickLoadingRow(
+            label = "Saving…",
+            modifier = Modifier.testTag("nova_quick_saving")
+        )
+    }
+}
+
+@Composable
+private fun QuickLoadingRow(label: String, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ExpressiveLoadingIndicator(modifier = Modifier.size(16.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier
+        )
     }
 }
