@@ -37,6 +37,8 @@ sealed interface UserOverviewUiState {
         val bannerUrl: String?,
         val createdAt: Int?,
         val updatedAt: Int?,
+        /** The scale this person's list scores use; null keeps the plain number. */
+        val scoreFormat: String? = null,
         val favouriteAnime: List<MediaNode>,
         val favouriteManga: List<MediaNode>,
         val favouriteCharacters: List<FavouriteCharacter>,

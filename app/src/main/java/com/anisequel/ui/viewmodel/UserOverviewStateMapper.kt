@@ -56,6 +56,7 @@ internal class UserOverviewStateMapper(
             bannerUrl = overview.bannerImage,
             createdAt = overview.createdAt,
             updatedAt = overview.updatedAt,
+            scoreFormat = overview.mediaListOptions?.scoreFormat,
             favouriteAnime = favourites?.anime?.nodes.orEmpty().distinctById(),
             favouriteManga = favourites?.manga?.nodes.orEmpty().distinctById(),
             favouriteCharacters = favourites?.characters?.nodes.orEmpty().distinctById(),

@@ -199,7 +199,7 @@ internal fun LibraryListRow(
                 horizontalAlignment = Alignment.End
             ) {
                 Text(
-                    text = score?.let { "★ $it" } ?: "—",
+                    text = score?.let { "★ ${it.label}" } ?: "—",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (score != null) {

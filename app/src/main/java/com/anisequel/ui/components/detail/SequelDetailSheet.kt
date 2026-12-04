@@ -322,6 +322,14 @@ fun SequelDetailSheet(
     val editState = remember(shownSubject.media.namespaceKey) {
         editStates.getOrPut(shownSubject.media.namespaceKey) { EntryEditState() }
     }
+    // The inline editor's optimistic value and single save loop, keyed like the
+    // full-form state above. Separate per title because a relation hop while a
+    // quick save is out must not make the new title's card show the old title's
+    // progress or hand its request to the new editor.
+    val quickEditStates = remember { mutableMapOf<String, NovaQuickEditState>() }
+    val quickEditState = remember(shownSubject.media.namespaceKey) {
+        quickEditStates.getOrPut(shownSubject.media.namespaceKey) { NovaQuickEditState() }
+    }
     // Same namespace as the state above: a null-to-ANIME fill used to re-run
     // this load and overwrite whatever the reader had typed into My Entry.
     LaunchedEffect(shownSubject.media.namespaceKey, entryEditor) {
@@ -508,6 +516,7 @@ fun SequelDetailSheet(
             entryEditor = entryEditor,
             onEditEntry = entryEditor?.let { { entrySheet.onShowChange(true) } },
             editState = editState,
+            quickEditState = quickEditState,
             showAppearance = showAppearance,
             onShowAppearanceChange = { showAppearance = it },
             showComments = showComments,
