@@ -64,6 +64,7 @@ object GraphQLQueries {
               large
             }
             bannerImage
+            mediaListOptions { scoreFormat }
             statistics {
               anime {
                 count
@@ -250,6 +251,7 @@ object GraphQLQueries {
             # schema in the 2026-11-23 privacy overhaul; a block behaves as private.
             privacy
             isBlocked
+            mediaListOptions { scoreFormat }
             statistics {
               anime {
                 count

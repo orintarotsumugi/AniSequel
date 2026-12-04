@@ -36,7 +36,9 @@ import com.anisequel.ui.components.cards.LocalMediaCardStyle
 import com.anisequel.ui.components.cards.LocalPosterOverlays
 import com.anisequel.ui.components.cards.LocalPosterSource
 import com.anisequel.ui.components.cards.LocalPosterUniqueSeasons
+import com.anisequel.ui.components.cards.LocalScoreFormat
 import com.anisequel.ui.components.detail.RepositoryEntryEditor
+import com.anisequel.ui.components.detail.ScoreFormat
 import com.anisequel.ui.components.novamarkdown.ProvideNovaCovers
 import com.anisequel.data.network.NetworkClient
 import com.anisequel.data.repository.AniListRepositoryImpl
@@ -919,6 +921,14 @@ fun AppNavigation(
             LocalListRatings provides ListRatingVisibility(
                 showMine = interfaceSettings.showMyRatings,
                 showTheirs = interfaceSettings.showTheirRatings
+            ),
+            // The list query asks AniList to normalise every score to POINT_100,
+            // which is right for comparisons and wrong for display: an eight on a
+            // ten-point account is 80 here. Handing the account's own format to
+            // the cards lets them print 8/10, 80/100, 8.5/10, 4/5 or 2/3 instead
+            // of a bare number that looks like a percentage.
+            LocalScoreFormat provides ScoreFormat.fromApi(
+                signedInViewer?.mediaListOptions?.scoreFormat
             ),
             // The art behind those captions, provided here for the same reason: one
             // picker, six card surfaces, and no way to thread it by hand that does

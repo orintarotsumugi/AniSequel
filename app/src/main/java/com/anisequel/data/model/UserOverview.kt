@@ -58,6 +58,15 @@ data class UserOverview(
     val privacy: String? = null,
     /** Whether a block is in force, which since 2026-11-23 behaves as private. */
     val isBlocked: Boolean? = null,
+    /**
+     * The scale this person's scores use.
+     *
+     * The list query normalises every entry's score to POINT_100, so a borrowed
+     * grid cannot print "8 / 10" without knowing whether the owner's scale was
+     * ten, a hundred, five or three. It rides on the profile response the screen
+     * already loads rather than costing a second request.
+     */
+    val mediaListOptions: MediaListOptions? = null,
     val statistics: UserStatistics? = null,
     val favourites: Favourites? = null,
     /**
