@@ -134,6 +134,47 @@ fun MediaNode.estimatedWatchTimeLabel(entry: SimpleMediaListEntry? = mediaListEn
     estimatedWatchTimeMinutes(entry)?.let(::formatWatchTime)
 
 /**
+ * How long the whole series would take at its own episode runtime.
+ *
+ * The denominator for the watch-time progress bar. It needs the same two facts
+ * the estimate does - a positive runtime and an announced episode count - and
+ * deliberately returns null rather than guessing when either is missing: a
+ * progress bar with an invented total is a worse lie than no bar. Manga returns
+ * null for the same reason [estimatedWatchTimeMinutes] does; chapters have no
+ * runtime.
+ */
+fun MediaNode.estimatedTotalWatchTimeMinutes(): Long? {
+    if (isManga) return null
+    val runtime = duration?.takeIf { it > 0 } ?: return null
+    val episodes = episodes?.takeIf { it > 0 } ?: return null
+    return episodes.toLong() * runtime.toLong()
+}
+
+/**
+ * [estimatedTotalWatchTimeMinutes] as the same compact label.
+ *
+ * Kept beside the watched label so the card cannot print "2h 41m of 2h 41m"
+ * because one side formatted hours and the other did not.
+ */
+fun MediaNode.estimatedTotalWatchTimeLabel(): String? =
+    estimatedTotalWatchTimeMinutes()?.let(::formatWatchTime)
+
+/**
+ * The watched share of the series, or null when there is no honest denominator.
+ *
+ * Progress is clamped to the total so a malformed over-total entry cannot draw a
+ * bar past its own end, and zero is a real fraction (an empty bar) rather than
+ * null: a tracked title with no progress still has an announced length, and the
+ * bar's empty state is what says so.
+ */
+fun MediaNode.estimatedWatchTimeFraction(entry: SimpleMediaListEntry? = mediaListEntry): Float? {
+    if (isManga) return null
+    val total = progressTotalUnits ?: return null
+    val watched = entry?.progress ?: return null
+    return (watched.coerceIn(0, total)).toFloat() / total.toFloat()
+}
+
+/**
  * A minute count as the two units a person reads it in.
  *
  * Hours are dropped when there are none and minutes are dropped when they are

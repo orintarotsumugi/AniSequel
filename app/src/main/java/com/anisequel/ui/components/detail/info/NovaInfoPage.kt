@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.clampedProgress
 import com.anisequel.data.model.displayName
+import com.anisequel.data.model.estimatedTotalWatchTimeLabel
+import com.anisequel.data.model.estimatedWatchTimeFraction
 import com.anisequel.data.model.estimatedWatchTimeLabel
 import com.anisequel.data.model.hasProgressCard
 import com.anisequel.data.model.isManga
@@ -108,6 +110,8 @@ internal fun NovaInfoPage(
     infoBackdropSource: InfoBackdropSource = InfoBackdropSource.DEFAULT,
     infoBackdropBlur: InfoBackdropBlur = InfoBackdropBlur.DEFAULT,
     infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT,
+    /** Whether the stats card draws the estimated watch-time line and its bar. */
+    showInfoWatchTime: Boolean = true,
     /**
      * AniList's recommendation row, supplied by [InfoPageHost].
      *
@@ -254,6 +258,7 @@ internal fun NovaInfoPage(
                     themeSongs = themeSongs,
                     context = context,
                     scope = scope,
+                    showInfoWatchTime = showInfoWatchTime,
                     recommendationSection = recommendationSection,
                     onOpenCover = {
                         // Not the poster, so no rectangle to expand from. Clearing the
@@ -299,6 +304,7 @@ private fun LazyListScope.novaPageItems(
     themeSongs: ThemeSongsUiState,
     context: android.content.Context,
     scope: CoroutineScope,
+    showInfoWatchTime: Boolean,
     recommendationSection: (@Composable (Modifier) -> Unit)?,
     onOpenCover: () -> Unit
 ) {
@@ -312,7 +318,11 @@ private fun LazyListScope.novaPageItems(
     val quickEditorVisible = canWriteToAniList && tracked &&
         inlineQuickEdit != null && inlineEditor != null && inlineEditState != null
     val quickDraft = inlineQuickEdit?.pending ?: inlineEditState?.confirmedEntry
-    val estimatedWatchTime = media.estimatedWatchTimeLabel()
+    val estimatedWatchTime = if (showInfoWatchTime) media.estimatedWatchTimeLabel() else null
+    val estimatedTotalWatchTime =
+        if (showInfoWatchTime) media.estimatedTotalWatchTimeLabel() else null
+    val watchTimeFraction =
+        if (showInfoWatchTime) media.estimatedWatchTimeFraction() else null
 
     subject.sequel?.let { sequel ->
         cardItem(key = "nova_parent", index = 1, entranceKey = revealKey) {
@@ -421,7 +431,9 @@ private fun LazyListScope.novaPageItems(
             media = media,
             modifier = it,
             isLoading = isDetailLoading,
-            estimatedWatchTime = estimatedWatchTime
+            estimatedWatchTime = estimatedWatchTime,
+            estimatedTotalWatchTime = estimatedTotalWatchTime,
+            watchTimeFraction = watchTimeFraction
         )
     }
 

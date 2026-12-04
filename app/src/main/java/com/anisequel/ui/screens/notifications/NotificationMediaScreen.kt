@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,18 @@ internal fun NotificationMediaScreen(
     // this route. The shared host then owns that title's detail and friends.
     var navigated by remember(mediaId, mediaType) { mutableStateOf<MediaNode?>(null) }
 
+    // The detail page is a Dialog - a window of its own - so pushing the studio
+    // route underneath it leaves that window covering the page the reader asked
+    // for until the notification route finally leaves the composition. Every other
+    // host closes its sheet before opening a studio; this one passed the callback
+    // straight through. The flag hides the sheet for the handoff, and the resume
+    // effect brings it back when the reader returns from the studio.
+    var studioHandoff by remember(mediaId, mediaType) { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        studioHandoff = false
+        onPauseOrDispose { }
+    }
+
     val details by detailHost.details.collectAsStateWithLifecycle()
     val friendRows by detailHost.friends.collectAsStateWithLifecycle()
     val friendsLoading by detailHost.friendsLoading.collectAsStateWithLifecycle()
@@ -98,11 +111,11 @@ internal fun NotificationMediaScreen(
         }
     }
 
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = !studioHandoff, onBack = onBack)
 
     val loaded = shown
     when {
-        loaded != null -> SequelDetailSheet(
+        loaded != null && !studioHandoff -> SequelDetailSheet(
             subject = AnimeDetailSubject.Media(loaded),
             onDismiss = onBack,
             onAddToPlanning = { _ -> },
@@ -118,8 +131,17 @@ internal fun NotificationMediaScreen(
             canWriteToAniList = entryEditor != null,
             entryEditor = entryEditor,
             onOpenMedia = { node -> navigated = node },
-            onOpenStudio = onOpenStudio
+            onOpenStudio = { id, name ->
+                // Close first: a Dialog stays above the route pushed behind it
+                // until this screen is disposed.
+                studioHandoff = true
+                onOpenStudio(id, name)
+            }
         )
+
+        // The studio route is on top; this screen only has to stop drawing a
+        // spinner while it waits to come back.
+        loaded != null -> Box(modifier = modifier.fillMaxSize())
 
         error != null -> MediaMessage(
             message = error.orEmpty(),

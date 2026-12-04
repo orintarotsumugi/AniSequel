@@ -218,6 +218,19 @@ data class MediaDetailData(
 )
 
 /**
+ * Payload of the paged recommendation query.
+ *
+ * A separate name from [MediaDetailData] even though the JSON shape is the same
+ * root: one is "the whole title page", the other is "the next twelve edges of
+ * one connection", and a caller that swapped them would compile and then fetch
+ * an entire detail response to append a row.
+ */
+@JsonClass(generateAdapter = true)
+data class MediaRecommendationsData(
+    @Json(name = "Media") val media: MediaNode? = null
+)
+
+/**
  * Payload of the studio query: one studio, with one page of its work.
  *
  * `Studio` and not `Page`, because AniList's `Page.media` has no `studioId`
@@ -508,6 +521,16 @@ data class MediaNode(
 
 @JsonClass(generateAdapter = true)
 data class MediaRecommendationConnection(
+    /**
+     * Whether AniList has another page of recommendations.
+     *
+     * The detail query asks for this alongside its first twelve edges, so the
+     * row knows whether reaching its end is the end of the list or the start of
+     * another request. Absent on the first release that shipped the row, and on
+     * any response that did not ask for it, which reads as "no more" rather than
+     * as an endless retry loop.
+     */
+    val pageInfo: PageInfo? = null,
     val nodes: List<MediaRecommendation>? = null
 )
 
@@ -516,6 +539,19 @@ data class MediaRecommendationConnection(
 data class MediaRecommendation(
     val rating: Int? = null,
     val mediaRecommendation: MediaNode? = null
+)
+
+/**
+ * One page of recommendation edges, with the flag that decides whether to ask again.
+ *
+ * The edges stay raw rather than pre-filtered: the row drops the current title,
+ * the other namespace and adult entries, and doing that here would make the
+ * repository know a page's namespace rule. [hasNextPage] is AniList's own flag,
+ * not "did this page come back full" - a page can be full and still be the last.
+ */
+data class MediaRecommendationPage(
+    val recommendations: List<MediaRecommendation> = emptyList(),
+    val hasNextPage: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)

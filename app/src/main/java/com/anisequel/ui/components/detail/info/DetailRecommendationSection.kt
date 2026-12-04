@@ -11,26 +11,45 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaRecommendation
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterUrl
 import com.anisequel.ui.components.cards.PosterPlaceholder
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 
 /**
  * AniList's own user-submitted recommendations on a Nova title page.
@@ -53,17 +72,79 @@ internal fun DetailRecommendationSection(
     onOpenTitle: (MediaNode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val items = remember(media.id, media.isManga, media.recommendations) {
+    val loader = LocalDetailRecommendationLoader.current
+    val namespace = media.namespaceKey
+    val firstPage = remember(namespace, media.recommendations) {
         media.aniListRecommendations()
     }
-    if (items.isEmpty()) return
+    // Page state is keyed by namespace rather than id alone: AniList's anime and
+    // manga ids are separate counters, so a shared id must not append the other
+    // title's recommendations when the sheet switches namespaces.
+    var extraPages by remember(namespace, media.recommendations) {
+        mutableStateOf(emptyList<MediaNode>())
+    }
+    var nextPage by remember(namespace, media.recommendations) { mutableIntStateOf(2) }
+    var hasNextPage by remember(namespace, media.recommendations) {
+        mutableStateOf(media.recommendations?.pageInfo?.hasNextPage == true)
+    }
+    var isLoadingMore by remember(namespace, media.recommendations) { mutableStateOf(false) }
+    var loadFailed by remember(namespace, media.recommendations) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val items = (firstPage + extraPages).distinctBy { it.id }
+    val nearEnd by remember {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            lastVisible >= layout.totalItemsCount - 2
+        }
+    }
+
+    suspend fun loadNextPage() {
+        if (loader == null || isLoadingMore || !hasNextPage) return
+        isLoadingMore = true
+        loadFailed = false
+        loader.load(media.id, media.type, nextPage)
+            .onSuccess { page ->
+                val appended = media.aniListRecommendationNodes(page.recommendations)
+                extraPages = (extraPages + appended).distinctBy { it.id }
+                nextPage += 1
+                hasNextPage = page.hasNextPage
+            }
+            .onFailure { loadFailed = true }
+        isLoadingMore = false
+    }
+
+    // One request per arrival at the end, not a poll: snapshotFlow emits when
+    // the last visible index changes, and the effect restarts only after a page
+    // has been appended. A failure keeps the end card's retry button instead.
+    LaunchedEffect(loader, namespace, items.size, hasNextPage) {
+        if (loader == null || !hasNextPage) return@LaunchedEffect
+        snapshotFlow { nearEnd }
+            .filter { it }
+            .collect { loadNextPage() }
+    }
+
+    if (items.isEmpty() && (loader == null || !hasNextPage)) return
 
     Column(modifier = modifier.fillMaxWidth()) {
         DetailRecommendationRail(
             title = "Recommendation",
             subtitle = if (media.isManga) "Similar to this manga" else "Similar to this anime",
             entries = items,
-            key = { it.id }
+            listState = listState,
+            key = { it.id },
+            footer = if (loader != null && (hasNextPage || isLoadingMore || loadFailed)) {
+                {
+                    RecommendationMoreCard(
+                        isLoading = isLoadingMore,
+                        failed = loadFailed,
+                        onLoadMore = { scope.launch { loadNextPage() } }
+                    )
+                }
+            } else {
+                null
+            }
         ) { node ->
             RecommendationCard(
                 media = node,
@@ -78,7 +159,9 @@ private fun <T> DetailRecommendationRail(
     title: String,
     subtitle: String,
     entries: List<T>,
+    listState: LazyListState,
     key: (T) -> Any,
+    footer: (@Composable () -> Unit)?,
     card: @Composable (T) -> Unit
 ) {
     Column(
@@ -102,12 +185,70 @@ private fun <T> DetailRecommendationRail(
         Spacer(modifier = Modifier.height(6.dp))
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
+            state = listState,
             contentPadding = PaddingValues(horizontal = 0.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(entries, key = key) { entry ->
                 card(entry)
             }
+            if (footer != null) {
+                item(key = "detail_recommendation_more") {
+                    footer()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The end of the rail, which is also the retry.
+ *
+ * It is a card the size of a poster rather than a floating button so the row
+ * does not change height when it appears, and so a tap target that was already
+ * under the reader's thumb while scrolling is the one that loads the next page.
+ * The auto-load above fires on the same arrival; this is for a failure and for
+ * a reader who scrolls back to it deliberately.
+ */
+@Composable
+private fun RecommendationMoreCard(
+    isLoading: Boolean,
+    failed: Boolean,
+    onLoadMore: () -> Unit
+) {
+    Surface(
+        onClick = onLoadMore,
+        enabled = !isLoading,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        modifier = Modifier
+            .width(108.dp)
+            .height(154.dp)
+            .testTag("detail_recommendation_more")
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp
+                )
+            }
+            Spacer(modifier = Modifier.height(if (isLoading) 8.dp else 2.dp))
+            Text(
+                text = when {
+                    isLoading -> "Loading"
+                    failed -> "Try again"
+                    else -> "Load more"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -173,9 +314,24 @@ private fun RecommendationCard(
  * this row is drawn on a title page, where the same unconditional filter already
  * applies to relations and the local candidate pool.
  */
-internal fun MediaNode.aniListRecommendations(): List<MediaNode> {
+internal fun MediaNode.aniListRecommendations(): List<MediaNode> =
+    aniListRecommendationNodes(recommendations?.nodes.orEmpty())
+        .take(ANILIST_DETAIL_LIMIT)
+
+/**
+ * Applies the row's namespace and safety rules to one page of raw edges.
+ *
+ * Shared with the paged follow-up so page two cannot append a manga to an anime
+ * row, the title itself back to the row, or an adult entry the first page would
+ * have dropped. Sorting each page by rating is intentional: with
+ * `sort: RATING_DESC` on both requests the pages already arrive in order, and a
+ * local sort repairs a response whose order changed between requests.
+ */
+internal fun MediaNode.aniListRecommendationNodes(
+    edges: List<MediaRecommendation>
+): List<MediaNode> {
     val wantedType = if (isManga) "MANGA" else "ANIME"
-    return recommendations?.nodes.orEmpty()
+    return edges
         .sortedByDescending { it.rating ?: 0 }
         .mapNotNull { it.mediaRecommendation }
         .filter { recommendation ->
@@ -185,7 +341,6 @@ internal fun MediaNode.aniListRecommendations(): List<MediaNode> {
                 !recommendation.isAdult
         }
         .distinctBy { it.id }
-        .take(ANILIST_DETAIL_LIMIT)
 }
 
 private const val ANILIST_DETAIL_LIMIT = 12

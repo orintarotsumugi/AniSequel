@@ -17,8 +17,8 @@ import com.anisequel.data.repository.MotionStyle
  * ## Why this file rather than `AppCustomVectors.kt`
  *
  * Custom vectors live in [AppCustomVectors] and [AppExtraVectors]; both were already
- * past the 700-line ceiling when this family was drawn, and these four glyphs share
- * one authoring rule (a 2.2dp stroke, a 3.2dp filled dot, one idea each) that the two
+ * past the 700-line ceiling when this family was drawn, and these five glyphs share
+ * one authoring rule (a 2.2dp stroke, a filled dot, one idea each) that the two
  * catch-all files do not. Splitting by subject rather than by size is the point.
  *
  * ## Why every style needs its own glyph
@@ -35,7 +35,9 @@ import com.anisequel.data.repository.MotionStyle
  *  - Instant lands against a wall and does not ease;
  *  - Snappy is the existing bolt, the one glyph in the set already about speed;
  *  - Chill is a spring: it passes the rest line twice before settling;
- *  - Floaty is a drift - the same dot, repeated, getting further away.
+ *  - Floaty is a drift - the same dot, repeated, getting further away;
+ *  - Dreamy is one long arc with a single dot still on it, because the movement
+ *    has not stopped.
  */
 object MotionVectors {
 
@@ -117,7 +119,7 @@ object MotionVectors {
     /**
      * Floaty: the same dot, three times, further apart.
      *
-     * The other four styles have a line because they have a path. Floaty is the one
+     * The other five styles have a line because they have a path. Floaty is the one
      * that drifts, so it is drawn as the trail itself: a dot and the two it left
      * behind, shrinking as they fall away. Nothing in it is angular - there is no
      * curve because the movement is too slow to see a shape in.
@@ -142,7 +144,16 @@ object MotionVectors {
     }
 
     /**
-     * Dreamy: a single slow drift, the softest mark in the set.
+     * Dreamy: one long, unhurried arc with the dot still travelling on it.
+     *
+     * It used to be Floaty's three shrinking dots drawn a little smaller and
+     * shifted up and right. The two styles are different choices in the same
+     * picker, and a scaled copy is the same picture to the reader comparing
+     * them - the reduction that made Floaty a trail had already been applied.
+     * Floaty is the dots left behind; Dreamy keeps one continuous path and one
+     * dot at the leading end, because the movement has not stopped yet. The arc
+     * starts and ends level, so it reads as slow rather than as Smooth's
+     * oscillation.
      */
     val MotionDream: ImageVector by lazy {
         ImageVector.Builder(
@@ -153,12 +164,20 @@ object MotionVectors {
             viewportHeight = 24f
         ).apply {
             path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(2.8f, 17.2f)
+                curveTo(7.2f, 17.2f, 8.6f, 12.4f, 11.8f, 9.8f)
+                curveTo(15f, 7.2f, 17.2f, 6.2f, 20.2f, 6.2f)
+            }
+            path(
                 fill = SolidColor(Color.White),
                 pathFillType = PathFillType.NonZero
             ) {
-                circle(cx = 18.5f, cy = 5.5f, radius = 2.2f)
-                circle(cx = 13.5f, cy = 10.5f, radius = 1.6f)
-                circle(cx = 9.5f, cy = 15.5f, radius = 1.1f)
+                circle(cx = 20.2f, cy = 6.2f, radius = 2.7f)
             }
         }.build()
     }
@@ -166,9 +185,9 @@ object MotionVectors {
     /**
      * The Motion section's own header mark: two travel lines and a dot.
      *
-     * Deliberately not one of the five styles. The section used to borrow Smooth's
+     * Deliberately not one of the six styles. The section used to borrow Smooth's
      * waves, so the header of "how much the app animates" was a picture of one of its
-     * five answers - the same trap Snappy and Floaty were in.
+     * six answers - the same trap Snappy and Floaty were in.
      */
     val MotionTrail: ImageVector by lazy {
         ImageVector.Builder(
@@ -203,7 +222,7 @@ object MotionVectors {
  * The mark for [style], defined once.
  *
  * The picker draws it, the preview puts it on the press capsule, and
- * `VectorIconsTest` asserts the five are distinct - so a style cannot be added
+ * `VectorIconsTest` asserts the six are distinct - so a style cannot be added
  * without a glyph, and two styles cannot quietly share one again.
  */
 fun motionGlyph(style: MotionStyle): ImageVector = when (style) {
@@ -218,10 +237,11 @@ fun motionGlyph(style: MotionStyle): ImageVector = when (style) {
 /**
  * One filled circle, as two cubics.
  *
- * `PathBuilder` has no primitive for a circle, and this family draws five of them at
- * two radii; spelling out six `curveTo` coordinates per dot was how the first draft
- * ended up with two dots at slightly different sizes. The handle length is the usual
- * 1.12 x radius, which is close enough to a true circle that no edge shows at 18dp.
+ * `PathBuilder` has no primitive for a circle, and this family draws several of
+ * them at different radii; spelling out six `curveTo` coordinates per dot was how
+ * the first draft ended up with two dots at slightly different sizes. The handle
+ * length is the usual 1.12 x radius, which is close enough to a true circle that
+ * no edge shows at 18dp.
  */
 private fun PathBuilder.circle(cx: Float, cy: Float, radius: Float) {
     val handle = radius * 1.12f
