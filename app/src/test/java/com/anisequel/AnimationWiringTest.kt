@@ -354,8 +354,9 @@ class AnimationWiringTest {
             player.contains(".animate().alpha(") || viewer.contains(".animate().alpha(")
         )
         assertTrue(
-            "the dialog entrance must still settle exactly at 1",
-            viewer.contains("entrance.snapTo(1f)")
+            "the dialog entrance starts at zero and settles exactly at 1",
+            viewer.contains("entrance.snapTo(0f)") &&
+                viewer.contains("entrance.animateTo(1f")
         )
         assertTrue(
             "the loading ring is a sibling over the visible player",
