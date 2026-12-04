@@ -1,5 +1,11 @@
 package com.anisequel
 
+import com.anisequel.ui.components.detail.info.DOCKED_BAR_AT
+import com.anisequel.ui.components.detail.info.LOCKUP_FADE_FROM
+import com.anisequel.ui.components.detail.info.LOCKUP_FADE_TO
+import com.anisequel.ui.components.detail.info.lockupAlpha
+import com.anisequel.ui.components.detail.info.sectionRevealStart
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -64,6 +70,16 @@ class InfoFloatingBarKeyingTest {
     private val infoPage = File(
         findProjectRoot(),
         "app/src/main/java/com/anisequel/ui/components/detail/info/InfoScroll.kt"
+    )
+
+    private val infoHero = File(
+        findProjectRoot(),
+        "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoHero.kt"
+    )
+
+    private val infoListPage = File(
+        findProjectRoot(),
+        "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoPage.kt"
     )
 
     private fun findProjectRoot(): File {
@@ -131,6 +147,75 @@ class InfoFloatingBarKeyingTest {
                 "is what rebuilds the threshold when the page is given another " +
                 "title's scroll state:\n$source",
             source.contains("remember(collapse) {")
+        )
+    }
+
+    /**
+     * The handover the constants describe has to actually be read.
+     *
+     * [LOCKUP_FADE_FROM] and [LOCKUP_FADE_TO] lived in `InfoMotion.kt` while only
+     * the bar's [DOCKED_BAR_AT] was consulted, so the hero's title stayed at full
+     * strength behind a docked bar already printing the same title. This pins the
+     * curve and the line that applies it.
+     */
+    @Test
+    fun `the hero lockup fades before the docked bar has finished arriving`() {
+        assertEquals(1f, lockupAlpha(0f), 0f)
+        assertEquals(1f, lockupAlpha(LOCKUP_FADE_FROM), 0f)
+        assertEquals(0f, lockupAlpha(LOCKUP_FADE_TO), 0f)
+
+        val atBar = lockupAlpha(DOCKED_BAR_AT)
+        assertTrue(
+            "the docked bar arrives inside the lockup's fade window; the lockup " +
+                "must still be visible then, not already gone: $atBar",
+            atBar > 0f && atBar < 1f
+        )
+
+        assertTrue("could not read ${infoHero.path}", infoHero.isFile)
+        assertTrue(
+            "the hero's lockup no longer reads `lockupAlpha(collapse())`; the " +
+                "fade constants are dead again and the title will sit behind the " +
+                "docked bar.",
+            infoHero.readText().contains("lockupAlpha(collapse())")
+        )
+    }
+
+    /**
+     * A section first composed while scrolling must not replay the opening.
+     *
+     * LazyColumn composes only what is near the viewport, so a section first
+     * reached ten seconds later used to start its own fade-and-rise under the
+     * reader's finger. The gate is read once, at first composition.
+     */
+    @Test
+    fun `a section first composed after scrolling starts settled`() {
+        assertEquals(
+            "a section composed for the page's opening still starts hidden",
+            0f,
+            sectionRevealStart(played = false, entranceOpen = true),
+            0f
+        )
+        assertEquals(
+            "a section first composed after the gate closed must start settled",
+            1f,
+            sectionRevealStart(played = false, entranceOpen = false),
+            0f
+        )
+        assertEquals(
+            "a section whose reveal already played must start settled",
+            1f,
+            sectionRevealStart(played = true, entranceOpen = true),
+            0f
+        )
+
+        assertTrue("could not read ${infoListPage.path}", infoListPage.isFile)
+        val source = infoListPage.readText()
+        assertTrue(
+            "the page no longer closes `LocalInfoEntranceOpen` when the list " +
+                "leaves the top; every section scrolled into view will animate " +
+                "again.",
+            source.contains("entranceOpen = false") &&
+                source.contains("LocalInfoEntranceOpen provides entranceOpen")
         )
     }
 }

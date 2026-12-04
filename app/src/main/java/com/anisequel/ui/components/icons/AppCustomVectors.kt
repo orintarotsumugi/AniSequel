@@ -650,6 +650,38 @@ val FullscreenCollapse: ImageVector by lazy {
 }
 
     /**
+     * The Info page's own way out.
+     *
+     * The Material filled `Close` is a solid polygon: at the 19dp the hero's
+     * translucent circle gives it, the two bars nearly touch where they cross and
+     * the centre closes into a small knot. On a busy banner that knot reads as a
+     * shape *inside* the button rather than as an X. Two round-capped strokes keep
+     * the crossing open at that size and match the hand-authored controls around
+     * it; the Material glyph stays on the surfaces that draw it at 22dp or larger.
+     */
+    val InfoClose: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "InfoClose",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.8f, 6.8f)
+                lineTo(17.2f, 17.2f)
+                moveTo(17.2f, 6.8f)
+                lineTo(6.8f, 17.2f)
+            }
+        }.build()
+    }
+
+    /**
      * The comment composer's bold control.
      *
      * A drawn `B` rather than the Material `FormatBold` glyph, which lives in

@@ -9,6 +9,7 @@ import com.anisequel.ui.components.icons.MotionVectors
 import com.anisequel.ui.components.icons.motionGlyph
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Method
@@ -127,6 +128,35 @@ class VectorIconsTest {
                 "between Floaty and Dreamy is shown the same picture twice.",
             floaty.size == dreamy.size &&
                 floaty.map { it.pathData.size } == dreamy.map { it.pathData.size }
+        )
+    }
+
+    /**
+     * The Info page closes at 19dp, where the filled Material X closes up.
+     *
+     * This is a shape regression rather than a preference: the filled polygon's
+     * two bars meet in a tiny knot at the hero's icon size, which read as a shape
+     * inside the button. The replacement is two round-capped strokes, so a future
+     * "tidy" that swaps it back for `Icons.Default.Close` fails here.
+     */
+    @Test
+    fun `the info close is a stroked cross rather than the filled Material glyph`() {
+        val paths = AppCustomVectors.InfoClose.root.filterIsInstance<VectorPath>()
+
+        assertEquals(
+            "the Info close should be one path of two crossing bars",
+            1,
+            paths.size
+        )
+        val cross = paths.single()
+        assertNotNull(
+            "the Info close must be stroked; a filled X is the glyph that knots at 19dp",
+            cross.stroke
+        )
+        assertEquals(
+            "two moveTo/lineTo pairs are the two bars of the cross",
+            4,
+            cross.pathData.size
         )
     }
 
