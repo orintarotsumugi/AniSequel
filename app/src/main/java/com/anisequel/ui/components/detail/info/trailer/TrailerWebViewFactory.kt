@@ -93,116 +93,141 @@ internal fun createNovaTrailerPlayer(
             isCurrentAttempt = isCurrentAttempt,
             onSignal = onSignal
         )
-        webViewClient = object : WebViewClient() {
-            // There is deliberately no `onPageFinished` signal: it fires for the
-            // wrapper document, not for the player, and treating it as ready is
-            // what used to reveal a black frame. Only the IFrame API's own onReady
-            // unlocks the transport.
-            override fun onPageFinished(view: WebView?, url: String?) = Unit
-
-            // Chromium killed the renderer under memory pressure. The view keeps
-            // its last pixels while every script, including the wrapper's, is gone.
-            // Reporting the crash turns a frozen frame into the retry panel; the
-            // viewer unmounts the WebView, which destroys the dead process.
-            override fun onRenderProcessGone(
-                view: WebView?,
-                detail: RenderProcessGoneDetail?
-            ): Boolean {
-                if (!isDismissing() && isCurrentAttempt()) {
-                    onTransportFailure(NOVA_TRAILER_CODE_RENDERER_GONE)
-                }
-                // True means the app handled it. Returning false makes the
-                // platform terminate the process, which the reader sees as the
-                // app closing when the trailer fills memory.
-                return true
-            }
-
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean {
-                if (isDismissing() || !isCurrentAttempt()) return true
-                val target = request?.url?.toString() ?: return false
-                if (staysInNovaTrailer(target, request.isForMainFrame)) return false
-                // Everything else leaves the frame. Only a web page is worth
-                // handing to another app; the player's own `about:blank`, `data:`
-                // and `blob:` scaffolding is not a link the reader chose.
-                if (isNovaTrailerWebUrl(target)) {
-                    openExternalUrlOrCopy(context, target)
-                }
-                return true
-            }
-
-            // A page that never arrives used to leave the view invisible until the
-            // watchdog and then blame YouTube for not answering. The main frame is
-            // the only frame read here: the embed requests ads, posters and
-            // measurement beacons, and one of those failing is not the trailer
-            // failing.
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
-            ) {
-                if (request?.isForMainFrame != true) return
-                if (isDismissing() || !isCurrentAttempt()) return
-                onTransportFailure(NOVA_TRAILER_CODE_LOAD_FAILED)
-            }
-
-            override fun onReceivedHttpError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                errorResponse: WebResourceResponse?
-            ) {
-                if (request?.isForMainFrame != true) return
-                if (isDismissing() || !isCurrentAttempt()) return
-                onTransportFailure(NOVA_TRAILER_CODE_LOAD_FAILED)
-            }
-        }
-
-        // The page starts loading on the first layout that has a size. A dialog can
-        // be composed before its window is attached, and this page sizes the iframe
-        // from the viewport: a load against width 0 is a frame YouTube cannot fill.
-        var loadPending = true
-        var layoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
-        fun loadWhenVisible() {
-            if (!loadPending || isDismissing() || !isCurrentAttempt()) return
-            if (!webView.isAttachedToWindow || !webView.isShown) return
-            if (webView.width <= 0 || webView.height <= 0) return
-            loadPending = false
-            layoutListener?.let { listener ->
-                val observer = webView.viewTreeObserver
-                if (observer.isAlive) observer.removeOnGlobalLayoutListener(listener)
-            }
-            webView.loadDataWithBaseURL(
-                NOVA_TRAILER_BASE_URL,
-                html,
-                "text/html",
-                "UTF-8",
-                null
-            )
-        }
-
-        val listener = ViewTreeObserver.OnGlobalLayoutListener { loadWhenVisible() }
- layoutListener = listener
-        viewTreeObserver.addOnGlobalLayoutListener(listener)
-        addOnAttachStateChangeListener(
-            object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(view: View) {
-                    view.post { loadWhenVisible() }
-                }
-
-                override fun onViewDetachedFromWindow(view: View) {
-                    layoutListener?.let { listener ->
-                        val observer = view.viewTreeObserver
-                        if (observer.isAlive) observer.removeOnGlobalLayoutListener(listener)
-                    }
-                    view.removeOnAttachStateChangeListener(this)
-                }
-            }
+        webViewClient = NovaTrailerWebViewClient(
+            context = context,
+            isDismissing = isDismissing,
+            isCurrentAttempt = isCurrentAttempt,
+            onTransportFailure = onTransportFailure
         )
-        post { loadWhenVisible() }
+        installNovaTrailerLoadGate(
+            webView = webView,
+            html = html,
+            isDismissing = isDismissing,
+            isCurrentAttempt = isCurrentAttempt
+        )
     }
     return webView
+}
+
+private fun installNovaTrailerLoadGate(
+    webView: WebView,
+    html: String,
+    isDismissing: () -> Boolean,
+    isCurrentAttempt: () -> Boolean
+) {
+    // The page starts loading on the first layout that has a size. A dialog can
+    // be composed before its window is attached, and this page sizes the iframe
+    // from the viewport: a load against width 0 is a frame YouTube cannot fill.
+    var loadPending = true
+    var layoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
+    fun loadWhenVisible() {
+        if (!loadPending || isDismissing() || !isCurrentAttempt()) return
+        if (!webView.isAttachedToWindow || !webView.isShown) return
+        if (webView.width <= 0 || webView.height <= 0) return
+        loadPending = false
+        layoutListener?.let { listener ->
+            val observer = webView.viewTreeObserver
+            if (observer.isAlive) observer.removeOnGlobalLayoutListener(listener)
+        }
+        webView.loadDataWithBaseURL(
+            NOVA_TRAILER_BASE_URL,
+            html,
+            "text/html",
+            "UTF-8",
+            null
+        )
+    }
+
+    val listener = ViewTreeObserver.OnGlobalLayoutListener { loadWhenVisible() }
+    layoutListener = listener
+    webView.viewTreeObserver.addOnGlobalLayoutListener(listener)
+    webView.addOnAttachStateChangeListener(
+        object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                view.post { loadWhenVisible() }
+            }
+
+            override fun onViewDetachedFromWindow(view: View) {
+                layoutListener?.let { listener ->
+                    val observer = view.viewTreeObserver
+                    if (observer.isAlive) observer.removeOnGlobalLayoutListener(listener)
+                }
+                view.removeOnAttachStateChangeListener(this)
+            }
+        }
+    )
+    webView.post { loadWhenVisible() }
+}
+
+private class NovaTrailerWebViewClient(
+    private val context: Context,
+    private val isDismissing: () -> Boolean,
+    private val isCurrentAttempt: () -> Boolean,
+    private val onTransportFailure: (Int) -> Unit
+) : WebViewClient() {
+    // There is deliberately no `onPageFinished` signal: it fires for the
+    // wrapper document, not for the player, and treating it as ready is
+    // what used to reveal a black frame. Only the IFrame API's own onReady
+    // unlocks the transport.
+    override fun onPageFinished(view: WebView?, url: String?) = Unit
+
+    // Chromium killed the renderer under memory pressure. The view keeps
+    // its last pixels while every script, including the wrapper's, is gone.
+    // Reporting the crash turns a frozen frame into the retry panel; the
+    // viewer unmounts the WebView, which destroys the dead process.
+    override fun onRenderProcessGone(
+        view: WebView?,
+        detail: RenderProcessGoneDetail?
+    ): Boolean {
+        if (!isDismissing() && isCurrentAttempt()) {
+            onTransportFailure(NOVA_TRAILER_CODE_RENDERER_GONE)
+        }
+        // True means the app handled it. Returning false makes the
+        // platform terminate the process, which the reader sees as the
+        // app closing when the trailer fills memory.
+        return true
+    }
+
+    override fun shouldOverrideUrlLoading(
+        view: WebView?,
+        request: WebResourceRequest?
+    ): Boolean {
+        if (isDismissing() || !isCurrentAttempt()) return true
+        val target = request?.url?.toString() ?: return false
+        if (staysInNovaTrailer(target, request.isForMainFrame)) return false
+        // Everything else leaves the frame. Only a web page is worth
+        // handing to another app; the player's own `about:blank`, `data:`
+        // and `blob:` scaffolding is not a link the reader chose.
+        if (isNovaTrailerWebUrl(target)) {
+            openExternalUrlOrCopy(context, target)
+        }
+        return true
+    }
+
+    // A page that never arrives used to leave the view invisible until the
+    // watchdog and then blame YouTube for not answering. The main frame is
+    // the only frame read here: the embed requests ads, posters and
+    // measurement beacons, and one of those failing is not the trailer
+    // failing.
+    override fun onReceivedError(
+        view: WebView?,
+        request: WebResourceRequest?,
+        error: WebResourceError?
+    ) {
+        if (request?.isForMainFrame != true) return
+        if (isDismissing() || !isCurrentAttempt()) return
+        onTransportFailure(NOVA_TRAILER_CODE_LOAD_FAILED)
+    }
+
+    override fun onReceivedHttpError(
+        view: WebView?,
+        request: WebResourceRequest?,
+        errorResponse: WebResourceResponse?
+    ) {
+        if (request?.isForMainFrame != true) return
+        if (isDismissing() || !isCurrentAttempt()) return
+        onTransportFailure(NOVA_TRAILER_CODE_LOAD_FAILED)
+    }
 }
 
 /**
