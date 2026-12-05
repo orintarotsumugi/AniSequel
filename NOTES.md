@@ -5129,3 +5129,142 @@ is given, not in a value a JVM test can read: `TrailerResolverTest`,
 animation/typography pins in `AnimationWiringTest` and `CountedCopyTest`.
 Nothing here was run on a device in this environment; CI compiles it, and the PR
 separates the confirmed causes from the ones that still need a phone.
+
+---
+
+## 2.8.7: the theme player gets a transport, and the trailer keeps its player
+
+Two surfaces, one theme: a dialog is not a destination, so neither Compose nor the
+platform stops anything it opens.
+
+### The theme player drives both tracks
+
+`ThemeSongPlaybackStages.kt` now holds the two engines and the one transport.
+`ThemeSongVideoStage` is still a framework `VideoView` - it owns the surface
+attach/detach dance, and a hand-built `MediaPlayer` plus surface is exactly the
+place the audio-over-black failure comes back - but it no longer attaches a
+`MediaController`. `ThemeSongAudioStage` is still a `MediaPlayer`, and it is no
+longer a single play button. Both poll their player into
+`ThemeSongPlaybackState` (`ThemeSongPlayback.kt`) every 400ms and draw
+`ThemeSongTransportBar`: elapsed, a draggable track, total, and rewind/play/forward
+- the trailer's transport vocabulary, labelled "theme" so a screen reader is not
+told the wrong thing is playing.
+
+The state object is a plain class over snapshot state, which is why the ordering
+rules are JVM-testable (`ThemeSongTransportTest`): a zero duration is not a prepared
+source, a first-frame zero cannot erase a known length, the last quarter second is
+"finished" so the button becomes replay, and a seek draft outside the track is
+clamped to it.
+
+**The lifecycle rule.** A dialog window can stay `RESUMED` while the app is gone, so
+the dialog reads `rememberIsResumed()` (the Activity's lifecycle) and passes
+`paused` down. Each stage pauses its own player when the screen goes away and does
+not restart it on return: the reader pressed play once, and a theme that resumes by
+itself in the background is not something they asked for. A `DisposableEffect(url)`
+per stage is what stops the previous session when the track is switched or another
+theme opens.
+
+The header now spells out which half of the show is playing (`ThemeSong.kindLabel`:
+"Opening 1", "Ending 2") because OP1 is card shorthand, not a sentence.
+
+### Fullscreen moves the trailer's stage instead of rebuilding it
+
+`NovaTrailerViewerContent` used to call `NovaTrailerStage` in both branches - one for
+the portrait frame, one for fullscreen. Two call sites are two compositions, so
+toggling fullscreen left one and entered the other: `AndroidView` ran its factory
+again, a new `WebView` loaded the wrapper, the old one was released, and the trailer
+restarted from the beginning. The stage is now one `movableContentOf` that is
+invoked in both layouts, so the same composition - the same view, the same page, the
+same position - moves into the full-screen frame. `dismissing` is passed as an
+argument rather than captured, because the lambda is remembered and a captured flag
+would be the value from the frame it was built.
+
+`NovaTrailerViewerTest` counts the call sites: one `NovaTrailerStage(`, invoked
+twice.
+
+Not run on a device in this environment. `./gradlew test` is CI's job here; the
+theme player's controls, the VideoView surface on a real WebM and the fullscreen
+transition are the parts that still need a phone.
+
+---
+
+## 2.8.8: the two players are Dantotsu's, ported
+
+Dantotsu's maintainer gave permission to reuse the code itself, so this release stops
+imitating Dantotsu's players and ships them. The mapping is in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); what follows is why each piece
+looks the way it does once it is in this app.
+
+### The trailer's document and bridge
+
+`TrailerBannerHelper` came across whole: the page that builds `YT.Player` itself, the
+fill-the-frame CSS (`177.78vh` and `scale(1.12)`, so YouTube's own letterbox never
+shows as black bands inside a black surface), `autoplay: 1` with `mute: 1` (a banner
+that waits to be unmuted is a frozen poster, and browsers refuse an unmuted autoplay
+anyway), `loop: 1` *plus* `playlist: <id>` *plus* the state-0 replay, and the ten
+second `setTimeout` that reports a player that never arrived.
+
+The page reports through a `JavascriptInterface` named `TrailerBridge`
+(`onReady`, `onStateChanged`, `onError`), which replaces the `console.log` protocol
+this app used to parse. That is the shorter path - the page hands over the number it
+computed instead of its decimal spelling - and it is what Dantotsu's page already
+calls, so the document did not have to be taught a second channel. The interface is
+added before the load and removed in `releaseView`, because injected objects only
+appear on the next page load and an interface left on a destroyed view is a callable
+surface with nothing behind it.
+
+**Two deviations, both load-bearing.** The document is loaded under
+`NOVA_TRAILER_ORIGIN`, not Dantotsu's `https://www.youtube-nocookie.com`: that base
+URL is this app's recorded error-152 cause (every trailer "unavailable" before a
+frame played), and the app origin is what supplies the `Referer` YouTube refuses
+embeds without. And `__trailerCmd` grew optional arguments plus a
+`__trailerSnapshot` function, because this app's transport seeks and shows a clock
+and Dantotsu's banner had play/pause/mute only. `MIXED_CONTENT_ALWAYS_ALLOW` is the
+one setting not carried over; everything this page loads is `https`.
+
+The state machine, the error panel and the transport are still this app's, so a
+refusal still says *which* refusal it was, and fullscreen still moves the one stage
+(`movableContentOf`) instead of building a second WebView.
+
+### The theme song's audio engine
+
+`createThemeMediaPlayer` and its `stopThemeAudio` disposal order came across as
+`ThemeSongMediaEngine.kt`: music `AudioAttributes`, prepared/completion/error
+listeners, `true` from `onError` so the platform does not add its own dialog on top of
+ours, and stop-before-release. The caller's `disposed` flag is Dantotsu's `isAdded`
+check - a prepare that outlives the screen releases the player rather than starting
+under nothing.
+
+Dantotsu's theme *video* path is the component that could not be reused: it is
+`MpvPlayerActivity.launchStandaloneStream`, a second Activity with an mpv engine.
+Adding that beside the Compose dialog would be a second player stack in an app that
+has no other one, so `ThemeSongVideoStage` (the framework `VideoView`, the surface
+that avoids the audio-over-black failure) stays.
+
+### The licence is not silently changed
+
+That code is UPL-1.0, which is GPLv3 plus a public-source rule. Distributing it under
+this repository's MIT `LICENSE` would be a violation, so the project has to be
+relicensed before this can merge. That is the maintainer's decision, not a side effect
+of a port, and `THIRD-PARTY-NOTICES.md` states it rather than making it.
+
+Not run on a device here either: CI compiles it and runs the JVM tests, and the things
+that still need a phone are the muted autoplay actually starting, the loop rejoining
+seamlessly, `__trailerSnapshot` on a real WebView, and the `.ogg` engine on a stream
+that 404s.
+
+### v2.8.7 shipped none of this, so its notes moved
+
+The branch that carried the theme player reached `main` by accident and was reverted
+forward. The tag and the release named v2.8.7 point at that revert, so the APK
+published as v2.8.7 - build 1059 - is 2.8.6's content: the theme player and the
+fullscreen fix are not in it, and its committed `gradle.properties` still says 2.8.6.
+
+Before this landed, `assets/changelog.json` listed the theme work under a 2.8.7 block
+and the port under 2.8.8. The in-app What's new card renders only the newest block, so
+a reader updating from 2.8.6 would have been shown the port without the feature it was
+ported for. The 2.8.7 entries are folded into 2.8.8 and the 2.8.7 block is removed;
+v2.8.7 should be deleted from Releases rather than rebuilt, because a rebuild from this
+branch would publish an APK whose own `versionName` says 2.8.8 under a v2.8.7 tag.
+The ledger now runs 2.8.6 -> 2.8.8, and `VersionBaselineTest` allows that gap: it pins
+the position of the newest block, not the absence of numbers.

@@ -4,7 +4,7 @@ import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.view.View
 import android.view.ViewTreeObserver
-import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -15,6 +15,17 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.anisequel.ui.components.openExternalUrlOrCopy
+
+/*
+ * The bridge and the WebView settings block are ported from Dantotsu
+ * `ani.dantotsu.media.TrailerBannerHelper` (commit ce43dee), © the Dantotsu
+ * contributors, licensed under the Unabandon Public License 1.0 (GPLv3 plus the
+ * public-source requirement). Reused with the author's permission; see
+ * THIRD-PARTY-NOTICES.md. The state-0 replay is Dantotsu's, kept with the loop it
+ * belongs to.
+ *
+ * Kept from AniSequel: the navigation policy, the load gate and the failure codes.
+ */
 
 /**
  * Builds the one WebView the trailer viewer owns, with the security policy and the
@@ -35,12 +46,26 @@ import com.anisequel.ui.components.openExternalUrlOrCopy
  * percentages of the viewport, so loading it before layout would give the embed a
  * frame with no size. The view stays visible throughout; only the page waits.
  *
- * ## Console in, script out
+ * ## Bridge in, script out
  *
- * The page reports through `console.log`, which needs no `JavascriptInterface` and
- * exposes no callable surface to the iframe. Commands go in through
- * `evaluateJavascript`. [TrailerEmbedPage] owns the string protocol; this file owns
- * the clients and the load.
+ * The page reports through the `TrailerBridge` interface, which is Dantotsu's
+ * channel and is kept with their document: `onReady`, `onStateChanged` and
+ * `onError` are the three events the IFrame API raises, and a bridge method is the
+ * shortest path from that event to the reducer. The interface is added to this one
+ * `WebView` - a view this app built and loaded a document it wrote - before the
+ * page is loaded, and removed again on release. Commands go the other way through
+ * `evaluateJavascript`, which the page cannot call back through.
+ *
+ * It replaces a `console.log` protocol that used to be parsed out of the console.
+ * That channel was never Dantotsu's, needed a parser on both sides of the language
+ * boundary, and could not carry a value with a fractional part safely; the bridge
+ * hands over the number JS actually produced.
+ *
+ * One Dantotsu setting is deliberately not carried over: they allow mixed content
+ * (`MIXED_CONTENT_ALWAYS_ALLOW`) and this app does not. The document, the API
+ * script and the embed are all `https`, so nothing in this page needs an `http`
+ * subresource, and the permissive mode would only widen what a page the app does
+ * not control may load.
  */
 internal fun createNovaTrailerPlayer(
     context: Context,
@@ -72,6 +97,10 @@ internal fun createNovaTrailerPlayer(
         settings.allowFileAccessFromFileURLs = false
         settings.allowUniversalAccessFromFileURLs = false
         settings.loadsImagesAutomatically = true
+        // Dantotsu's own pair: the document sizes its player from the viewport, so
+        // the view has to report a real wide viewport and a page that fits it.
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.mediaPlaybackRequiresUserGesture = false
         settings.setSupportMultipleWindows(false)
@@ -88,11 +117,19 @@ internal fun createNovaTrailerPlayer(
         isHorizontalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
 
-        webChromeClient = NovaTrailerChromeClient(
-            isDismissing = isDismissing,
-            isCurrentAttempt = isCurrentAttempt,
-            onSignal = onSignal
+        // Before the load: the document's first event is `onReady` from a script
+        // that runs as it parses, and an interface added afterwards would be a
+        // function this page has already called and found missing.
+        addJavascriptInterface(
+            TrailerBridge(
+                webView = webView,
+                isDismissing = isDismissing,
+                isCurrentAttempt = isCurrentAttempt,
+                onSignal = onSignal
+            ),
+            TRAILER_BRIDGE_NAME
         )
+        webChromeClient = NovaTrailerChromeClient()
         webViewClient = NovaTrailerWebViewClient(
             context = context,
             isDismissing = isDismissing,
@@ -231,28 +268,77 @@ private class NovaTrailerWebViewClient(
 }
 
 /**
- * The page's only channel out.
+ * The name the ported document calls; it is a literal in the page's script too.
  *
- * YouTube's own console noise is passed to the platform logger; a line with this
- * app's prefix is parsed and delivered. There is no `JavascriptInterface` here for
- * the same reason: a bridge would give a frame this app does not control a callable
- * surface, and the page only needs to say one string.
+ * Internal, not private: the release path removes the interface by name, and a
+ * second spelling of it there would compile and then quietly fail to remove
+ * anything - the view would be destroyed with its channel still addable.
  */
-internal class NovaTrailerChromeClient(
+internal const val TRAILER_BRIDGE_NAME = "TrailerBridge"
+
+/**
+ * Dantotsu's page-to-app channel, ported with its document.
+ *
+ * Three methods, all one-way, all reporting: a JavaScript interface is a callable
+ * surface, so it exposes nothing but these. They are invoked from the page's own
+ * script thread and post to the view before touching state, because the reducer is
+ * read by the composition on the UI thread.
+ *
+ * The `state == 0` branch is Dantotsu's seamless loop: YouTube reports a finished
+ * video, and the page is told to start it again in the same frame. The bridge
+ * reports that as playing rather than as ended, so the app's transport never flips
+ * to a replay glyph on a trailer that is already restarting.
+ */
+internal class TrailerBridge(
+    private val webView: WebView,
     private val isDismissing: () -> Boolean,
     private val isCurrentAttempt: () -> Boolean,
     private val onSignal: (NovaTrailerSignal) -> Unit
-) : WebChromeClient() {
-    override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-        if (isDismissing() || !isCurrentAttempt()) return true
-        val signal = parseNovaTrailerSignal(message.message())
-            ?: return super.onConsoleMessage(message)
-        onSignal(signal)
-        return true
+) {
+    @JavascriptInterface
+    fun onReady(duration: Double) {
+        webView.post {
+            if (!isDismissing() && isCurrentAttempt()) {
+                onSignal(NovaTrailerSignal.Ready(duration.toFloat()))
+            }
+        }
     }
 
-    // A video page has no business asking this app for the camera or microphone.
-    // The default is a denial too, but stating it here keeps the policy in one place.
+    @JavascriptInterface
+    fun onStateChanged(state: Int) {
+        webView.post {
+            if (isDismissing() || !isCurrentAttempt()) return@post
+            if (state == NOVA_TRAILER_STATE_ENDED) {
+                // Dantotsu's seamless loop, sent through the same guarded command
+                // path as the transport: a replay that arrives after the view was
+                // released must be a no-op, not an exception on a destroyed view.
+                playNovaTrailer(webView)
+                onSignal(NovaTrailerSignal.StateChanged(NOVA_TRAILER_STATE_PLAYING))
+            } else {
+                onSignal(NovaTrailerSignal.StateChanged(state))
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun onError(code: Int) {
+        webView.post {
+            if (!isDismissing() && isCurrentAttempt()) {
+                onSignal(NovaTrailerSignal.Failed(code))
+            }
+        }
+    }
+}
+
+/**
+ * The `WebChromeClient`: one policy, and no channel.
+ *
+ * Nothing here reports playback any more - the bridge does - so there is no console
+ * override left to keep: its default hands a line to the platform logger, which is
+ * exactly what YouTube's own noise needs. The permission denial is this app's own: a
+ * video page has no business asking for the camera or microphone.
+ */
+internal class NovaTrailerChromeClient : WebChromeClient() {
     override fun onPermissionRequest(request: PermissionRequest) {
         request?.deny()
     }

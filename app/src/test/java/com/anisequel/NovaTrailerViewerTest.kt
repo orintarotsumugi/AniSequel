@@ -1,6 +1,7 @@
 package com.anisequel
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,9 +32,62 @@ class NovaTrailerViewerTest {
             "a forced layer on Chromium's video plane is the black-picture bug",
             player.contains("setLayerType(")
         )
+    }
+
+    @Test
+    fun `the page's bridge reports and does nothing else`() {
+        val player = codeOnly(source(EMBED))
+        val controller = codeOnly(source(CONTROLLER))
+
+        // The document is Dantotsu's, and so is its channel: it used to report
+        // through console lines this app parsed, and a parser on both sides of a
+        // language boundary was the part that could drift. The rule this replaced
+        // was "no bridge at all", and the requirement behind it still holds, so it
+        // is what this pins: the interface reports, it cannot be asked to do
+        // anything, and it lives no longer than the view it was added to.
+        assertTrue("the page reports through the bridge", player.contains("addJavascriptInterface("))
+        val bridge = functionBody(player, "internal class TrailerBridge(")
+        assertEquals(
+            "three reporting methods, and no command surface",
+            3,
+            bridge.split("@JavascriptInterface").size - 1
+        )
+        assertTrue(bridge.contains("fun onReady(duration: Double)"))
+        assertTrue(bridge.contains("fun onStateChanged(state: Int)"))
+        assertTrue(bridge.contains("fun onError(code: Int)"))
         assertFalse(
-            "a JavaScript bridge exposes a callable surface to a frame this app does not control",
-            player.contains("JavascriptInterface") || player.contains("addJavascriptInterface")
+            "a bridge method that takes orders is a callable surface",
+            bridge.contains("fun play(")
+        )
+        assertTrue(
+            "the interface is removed with the view it was added to",
+            controller.contains("removeJavascriptInterface")
+        )
+        assertTrue(
+            "removal has to name the same constant the interface was added under, " +
+                "or it quietly removes nothing",
+            controller.contains("removeJavascriptInterface(TRAILER_BRIDGE_NAME)")
+        )
+    }
+
+    @Test
+    fun `a page that starts after the refusal is silenced again`() {
+        val controller = codeOnly(source(CONTROLLER))
+        val signals = functionBody(controller, "fun onSignal(")
+
+        // The page's ten-second fallback can fire after the app has shown its
+        // failure panel, and YouTube autoplays on `onReady`. The reducer treats a
+        // late ready as a no-op on purpose; the page does not, so the trailer
+        // would start sounding underneath a panel whose transport is unmounted -
+        // nothing left to stop it with. Both late paths therefore have to pause
+        // the page, and a late ready must not cancel or re-arm the watchdog.
+        assertTrue(
+            "a late ready after the refusal must pause the page",
+            signals.contains("state.phase is TrailerPhase.Failed")
+        )
+        assertTrue(
+            "the pause goes to the page, not only to the reduced state",
+            signals.contains("pauseNovaTrailer(view)")
         )
     }
 
@@ -111,6 +165,28 @@ class NovaTrailerViewerTest {
     }
 
     @Test
+    fun `fullscreen moves the player instead of building a second one`() {
+        val viewer = codeOnly(source(VIEWER))
+        val content = functionBody(viewer, "private fun NovaTrailerViewerContent(")
+
+        assertTrue(
+            "the stage has to be one composition that moves between the two layouts",
+            content.contains("movableContentOf")
+        )
+        assertEquals(
+            "a second call site is a second composition, a new WebView and a trailer " +
+                "that restarts from the beginning on the way into fullscreen",
+            1,
+            content.split("NovaTrailerStage(").size - 1
+        )
+        assertEquals(
+            "both layouts have to draw the same moved content",
+            2,
+            content.split("stage(").size - 1
+        )
+    }
+
+    @Test
     fun `the viewer reads one reduced state and never the old session`() {
         val viewer = codeOnly(source(VIEWER))
         val player = codeOnly(source(EMBED))
@@ -161,5 +237,7 @@ class NovaTrailerViewerTest {
             "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerViewer.kt"
         const val EMBED =
             "app/src/main/java/com/anisequel/ui/components/detail/info/trailer/TrailerWebViewFactory.kt"
+        const val CONTROLLER =
+            "app/src/main/java/com/anisequel/ui/components/detail/info/trailer/TrailerPlayerController.kt"
     }
 }

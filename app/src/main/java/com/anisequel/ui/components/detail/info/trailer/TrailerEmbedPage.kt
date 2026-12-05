@@ -3,8 +3,18 @@ package com.anisequel.ui.components.detail.info.trailer
 import android.webkit.WebView
 import com.anisequel.domain.trailer.TrailerResolver
 import java.net.URI
-import java.net.URLEncoder
 import java.util.Locale
+
+/*
+ * Ported from Dantotsu `ani.dantotsu.media.TrailerBannerHelper` (commit ce43dee),
+ * © the Dantotsu contributors, licensed under the Unabandon Public License 1.0
+ * (GPLv3 plus the public-source requirement). Reused with the author's permission;
+ * see THIRD-PARTY-NOTICES.md. The comments that are Dantotsu's own - the fill-crop
+ * wrapper, the 10-second fallback, the loop - are kept with the code they explain.
+ *
+ * Kept from AniSequel: the app-owned origin below, the navigation policy, and the
+ * transport commands AniSequel's bar needs and Dantotsu's banner did not.
+ */
 
 /**
  * The origin the wrapper page is loaded under, and the one the player is told it
@@ -17,35 +27,56 @@ import java.util.Locale
  * bad id. The app id is a real `https://` origin, is unique to this caller, and is
  * the identifier Google documents for a WebView embed - `loadDataWithBaseURL`
  * turns it into the `Referer` header, which is the identification YouTube refuses
- * embeds without (error 153). The iframe itself still loads from
+ * embeds without (error 153). The player itself still loads from
  * youtube-nocookie.com: the origin names the page, the host names the player, and
  * they are not supposed to be the same value here.
+ *
+ * This is the one place the port deliberately differs from Dantotsu, which loads
+ * this same document `withBaseURL("https://www.youtube-nocookie.com")`. That base
+ * URL is the error-152 failure above, reproduced and recorded in this app's own
+ * history at 2.8.4, so the page is kept and only its origin is changed.
  */
 internal const val NOVA_TRAILER_ORIGIN = "https://com.aistudio.anisequel.app"
 internal const val NOVA_TRAILER_BASE_URL = "$NOVA_TRAILER_ORIGIN/"
 
-private val NOVA_TRAILER_ORIGIN_QUERY: String =
-    URLEncoder.encode(NOVA_TRAILER_ORIGIN, Charsets.UTF_8.name())
-
 /**
- * The one wrapper page this app loads into a trailer WebView.
+ * Dantotsu's player document, adapted to this app's frame and transport.
  *
- * The iframe is created by the document rather than by the API: the page starts
- * fetching the player while the API script is still on its way, and the API binds
- * to the existing element instead of rebuilding it. That ordering is what keeps a
- * cold open from spending the first seconds on a blank black frame.
+ * The frame is filled rather than letterboxed: `#player` is sized from the
+ * viewport's *height* (`177.78vh`) and then scaled 1.12, so a 16:9 embed that
+ * YouTube renders with its own bars still covers the Compose frame edge to edge
+ * instead of showing black bands inside a black surface. `pointer-events: none`
+ * is what makes that safe - the document is a screen, not a control surface, and
+ * every tap belongs to the app's transport below it.
  *
- * `playsinline=1` keeps the video inside the frame instead of handing it to the
- * system player. `controls=0` is deliberate: the app owns play, pause, mute, seek
- * and fullscreen below the frame, and leaving YouTube's controls on would put two
- * pause buttons a thumb's width apart. `fs=0` for the same reason - the app's
- * fullscreen is a Compose layout and must not be replaced by a second native
- * surface. There is no `autoplay=1`: the reader starts the trailer, and the
- * visible WebView means a programmatic play call lands on a view that can attach a
- * video plane.
+ * The player is created by the IFrame API rather than as an `<iframe>` element:
+ * that is how Dantotsu builds it, and it is why the three events the app acts on
+ * arrive on one object instead of through a frame this app cannot reach.
  *
- * The id is validated, not escaped: it is an eleven-character ASCII token, none of
- * whose characters can close the attribute or the tag it is interpolated into.
+ * `onReady` mutes and starts the trailer on its own. That is the ported lifecycle:
+ * a trailer banner that waits to be unmuted is a banner showing a frozen poster,
+ * and browsers refuse an unmuted autoplay anyway. The app's mute button is the way
+ * out, and the first snapshot brings the page's real mute flag back.
+ *
+ * `loop: 1` on its own does not loop a single video - YouTube only honours it with
+ * a `playlist` - so the id is passed twice, and the state-0 replay a layer up is the
+ * belt to that braces. Dantotsu calls it a seamless Netflix-style loop, and both
+ * halves are needed to get one.
+ *
+ * `onError` carries `e.data` through `|| 0` because the API is not obliged to name an
+ * error code on every path: a missing code reaches the bridge as 0, which the failure
+ * panel already reads as its generic sentence, instead of crossing into Kotlin as an
+ * argument the interface cannot convert.
+ *
+ * The one addition is [novaTrailerCommand]: AniSequel's transport has a seek bar,
+ * a -10s/+10s pair and a toggle, and Dantotsu's banner only ever needed
+ * play/pause/mute. The command function grew optional arguments and the document
+ * grew `__trailerSnapshot` so the slider can read a position; the player setup
+ * itself is Dantotsu's.
+ *
+ * The id is validated by [TrailerResolver.isVideoId] before it is interpolated,
+ * and stripped of anything else: it is an eleven-character ASCII token, none of
+ * whose characters can close the attribute or the script tag it lands in.
  */
 internal fun novaTrailerEmbedHtml(videoId: String): String {
     if (!TrailerResolver.isVideoId(videoId)) {
@@ -55,139 +86,104 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
         return "<!doctype html><html><head><style>html,body{margin:0;background:#000}</style></head><body></body></html>"
     }
 
-    return buildString {
-        append("<!doctype html><html><head>")
-        // The page knows the hosts it is about to need before it parses the
-        // iframe, so a trailer that used to start on a cold DNS and TLS
-        // handshake starts on the connection instead. `crossorigin` because the
-        // requests are credential-less: without it the preconnect opens a pool
-        // the player does not use.
-        append("<link rel='preconnect' href='https://www.youtube-nocookie.com' crossorigin>")
-        append("<link rel='preconnect' href='https://www.youtube.com' crossorigin>")
-        append("<link rel='preconnect' href='https://i.ytimg.com' crossorigin>")
-        append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1\">")
-        append("<meta name=\"referrer\" content=\"strict-origin-when-cross-origin\">")
-        append("<style>")
-        append("html,body{margin:0;padding:0;background:#000;height:100%;overflow:hidden;}")
-        append("iframe{display:block;width:100%;height:100%;border:0;}")
-        append("</style></head><body>")
-        append("<iframe id=\"p\" title=\"AniSequel trailer\" src=\"https://www.youtube-nocookie.com/embed/")
-        append(videoId)
-        append("?playsinline=1&rel=0&modestbranding=1&fs=0&controls=0&autoplay=0&mute=0")
-        append("&enablejsapi=1&origin=")
-        append(NOVA_TRAILER_ORIGIN_QUERY)
-        // The widget referrer is the same origin by definition; the embed API
-        // takes it separately, and it is the value the player uses for
-        // attribution when the page is not a public site.
-        append("&widget_referrer=")
-        append(NOVA_TRAILER_ORIGIN_QUERY)
-        append("\"")
-        // `strict-origin-when-cross-origin` is the policy YouTube documents and
-        // the one a browser sends by default. It still sends only the origin
-        // cross-origin, which is all YouTube needs.
-        append(" referrerpolicy=\"strict-origin-when-cross-origin\"")
-        append(" allow=\"autoplay; encrypted-media; picture-in-picture\"")
-        append(" frameborder=\"0\"></iframe>")
-        append("<script>")
-        append(NOVA_TRAILER_WRAPPER_JS)
-        append("</script>")
-        append("</body></html>")
+    val safeId = videoId.replace(Regex("[^a-zA-Z0-9_-]"), "")
+    return """
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
+    .wrap { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    #player {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 177.78vh; height: 100vh;
+      min-width: 100%; min-height: 56.25vw;
+      transform: translate(-50%, -50%) scale(1.12);
+      pointer-events: none;
     }
-}
-
-/**
- * The script that turns the frame into something the app can command.
- *
- * Three things are load-bearing:
- *
- * - **`onReady` reports the duration but does not play.** The transport is only
- *   unlocked by the IFrame API's own ready event, not by the wrapper document
- *   existing. Starting here would also start playback before the reader asked for
- *   it, which the app deliberately does not do.
- * - **Every command is guarded.** A command can arrive between the document
- *   existing and the player existing, and an exception there would be a console
- *   error in a page nobody is reading.
- * - **`snapshot()` returns a JSON array.** `evaluateJavascript` serialises its
- *   result, so an array arrives as `[position, duration, state, muted]` with
- *   nothing to unescape. A string would arrive double-quoted and escaped.
- *
- * The API script is inserted with an `onerror` hook: a network that refuses
- * `youtube.com/iframe_api` used to leave the spinner running until the failure
- * watchdog. Here it is a reported failure.
- */
-private val NOVA_TRAILER_WRAPPER_JS = """
-(function () {
-"use strict";
-var player = null;
-var ready = false;
-function say(line) { try { console.log(line); } catch (e) {} }
-function report(kind, value) { say("anisequel:trailer-" + kind + ":" + value); }
-function state() { try { return player ? (player.getPlayerState() | 0) : -1; } catch (e) { return -1; } }
-function duration() { try { return player ? (player.getDuration() || 0) : 0; } catch (e) { return 0; } }
-function now() { try { return player ? (player.getCurrentTime() || 0) : 0; } catch (e) { return 0; } }
-function muted() { try { return player ? !!player.isMuted() : false; } catch (e) { return false; } }
-function seek(seconds) {
-  try {
-    if (!player || !isFinite(seconds)) { return; }
-    var end = duration();
-    var target = Math.max(0, seconds);
-    if (end > 0) { target = Math.min(end, target); }
-    player.seekTo(target, true);
-  } catch (e) {}
-}
-window.anisequelTrailer = {
-  player: null,
-  play: function () { try { if (player) { player.playVideo(); } } catch (e) {} },
-  pause: function () { try { if (player) { player.pauseVideo(); } } catch (e) {} },
-  toggle: function () {
-    try {
-      if (!player) { return; }
-      if (state() === 1) { player.pauseVideo(); } else { player.playVideo(); }
-    } catch (e) {}
-  },
-  toggleMute: function () {
-    try {
-      if (!player) { return; }
-      if (player.isMuted()) { player.unMute(); } else { player.mute(); }
-    } catch (e) {}
-  },
-  seekTo: function (seconds) { seek(seconds); },
-  seekBy: function (offset) { seek(now() + offset); },
-  snapshot: function () {
-    var position = now();
-    var end = duration();
-    if (!isFinite(position)) { position = 0; }
-    if (!isFinite(end)) { end = 0; }
-    return [position, end, state(), muted()];
-  }
-};
-window.onYouTubeIframeAPIReady = function () {
-  if (!window.YT || !window.YT.Player) { report("error", -2); return; }
-  if (window.__anisequelPlayerCreated) { return; }
-  window.__anisequelPlayerCreated = true;
-  try {
-    new YT.Player("p", {
-      events: {
-        onReady: function (event) {
-          if (ready) { return; }
-          ready = true;
-          player = event.target;
-          window.anisequelTrailer.player = player;
-          report("ready", duration());
-        },
-        onStateChange: function (event) { report("state", event.data); },
-        onError: function (event) { report("error", event.data); }
-      }
-    });
-  } catch (e) { report("error", -2); }
-};
-var api = document.createElement("script");
-api.src = "https://www.youtube.com/iframe_api";
-api.onerror = function () { report("error", -2); };
-var first = document.getElementsByTagName("script")[0];
-first.parentNode.insertBefore(api, first);
-})();
+  </style>
+</head>
+<body>
+  <div class="wrap"><div id="player"></div></div>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    var player = null;
+    window.__trailerCmd = function (fn, arg, arg2) {
+      try {
+        if (!player) { return; }
+        if (fn === 'toggle') {
+          // 1 is playing and 3 is buffering. The app's state machine counts both as
+          // playing, so it draws the pause glyph for both - a toggle that paused
+          // only on 1 turned that glyph into a no-op during a stall, which is the
+          // one moment a reader reaches for it.
+          var state = player.getPlayerState() | 0;
+          if (state === 1 || state === 3) { player.pauseVideo(); } else { player.playVideo(); }
+          return;
+        }
+        if (fn === 'toggleMute') {
+          if (player.isMuted()) { player.unMute(); } else { player.mute(); }
+          return;
+        }
+        if (fn === 'seekTo') {
+          player.seekTo(Math.max(0, arg), arg2 === true);
+          return;
+        }
+        if (typeof player[fn] === 'function') { player[fn](arg, arg2); }
+      } catch (e) {}
+    };
+    window.__trailerSnapshot = function () {
+      try {
+        if (!player) { return [0, 0, -1, false]; }
+        return [
+          player.getCurrentTime() || 0,
+          player.getDuration() || 0,
+          player.getPlayerState() | 0,
+          !!player.isMuted()
+        ];
+      } catch (e) { return [0, 0, -1, false]; }
+    };
+    function onYouTubeIframeAPIReady() {
+      try {
+        player = new YT.Player('player', {
+          host: 'https://www.youtube-nocookie.com',
+          videoId: '$safeId',
+          playerVars: {
+            autoplay: 1,
+            mute: 1,
+            controls: 0,
+            playsinline: 1,
+            rel: 0,
+            modestbranding: 1,
+            iv_load_policy: 3,
+            loop: 1,
+            playlist: '$safeId'
+          },
+          events: {
+            onReady: function (e) {
+              try {
+                player = e.target;
+                e.target.mute();
+                e.target.playVideo();
+                TrailerBridge.onReady(e.target.getDuration() || 0);
+              } catch (err) { TrailerBridge.onError(-2); }
+            },
+            onStateChange: function (e) { TrailerBridge.onStateChanged(e.data); },
+            onError: function (e) { TrailerBridge.onError((e && e.data) || 0); }
+          }
+        });
+      } catch (e) { TrailerBridge.onError(-2); }
+    }
+    setTimeout(function () {
+      if (!player) { TrailerBridge.onError(-2); }
+    }, 10000);
+  </script>
+</body>
+</html>
 """.trimIndent()
+}
 
 /** The hosts the player frame is allowed to load. */
 private val NOVA_TRAILER_HOSTS = setOf(
@@ -262,25 +258,29 @@ internal fun isNovaTrailerWatchPage(url: String): Boolean {
 internal fun staysInNovaTrailer(url: String, isForMainFrame: Boolean): Boolean =
     !isForMainFrame && isNovaTrailerHost(url) && !isNovaTrailerWatchPage(url)
 
-/** The page's handle, mirrored in the script above. */
-private const val NOVA_TRAILER_HANDLE = "window.anisequelTrailer"
-
 /**
- * A command is guarded because it can arrive before the page has a player: the
- * close runs on the frame the reader taps it, a lifecycle stop can follow the
- * activity straight into the background, and either can land while the document is
- * still empty. `evaluateJavascript` against an empty document has nothing to call,
- * and the throw it raises is a console error in a page nobody is reading.
+ * Dantotsu's command entry point: the page's own `window.__trailerCmd`, called by
+ * name so the app never has to know which methods the IFrame API exposes.
+ *
+ * Guarded because a command can arrive before the page has a player: the close runs
+ * on the frame the reader taps it, a lifecycle stop can follow the activity straight
+ * into the background, and either can land while the document is still empty.
+ * `evaluateJavascript` against an empty document has nothing to call, and the throw
+ * it raises is a console error in a page nobody is reading.
  */
-internal fun novaTrailerCall(call: String): String = "if($NOVA_TRAILER_HANDLE){$NOVA_TRAILER_HANDLE.$call}"
+internal fun novaTrailerCommand(arguments: String): String =
+    "if(window.__trailerCmd){window.__trailerCmd($arguments)}"
 
 /** The close and a lifecycle stop both ask for this, and neither wants a toggle. */
-internal val NOVA_TRAILER_PAUSE_JS: String = novaTrailerCall("pause()")
+internal val NOVA_TRAILER_PAUSE_JS: String = novaTrailerCommand("'pauseVideo'")
 
-private val NOVA_TRAILER_PLAY_JS: String = novaTrailerCall("play()")
-private val NOVA_TRAILER_TOGGLE_JS: String = novaTrailerCall("toggle()")
-private val NOVA_TRAILER_TOGGLE_MUTE_JS: String = novaTrailerCall("toggleMute()")
-private val NOVA_TRAILER_SNAPSHOT_JS: String = novaTrailerCall("snapshot()")
+private val NOVA_TRAILER_PLAY_JS: String = novaTrailerCommand("'playVideo'")
+private val NOVA_TRAILER_TOGGLE_JS: String = novaTrailerCommand("'toggle'")
+private val NOVA_TRAILER_TOGGLE_MUTE_JS: String = novaTrailerCommand("'toggleMute'")
+
+/** The page's only reading of itself; four values, parsed by the reducer's own reader. */
+private val NOVA_TRAILER_SNAPSHOT_JS: String =
+    "if(window.__trailerSnapshot){window.__trailerSnapshot()}"
 
 /** Runs one guarded command. A destroyed WebView cannot evaluate at all, hence the wrap. */
 private fun sendNovaTrailerCommand(player: WebView, script: String) {
@@ -300,7 +300,7 @@ internal fun toggleMuteNovaTrailer(player: WebView) =
 internal fun seekNovaTrailer(player: WebView, seconds: Float) {
     if (!seconds.isFinite()) return
     val value = String.format(Locale.US, "%.3f", seconds.coerceAtLeast(0f))
-    sendNovaTrailerCommand(player, novaTrailerCall("seekTo($value)"))
+    sendNovaTrailerCommand(player, novaTrailerCommand("'seekTo',$value,true"))
 }
 
 /**
@@ -321,4 +321,3 @@ internal fun readNovaTrailerSnapshot(
         }
     }
 }
-
