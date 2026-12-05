@@ -32,9 +32,36 @@ class NovaTrailerViewerTest {
             "a forced layer on Chromium's video plane is the black-picture bug",
             player.contains("setLayerType(")
         )
+    }
+
+    @Test
+    fun `the page's bridge reports and does nothing else`() {
+        val player = codeOnly(source(EMBED))
+        val controller = codeOnly(source(CONTROLLER))
+
+        // The document is Dantotsu's, and so is its channel: it used to report
+        // through console lines this app parsed, and a parser on both sides of a
+        // language boundary was the part that could drift. The rule this replaced
+        // was "no bridge at all", and the requirement behind it still holds, so it
+        // is what this pins: the interface reports, it cannot be asked to do
+        // anything, and it lives no longer than the view it was added to.
+        assertTrue("the page reports through the bridge", player.contains("addJavascriptInterface("))
+        val bridge = functionBody(player, "internal class TrailerBridge(")
+        assertEquals(
+            "three reporting methods, and no command surface",
+            3,
+            bridge.split("@JavascriptInterface").size - 1
+        )
+        assertTrue(bridge.contains("fun onReady(duration: Double)"))
+        assertTrue(bridge.contains("fun onStateChanged(state: Int)"))
+        assertTrue(bridge.contains("fun onError(code: Int)"))
         assertFalse(
-            "a JavaScript bridge exposes a callable surface to a frame this app does not control",
-            player.contains("JavascriptInterface") || player.contains("addJavascriptInterface")
+            "a bridge method that takes orders is a callable surface",
+            bridge.contains("fun play(")
+        )
+        assertTrue(
+            "the interface is removed with the view it was added to",
+            controller.contains("removeJavascriptInterface")
         )
     }
 
@@ -184,5 +211,7 @@ class NovaTrailerViewerTest {
             "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerViewer.kt"
         const val EMBED =
             "app/src/main/java/com/anisequel/ui/components/detail/info/trailer/TrailerWebViewFactory.kt"
+        const val CONTROLLER =
+            "app/src/main/java/com/anisequel/ui/components/detail/info/trailer/TrailerPlayerController.kt"
     }
 }

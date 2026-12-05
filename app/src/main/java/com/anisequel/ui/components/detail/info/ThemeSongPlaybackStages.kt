@@ -297,8 +297,10 @@ internal fun ThemeSongAudioStage(
             player.value = null
             // Dantotsu's stop-then-release order, kept: a released player that was
             // still started can leave the audio session open on some devices.
-            runCatching { mediaPlayer?.stop() }
-            runCatching { mediaPlayer?.release() }
+            if (mediaPlayer != null) {
+                runCatching { mediaPlayer.stop() }
+                runCatching { mediaPlayer.release() }
+            }
         }
     }
 
