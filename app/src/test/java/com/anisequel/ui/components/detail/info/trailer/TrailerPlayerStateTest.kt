@@ -130,22 +130,6 @@ class TrailerPlayerStateTest {
     }
 
     @Test
-    fun `console signals are parsed only in the app's own grammar`() {
-        assertEquals(NovaTrailerSignal.Ready(212.5f), parseNovaTrailerSignal("anisequel:trailer-ready:212.5"))
-        assertEquals(NovaTrailerSignal.Ready(0f), parseNovaTrailerSignal("anisequel:trailer-ready:"))
-        assertEquals(NovaTrailerSignal.StateChanged(1), parseNovaTrailerSignal("anisequel:trailer-state:1"))
-        assertEquals(NovaTrailerSignal.Failed(150), parseNovaTrailerSignal("anisequel:trailer-error:150"))
-        assertEquals(NovaTrailerSignal.Failed(-2), parseNovaTrailerSignal("anisequel:trailer-error:-2"))
-
-        assertNull(parseNovaTrailerSignal("[YT] something happened"))
-        assertNull(parseNovaTrailerSignal("anisequel:trailer-state:"))
-        assertNull(parseNovaTrailerSignal("anisequel:trailer-state:99"))
-        assertNull(parseNovaTrailerSignal("anisequel:trailer-ready:soon"))
-        assertNull(parseNovaTrailerSignal("anisequel:trailer-something-else:1"))
-        assertNull(parseNovaTrailerSignal(""))
-    }
-
-    @Test
     fun `snapshots are four values and nothing else`() {
         assertEquals(
             NovaTrailerSnapshot(12.5f, 240f, NOVA_TRAILER_STATE_PAUSED, true),

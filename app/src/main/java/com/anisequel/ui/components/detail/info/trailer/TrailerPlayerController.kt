@@ -125,6 +125,10 @@ internal class TrailerPlayerController {
         runCatching { pauseNovaTrailer(view) }
         runCatching { view.onPause() }
         runCatching { view.stopLoading() }
+        // The page's channel is dropped before the view is: Dantotsu's helper does
+        // the same in its `release()`, and an interface left on a destroyed view is
+        // a callable surface held by nothing that can answer it.
+        runCatching { view.removeJavascriptInterface("TrailerBridge") }
         runCatching { view.destroy() }
     }
 

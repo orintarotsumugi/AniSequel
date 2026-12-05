@@ -1,6 +1,5 @@
 package com.anisequel.ui.components.detail.info
 
-import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.VideoView
@@ -225,10 +224,13 @@ private class ThemeSongVideoHolder(var view: VideoView? = null)
  * The audio half: an artwork card with the same transport under it.
  *
  * `MediaPlayer` rather than a second `VideoView` with no picture: this is an `.ogg`,
- * and a video surface for it is a decoder asked to do nothing. The player is created
- * in a `DisposableEffect` keyed on the URL, so switching themes - or switching this
- * theme to its video track - stops and releases the previous session instead of
- * leaving it playing under the new one.
+ * and a video surface for it is a decoder asked to do nothing. The player itself is
+ * `createThemeSongMediaPlayer` - Dantotsu's `createThemeMediaPlayer`, ported with its
+ * music attributes, its three listeners and its stop-then-release order - so this
+ * stage only owns when it exists and when it is taken away. It is created in a
+ * `DisposableEffect` keyed on the URL, so switching themes - or switching this theme
+ * to its video track - stops and releases the previous session instead of leaving it
+ * playing under the new one.
  */
 @Composable
 internal fun ThemeSongAudioStage(
@@ -257,46 +259,46 @@ internal fun ThemeSongAudioStage(
     DisposableEffect(url) {
         // A prepare can outlive a rapid close. The callback then runs against a
         // released player, so both it and the error path check this flag first.
+        // Dantotsu's prepared listener does the same with its `isAdded` check.
         var disposed = false
-        val mediaPlayer = MediaPlayer()
-        try {
-            mediaPlayer.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
+        val mediaPlayer = try {
+            createThemeSongMediaPlayer(
+                url = url,
+                onPrepared = { prepared ->
+                    if (disposed) {
+                        runCatching { prepared.release() }
+                    } else {
+                        playback.onPrepared(prepared.duration)
+                        if (!pausedNow) {
+                            runCatching { prepared.start() }
+                                .onSuccess { syncFrom(prepared) }
+                                .onFailure { onFailure() }
+                        }
+                    }
+                },
+                onCompleted = { finished ->
+                    if (!disposed) {
+                        playback.onCompleted()
+                        syncFrom(finished)
+                    }
+                },
+                onFailed = { if (!disposed) onFailure() }
             )
-            mediaPlayer.setDataSource(url)
-            mediaPlayer.setOnPreparedListener { prepared ->
-                if (disposed) return@setOnPreparedListener
-                playback.onPrepared(prepared.duration)
-                if (!pausedNow) {
-                    runCatching { prepared.start() }
-                        .onSuccess { syncFrom(prepared) }
-                        .onFailure { onFailure() }
-                }
-            }
-            mediaPlayer.setOnCompletionListener { finished ->
-                if (!disposed) {
-                    playback.onCompleted()
-                    syncFrom(finished)
-                }
-            }
-            mediaPlayer.setOnErrorListener { _, _, _ ->
-                if (!disposed) onFailure()
-                true
-            }
-            mediaPlayer.prepareAsync()
-            player.value = mediaPlayer
         } catch (e: Exception) {
-            runCatching { mediaPlayer.release() }
             onFailure()
+            null
+        }
+        if (mediaPlayer != null) {
+            player.value = mediaPlayer
+            runCatching { mediaPlayer.prepareAsync() }.onFailure { onFailure() }
         }
         onDispose {
             disposed = true
             player.value = null
-            runCatching { mediaPlayer.stop() }
-            runCatching { mediaPlayer.release() }
+            // Dantotsu's stop-then-release order, kept: a released player that was
+            // still started can leave the audio session open on some devices.
+            runCatching { mediaPlayer?.stop() }
+            runCatching { mediaPlayer?.release() }
         }
     }
 

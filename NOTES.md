@@ -5185,3 +5185,70 @@ twice.
 Not run on a device in this environment. `./gradlew test` is CI's job here; the
 theme player's controls, the VideoView surface on a real WebM and the fullscreen
 transition are the parts that still need a phone.
+
+---
+
+## 2.8.8: the two players are Dantotsu's, ported
+
+Dantotsu's maintainer gave permission to reuse the code itself, so this release stops
+imitating Dantotsu's players and ships them. The mapping is in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); what follows is why each piece
+looks the way it does once it is in this app.
+
+### The trailer's document and bridge
+
+`TrailerBannerHelper` came across whole: the page that builds `YT.Player` itself, the
+fill-the-frame CSS (`177.78vh` and `scale(1.12)`, so YouTube's own letterbox never
+shows as black bands inside a black surface), `autoplay: 1` with `mute: 1` (a banner
+that waits to be unmuted is a frozen poster, and browsers refuse an unmuted autoplay
+anyway), `loop: 1` *plus* `playlist: <id>` *plus* the state-0 replay, and the ten
+second `setTimeout` that reports a player that never arrived.
+
+The page reports through a `JavascriptInterface` named `TrailerBridge`
+(`onReady`, `onStateChanged`, `onError`), which replaces the `console.log` protocol
+this app used to parse. That is the shorter path - the page hands over the number it
+computed instead of its decimal spelling - and it is what Dantotsu's page already
+calls, so the document did not have to be taught a second channel. The interface is
+added before the load and removed in `releaseView`, because injected objects only
+appear on the next page load and an interface left on a destroyed view is a callable
+surface with nothing behind it.
+
+**Two deviations, both load-bearing.** The document is loaded under
+`NOVA_TRAILER_ORIGIN`, not Dantotsu's `https://www.youtube-nocookie.com`: that base
+URL is this app's recorded error-152 cause (every trailer "unavailable" before a
+frame played), and the app origin is what supplies the `Referer` YouTube refuses
+embeds without. And `__trailerCmd` grew optional arguments plus a
+`__trailerSnapshot` function, because this app's transport seeks and shows a clock
+and Dantotsu's banner had play/pause/mute only. `MIXED_CONTENT_ALWAYS_ALLOW` is the
+one setting not carried over; everything this page loads is `https`.
+
+The state machine, the error panel and the transport are still this app's, so a
+refusal still says *which* refusal it was, and fullscreen still moves the one stage
+(`movableContentOf`) instead of building a second WebView.
+
+### The theme song's audio engine
+
+`createThemeMediaPlayer` and its `stopThemeAudio` disposal order came across as
+`ThemeSongMediaEngine.kt`: music `AudioAttributes`, prepared/completion/error
+listeners, `true` from `onError` so the platform does not add its own dialog on top of
+ours, and stop-before-release. The caller's `disposed` flag is Dantotsu's `isAdded`
+check - a prepare that outlives the screen releases the player rather than starting
+under nothing.
+
+Dantotsu's theme *video* path is the component that could not be reused: it is
+`MpvPlayerActivity.launchStandaloneStream`, a second Activity with an mpv engine.
+Adding that beside the Compose dialog would be a second player stack in an app that
+has no other one, so `ThemeSongVideoStage` (the framework `VideoView`, the surface
+that avoids the audio-over-black failure) stays.
+
+### The licence is not silently changed
+
+That code is UPL-1.0, which is GPLv3 plus a public-source rule. Distributing it under
+this repository's MIT `LICENSE` would be a violation, so the project has to be
+relicensed before this can merge. That is the maintainer's decision, not a side effect
+of a port, and `THIRD-PARTY-NOTICES.md` states it rather than making it.
+
+Not run on a device here either: CI compiles it and runs the JVM tests, and the things
+that still need a phone are the muted autoplay actually starting, the loop rejoining
+seamlessly, `__trailerSnapshot` on a real WebView, and the `.ogg` engine on a stream
+that 404s.
