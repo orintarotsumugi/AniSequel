@@ -285,7 +285,12 @@ class ThemePreferences(context: Context) {
                 ?: false,
             animeThemeActive = layerHex != null,
             animeThemeColorHex = layerHex,
-            animeThemeRetainedColorHex = preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX],
+            // Normalised like `customColorHex` above: a marker written by an
+            // older build (AniList's lowercase `coverColor`) or a hand-edited file
+            // must read as the colour it names, not as a second spelling of it -
+            // and junk must read as no marker rather than as a kept scheme.
+            animeThemeRetainedColorHex = preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX]
+                ?.let { ArgbHex.normalize(it) },
             animeThemeRetainColor = preferences[Keys.ANIME_THEME_RETAIN_COLOR] ?: true,
             retainedTint = RetainedTint.fromStorage(preferences[Keys.ANIME_THEME_RETAINED_TINT]),
             animeThemeRevertDuration = preferences[Keys.ANIME_THEME_REVERT_DURATION] ?: 300,
@@ -360,13 +365,16 @@ class ThemePreferences(context: Context) {
      * or the card would keep describing an accent the reader just replaced.
      */
     suspend fun setCustomColorHex(hex: String?) {
+        val clean = ArgbHex.normalize(hex)
         appContext.themeDataStore.edit { preferences ->
-            val retained = preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX]
-            if (retained != null && !retained.equals(hex, ignoreCase = true)) {
-                preferences.remove(Keys.ANIME_THEME_RETAINED_COLOR_HEX)
-            }
-            if (hex != null) {
-                preferences[Keys.CUSTOM_COLOR_HEX] = hex
+            // Every explicit write ends the claim, including one that names the
+            // colour the anime kept. The old check kept the marker when the two
+            // strings matched, so a reader who picked the kept colour as their own
+            // accent still had it deleted the next time Retain was turned off -
+            // the marker now means "this app wrote the accent" and nothing else.
+            preferences.remove(Keys.ANIME_THEME_RETAINED_COLOR_HEX)
+            if (clean != null) {
+                preferences[Keys.CUSTOM_COLOR_HEX] = clean
             } else {
                 preferences.remove(Keys.CUSTOM_COLOR_HEX)
             }
@@ -579,19 +587,25 @@ class ThemePreferences(context: Context) {
      * which is the two-wave arrival the old single-transaction comment is about.
      */
     suspend fun applyAnimeColorLayer(colorHex: String, retain: Boolean) {
+        // One spelling for one colour: `colorHex` can be AniList's lowercase
+        // `coverColor`, and a stored lowercase accent would compare as a different
+        // colour to the marker this same call writes.
+        val hex = ArgbHex.normalize(colorHex) ?: colorHex
         cancelPendingRevert()
-        appliedColorLayer.value = colorHex
+        appliedColorLayer.value = hex
         if (retain) {
             appContext.themeDataStore.edit { preferences ->
                 // The same title reopened, or a recomposition that reaches this
                 // effect again, must not rewrite two identical values: a write
                 // emits a new `ThemeSettings` and a new `ThemeSettings` rebuilds
-                // the scheme behind the whole app.
-                if (preferences[Keys.CUSTOM_COLOR_HEX] != colorHex ||
-                    preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX] != colorHex
+                // the scheme behind the whole app. Compared as colours, because a
+                // value written by an older build can be the same colour in another
+                // spelling and would otherwise rewrite on every open.
+                if (!ArgbHex.sameColor(preferences[Keys.CUSTOM_COLOR_HEX], hex) ||
+                    !ArgbHex.sameColor(preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX], hex)
                 ) {
-                    preferences[Keys.CUSTOM_COLOR_HEX] = colorHex
-                    preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX] = colorHex
+                    preferences[Keys.CUSTOM_COLOR_HEX] = hex
+                    preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX] = hex
                 }
             }
         }
@@ -635,7 +649,8 @@ class ThemePreferences(context: Context) {
         appContext.themeDataStore.edit { preferences ->
             preferences[Keys.ANIME_THEME_RETAIN_COLOR] = retain
             if (retain) {
-                val color = liveHex ?: preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX]
+                val color = (liveHex ?: preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX])
+                    ?.let { ArgbHex.normalize(it) ?: it }
                 if (color != null) {
                     preferences[Keys.CUSTOM_COLOR_HEX] = color
                     preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX] = color
@@ -679,7 +694,10 @@ class ThemePreferences(context: Context) {
     private fun MutablePreferences.removeAnimeClaim() {
         val retained = this[Keys.ANIME_THEME_RETAINED_COLOR_HEX] ?: return
         remove(Keys.ANIME_THEME_RETAINED_COLOR_HEX)
-        if (retained.equals(this[Keys.CUSTOM_COLOR_HEX], ignoreCase = true)) {
+        // By colour, not by string: an accent written by an older build can be the
+        // same colour in another spelling, and leaving it behind would strand a
+        // colour the reader can no longer explain on the screen they just reset.
+        if (ArgbHex.sameColor(retained, this[Keys.CUSTOM_COLOR_HEX])) {
             remove(Keys.CUSTOM_COLOR_HEX)
         }
     }

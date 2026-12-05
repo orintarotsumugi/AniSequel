@@ -80,10 +80,15 @@ private fun AnimeColourSwatch(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (layerIsLive) {
-                        liveHex ?: "cover colour"
-                    } else {
-                        "Accent and background, kept"
+                    // The kept state names its hex too. `liveHex` is already the
+                    // canonical spelling (`ThemeSettings` normalises both keys),
+                    // and it used to be printed only while a sheet was open - so
+                    // the card could say it was keeping a colour without ever
+                    // naming it.
+                    text = when {
+                        layerIsLive -> liveHex ?: "cover colour"
+                        liveHex != null -> "Keeping $liveHex"
+                        else -> "Accent and background, kept"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

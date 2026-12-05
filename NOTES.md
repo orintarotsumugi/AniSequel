@@ -888,6 +888,27 @@ why the blend is at the theme boundary and not in `MaterialColorSchemes`: the
 tonal ladder still generates a contrast-safe scheme, and the setting only decides
 how much of it the background keeps.
 
+**A colour has one spelling, and the retention bookkeeping compares colours.**
+AniList's `coverColor` is lowercase while the cover quantizer writes uppercase, so
+the same colour could be stored two ways - and the claim checks compared strings.
+A marker written `#ff7fa9d4` therefore did not describe an accent stored as
+`#7FA9D4`: releasing the anime's claim left the accent behind, and an accent
+written in the other spelling could keep a claim that was no longer true. Every
+writer now goes through `ArgbHex.normalize`, the marker is normalised when it is
+read, and ownership is decided by `ArgbHex.sameColor`. That also made the "an
+explicit pick is the reader's" rule honest: picking the exact colour a show kept
+used to leave the marker in place, so the next Retain-off deleted the accent the
+reader had just chosen. `format` keeps the alpha byte now; it used to drop it, so
+a translucent colour was altered by its own round trip.
+
+**A guess is not a kept colour.** Retain means "keep what I am looking at", but a
+title with no cover seed and no AniList colour still needs *a* colour for its
+sheet, so the effect falls back to the brand blue. That fallback used to be
+written through the retention path, which replaced the show the reader had kept
+with a blue no cover ever had. It previews while the sheet is open and no longer
+claims the accent, and the poster-colour card names the kept hex as well as the
+live one.
+
 The seed's own tone is normalised on the way out as well. `CoverColorQuantizer`
 scores pixels by chroma and population, not by tone, so a night-sky cover legitimately
 wins on a near-black bin — and the app then painted that pixel as a swatch. The
