@@ -141,7 +141,17 @@ class ThemeSongTransportTest {
         assertTrue("a paused screen pauses the video", video.contains("LaunchedEffect(paused)"))
         assertTrue("and stops the sound", audio.contains("LaunchedEffect(paused)"))
         assertTrue("the video lets go of its decoder", video.contains("stopPlayback()"))
-        assertTrue("the audio player is stopped and released", audio.contains("mediaPlayer.release()"))
+        // The stop-then-release pair moved to releaseThemeSongAudio when the
+        // player's construction was split out of the stage. The requirement did
+        // not change, so the pin follows the pair rather than the old inline
+        // copy: the stage has to hand its own player to that release path.
+        val release = functionBody(stages, "private fun releaseThemeSongAudio(")
+        assertTrue("the audio player is stopped before it is released", release.contains("mediaPlayer.stop()"))
+        assertTrue("the audio player is released", release.contains("mediaPlayer.release()"))
+        assertTrue(
+            "the stage releases the player it built",
+            audio.contains("releaseThemeSongAudio(mediaPlayer)")
+        )
         assertTrue(
             "a track switch disposes the previous session rather than stacking one",
             audio.contains("DisposableEffect(url)")
