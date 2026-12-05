@@ -22,7 +22,43 @@ object ArgbHex {
         }
     }
 
-    /** Always six digits and a leading `#`; alpha is not part of a theme seed. */
+    /**
+     * The canonical spelling: `#RRGGBB`, and `#AARRGGBB` when the colour is not
+     * fully opaque.
+     *
+     * It used to drop the alpha byte unconditionally, so a translucent colour
+     * written through [parse] came back opaque on the next read - a preference
+     * that was quietly altered by the round trip, which is the failure the class
+     * exists to prevent. Opaque colours, which every theme seed is, still print
+     * six digits.
+     */
     fun format(argb: Int): String =
-        String.format(java.util.Locale.ROOT, "#%06X", argb and 0xFFFFFF)
+        if (argb ushr 24 == 0xFF) {
+            String.format(java.util.Locale.ROOT, "#%06X", argb and 0xFFFFFF)
+        } else {
+            String.format(java.util.Locale.ROOT, "#%08X", argb)
+        }
+
+    /**
+     * The stored spelling of [hex], or null when it is not a colour.
+     *
+     * Every writer goes through this so one colour has one string: AniList sends
+     * `coverColor` in lowercase, the cover quantizer writes uppercase, and two
+     * spellings of one colour are what made the retention bookkeeping below
+     * compare strings where it meant colours.
+     */
+    fun normalize(hex: String?): String? = parse(hex)?.let(::format)
+
+    /**
+     * Whether two strings name the same colour, whatever their spelling.
+     *
+     * `#1e88e5` and `#FF1E88E5` are one colour; comparing the strings said they
+     * were two, which is how a reader's own accent could be deleted (or kept) by
+     * the retention marker that should only describe what this app wrote.
+     */
+    fun sameColor(first: String?, second: String?): Boolean {
+        val a = parse(first) ?: return false
+        val b = parse(second) ?: return false
+        return a == b
+    }
 }

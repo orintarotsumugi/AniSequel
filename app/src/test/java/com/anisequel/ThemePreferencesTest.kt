@@ -438,6 +438,93 @@ class ThemePreferencesTest {
     }
 
     /**
+     * A colour has one spelling, and the marker has to agree with the accent.
+     *
+     * AniList sends `coverColor` lowercase, the cover reader writes uppercase, and
+     * an install can hold a marker written before this build normalised it. The
+     * retention code compared those strings, so the same colour counted as two:
+     * the marker did not describe the accent it was written with, and releasing
+     * the claim left the accent behind because the spellings disagreed.
+     */
+    @Test
+    fun `a marker in another spelling still names the accent it wrote`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.themeDataStore.edit { preferences ->
+            preferences[
+                androidx.datastore.preferences.core.booleanPreferencesKey("anime_theme_enabled")
+            ] = true
+            preferences[
+                androidx.datastore.preferences.core.stringPreferencesKey("custom_color_hex")
+            ] = "#7FA9D4"
+            preferences[
+                androidx.datastore.preferences.core.stringPreferencesKey(
+                    "anime_theme_retained_color_hex"
+                )
+            ] = "#ff7fa9d4"
+        }
+
+        assertEquals(
+            "the marker reads as the colour it names, not as a second colour",
+            "#7FA9D4",
+            preferences().settings.first().animeThemeRetainedColorHex
+        )
+
+        preferences().releaseAnimeRetainedColor()
+
+        assertNull(
+            "the accent was the anime's, whatever spelling the two keys used",
+            preferences().settings.first().customColorHex
+        )
+    }
+
+    @Test
+    fun `a lowercase cover colour is stored in the canonical spelling`() = runTest {
+        val preferences = preferences()
+        preferences.setAnimeThemeEnabled(true)
+
+        preferences.applyAnimeColorLayer("#7fa9d4", retain = true)
+
+        val settings = preferences.settings.first()
+        assertEquals(
+            "the layer, the accent and the marker are one spelling of one colour",
+            "#7FA9D4",
+            settings.animeThemeColorHex
+        )
+        assertEquals("#7FA9D4", settings.customColorHex)
+        assertEquals("#7FA9D4", settings.animeThemeRetainedColorHex)
+    }
+
+    /**
+     * Picking the kept colour as your own is still picking it.
+     *
+     * The marker used to survive an explicit write that matched it by string, so a
+     * reader who chose the colour a show had kept still had that accent deleted by
+     * the next Retain-off, with nothing on screen saying the app had only lent it
+     * to them. The marker means "this app wrote the accent" now - one explicit
+     * write, and it is the reader's.
+     */
+    @Test
+    fun `picking the kept colour as your own ends the anime's claim`() = runTest {
+        val preferences = preferences()
+        preferences.setAnimeThemeEnabled(true)
+        preferences.applyAnimeColorLayer("#7FA9D4", retain = true)
+
+        preferences.setCustomColorHex("#7fa9d4")
+
+        val picked = preferences.settings.first()
+        assertEquals("#7FA9D4", picked.customColorHex)
+        assertNull(picked.animeThemeRetainedColorHex)
+
+        preferences.setAnimeThemeRetainColor(false)
+
+        assertEquals(
+            "the accent is the reader's now, so ending retention must not take it",
+            "#7FA9D4",
+            preferences.settings.first().customColorHex
+        )
+    }
+
+    /**
      * An upgrade keeps working.
      *
      * Older builds stored the switch in `anime_theme_active` next to a stored layer
