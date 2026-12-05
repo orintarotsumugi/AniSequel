@@ -127,8 +127,9 @@ internal class TrailerPlayerController {
         runCatching { view.stopLoading() }
         // The page's channel is dropped before the view is: Dantotsu's helper does
         // the same in its `release()`, and an interface left on a destroyed view is
-        // a callable surface held by nothing that can answer it.
-        runCatching { view.removeJavascriptInterface("TrailerBridge") }
+        // a callable surface held by nothing that can answer it. The name is the
+        // same constant the interface was added under, so the two cannot drift.
+        runCatching { view.removeJavascriptInterface(TRAILER_BRIDGE_NAME) }
         runCatching { view.destroy() }
     }
 
@@ -148,6 +149,15 @@ internal class TrailerPlayerController {
         if (isReleased) return
         when (signal) {
             is NovaTrailerSignal.Ready -> {
+                // The page's own ten-second fallback can fire while the player is
+                // still arriving, and YouTube's `onReady` autoplays. The reducer
+                // ignores a ready that comes after a refusal, but the page does
+                // not: without this, the trailer starts sounding underneath the
+                // failure panel with no control left to stop it.
+                if (state.phase is TrailerPhase.Failed) {
+                    webView?.let { view -> runCatching { pauseNovaTrailer(view) } }
+                    return
+                }
                 cancelWatchdog()
                 state = state.onReady(signal.durationSeconds)
                 // onReady carries the duration but not the first position; one
@@ -156,6 +166,18 @@ internal class TrailerPlayerController {
             }
 
             is NovaTrailerSignal.StateChanged -> {
+                // Same late-arrival rule as `Ready`: a player that never reported
+                // ready before the deadline can still start on its own afterwards,
+                // and a failure the reader has already been shown must not be
+                // overridden by sound from a page whose controls are unmounted.
+                if (state.phase is TrailerPhase.Failed) {
+                    if (signal.state == NOVA_TRAILER_STATE_PLAYING ||
+                        signal.state == NOVA_TRAILER_STATE_BUFFERING
+                    ) {
+                        webView?.let { view -> runCatching { pauseNovaTrailer(view) } }
+                    }
+                    return
+                }
                 state = state.onStateChanged(signal.state)
                 if (backgrounded) {
                     stopPolling()
@@ -336,7 +358,7 @@ internal class TrailerPlayerController {
 /** How long a page that never reports ready may keep the reader waiting. */
 private const val NOVA_TRAILER_READY_TIMEOUT_MILLIS = 20_000L
 
-/** Four readings a second while sound is running: smooth enough for a thumb. */
+/** Two readings a second while sound is running: smooth enough for a thumb. */
 private const val NOVA_TRAILER_PROGRESS_TICK_MILLIS = 500L
 
 private const val NOVA_TRAILER_COMMAND_SNAPSHOT_MILLIS = 300L

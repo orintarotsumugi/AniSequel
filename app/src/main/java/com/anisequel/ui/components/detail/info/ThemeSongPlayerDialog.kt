@@ -181,7 +181,6 @@ internal fun ThemeSongPlayerDialog(
         allowPlayback = resumed
     }
     val downloadPlan = theme.downloadPlan(useAudio)
- val startDownload: () -> Unit = { startThemeSongDownload(context, downloadPlan) }
     ThemeSongPlayerWindow(
  state = ThemeSongPlayerWindowState(
  theme = theme,

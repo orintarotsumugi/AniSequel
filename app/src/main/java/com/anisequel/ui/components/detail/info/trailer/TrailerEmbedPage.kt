@@ -115,7 +115,12 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
       try {
         if (!player) { return; }
         if (fn === 'toggle') {
-          if ((player.getPlayerState() | 0) === 1) { player.pauseVideo(); } else { player.playVideo(); }
+          // 1 is playing and 3 is buffering. The app's state machine counts both as
+          // playing, so it draws the pause glyph for both - a toggle that paused
+          // only on 1 turned that glyph into a no-op during a stall, which is the
+          // one moment a reader reaches for it.
+          var state = player.getPlayerState() | 0;
+          if (state === 1 || state === 3) { player.pauseVideo(); } else { player.playVideo(); }
           return;
         }
         if (fn === 'toggleMute') {
