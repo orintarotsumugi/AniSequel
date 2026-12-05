@@ -3,7 +3,8 @@
  {
  "version": "2.8.9",
  "entries": [
- {"title": "The trailer is the release's own player, not a local copy", "detail": "This branch was cut from 2.7.5 and carried a locally rewritten trailer player. The 2.8.x line replaced that path with the ported player, so the local copy is retired here and the release tree is carried forward whole: the player builds itself with the IFrame API, loads visible from its first frame, starts muted, reports through a bridge rather than the console, keeps fullscreen inside the dialog and turns a crashed renderer into a retry. No second player ships alongside it."}
+ {"title": "The trailer is the release's own player, not a local copy", "detail": "This branch was cut from 2.7.5 and carried a locally rewritten trailer player. The 2.8.x line replaced that path with the ported player, so the local copy is retired here and the release tree is carried forward whole: the player builds itself with the IFrame API, loads visible from its first frame, starts muted, reports through a bridge rather than the console, keeps fullscreen inside the dialog and turns a crashed renderer into a retry. No second player ships alongside it."},
+ {"title": "The trailer's chrome is one expressive control", "detail": "The transport was four separate circles at four sizes floating under the picture. It is one capsule dock now: mute, the two ten-second jumps and a filled play control inside a single container, with 44dp targets and one press feel shared with the header's close and fullscreen controls. The timeline is the app's own wavy track instead of a stock slider, the loading state is a capsule under the ring, and a refused trailer is a capped card with the reason and a filled Watch on YouTube action rather than a paragraph stretched across the window."}
  ]
  },
  {
