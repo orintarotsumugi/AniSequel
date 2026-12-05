@@ -55,12 +55,14 @@ private val NOVA_TRAILER_KNOWN_STATES = setOf(
 )
 
 /**
- * One event from the wrapper page.
+ * One event from the player page.
  *
- * Console lines are the transport, not a scriptable bridge: a `JavascriptInterface`
- * would expose a callable surface to a frame this app does not control, and all the
- * page needs to do is say one string. Commands go the other way through
- * `evaluateJavascript`, which the page cannot call back through.
+ * The page is Dantotsu's, and so is its channel: `TrailerBridge` is a
+ * `JavascriptInterface` the page calls, carrying the three events the IFrame API
+ * raises. It used to be `console.log` lines parsed by this app; the bridge carries
+ * the number the page actually produced instead of its decimal spelling. Commands
+ * still go the other way through `evaluateJavascript`, which the page cannot call
+ * back through.
  */
 internal sealed interface NovaTrailerSignal {
     /** The IFrame API's `onReady`. [durationSeconds] is 0 when the video has none. */
@@ -248,36 +250,6 @@ internal fun formatNovaTrailerTime(seconds: Float): String {
 }
 
 /**
- * Reads one console line as a player event, or null for YouTube's own noise.
- *
- * Pure and separate from the WebView client because this is the part that can be
- * wrong in ways a device hides: a prefix that drifts, a payload that stops parsing,
- * a state that is not one YouTube emits. The page and the app are on opposite sides
- * of a language boundary, and this is the only place that boundary is crossed.
- */
-internal fun parseNovaTrailerSignal(message: String): NovaTrailerSignal? = when {
-    message.startsWith(NOVA_TRAILER_READY_PREFIX) -> {
-        val payload = message.removePrefix(NOVA_TRAILER_READY_PREFIX)
-        val seconds = if (payload.isEmpty()) {
-            0f
-        } else {
-            payload.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
-        }
-        seconds?.let { NovaTrailerSignal.Ready(it) }
-    }
-    message.startsWith(NOVA_TRAILER_STATE_PREFIX) -> message
-        .removePrefix(NOVA_TRAILER_STATE_PREFIX)
-        .toIntOrNull()
-        ?.takeIf { it in NOVA_TRAILER_KNOWN_STATES }
-        ?.let { NovaTrailerSignal.StateChanged(it) }
-    message.startsWith(NOVA_TRAILER_ERROR_PREFIX) -> message
-        .removePrefix(NOVA_TRAILER_ERROR_PREFIX)
-        .toIntOrNull()
-        ?.let { NovaTrailerSignal.Failed(it) }
-    else -> null
-}
-
-/**
  * Parses the JSON array `snapshot()` returns, or null when the page has no reading.
  *
  * Hand-parsed rather than through `org.json`: the payload is four values this app
@@ -302,7 +274,3 @@ internal fun parseNovaTrailerSnapshot(raw: String?): NovaTrailerSnapshot? {
     if (state !in NOVA_TRAILER_KNOWN_STATES) return null
     return NovaTrailerSnapshot(position, duration, state, muted)
 }
-
-private const val NOVA_TRAILER_READY_PREFIX = "anisequel:trailer-ready:"
-private const val NOVA_TRAILER_STATE_PREFIX = "anisequel:trailer-state:"
-private const val NOVA_TRAILER_ERROR_PREFIX = "anisequel:trailer-error:"

@@ -1,6 +1,17 @@
 {
   "versions": [
  {
+ "version": "2.8.8",
+ "entries": [
+ {"title": "The trailer is Dantotsu's own player", "detail": "The trailer's player is now ported from Dantotsu, with its maintainer's permission: the same document, the same fill-the-frame scaling, the same muted start, the same seamless loop and the same ten-second fallback when YouTube's script never arrives. The app's transport still owns seek, mute, the clock and the reason a video was refused, and the page is loaded under the app's own origin rather than YouTube's, which is what keeps embeds from being refused."},
+ {"title": "The theme song's audio engine is Dantotsu's too", "detail": "Audio-only themes now play through Dantotsu's MediaPlayer setup - music audio attributes, the same prepared, completion and error handling, and the same stop-then-release order - so a finished track, a dead link and a closed player behave the way they do in Dantotsu. The video path stays this app's own surface, because Dantotsu hands it to a separate mpv Activity this app does not have."},
+ {"title": "The reused code is recorded, and the licence it needs is named", "detail": "THIRD-PARTY-NOTICES.md lists every file that came across, the commit it came from, what was adapted and why. That code is GPLv3-based (UPL 1.0), so the project's licence has to follow it before this can ship; the notices file says so plainly instead of changing the licence quietly."},
+ {"title": "Theme songs get a real player", "detail": "The theme dialog now drives both tracks from one transport: play and pause, ten-second jumps either way, a draggable timeline and elapsed/total clocks, the same in the portrait sheet and in the theatre. The platform MediaController the video stage used to attach is gone, and an audio-only theme is scrubbable instead of offering a single play button. The header also spells out which half of the show is playing - Opening 1, Ending 2 - rather than only the OP1 badge."},
+ {"title": "A theme song stops when the screen does", "detail": "A dialog is not a destination, so the platform never stopped it: a theme kept playing behind the home screen and behind the title page. The player now reads the Activity's lifecycle, pauses its own video or audio when the app leaves the screen, and does not restart it on its way back - the play button is still the reader's. Switching a theme to its audio track, or opening another theme, stops and releases the previous player instead of leaving a second one sounding."},
+ {"title": "Fullscreen keeps the trailer playing", "detail": "Entering fullscreen used to leave one composition and enter another, which built a brand-new WebView and restarted the trailer from the beginning in it. The stage is now a single movable composition, so the same player - and the same page - moves into the full-screen frame at the frame it was on."}
+ ]
+ },
+ {
  "version": "2.8.6",
  "entries": [
  {"title": "The watch-time estimate can be hidden where it is shown", "detail": "The info page's palette editor now has an Estimated time watched switch beside the backdrop controls. Turning it off hides the line and its progress bar immediately without touching the stats strip, the progress card or the rest of the page; Reset turns it back on with the rest of the appearance defaults."},
