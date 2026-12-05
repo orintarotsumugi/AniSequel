@@ -16,6 +16,17 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.anisequel.ui.components.openExternalUrlOrCopy
 
+/*
+ * The bridge and the WebView settings block are ported from Dantotsu
+ * `ani.dantotsu.media.TrailerBannerHelper` (commit ce43dee), © the Dantotsu
+ * contributors, licensed under the Unabandon Public License 1.0 (GPLv3 plus the
+ * public-source requirement). Reused with the author's permission; see
+ * THIRD-PARTY-NOTICES.md. The state-0 replay is Dantotsu's, kept with the loop it
+ * belongs to.
+ *
+ * Kept from AniSequel: the navigation policy, the load gate and the failure codes.
+ */
+
 /**
  * Builds the one WebView the trailer viewer owns, with the security policy and the
  * load ordering in one place.
