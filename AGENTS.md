@@ -53,7 +53,8 @@ Its recompute pipeline (`discoveredCandidates`, `discoveryKey`, the detail cache
 the watched-count memo, the debounce generation guard) shares about a dozen
 private fields. Splitting it means either passing that state around or making it
 `internal`, and both make the invariants *worse* — they are already hard to hold.
-It is tracked in [TO-DO.md](TO-DO.md) with the specific extraction.
+The specific extraction is described in the class's own KDoc. The shared state is
+the reason it has not been made.
 
 ---
 

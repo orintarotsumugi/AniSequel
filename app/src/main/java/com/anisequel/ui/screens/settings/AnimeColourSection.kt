@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.RetainedTint
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressivePolygonSegmentedBar
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -124,7 +125,7 @@ private fun AnimeColourSwatch(
 @Composable
 private fun AnimeColourRevert(
     themePreferences: ThemePreferences,
-    settings: ThemePreferences.ThemeSettings,
+    settings: ThemeSettings,
     scope: CoroutineScope
 ) {
 Spacer(modifier = Modifier.height(14.dp))
@@ -201,7 +202,7 @@ CollapsibleText(
 @Composable
 internal fun AnimeColourSection(
     themePreferences: ThemePreferences,
-    settings: ThemePreferences.ThemeSettings,
+    settings: ThemeSettings,
     scope: CoroutineScope
 ) {
     // The app's resolved mode rather than the phone's. See [LocalAppDarkTheme]:

@@ -116,6 +116,7 @@ class ThemeSongTransportTest {
     @Test
     fun `one transport drives both stages, and it is not the platform's`() {
         val stages = codeOnly(source(STAGES))
+        val transport = codeOnly(source(TRANSPORT))
         val video = functionBody(stages, "internal fun ThemeSongVideoStage(")
         val audio = functionBody(stages, "internal fun ThemeSongAudioStage(")
 
@@ -127,9 +128,14 @@ class ThemeSongTransportTest {
         )
         assertTrue(
             "one play glyph, and it is the app's",
-            stages.contains("theme_player_toggle")
+            transport.contains("theme_player_toggle")
         )
-        assertTrue("the timeline is seekable", stages.contains("theme_player_timeline"))
+        assertTrue("the timeline is seekable", transport.contains("theme_player_timeline"))
+        assertTrue(
+            "the theatre's chrome is told when a control is touched, so it cannot " +
+                "fade out from under a thumb",
+            transport.contains("onInteraction()")
+        )
     }
 
     @Test
@@ -213,5 +219,7 @@ class ThemeSongTransportTest {
             "app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongPlaybackStages.kt"
         const val DIALOG =
             "app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongPlayerDialog.kt"
+        const val TRANSPORT =
+            "app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongTransportBar.kt"
     }
 }
