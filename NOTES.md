@@ -93,8 +93,10 @@ background playback.
   second tap on exactly the device the fallback is for. The probe is optimistic
   when the header cannot be read, so the reactive fallback remains as the safety
   net; only a positive "no video track" or "no decoder" answer chooses audio
-  ahead of time. The waiting state says it is checking the video rather than
-  drawing a spinner over nothing.
+  ahead of time. The answer is kept for the life of the process, so replaying a
+  theme opens on the track the device already proved instead of reading the same
+  header again. The waiting state names the check and stands on the theme's own
+  artwork rather than a spinner over black.
 - **The rail has no loading placeholder yet.** An empty slot costs the page a
   14dp gap, so the section stays absent until it has cards. If a real fetch makes
   the page jump noticeable - the row appearing and moving the content below it -

@@ -42,6 +42,30 @@ class ThemeSongPlaybackPolicyTest {
         assertTrue("and cancellation is not swallowed as a success", probe.contains("catch (cancelled: CancellationException)"))
     }
 
+    @Test
+    fun `a stream is read once per session`() {
+        val probe = codeOnly(File(root, PROBE).readText())
+        val dialog = codeOnly(File(root, DIALOG).readText())
+
+        assertTrue("the answer is kept for the life of the process", probe.contains("ConcurrentHashMap"))
+        val cached = probe.indexOf("answers[url]")
+        val extraction = probe.indexOf("MediaExtractor()")
+        assertTrue("the answer is consulted before the header is read", cached in 0 until extraction)
+        assertTrue("the dialog asks for a known answer before it draws a check", dialog.contains("cachedAnswer"))
+    }
+
+    @Test
+    fun `a failed video hands the reader the audio track`() {
+        val dialog = codeOnly(File(root, DIALOG).readText())
+        val stageCall = dialog.substringAfter("ThemeSongPlayerStage(")
+        val handler = stageCall.substringAfter("onVideoFailed = {").substringBefore("},")
+
+        assertTrue(
+            "the audio track is chosen without a second tap",
+            handler.contains("onUseAudio(true)")
+        )
+    }
+
     private fun codeOnly(text: String): String =
         text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
 

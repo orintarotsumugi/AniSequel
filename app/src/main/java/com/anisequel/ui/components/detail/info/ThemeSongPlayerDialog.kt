@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -52,8 +53,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.anisequel.data.model.ThemeSong
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -98,7 +101,12 @@ import com.anisequel.ui.theme.LocalImmersiveMode
  * a black frame and a second tap. The probe is optimistic on an unreadable
  * header, so the `onError` fallback stays as the safety net; only a positive
  * "no video track" or "no decoder" answer steers the dialog to audio before
- * playback starts.
+ * playback starts. That check is remembered per stream for the life of the
+ * process, so a replay opens straight onto the track the device already proved,
+ * and the checking phase is only the first open of a stream. When a stream the
+ * probe could not read is refused by the player anyway, the fallback switches to
+ * the audio track itself: it is the same answer, and the reader has already
+ * tapped once.
  *
  * It is still an in-app dialog rather than an external Intent. The old comment
  * here argued for the Intent; the failure it hid is that a browser cannot tell
@@ -122,14 +130,24 @@ internal fun ThemeSongPlayerDialog(
     val context = LocalContext.current
     val video = theme.videoUrl?.takeIf { it.isNotBlank() }
     val audio = theme.audioUrl?.takeIf { it.isNotBlank() }
-    var useAudio by remember(theme.label) { mutableStateOf(video == null) }
+    // A replay already knows its answer: the probe keeps one per stream, so the
+    // dialog can open without a "Checking..." frame at all. Null means this stream
+    // has not been read yet, and only then is the check worth showing.
+    val knownVideoSupport = remember(theme.label, video) {
+        video?.takeIf { audio != null }?.let(ThemeSongCodecProbe::cachedAnswer)
+    }
+    var useAudio by remember(theme.label) {
+        mutableStateOf(video == null || knownVideoSupport == false)
+    }
     var videoFailed by remember(theme.label) { mutableStateOf(false) }
     var audioFailed by remember(theme.label) { mutableStateOf(false) }
     // The stage stays off the video track until the device has answered whether it
     // can decode that track. Starting video first and waiting for onError is the
     // reactive fallback this check exists to remove; it stays as the safety net for
     // a stream the probe could not read.
-    var checkingVideo by remember(theme.label) { mutableStateOf(video != null && audio != null) }
+    var checkingVideo by remember(theme.label) {
+        mutableStateOf(video != null && audio != null && knownVideoSupport == null)
+    }
     LaunchedEffect(theme.label, video, audio) {
         if (video != null && audio != null) {
             if (!ThemeSongCodecProbe.canDecodeVideo(video)) useAudio = true
@@ -296,7 +314,11 @@ private fun ThemeSongPlayerWindow(
                     paused = paused,
                     onVideoFailed = {
  onVideoFailed()
- if (audio == null) onAudioFailed()
+ // A refused video is not a dead end: the theme usually has an audio
+ // track, and the reader tapped once to hear it. Switching here is the
+ // same promise the probe makes when it can answer early, for the streams
+ // it could not read - no black frame, no second tap.
+ if (audio != null) onUseAudio(true) else onAudioFailed()
                     },
  onAudioFailed = onAudioFailed,
  onPlayAudio = audio?.let { { onUseAudio(true) } },
@@ -559,10 +581,11 @@ private fun ColumnScope.ThemeSongPlayerStage(
             .background(Color.White.copy(alpha = 0.06f))
     ) {
         if (checkingVideo) {
-            CheckingStage()
+            CheckingStage(artworkUrl = artworkUrl)
         } else if (!useAudio && video != null && !videoFailed) {
             ThemeSongVideoStage(
                 url = video,
+                artworkUrl = artworkUrl,
                 fullscreen = fullscreen,
                 paused = paused,
                 onFailure = onVideoFailed
@@ -595,28 +618,50 @@ private fun ColumnScope.ThemeSongPlayerStage(
  *
  * The probe is a network read of the container header. Drawing the video surface
  * during it would start the very playback the answer is about, so the stage waits
- * with the dialog's own black backing and a single progress mark. The label says
- * what is being waited on; a bare spinner over black reads as a stuck player.
+ * with the theme's own artwork and a single progress mark. The label says what is
+ * being waited on; a bare spinner over black reads as a stuck player. A replay
+ * never reaches this stage - the probe remembers its answer - so this is only the
+ * first open of a stream.
  */
 @Composable
-private fun CheckingStage() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+private fun CheckingStage(artworkUrl: String?) {
+    Box(
         modifier = Modifier
-            .padding(24.dp)
-            .testTag("theme_player_checking")
+            .fillMaxSize()
+            .testTag("theme_player_checking"),
+        contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator(
-            color = Color.White.copy(alpha = 0.82f),
-            strokeWidth = 3.dp,
-            modifier = Modifier.size(36.dp)
+        // The page's artwork instead of a black rectangle: the header already names
+        // the theme, and the image makes the one network check look like the theme
+        // opening rather than the player hanging. It is already in Coil's cache from
+        // the card the reader tapped.
+        artworkUrl?.let { art ->
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.62f))
         )
-        Text(
-            text = "Checking this theme's video…",
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.72f)
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ExpressiveLoadingIndicator(
+                modifier = Modifier.size(36.dp),
+                color = Color.White.copy(alpha = 0.90f)
+            )
+            Text(
+                text = "Checking this theme's video…",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.82f)
+            )
+        }
     }
 }
 
@@ -642,11 +687,11 @@ private fun ThemePlaybackFailure(
             color = Color.White.copy(alpha = 0.64f)
         )
         if (hasAudio && onPlayAudio != null) {
-            TextButton(
+            FilledTonalButton(
                 onClick = onPlayAudio,
                 modifier = Modifier.testTag("theme_player_play_audio")
             ) {
-                Text("Play the audio track", color = Color.White.copy(alpha = 0.88f))
+                Text("Play the audio track")
             }
         }
         onOpenExternal?.let {
