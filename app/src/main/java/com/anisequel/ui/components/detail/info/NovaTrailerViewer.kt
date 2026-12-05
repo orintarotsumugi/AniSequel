@@ -98,7 +98,12 @@ internal fun NovaTrailerViewer(
     val session = remember(videoId) { NovaTrailerSession() }
     var isClosing by remember(videoId) { mutableStateOf(false) }
 
+    // From the first frame, not from the player's own ready event: the progress poll
+    // reads this, and a poll that waits for the player is a poll that never runs on the
+    // one player that needs it - the one that has not reported yet. The effect below
+    // stops the session again on close.
     LaunchedEffect(videoId) {
+        session.start()
         entrance.animateTo(1f, ExpressiveMotion.SettleSpatial)
         entrance.snapTo(1f)
     }
@@ -107,9 +112,13 @@ internal fun NovaTrailerViewer(
     // playing behind the home screen. The first reading of `rememberIsResumed` is not a
     // transition - it reports false until the activity's own ON_RESUME arrives - and
     // acting on it would pause the player on the frame it was opened.
+    //
+    // `videoId` is a second key so a different id's session starts with no memory of
+    // this one's last reading; a rotation recreates the session and this effect together,
+    // and the rotated player is a restart, not a transition out of the app.
     val resumed = rememberIsResumed()
     var lastResumed by remember(videoId) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(resumed) {
+    LaunchedEffect(videoId, resumed) {
         val previous = lastResumed
         lastResumed = resumed
         if (previous == null) return@LaunchedEffect
@@ -209,9 +218,16 @@ private fun NovaTrailerViewerContent(
     // belongs to the reader, and a reading landing mid-drag would pull it back out from
     // under them. Polling rather than the IFrame API's own progress callback, because
     // that callback is not exposed to an embed that only has the player handle.
-    LaunchedEffect(session.isPlaying, scrubSeconds != null) {
+    //
+    // Keyed on `started`, which used to be `isPlaying`. That made the poll a consequence
+    // of playback instead of of the viewer being open: a player that was already playing
+    // never started it, so the clock sat at 0:00 and the timeline stayed disabled under
+    // a picture that was running, and a player that had not said anything yet was never
+    // asked anything at all. The page answers `[-1,-1,-1]` until it has a player, and the
+    // session ignores that reading, so asking early is free.
+    LaunchedEffect(session.started, session.attempt, scrubSeconds != null) {
+        if (!session.started || scrubSeconds != null) return@LaunchedEffect
         session.syncPosition()
-        if (!session.isPlaying || scrubSeconds != null) return@LaunchedEffect
         while (true) {
             delay(NOVA_TRAILER_PROGRESS_TICK_MILLIS)
             session.syncPosition()
@@ -260,12 +276,16 @@ private fun NovaTrailerViewerContent(
             } else {
                 // The frame is gone, not hidden behind a message: a player that cannot
                 // play is unmounted, its `WebView` released, and the retry builds a new
-                // one - see `NovaTrailerSession.retry`.
-                NovaTrailerNotice(
-                    code = failed.code,
-                    onRetry = session::retry,
-                    onOpenYouTube = onOpenYouTube
-                )
+                // one - see `NovaTrailerSession.retry`. The retry is keyed on `attempt`
+                // too, so a failure that somehow does not rebuild the surface still
+                // starts from a fresh state rather than the one that just failed.
+                key(session.attempt) {
+                    NovaTrailerNotice(
+                        code = failed.code,
+                        onRetry = session::retry,
+                        onOpenYouTube = onOpenYouTube
+                    )
+                }
             }
         }
     }
@@ -358,6 +378,9 @@ private fun NovaTrailerStage(
             // one that just failed. The old view is released first, so its page is
             // destroyed before the new one is created.
             key(session.attempt) {
+                var controller by remember(session.attempt) {
+                    mutableStateOf<NovaTrailerChromeClient?>(null)
+                }
                 AndroidView(
                     modifier = Modifier
                         .fillMaxSize()
@@ -368,20 +391,34 @@ private fun NovaTrailerStage(
                             html = html,
                             isDismissing = { dismissing },
                             onReveal = session::onRevealed,
+                            onEngineReady = session::onEngineReady,
                             onSignal = session::onSignal
-                        ).also { session.attach(it) }
+                        ).also {
+                            session.attach(it)
+                            controller = it.webChromeClient as? NovaTrailerChromeClient
+                        }
                     },
                     onRelease = { view ->
-                        session.detach(view)
-                        // Remove a fullscreen surface first, or it would outlive its
-                        // `WebView` in the dialog. Then stop before destroy: an embed
-                        // still buffering when the reader closes the viewer would tear
-                        // down a live media pipeline otherwise.
+                        // The page is destroyed before the session lets go of it, and in
+                        // this order on purpose. The old order detached first and
+                        // destroyed second, which left the close path's `pause` and this
+                        // frame's `destroy` racing on the same view: a `WebView` destroyed
+                        // while its page is still decoding tears down the media pipeline
+                        // under a live decoder, which is a renderer crash on some builds.
                         (view.webChromeClient as? NovaTrailerChromeClient)?.hideCustomView()
                         view.stopLoading()
                         view.destroy()
+                        session.detach(view)
+                        controller = null
                     }
                 )
+                // The full-screen surface YouTube asks for belongs to the dialog, not to
+                // the activity's window behind it: see `NovaTrailerFullScreen`. Composed
+                // as soon as the player exists - the container is an empty, `GONE` frame
+                // until there is a video to put in it - because the request arrives
+                // later, from the page, and the chrome client's own state is what makes
+                // the dialog recompose then.
+                controller?.let(NovaTrailerFullScreen)
             }
         }
     }
