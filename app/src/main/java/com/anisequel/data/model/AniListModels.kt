@@ -77,6 +77,8 @@ data class ViewerProfile(
     val privacy: String? = null,
     /** Whether the viewer (or the account) is blocking this profile. */
     val isBlocked: Boolean? = null,
+    /** The scoring scale this account uses for its lists. */
+    val mediaListOptions: MediaListOptions? = null,
     val statistics: UserStatistics? = null
 ) {
     /** True when AniList will not answer this profile's list for the viewer. */
@@ -212,6 +214,19 @@ data class MediaListCollectionData(
 /** Payload of the on-demand detail query for a single media. */
 @JsonClass(generateAdapter = true)
 data class MediaDetailData(
+    @Json(name = "Media") val media: MediaNode? = null
+)
+
+/**
+ * Payload of the paged recommendation query.
+ *
+ * A separate name from [MediaDetailData] even though the JSON shape is the same
+ * root: one is "the whole title page", the other is "the next twelve edges of
+ * one connection", and a caller that swapped them would compile and then fetch
+ * an entire detail response to append a row.
+ */
+@JsonClass(generateAdapter = true)
+data class MediaRecommendationsData(
     @Json(name = "Media") val media: MediaNode? = null
 )
 
@@ -390,7 +405,27 @@ data class MediaNode(
      */
     val favourites: Int? = null,
     /** Aggregate public statistics returned by AniList for this title. */
-    val stats: MediaStats? = null
+    val stats: MediaStats? = null,
+    /**
+     * AniList's adult flag. The recommendation candidate and dedicated
+     * recommendation-library queries ask for it so the engine can enforce its
+     * unconditional exclusion even when a response is replayed from the disk
+     * cache. Absent means false, which is also what an older cached response
+     * written before this field existed means.
+     */
+    val isAdult: Boolean = false,
+    /**
+     * AniList's own user-submitted recommendations for this title.
+     *
+     * Detail query only. The Nova page's recommendation row is built from this
+     * connection, not from the local engine's taste profile: it is the
+     * Recommendation connection AniList shows under a title, so the row is about
+     * the title in front of the reader and works for manga as well as anime. The
+     * edge carries a [MediaNode], the same shape [MediaRelations] already uses; it
+     * is only ever parsed from the detail query, which selects the few fields the
+     * row draws.
+     */
+    val recommendations: MediaRecommendationConnection? = null
 ) {
     /**
      * Overlay of the lazily-fetched detail onto this node.
@@ -452,9 +487,11 @@ data class MediaNode(
         meanScore = detail.meanScore ?: meanScore,
         rankings = detail.rankings ?: rankings,
         tags = detail.tags ?: tags,
+        isAdult = isAdult || detail.isAdult,
         characters = detail.characters ?: characters,
         staff = detail.staff ?: staff,
         relations = detail.relations ?: relations,
+        recommendations = detail.recommendations ?: recommendations,
         // The one field where the summary wins rather than the detail. Left
         // uncopied, this dropped the status on a title opened from a list (the
         // list query keeps it on the entry, not the media) and the Info page
@@ -481,6 +518,41 @@ data class MediaNode(
         }
     )
 }
+
+@JsonClass(generateAdapter = true)
+data class MediaRecommendationConnection(
+    /**
+     * Whether AniList has another page of recommendations.
+     *
+     * The detail query asks for this alongside its first twelve edges, so the
+     * row knows whether reaching its end is the end of the list or the start of
+     * another request. Absent on the first release that shipped the row, and on
+     * any response that did not ask for it, which reads as "no more" rather than
+     * as an endless retry loop.
+     */
+    val pageInfo: PageInfo? = null,
+    val nodes: List<MediaRecommendation>? = null
+)
+
+/** One AniList recommendation edge: the vote count and the media it recommends. */
+@JsonClass(generateAdapter = true)
+data class MediaRecommendation(
+    val rating: Int? = null,
+    val mediaRecommendation: MediaNode? = null
+)
+
+/**
+ * One page of recommendation edges, with the flag that decides whether to ask again.
+ *
+ * The edges stay raw rather than pre-filtered: the row drops the current title,
+ * the other namespace and adult entries, and doing that here would make the
+ * repository know a page's namespace rule. [hasNextPage] is AniList's own flag,
+ * not "did this page come back full" - a page can be full and still be the last.
+ */
+data class MediaRecommendationPage(
+    val recommendations: List<MediaRecommendation> = emptyList(),
+    val hasNextPage: Boolean = false
+)
 
 @JsonClass(generateAdapter = true)
 data class MediaStats(

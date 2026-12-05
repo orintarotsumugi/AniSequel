@@ -1,24 +1,23 @@
 package com.anisequel.ui.components.detail.info
 
-import androidx.compose.runtime.Immutable
 import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.ui.components.detail.AnimeDetailSubject
+import com.anisequel.ui.components.detail.EntryEditState
+import com.anisequel.ui.components.detail.EntryEditor
+import com.anisequel.ui.components.detail.NovaQuickEditState
 import com.anisequel.ui.viewmodel.QuickAddStatus
 
 /**
- * Everything the two Info page styles receive that is not a modifier or a
- * hoisted scroll state.
+ * Everything the title page receives that is not a modifier or a hoisted scroll
+ * state.
  *
- * The classic and Nova pages take the same information and the same callbacks, but
- * used to spell out twenty parameters each. That was not only a duplicate-code
- * finding: adding a callback meant editing two lists that had to stay in lockstep,
- * and the host that draws whichever style the reader picked passed the same twenty
- * arguments twice. One value keeps the styles substitutable.
+ * The page used to spell out twenty parameters at its call site. Adding a callback
+ * meant editing a list that had to stay in lockstep with the host. One value keeps
+ * the host and the page in step, and remains the sheet's one source of callbacks.
  */
-@Immutable
-data class InfoPageArgs(
+internal data class InfoPageArgs(
     val subject: AnimeDetailSubject,
     val isDetailLoading: Boolean,
     val isFriendsLoading: Boolean = false,
@@ -36,5 +35,30 @@ data class InfoPageArgs(
     val onOpenStudio: (Int, String?) -> Unit = { _, _ -> },
     val onOpenCharacter: ((Int) -> Unit)? = null,
     val onOpenStaff: ((Int) -> Unit)? = null,
-    val onEditEntry: (() -> Unit)? = null
+    val onEditEntry: (() -> Unit)? = null,
+    /**
+     * The viewer's entry reader, or null when this sheet is read-only.
+     *
+     * The inline controls write through the same editor the full tab does, so a
+     * host with no session gets no inline control rather than one that draws and
+     * cannot save. Kept on this args object instead of a second parameter list so
+     * the six hosts that open the page cannot drift about which state it gets.
+     */
+    val entryEditor: EntryEditor? = null,
+    /**
+     * The sheet's per-title full-form state.
+     *
+     * Read for the confirmed entry (the baseline an inline save starts from) and
+     * its pending changes (which keep the inline controls disabled). Null on a
+     * read-only sheet; [entryEditor] and [quickEditState] have to agree.
+     */
+    val editState: EntryEditState? = null,
+    /**
+     * The inline editor's optimistic value and save loop, owned by the sheet
+     * beside [editState] so a relation hop keeps each title's in-flight write
+     * separate.
+     */
+    val quickEditState: NovaQuickEditState? = null,
+    /** Opens the recommendation screen seeded with [MediaNode.id]; null hides the action. */
+    val onFindSimilar: ((MediaNode) -> Unit)? = null
 )

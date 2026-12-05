@@ -6,8 +6,8 @@
  * from gradle.properties here - they are asserted to match by
  * `VersionBaselineTest`, which is what keeps the two copies honest.
  */
-val BASELINE_VERSION_NAME = "2.7.6"
-val BASELINE_VERSION_CODE = 711
+val BASELINE_VERSION_NAME = "2.8.9"
+val BASELINE_VERSION_CODE = 723
 
 plugins {
   alias(libs.plugins.android.application)
@@ -96,6 +96,7 @@ android {
     versionName = project.findProperty("anisequelVersionName")?.toString() ?: BASELINE_VERSION_NAME
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
   }
 
   signingConfigs {

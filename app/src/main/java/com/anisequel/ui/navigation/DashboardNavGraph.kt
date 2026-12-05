@@ -10,8 +10,11 @@ import com.anisequel.data.repository.AniListRepository
 import com.anisequel.data.repository.ArrivingPreferences
 import com.anisequel.data.repository.HiddenSequelsPreferences
 import com.anisequel.data.repository.QuickAddPreferences
+import com.anisequel.data.repository.RecommendationPreferences
+import com.anisequel.data.repository.RecommendationRepository
 import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.ui.screens.dashboard.DashboardScreen
+import com.anisequel.ui.screens.recommend.MadeForYouViewModel
 import com.anisequel.ui.viewmodel.DashboardViewModel
 
 /**
@@ -40,6 +43,19 @@ fun NavGraphBuilder.dashboardDestinations(
     onOpenLibrary: (String?) -> Unit,
     onSignInAgain: () -> Unit,
     /**
+     * The local, AniList-backed service behind Home's "Made for You" rail.
+     *
+     * Passed rather than reached for inside the screen: the rail and the full
+     * recommendation page must read one profile and one configuration, and this is
+     * the graph the app wires them in.
+     */
+    recommendationRepository: RecommendationRepository,
+    recommendationPreferences: RecommendationPreferences,
+    /** Where "See all" and "Customize", and a title page's "Find Similar Anime", land. */
+    onOpenRecommendations: (seedId: Int?, apply: Boolean) -> Unit,
+    /** Hides the rail from its own header; Interface > Nova Home sections restores it. */
+    onHideRecommendations: () -> Unit,
+    /**
      * Whether the app itself is in the foreground.
      *
      * Passed rather than read here: the freshness check that re-buys the list
@@ -56,10 +72,23 @@ fun NavGraphBuilder.dashboardDestinations(
         // does, and a brief hold beats rendering a dashboard that cannot
         // possibly have a token behind it.
         mainDashboardViewModel?.let { dashboardViewModel ->
+            // The rail's own view model, keyed on this route. It collects the saved
+            // profile, so applying preferences on the full screen updates Home
+            // without either page knowing about the other.
+            val madeForYouViewModel: MadeForYouViewModel = viewModel(
+                factory = MadeForYouViewModel.factory(
+                    repository = recommendationRepository,
+                    preferences = recommendationPreferences
+                )
+            )
+
             DashboardScreen(
                 dashboardViewModel = dashboardViewModel,
                 appResumed = appResumed,
                 quickAddPreferences = quickAddPreferences,
+                madeForYouViewModel = madeForYouViewModel,
+                onOpenRecommendations = onOpenRecommendations,
+                onHideRecommendations = onHideRecommendations,
                 // The cast and crew rows open a profile sheet in-app. Null on the
                 // demo route below, which is why this is passed rather than read
                 // off a ViewModel: the demo deliberately has none.
@@ -106,6 +135,10 @@ fun NavGraphBuilder.dashboardDestinations(
             dashboardViewModel = demoViewModel,
             appResumed = appResumed,
             quickAddPreferences = quickAddPreferences,
+            // No rail on the demo: it is an offline fixture with no dataset behind
+            // it, and a recommendation card that could only ever say "not
+            // connected" on a page that is otherwise a working demo is noise.
+            onOpenRecommendations = onOpenRecommendations,
             onSignInAgain = {
                 navController.navigate(AppRoutes.LOGIN) {
                     popUpTo(navController.graph.id) { inclusive = true }
@@ -151,6 +184,9 @@ fun NavGraphBuilder.dashboardDestinations(
             dashboardViewModel = userViewModel,
             appResumed = appResumed,
             quickAddPreferences = quickAddPreferences,
+            // "Made for You" is a fact about the viewer, not about the person whose
+            // dashboard is being read, so this route deliberately has no rail.
+            onOpenRecommendations = onOpenRecommendations,
             repository = aniListRepository,
             onSignInAgain = {
                 navController.navigate(AppRoutes.LOGIN) {

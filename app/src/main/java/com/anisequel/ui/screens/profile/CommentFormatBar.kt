@@ -98,6 +98,19 @@ internal fun ComposerBottomBar(
     onToggleGifs: () -> Unit,
     submitLabel: String?,
     busyLabel: String,
+    /**
+     * The length window this editor answers to.
+     *
+     * The activity sheet checks [ContentLimits] and the Dantotsu composer checks
+     * [com.anisequel.domain.comments.DantotsuCommentLimits], which are different
+     * numbers. Passing only the verdict left the counter printing the activity
+     * ceiling over a Dantotsu draft, so a reader could type to 300 and read "300 /
+     * 1000" - a counter that disagreed with the button that refused the post.
+     */
+    maxLength: Int = ContentLimits.REPLY_MAX,
+    minLength: Int = ContentLimits.REPLY_MIN,
+    /** Test-tag namespace: the two hosts are different screens. */
+    tagPrefix: String = "activity_comment",
     onSubmit: () -> Unit
 ) {
     Column(
@@ -108,9 +121,9 @@ internal fun ComposerBottomBar(
     ) {
         val reason = when {
             verdict == ContentLimits.ReplyVerdict.TooShort && draft.text.isNotEmpty() ->
-                "A comment needs at least ${ContentLimits.REPLY_MIN} characters."
+                "A comment needs at least $minLength characters."
             verdict == ContentLimits.ReplyVerdict.TooLong ->
-                "A comment can be at most ${ContentLimits.REPLY_MAX} characters."
+                "A comment can be at most $maxLength characters."
             else -> null
         }
         // The three notes grow into place and collapse again. They are one-line
@@ -151,7 +164,7 @@ internal fun ComposerBottomBar(
                     } else {
                         MaterialTheme.colorScheme.error
                     },
-                    tag = "activity_comment_upload_note"
+                    tag = "${tagPrefix}_upload_note"
                 )
             }
         }
@@ -328,13 +341,13 @@ internal fun ComposerBottomBar(
                 // number because the field clips with `ContentLimits`. An embedded
                 // URL counts against it, which is why a long host address is worth
                 // seeing before the post is refused rather than after.
-                text = "${draft.text.length} / ${ContentLimits.REPLY_MAX}",
+                text = "${draft.text.length} / $maxLength",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 modifier = Modifier
                     .padding(horizontal = 8.dp)
-                    .testTag("activity_comment_counter")
+                    .testTag("${tagPrefix}_counter")
             )
 
             Spacer(modifier = Modifier.weight(1f))
@@ -344,7 +357,7 @@ internal fun ComposerBottomBar(
                 enabled = canSend,
                 shape = ExpressiveShapes.pill,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                modifier = Modifier.testTag("activity_comment_send")
+                modifier = Modifier.testTag("${tagPrefix}_send")
             ) {
                 if (isBusy) {
                     ExpressiveLoadingIndicator(

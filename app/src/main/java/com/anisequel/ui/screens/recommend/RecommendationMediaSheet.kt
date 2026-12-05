@@ -1,0 +1,140 @@
+package com.anisequel.ui.screens.recommend
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.repository.AniListRepository
+import com.anisequel.ui.components.detail.AnimeDetailSubject
+import com.anisequel.ui.components.detail.EntryEditor
+import com.anisequel.ui.components.detail.SequelDetailSheet
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.viewmodel.rememberPlanningAddHost
+
+/**
+ * A recommended title's own page, over the recommendation screen.
+ *
+ * The same shape a notification's media target uses: fetch by id, then draw the
+ * real [SequelDetailSheet]. The recommendation row only handed over an AniList
+ * id, so opening the AniList app or a web page would be the only alternative —
+ * and the app already has the page.
+ *
+ * Following a relation replaces the id rather than stacking a second sheet, which
+ * is what the detail window does when its host owns the subject. The previous
+ * title is kept by that window, so its Back control returns here; this preview
+ * keeps the current page mounted while the next id resolves, or the window - and
+ * the history with it - would be destroyed at the first hop.
+ */
+@Composable
+internal fun RecommendationMediaSheet(
+    mediaId: Int,
+    repository: AniListRepository,
+    entryEditor: EntryEditor?,
+    onDismiss: () -> Unit
+) {
+    var currentId by remember(mediaId) { mutableIntStateOf(mediaId) }
+    // Keyed on the root id, not on the current one: a relation must not clear the
+    // page that is already open. The sheet owns the history of replaced titles,
+    // and it cannot keep that history if this host removes it for the length of
+    // one network request. The previous page stays behind the new summary until
+    // the response arrives.
+    var media by remember(mediaId) { mutableStateOf<MediaNode?>(null) }
+    var error by remember(currentId) { mutableStateOf<String?>(null) }
+    var attempt by remember(currentId) { mutableIntStateOf(0) }
+    var loading by remember(mediaId) { mutableStateOf(true) }
+
+    LaunchedEffect(currentId, attempt) {
+        error = null
+        loading = true
+        repository.getMediaDetail(currentId, "ANIME")
+            .onSuccess { media = it }
+            .onFailure { error = it.message ?: "Couldn't open that title." }
+        loading = false
+    }
+
+    BackHandler(onBack = onDismiss)
+
+    val loaded = media
+    if (loaded != null) {
+        val planning = rememberPlanningAddHost(repository, canWrite = entryEditor != null)
+        val planningStatuses by planning.statuses.collectAsStateWithLifecycle()
+        SequelDetailSheet(
+            subject = AnimeDetailSubject.Media(loaded),
+            onDismiss = onDismiss,
+            onAddToPlanning = { _ -> },
+            onLoadDetail = { _, _ -> },
+            // This is the recommendation system's standalone preview: it has no
+            // MediaDetailHost, so there is no friends store to ask. Passing the
+            // no-op explicitly keeps that a decision rather than an omitted default.
+            onLoadFriends = { _, _ -> },
+            isDetailLoading = loading,
+            canWriteToAniList = entryEditor != null,
+            entryEditor = entryEditor,
+            onOpenMedia = { node -> currentId = node.id },
+            quickAddStatuses = planningStatuses,
+            onAddMediaToPlanning = planning.onAddToPlanning,
+            onAddMediaToWatching = planning.onAddToWatching
+        )
+        return
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center
+    ) {
+        val message = error
+        if (message == null) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ExpressiveLoadingIndicator(modifier = Modifier.size(26.dp))
+                Text(
+                    text = "Opening that title…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.padding(horizontal = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "That title didn't open",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = { attempt++ }) { Text("Try again") }
+                TextButton(onClick = onDismiss) { Text("Back to recommendations") }
+            }
+        }
+    }
+}

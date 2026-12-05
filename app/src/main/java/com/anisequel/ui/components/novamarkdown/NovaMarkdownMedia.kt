@@ -24,16 +24,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +54,7 @@ import coil.size.Size
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.openExternalUrlOrCopy
 
@@ -218,12 +226,39 @@ private fun NovaImagePending(fillsBox: Boolean) {
         )
         return
     }
-    ShimmerBox(
+    // The block is inside the markdown column, which composes the whole article.
+    // Its plate therefore outlived the viewport and kept a shimmer transition
+    // running for a picture nobody had scrolled to. The fetch is still Coil's; only
+    // the sweep waits for the block to be on screen.
+    val hostView = LocalView.current
+    var visible by remember { mutableStateOf(false) }
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(NOVA_IMAGE_PENDING_ASPECT),
-        shape = MaterialTheme.shapes.medium
-    )
+            .aspectRatio(NOVA_IMAGE_PENDING_ASPECT)
+            .onGloballyPositioned { coordinates ->
+                if (!coordinates.isAttached || hostView.width <= 0 || hostView.height <= 0) {
+                    return@onGloballyPositioned
+                }
+                val bounds = coordinates.boundsInWindow()
+                val next = bounds.right > 0f &&
+                    bounds.left < hostView.width &&
+                    bounds.bottom > 0f &&
+                    bounds.top < hostView.height
+                if (visible != next) visible = next
+            }
+    ) {
+        val phase = if (visible) {
+            rememberShimmerPhase()
+        } else {
+            remember { mutableFloatStateOf(0f) }
+        }
+        ShimmerBox(
+            modifier = Modifier.fillMaxSize(),
+            shape = MaterialTheme.shapes.medium,
+            phase = phase
+        )
+    }
 }
 
 /**

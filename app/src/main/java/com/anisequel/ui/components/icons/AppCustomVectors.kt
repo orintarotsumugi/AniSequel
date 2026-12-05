@@ -393,10 +393,10 @@ object AppCustomVectors {
      *
      * The Theme tab's Background card changes how dark the app's surfaces are,
      * which is a layered-tones job — hence the offset stack rather than a single
-     * split shape. It stays distinct from `Contrast`, the About card's
-     * half-circle, at the 20dp a section header renders it at. The old glyph was
-     * one square bisected down the middle, which read as a "flip" or "compare"
-     * control instead of depth.
+     * split shape. It stays distinct from `Contrast`, whose half-circle reads as
+     * a brightness control at the 20dp a section header renders it at. The old
+     * glyph was one square bisected down the middle, which read as a "flip" or
+     * "compare" control instead of depth.
      */
     val SurfaceTones: ImageVector by lazy {
         ImageVector.Builder(
@@ -484,11 +484,11 @@ object AppCustomVectors {
     }
 
     /**
-     * Motion bolt / lightning for the "Chill" motion style.
+     * Motion bolt / lightning for the "Snappy" motion style.
      *
-     * Chill is the full expressive physics — the spring with the most energy — so
-     * it gets a bolt with three trailing speed lines, while Smooth gets calm
-     * waves. The old bolt was a zigzag whose halves met at a single point and
+     * Snappy is the short, quick token in the set, so it gets a bolt with three
+     * trailing speed lines, while Smooth gets calm waves and Chill gets the
+     * spring. The old bolt was a zigzag whose halves met at a single point and
      * filled in at small sizes, reading as a blob. The bolt stays filled and the
      * speed lines are stroked so they remain hairlines and the bolt keeps its hard
      * edges — the one place a fill and a stroke genuinely both belong.
@@ -541,7 +541,11 @@ object AppCustomVectors {
      * corner marks a "collapse" glyph uses, which is how the player's expand
      * button could read as its opposite. The shafts make the direction
      * unambiguous.
-     */
+      *
+ * [FullscreenCollapse] is the same drawing reversed: the arrows point back in,
+ * so the button that leaves fullscreen cannot be mistaken for the one that
+ * enters it.
+*/
     val FullscreenExpand: ImageVector by lazy {
         ImageVector.Builder(
             name = "FullscreenExpand",
@@ -583,6 +587,96 @@ object AppCustomVectors {
                 lineTo(4f, 16.5f)
                 moveTo(4f, 20f)
                 lineTo(10.5f, 13.5f)
+            }
+        }.build()
+ }
+
+/**
+ * Leave fullscreen vector icon: [FullscreenExpand] with every arrow reversed.
+ *
+ * A vector of its own rather than the expand glyph turned by `graphicsLayer`:
+ * a control is read from its picture, and the picture has to be the one the
+ * reader is about to get.
+ *
+ * The first version put each arrowhead in the outer corner and ran the shaft
+ * from the centre out to it, so the glyph still pointed away from the middle -
+ * the expand picture with its brackets swapped. The head now sits at the end of
+ * the shaft nearest the centre, and the shaft starts in the corner: four arrows
+ * travelling inward, which is what the button does.
+ */
+val FullscreenCollapse: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "FullscreenCollapse",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            // Top-left arrow.
+            moveTo(4f, 4f)
+            lineTo(9.5f, 9.5f)
+            moveTo(9.5f, 9.5f)
+            lineTo(5.5f, 9.5f)
+            lineTo(9.5f, 5.5f)
+
+            // Top-right arrow.
+            moveTo(20f, 4f)
+            lineTo(14.5f, 9.5f)
+            moveTo(14.5f, 9.5f)
+            lineTo(18.5f, 9.5f)
+            lineTo(14.5f, 5.5f)
+
+            // Bottom-right arrow.
+            moveTo(20f, 20f)
+            lineTo(14.5f, 14.5f)
+            moveTo(14.5f, 14.5f)
+            lineTo(18.5f, 14.5f)
+            lineTo(14.5f, 18.5f)
+
+            // Bottom-left arrow.
+            moveTo(4f, 20f)
+            lineTo(9.5f, 14.5f)
+            moveTo(9.5f, 14.5f)
+            lineTo(5.5f, 14.5f)
+            lineTo(9.5f, 18.5f)
+        }
+    }.build()
+}
+
+    /**
+     * The Info page's own way out.
+     *
+     * The Material filled `Close` is a solid polygon: at the 19dp the hero's
+     * translucent circle gives it, the two bars nearly touch where they cross and
+     * the centre closes into a small knot. On a busy banner that knot reads as a
+     * shape *inside* the button rather than as an X. Two round-capped strokes keep
+     * the crossing open at that size and match the hand-authored controls around
+     * it; the Material glyph stays on the surfaces that draw it at 22dp or larger.
+     */
+    val InfoClose: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "InfoClose",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.8f, 6.8f)
+                lineTo(17.2f, 17.2f)
+                moveTo(17.2f, 6.8f)
+                lineTo(6.8f, 17.2f)
             }
         }.build()
     }
@@ -870,6 +964,81 @@ object AppCustomVectors {
                 lineTo(13.6f, 12.4f)
                 moveTo(10.4f, 15.4f)
                 lineTo(13.6f, 15.4f)
+            }
+        }.build()
+    }
+
+    /**
+     * Sound on, for the transport's mute toggle.
+     *
+     * A drawn speaker with two arcs rather than a Material glyph: the player's
+     * controls are custom vectors already, and one icon-font glyph in the row would
+     * change optical weight with the font scale in a way the hand-drawn ones do not.
+     */
+    val VolumeUp: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "VolumeUp",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero
+            ) {
+                moveTo(3f, 9f)
+                lineTo(7f, 9f)
+                lineTo(12f, 4f)
+                lineTo(12f, 20f)
+                lineTo(7f, 15f)
+                lineTo(3f, 15f)
+                close()
+            }
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(15.5f, 8.5f)
+                curveTo(17.8f, 10.8f, 17.8f, 13.2f, 15.5f, 15.5f)
+                moveTo(18f, 6f)
+                curveTo(22f, 10f, 22f, 14f, 18f, 18f)
+            }
+        }.build()
+    }
+
+    /** The same speaker with a cross where the arcs were. */
+    val VolumeOff: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "VolumeOff",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero
+            ) {
+                moveTo(3f, 9f)
+                lineTo(7f, 9f)
+                lineTo(12f, 4f)
+                lineTo(12f, 20f)
+                lineTo(7f, 15f)
+                lineTo(3f, 15f)
+                close()
+            }
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round
+            ) {
+                moveTo(16f, 9f)
+                lineTo(21f, 14f)
+                moveTo(21f, 9f)
+                lineTo(16f, 14f)
             }
         }.build()
     }

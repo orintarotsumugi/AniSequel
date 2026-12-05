@@ -12,13 +12,13 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.card.CardSize
 import com.anisequel.domain.card.MediaCardStyle
-import com.anisequel.domain.ui.AppLayout
 import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.domain.ui.DpiMode
 import com.anisequel.domain.ui.HomeSequelStyle
-import com.anisequel.domain.ui.InfoPageStyle
 import com.anisequel.domain.ui.LibraryViewMode
+import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.domain.ui.NavBarLift
+import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.domain.ui.PosterOverlays
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.domain.ui.ProgressBarStyle
@@ -42,33 +42,31 @@ private val Context.interfaceDataStore: DataStore<Preferences> by preferencesDat
  * to draw itself - and the Library store is deliberately about *which* entries are
  * shown, not about the shape they are shown in.
  *
- * ## The layout choice lives here too
+ * ## One read for the whole interface
  *
- * [settings] is the one read every screen depends on: which presentation the app
- * draws, how dense the new Library is, whether Home opens on the Continue
- * Watching rail, and how far the main bar floats above the bottom edge. They are
- * one `Flow` because they are one answer to "how should this app look" - and
- * because the app root collecting three separate flows would rebuild the
- * navigation graph three times for one tap.
+ * [settings] is the one read every screen depends on: how dense the Library is,
+ * whether Home opens on the Continue Watching rail, and how far the main bar
+ * floats above the bottom edge. They are one `Flow` because they are one answer
+ * to "how should this app look" - and because the app root collecting three
+ * separate flows would rebuild the navigation graph three times for one tap.
  *
  * Every value is the enum's `storageValue`, never its ordinal: a reordering of the
  * entries would otherwise silently repaint every card in the app, and a style a
  * newer build removed reads back as the plain one rather than as a crash.
+ *
+ * ## There is no layout switch
+ *
+ * Classic was removed with its Home feed and Info page. An install that still has
+ * `app_layout=classic` or `info_page_style=classic` in DataStore keeps the bytes,
+ * but nothing reads them: the only layout the app composes is Nova, so an old
+ * account lands on Nova after the update instead of being stranded on a layout
+ * that no longer exists. Reintroducing a key here would make that migration
+ * ambiguous again.
  */
 class InterfacePreferences(private val context: Context) {
 
     private object Keys {
         val CARD_STYLE = stringPreferencesKey("media_card_style")
-        val APP_LAYOUT = stringPreferencesKey("app_layout")
-
-        /**
-         * Which title page the detail sheet draws.
-         *
-         * Its own key rather than a third value on [APP_LAYOUT]: the two are
-         * different questions, and folding the title page into the Home layout
-         * would make "I like the new Home but not the new title page" unexpressible.
-         */
-        val INFO_PAGE_STYLE = stringPreferencesKey("info_page_style")
 
         /**
          * How the Info page's progress card draws its bar.
@@ -81,7 +79,10 @@ class InterfacePreferences(private val context: Context) {
         val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
         val LIBRARY_VIEW = stringPreferencesKey("library_view_mode")
         val SHOW_CONTINUE_RAIL = booleanPreferencesKey("show_continue_rail")
+        val SHOW_RECOMMENDATION_RAIL = booleanPreferencesKey("show_recommendation_rail")
+        val MADE_FOR_YOU_STYLE = stringPreferencesKey("made_for_you_style")
         val HOME_SEQUEL_STYLE = stringPreferencesKey("home_sequel_style")
+        val NOVA_HOME_SECTION_ORDER = stringPreferencesKey("nova_home_section_order")
         val MAIN_BAR_LIFT = intPreferencesKey("main_bar_lift_dp")
 
         /**
@@ -153,21 +154,27 @@ class InterfacePreferences(private val context: Context) {
 
     /** Everything about the interface that is not the colour palette. */
     data class InterfaceSettings(
-        val layout: AppLayout = AppLayout.DEFAULT,
-        /**
-         * Which title page the Info destination draws.
-         *
-         * Part of this emission so the app root provides it once beside the layout
-         * it belongs with; the detail sheet reads it through
-         * [com.anisequel.ui.theme.LocalInfoPageStyle].
-         * Defaults to Nova now; an explicit "classic" is still honoured, so an
-         * install that chose the original page keeps it.
-         */
-        val infoPageStyle: InfoPageStyle = InfoPageStyle.DEFAULT,
         /** The bar style chosen by holding a progress card; see [ProgressBarStyle]. */
         val progressBarStyle: ProgressBarStyle = ProgressBarStyle.DEFAULT,
         val libraryView: LibraryViewMode = LibraryViewMode.DEFAULT,
         val showContinueRail: Boolean = true,
+        /**
+         * Whether Home draws the "Made for You" rail.
+         *
+         * On by default, because the rail is the feature and an install that has
+         * never touched Settings should see it. The hide control in the rail header
+         * writes this key; Interface > Nova Home sections is the way back.
+         */
+        val showRecommendationRail: Boolean = true,
+        /** How Home's recommendation rail draws each pick; see [MadeForYouStyle]. */
+        val madeForYouStyle: MadeForYouStyle = MadeForYouStyle.DEFAULT,
+        /**
+         * The Nova Home shelf order, recommendations last by default.
+         *
+         * Stored as stable names, not ordinals, and repaired on every read so a
+         * newer section cannot disappear from an older saved order.
+         */
+        val novaHomeSectionOrder: List<NovaHomeSection> = NovaHomeSection.DefaultOrder,
         val homeSequelStyle: HomeSequelStyle = HomeSequelStyle.DEFAULT,
         /**
          * How far the main bar floats above the bottom edge, in dp.
@@ -266,9 +273,9 @@ class InterfacePreferences(private val context: Context) {
         }
 
     /**
-     * The layout, density and Home-rail choice, in one emission.
+     * The density, rail and bar choice, in one emission.
      *
-     * Read once at the app root and provided as [com.anisequel.ui.theme.LocalAppLayout],
+     * Read once at the app root and provided as
      * [com.anisequel.ui.theme.LocalLibraryViewMode],
      * [com.anisequel.ui.theme.LocalShowContinueRail] and
      * [com.anisequel.ui.theme.LocalMainBarLift]. The defaults are the shipped
@@ -277,13 +284,18 @@ class InterfacePreferences(private val context: Context) {
     val settings: Flow<InterfaceSettings> =
         context.interfaceDataStore.data.map { preferences ->
             InterfaceSettings(
-                layout = AppLayout.fromStorage(preferences[Keys.APP_LAYOUT]),
-                infoPageStyle = InfoPageStyle.fromStorage(preferences[Keys.INFO_PAGE_STYLE]),
                 progressBarStyle = ProgressBarStyle.fromStorage(
                     preferences[Keys.PROGRESS_BAR_STYLE]
                 ),
                 libraryView = LibraryViewMode.fromStorage(preferences[Keys.LIBRARY_VIEW]),
                 showContinueRail = preferences[Keys.SHOW_CONTINUE_RAIL] ?: true,
+                showRecommendationRail = preferences[Keys.SHOW_RECOMMENDATION_RAIL] ?: true,
+                madeForYouStyle = MadeForYouStyle.fromStorage(
+                    preferences[Keys.MADE_FOR_YOU_STYLE]
+                ),
+                novaHomeSectionOrder = NovaHomeSection.parse(
+                    preferences[Keys.NOVA_HOME_SECTION_ORDER]
+                ),
                 homeSequelStyle = HomeSequelStyle.fromStorage(
                     preferences[Keys.HOME_SEQUEL_STYLE]
                 ),
@@ -358,25 +370,6 @@ class InterfacePreferences(private val context: Context) {
         }
     }
 
-    suspend fun setLayout(layout: AppLayout) {
-        context.interfaceDataStore.edit { preferences ->
-            preferences[Keys.APP_LAYOUT] = layout.storageValue
-        }
-    }
-
-    /**
-     * Which title page the Info destination draws.
-     *
-     * A separate setter from [setLayout] for the reason [InfoPageStyle] gives: the
-     * two choices are independent, and one picker must not silently rewrite the
-     * other.
-     */
-    suspend fun setInfoPageStyle(style: InfoPageStyle) {
-        context.interfaceDataStore.edit { preferences ->
-            preferences[Keys.INFO_PAGE_STYLE] = style.storageValue
-        }
-    }
-
     /**
      * The bar style the next Info page draws.
      *
@@ -403,10 +396,47 @@ class InterfacePreferences(private val context: Context) {
     }
 
     /**
-     * How the new Home draws its recommendation list.
+     * Shows or hides the "Made for You" rail without clearing the profile.
      *
-     * A setting rather than a second screen: both layouts read the same state and
-     * call the same callbacks, so the reader switches the shape and keeps their
+     * The hide control on the rail and the switch in Interface write the same key,
+     * so hiding from Home is undone where the reader expects to find it.
+     */
+    suspend fun setShowRecommendationRail(show: Boolean) {
+        context.interfaceDataStore.edit { preferences ->
+            preferences[Keys.SHOW_RECOMMENDATION_RAIL] = show
+        }
+    }
+
+    /**
+     * Changes how the Home recommendation rail draws each pick.
+     *
+     * The rail reads this through [com.anisequel.ui.theme.LocalMadeForYouStyle],
+     * not through a parameter, so the picker repaints the shelf without rebuilding
+     * the Home hero or its opening animations.
+     */
+    suspend fun setMadeForYouStyle(style: MadeForYouStyle) {
+        context.interfaceDataStore.edit { preferences ->
+            preferences[Keys.MADE_FOR_YOU_STYLE] = style.storageValue
+        }
+    }
+
+    /**
+     * Saves the Nova Home order after a drag settles.
+     *
+     * Written on release rather than on every crossed row: a DataStore write per
+     * movement is the drag stuttering, and the preview already owns the live list.
+     */
+    suspend fun setNovaHomeSectionOrder(order: List<NovaHomeSection>) {
+        context.interfaceDataStore.edit { preferences ->
+            preferences[Keys.NOVA_HOME_SECTION_ORDER] = NovaHomeSection.serialize(order)
+        }
+    }
+
+    /**
+     * How Home draws its missed sequels.
+     *
+     * A preference rather than a second screen: the page reads the same state and
+     * calls the same callbacks, so the reader switches the shape and keeps their
      * place - see [HomeSequelStyle].
      */
     suspend fun setHomeSequelStyle(style: HomeSequelStyle) {
@@ -530,18 +560,15 @@ class InterfacePreferences(private val context: Context) {
     }
 
     /**
-     * Back to the shipped layout, title page, progress bar, density, rail, card style, poster source and bar position.
+     * Back to the shipped progress bar, density, rail, card style, poster source and bar position.
      *
-     * The progress bar style is cleared here for the same reason the title page is:
-     * both are the shape of a page the layout choice draws, and leaving one of the
-     * two behind made a reset restore everything except the bar under every title.
-     * It was the one key declared in this file that the reset skipped.
+     * The progress bar style is cleared here because it describes how the title
+     * page draws, and leaving it behind made a reset restore everything except the
+     * bar under every title.
      */
     suspend fun reset() {
         context.interfaceDataStore.edit { preferences ->
             preferences.remove(Keys.CARD_STYLE)
-            preferences.remove(Keys.APP_LAYOUT)
-            preferences.remove(Keys.INFO_PAGE_STYLE)
             preferences.remove(Keys.PROGRESS_BAR_STYLE)
             preferences.remove(Keys.LIBRARY_VIEW)
             preferences.remove(Keys.SHOW_CONTINUE_RAIL)

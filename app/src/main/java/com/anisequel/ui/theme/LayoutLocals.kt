@@ -2,43 +2,20 @@ package com.anisequel.ui.theme
 
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
-import com.anisequel.domain.ui.AppLayout
 import com.anisequel.domain.ui.HomeSequelStyle
-import com.anisequel.domain.ui.InfoPageStyle
 import com.anisequel.domain.ui.LibraryViewMode
+import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.domain.ui.NavBarLift
+import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.domain.ui.ProgressBarStyle
-
-/**
- * The layout the app is drawing.
- *
- * A `CompositionLocal` rather than a parameter on every screen: the dashboard,
- * the Library, the bar and the Settings preview all have to agree about which
- * look is live, and threading one enum through four nav graphs is how one of
- * them ends up drawing last week's answer. Provided once at the app root from
- * [com.anisequel.data.repository.InterfacePreferences].
- */
-val LocalAppLayout = staticCompositionLocalOf { AppLayout.DEFAULT }
-
-/**
- * Which title page the app draws: the shipped card page or the Nova redesign.
- *
- * A dynamic local, like [LocalHomeSequelStyle], so switching it does not rebuild
- * the provider's whole content. It is read by the detail sheet - which is a
- * dialog in its own window and inherits this composition's locals - and by the
- * Interface page's preview. Provided once at the app root from
- * [com.anisequel.data.repository.InterfacePreferences], so a tap in Settings is
- * what the next title opened uses and no screen has to thread the choice.
- */
-val LocalInfoPageStyle = compositionLocalOf { InfoPageStyle.DEFAULT }
 
 /**
  * How the Info page's progress card is drawn.
  *
- * Its own local rather than a field on [LocalInfoPageStyle]: the two pages share
- * the same cards, so a reader on the classic page can use the rocket without
- * choosing Nova. A dynamic local for the same reason as [LocalInfoPageStyle] -
- * changing it invalidates the bars, not the app root.
+ * A dynamic local, like [LocalHomeSequelStyle], so changing it invalidates the
+ * bars rather than the app root. The picker is opened from inside the bar, which
+ * is several layers below the preferences owner, so the choice is provided here
+ * instead of threaded through the detail sheet.
  */
 val LocalProgressBarStyle = compositionLocalOf { ProgressBarStyle.DEFAULT }
 
@@ -46,8 +23,8 @@ val LocalProgressBarStyle = compositionLocalOf { ProgressBarStyle.DEFAULT }
  * Writes a new progress-bar style.
  *
  * The picker is opened from inside the bar, which is several layers below the
- * preferences owner, and a callback threaded through the detail sheet and both
- * page styles would be easy to miss on the next reader. Provided once at the app
+ * preferences owner, and a callback threaded through the detail sheet and its
+ * page sections would be easy to miss on the next reader. Provided once at the app
  * root beside [LocalProgressBarStyle]. Defaults to a no-op so a preview or a host
  * without preferences still renders a bar that does not crash when held.
  */
@@ -69,6 +46,34 @@ val LocalLibraryViewMode = staticCompositionLocalOf { LibraryViewMode.DEFAULT }
  * which still lives in the Library.
  */
 val LocalShowContinueRail = staticCompositionLocalOf { true }
+
+/**
+ * Whether Home draws its "Made for You" rail.
+ *
+ * The rail also carries a hide control in its own header, so this local is what
+ * makes that one tap persist instead of lasting until the next navigation. Off is
+ * not the same as unavailable: the recommendation destination still works, and
+ * Interface > Nova Home sections can put the shelf back.
+ */
+val LocalShowRecommendationRail = staticCompositionLocalOf { true }
+
+/**
+ * How Home's "Made for You" rail draws its cards.
+ *
+ * Dynamic, like [LocalHomeSequelStyle], because a style tap should repaint the
+ * rail and the Settings sample, not the Home hero and its animation. The rail is
+ * the only reader; title-page recommendation shelves stay on their own compact
+ * card so a Home preference cannot silently reshape a title page.
+ */
+val LocalMadeForYouStyle = compositionLocalOf { MadeForYouStyle.DEFAULT }
+
+/**
+ * The reader's order for the new Home's shelves.
+ *
+ * The read is here rather than in Settings so the page and the drag preview in
+ * Settings are drawn from one stored list.
+ */
+val LocalNovaHomeSectionOrder = staticCompositionLocalOf { NovaHomeSection.DefaultOrder }
 
 /**
  * How the new Home draws its missed sequels: compact rows or poster cards.
@@ -130,7 +135,7 @@ val LocalMainBarLift = compositionLocalOf { NavBarLift.DEFAULT_DP.toFloat() }
  */
 val LocalConfirmPlanningAdd = staticCompositionLocalOf { true }
 
-/** Optional direct catalogue shortcut shown beside the Nova/classic top-bar actions. */
+/** Optional direct catalogue shortcut shown beside the top-bar actions. */
 val LocalSearchTopBarShortcut = staticCompositionLocalOf { false }
 
 /**
@@ -143,7 +148,7 @@ val LocalSearchTopBarShortcut = staticCompositionLocalOf { false }
 val LocalSearchAnimeEnabled = staticCompositionLocalOf { true }
 val LocalSearchMangaEnabled = staticCompositionLocalOf { true }
 
-/** Optional direct tier-list shortcut shown beside the Nova/classic top-bar actions. */
+/** Optional direct tier-list shortcut shown beside the top-bar actions. */
 val LocalTierTopBarShortcut = staticCompositionLocalOf { false }
 
 /**

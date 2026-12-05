@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -40,8 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -64,13 +64,13 @@ import com.anisequel.ui.components.expressive.bouncyPress
 import java.util.Locale
 
 /**
- * The three surfaces the Nova title page adds to the Info vocabulary.
+ * The three summary surfaces of the title page.
  *
  * They live together because they are the page's *summary*: the numbers, the
  * progress and the trailer are what a reader looks at before deciding whether to
- * read the synopsis or the cast. The cards the two pages share - synopsis,
- * details, categories, the rows - stay in their own files, so this one has no
- * second copy of them to drift from.
+ * read the synopsis or the cast. The section cards - synopsis, details,
+ * categories, the rows - stay in their own files, so this one has no second copy
+ * of them to drift from.
  */
 
 /** One number in [NovaStatsCard], with the label the reference prints under it. */
@@ -174,8 +174,8 @@ internal fun novaLengthLabel(media: MediaNode): String = when {
  * The values are deliberately *not* the details card's rows. That card prints what
  * production knows - source, season, country, dates - and printing "Popularity"
  * there as well would make one fact appear twice on the same scroll under two
- * headings, which is the duplication the classic page's KDoc already argues
- * against. This card owns the four numbers; the details card owns the rest.
+ * headings, which is the duplication the details card's own KDoc argues against.
+ * This card owns the four numbers; the details card owns the rest.
  *
  * The countdown is the fifth fact and is not a fifth column: it is a sentence, not
  * a number, so it gets its own line across the strip. It is also the one value on
@@ -197,7 +197,36 @@ internal fun NovaStatsCard(
      * item and make every card below jump up. The placeholders are the four labels
      * the strip is about to carry, with the numbers still shimmering.
      */
-    isLoading: Boolean = false
+    isLoading: Boolean = false,
+    /**
+     * How long the viewer has spent on this title, already formatted, or null.
+     *
+     * A slot rather than a fifth statistic: the strip is a row of four numbers a
+     * reader compares between titles, and a time-watched value is a sentence
+     * derived from the progress below it. It is drawn under the strip in the same
+     * card so the estimator sits with the facts it multiplies - progress and
+     * runtime - rather than in a card of its own. Null draws nothing at all, so a
+     * title with no runtime, no progress or a manga keeps the strip exactly as it
+     * was.
+     */
+    estimatedWatchTime: String? = null,
+    /**
+     * How long the whole series would take, or null when it has no known length.
+     *
+     * The denominator the progress bar needs. It is the *series* estimate - the
+     * announced episode count times the runtime - and not the watched time, so a
+     * completed title reads full instead of the bar always ending at 100% by
+     * construction.
+     */
+    estimatedTotalWatchTime: String? = null,
+    /**
+     * The watched share of the announced episode count, 0..1, or null.
+     *
+     * Null removes the bar rather than drawing an empty one: a series whose
+     * episode total AniList has not announced has no denominator, which is the
+     * same reason the quick editor refuses to print "7 / 0".
+     */
+    watchTimeFraction: Float? = null
 ) {
     // `namespaceKey`, not the raw `type`: an anime summary arrives with a null
     // type and the detail fills in "ANIME", and those are the same namespace, so
@@ -215,16 +244,13 @@ internal fun NovaStatsCard(
     val stats = remember(media) { novaStatsFor(media) }
     // Only anime carry `nextAiringEpisode`.
     //
-    // This used to be gated on `hasProgressCard` as well, because the classic
-    // page's progress card states the sentence for a tracked title and this strip
-    // was told to stay out of its way. But `hasProgressCard` means "a wave can be
-    // drawn", and a wave needs the episode *total* - so for a currently airing show
-    // whose length AniList has not announced, and for every show the reader has not
-    // added, the strip dropped the one fact a running show is opened for. The
-    // progress card cannot exist without the total either, so the countdown was
-    // simply gone on this page. It is drawn here for any anime with an airing now,
-    // and the Details card is told to skip its own row (see `InfoSpecsCard`'s
-    // `showAiring`), so there is still exactly one clock per page.
+    // The gate is not `hasProgressCard`: that means "a wave can be drawn", and a
+    // wave needs the episode *total*. For a currently airing show whose length
+    // AniList has not announced, and for every show the reader has not added, that
+    // gate dropped the one fact a running show is opened for. The countdown is
+    // drawn here for any anime with an airing, and the Details card is told to
+    // skip its own row (see `InfoSpecsCard`'s `showAiring`), so there is still
+    // exactly one clock per page.
     //
     // The gate is `stats.isEmpty() && countdown == null`, not `stats.isEmpty()`:
     // a show with no score, popularity or length still has a countdown to print,
@@ -235,8 +261,9 @@ internal fun NovaStatsCard(
     // Loading and *empty*: a summary node that already carries some numbers keeps
     // them on screen while the rest arrives, rather than replacing live data with
     // shimmer it already has.
-    val placeholder = isLoading && stats.isEmpty() && airing == null
-    if (stats.isEmpty() && airing == null && !placeholder) return
+    val hasWatchTime = estimatedWatchTime != null
+    val placeholder = isLoading && stats.isEmpty() && airing == null && !hasWatchTime
+    if (stats.isEmpty() && airing == null && !placeholder && !hasWatchTime) return
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -347,6 +374,70 @@ internal fun NovaStatsCard(
                     }
                 }
             }
+
+            if (estimatedWatchTime != null) {
+                // The same seam the countdown uses, because this is a second line
+                // under the same strip rather than a new section of the card.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f)
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("nova_info_watch_time"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = AppVectorIcons.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Estimated time watched",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    Text(
+                        text = estimatedWatchTime,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        textAlign = TextAlign.Center
+                    )
+                    // The bar is the episode share, and the caption under it is the
+                    // same share in time. Both are drawn only when AniList has
+                    // announced an episode total: an empty bar over "0 / 0" would
+                    // be the quick editor's old lie in a different shape.
+                    if (watchTimeFraction != null && estimatedTotalWatchTime != null) {
+                        LinearProgressIndicator(
+                            progress = { watchTimeFraction.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(percent = 50)),
+                            color = MaterialTheme.colorScheme.tertiary,
+                            trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f)
+                        )
+                        Text(
+                            text = "$estimatedWatchTime of $estimatedTotalWatchTime",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -362,15 +453,14 @@ internal fun NovaStatsCard(
     }
 }
 
-
 /**
  * The watched share as the page's own wave.
  *
- * Same [WavyProgressBar] as the classic page, not a second drawing of one: the wave
- * is the app's progress mark, and two versions of it a layout switch apart would be
- * two different answers to "how far in am I". The card around it is the new part -
- * a capsule-width surface with the count on the same line as the label, so the
- * wave is read *with* the number rather than under a card heading.
+ * Same [WavyProgressBar] used by the other progress surfaces, not a second drawing
+ * of one: the wave is the app's progress mark, and two versions of it would be two
+ * different answers to "how far in am I". The card around it is the new part - a
+ * capsule-width surface with the count on the same line as the label, so the wave
+ * is read *with* the number rather than under a card heading.
  */
 @Composable
 internal fun NovaProgressCard(

@@ -79,7 +79,7 @@ data class MissedSequel(
     val isSavingToList: Boolean get() = isAddingToPlanning || isAddingToWatching
     // Derived values that walk the whole media node, memoised per instance.
     //
-    // These are read inside `SequelCard`, which is the single hottest composable
+    // These are read inside the Home sequel card, which is the single hottest composable
     // in the app - it runs for every visible row, on every recomposition, and a
     // recomposition happens on every scroll frame and every keystroke while the
     // filter chips animate. Recomputing them from scratch each time meant the

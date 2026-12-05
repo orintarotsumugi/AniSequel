@@ -27,7 +27,7 @@ class ThemeDarknessTest {
         .replace(Regex("""/\*[\s\S]*?\*/"""), "")
         .replace(Regex("""//[^\n]*"""), "")
 
-    private val hero = "app/src/main/java/com/anisequel/ui/components/detail/info/InfoHero.kt"
+    private val hero = "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoHero.kt"
     private val section = "app/src/main/java/com/anisequel/ui/screens/settings/AnimeColourSection.kt"
 
     @Test

@@ -56,3 +56,30 @@ enum class PosterSource(
             entries.firstOrNull { it.storageValue == value } ?: DEFAULT
     }
 }
+
+/**
+ * The question asked after a source switch, with both ends of the switch named.
+ *
+ * The dialog used to say "Clear saved AniList covers?" whichever direction the
+ * reader had switched: someone who had just moved *from* BetterPosters was asked
+ * about AniList covers they were not looking at, and the verb made it sound as if
+ * AniList were the source being left. The copy is derived from the two sources
+ * here rather than written at the call site, so both directions stay true and a
+ * third source cannot inherit one of these sentences by accident.
+ */
+data class PosterSourceSwitchPrompt(
+    val title: String,
+    val body: String
+)
+
+internal fun posterSourceSwitchPrompt(
+    from: PosterSource,
+    to: PosterSource
+): PosterSourceSwitchPrompt = PosterSourceSwitchPrompt(
+    title = "Clear saved ${from.displayName} artwork?",
+    body = "You're switching from ${from.displayName} to ${to.displayName}. " +
+        "${from.displayName} artwork already saved for cards you've seen stays cached " +
+        "until you clear it. If you clear it now, those cards will reload with " +
+        "${to.displayName} artwork and the covers have to be downloaded again, which " +
+        "uses more data and image requests."
+)

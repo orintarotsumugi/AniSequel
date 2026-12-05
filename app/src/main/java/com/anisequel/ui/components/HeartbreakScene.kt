@@ -22,10 +22,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.icons.AppCustomVectors
 import com.anisequel.ui.theme.AniSequelTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
@@ -137,20 +139,30 @@ fun HeartRepairScene(
     val sparkle = rememberAnimatable(0f)
 
     LaunchedEffect(Unit) {
+        val instant = ExpressiveMotion.speed == MotionStyle.INSTANT
         // The join is the point of the scene, so it runs now; the scale is a
         // supporting pop that settles underneath it rather than a delay before
         // anything interesting happens.
-        launch { scale.animateTo(1f, ExpressiveMotion.SuperBouncy) }
+        val scaleJob = launch { scale.animateTo(1f, ExpressiveMotion.SuperBouncy) }
+        // The sparkle's 220ms beat is measured from the glue's start below, which
+        // is why its own delay carries the glue's 140ms as well. Under Instant
+        // there is no stagger to keep: both springs snap, so waiting out a beat
+        // would leave the recovery overlay up after the heart had already healed.
+        val sparkleJob = launch {
+            if (!instant) delay(360)
+            sparkle.animateTo(1f, ExpressiveMotion.SuperBouncy)
+        }
         split.animateTo(0f, ExpressiveMotion.SuperBouncy)
         // The glue starts just after the join so the seam reads as the thing
         // holding it together, not as a line drawn over an intact heart.
-        delay(140)
+        if (!instant) delay(140)
         glue.animateTo(1f, ExpressiveMotion.DefaultSpatial)
-        launch {
-            delay(220)
-            sparkle.animateTo(1f, ExpressiveMotion.SuperBouncy)
-        }
-        delay(650)
+        // The callback used to be `delay(650)`, a guessed duration that was
+        // shorter than the Dreamy/Floaty halves' springs: the overlay dismissed
+        // while the heart was still moving, and on Instant it still waited 790ms
+        // for animations that had already snapped. Joining the jobs makes the
+        // hand-off happen when the picture is actually settled.
+        joinAll(scaleJob, sparkleJob)
         onRepaired()
     }
 

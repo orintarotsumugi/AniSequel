@@ -23,7 +23,9 @@ class InfoBackdropWiringTest {
         .replace(Regex("""//[^\n]*"""), "")
 
     private val infoPage =
-        "app/src/main/java/com/anisequel/ui/components/detail/info/InfoPage.kt"
+        "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoPage.kt"
+    private val infoScroll =
+        "app/src/main/java/com/anisequel/ui/components/detail/info/InfoScroll.kt"
     private val backdrop =
         "app/src/main/java/com/anisequel/ui/components/detail/info/InfoPageBackdrop.kt"
     private val sheet =
@@ -37,7 +39,7 @@ class InfoBackdropWiringTest {
     private val artwork =
         "app/src/main/java/com/anisequel/ui/components/detail/CoverViewerArtwork.kt"
     private val poster =
-        "app/src/main/java/com/anisequel/ui/components/cards/SequelPoster.kt"
+        "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoHero.kt"
 
     @Test
     fun `the info page draws the backdrop behind the list`() {
@@ -77,7 +79,7 @@ class InfoBackdropWiringTest {
         )
         assertTrue(
             "the blur choice never becomes a blur radius",
-            file.contains(".blur(radius)")
+            file.contains(".blur(resolvedRadius)")
         )
         assertTrue(
             "the wash behind the cards uses a hard-coded colour rather than the " +
@@ -107,6 +109,7 @@ class InfoBackdropWiringTest {
     @Test
     fun `the info page hands the hero's measured edge to the backdrop`() {
         val page = source(infoPage)
+        val scroll = source(infoScroll)
         val file = source(backdrop)
 
         assertTrue(
@@ -116,10 +119,8 @@ class InfoBackdropWiringTest {
         assertTrue(
             "the hero's bottom edge is not read from item zero of the list, so the " +
                 "hand-off cannot follow the hero as it scrolls or grows with the font scale",
-            // Internal rather than private: the Nova page shares this measured
-            // edge. The assertion below still pins the source of the value.
-            page.contains("fun rememberHeroBottom(listState: LazyListState)") &&
-                page.contains("firstOrNull { it.index == 0 }")
+            scroll.contains("fun rememberHeroBottom(listState: LazyListState)") &&
+                scroll.contains("firstOrNull { it.index == 0 }")
         )
         assertTrue(
             "the backdrop never reads the measured hero edge, so its fade is anchored " +
@@ -140,7 +141,7 @@ class InfoBackdropWiringTest {
 
         assertTrue(
             "SequelDetailSheet collects ThemeSettings but never passes the " +
-                "backdrop choice to AnimeInfoPage",
+                "backdrop choice to the Info page",
             file.contains("infoBackdropSource = themeSettings.infoBackdropSource") &&
                 file.contains("infoBackdropBlur = themeSettings.infoBackdropBlur")
         )
@@ -181,6 +182,7 @@ class InfoBackdropWiringTest {
     @Test
     fun `the cover viewer grows out of the tapped poster and shrinks back into it`() {
         val file = source(viewer)
+        val page = source(infoPage)
 
         assertTrue(
             "FullScreenCoverViewer has no origin rectangle, so it cannot know where " +
@@ -212,9 +214,13 @@ class InfoBackdropWiringTest {
             file.contains("setDimAmount(0f)")
         )
         assertTrue(
-            "the poster call site does not pass its measured rectangle",
-            source(poster).contains("origin = posterBounds") &&
+            "the hero never reports its measured poster rectangle to the page",
+            source(poster).contains("onPosterBounds = { posterBounds = it }") &&
                 source(poster).contains("boundsInWindow")
+        )
+        assertTrue(
+            "the page does not hand the hero's measured rectangle to the viewer",
+            page.contains("origin = coverOrigin")
         )
     }
 

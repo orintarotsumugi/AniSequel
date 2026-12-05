@@ -57,6 +57,55 @@ It replaces three tabs — Story, Specs, My Entry — which had split one title'
 information across two of them. Five decisions are worth knowing before changing
 it.
 
+**The theme row is matched by AniList resource, not by name.** AnimeThemes is the
+one second service on the page, and it is asked for `findAnimeByExternalSite`
+with the title's AniList id over the documented GraphQL endpoint. The answer is
+still checked for an `ANILIST` resource carrying that same id before a single
+card is built: a similar romanisation, a reused number or a service-side mapping
+change then loses the section instead of printing another show's songs under
+this title. Manga never send the request, and every failure path - offline, 404,
+a CDN link, a body that is no longer JSON - resolves to no section rather than a
+failed page. The section is cached per `(type, id)` because openings change on
+the scale of a broadcast season, but an empty answer expires after ten minutes
+so one dropped request does not hide the row for the session.
+
+**The player is a dialog, not a media stack.** Media3 is the right dependency
+for a player the app owns; this is one six-second `.webm` opened from a card,
+so the framework `VideoView` and its `MediaController` do the job without a new
+dependency. Video and audio are separate tracks in the AnimeThemes entry, so the
+dialog offers the audio track when the video is absent or the decoder refuses it,
+and both are released when the dialog closes. Nothing is fetched, buffered or
+played until the reader taps a card, and there is no queue, no PiP and no
+background playback.
+
+### The limits are decisions, not gaps
+
+- **Media3 waits for a reason to exist.** Queueing, PiP, subtitles and background
+  audio are the four things a dialog-owned `VideoView` cannot do correctly. The
+  theme player grows into ExoPlayer when it needs one of them, not before; until
+  then the media dependency and the second surface lifecycle cost more than the
+  one clip they would replace.
+- **The track is chosen on evidence, not on a failed first attempt.**
+  `ThemeSongCodecProbe` reads the stream's container header on the IO dispatcher,
+  gets the video track's `MediaFormat`, and asks `MediaCodecList` whether a
+  decoder exists before the dialog draws a video surface. The old order played the
+  video and offered audio only after `onError`, which is a black frame and a
+  second tap on exactly the device the fallback is for. The probe is optimistic
+  when the header cannot be read, so the reactive fallback remains as the safety
+  net; only a positive "no video track" or "no decoder" answer chooses audio
+  ahead of time. The waiting state says it is checking the video rather than
+  drawing a spinner over nothing.
+- **The rail has no loading placeholder yet.** An empty slot costs the page a
+  14dp gap, so the section stays absent until it has cards. If a real fetch makes
+  the page jump noticeable - the row appearing and moving the content below it -
+  the fix is a small placeholder with the rail's own height, not a spinner that
+  claims the row exists. No evidence of that jump has been collected, so this is a
+  deliberate omission rather than an unfinished state.
+- **The browser fallback is permanent.** "Open in browser" is not scaffolding for
+  the in-app player being finished. AnimeThemes can keep an archival entry whose
+  CDN is gone, and a device can lack a decoder no preflight can add. The browser
+  is the honest last answer for both; it is never the first.
+
 **The action row is one control or two, and the button knows which.** Every
 title that is not already on one of the viewer's lists gets the quick-add
 control: tap plans it, hold or swipe moves it to Currently Watching. A
@@ -211,16 +260,13 @@ now reports `hasVisualOverflow` from layout, and the flag is sticky — once
 expanded every paragraph is unbounded, so a mirrored flag would make "Show less"
 vanish the moment it was pressed.
 
-### The second title page
+### One title page
 
-Settings → Interface → App layout also offers an **Info page** choice: Classic is
-the page above, and Nova is a second shell over the same data. The choice is a
-separate preference (`info_page_style`, `InfoPageStyle`) rather than a third
-value on `AppLayout`, because the Home look and the title-page look are different
-questions; an install that never touches the switch now opens in Nova, while an
-explicit Classic choice is kept. The detail
-sheet dispatches once, in `SequelDetailSheet`, and the two pages share every
-section composable, the scroll-derived helpers and the entry editor.
+Every title opens the Nova page. There is no second shell and no Info page
+preference: `SequelDetailSheet` dispatches once, and `NovaInfoPage` owns the
+scroll-derived helpers, the section composables and the entry editor. The classic
+page and its Settings choice were removed; a leftover value in DataStore is never
+read, and every title opens Nova.
 
 The redesign changes the *reading order*, not the facts. The hero is the
 full-bleed key art (banner or cover, following the reader's backdrop source),
@@ -278,32 +324,26 @@ itself and answered with error 152, "This video is unavailable" - which was ever
 trailer, not one bad id. `loadDataWithBaseURL` turns that base URL into the
 `Referer` header YouTube now refuses embeds without (error 153), and the
 `origin`/`widget_referrer` player vars name the same value or the IFrame API's
-messages are discarded. The player itself still loads from
-`youtube-nocookie.com` - it is the `host` player var - because the origin names the
-page, the host names the player, and they are deliberately different. The watch-page
-rule matters for the same report:
+messages are discarded. The iframe itself still loads from
+`youtube-nocookie.com`: the origin names the page, the host names the player, and
+they are deliberately different. The watch-page rule matters for the same report:
 YouTube's only action on a refused video is "Watch on YouTube", and letting that
 load in the player replaced the video with the watch page in a 16:9 hole with no
 back button.
 
-The player's reveal is a visibility switch, not an alpha animation. A `WebView` is an
-interop view: it draws above every Compose node, and a `graphicsLayer { alpha }` or a
-scale around it can leave the page's chrome and audio running while the video plane is
-black. The viewer therefore keeps the WebView at `alpha = 1f`, starts it `INVISIBLE`,
-and switches it to `VISIBLE` once the page reports ready (or the reveal watchdog gives
-up on waiting); the Compose loading ring is a sibling above that still-hidden view, not
-a fade over a live surface. The scrim and the chrome still animate because they are
-Compose content and never composite the player. `AnimationWiringTest` and
-`NovaTrailerViewerTest` pin the opaque view and the discrete switch so a later
-`animateFloatAsState` cannot quietly put alpha back.
-
-Visibility alone was not enough: the wrapper used to load with `autoplay=1` and its
-`onReady` called `playVideo()` while the WebView was still `INVISIBLE`. Chromium can
-run the page's audio in that state, but it has no visible view to attach the video
-surface to, and revealing the WebView after playback began can leave the picture
-behind. The page now loads without autoplay, `onReady` only reports, and the factory
-shows the WebView and posts the play command on the next animation frame. That is the
-only automatic playback start; see `createNovaTrailerPlayer`.
+The player's stage is visible from creation, not a hidden view that is revealed. A
+`WebView` is an interop view: it draws above every Compose node, and a
+`graphicsLayer { alpha }`, a clip, or an `INVISIBLE` start can leave Chromium's video
+plane unattached while the page keeps running - the audio-over-black picture this
+system was rebuilt to end. The 2.8.4 factory creates the view `VISIBLE`, at
+`alpha = 1f`, with no forced layer, no clip and no scale around it; the dialog window
+is opaque black; and the loading ring is a Compose sibling above an already-visible
+player, not a curtain in front of a hidden one. Readiness comes from the IFrame API's
+own `onReady`, carried out as a console line and reduced by `TrailerPlayerState`;
+`onPageFinished` is deliberately `= Unit`, because it fires for the wrapper document,
+not for the player. A page that never reports ready is a watchdog failure with a
+retry, and a retry replaces the `AndroidView` under a new attempt key instead of
+reloading the dead page.
 
 The frame is 16:9 at the window's width only *while that fits*. It was
 `fillMaxWidth().aspectRatio(16f / 9f)` with the title row above it and the escape
@@ -1182,6 +1222,23 @@ document, so editing one list cannot rewrite another, and every edit is one
 writes that could be separated by a crash. The list that existed before this
 change is migrated into the library once, from the two legacy keys, which are
 then left in place as the only copy of an upgrade that cannot be repeated.
+
+### A restore merges, because a backup is not a delete
+
+An app backup is a snapshot of the tier store, and restore used to replace that
+whole DataStore file. A list made after the backup, or an edit made after it, was
+gone as surely as if it had been deleted. Restore now merges the staged backup
+with the live library before the file replacement: local lists survive, lists
+that exist only in the backup are added, and the newer copy of a shared list wins.
+`deleted_ids_v1` is the exception that makes the merge honest - a list the person
+deleted on purpose stays deleted even when an older backup still contains it - and
+a newly created list clears the tombstone when it reuses that id.
+
+The Android auto-backup rules carried the same mistake in a different form: they
+excluded the whole `datastore/` directory to keep the OAuth token off a backup,
+which also kept every saved ranking off a phone transfer. They now name the token
+and first-run files individually. The in-app restore is the one path that can
+overwrite a newer local snapshot, so it is the one path that merges.
 
 ### Every edit is undoable, and the undo is the previous document
 
@@ -4668,6 +4725,8 @@ runs the JVM suite, and the PR says which of those were not executed locally.
 
 ## 2.7.3: the trailer plays here, and the app drives it
 
+> **Superseded by the 2.8.4 replacement below.** This section records why the first in-app player was built the way it was; the hidden-view start, the `fs=1` embed and the `NovaTrailerSession` state machine described in it no longer ship. The visible-from-creation player and the split files in 2.8.4 are the current ones.
+
 The trailer was the one thing on a title page that still left the app. It now opens a
 viewer over the page, and the viewer is three files because it has three reasons to
 change: a web page that can only speak in strings, a state machine that has to agree
@@ -4699,12 +4758,11 @@ player inside a `WebView`, which is what this is. Google's newer in-app path is 
 WebView Media Integrity API, which needs an attested app id issued through Play
 services; that is the direction, not something this change could adopt.
 
-The player is created **by the API**, in a page this app writes: an empty `<div id="p">`
-is handed to `new YT.Player("p", {host, videoId, playerVars})` and the API builds the
-frame itself. That is not a style choice - see the next section. `playsinline: 1` keeps the
-video in the frame instead of handing the screen to the system player, `rel: 0` keeps the
-end screen to the same channel, and `fs: 1` keeps the embed's own fullscreen button, which
-is routed to the dialog's window by `NovaTrailerChromeClient`.
+The embed is a **nocookie** frame (`youtube-nocookie.com/embed/ID`) with
+`playsinline=1`, `rel=0`, `fs=1` and `enablejsapi=1`. Inline playback is what keeps the
+video in the frame instead of handing the screen to the system player; `fs=1` keeps the
+embed's own fullscreen button, which is routed to the dialog's window by
+`NovaTrailerChromeClient`.
 
 ### The two errors that made every trailer fail
 
@@ -4719,9 +4777,8 @@ like "the video is unavailable" rather than like a bug in the app:
   origin of `https://www.youtube.com` is read as YouTube embedding itself, and the
   whole library comes back as 152. The origin here is
   `https://com.aistudio.anisequel.app` — a real `https` origin, unique to this app, and
-  not a YouTube host. The player still loads from `youtube-nocookie.com` - it is the
-  `host` player var now - because the origin names the page and the host names the
-  player, and they are not the same value.
+  not a YouTube host. The iframe still loads from `youtube-nocookie.com`; the origin
+  names the page, the host names the player, and they are not the same value.
 
 ### The protocol: console out, script in
 
@@ -4735,9 +4792,8 @@ boundary is crossed, so a prefix that drifts fails a JVM test instead of a devic
 `snapshot()` returns `[position, duration, state]` as a **JSON array**, not a string:
 `evaluateJavascript` hands its result back serialised, so a string arrives double-quoted
 and escaped, and an array parses without a JSON reader. That is why the viewer polls it
-four times a second while the viewer is open (`NOVA_TRAILER_PROGRESS_TICK_MILLIS`) - see
-the 2.7.6 section for why that key is the viewer and not playback - and not at all while
-the reader is dragging the timeline.
+four times a second while playing (`NOVA_TRAILER_PROGRESS_TICK_MILLIS`) and not at all
+while the reader is dragging the timeline.
 
 A refusal is final for the attempt: YouTube can emit `onReady` *after* `onError` for the
 same frame, and accepting it hid the explanation while its error card sat in the hole.
@@ -4752,20 +4808,31 @@ black" report. So:
 
 - `alpha = 1f` always, and the reveal is a `visibility` switch
   (`WebView.visibility = View.VISIBLE` once YouTube says ready), never a fade.
-- **Playback starts only after that switch.** The page has no `autoplay: 1` and
-  `onReady` does not call `playVideo()`; the factory shows the view and posts the play
-  command on the next animation frame. A hidden WebView can play audio without ever
-  attaching Chromium's video surface, and showing it afterwards does not guarantee the
-  surface appears. Pinning the order is the point: `NovaTrailerViewerTest` reads the
-  HTML and the factory and fails if autoplay or an early `playVideo()` comes back.
+- **Playback starts only after that switch, on a frame that has been drawn.** The
+  iframe has no `autoplay=1` and `onReady` does not call `playVideo()`; the factory
+  shows the view, waits for the next animation frame, and posts the play command from
+  inside that frame. `postOnAnimation` alone is not enough: it runs before the frame has
+  been traversed and drawn, so the play call still reaches Chromium before the visible
+  view has presented anything. The inner `post` is delivered after that traversal,
+  which is the first point at which the video surface has a visible frame to attach to.
+  A hidden WebView can play audio without ever attaching that surface, and showing it
+  afterwards does not guarantee the surface appears. `NovaTrailerViewerTest` reads the
+  order and fails if autoplay or an early `playVideo()` comes back.
+- **The stage is not clipped or wrapped in a Compose graphics layer.** `Modifier.clip`
+  and `graphicsLayer` both render the node, and the `AndroidView` inside it, offscreen;
+  Chromium composites the video plane on its own path, outside that node, so the page
+  can draw with no picture in it. The stage keeps only its size and a black backing
+  painted *behind* the view. This is the same failure as the old `alpha`/`scale`
+  animation from the other side, and it was still present after those were removed.
 - `setLayerType(View.LAYER_TYPE_NONE, null)` explicitly. This used to force
   `LAYER_TYPE_HARDWARE` for the same symptom; that layer did not fix it and is exactly
   the configuration the report was against, because a view-level layer wraps Chromium's
   output in one render node while the video plane is composited on Chromium's path.
   `LAYER_TYPE_SOFTWARE` cannot hold a video surface at all — the same report from the
   other side, and the app never sets it. The window's own hardware acceleration is the
-  platform's job; do not reintroduce a per-view layer without a device trace that names
-  the missing layer.
+  platform's job, but the application opts in explicitly in `AndroidManifest.xml` so a
+  build cannot turn it off at the application level and take the video plane with it.
+  Do not reintroduce a per-view layer without a device trace that names the missing layer.
 - The black backing behind the frame does fade, which is safe: a background is painted
   *beneath* its child and never composites it. It fades only on the way out; faded in, the
   loading ring would sit over the page showing through the frame.
@@ -4783,7 +4850,7 @@ truth is a `WebView` the composition owns, and it needs no scope.
 - **Background**: `rememberIsResumed()` reports false on its first frame, so only a
   transition counts; on leaving, the page is sent a pause *and* `WebView.onPause()` (the
   view call stops timers and releases audio focus but does not pause the `<video>`, which
-  is inside the player's own frame).
+  was started inside the iframe).
 - **Retry**: increments `attempt`, which re-keys the `AndroidView` so a *new* `WebView` is
   built. Reloading the same page would reuse the script state that just failed.
 
@@ -4791,7 +4858,13 @@ truth is a `WebView` the composition owns, and it needs no scope.
 
 `NovaTrailerViewerTest` pins the protocol strings, the id alphabet (an id is
 interpolated into markup, so it is validated rather than escaped), the host allowlist and
-the watch-page rule, the hardware layer, the close order and the bound-slider form.
+the watch-page rule, the hardware layer, the drawn-frame play order, the stage having no
+clip or graphics layer, the retry identity on both callbacks, the application hardware
+opt-in, the close order and the bound-slider form.
+`ThemeSongPlaybackPolicyTest` pins that the theme dialog draws its video stage only after
+the codec probe has answered, and that an unreadable header stays optimistic instead of
+becoming an audio-only verdict. The probe itself needs a device and a network; the suite
+pins the order and the fallback, not the decoder.
 `NovaTrailerSessionTest` drives the state machine: refusal-is-final, timeout-is-not,
 buffering keeps the glyph, ended parks at the duration, a snapshot moves the clock
 without becoming a second source of truth, a retry clears everything, and every command is
@@ -4890,91 +4963,308 @@ in the same way now. Adopting Apollo, or AniSync's per-member domain classes,
 would have been a second notification architecture in an app that already has
 one.
 
-## 2.7.6: the trailer's player is created by the API, not bound to the app's frame
+## 2.7.8: recommendations are computed here now
 
-### The one line that made every trailer blank
+The recommendation feature used to call a separate Anime-dataset service. That
+service was never deployed: `RECOMMENDATION_API_URL` had no default, so the
+shipped app could only draw "not configured" and the feature was dead in every
+normal build. The contract in `docs/recommendation-api.md` described endpoints
+nothing served.
 
-The wrapper page used to hold the frame itself:
+The app was already signed in to AniList and already reading its catalogue,
+library and metadata through `AniListRepository`. This release removes the
+second backend and runs the pipeline there: the target comes from a seed, the
+reader's chips, or their AniList list; candidates come from a few ordinary
+`Page.media` slices; and `RecommendationEngine` ranks them on the device. The
+retired `RecommendationApi`, `RecommendationApiClient`, its BuildConfig URL and
+the `datasetVersion` echo are gone. `docs/recommendations.md` is the new
+contract.
 
-    <iframe id="p" src="https://www.youtube-nocookie.com/embed/ID?enablejsapi=1...">
-    var player = new YT.Player("p", { events: { ... } });
+### The algorithm was kept, not replaced
 
-`new YT.Player(elementId)` **binds** to an existing frame, and the IFrame API only
-binds to a frame on its own origin. This page is served under the app's origin
-(`https://com.aistudio.anisequel.app`, which error 152 makes mandatory), so the
-frame was always cross-origin: the API's bind never completed, `onReady` never
-fired, and `onError` did not either - a refused video would at least have said so.
-The app waited out the twenty-second watchdog on a spinner and then drew "YouTube
-did not answer in time", or, when the reveal fallback fired first, revealed a view
-playing a video the API had no handle on: no picture, no sound, no controls
-answering. Every trailer, on every device, which is why 2.7.5's autoplay and layer
-changes changed nothing.
+`get_similar_anime()` is still the base: genres 60%, tags 40%, shared-genre
+gate, strict `> 30%` floor, the two-shared-title-words sequel rule, adult
+titles always excluded. The manual and seed modes therefore produce the same
+percentages they did whenever the target has genres. A tag-only target is the
+one exception the form always allowed: with no genre to share, the gate would
+make that profile impossible, so the tag arm is measured (one matching tag is
+40%). The library mode is additive and uses the same
+`SimilarityCalculator`, with per-trait weights replacing the equal-count
+denominator. That distinction matters: a weighted target that still divided by
+the number of selected traits would report a percentage lower than the evidence
+it used.
 
-The API has to **create** the player, which it can do from any origin:
+### `0` is not a rating
 
-    <div id="p"></div>
-    var player = new YT.Player("p", {
-      host: "https://www.youtube-nocookie.com",
-      videoId: "ID",
-      width: "100%", height: "100%",
-      playerVars: { playsinline: 1, rel: 0, modestbranding: 1, fs: 1,
-                    enablejsapi: 1, origin: "https://com.aistudio.anisequel.app",
-                    widget_referrer: "https://com.aistudio.anisequel.app" }
-    });
+AniList writes `score: 0` for an unscored entry. The first builder treated any
+non-null score as a rating, so an unscored completed title contributed -0.9 and
+could drag a genre toward exclusion. The builder now treats zero as absent and
+falls back to the status weight. A POINT_100 score of 8 is also no longer
+rescaled to 80, a low score survives a COMPLETED status instead of being
+overwritten by its bonus, and recency only boosts positive evidence. Those
+cases are pinned in `LibraryTasteProfileTest`.
 
-The host stays `youtube-nocookie.com`; it is a player var now instead of an `src`.
-Nothing about the surrounding design changed - the console protocol, the app-owned
-origin, the visibility switch, no autoplay - because none of it was ever reached.
-`NovaTrailerViewerTest` refuses an `<iframe>` in the wrapper: a test that allows one
-back in is a test that allows this bug back in.
+### The candidate pool has to be broader than the filter
 
-### A load gated on a view that is invisible by design
+AniList's `genre_in` is an OR. Capping the target to two genres did not make the
+slice more precise; it made the third and fourth selected genres invisible to
+the ranker, which then measured coverage against traits that were never in the
+pool. The plans now send every selected trait. Multiple seasons, years, sources
+and countries are still applied locally, because the page arguments are
+singular: sending only the first of a multi-select was the same silent drop.
 
-The factory loaded the page from an `OnGlobalLayoutListener` that first asked
-`webView.isShown`. That is false for a view that is `INVISIBLE`, and the view is
-`INVISIBLE` until the first signal arrives, which cannot arrive from a page that has
-not been loaded. The gate waited on the reveal and the reveal waited on the gate, so
-the page loaded on the seven-second fallback at best. It now waits for
-`isAttachedToWindow` and a non-zero size - what a load actually needs - and gates
-playback, not loading, on visibility. The reveal had the same `isShown` mistake in
-its own body and was dead code for it.
+At most three slices are merged, 50 rows each. One failed slice is tolerated
+while another answers, even when that answer is empty. Only when every slice
+fails is the first failure rethrown; an empty screen with no reason is
+indistinguishable from an empty catalogue.
 
-### The timeline was keyed on the wrong event
+The taste chips stopped being hard filters in this release. In taste mode they
+are the target, and copying them into `includeTags` as well meant a candidate
+had to share at least one chip tag before the 60/40 score was even computed, so
+a 60% genre-only match disappeared. Seed and library mode still fold the chips
+in: there they are a narrowing on top of the target.
 
-The progress poll ran under `LaunchedEffect(session.isPlaying)`, so it started only
-after a *playing* state event and stopped the moment the player paused or buffered.
-A player that was already playing when the dialog opened never started it, and the
-clock and the seek bar sat at zero under a running picture - which reads as "the
-timeline does not work", not as "the poll never ran". It is keyed on `session.started`
-now, set by the viewer's first frame, with `session.attempt` so a retry restarts it.
-The page answers `[-1,-1,-1]` until it has a player, and the session drops that
-reading, so asking early costs nothing.
+### The library list is a second query, not a heavier first one
 
-### A dead renderer, and a dead page
+Tags and studios are expensive per entry. Adding them to the shared list query
+made every dashboard and Library load pay for fields only library mode reads,
+and AniList counts that complexity. `GET_RECOMMENDATION_LIBRARY` is a
+dedicated document with the profile fields and no relations, dates or airing
+state; the dashboard keeps the lean query. It still walks every chunk of a
+large collection.
 
-Two ways the viewer used to freeze with no explanation: Chromium can kill the
-renderer under memory pressure (`onRenderProcessGone`, leaving the last frame on
-screen with every script gone - no play, no pause, no clock, no signal until the
-watchdog), and a failed main-frame load left an empty view under live chrome. Both
-arrive as `Failed(-4)` / `Failed(-3)` and offer a retry. `onRenderProcessGone`
-returns `true`: returning `false` tells the platform to kill the app along with the
-renderer.
+### Diversity is a reorder, never a new percentage
 
-### Fullscreen belongs to the dialog
+`diversify` runs only for a library target and only for similarity-led sorts.
+It demotes a row that overlaps an already-picked row's genres and tags, by a
+share of its own ranking value: a perfect duplicate loses 60%, a distinct row
+loses nothing. A flat 0.35 subtraction left a 100% duplicate at 65%, still
+above a distinct 60% match, so the pass did nothing on the strong-cluster page
+it exists for. The match badge still prints the measured similarity. A
+diversity score shown as a match percentage would be a number the app cannot
+explain from the traits on the card. `BALANCED` is the same rule: its quality,
+popularity and breadth terms decide the order, and the badge remains the
+similarity.
 
-YouTube's `fs=1` button hands Chromium a `CustomView`, and the chrome client used to
-attach it to the activity's `DecorView` - which is *behind* the dialog, so the
-fullscreen video played under the app's own surface: a black screen with sound. The
-view is hosted in the dialog's own window now (`NovaTrailerFullScreen`, an
-`AndroidView` over a `FrameLayout` this class owns), the dialog dims to zero and
-goes fullscreen, and both are undone when Chromium takes the view back.
+### Library failures have two different meanings
 
-### Two smaller ones
+In library mode the list *is* the target: signed out, or empty, is an error
+with a sentence that says which. In manual modes the list is only an exclusion
+pass, so a signed-in fetch failure degrades to no exclusions rather than taking
+the whole page down. A profile saved against the retired dataset may still
+carry an age rating, a studio, a data provider, a hidden score floor or a
+maximum popularity. Those controls are gone, so the repository drops them
+rather than leaving an invisible filter that rejects every row: the visible
+minimum score remains in settings. The taste profile is keyed by viewer and
+`listMutationVersion` for ten minutes. The complete ranking is kept separately
+for five minutes for the same viewer and query, so a later page slices it
+without re-reading the seed or rebuilding the candidate pool; that also keeps
+the page boundary on one stable order. A local status change invalidates both
+immediately. A rating changed on another device waits for the window; that is
+the trade for not calling AniList on every page.
 
-- `seekTo` formatted its seconds with the device locale. On a phone set to a comma
-  decimal separator the page received `seekTo(30,500, true)`, which is four
-  arguments of nonsense, and the seek silently did nothing. It formats with
-  `Locale.US`.
-- The trailer card's poster came from `img.youtube.com` while every host the player
-  itself is allowed to load is allowlisted. It uses `i.ytimg.com`, the same picture
-  on a host that is already trusted.
+### What the tests pin
+
+`RecommendationRepositoryTest` drives the local pipeline through a fake
+`AniListRepository`: filter vocabulary, blank seed search, seed mapping, local
+scoring and adult exclusion, narrowing, offset paging (including reuse of the
+first ranking), weighted library targets, existing-library exclusion, cache
+invalidation and both library failures.
+`RecommendationEngineTest` pins the reference rules plus weighted coverage,
+diversity demotion and `BALANCED`. `RecommendationJsonTest` pins the GraphQL
+response mapping and its sparse defaults. `LibraryTasteProfileTest` pins the
+score/status traps and display casing. CI is the build; no local Android SDK was
+used to claim a device run.
+
+
+## 2.8.4: the trailer is visible from its first frame
+
+The 2.7.3 player was one 767-line file and it treated a hidden WebView as a loading
+state. That is the bug: Chromium can run the page's audio before the view has a
+displayed surface, and the video plane then has nowhere to attach. The replacement
+splits the work by responsibility so no one file can hold the whole failure again.
+
+- `domain/trailer/TrailerResolver.kt` resolves what the source actually sent. It
+  accepts a bare id only when the site is YouTube or blank, normalises HTTPS
+  `youtu.be`, `watch?v=`, `/embed/`, `/shorts/`, `/live/`, `/v/` and `/e/` links,
+  rejects user-info, playlists, non-YouTube hosts and non-HTTPS pages, and requires
+  the eleven-character `[A-Za-z0-9_-]` alphabet. Explicit YouTube URLs resolve even
+  when the declared site is not YouTube; a query with a duplicate or malformed `v`
+  is not guessed at.
+- `trailer/TrailerEmbedPage.kt` owns the wrapper document, the four-value snapshot
+  protocol and the navigation policy. The iframe is
+  `youtube-nocookie.com/embed/<id>` with `playsinline=1`, `rel=0`,
+  `modestbranding=1`, `fs=0`, `controls=0`, `autoplay=0`, `mute=0`,
+  `enablejsapi=1`, and the app id as `origin` and `widget_referrer`. The page
+  is loaded under `NOVA_TRAILER_BASE_URL` so the `Referer` exists, and the origin
+  is not a YouTube host, which is what avoids the 152/153 refusals. The page reports
+  `anisequel:trailer-ready:<seconds>`, `-state:<code>` and `-error:<code>` as
+  console lines; commands go in through `evaluateJavascript`. There is no
+  `@JavascriptInterface`.
+- `trailer/TrailerWebViewFactory.kt` builds one visible, opaque view: JavaScript
+  and DOM storage on; file and content access off; mixed content
+  `MIXED_CONTENT_NEVER_ALLOW`; no multiple windows; no camera or microphone;
+  default layer; media gesture not required because the app's own transport starts
+  playback. It loads only after attach, layout and a non-zero size. A main-frame
+  load error or a destroyed renderer becomes a failure signal, never a silent black
+  frame and never a process termination.
+- `trailer/TrailerPlayerState.kt` is the one reducer: loading, ready, ended and a
+  final failure per attempt; playback state, position, duration and mute; a retry
+  counter. It also parses the page's signals and snapshot, so a protocol drift fails
+  a JVM test instead of a device.
+- `trailer/TrailerPlayerController.kt` owns the WebView reference, attempt
+  generation, watchdog, polling only while playing, background pause/resume and
+  release. A stale callback from a replaced attempt is ignored. Closing pauses the
+  page before the exit animation and the dialog's dispose restores the reader's
+  orientation.
+- `NovaTrailerViewer.kt` and `NovaTrailerControls.kt` draw the stage, loading and
+  refusal overlays, timeline and transport. The stage is never faded, clipped or
+  given a graphics layer; fullscreen is an in-app 16:9 layout that rotates the
+  dialog, restores the original orientation, and keeps `fs=0` so YouTube does not
+  open a second fullscreen surface.
+
+The regression tests are source pins because the failures live in what a `WebView`
+is given, not in a value a JVM test can read: `TrailerResolverTest`,
+`TrailerPlayerStateTest`, `TrailerEmbedPageTest`, `NovaTrailerViewerTest`, and the
+animation/typography pins in `AnimationWiringTest` and `CountedCopyTest`.
+Nothing here was run on a device in this environment; CI compiles it, and the PR
+separates the confirmed causes from the ones that still need a phone.
+
+---
+
+## 2.8.7: the theme player gets a transport, and the trailer keeps its player
+
+Two surfaces, one theme: a dialog is not a destination, so neither Compose nor the
+platform stops anything it opens.
+
+### The theme player drives both tracks
+
+`ThemeSongPlaybackStages.kt` now holds the two engines and the one transport.
+`ThemeSongVideoStage` is still a framework `VideoView` - it owns the surface
+attach/detach dance, and a hand-built `MediaPlayer` plus surface is exactly the
+place the audio-over-black failure comes back - but it no longer attaches a
+`MediaController`. `ThemeSongAudioStage` is still a `MediaPlayer`, and it is no
+longer a single play button. Both poll their player into
+`ThemeSongPlaybackState` (`ThemeSongPlayback.kt`) every 400ms and draw
+`ThemeSongTransportBar`: elapsed, a draggable track, total, and rewind/play/forward
+- the trailer's transport vocabulary, labelled "theme" so a screen reader is not
+told the wrong thing is playing.
+
+The state object is a plain class over snapshot state, which is why the ordering
+rules are JVM-testable (`ThemeSongTransportTest`): a zero duration is not a prepared
+source, a first-frame zero cannot erase a known length, the last quarter second is
+"finished" so the button becomes replay, and a seek draft outside the track is
+clamped to it.
+
+**The lifecycle rule.** A dialog window can stay `RESUMED` while the app is gone, so
+the dialog reads `rememberIsResumed()` (the Activity's lifecycle) and passes
+`paused` down. Each stage pauses its own player when the screen goes away and does
+not restart it on return: the reader pressed play once, and a theme that resumes by
+itself in the background is not something they asked for. A `DisposableEffect(url)`
+per stage is what stops the previous session when the track is switched or another
+theme opens.
+
+The header now spells out which half of the show is playing (`ThemeSong.kindLabel`:
+"Opening 1", "Ending 2") because OP1 is card shorthand, not a sentence.
+
+### Fullscreen moves the trailer's stage instead of rebuilding it
+
+`NovaTrailerViewerContent` used to call `NovaTrailerStage` in both branches - one for
+the portrait frame, one for fullscreen. Two call sites are two compositions, so
+toggling fullscreen left one and entered the other: `AndroidView` ran its factory
+again, a new `WebView` loaded the wrapper, the old one was released, and the trailer
+restarted from the beginning. The stage is now one `movableContentOf` that is
+invoked in both layouts, so the same composition - the same view, the same page, the
+same position - moves into the full-screen frame. `dismissing` is passed as an
+argument rather than captured, because the lambda is remembered and a captured flag
+would be the value from the frame it was built.
+
+`NovaTrailerViewerTest` counts the call sites: one `NovaTrailerStage(`, invoked
+twice.
+
+Not run on a device in this environment. `./gradlew test` is CI's job here; the
+theme player's controls, the VideoView surface on a real WebM and the fullscreen
+transition are the parts that still need a phone.
+
+---
+
+## 2.8.8: the two players are Dantotsu's, ported
+
+Dantotsu's maintainer gave permission to reuse the code itself, so this release stops
+imitating Dantotsu's players and ships them. The mapping is in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); what follows is why each piece
+looks the way it does once it is in this app.
+
+### The trailer's document and bridge
+
+`TrailerBannerHelper` came across whole: the page that builds `YT.Player` itself, the
+fill-the-frame CSS (`177.78vh` and `scale(1.12)`, so YouTube's own letterbox never
+shows as black bands inside a black surface), `autoplay: 1` with `mute: 1` (a banner
+that waits to be unmuted is a frozen poster, and browsers refuse an unmuted autoplay
+anyway), `loop: 1` *plus* `playlist: <id>` *plus* the state-0 replay, and the ten
+second `setTimeout` that reports a player that never arrived.
+
+The page reports through a `JavascriptInterface` named `TrailerBridge`
+(`onReady`, `onStateChanged`, `onError`), which replaces the `console.log` protocol
+this app used to parse. That is the shorter path - the page hands over the number it
+computed instead of its decimal spelling - and it is what Dantotsu's page already
+calls, so the document did not have to be taught a second channel. The interface is
+added before the load and removed in `releaseView`, because injected objects only
+appear on the next page load and an interface left on a destroyed view is a callable
+surface with nothing behind it.
+
+**Two deviations, both load-bearing.** The document is loaded under
+`NOVA_TRAILER_ORIGIN`, not Dantotsu's `https://www.youtube-nocookie.com`: that base
+URL is this app's recorded error-152 cause (every trailer "unavailable" before a
+frame played), and the app origin is what supplies the `Referer` YouTube refuses
+embeds without. And `__trailerCmd` grew optional arguments plus a
+`__trailerSnapshot` function, because this app's transport seeks and shows a clock
+and Dantotsu's banner had play/pause/mute only. `MIXED_CONTENT_ALWAYS_ALLOW` is the
+one setting not carried over; everything this page loads is `https`.
+
+The state machine, the error panel and the transport are still this app's, so a
+refusal still says *which* refusal it was, and fullscreen still moves the one stage
+(`movableContentOf`) instead of building a second WebView.
+
+### The theme song's audio engine
+
+`createThemeMediaPlayer` and its `stopThemeAudio` disposal order came across as
+`ThemeSongMediaEngine.kt`: music `AudioAttributes`, prepared/completion/error
+listeners, `true` from `onError` so the platform does not add its own dialog on top of
+ours, and stop-before-release. The caller's `disposed` flag is Dantotsu's `isAdded`
+check - a prepare that outlives the screen releases the player rather than starting
+under nothing.
+
+Dantotsu's theme *video* path is the component that could not be reused: it is
+`MpvPlayerActivity.launchStandaloneStream`, a second Activity with an mpv engine.
+Adding that beside the Compose dialog would be a second player stack in an app that
+has no other one, so `ThemeSongVideoStage` (the framework `VideoView`, the surface
+that avoids the audio-over-black failure) stays.
+
+### The licence is not silently changed
+
+That code is UPL-1.0, which is GPLv3 plus a public-source rule. Distributing it under
+this repository's MIT `LICENSE` would be a violation, so the project has to be
+relicensed before this can merge. That is the maintainer's decision, not a side effect
+of a port, and `THIRD-PARTY-NOTICES.md` states it rather than making it.
+
+Not run on a device here either: CI compiles it and runs the JVM tests, and the things
+that still need a phone are the muted autoplay actually starting, the loop rejoining
+seamlessly, `__trailerSnapshot` on a real WebView, and the `.ogg` engine on a stream
+that 404s.
+
+### v2.8.7 shipped none of this, so its notes moved
+
+The branch that carried the theme player reached `main` by accident and was reverted
+forward. The tag and the release named v2.8.7 point at that revert, so the APK
+published as v2.8.7 - build 1059 - is 2.8.6's content: the theme player and the
+fullscreen fix are not in it, and its committed `gradle.properties` still says 2.8.6.
+
+Before this landed, `assets/changelog.json` listed the theme work under a 2.8.7 block
+and the port under 2.8.8. The in-app What's new card renders only the newest block, so
+a reader updating from 2.8.6 would have been shown the port without the feature it was
+ported for. The 2.8.7 entries are folded into 2.8.8 and the 2.8.7 block is removed;
+v2.8.7 should be deleted from Releases rather than rebuilt, because a rebuild from this
+branch would publish an APK whose own `versionName` says 2.8.8 under a v2.8.7 tag.
+The ledger now runs 2.8.6 -> 2.8.8, and `VersionBaselineTest` allows that gap: it pins
+the position of the newest block, not the absence of numbers.

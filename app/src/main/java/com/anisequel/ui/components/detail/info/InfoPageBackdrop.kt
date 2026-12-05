@@ -118,17 +118,20 @@ internal fun InfoPageBackdrop(
     val surface = MaterialTheme.colorScheme.surface
     // Animated rather than switched: the three radii are far enough apart that a
     // snap reads as the image being replaced, and the blur is one of the settings
-    // a reader tries both ways. `FastSpatialDp` is the shared Dp spring, so the
-    // motion style chosen in Interface reaches this too.
+    // a reader tries both ways. `SettleSpatialDp`, not `FastSpatialDp`: a blur is
+    // not a position, and a bouncy spring towards a *smaller* radius overshoots
+    // below zero, where Compose has no radius to draw. The coerce is the hard
+    // floor for the same reason, and both keep the motion style reachable.
     val radius by animateDpAsState(
         targetValue = blur.radiusDp.dp,
-        animationSpec = ExpressiveMotion.FastSpatialDp,
+        animationSpec = ExpressiveMotion.SettleSpatialDp,
         label = "info_backdrop_blur"
     )
+    val resolvedRadius = radius.coerceAtLeast(0.dp)
     // Crisp is radius 0, and `Modifier.blur(0.dp)` still asks Compose for an
     // offscreen render layer. Skipping the modifier is what makes "off" actually
     // cost nothing; the same rule the new Home's backdrop follows.
-    val artworkBlur = if (radius > 0.dp) Modifier.blur(radius) else Modifier
+    val artworkBlur = if (resolvedRadius > 0.dp) Modifier.blur(resolvedRadius) else Modifier
 
     // How wide the backdrop is allowed to decode - see [backdropDecodeWidthPx].
     //

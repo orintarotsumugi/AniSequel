@@ -125,8 +125,7 @@ fun SeasonalSettingsTab(
     }
     val previewFrameHz = seasonalFrameHz(
         rate = settings.frameRate,
-        tierHz = resolvedQuality.frameHz,
-        deviceHz = screen.currentHz
+        deviceHz = screen.peakHz()
     )
 
     // Drafts rather than the committed values, so a drag is smooth and the preview

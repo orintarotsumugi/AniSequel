@@ -33,10 +33,10 @@ import com.anisequel.data.model.MediaListEntryItem
 /**
  * The two newest sequel styles, drawn at the size the picker has room for.
  *
- * Split out of `LayoutPreviews.kt`, which was over the line budget for a file of
- * previews - and these two are the ones with drawing of their own rather than a
- * row of bars re-arranged. Each is a miniature of the real card: the shape is what
- * the reader is choosing, and the geometry here is the geometry there, scaled.
+ * These two are the styles with drawing of their own rather than a row of bars
+ * re-arranged, so they live in their own file. Each is a miniature of the real
+ * card: the shape is what the reader is choosing, and the geometry here is the
+ * geometry there, scaled.
  */
 
 /** A ticket: artwork, a reading column, and a perforated stub on the right. */

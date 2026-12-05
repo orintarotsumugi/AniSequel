@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?><!--
    Backup rules for AniSequel.
 
-   The DataStore file that holds the AniList OAuth access token is excluded on
-   purpose. With the default (empty) rules the whole app data directory is
-   uploaded to the user's Google backup and copied to any device they restore
-   onto, which means a signed-in AniList session travels with the backup and
-   lands on hardware the user has not protected the way they protected this one.
+   Only the two DataStore files that are bound to this install are excluded: the
+   AniList OAuth access token and the first-run answer. Everything else in
+   `datastore/` - including tier lists, which cannot be regenerated - is allowed
+   to travel. Excluding the whole directory used to look like protecting the
+   token, but it also dropped the one ranking a person had spent an afternoon
+   arranging whenever they restored a phone.
 
-   Excluding it costs nothing: signing in again is one tap, and the token is
-   scoped to the device that requested it anyway.
+   The token still cannot be restored with the backup: it is sealed by a
+   keystore key that does not leave the device, and signing in again is one tap.
 
    Note: this document is the `android:fullBackupContent` form, which the platform
    reads on Android 11 and below. `minSdk` is 31, so the rules that actually apply
@@ -21,7 +22,13 @@
 <full-backup-content>
     <exclude
         domain="file"
-        path="datastore/" />
+        path="datastore/anisequel_auth_prefs.preferences_pb" />
+    <exclude
+        domain="file"
+        path="datastore/anisequel_dantotsu_comments_prefs.preferences_pb" />
+    <exclude
+        domain="file"
+        path="datastore/anisequel_onboarding_prefs.preferences_pb" />
     <!--
         The widget store: the signed-in handle, the viewer's counts and the titles
         of the shows they are watching. Data, not UI state, and the same session

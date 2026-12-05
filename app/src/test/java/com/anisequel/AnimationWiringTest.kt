@@ -1,5 +1,6 @@
 package com.anisequel
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -172,7 +173,6 @@ class AnimationWiringTest {
     fun `fixed-size crossfades drop the box animation`() {
         listOf(
             "app/src/main/java/com/anisequel/ui/components/expressive/AnimatedCounter.kt",
-            "app/src/main/java/com/anisequel/ui/components/AniTopAppBar.kt",
             "app/src/main/java/com/anisequel/ui/screens/login/IconCarousel.kt"
         ).forEach { path ->
             assertTrue(
@@ -288,13 +288,14 @@ class AnimationWiringTest {
     }
 
     /**
-     * A video WebView must not be faded through a Compose compositing layer.
-     *
-     * The native view draws above Compose content and its video plane can be lost when
-     * alpha or scale compositing is applied around it. The viewer therefore keeps the
-     * view fully opaque and switches visibility only after the player is ready; the
-     * loading ring remains visible until that hand-off (or the watchdog fallback).
-     */
+ * A video WebView must never be hidden or composited by the layer around it.
+ *
+ * The native view draws above Compose content and its video plane can be lost when
+ * alpha or scale compositing is applied around it, or when Chromium is asked to
+ * attach a surface to a view the app has made invisible. The viewer therefore keeps
+ * the view visible from creation and puts the loading ring in a sibling layer; the
+ * controls unlock on the player's ready event, not on the view being revealed.
+ */
     @Test
     fun `the trailer video surface is revealed without alpha compositing`() {
         // The two files split by responsibility: the view and its layer rules live
@@ -302,7 +303,7 @@ class AnimationWiringTest {
         // viewer. Reading one file for both was the assertion, not the requirement -
         // and it failed the build the moment the WebView moved.
         val player = source(
-            "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerEmbed.kt"
+            "app/src/main/java/com/anisequel/ui/components/detail/info/trailer/TrailerWebViewFactory.kt"
         )
         val viewer = source(
             "app/src/main/java/com/anisequel/ui/components/detail/info/NovaTrailerViewer.kt"
@@ -313,21 +314,21 @@ class AnimationWiringTest {
             player.contains("alpha = 1f")
         )
         assertTrue(
-            "the video surface stays hidden until the player can be revealed",
-            player.contains("visibility = View.INVISIBLE")
+            "the video surface is visible from creation, not hidden while it loads",
+            player.contains("visibility = View.VISIBLE")
         )
         assertTrue(
-            "the readiness callback reveals the real video surface discretely",
-            player.contains("webView.visibility = View.VISIBLE")
+            "there is no hidden state to reveal: the view exists visible",
+            player.contains("visibility = View.VISIBLE")
         )
         assertTrue(
             "the WebView stays on the platform default layer: a forced layer can leave " +
                 "the video plane black while the page keeps drawing",
-            player.contains("setLayerType(View.LAYER_TYPE_NONE, null)")
+            !player.contains("setLayerType(")
         )
         assertFalse(
             "a forced layer over Chromium's video plane is the black-picture bug back",
-            player.contains("setLayerType(View.LAYER_TYPE_HARDWARE")
+            player.contains("setLayerType(")
         )
         val playerViewModifier = viewer
             .substringAfter("private fun NovaTrailerStage(")
@@ -353,12 +354,13 @@ class AnimationWiringTest {
             player.contains(".animate().alpha(") || viewer.contains(".animate().alpha(")
         )
         assertTrue(
-            "the dialog entrance must still settle exactly at 1",
-            viewer.contains("entrance.snapTo(1f)")
+            "the dialog entrance starts at zero and settles exactly at 1",
+            viewer.contains("entrance.snapTo(0f)") &&
+                viewer.contains("entrance.animateTo(1f")
         )
         assertTrue(
-            "the loading ring stays mounted only while the WebView is hidden",
-            viewer.contains("if (!session.revealed)") && viewer.contains("NovaWavyRing(")
+            "the loading ring is a sibling over the visible player",
+            viewer.contains("if (playback.phase == TrailerPhase.Loading)") && viewer.contains("NovaTrailerLoading()")
         )
         assertTrue(
             "the platform's own dim is the hard cut this dialog must not draw",
@@ -395,6 +397,118 @@ class AnimationWiringTest {
         assertFalse(
             "the bare default fades in and ignores the motion style",
             code.contains("Modifier.animateItem()") || row.contains("Modifier.animateItem()")
+        )
+    }
+
+    /**
+     * First-run setup is the app's first impression, and it used to animate the
+     * whole theme on every tap.
+     *
+     * The draft preview is a nested theme, so its 48-role cross-fade ran inside
+     * the page beside the chips; the chips themselves also started a colour,
+     * scale and corner-radius spring per choice. Both are snapshots of a draft,
+     * not live theme changes, so both must stay off. The launch theme is seeded
+     * by the stored answer and must not animate the default scheme away either.
+     */
+    @Test
+    fun setupPreviewsSnapTheirDraftTheme() {
+        val previews = source(
+            "app/src/main/java/com/anisequel/ui/screens/login/FirstRunSetupPreviews.kt"
+        )
+        assertTrue(
+            "the setup preview must not cross-fade 48 roles on every chip tap",
+            previews.contains("animateColors = false")
+        )
+
+        val pages = source(
+            "app/src/main/java/com/anisequel/ui/screens/login/FirstRunSetupPages.kt"
+        )
+        assertEquals(
+            "every setup chip site must skip its selection spring",
+            2,
+            pages.split("animateSelection = false").size - 1
+        )
+
+        val activity = source("app/src/main/java/com/anisequel/MainActivity.kt")
+        assertTrue(
+            "the launch must snap the default scheme until the stored one is read",
+            activity.contains("animateColors = themeSettings.isLoaded")
+        )
+    }
+
+    /**
+     * The wizard owns the first-run screen; the app graph must not load behind it.
+     *
+     * `DashboardViewModel` loads in its `init`, so composing `NavHost` under the
+     * opaque dialog started the viewer and list requests on the same frames as the
+     * setup's own animations. The early return has to come before the graph.
+     */
+    @Test
+    fun theSetupIsDrawnBeforeTheNavigationGraph() {
+        val navigation = source("app/src/main/java/com/anisequel/ui/navigation/AppNavigation.kt")
+        val early = navigation.indexOf(
+            "if (onboardingCompleted == false && authState is AuthUiState.Authenticated)"
+        )
+        val graph = navigation.indexOf("NavHost(")
+        val dashboard = navigation.indexOf("val mainDashboardViewModel")
+
+        assertTrue("the first-run early return is missing", early >= 0)
+        assertTrue("the navigation graph is missing", graph >= 0)
+        assertTrue("the dashboard ViewModel is missing", dashboard >= 0)
+        assertTrue(
+            "the graph is composed before the setup early return, so Home loads " +
+                "behind the wizard",
+            early < graph
+        )
+        assertTrue(
+            "the dashboard ViewModel is built before the setup early return, so " +
+                "its init starts the viewer and list requests behind the wizard",
+            early < dashboard
+        )
+    }
+
+    /**
+     * A typewriter that adds a fixed number of characters per frame runs at twice
+     * the speed on a 120Hz panel. The greeting must derive its advance from elapsed
+     * time instead, so the same sentence takes the same number of seconds everywhere.
+     */
+    @Test
+    fun `greeting typing is paced by time rather than by frames`() {
+        val code = source(
+            "app/src/main/java/com/anisequel/ui/components/nova/NovaGreeting.kt"
+        )
+
+        assertTrue(
+            "the greeting's reveal rate must be independent of the display",
+            code.contains("GREETING_CHARS_PER_SECOND")
+        )
+        assertTrue(
+            "the reveal must advance from elapsed nanoseconds",
+            code.contains("elapsedSeconds * GREETING_CHARS_PER_SECOND")
+        )
+        assertFalse(
+            "three characters per frame doubles the speed at 120Hz",
+            code.contains("shown + 3")
+        )
+    }
+
+    /**
+     * The M3 loader owns an indefinite animation; leaving it composed after its card
+     * scrolls away keeps asking the frame clock for work nobody can see.
+     */
+    @Test
+    fun `the loading indicator stops outside the window`() {
+        val code = source(
+            "app/src/main/java/com/anisequel/ui/components/expressive/ExpressiveIndicators.kt"
+        )
+
+        assertTrue(
+            "the loader must observe its window bounds",
+            code.contains("rememberLoadingVisibility") && code.contains("boundsInWindow")
+        )
+        assertTrue(
+            "the visible branch is what may run the indefinite loader",
+            code.contains("visible && ExpressiveMotion.speed")
         )
     }
 

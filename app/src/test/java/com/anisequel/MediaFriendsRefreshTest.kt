@@ -66,6 +66,28 @@ class MediaFriendsRefreshTest {
         assertEquals("a list fetched a moment ago still answers the card", 1, repository.friendsRequests)
     }
 
+    /**
+     * The card asks by `MediaNode.mediaCoverKey`, which defaults a null type to
+     * ANIME. Storing the answer under UNSPECIFIED meant the request succeeded and
+     * the row still did not appear - exactly the "friends who watched it is
+     * missing" report on a thin arriving/activity summary.
+     */
+    @Test
+    fun `a typeless friends request lands under the card's ANIME key`() = runTest {
+        val clock = TestClock()
+        val repository = FriendsRepository()
+        val store = storeFor(repository, testScheduler, clock)
+
+        store.loadFriends(1, null)
+        advanceUntilIdle()
+
+        assertEquals(1, repository.friendsRequests)
+        assertEquals(
+            listOf("First"),
+            store.friends.value[key]?.map { it.name }
+        )
+    }
+
     @Test
     fun `an older answer is replaced once the window passes`() = runTest {
         val clock = TestClock()

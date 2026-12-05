@@ -1,10 +1,6 @@
 package com.anisequel.ui.components.detail.info
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -55,9 +51,7 @@ import com.anisequel.data.model.StudioCredit
 import com.anisequel.data.model.descriptionBody
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
-import com.anisequel.data.model.progressCountLabel
 import com.anisequel.data.model.studioCredits
-import com.anisequel.data.model.watchFraction
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.cards.toCoverColorOrNull
@@ -125,117 +119,6 @@ fun InfoCard(
                 }
             }
             content()
-        }
-    }
-}
-
-/**
- * The viewer's progress through this title, as a wave.
- *
- * Renders nothing at all when there is no progress to show - not on the list, or a
- * total AniList does not know - rather than a 0% bar. An empty bar is a claim that
- * the viewer is at zero, and for a title they are *not* tracking that is a claim
- * about a thing that does not exist.
- *
- * The page asks [MediaNode.hasProgressCard] before adding this as a list item,
- * because an item that draws nothing still costs a gap - see the note on
- * [com.anisequel.data.model.hasRankings].
- */
-@Composable
-fun InfoProgressCard(
-    media: MediaNode,
-    modifier: Modifier = Modifier
-) {
-    val fraction = media.watchFraction() ?: return
-    val count = media.progressCountLabel ?: return
-    val isManga = media.isManga
-    val airing = rememberAiringLine(media)
-
-    InfoCard(
-        modifier = modifier.testTag("info_progress_card"),
-        title = if (isManga) "Reading Progress" else "Watching Progress",
-        icon = AppVectorIcons.Trending,
-        trailing = {
-            // The Nova page crossfades this count with no size transform; the
-            // classic card cut it in one frame, so the same write looked like a
-            // different app's behaviour depending on the page style. `using null`
-            // because the count is one line in a fixed slot: the default transform
-            // would measure both numbers on every frame to animate a size that
-            // does not change.
-            AnimatedContent(
-                targetState = count,
-                transitionSpec = {
-                    fadeIn(animationSpec = ExpressiveMotion.FastEffects) togetherWith
-                        fadeOut(animationSpec = ExpressiveMotion.FastEffects) using null
-                },
-                label = "info_progress_count"
-            ) { progressCount ->
-                Text(
-                    text = progressCount,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    ) {
-        StyledProgressBar(progress = fraction, entranceKey = media.type to media.id)
-
-        // A tracked title at zero is a real state AniList records the moment a show
-        // is added to Planning, and it is the one state this card has no words for:
-        // the wave is at its resting height, the fill is a single dot, and the
-        // header already says "0 / 12". Without a caption the reader is left to
-        // decide whether the bar is empty or broken.
-        if (fraction <= 0f) {
-            Text(
-                text = if (isManga) "Not read yet" else "Not started yet",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        if (airing != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = AppVectorIcons.Schedule,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    // Two bugs in one line, both of which the reader saw. The
-                    // noun and verb were the anime half's - `isManga` was already
-                    // read above for the card's title, so a manga drew a *Reading
-                    // Progress* card over a sentence announcing an episode.
-                    //
-                    // And the line read "airs in in 3d", because
-                    // [com.anisequel.data.model.AiringCountdown] already returns
-                    // the preposition - "in 3d", "in 5h", "in 30m", "now" - and
-                    // this string added a second one. The `now` case printed
-                    // "airs in now", which is how it survived review: it only
-                    // looked wrong for the last minute.
-                    // Both halves come from the model now: it is the same
-                    // sentence the stats strip and the details grid print, and the
-                    // three used to be spelled out separately here, which is how
-                    // they drifted to different answers about a show whose episode
-                    // total AniList has not announced.
-                    text = if (isManga) {
-                        // The chapter number can be missing while the slot is
-                        // known - AniList schedules a chapter it has not numbered
-                        // - and string-building from it printed
-                        // "Chapter null publishes in 3d". The anime half never had
-                        // that hole because `sentence` falls back to "Next
-                        // episode"; this is the same fallback for the other noun.
-                        airing.episodeDetail?.let { "Chapter $it publishes ${airing.countdown}" }
-                            ?: "Next chapter publishes ${airing.countdown}"
-                    } else {
-                        airing.sentence
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
     }
 }
@@ -414,17 +297,17 @@ fun InfoSpecsCard(
     /**
      * Whether the grid repeats the AniList popularity count.
      *
-     * The Nova page's summary strip already prints it four lines above this card,
-     * so the same six-figure number appeared twice on one scroll under two labels.
-     * The classic page has no strip and keeps the default.
+     * The summary strip already prints it four lines above this card, so the same
+     * six-figure number appeared twice on one scroll under two labels. A title with
+     * no strip keeps the row.
      */
     showPopularity: Boolean = true,
     /**
      * Whether the grid repeats the length the Nova strip already states.
      *
-     * The Nova page puts the best available length in its four-up strip, so the
-     * grid below it printed the same chapter or episode count a second time. The
-     * classic page has no strip and keeps the rows.
+     * The page puts the best available length in its four-up strip, so the grid
+     * below it printed the same chapter or episode count a second time. A title
+     * with no strip keeps the rows.
      */
     showLength: Boolean = true,
     modifier: Modifier = Modifier

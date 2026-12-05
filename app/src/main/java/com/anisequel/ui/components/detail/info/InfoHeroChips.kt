@@ -35,7 +35,7 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
  * The hero's small pieces: the translucent fact chips and the copy
  * acknowledgement.
  *
- * Split from `InfoHero` because they are the part of it that never looks at the
+ * Split from the Nova hero because they are the part of it that never looks at the
  * media, the backdrop or the scroll offset - they draw one label each. Keeping
  * them beside the hero's layout put five unrelated small composables in a file
  * that is already carrying the poster, the banner and the collapsing lockup.

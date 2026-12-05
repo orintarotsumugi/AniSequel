@@ -47,8 +47,6 @@ class DetailCoverFlightTest {
     private fun pageSource(): String = source(sheet) + source(pageFile)
     private val novaHero =
         "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoHero.kt"
-    private val animeHero =
-        "app/src/main/java/com/anisequel/ui/components/detail/info/InfoHero.kt"
 
     @Test
     fun `the list records on the press without consuming it`() {
@@ -214,26 +212,23 @@ class DetailCoverFlightTest {
         assertTrue(
             "the page's poster is drawn under the copy, so the landing shows two " +
                 "copies of the same picture and a visible seam",
-            source(novaHero).contains("LocalDetailCoverReveal") &&
-                source(animeHero).contains("LocalDetailCoverReveal")
+            source(novaHero).contains("LocalDetailCoverReveal")
         )
         assertTrue(
             "the page's own poster is not faded in the draw phase",
-            source(novaHero).contains("alpha = coverReveal()") &&
-                source(animeHero).contains("alpha = coverReveal()")
+            source(novaHero).contains("alpha = coverReveal()")
         )
         assertTrue(
             "the copy outlives the page the reader is closing, or it cannot be " +
                 "put back where it came from",
             page.contains("coverFlight.Overlay(posterUrl.orEmpty())")
         )
-        // The copy ends the flight at the page's own shadow, so both heroes have
-        // to hand it the number their own poster is drawn with - spelled once.
+        // The copy ends the flight at the page's own shadow, so the hero has to
+        // hand it the number its poster is drawn with - spelled once.
         assertTrue(
             "a hero draws its poster's shadow with a literal the copy never sees, " +
                 "so the landing swaps a shadowed poster for a flat one",
-            source(novaHero).contains("elevation = HERO_POSTER_ELEVATION") &&
-                source(animeHero).contains("elevation = HERO_POSTER_ELEVATION")
+            source(novaHero).contains("elevation = HERO_POSTER_ELEVATION")
         )
     }
 
@@ -265,13 +260,13 @@ class DetailCoverFlightTest {
         )
         assertTrue(
             "the flight never waits for the copy's picture",
-            text.contains("while (!state.copyIsReady") &&
-                text.contains("COPY_WAIT_FRAMES")
+            text.contains("awaitFlightBudget(COPY_WAIT_MILLIS)") &&
+                text.contains("withTimeoutOrNull(millis)")
         )
         assertTrue(
             "a copy that never gets a picture still starts the flight and slides a " +
                 "tinted rectangle across the page",
-            text.contains("if (!state.copyIsReady) {") &&
+            text.contains("if (!awaitFlightBudget(COPY_WAIT_MILLIS)") &&
                 text.contains("state.abandon()")
         )
         assertTrue(
@@ -300,7 +295,7 @@ class DetailCoverFlightTest {
             text.contains("abandoned.value")
         )
         assertTrue(
-            "the four-frame wait gives up without telling the page, so the poster " +
+            "the bounded wait gives up without telling the page, so the poster " +
                 "it was hiding is never drawn again",
             text.contains("state.abandon()")
         )
@@ -429,8 +424,7 @@ class DetailCoverFlightTest {
         )
         assertTrue(
             "a hero draws a frame literal the copy never sees",
-            source(novaHero).contains("HERO_POSTER_BORDER_WIDTH, posterBorder") &&
-                source(animeHero).contains("HERO_POSTER_BORDER_WIDTH, posterBorder")
+            source(novaHero).contains("HERO_POSTER_BORDER_WIDTH, posterBorder")
         )
     }
 
@@ -459,16 +453,15 @@ class DetailCoverFlightTest {
      * A poster that has not decoded is a loading state, not a flat rectangle.
      *
      * The cards have drawn [com.anisequel.ui.components.cards.PosterPlaceholder]
-     * behind their artwork since the grid's first cold start; the two heroes drew a
-     * plain cover colour until the picture arrived, which reads as a missing image
-     * and leaves the same blank on a request that never resolves.
+     * behind their artwork since the grid's first cold start; the hero drew a
+     * plain cover colour until the picture arrived, which reads as a missing image and
+     * leaves the same blank on a request that never resolves.
      */
     @Test
     fun `a poster that is still loading shows the title`() {
         assertTrue(
             "the page's poster has no loading frame, so a cold open is a flat tint",
-            source(novaHero).contains("PosterPlaceholder(") &&
-                source(animeHero).contains("PosterPlaceholder(")
+            source(novaHero).contains("PosterPlaceholder(")
         )
     }
 

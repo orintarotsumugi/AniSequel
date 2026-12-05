@@ -36,7 +36,11 @@ import com.anisequel.ui.components.cards.LocalMediaCardStyle
 import com.anisequel.ui.components.cards.LocalPosterOverlays
 import com.anisequel.ui.components.cards.LocalPosterSource
 import com.anisequel.ui.components.cards.LocalPosterUniqueSeasons
+import com.anisequel.ui.components.cards.LocalScoreFormat
 import com.anisequel.ui.components.detail.RepositoryEntryEditor
+import com.anisequel.ui.components.detail.ScoreFormat
+import com.anisequel.ui.components.detail.info.LocalDetailRecommendationLoader
+import com.anisequel.ui.components.detail.info.detailRecommendationLoader
 import com.anisequel.ui.components.novamarkdown.ProvideNovaCovers
 import com.anisequel.data.network.NetworkClient
 import com.anisequel.data.repository.AniListRepositoryImpl
@@ -52,6 +56,8 @@ import com.anisequel.data.repository.JokePreferences
 import com.anisequel.data.repository.InterfacePreferences
 import com.anisequel.data.repository.MainTabPreferences
 import com.anisequel.data.repository.OnboardingPreferences
+import com.anisequel.data.repository.RecommendationPreferences
+import com.anisequel.data.repository.RecommendationRepositoryImpl
 import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.DevicePreferences
 import com.anisequel.data.repository.SeasonalPreferences
@@ -64,16 +70,19 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.components.seasonal.SeasonalParticleHost
 import com.anisequel.ui.screens.login.FirstRunSetupHost
+import com.anisequel.ui.screens.recommend.LocalRecommendationServices
+import com.anisequel.ui.screens.recommend.RecommendationServices
 import com.anisequel.ui.components.seasonal.rememberSeasonalAmbientModifier
-import com.anisequel.ui.theme.LocalAppLayout
 import com.anisequel.ui.theme.LocalConfirmPlanningAdd
 import com.anisequel.ui.theme.LocalHomeSequelStyle
-import com.anisequel.ui.theme.LocalInfoPageStyle
 import com.anisequel.ui.theme.LocalLibraryViewMode
+import com.anisequel.ui.theme.LocalMadeForYouStyle
 import com.anisequel.ui.theme.LocalProgressBarStyle
 import com.anisequel.ui.theme.LocalSetProgressBarStyle
 import com.anisequel.ui.theme.LocalMainBarLift
+import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
 import com.anisequel.ui.theme.LocalShowContinueRail
+import com.anisequel.ui.theme.LocalShowRecommendationRail
 import com.anisequel.ui.theme.LocalSearchAnimeEnabled
 import com.anisequel.ui.theme.LocalSearchMangaEnabled
 import com.anisequel.ui.theme.LocalNotificationsTopBarShortcut
@@ -110,7 +119,30 @@ object AppRoutes {
     const val NOTIFICATION_THREAD_COMMENT_ARG = "comment"
     const val TIER_LIST = "tier_list"
 
-    /** The new look's feature hub. Hidden from the classic bar by design. */
+    /**
+     * The local, AniList-backed recommendation destination.
+     *
+     * Both arguments are optional and always written by [recommendations], so a
+     * plain push is one string. `seedId = -1` means "no seed": a nav argument of
+     * `IntType` cannot parse an empty value, the same trap
+     * [notificationThread] documents, and "absent" only defaults when the
+     * parameter is not present at all.
+     */
+    const val RECOMMENDATIONS = "recommendations?seedId={seedId}&apply={apply}"
+    const val RECOMMENDATION_SEED_ARG = "seedId"
+
+    /**
+     * Whether the page should run its stored profile immediately.
+     *
+     * Home's "See all" means it; "Customize" and a title page's "Find Similar
+     * Anime" do not, because both open a form the reader is meant to adjust first.
+     */
+    const val RECOMMENDATION_APPLY_ARG = "apply"
+
+    fun recommendations(seedId: Int? = null, apply: Boolean = false): String =
+        "recommendations?seedId=${seedId ?: -1}&apply=$apply"
+
+    /** The feature hub reached from the bar's More action. */
     const val OTHER = "other"
 
     /** Airing and announced titles from the viewer's list, opened from Other. */
@@ -564,6 +596,38 @@ fun AppNavigation(
         return
     }
 
+    // The setup is a full-screen dialog in its own window, but the navigation
+    // graph used to be composed underneath it. On a fresh install that graph
+    // built the dashboard, whose ViewModel starts the viewer and list requests in
+    // its init, and every poster row behind an opaque screen began loading on the
+    // same frames the reader was choosing their first theme. The wizard needs
+    // none of that, so draw only the wizard while it is the answer; the app opens
+    // after Finish or Skip writes the completion flag.
+    if (onboardingCompleted == false && authState is AuthUiState.Authenticated) {
+        // The setup's card preview asks for the same BetterPosters art the app
+        // draws. These three are the only app providers that preview reads
+        // through the card itself; the rest of the root provider block below is
+        // deliberately not composed, because it is the dashboard plumbing the
+        // wizard is being separated from.
+        CompositionLocalProvider(
+            LocalPosterOverlays provides interfaceSettings.posterOverlays,
+            LocalPosterUniqueSeasons provides interfaceSettings.posterUniqueSeasons,
+            LocalBetterPosters provides betterPosters
+        ) {
+            FirstRunSetupHost(
+                completed = false,
+                authState = authState,
+                onboardingPreferences = onboardingPreferences,
+                interfacePreferences = interfacePreferences,
+                themePreferences = themePreferences,
+                jokePreferences = jokePreferences,
+                mainTabPreferences = mainTabPreferences,
+                refreshIntervalPreferences = refreshIntervalPreferences
+            )
+        }
+        return
+    }
+
     // The signed-in dashboard is scoped to the activity, not to its destination,
     // for two reasons: rotating the device used to throw it away and re-fetch the
     // user's entire list, and Settings needs the same viewer profile that the
@@ -628,6 +692,22 @@ fun AppNavigation(
     // reporting the previous account's viewer.
     val signedInViewer by remember(dashboardFlow) {
         derivedStateOf { (dashboardState as? DashboardUiState.Success)?.viewer }
+    }
+
+    // The local recommendation pipeline and the reader's saved profile. Both are
+    // application-scoped for the reason every preference here is: Home's rail and
+    // the full screen are two readers of one profile, and a second instance would
+    // build a second candidate cache. Constructed after the viewer because the
+    // repository needs the signed-in id for library mode; the lambda reads the
+    // current delegated value, so signing in or out does not leave it stale.
+    val recommendationRepository = remember(aniListRepository) {
+        RecommendationRepositoryImpl(
+            aniList = aniListRepository,
+            viewerId = { signedInViewer?.id }
+        )
+    }
+    val recommendationPreferences = remember(context) {
+        RecommendationPreferences(context.applicationContext)
     }
 
     // Whether the *app* is in the foreground, read once here where the lifecycle
@@ -721,6 +801,12 @@ fun AppNavigation(
 
     // React to auth state changes to navigate automatically.
     LaunchedEffect(authState) {
+        // The first-run branch above returns before NavHost composes, so this
+        // effect can be the first post-setup composition's effect while the
+        // controller still has no destination. There is no page to leave and no
+        // back stack to pop; the graph's own start destination is already the
+        // signed-in page.
+        if (navController.currentDestination == null) return@LaunchedEffect
         when (authState) {
             is AuthUiState.Authenticated -> {
                 val currentRoute = navController.currentDestination?.route
@@ -729,16 +815,10 @@ fun AppNavigation(
                 // of them is not a reason to yank them off it. The bar already
                 // shows the page as current, and Home is one tap away - the
                 // emission is about the session, not about where they were.
-                if (currentRoute != AppRoutes.DASHBOARD &&
-                    currentRoute != AppRoutes.LIBRARY &&
-                    // Every one of the bar's pages belongs here, including the
-                    // optional ones: an auth emission is not a reason to pull a
-                    // reader off a page the bar is currently showing as theirs.
-                    currentRoute != AppRoutes.SEARCH &&
-                    currentRoute != AppRoutes.TIER_LIST &&
-                    currentRoute != ProfileRoutes.OWN_ROUTE &&
-                    currentRoute != AppRoutes.SETTINGS
-                ) {
+                // Every one of the bar's pages belongs to this set, including the
+                // optional ones: an auth emission is not a reason to pull a
+                // reader off a page the bar is currently showing as theirs.
+                if (!currentRoute.isMainChromeRoute()) {
                     navController.navigate(AppRoutes.DASHBOARD) {
                         popUpTo(AppRoutes.LOGIN) { inclusive = true }
                     }
@@ -759,13 +839,7 @@ fun AppNavigation(
                 // the reader off them either - and a dropped session would leave
                 // them looking at demo data with no dashboard, no sign-in and no
                 // way forward but Back.
-                if (currentRoute == AppRoutes.DASHBOARD ||
-                    currentRoute == AppRoutes.SETTINGS ||
-                    currentRoute == AppRoutes.TIER_LIST ||
-                    currentRoute == AppRoutes.LIBRARY ||
-                    currentRoute == AppRoutes.SEARCH ||
-                    currentRoute == ProfileRoutes.OWN_ROUTE
-                ) {
+                if (currentRoute.isMainChromeRoute()) {
                     // `popUpTo(0)` is not a destination - it popped nothing and
                     // left the dashboard underneath the login screen, so signing
                     // out and back in replayed the old dashboard state.
@@ -827,6 +901,19 @@ fun AppNavigation(
     // added retroactively to a gesture in progress. See SeasonalWind.
     val seasonalAmbient = rememberSeasonalAmbientModifier()
 
+    // The rail and a Nova title page's two recommendation shelves must read one
+    // repository and one saved profile. Remembered so a recomposition of the app
+    // root cannot hand the detail sheet a new, unconfigured client.
+    val recommendationServices = remember(recommendationRepository, recommendationPreferences) {
+        RecommendationServices(recommendationRepository, recommendationPreferences)
+    }
+
+    // The title page's "load more" follows the same repository the detail cache
+    // uses, provided rather than threaded through eight sheet call sites.
+    val detailRecommendationLoader = remember(aniListRepository) {
+        aniListRepository?.let(::detailRecommendationLoader)
+    }
+
     ProvideNovaCovers(aniListRepository) {
         CompositionLocalProvider(
             LocalMediaCardStyle provides cardStyle,
@@ -843,6 +930,14 @@ fun AppNavigation(
                 showMine = interfaceSettings.showMyRatings,
                 showTheirs = interfaceSettings.showTheirRatings
             ),
+            // The list query asks AniList to normalise every score to POINT_100,
+            // which is right for comparisons and wrong for display: an eight on a
+            // ten-point account is 80 here. Handing the account's own format to
+            // the cards lets them print 8/10, 80/100, 8.5/10, 4/5 or 2/3 instead
+            // of a bare number that looks like a percentage.
+            LocalScoreFormat provides ScoreFormat.fromApi(
+                signedInViewer?.mediaListOptions?.scoreFormat
+            ),
             // The art behind those captions, provided here for the same reason: one
             // picker, six card surfaces, and no way to thread it by hand that does
             // not eventually miss one of them.
@@ -850,14 +945,10 @@ fun AppNavigation(
             LocalPosterOverlays provides interfaceSettings.posterOverlays,
             LocalPosterUniqueSeasons provides interfaceSettings.posterUniqueSeasons,
             LocalBetterPosters provides betterPosters,
-            LocalAppLayout provides interfaceSettings.layout,
-            // The title page is its own choice, not part of the Home layout: a
-            // reader can keep the classic Home and open the redesigned title page,
-            // and this is the one place that answer is provided.
-            LocalInfoPageStyle provides interfaceSettings.infoPageStyle,
-            // The progress style is shared by both title pages: the cards are the
-            // same composables, so a reader who picks the rocket on Nova must not
-            // meet the wave again after switching back to Classic.
+            LocalDetailRecommendationLoader provides detailRecommendationLoader,
+            // The progress style outlives one title: the cards are the same
+            // composables on every route, so a reader who picks the rocket must
+            // meet it again on the next title.
             LocalProgressBarStyle provides interfaceSettings.progressBarStyle,
             LocalSetProgressBarStyle provides remember(interfacePreferences, appScope) {
                 { style: ProgressBarStyle ->
@@ -866,7 +957,11 @@ fun AppNavigation(
             },
             LocalLibraryViewMode provides interfaceSettings.libraryView,
             LocalShowContinueRail provides interfaceSettings.showContinueRail,
+            LocalShowRecommendationRail provides interfaceSettings.showRecommendationRail,
+            LocalMadeForYouStyle provides interfaceSettings.madeForYouStyle,
+            LocalNovaHomeSectionOrder provides interfaceSettings.novaHomeSectionOrder,
             LocalHomeSequelStyle provides interfaceSettings.homeSequelStyle,
+            LocalRecommendationServices provides recommendationServices,
             LocalMainBarLift provides animatedBarLift,
             LocalConfirmPlanningAdd provides quickAddSettings.confirmAdds,
             // Both halves off means the search page has no question left to ask,
@@ -966,7 +1061,30 @@ fun AppNavigation(
                                 signedIn = authenticated != null
                             )
                         },
-                        onSignInAgain = authViewModel::logout
+                        onSignInAgain = authViewModel::logout,
+                        recommendationRepository = recommendationRepository,
+                        recommendationPreferences = recommendationPreferences,
+                        // The one hop from Home's rail (both actions) and from a
+                        // title page's "Find Similar Anime". Nothing else may push
+                        // this route: one destination, one spelling of it.
+                        onOpenRecommendations = { seedId, apply ->
+                            navController.navigateSingle(
+                                AppRoutes.recommendations(seedId = seedId, apply = apply)
+                            )
+                        },
+                        onHideRecommendations = {
+                            appScope.launch {
+                                interfacePreferences.setShowRecommendationRail(false)
+                            }
+                        }
+                    )
+
+                    recommendationDestination(
+                        navController = navController,
+                        recommendationRepository = recommendationRepository,
+                        recommendationPreferences = recommendationPreferences,
+                        aniListRepository = aniListRepository,
+                        entryEditor = sharedEntryEditor
                     )
 
                     profileDestinations(
@@ -1016,7 +1134,10 @@ fun AppNavigation(
                         quickAddPreferences = quickAddPreferences,
                         dashboardViewModel = mainDashboardViewModel,
                         detailHost = detailHost,
-                        entryEditor = sharedEntryEditor
+                        entryEditor = sharedEntryEditor,
+                        onOpenRecommendations = {
+                            navController.navigateSingle(AppRoutes.recommendations())
+                        }
                     )
 
                     settingsDestinations(
@@ -1093,21 +1214,27 @@ fun AppNavigation(
                     settings = jokeSettings,
                     favourites = jokeFavourites
                 )
-
-                FirstRunSetupHost(
-                    completed = onboardingCompleted == true,
-                    authState = authState,
-                    onboardingPreferences = onboardingPreferences,
-                    interfacePreferences = interfacePreferences,
-                    themePreferences = themePreferences,
-                    jokePreferences = jokePreferences,
-                    mainTabPreferences = mainTabPreferences,
-                    refreshIntervalPreferences = refreshIntervalPreferences
-                )
             }
         }
     }
 }
+
+/**
+ * The destinations the bottom bar treats as its own pages.
+ *
+ * An auth emission is not a reason to move a reader off a page the bar is
+ * showing as current, in either direction: a session that arrives while they
+ * are on one of these leaves them there, and a session that goes replaces the
+ * chart underneath it with the login screen instead of popping to Home. Naming
+ * the set once keeps those two rules from drifting apart.
+ */
+private fun String?.isMainChromeRoute(): Boolean =
+ this == AppRoutes.DASHBOARD ||
+ this == AppRoutes.LIBRARY ||
+ this == AppRoutes.SEARCH ||
+ this == AppRoutes.TIER_LIST ||
+ this == ProfileRoutes.OWN_ROUTE ||
+ this == AppRoutes.SETTINGS
 
 /**
  * The demo profile's name.

@@ -1,7 +1,11 @@
 package com.anisequel.ui.components.novamarkdown
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -299,9 +303,7 @@ internal fun NovaSpoiler(spoiler: NovaBlock.Spoiler) {
     )
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = ExpressiveMotion.FastSpatialSize)
+        modifier = Modifier.fillMaxWidth()
     ) {
         // Centred, because this is a button in prose and not the start of a line.
         Row(
@@ -353,7 +355,13 @@ internal fun NovaSpoiler(spoiler: NovaBlock.Spoiler) {
                 }
             }
         }
-        if (revealed) {
+        AnimatedVisibility(
+            visible = revealed,
+            enter = expandVertically(animationSpec = ExpressiveMotion.FastSpatialSize) +
+                fadeIn(animationSpec = ExpressiveMotion.FastSpatial),
+            exit = shrinkVertically(animationSpec = ExpressiveMotion.FastSpatialSize) +
+                fadeOut(animationSpec = ExpressiveMotion.FastSpatial)
+        ) {
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,

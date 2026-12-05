@@ -6,8 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -114,12 +112,17 @@ internal fun SetupHeader(onSkip: () -> Unit) {
  * invalidates the draw pass only. It was a `fillMaxWidth(progress)`, which is a
  * layout read: every frame re-measured the track and the page under it, which is
  * the one thing AGENTS section 3 forbids and the wizard's only violation of it.
+ *
+ * Settle, not Fast: the fill is which step the reader is on, and an overshooting
+ * spring briefly paints the next step's share before falling back. A walk with
+ * four pages is short enough that the bounce is visible on every single
+ * transition.
  */
 @Composable
 internal fun SetupProgressBar(step: Int) {
     val progress by animateFloatAsState(
         targetValue = (step + 1f) / SETUP_STEPS.size,
-        animationSpec = ExpressiveMotion.FastSpatial,
+        animationSpec = ExpressiveMotion.SettleSpatial,
         label = "onboarding_progress"
     )
 
@@ -177,23 +180,23 @@ internal fun SetupPage(
     AnimatedContent(
         targetState = stepIndex.coerceIn(0, SETUP_STEPS.lastIndex),
         transitionSpec = {
-            val forward = targetState > initialState
-            val enter = slideInHorizontally(
-                animationSpec = ExpressiveMotion.DefaultSpatialOffset
-            ) { width -> if (forward) width / 4 else -width / 4 } +
-                scaleIn(
-                    animationSpec = ExpressiveMotion.DefaultSpatial,
-                    initialScale = 0.94f
-                ) +
-                fadeIn(animationSpec = ExpressiveMotion.FastEffects)
-            val exit = slideOutHorizontally(
-                animationSpec = ExpressiveMotion.DefaultSpatialOffset
-            ) { width -> if (forward) -width / 4 else width / 4 } +
-                scaleOut(
-                    animationSpec = ExpressiveMotion.FastSpatial,
-                    targetScale = 0.98f
-                ) +
-                fadeOut(animationSpec = ExpressiveMotion.FastEffects)
+            // A fade with a small scale, not a slide as well.
+            //
+            // The slide moved both pages through layout on every frame, and the
+            // page it was moving is a scrollable column full of live previews
+            // and a nested theme. Onboarding is the first thing a reader sees,
+            // often on a cold process, so the transition was competing with the
+            // work that was still arriving underneath it. Scale and fade are
+            // draw-phase effects, so the page is measured once and the frame
+            // budget goes to the preview the reader is choosing.
+            val enter = scaleIn(
+                animationSpec = ExpressiveMotion.DefaultSpatial,
+                initialScale = 0.97f
+            ) + fadeIn(animationSpec = ExpressiveMotion.FastEffects)
+            val exit = scaleOut(
+                animationSpec = ExpressiveMotion.FastSpatial,
+                targetScale = 0.99f
+            ) + fadeOut(animationSpec = ExpressiveMotion.FastEffects)
             enter togetherWith exit using null
         },
         modifier = modifier,

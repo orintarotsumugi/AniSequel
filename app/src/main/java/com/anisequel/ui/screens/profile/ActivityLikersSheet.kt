@@ -242,7 +242,7 @@ private fun LikerRow(liker: FollowUser, onOpen: (() -> Unit)? = null) {
                     Modifier
                         // The row already has the family's press spring; sharing
                         // one interaction source keeps the two from fighting, the
-                        // rule `AniTopAppBar` documents.
+                        // rule the top bar documents.
                         .bouncyPress(pressedScale = 0.98f, interactionSource = interactionSource)
                         .clickable(
                             interactionSource = interactionSource,

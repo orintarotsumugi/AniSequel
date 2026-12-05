@@ -37,6 +37,8 @@ import com.anisequel.data.model.ViewerData
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.network.AniListApiService
 import com.anisequel.data.network.AniListErrorKind
+import com.anisequel.data.network.RecommendationCandidateData
+import com.anisequel.data.network.RecommendationTagCollectionData
 import com.anisequel.data.network.AniListException
 import com.anisequel.data.network.aniListHttpError
 import com.anisequel.data.network.parseAniListErrorBody
@@ -71,6 +73,10 @@ class AniListErrorMappingTest {
     private class FakeService(
         private val viewerResponse: () -> GraphQLResponse<ViewerData> = { errorGraphQL("Invalid token") }
     ) : AniListApiService {
+    override suspend fun getMediaRecommendations(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.MediaRecommendationsData> =
+        throw UnsupportedOperationException("getMediaRecommendations is not served by this double")
     override suspend fun getThread(
         request: GraphQLRequest
     ): GraphQLResponse<com.anisequel.data.model.ThreadDetailData> =
@@ -115,6 +121,17 @@ class AniListErrorMappingTest {
         override suspend fun searchMedia(
             request: GraphQLRequest
         ): GraphQLResponse<com.anisequel.data.model.MediaSearchData> = GraphQLResponse(null)
+
+        // The recommendation endpoints are abstract on the Retrofit interface so
+        // the proxy can dispatch them; a test double still has to answer them,
+        // and this one answers every unused endpoint the same way.
+        override suspend fun recommendationCandidates(
+            request: GraphQLRequest
+        ): GraphQLResponse<RecommendationCandidateData> = notServed("recommendationCandidates")
+
+        override suspend fun recommendationTags(
+            request: GraphQLRequest
+        ): GraphQLResponse<RecommendationTagCollectionData> = notServed("recommendationTags")
 
         // Home's shortcut artwork. It is a decoration, so an accidental call in
         // these tests should fail loudly rather than invent a poster.
@@ -386,6 +403,10 @@ private fun errorGraphQL(message: String, status: Int? = null) =
 class RequestCoalescingPolicyTest {
 
     private class CountingService : AniListApiService {
+    override suspend fun getMediaRecommendations(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.MediaRecommendationsData> =
+        throw UnsupportedOperationException("getMediaRecommendations is not served by this double")
         override suspend fun getThread(
             request: GraphQLRequest
         ): GraphQLResponse<com.anisequel.data.model.ThreadDetailData> =
@@ -465,6 +486,17 @@ class RequestCoalescingPolicyTest {
         override suspend fun searchMedia(
             request: GraphQLRequest
         ): GraphQLResponse<com.anisequel.data.model.MediaSearchData> = GraphQLResponse(null)
+
+        // The recommendation endpoints are abstract on the Retrofit interface so
+        // the proxy can dispatch them; a test double still has to answer them,
+        // and this one answers every unused endpoint the same way.
+        override suspend fun recommendationCandidates(
+            request: GraphQLRequest
+        ): GraphQLResponse<RecommendationCandidateData> = notServed("recommendationCandidates")
+
+        override suspend fun recommendationTags(
+            request: GraphQLRequest
+        ): GraphQLResponse<RecommendationTagCollectionData> = notServed("recommendationTags")
 
         // Home's shortcut artwork. It is a decoration, so an accidental call in
         // these tests should fail loudly rather than invent a poster.

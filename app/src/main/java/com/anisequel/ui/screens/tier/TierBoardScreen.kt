@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -246,6 +247,13 @@ internal fun TierBoardScreen(
     val unranked = remember(visibleCandidates, assignment) {
         visibleCandidates.filter { it.mediaId !in assignment.tierIdByMediaId }
     }
+    // The header is a total, the tray is the filtered surface. See
+    // `tierBoardUnrankedCount` for why those two counts must not be the same one.
+    val unrankedTotal = remember(candidates, assignment) {
+        tierBoardUnrankedCount(candidates, assignment)
+    }
+
+    ClearStaleTrayDrag(unranked, trayDrag)
 
     // The floating toolbar sits above the tray, or above the screen edge when the
     // tray is empty. The board reserves that whole strip as bottom padding: the
@@ -344,7 +352,7 @@ internal fun TierBoardScreen(
                 TierBoardHeader(
                     ranked = ranked,
                     total = candidates.size,
-                    unranked = unranked.size,
+                    unranked = unrankedTotal,
                     mediaType = document.mediaType,
                     undoLabel = undoLabel,
                     isPoolLoading = isPoolLoading,
@@ -601,6 +609,27 @@ internal fun TierBoardScreen(
             onClearPlacements = onClearPlacements
         )
     )
+}
+
+
+/**
+ * Cancels a tray drag whose title has left the visible pool.
+ *
+ * A tray drag can outlive the pointer handler that started it. Replacing the
+ * handler when the pool changes, or removing it when the pool empties, can
+ * leave `mediaId` set; the ghost and `TierEdgeAutoScroll` then keep running
+ * for a title the tray no longer contains. Clearing it here covers every
+ * handler replacement with one observer.
+ */
+@Composable
+private fun ClearStaleTrayDrag(
+    unranked: List<TierCandidate>,
+    trayDrag: TierTrayDrag
+) {
+    LaunchedEffect(unranked) {
+        val dragging = trayDrag.mediaId ?: return@LaunchedEffect
+        if (unranked.none { it.mediaId == dragging }) trayDrag.mediaId = null
+    }
 }
 
 

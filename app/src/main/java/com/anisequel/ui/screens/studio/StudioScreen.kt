@@ -413,7 +413,8 @@ fun StudioScreen(
         SequelDetailSheet(
             subject = subject,
             onDismiss = { selectedMedia = null },
-            // A relation replaces the subject rather than stacking a sheet; see
+            // A relation replaces the visible page rather than stacking a sheet;
+            // the sheet keeps the page it replaced so Back returns to it. See
             // `InfoRelationsSection`.
             onOpenMedia = { media -> selectedMedia = media },
             onAddToPlanning = {},
@@ -423,9 +424,13 @@ fun StudioScreen(
             onAddMediaToWatching = planningAdd.onAddToWatching,
             onLoadDetail = detailHost.onLoadDetail,
             onLoadFriends = detailHost.onLoadFriends,
-            friends = detailFriends[summary.mediaCoverKey].orEmpty(),
-            isFriendsLoading = summary.mediaCoverKey in friendsLoadingIds,
-            isDetailLoading = summary.mediaCoverKey in loadingDetailIds,
+            // The sheet draws `subject`, not the tap's summary: once the detail
+            // lands, a summary that did not know its type is ANIME on the page but
+            // was UNSPECIFIED in the tap. Reading the friends flags off the summary
+            // then missed the row the page was asking for.
+            friends = detailFriends[subject.media.mediaCoverKey].orEmpty(),
+            isFriendsLoading = subject.media.mediaCoverKey in friendsLoadingIds,
+            isDetailLoading = subject.media.mediaCoverKey in loadingDetailIds,
             // Same sheet, same access: the tab follows the editor, and an
             // unauthenticated reader gets exactly the page they always got.
             canWriteToAniList = entryEditor != null,

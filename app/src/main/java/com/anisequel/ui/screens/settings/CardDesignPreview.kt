@@ -123,11 +123,20 @@ internal fun CardDesignPreview(
      * caller that has no preferences in reach still gets a bar the app could produce,
      * and the default is the one a fresh install has.
      */
-    barTabs: List<MainTab> = enabledMainTabs(tierListTab = false)
+    barTabs: List<MainTab> = enabledMainTabs(tierListTab = false),
+    /**
+     * Overrides the header above the frame.
+     *
+     * Settings can honestly say "your library" because it only draws entries the
+     * reader owns. First-run setup has no library yet and passes labelled sample
+     * entries to the same component; saying "your library" there would be the one
+     * lie this preview was rebuilt to stop telling. The frame itself is unchanged.
+     */
+    previewLabel: String? = null
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
-            text = if (entries.isEmpty()) {
+            text = previewLabel ?: if (entries.isEmpty()) {
                 "Preview \u00b7 no covers on your list yet"
             } else {
                 "Preview \u00b7 your library \u00b7 ${viewMode.displayName}"

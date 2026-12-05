@@ -306,7 +306,7 @@ private fun CommentsHeader(
                 }
             } else {
                 // One interaction source shared between the button and the spring, the
-                // way `AniTopAppBar` documents it: without one, `bouncyPress` falls back
+                // way the top bar documents it: without one, `bouncyPress` falls back
                 // to its own pointer loop, so a finger that lands here and starts a
                 // scroll squashes the icon for the whole drag.
                 val refreshSource = remember { MutableInteractionSource() }

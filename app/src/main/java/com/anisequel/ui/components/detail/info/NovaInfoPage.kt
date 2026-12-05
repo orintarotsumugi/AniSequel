@@ -12,11 +12,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -26,28 +29,30 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaNode
-import com.anisequel.data.model.MissedSequel
-import com.anisequel.data.model.ThemeSong
+import com.anisequel.data.model.clampedProgress
 import com.anisequel.data.model.displayName
+import com.anisequel.data.model.estimatedTotalWatchTimeLabel
+import com.anisequel.data.model.estimatedWatchTimeFraction
+import com.anisequel.data.model.estimatedWatchTimeLabel
 import com.anisequel.data.model.hasProgressCard
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.pageUrl
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.posterUrl
+import com.anisequel.data.model.steppedProgress
 import com.anisequel.data.model.trailerYoutubeUrl
 import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
-import com.anisequel.ui.components.detail.AnimeDetailSubject
+import com.anisequel.ui.components.cards.cardPosterUrl
+import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.AnimeRankingsSection
 import com.anisequel.ui.components.detail.DetailActionRow
 import com.anisequel.ui.components.detail.FullScreenCoverViewer
-import com.anisequel.ui.components.cards.cardPosterUrl
-import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.toParentSummary
+import com.anisequel.ui.components.detail.toSimpleEntry
 import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.theme.CoverColors
 import com.anisequel.ui.theme.DynamicThemeBuilder
@@ -55,29 +60,19 @@ import com.anisequel.ui.theme.LocalAppDarkTheme
 import com.anisequel.ui.theme.LocalImmersiveMode
 import com.anisequel.ui.theme.immersiveDisplayInsets
 import com.anisequel.ui.theme.rememberAnimatedColorScheme
-import com.anisequel.ui.viewmodel.QuickAddStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * The redesigned title page: the same facts as [AnimeInfoPage], read in the order
- * the reference clients use.
+ * The title page: the facts read in the order the reference clients use.
  *
- * ## Why this is a second page rather than a restyle of the first
+ * ## The shape
  *
- * The classic page is a scroll of cards under a hero that collapses away. That is
- * a good shape for reading a synopsis and a cast list, and it is the shape every
- * existing install already knows. The redesign is not that shape with rounder
- * corners: the artwork is the page's ground, the identity is a poster lockup, and
- * the first thing under it is the four numbers a reader compares between titles.
- * Trying to express both from one composable would mean a branch on every section -
- * which is the kind of file this project's rules split rather than grow.
- *
- * So the two pages share the *sections*, not the shell. Synopses, details,
- * categories, the cast, the relations, the extras and the backdrop are the same
- * composables on both; only the hero, the section order and the three summary
- * surfaces in `NovaInfoCards.kt` are new. A fix to a section therefore reaches
- * both pages, and a difference between them is a decision someone wrote down
- * rather than a copy that drifted.
+ * The artwork is the page's ground, the identity is a poster lockup, and the first
+ * thing under it is the four numbers a reader compares between titles. The shell
+ * is this file; the sections, the hero, the backdrop and the scroll helpers live
+ * in their own files, so a fix to one of them cannot become a copy that drifts.
  *
  * ## The section order
  *
@@ -95,12 +90,12 @@ import kotlinx.coroutines.launch
  * 10. where to watch, external links, themes
  * 11. names/producers, rankings
  * 12. cast, relations, staff
- * 13. extras
+ * 13. AniList's recommendations for this title, for anime and manga alike (when a host supplies the slot)
+ * 14. extras
  *
- * The classic page puts the action row first and the synopsis before the numbers.
- * That is a reading page; this one is a decision page - "what is this, how is it
- * rated, where am I in it" comes before the prose, which is what the screenshots
- * the redesign was drawn from do.
+ * This is a decision page - "what is this, how is it rated, where am I in it"
+ * comes before the prose, which is what the screenshots the redesign was drawn
+ * from do.
  *
  * ## What it does not do
  *
@@ -110,7 +105,7 @@ import kotlinx.coroutines.launch
  * rules keep out. The existing Info/My Entry capsule stays exactly as it is.
  */
 @Composable
-fun NovaInfoPage(
+internal fun NovaInfoPage(
     args: InfoPageArgs,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
@@ -118,10 +113,30 @@ fun NovaInfoPage(
     onOpenAppearance: (() -> Unit)? = null,
     infoBackdropSource: InfoBackdropSource = InfoBackdropSource.DEFAULT,
     infoBackdropBlur: InfoBackdropBlur = InfoBackdropBlur.DEFAULT,
-    infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT
+    infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT,
+    /** Whether the stats card draws the estimated watch-time line and its bar. */
+    showInfoWatchTime: Boolean = true,
+    /**
+     * AniList's recommendation row, supplied by [InfoPageHost].
+     *
+     * A slot rather than a repository parameter: this page stays a drawing of the
+     * facts it was given. The connection travels on the detail node itself, so it
+     * needs no separate request. Null draws no section at all, which is what keeps
+     * previews and screenshot tests offline.
+     */
+    recommendationSection: (@Composable (Modifier) -> Unit)? = null
 ) {
     with(args) {
     val media = subject.media
+    // The inline editor writes optimistically, and this is the one place that
+    // turns its draft into the summary model the hero and cards already read.
+    // Doing it here - rather than threading a second entry parameter through
+    // every section - is what makes the status capsule, the progress bar, the
+    // stepper and the watch-time line move off the same tap.
+    val inlineDraft = quickEditState?.pending ?: editState?.confirmedEntry
+    val pageMedia = remember(media, inlineDraft) {
+        inlineDraft?.let { media.copy(mediaListEntry = it.toSimpleEntry(media.id)) } ?: media
+    }
     val context = LocalContext.current
     val immersive = LocalImmersiveMode.current
 
@@ -134,15 +149,21 @@ fun NovaInfoPage(
     // composables, so a local set of colours would have to be threaded into each
     // one.
     val darkTheme = LocalAppDarkTheme.current
-    val poster = cardPosterUrl(media) ?: media.posterUrl
-    val coverSeed = CoverColors.color(poster)
-        ?: CoverColors.color(media.posterUrl)
-        ?: media.posterColor.toCoverColorOrNull()
+ // cardPosterUrl is composable and owns its own remembered lookup, so it is
+ // read directly rather than captured by a non-composable remember block.
+ val poster = cardPosterUrl(media) ?: media.posterUrl
+ val coverSeed = remember(media) {
+ CoverColors.color(poster)
+ ?: CoverColors.color(media.posterUrl)
+ ?: media.posterColor.toCoverColorOrNull()
+ }
     // The artwork's second hue, if the quantizer found one. Passing it makes
     // tertiary - and the fixed roles built from it - the cover's own second
     // colour instead of the synthetic +60 rotation Material uses for a wallpaper
     // there is no better information about.
-    val coverAccent = CoverColors.accent(poster) ?: CoverColors.accent(media.posterUrl)
+ val coverAccent = remember(media) {
+ CoverColors.accent(poster) ?: CoverColors.accent(media.posterUrl)
+ }
     val standingScheme = MaterialTheme.colorScheme
     val derivedScheme = remember(coverSeed, coverAccent, darkTheme) {
         coverSeed?.let { seed ->
@@ -166,17 +187,16 @@ fun NovaInfoPage(
     }
     val pageScheme = rememberAnimatedColorScheme(correctedScheme)
 
-    val themeSongs by rememberThemeSongs(media)
-    // The same scroll-derived values as the classic page, from the same helpers:
-    // the backdrop hand-off and the docked bar's threshold are properties of the
-    // *page*, not of its hero, and two copies of either would drift the first time
-    // one of them moved.
+    val themeSongs = rememberThemeSongs(media)
+    // Scroll-derived values from the shared helpers: the backdrop hand-off and the
+    // docked bar's threshold are properties of the *page*, not of its hero, and two
+    // copies of either would drift the first time one of them moved.
     val collapse = rememberInfoCollapse(listState)
     val heroBottom = rememberHeroBottom(listState)
     val showFloatingBar by rememberShowFloatingBar(collapse)
     val readProgress = rememberReadProgress(listState)
     val scope = rememberCoroutineScope()
-    val sections = remember(media) { infoSectionsFor(media) }
+    val sections = remember(pageMedia) { infoSectionsFor(pageMedia) }
 
     val openOnAniList: () -> Unit = remember(context, media.pageUrl) {
         { openExternalUrlOrCopy(context, media.pageUrl) }
@@ -206,47 +226,68 @@ fun NovaInfoPage(
                 heroBottom = { heroBottom.value }
             )
 
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("nova_info_page"),
-                contentPadding = PaddingValues(bottom = bottomContentPadding),
-                // Tighter than the classic page's 16dp: the stats strip and the
-                // progress card are one block of summary, and a full card gap between
-                // them would read them as two unrelated sections.
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                item(key = "nova_hero", contentType = "nova_hero") {
-                    NovaInfoHero(
-                        media = media,
-                        relationLabel = subject.sequel?.relationLabel,
-                        collapse = { collapse.value },
-                        onOpenCover = { origin ->
-                            coverOrigin = origin
+            // The section stagger belongs to the first viewport. LazyColumn only
+            // composes a card when it nears the viewport, so without this gate every
+            // section first reached while scrolling started its own fade-and-rise -
+            // the page kept animating under the finger and a normal scroll looked
+            // like a reload. Closed on the first scroll and never reopened: returning
+            // to the top must not restart an entrance the reader already watched.
+            var entranceOpen by remember(listState) { mutableStateOf(true) }
+            LaunchedEffect(listState) {
+                snapshotFlow {
+                    listState.firstVisibleItemIndex > 0 ||
+                        listState.firstVisibleItemScrollOffset > 0
+                }.first { it }
+                entranceOpen = false
+            }
+
+            CompositionLocalProvider(LocalInfoEntranceOpen provides entranceOpen) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("nova_info_page"),
+                    contentPadding = PaddingValues(bottom = bottomContentPadding),
+                    // Tighter than the usual card gap: the stats strip and the progress
+                    // card are one block of summary, and a full card gap between them
+                    // would read them as two unrelated sections.
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item(key = "nova_hero", contentType = "nova_hero") {
+                        NovaInfoHero(
+                            media = pageMedia,
+                            relationLabel = subject.sequel?.relationLabel,
+                            collapse = { collapse.value },
+                            onOpenCover = { origin ->
+                                coverOrigin = origin
+                                showCover = true
+                            },
+                            onClose = onClose,
+                            onOpenAppearance = onOpenAppearance,
+                            onEditEntry = onEditEntry,
+                            canWriteToAniList = canWriteToAniList,
+                            onOpenStudio = onOpenStudio,
+                            backdropSource = infoBackdropSource
+                        )
+                    }
+
+                    novaPageItems(
+                        args = args,
+                        pageMedia = pageMedia,
+                        sections = sections,
+                        themeSongs = themeSongs,
+                        context = context,
+                        scope = scope,
+                        showInfoWatchTime = showInfoWatchTime,
+                        recommendationSection = recommendationSection,
+                        onOpenCover = {
+                            // Not the poster, so no rectangle to expand from. Clearing the
+                            // previous one matters when a relation was opened first.
+                            coverOrigin = null
                             showCover = true
-                        },
-                        onClose = onClose,
-                        onOpenAppearance = onOpenAppearance,
-                        onEditEntry = onEditEntry,
-                        canWriteToAniList = canWriteToAniList,
-                        onOpenStudio = onOpenStudio,
-                        backdropSource = infoBackdropSource
+                        }
                     )
                 }
-
-                novaPageItems(
-                    args = args,
-                    sections = sections,
-                    themeSongs = themeSongs,
-                    context = context,
-                    onOpenCover = {
-                        // Not the poster, so no rectangle to expand from. Clearing the
-                        // previous one matters when a relation was opened first.
-                        coverOrigin = null
-                        showCover = true
-                    }
-                )
             }
 
             InfoFloatingBar(
@@ -270,31 +311,102 @@ fun NovaInfoPage(
 /**
  * The redesigned page's section list.
  *
- * The gating is the same contract [infoPageItems] documents: an item that would
- * draw nothing is not added, because `Arrangement.spacedBy` charges every item its
- * gap whether or not its content produced a pixel. The list uses the same
- * [cardItem] / [rowItem] helpers as the classic page so the inset and the entrance
- * stagger cannot be written twice, and the keys are prefixed `nova_` so a title
- * walked from one page style to the other never reuses the other page's saved
- * state under the same key.
+ * The gating contract is the page's own: an item that would draw nothing is not
+ * added, because `Arrangement.spacedBy` charges every item its gap whether or not
+ * its content produced a pixel. The list uses the shared [cardItem] / [rowItem]
+ * helpers so the inset and the entrance stagger cannot be written twice, and the
+ * keys are prefixed `nova_` so they cannot collide with saved item state from any
+ * other list.
  */
 private fun LazyListScope.novaPageItems(
     args: InfoPageArgs,
+    pageMedia: MediaNode,
     sections: InfoSections,
-    themeSongs: List<ThemeSong>,
+    themeSongs: ThemeSongsUiState,
     context: android.content.Context,
+    scope: CoroutineScope,
+    showInfoWatchTime: Boolean,
+    recommendationSection: (@Composable (Modifier) -> Unit)?,
     onOpenCover: () -> Unit
 ) {
     with(args) {
-    val media = subject.media
+    val media = pageMedia
     val revealKey = media.namespaceKey
     val tracked = media.mediaListEntry?.status != null
+    val inlineQuickEdit = quickEditState
+    val inlineEditor = entryEditor
+    val inlineEditState = editState
+    val quickEditorVisible = canWriteToAniList && tracked &&
+        inlineQuickEdit != null && inlineEditor != null && inlineEditState != null
+    val quickDraft = inlineQuickEdit?.pending ?: inlineEditState?.confirmedEntry
+    val estimatedWatchTime = if (showInfoWatchTime) media.estimatedWatchTimeLabel() else null
+    val estimatedTotalWatchTime =
+        if (showInfoWatchTime) media.estimatedTotalWatchTimeLabel() else null
+    val watchTimeFraction =
+        if (showInfoWatchTime) media.estimatedWatchTimeFraction() else null
 
     subject.sequel?.let { sequel ->
         cardItem(key = "nova_parent", index = 1, entranceKey = revealKey) {
             InfoParentCard(
                 sequel = sequel,
                 onOpenParent = { onOpenMedia(sequel.toParentSummary()) },
+                modifier = it
+            )
+        }
+    }
+
+    // The inline editor sits directly under the hero: status and progress are the
+    // two facts a reader changes while reading, and pushing them below the stats
+    // strip would put the action under the numbers it changes.
+    if (quickEditorVisible) {
+        // quickEditorVisible is the single gate; the non-null locals make the
+        // callbacks below readable and keep the compiler from needing a !! on
+        // every line.
+        val quickState = inlineQuickEdit!!
+        val quickEditor = inlineEditor!!
+        val editorState = inlineEditState!!
+        cardItem(key = "nova_quick_edit", index = 2, entranceKey = revealKey) {
+            NovaQuickEditCard(
+                media = media,
+                status = media.mediaListEntry?.status,
+                progress = media.mediaListEntry?.progress ?: 0,
+                isEntryLoading = quickDraft == null,
+                isSaving = quickState.isSaving,
+                enabled = quickState.canEdit(editorState, hasEntry = quickDraft != null),
+                statusMenuOpen = quickState.statusMenuOpen,
+                error = quickState.error,
+                loadError = editorState.loadError,
+                unsavedEditorChanges = editorState.hasUnsavedChanges,
+                onStatusMenuOpenChange = { quickState.statusMenuOpen = it },
+                onStatusChange = { status ->
+                    quickState.apply(
+                        scope = scope,
+                        editor = quickEditor,
+                        editState = editorState,
+                        mediaId = media.id
+                    ) { draft ->
+                        draft.copy(
+                            status = status,
+                            progress = media.clampedProgress(draft.progress)
+                        )
+                    }
+                },
+                onStepProgress = { delta ->
+                    quickState.apply(
+                        scope = scope,
+                        editor = quickEditor,
+                        editState = editorState,
+                        mediaId = media.id
+                    ) { draft ->
+                        val next = media.steppedProgress(draft.progress, delta)
+                        if (next == null || next == draft.progress) {
+                            draft
+                        } else {
+                            draft.copy(progress = next)
+                        }
+                    }
+                },
+                onEditEntry = onEditEntry,
                 modifier = it
             )
         }
@@ -334,9 +446,16 @@ private fun LazyListScope.novaPageItems(
         key = "nova_stats",
         index = 3,
         entranceKey = revealKey,
-        visible = novaHasStats(media) || isDetailLoading
+        visible = novaHasStats(media) || isDetailLoading || estimatedWatchTime != null
     ) {
-        NovaStatsCard(media = media, modifier = it, isLoading = isDetailLoading)
+        NovaStatsCard(
+            media = media,
+            modifier = it,
+            isLoading = isDetailLoading,
+            estimatedWatchTime = estimatedWatchTime,
+            estimatedTotalWatchTime = estimatedTotalWatchTime,
+            watchTimeFraction = watchTimeFraction
+        )
     }
 
     cardItem(
@@ -429,8 +548,12 @@ private fun LazyListScope.novaPageItems(
         key = "nova_theme_songs",
         index = 12,
         entranceKey = revealKey,
-        visible = themeSongs.isNotEmpty()
-    ) { InfoThemeSongsSection(themes = themeSongs, modifier = it) }
+        // Loading and Failed both keep the slot: one has a skeleton to draw,
+            // the other a retry, and collapsing either before the answer arrives
+            // is the jump this state exists to avoid. A settled empty answer is
+            // still absent, because there is no card to draw.
+            visible = themeSongs.state.hasThemeRail()
+    ) { InfoThemeSongsSection(state = themeSongs, modifier = it) }
 
     cardItem(
         key = "nova_meta_rows",
@@ -467,7 +590,13 @@ private fun LazyListScope.novaPageItems(
         visible = sections.hasStaff
     ) { InfoStaffSection(media = media, onOpenStaff = onOpenStaff, modifier = it) }
 
-    cardItem(key = "nova_extras", index = 18, entranceKey = revealKey) {
+    recommendationSection?.let { section ->
+        cardItem(key = "nova_recommendations", index = 18, entranceKey = revealKey) {
+            section(it)
+        }
+    }
+
+    cardItem(key = "nova_extras", index = 19, entranceKey = revealKey) {
         InfoExtrasCard(media = media, onOpenCover = onOpenCover, modifier = it)
     }
     }

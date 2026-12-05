@@ -64,6 +64,7 @@ object GraphQLQueries {
               large
             }
             bannerImage
+            mediaListOptions { scoreFormat }
             statistics {
               anime {
                 count
@@ -250,6 +251,7 @@ object GraphQLQueries {
             # schema in the 2026-11-23 privacy overhaul; a block behaves as private.
             privacy
             isBlocked
+            mediaListOptions { scoreFormat }
             statistics {
               anime {
                 count
@@ -828,6 +830,52 @@ object GraphQLQueries {
 
     val GET_USER_ANIME_LIST: String = mediaListQuery("GetUserAnimeList")
 
+    /**
+     * The viewer's anime list, with the fields the taste profile reads.
+     *
+     * Deliberately separate from [GET_USER_ANIME_LIST]. Tags and studios are
+     * expensive per entry, and adding them to the shared list query made every
+     * dashboard and Library load pay for data only recommendation mode uses.
+     * This document is fetched only when the reader asks for a library-built
+     * recommendation, and it skips relations, dates and airing state entirely.
+     */
+    val GET_RECOMMENDATION_LIBRARY = """
+        query GetRecommendationLibrary(${'$'}userId: Int, ${'$'}userName: String, ${'$'}chunk: Int, ${'$'}type: MediaType) {
+          MediaListCollection(userId: ${'$'}userId, userName: ${'$'}userName, type: ${'$'}type, chunk: ${'$'}chunk) {
+            hasNextChunk
+            lists {
+              name
+              status
+              entries {
+                status
+                updatedAt
+                score(format: POINT_100)
+                media {
+                  id
+                  type
+                  title { romaji english native userPreferred }
+                  format
+                  status
+                  episodes
+                  season
+                  seasonYear
+                  averageScore
+                  meanScore
+                  popularity
+                  genres
+                  tags { name rank isMediaSpoiler }
+                  source
+                  isAdult
+                  countryOfOrigin
+                  coverImage { extraLarge large color }
+                  studios { edges { isMain node { id name } } }
+                }
+              }
+            }
+          }
+        }
+    """.trimIndent()
+
     /** The same list for manga, which the Library page filters to on demand. */
     val GET_USER_MANGA_LIST: String = mediaListQuery("GetUserMangaList")
 
@@ -1083,6 +1131,37 @@ object GraphQLQueries {
     }
 
     /**
+     * One more page of a title's recommendations, and nothing else.
+     *
+     * The detail query's first page is fixed at twelve; this is the follow-up the
+     * Nova row asks for when the reader reaches its end. `perPage` is clamped by
+     * the repository to the connection's documented ceiling of 25, because asking
+     * for more is a 400 rather than a short page.
+     *
+     * `sort: RATING_DESC` on both documents, so page two continues the order page
+     * one arrived in instead of appending a differently sorted batch. The type is
+     * a variable for the same reason the detail query documents: an AniList id is
+     * not unique across anime and manga, and an untyped request can resolve to the
+     * other namespace.
+     */
+    fun getMediaRecommendationsQuery(): String = """
+        query MediaRecommendations(${'$'}id: Int, ${'$'}type: MediaType, ${'$'}page: Int, ${'$'}perPage: Int) {
+          Media(id: ${'$'}id, type: ${'$'}type) {
+            id
+            recommendations(page: ${'$'}page, perPage: ${'$'}perPage, sort: RATING_DESC) {
+              pageInfo { hasNextPage }
+              nodes {
+                rating
+                mediaRecommendation {
+                  ${RECOMMENDATION_NODE_FIELDS}
+                }
+              }
+            }
+          }
+        }
+    """.trimIndent()
+
+    /**
      * One studio, and one page of everything it has worked on.
      *
      * ## Why this is `Studio.media` and not `Page.media`
@@ -1153,6 +1232,25 @@ object GraphQLQueries {
                 siteUrl
                 startDate { year month day }
                 coverImage { extraLarge large color }
+    """
+
+    /**
+     * The fields one recommendation card draws.
+     *
+     * Shared by the detail query's first page and the row's paged follow-up, so
+     * the cards appended at the end of the rail draw the same node shape as the
+     * first twelve. The node is deliberately narrow: it is repeated for every
+     * edge, and the full detail fetch happens when the reader opens one.
+     */
+    private val RECOMMENDATION_NODE_FIELDS = """
+              id
+              type
+              title { userPreferred romaji english native }
+              format
+              seasonYear
+              averageScore
+              coverImage { extraLarge large medium color }
+              isAdult
     """
 
     /**
@@ -1280,6 +1378,20 @@ object GraphQLQueries {
             # copy of this comment for the full reasoning.
             relationType(version: 2)
             node { $RELATED_NODE_FIELDS }
+          }
+        }
+        # The Nova page's only recommendation row, for anime and manga alike.
+        # perPage's documented ceiling on this connection is 25; the row asks for
+        # twelve so one detail open stays a small addition beside the cast.
+        # pageInfo is the row's "load more" signal: without it reaching the end
+        # of the rail looks like the end of the list even when AniList has more.
+        recommendations(perPage: 12, sort: RATING_DESC) {
+          pageInfo { hasNextPage }
+          nodes {
+            rating
+            mediaRecommendation {
+              ${RECOMMENDATION_NODE_FIELDS}
+            }
           }
         }
         characters(sort: [ROLE, RELEVANCE, ID], perPage: 25) {
@@ -2185,6 +2297,92 @@ object GraphQLQueries {
               $RELATED_NODE_FIELDS
             }
           }
+        }
+    """.trimIndent()
+
+    /**
+     * The on-device candidate pool for recommendations.
+     *
+     * A separate field list from [RELATED_NODE_FIELDS] on purpose: every
+     * candidate is scored locally on genres, tags, studios, source and score,
+     * while a relation row needs none of the tag tree. Widening the relation
+     * fragment would put every tag on every cast/relation row in the app to pay
+     * for a page that is fetched only when the reader opens recommendations.
+     *
+     * Description, banner, site URL and duration are deliberately absent: the
+     * card does not draw them and opening a row fetches the full detail node.
+     * Asking for them on 150 candidates would pay for a synopsis nobody reads
+     * before the sheet's own request fetches it again.
+     *
+     * The nullable variables are omitted when unused, so one document serves
+     * the genre plan, the tag plan and the signed-out popular fallback. The
+     * `isAdult: false` argument is always in the document, not a variable a
+     * caller could set: adult exclusion is a product rule here, not a filter.
+     */
+    private const val RECOMMENDATION_MEDIA_FIELDS = """
+        id
+        type
+        title { romaji english native userPreferred }
+        format
+        status
+        episodes
+        season
+        seasonYear
+        averageScore
+        meanScore
+        popularity
+        genres
+        tags { name rank isMediaSpoiler }
+        studios { edges { isMain node { id name } } }
+        source
+        isAdult
+        countryOfOrigin
+        coverImage { extraLarge large color }
+        mediaListEntry { status progress }
+    """
+
+    val RECOMMENDATION_CANDIDATES = """
+        query RecommendationCandidates(
+          ${'$'}page: Int,
+          ${'$'}perPage: Int,
+          ${'$'}genres: [String],
+          ${'$'}tags: [String],
+          ${'$'}formats: [MediaFormat],
+          ${'$'}sort: [MediaSort],
+          ${'$'}seasonYear: Int,
+          ${'$'}season: MediaSeason,
+          ${'$'}source: MediaSource,
+          ${'$'}countryOfOrigin: CountryCode
+        ) {
+          Page(page: ${'$'}page, perPage: ${'$'}perPage) {
+            media(
+              type: ANIME,
+              isAdult: false,
+              genre_in: ${'$'}genres,
+              tag_in: ${'$'}tags,
+              format_in: ${'$'}formats,
+              sort: ${'$'}sort,
+              seasonYear: ${'$'}seasonYear,
+              season: ${'$'}season,
+              source: ${'$'}source,
+              countryOfOrigin: ${'$'}countryOfOrigin
+            ) {
+              $RECOMMENDATION_MEDIA_FIELDS
+            }
+          }
+        }
+    """.trimIndent()
+
+    /**
+     * The tag vocabulary the narrowing sheet offers.
+     *
+     * Fetched rather than copied: AniList adds tags over time and the filter
+     * labels must be the same strings the candidate query accepts. One request,
+     * cached by the repository for the process lifetime.
+     */
+    val RECOMMENDATION_TAGS = """
+        query RecommendationTags {
+          MediaTagCollection { name rank isAdult }
         }
     """.trimIndent()
 

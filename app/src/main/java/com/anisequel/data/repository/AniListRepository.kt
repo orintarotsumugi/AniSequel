@@ -15,6 +15,7 @@ import com.anisequel.data.model.MediaEntryEdit
 import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaListCollection
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaRecommendationPage
 import com.anisequel.data.model.MediaSearchType
 import com.anisequel.data.model.MessageNode
 import com.anisequel.data.model.NotificationPage
@@ -29,6 +30,7 @@ import com.anisequel.data.model.UserOverview
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.network.ApiReachability
 import com.anisequel.data.network.ApiStatusSnapshot
+import com.anisequel.domain.recommend.RecommendationCandidateRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -91,6 +93,16 @@ interface AniListRepository {
         userId: Int,
         forceRefresh: Boolean = false
     ): Result<MediaListCollection>
+
+    /**
+     * The anime list with the tag, studio and source fields the taste profile reads.
+     *
+     * A separate read from [getUserAnimeList] on purpose: those fields are
+     * expensive once per entry, and the dashboard's list is fetched on every
+     * profile open. Only library-built recommendations need them.
+     */
+    suspend fun getRecommendationLibrary(userId: Int): Result<MediaListCollection> =
+        unsupported("getRecommendationLibrary")
 
     /**
      * Cover art for several media, in **one** request.
@@ -187,6 +199,25 @@ interface AniListRepository {
      * opens, and asking for them up front makes AniList fail on large lists).
      */
     suspend fun getMediaDetail(mediaId: Int, mediaType: String? = null): Result<MediaNode>
+
+    /**
+     * One more page of a title's AniList recommendations.
+     *
+     * The detail response carries the first twelve edges, because that is what
+     * one page open costs beside its cast and staff. This asks for the rest on
+     * demand when a reader reaches the end of the row; it deliberately does not
+     * touch the detail cache, because appending twelve edges is not a reason to
+     * refetch a synopsis and a cast list.
+     *
+     * Defaulted to refuse like every other optional read, so a demo or test double
+     * keeps compiling and the row simply stops at the first page.
+     */
+    suspend fun getMediaRecommendations(
+        mediaId: Int,
+        mediaType: String?,
+        page: Int,
+        perPage: Int = 12
+    ): Result<MediaRecommendationPage> = unsupported("getMediaRecommendations")
 
     /**
      * One studio, with one page of everything it worked on.
@@ -616,6 +647,28 @@ interface AniListRepository {
         query: String,
         type: MediaSearchType? = null
     ): Result<List<MediaNode>> = unsupported("searchMedia")
+
+    /**
+     * One page of AniList's catalogue for the local recommendation engine.
+     *
+     * Defaulted like the other optional reads: a demo or test double has no
+     * catalogue, and claiming it looked would be worse than refusing. The
+     * implementation sends [GraphQLQueries.RECOMMENDATION_CANDIDATES], whose
+     * isAdult false is fixed in the document.
+     */
+    suspend fun recommendationCandidates(
+        request: RecommendationCandidateRequest
+    ): Result<List<MediaNode>> = unsupported("recommendationCandidates")
+
+    /**
+     * The filterable AniList tag names, best-ranked first.
+     *
+     * A read, so it works signed out. The repository caches it for the process;
+     * the narrowing sheet opens far more often than AniList's tag vocabulary
+     * changes.
+     */
+    suspend fun recommendationTagOptions(): Result<List<String>> =
+        unsupported("recommendationTagOptions")
 }
 
 /**

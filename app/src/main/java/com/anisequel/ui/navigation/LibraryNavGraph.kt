@@ -112,12 +112,6 @@ fun NavGraphBuilder.libraryDestinations(
             remembered = librarySelection,
             gridState = libraryGridState,
             onOpenProfile = { navController.navigateToMainTab(MainTab.PROFILE, signedIn = authenticated != null) },
-            onOpenTierList = {
-                navController.navigateToMainTab(
-                    MainTab.TIERS,
-                    signedIn = authenticated != null
-                )
-            },
             onOpenStudio = { studioId, studioName ->
                 navController.navigateSingle(StudioRoutes.studio(studioId, studioName))
             },
