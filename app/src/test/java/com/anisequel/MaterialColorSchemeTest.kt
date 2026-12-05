@@ -331,6 +331,35 @@ class MaterialColorSchemeTest {
         )
     }
 
+    @Test
+    fun `one palette set answers both modes exactly as two calls did`() {
+        val accent = 0xFFB3261E.toInt()
+        for (tintSurfaces in listOf(false, true)) {
+            val light = MaterialColorSchemes.tonalSpot(
+                purpleSeed,
+                dark = false,
+                tintSurfaces = tintSurfaces,
+                tintStrength = 0.6f,
+                accentArgb = accent
+            )
+            val dark = MaterialColorSchemes.tonalSpot(
+                purpleSeed,
+                dark = true,
+                tintSurfaces = tintSurfaces,
+                tintStrength = 0.6f,
+                accentArgb = accent
+            )
+            val pair = MaterialColorSchemes.tonalSpotPair(
+                purpleSeed,
+                tintSurfaces = tintSurfaces,
+                tintStrength = 0.6f,
+                accentArgb = accent
+            )
+            assertEquals("light half of the pair", light, pair.first)
+            assertEquals("dark half of the pair", dark, pair.second)
+        }
+    }
+
     private fun contrastRatio(a: Int, b: Int): Double {
         val first = relativeLuminance(a)
         val second = relativeLuminance(b)

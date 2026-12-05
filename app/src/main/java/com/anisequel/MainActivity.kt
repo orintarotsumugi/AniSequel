@@ -44,6 +44,7 @@ import com.anisequel.data.repository.MotionStyle
 import com.anisequel.data.repository.StartupWarmup
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.update.UpdateController
 import com.anisequel.ui.components.update.UpdatePromptHost
 import com.anisequel.ui.components.update.rememberUpdateController
@@ -395,7 +396,7 @@ class MainActivity : ComponentActivity() {
             // landed, the first composed frame already wears the reader's theme
             // instead of flashing the light one and then correcting itself.
             val themeSettings by themePreferences.settings.collectAsStateWithLifecycle(
-                initialValue = StartupWarmup.themeSettings ?: ThemePreferences.ThemeSettings(
+                initialValue = StartupWarmup.themeSettings ?: ThemeSettings(
                     themeMode = ThemeMode.DEFAULT,
                     useDynamicColor = true
                 )
@@ -472,6 +473,14 @@ class MainActivity : ComponentActivity() {
                 // tints while the feature and the retain switch are both on, so a
                 // marker left by a downgrade cannot outrank the reader's palette.
                 animeThemeRetainedColorHex = themeSettings.retainedAnimeColorHex,
+                // The same precedence as the seed above: a live sheet's accent
+                // wins, otherwise the kept one. A live seed with a stale retained
+                // accent would paint a hue the artwork on screen does not have.
+                animeThemeAccentHex = if (themeSettings.animeThemeActive) {
+                    themeSettings.animeThemeAccentHex
+                } else {
+                    themeSettings.retainedAnimeAccentHex
+                },
                 animeTintStrength = themeSettings.retainedTint.strength,
                 appBackgroundColor = themeSettings.appBackgroundColor,
                 fontScale = themeSettings.fontScale,

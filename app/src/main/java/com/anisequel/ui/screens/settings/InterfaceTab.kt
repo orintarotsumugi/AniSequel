@@ -19,6 +19,7 @@ import com.anisequel.data.repository.MainTabPreferences
 import com.anisequel.data.repository.QuickAddPreferences
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.navigation.MainTab
 import com.anisequel.ui.navigation.enabledMainTabs
@@ -140,7 +141,7 @@ internal fun InterfaceTab(
     // and the shelf are two views of the same settings object, and a second reader
     // would only be a second chance to disagree.
     val themeSettings by themePreferences.settings.collectAsStateWithLifecycle(
-        initialValue = ThemePreferences.ThemeSettings(
+        initialValue = ThemeSettings(
             themeMode = ThemeMode.DEFAULT,
             useDynamicColor = true
         )
@@ -321,7 +322,7 @@ private fun InterfaceHub(
 private fun InterfaceSectionBody(
     section: InterfaceSection,
     themePreferences: ThemePreferences,
-    themeSettings: ThemePreferences.ThemeSettings,
+    themeSettings: ThemeSettings,
     interfacePreferences: InterfacePreferences,
     quickAddPreferences: QuickAddPreferences,
     scope: CoroutineScope,

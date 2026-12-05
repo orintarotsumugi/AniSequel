@@ -1,6 +1,15 @@
 {
   "versions": [
  {
+ "version": "2.9.0",
+ "entries": [
+ {"title": "The landscape player fills the screen", "detail": "Making a theme fullscreen used to keep a title row above the picture and a transport strip below it, so the 16:9 frame was measured against what was left and arrived smaller than the phone could show. The theatre now gives the whole display to the picture and floats its chrome over it; the platform letterboxes the stream, which is the largest picture the screen can hold."},
+ {"title": "The controls get out of the picture, and a tap brings them back", "detail": "In landscape the title row and the transport fade out a few seconds after the theme starts, leaving the picture alone. Tapping anywhere on it shows them again, pausing always brings them back, and touching the timeline restarts the countdown so the bar cannot disappear mid-drag. The portrait sheet keeps its transport directly under the picture, where it is never in the way."},
+ {"title": "The poster's second colour now keeps the whole app", "detail": "The title page already sampled a cover's second hue for its tertiary colour, but the scheme that outlived the sheet was built from the dominant colour alone - so closing a title quietly replaced the poster's other colour with Material's synthetic +60 neighbour everywhere else. The kept colour now stores its companion hue, and the app-wide scheme is built from both, so the chips, the progress and the surfaces on every other screen stay in the palette the sheet showed."},
+ {"title": "A kept scheme is built once for both modes, and the page keeps the show's hue", "detail": "Light and dark no longer build the same six tonal palettes twice: one palette set answers both modes, so every tone they share is solved once instead of twice whenever a cover arrives. The title page's neutral correction is also a chroma scale in HCT rather than an sRGB blend toward the app's blue, which keeps the cover's hue and contrast while removing the same fourteen percent of saturation that made its cards fight the artwork."}
+ ]
+ },
+ {
  "version": "2.8.9",
  "entries": [
  {"title": "The trailer opens on YouTube, not in the app", "detail": "The in-app trailer player is gone. Tapping the trailer card or the Extras row now hands the video straight to the YouTube app, or to a browser when the app is not installed. The player it replaces was a WebView around YouTube's embed, and it could report ready, play sound and leave the frame black - a failure no retry fixed. When AniList's trailer is not a YouTube video, the same tap searches Google for it instead, so the control never leads to a black window."},
