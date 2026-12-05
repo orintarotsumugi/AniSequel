@@ -27,11 +27,11 @@ internal object TrailerResolver {
     private const val VIDEO_ID_LENGTH = 11
 
     /**
-     * The hosts that carry the player. `youtu.be` is a short link, not an embed.
+     * The hosts that carry the video. `youtu.be` is a short link, not a watch page.
      *
      * `youtube.com` and its `www`, `m` and `music` subdomains are the documented
      * watch-page forms. `youtube-nocookie.com` is the privacy-preserving player host
-     * this app embeds; it can also be the origin of a copied embed link.
+     * YouTube serves; a copied embed link can name it too.
      */
     private val YOUTUBE_HOSTS = setOf(
         "youtube.com",
@@ -51,7 +51,7 @@ internal object TrailerResolver {
      *
      * The `site` field says which service the id belongs to. When it says anything
      * other than `youtube`, a bare id is not trusted: it belongs to some other
-     * service, and putting it into a YouTube frame would play an unrelated video.
+     * service, and opening it as a YouTube video would play the wrong one.
      * An explicit YouTube URL is still resolved, because the URL itself is evidence.
      */
     fun videoId(rawIdOrUrl: String?, site: String?): String? {
@@ -64,8 +64,8 @@ internal object TrailerResolver {
 
         if (isVideoId(raw)) return if (youtubeSite) raw else null
         // A bare id is not evidence of anything: it belongs to the service the feed
-// named. An explicit YouTube URL is evidence of itself, so it is still
-// resolved when the site field disagrees or is missing.
+        // named. An explicit YouTube URL is evidence of itself, so it is still
+        // resolved when the site field disagrees or is missing.
         return idFromUrl(raw)
     }
 
@@ -74,8 +74,9 @@ internal object TrailerResolver {
      *
      * The alphabet is spelled out instead of `Char.isLetterOrDigit`, which is Unicode:
      * "vidéo" is a letter sequence to Kotlin and not a video to YouTube. Keeping the
-     * check to ASCII is also the security property: none of these characters can end
-     * the attribute or the tag the id is interpolated into.
+     * check to ASCII is also the security property: the id is interpolated into a URL
+     * path and query, and none of these characters can add another segment, key or
+     * value to it.
      */
     fun isVideoId(candidate: String): Boolean =
         candidate.length == VIDEO_ID_LENGTH && candidate.all {
@@ -108,7 +109,7 @@ internal object TrailerResolver {
     private fun idFromUrl(raw: String): String? {
         val uri = runCatching { URI(raw) }.getOrNull() ?: return null
         if (!uri.scheme.equals("https", ignoreCase = true)) return null
-        // A YouTube host in user-info is not the host being loaded.
+        // A YouTube host in user-info is not the host being opened.
         if (uri.rawUserInfo != null) return null
 
         val host = uri.host?.lowercase(Locale.ROOT) ?: return null
@@ -141,22 +142,23 @@ internal object TrailerResolver {
      *
      * Query values are form-encoded, so `%2D` is a hyphen before it is an id. A
      * second `v` is ignored rather than guessed between: a URL with two ids is
-     * ambiguous and the player would not agree with the card about which one it is.
+     * ambiguous, and the card and the Extras row would not agree about which one the
+     * tap opens.
      */
     private fun queryVideoId(rawQuery: String?): String? {
         val query = rawQuery ?: return null
-var found: String? = null
+        var found: String? = null
         for (pair in query.split('&')) {
-val key = pair.substringBefore('=', "")
-if (key != "v") continue
-val value = pair.substringAfter('=', "")
-val decoded = runCatching {
-URLDecoder.decode(value, Charsets.UTF_8.name())
-}.getOrNull() ?: return null
-if (!isVideoId(decoded)) return null
-if (found != null) return null
-found = decoded
-}
-return found
+            val key = pair.substringBefore('=', "")
+            if (key != "v") continue
+            val value = pair.substringAfter('=', "")
+            val decoded = runCatching {
+                URLDecoder.decode(value, Charsets.UTF_8.name())
+            }.getOrNull() ?: return null
+            if (!isVideoId(decoded)) return null
+            if (found != null) return null
+            found = decoded
+        }
+        return found
     }
 }

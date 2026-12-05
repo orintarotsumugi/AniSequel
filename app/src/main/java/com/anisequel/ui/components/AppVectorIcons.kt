@@ -1,5 +1,11 @@
 package com.anisequel.ui.components
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.icons.Icons
 import com.anisequel.ui.components.icons.automirrored.filled.ArrowForward
 import com.anisequel.ui.components.icons.filled.BarChart
@@ -148,11 +154,6 @@ object AppVectorIcons {
     // accident when a third page wants a lawn.
     val Seasonal = AppExtraVectors.SeasonalSky
     val Play = Icons.Default.PlayArrow
-    // The trailer transport's mute pair. Drawn here rather than taken from the icon
-    // font: the player's play, pause, rewind and forward marks are all hand-authored,
-    // and one font glyph in that row weighs differently at every font scale.
-    val VolumeUp = AppCustomVectors.VolumeUp
-    val VolumeOff = AppCustomVectors.VolumeOff
 
     /**
      * The mark beside a *chapter* count, where [Play] sits beside an episode count.
@@ -184,6 +185,38 @@ object AppVectorIcons {
     val SystemUpdate = Icons.Default.SystemUpdate
     val Download = Icons.Default.Download
     val Pause = Icons.Default.PauseCircle
+
+    /**
+     * Clean two-bar pause glyph for filled circular media transport buttons.
+     *
+     * Unlike [Pause] (`PauseCircle`), which draws a circle inside the button's own
+     * circular container, two solid rounded bars pair cleanly with [Play].
+     */
+    val PlaybackPause: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PlaybackPause",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero
+            ) {
+                moveTo(7.5f, 5.5f)
+                horizontalLineTo(10.2f)
+                verticalLineTo(18.5f)
+                horizontalLineTo(7.5f)
+                close()
+                moveTo(13.8f, 5.5f)
+                horizontalLineTo(16.5f)
+                verticalLineTo(18.5f)
+                horizontalLineTo(13.8f)
+                close()
+            }
+        }.build()
+    }
     val OverflowMenu = Icons.Default.MoreHoriz
 
     // The library's "make one" action. Named for what it makes, not for the shape

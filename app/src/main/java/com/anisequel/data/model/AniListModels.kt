@@ -590,12 +590,7 @@ data class MediaTrailer(
     val id: String? = null,
     val site: String? = null,
     val thumbnail: String? = null
-) {
-    val youtubeUrl: String?
-        get() = if (site.equals("youtube", ignoreCase = true) && !id.isNullOrBlank()) {
-            "https://www.youtube.com/watch?v=$id"
-        } else null
-}
+)
 
 /**
  * One of AniList's external links for a title.
