@@ -36,7 +36,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -339,32 +338,6 @@ private fun NovaTrailerViewerContent(
     val controlsEnabled = playback.controlsEnabled && !closing
     val seekEnabled = playback.seekEnabled && !closing
 
-    // One stage for both layouts.
-    //
-    // It used to be a call in each branch, and two call sites are two compositions:
-    // toggling fullscreen left one and entered the other, so `AndroidView` ran its
-    // factory again, the old `WebView` was released and the trailer restarted from
-    // the beginning in a brand-new player. `movableContentOf` keeps the same
-    // composition - and with it the same attached view and its loaded page - while
-    // it moves to the other parent, which is the only way to change the frame
-    // without changing the player. `dismissing` is an argument rather than a
-    // capture: the lambda is remembered, so a captured flag would be the value from
-    // the frame it was built.
-    val stage = remember(controller, videoId) {
-        movableContentOf { modifier: Modifier, dismissing: Boolean ->
-            // Null only for a malformed id, which no caller opens the viewer for:
-            // the card sends that tap to YouTube instead.
-            if (videoId != null) {
-                NovaTrailerStage(
-                    videoId = videoId,
-                    controller = controller,
-                    closing = dismissing,
-                    modifier = modifier
-                )
-            }
-        }
-    }
-
     if (fullscreen && stageVideoId != null && failed == null) {
         // The frame is the window. Chrome sits over it on two gradients: white
         // transport glyphs over a bright scene are otherwise unreadable, and a
@@ -376,7 +349,12 @@ private fun NovaTrailerViewerContent(
                 .then(Modifier.immersiveDisplayInsets(immersive))
                 .testTag("nova_trailer_viewer")
         ) {
-            stage(Modifier.fillMaxSize(), closing)
+            NovaTrailerStage(
+                videoId = stageVideoId,
+                controller = controller,
+                closing = closing,
+                modifier = Modifier.fillMaxSize()
+            )
             NovaTrailerHeader(
                 title = title,
                 fullscreen = true,
@@ -456,11 +434,13 @@ private fun NovaTrailerViewerContent(
                 modifier = chromeFade
             )
             if (stageVideoId != null && failed == null) {
-                stage(
-                    Modifier
+                NovaTrailerStage(
+                    videoId = stageVideoId,
+                    controller = controller,
+                    closing = closing,
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true),
-                    closing
+                        .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
                 )
                 Column(
                     modifier = chromeFade,
