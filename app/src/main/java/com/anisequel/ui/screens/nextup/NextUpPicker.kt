@@ -40,8 +40,8 @@ import com.anisequel.ui.components.expressive.ExpressiveSegmentedBar
  *
  * The two modes are a promise about *where* the next title comes from, so the
  * chosen card carries its source. In queue mode the card is already in Next
- * Queue - that is what the mode means - and its actions are replaced by a label
- * rather than pretending it can be saved again.
+ * Queue - that is what the mode means - so the actions stay available to move it,
+ * and the card says where it currently lives rather than pretending it is undecided.
  */
 @Composable
 fun NextUpPicker(
@@ -60,43 +60,10 @@ fun NextUpPicker(
 ) {
     val current = state.current
     val pick = current.pick
-    var expanded by remember(pick?.key) { mutableStateOf(false) }
     val decidedCollection = pick?.let { media -> state.collectionName(media.key) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (state.pickMode == DiscoveryPickMode.NEXT_IN_QUEUE) {
-                    "Following your queue order"
-                } else {
-                    "Uniformly random from Planning"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Text(
-                    text = if (state.pickMode == DiscoveryPickMode.NEXT_IN_QUEUE) {
-                        "Queue mode"
-                    } else {
-                        "Surprise mode"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-            }
-        }
+        PickerModeHeader(state.pickMode)
         ExpressiveSegmentedBar(
             options = DiscoveryPickMode.entries.map { it.label },
             selectedIndex = DiscoveryPickMode.entries.indexOf(state.pickMode),
@@ -146,92 +113,15 @@ fun NextUpPicker(
                     modifier = Modifier.weight(1f)
                 )
 
-            pick != null -> Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = if (current.pickSource == DiscoveryPickSource.QUEUE) {
-                            "From Next Queue"
-                        } else {
-                            "Surprise pick"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    if (decidedCollection != null) {
-                        Text(
-                            text = "· in ${decidedCollection.label}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp)
-                ) {
-                    DiscoveryCard(
-                        media = pick,
-                        facts = state.adapter.facts(pick),
-                        expanded = expanded,
-                        onToggleExpanded = { expanded = !expanded },
-                        onClick = { onOpenDetail(pick) },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("next_up_picker_card")
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                if (decidedCollection != null) {
-                    Text(
-                        text = "Already in ${decidedCollection.label}. Choosing another " +
-                            "collection moves it.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
-                    )
-                }
-                DeckActions(
-                    title = pick.title,
-                    enabled = true,
-                    onSave = { onDecide(pick, DiscoveryCollection.SAVED) },
-                    onQueue = { onDecide(pick, DiscoveryCollection.QUEUE) },
-                    onReject = { onDecide(pick, DiscoveryCollection.NOT_INTERESTED) }
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ExpressivePrimaryButton(
-                        text = if (state.pickMode == DiscoveryPickMode.NEXT_IN_QUEUE) {
-                            "Next in queue"
-                        } else {
-                            "Pick another"
-                        },
-                        onClick = onPick,
-                        icon = AppVectorIcons.Refresh,
-                        modifier = Modifier.weight(1f),
-                        testTag = "next_up_pick_button"
-                    )
-                    Text(
-                        text = if (decidedCollection != null) "In a collection" else "Undecided",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-            }
+            pick != null -> PickerResult(
+                state = state,
+                pick = pick,
+                decidedCollection = decidedCollection,
+                onDecide = onDecide,
+                onOpenDetail = onOpenDetail,
+                onPick = onPick,
+                modifier = Modifier.weight(1f)
+            )
 
             else -> PickerPrompt(
                 state = state,
@@ -243,6 +133,142 @@ fun NextUpPicker(
                 modifier = Modifier.weight(1f)
             )
         }
+    }
+}
+
+@Composable
+private fun PickerModeHeader(mode: DiscoveryPickMode) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (mode == DiscoveryPickMode.NEXT_IN_QUEUE) {
+                "Following your queue order"
+            } else {
+                "Uniformly random from Planning"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Text(
+                text = if (mode == DiscoveryPickMode.NEXT_IN_QUEUE) {
+                    "Queue mode"
+                } else {
+                    "Surprise mode"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PickerResult(
+    state: NextUpUiState,
+    pick: DiscoveryMedia,
+    decidedCollection: DiscoveryCollection?,
+    onDecide: (DiscoveryMedia, DiscoveryCollection) -> Unit,
+    onOpenDetail: (DiscoveryMedia) -> Unit,
+    onPick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember(pick.key) { mutableStateOf(false) }
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = if (state.current.pickSource == DiscoveryPickSource.QUEUE) {
+                    "From Next Queue"
+                } else {
+                    "Surprise pick"
+                },
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            if (decidedCollection != null) {
+                Text(
+                    text = "· in ${decidedCollection.label}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+        ) {
+            DiscoveryCard(
+                media = pick,
+                facts = state.adapter.facts(pick),
+                expanded = expanded,
+                onToggleExpanded = { expanded = !expanded },
+                onClick = { onOpenDetail(pick) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("next_up_picker_card")
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        if (decidedCollection != null) {
+            Text(
+                text = "Already in ${decidedCollection.label}. Choosing another " +
+                    "collection moves it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+            )
+        }
+        DeckActions(
+            title = pick.title,
+            enabled = true,
+            onSave = { onDecide(pick, DiscoveryCollection.SAVED) },
+            onQueue = { onDecide(pick, DiscoveryCollection.QUEUE) },
+            onReject = { onDecide(pick, DiscoveryCollection.NOT_INTERESTED) }
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ExpressivePrimaryButton(
+                text = if (state.pickMode == DiscoveryPickMode.NEXT_IN_QUEUE) {
+                    "Next in queue"
+                } else {
+                    "Pick another"
+                },
+                onClick = onPick,
+                icon = AppVectorIcons.Refresh,
+                modifier = Modifier.weight(1f),
+                testTag = "next_up_pick_button"
+            )
+            Text(
+                text = if (decidedCollection != null) "In a collection" else "Undecided",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
     }
 }
 
