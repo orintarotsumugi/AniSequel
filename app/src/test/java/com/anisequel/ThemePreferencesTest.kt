@@ -320,6 +320,66 @@ class ThemePreferencesTest {
     }
 
     @Test
+    fun `a kept colour keeps the artwork's second hue beside it`() = runTest {
+        val preferences = preferences()
+        preferences.setAnimeThemeEnabled(true)
+
+        preferences.applyAnimeColorLayer("#7FA9D4", retain = true, accentHex = "#d47f9f")
+
+        val settings = preferences.settings.first()
+        assertEquals(
+            "the accent is stored in the one spelling the rest of the app compares",
+            "#D47F9F",
+            settings.animeThemeRetainedAccentHex
+        )
+        assertEquals("#D47F9F", settings.retainedAnimeAccentHex)
+
+        // The sheet closes; the second hue has to stay readable with the seed, or
+        // every other screen reverts to Material's synthetic +60 neighbour.
+        preferences.clearAnimeColorLayer()
+
+        val afterClose = preferences.settings.first()
+        assertNull("the live layer is gone", afterClose.animeThemeAccentHex)
+        assertEquals("#D47F9F", afterClose.retainedAnimeAccentHex)
+    }
+
+    @Test
+    fun `a cover with no second hue drops the previous title's accent`() = runTest {
+        val preferences = preferences()
+        preferences.setAnimeThemeEnabled(true)
+        preferences.applyAnimeColorLayer("#7FA9D4", retain = true, accentHex = "#D47F9F")
+
+        // The next title is a one-hue poster. Keeping the old accent would paint
+        // its scheme with a colour that is not in its artwork.
+        preferences.applyAnimeColorLayer("#D64B4B", retain = true)
+
+        val settings = preferences.settings.first()
+        assertNull(settings.animeThemeRetainedAccentHex)
+        assertEquals("#D64B4B", settings.animeThemeRetainedColorHex)
+    }
+
+    @Test
+    fun `a temporary cover previews its second hue without claiming it`() = runTest {
+        val preferences = preferences()
+        preferences.setAnimeThemeEnabled(true)
+        preferences.applyAnimeColorLayer("#7FA9D4", retain = true, accentHex = "#D47F9F")
+
+        preferences.applyAnimeColorLayer("#D64B4B", retain = false, accentHex = "#4BD664")
+
+        val live = preferences.settings.first()
+        assertEquals(
+            "the sheet still draws the temporary title's own second hue",
+            "#4BD664",
+            live.animeThemeAccentHex
+        )
+        assertEquals(
+            "but the kept accent belongs to the kept colour",
+            "#D47F9F",
+            live.animeThemeRetainedAccentHex
+        )
+    }
+
+    @Test
     fun `a temporary cover colour leaves the custom accent alone`() = runTest {
         val preferences = preferences()
         preferences.setCustomColorHex("#00BFA5")
@@ -419,6 +479,11 @@ class ThemePreferencesTest {
             settings.customColorHex
         )
         assertEquals(null, settings.animeThemeRetainedColorHex)
+        assertEquals(
+            "the second hue has no seed left to belong to",
+            null,
+            settings.animeThemeRetainedAccentHex
+        )
     }
 
     @Test

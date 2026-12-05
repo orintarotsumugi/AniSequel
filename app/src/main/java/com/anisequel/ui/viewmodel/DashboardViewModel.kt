@@ -65,7 +65,8 @@ import kotlinx.coroutines.withContext
  * detail cache, the watched-count memo and the generation guard on the debounced
  * search - is the part of this class most worth reading, and it is still here
  * only because it needs the ViewModel's own private state to be coherent. That
- * coupling is real; see TO-DO.md for the extraction that would let it move.
+ * coupling is real, and it is the reason the extraction that would let the
+ * pipeline move has not been made: the state it shares is the whole problem.
  */
 class DashboardViewModel(
     private val aniListRepository: AniListRepository,

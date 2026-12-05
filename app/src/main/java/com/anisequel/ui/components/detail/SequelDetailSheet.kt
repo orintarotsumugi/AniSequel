@@ -60,6 +60,7 @@ import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterUrl
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.cardPosterUrl
@@ -264,7 +265,7 @@ fun SequelDetailSheet(
     val scope = rememberCoroutineScope()
     val themePreferences = remember(context) { ThemePreferences(context) }
     val themeSettings by themePreferences.settings.collectAsStateWithLifecycle(
-        initialValue = ThemePreferences.ThemeSettings(
+        initialValue = ThemeSettings(
             themeMode = ThemeMode.DEFAULT,
             useDynamicColor = true
         )

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -69,7 +70,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun AccentColourSection(
     themePreferences: ThemePreferences,
-    settings: ThemePreferences.ThemeSettings,
+    settings: ThemeSettings,
     scope: CoroutineScope
 ) {
     SectionCard(

@@ -49,6 +49,7 @@ import com.anisequel.data.repository.MIN_FONT_SCALE
 import com.anisequel.data.repository.MIN_TITLE_SCROLL_DP_PER_SECOND
 import com.anisequel.data.repository.SystemFont
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.LocalTitleMotion
@@ -92,7 +93,7 @@ internal fun TypeTextSectionBody(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val themeSettings by themePreferences.settings.collectAsStateWithLifecycle(
-        initialValue = ThemePreferences.ThemeSettings(
+        initialValue = ThemeSettings(
             themeMode = com.anisequel.data.repository.ThemeMode.DEFAULT,
             useDynamicColor = true
         )

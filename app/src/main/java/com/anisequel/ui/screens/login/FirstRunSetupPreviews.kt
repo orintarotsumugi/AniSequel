@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.card.MediaCardStyle
 import com.anisequel.domain.jokes.JokeFrequency
@@ -202,7 +203,7 @@ private fun SetupLiveTheme(
 private fun draftThemeSettings(
     draft: SetupDraft,
     animeColor: String? = null
-): ThemePreferences.ThemeSettings = ThemePreferences.ThemeSettings(
+): ThemeSettings = ThemeSettings(
     themeMode = ThemeMode.fromStorage(draft.theme),
     useDynamicColor = true,
     motionStyle = MotionStyle.fromStorage(draft.motion),
