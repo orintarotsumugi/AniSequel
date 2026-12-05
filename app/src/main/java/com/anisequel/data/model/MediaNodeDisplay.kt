@@ -294,7 +294,6 @@ val MediaNode.sourceLabel: String?
 val MediaNode.durationLabel: String?
     get() = duration?.takeIf { it > 0 }
         ?.let { if (it == 1) "1 min / ep" else "$it mins / ep" }
-val MediaNode.trailerYoutubeUrl: String? get() = trailer?.youtubeUrl
 
 /**
  * The links that actually lead to somewhere the title can be watched.

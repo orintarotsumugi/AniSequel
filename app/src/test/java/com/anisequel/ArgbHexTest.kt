@@ -2,7 +2,9 @@ package com.anisequel
 
 import com.anisequel.domain.color.ArgbHex
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -38,6 +40,47 @@ class ArgbHexTest {
                 value
             )
         }
+    }
+
+    @Test
+    fun `keeps the alpha it was given instead of quietly dropping it`() {
+        // Six digits used to be unconditional, so a translucent colour written
+        // through `parse` came back opaque: the preference was changed by the
+        // round trip, which is the failure this object exists to prevent.
+        assertEquals("#80123456", ArgbHex.format(0x80123456.toInt()))
+        assertEquals("#00123456", ArgbHex.format(0x00123456.toInt()))
+        listOf(0x80123456.toInt(), 0x00123456, 0x7FFFFFFF, 0).forEach { value ->
+            assertEquals(
+                "round trip of ${ArgbHex.format(value)}",
+                ArgbHex.parse(ArgbHex.format(value)),
+                value
+            )
+        }
+    }
+
+    @Test
+    fun `normalises every accepted spelling to the stored one`() {
+        assertEquals("#1E88E5", ArgbHex.normalize("#1e88e5"))
+        assertEquals("#1E88E5", ArgbHex.normalize("1E88E5"))
+        assertEquals("#1E88E5", ArgbHex.normalize("#ff1e88e5"))
+        assertEquals("#80123456", ArgbHex.normalize("#80123456"))
+        assertNull(ArgbHex.normalize("not-a-colour"))
+        assertNull(ArgbHex.normalize(null))
+    }
+
+    @Test
+    fun `compares colours rather than their spelling`() {
+        assertTrue(
+            "AniList sends coverColor lowercase and the quantizer writes uppercase",
+            ArgbHex.sameColor("#1e88e5", "#FF1E88E5")
+        )
+        assertTrue(ArgbHex.sameColor("#80123456", "#80123456"))
+        assertFalse(
+            "one channel apart is a different colour",
+            ArgbHex.sameColor("#1E88E5", "#1E88E6")
+        )
+        assertFalse(ArgbHex.sameColor(null, "#1E88E5"))
+        assertFalse(ArgbHex.sameColor("#1E88E5", "not-a-colour"))
     }
 
     @Test

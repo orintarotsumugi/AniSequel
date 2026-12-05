@@ -34,11 +34,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -217,7 +217,7 @@ internal fun InfoThemeSongsSection(
                             items = visible,
                             key = { index, theme -> "theme_${theme.label}#$index" }
                         ) { _, theme ->
-                            ThemeSongCard(theme = theme)
+                            ThemeSongCard(theme = theme, artworkUrl = state.artworkUrl)
                         }
                     }
                 }
@@ -330,7 +330,7 @@ private fun ThemeSongsFailure(onRetry: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(
+            FilledTonalButton(
                 onClick = onRetry,
                 modifier = Modifier.testTag("theme_songs_retry")
             ) {
@@ -460,7 +460,7 @@ private fun ThemeFilterChip(
  * One theme: its artwork, its role, and the controls that play it.
  */
 @Composable
-private fun ThemeSongCard(theme: ThemeSong) {
+private fun ThemeSongCard(theme: ThemeSong, artworkUrl: String?) {
     val playable = !theme.videoUrl.isNullOrBlank() || !theme.audioUrl.isNullOrBlank()
     val interactionSource = remember { MutableInteractionSource() }
     // Not saved: a dialog that outlived process death would open and start
@@ -507,7 +507,9 @@ private fun ThemeSongCard(theme: ThemeSong) {
             .testTag("theme_song_" + theme.label)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            theme.artworkUrl?.let { art ->
+            // The live page art wins over the copy baked into the song when the
+            // fetch ran: a banner that arrives after the request is a repaint.
+            (artworkUrl ?: theme.artworkUrl)?.let { art ->
                 AsyncImage(
                     model = art,
                     contentDescription = null,

@@ -103,7 +103,7 @@ class ThemeSongTransportTest {
         )
 
         assertEquals(0f, target, 0f)
-        assertEquals("a skip is ten seconds, like the trailer's", 10f, THEME_SONG_SKIP_SECONDS, 0f)
+        assertEquals("a skip is ten seconds", 10f, THEME_SONG_SKIP_SECONDS, 0f)
     }
 
     @Test

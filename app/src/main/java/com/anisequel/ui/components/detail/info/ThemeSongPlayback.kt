@@ -111,7 +111,7 @@ internal fun themeSongSeekTarget(seconds: Float, durationSeconds: Float): Float 
     return seconds.coerceIn(0f, end)
 }
 
-/** Ten seconds: the same jump the trailer's transport offers, for the same reason. */
+/** Ten seconds: one comfortable step through a theme, and not so far that it skips a verse. */
 internal const val THEME_SONG_SKIP_SECONDS = 10f
 
 /** How often the stages read their player into [ThemeSongPlaybackState]. */

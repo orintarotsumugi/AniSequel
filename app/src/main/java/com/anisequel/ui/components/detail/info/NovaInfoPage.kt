@@ -42,7 +42,6 @@ import com.anisequel.data.model.pageUrl
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.posterUrl
 import com.anisequel.data.model.steppedProgress
-import com.anisequel.data.model.trailerYoutubeUrl
 import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
@@ -516,12 +515,14 @@ private fun LazyListScope.novaPageItems(
     ) { InfoCategoriesSection(media = media, modifier = it) }
 
     // The trailer is its own card rather than a row in Extras: it is artwork, and
-    // the one picture on the page AniList hands the app a thumbnail for.
+    // the one picture on the page AniList hands the app a thumbnail for. It is drawn
+    // whenever a trailer exists - the card opens YouTube, or searches Google when the
+    // id is not YouTube's, so there is no dead end left for "no trailer to play".
     cardItem(
         key = "nova_trailer",
         index = 9,
         entranceKey = revealKey,
-        visible = media.trailerYoutubeUrl != null
+        visible = media.trailer != null
     ) { NovaTrailerCard(media = media, modifier = it) }
 
     cardItem(

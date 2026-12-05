@@ -88,6 +88,40 @@ class AnimeCoverThemeWiringTest {
     }
 
     /**
+     * Retention keeps the colour the reader is looking at, not a guess.
+     *
+     * A title whose cover yields no seed and whose AniList field is empty still
+     * needs *a* colour for the sheet, so the effect falls back to the brand blue.
+     * Writing that fallback through the retention path stored it as the reader's
+     * own accent - so opening a colourless title silently replaced the show they
+     * had chosen with a blue no cover ever had.
+     */
+    @Test
+    fun `a guessed colour previews but is not retained`() {
+        val effects = source(
+            "app/src/main/java/com/anisequel/ui/components/detail/SequelDetailEffects.kt"
+        )
+        val effect = effects.substringAfter("@Composable\ninternal fun DetailPaletteEffect(")
+            .substringBefore("@Composable\ninternal fun DetailRefreshEffect(")
+
+        assertTrue(
+            "the fallback still previews while the sheet is open",
+            effect.contains("\"#0057B7\"")
+        )
+        assertTrue(
+            "only a colour that came from the artwork or AniList may claim the accent",
+            effect.contains("val keepsThisColor = seed != null || posterHex != null") &&
+                effect.contains(
+                    "retain = themeSettings.animeThemeRetainColor && keepsThisColor"
+                )
+        )
+        assertTrue(
+            "AniList's lowercase colour has to be normalised before it is stored",
+            effect.contains("val posterHex = ArgbHex.normalize(media.posterColor)")
+        )
+    }
+
+    /**
      * Closing the sheet has to end the layer, and only the layer.
      *
      * The dismiss path used to leave the immersive layer switched on when the colour
