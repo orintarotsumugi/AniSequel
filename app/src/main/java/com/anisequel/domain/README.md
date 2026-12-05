@@ -30,4 +30,5 @@ The test is: could this run on a machine with no Android SDK? If not, it is not 
 case yet. When code grows too big to hold invariants in one class — `DashboardViewModel`
 is the standing example — the fix is usually to extract a *value type* here (a filters
 object, a shelf list) rather than to extract more `internal` fields and make the
-invariants harder to hold. See `TO-DO.md` §1.2.
+invariants harder to hold. That extraction is described in `DashboardViewModel`'s own
+KDoc; the coupling is why it has not been made yet.

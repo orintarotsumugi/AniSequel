@@ -77,7 +77,7 @@ object StartupWarmup {
 
     /** The stored theme, or null until (or unless) it has been read. */
     @Volatile
-    var themeSettings: ThemePreferences.ThemeSettings? = null
+    var themeSettings: ThemeSettings? = null
         private set
 
     /** The stored interface settings, or null. See [themeSettings]. */

@@ -183,17 +183,8 @@ object DynamicThemeBuilder {
         synchronized(palettes) {
             palettes[key]?.let { return it }
         }
-        val argb = seed.toArgb()
-        val light = MaterialColorSchemes.tonalSpot(
-            argb,
-            dark = false,
-            tintSurfaces = tintSurfaces,
-            tintStrength = tintStrength,
-            accentArgb = accentArgb
-        )
-        val dark = MaterialColorSchemes.tonalSpot(
-            argb,
-            dark = true,
+        val (light, dark) = MaterialColorSchemes.tonalSpotPair(
+            seedArgb = seed.toArgb(),
             tintSurfaces = tintSurfaces,
             tintStrength = tintStrength,
             accentArgb = accentArgb

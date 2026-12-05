@@ -17,6 +17,7 @@ import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.posterUrl
 import com.anisequel.data.repository.CoverColorRepository
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.color.ArgbHex
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.domain.ui.SequelSeason
@@ -50,7 +51,7 @@ import kotlinx.coroutines.launch
 internal fun DetailPaletteEffect(
     subject: AnimeDetailSubject,
     media: MediaNode,
-    themeSettings: ThemePreferences.ThemeSettings,
+    themeSettings: ThemeSettings,
     themePreferences: ThemePreferences
 ) {
     val context = LocalContext.current
@@ -119,11 +120,17 @@ internal fun DetailPaletteEffect(
         // still previews while the sheet is open; it just does not claim the
         // accent, so closing the sheet leaves the previous kept colour in place.
         val keepsThisColor = seed != null || posterHex != null
+        // The second hue is part of the same sample, so it follows the seed: when
+        // the palette is null (AniList's dominant colour instead of pixels) there
+        // is no second hue to claim, and a null here is what tells the preferences
+        // to drop the previous title's accent rather than pair it with a new seed.
+        val accentHex = palette?.accent?.let { ArgbHex.format(it) }
 
         themeWrite {
             themePreferences.applyAnimeColorLayer(
                 colorHex = colorHex,
-                retain = themeSettings.animeThemeRetainColor && keepsThisColor
+                retain = themeSettings.animeThemeRetainColor && keepsThisColor,
+                accentHex = accentHex
             )
         }
     }
