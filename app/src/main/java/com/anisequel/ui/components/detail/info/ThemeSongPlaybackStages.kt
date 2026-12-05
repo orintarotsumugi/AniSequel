@@ -258,49 +258,34 @@ internal fun ThemeSongAudioStage(
 
     DisposableEffect(url) {
         // A prepare can outlive a rapid close. The callback then runs against a
-        // released player, so both it and the error path check this flag first.
+        // released player, so the helper checks this flag before every delivery.
         // Dantotsu's prepared listener does the same with its `isAdded` check.
         var disposed = false
-        val mediaPlayer = try {
-            createThemeSongMediaPlayer(
-                url = url,
-                onPrepared = { prepared ->
-                    if (disposed) {
-                        runCatching { prepared.release() }
-                    } else {
-                        playback.onPrepared(prepared.duration)
-                        if (!pausedNow) {
-                            runCatching { prepared.start() }
-                                .onSuccess { syncFrom(prepared) }
-                                .onFailure { onFailure() }
-                        }
-                    }
-                },
-                onCompleted = { finished ->
-                    if (!disposed) {
-                        playback.onCompleted()
-                        syncFrom(finished)
-                    }
-                },
-                onFailed = { if (!disposed) onFailure() }
-            )
-        } catch (e: Exception) {
-            onFailure()
-            null
-        }
+        val mediaPlayer = openThemeSongAudio(
+            url = url,
+            isDisposed = { disposed },
+            onPrepared = { prepared ->
+                playback.onPrepared(prepared.duration)
+                if (!pausedNow) {
+                    runCatching { prepared.start() }
+                        .onSuccess { syncFrom(prepared) }
+                        .onFailure { onFailure() }
+                }
+            },
+            onCompleted = { finished ->
+                playback.onCompleted()
+                syncFrom(finished)
+            },
+            onFailed = onFailure
+        )
+        player.value = mediaPlayer
         if (mediaPlayer != null) {
-            player.value = mediaPlayer
             runCatching { mediaPlayer.prepareAsync() }.onFailure { onFailure() }
         }
         onDispose {
             disposed = true
             player.value = null
-            // Dantotsu's stop-then-release order, kept: a released player that was
-            // still started can leave the audio session open on some devices.
-            if (mediaPlayer != null) {
-                runCatching { mediaPlayer.stop() }
-                runCatching { mediaPlayer.release() }
-            }
+            releaseThemeSongAudio(mediaPlayer)
         }
     }
 
@@ -417,14 +402,59 @@ internal fun ThemeSongAudioStage(
 }
 
 /**
+ * Dantotsu's player for one URL, or null when construction itself refused.
+ *
+ * Split out of the stage because construction is where the port's trap lives:
+ * `createThemeSongMediaPlayer` starts a prepare that can finish after the screen is
+ * gone, and Dantotsu's `isAdded` check has no equivalent here unless the callbacks
+ * look at [isDisposed]. A prepare that outlives the stage releases the player itself,
+ * because nothing else will ever call release on it.
+ */
+private fun openThemeSongAudio(
+    url: String,
+    isDisposed: () -> Boolean,
+    onPrepared: (MediaPlayer) -> Unit,
+    onCompleted: (MediaPlayer) -> Unit,
+    onFailed: () -> Unit
+): MediaPlayer? = try {
+    createThemeSongMediaPlayer(
+        url = url,
+        onPrepared = { prepared ->
+            if (isDisposed()) {
+                runCatching { prepared.release() }
+            } else {
+                onPrepared(prepared)
+            }
+        },
+        onCompleted = { finished -> if (!isDisposed()) onCompleted(finished) },
+        onFailed = { if (!isDisposed()) onFailed() }
+    )
+} catch (e: Exception) {
+    onFailed()
+    null
+}
+
+/**
+ * Dantotsu's stop-then-release order, kept.
+ *
+ * A released player that was still started can leave the audio session open on some
+ * devices, which is audible as a track that keeps playing under a screen that says it
+ * stopped.
+ */
+private fun releaseThemeSongAudio(mediaPlayer: MediaPlayer?) {
+    if (mediaPlayer == null) return
+    runCatching { mediaPlayer.stop() }
+    runCatching { mediaPlayer.release() }
+}
+
+/**
  * Elapsed, a draggable track and the total, with the three transport buttons under it.
  *
  * The slider follows a draft only while it is being dragged: the thumb is what the
  * finger says and the seek is committed on release, so a slow CDN cannot fight the
  * drag. It is the bound slider state rather than the retired value-first form, for
  * the reason recorded in `BoundSliderState`: a state object that only reads its
- * initial value stops following the player, and this one is rewritten four times a
- * second.
+ * initial value stops following the player, and this one is rewritten every 400 ms.
  *
  * The two skip buttons and the play glyph are the trailer's transport vocabulary at
  * the same sizes, because this is the same app asking the reader to do the same
