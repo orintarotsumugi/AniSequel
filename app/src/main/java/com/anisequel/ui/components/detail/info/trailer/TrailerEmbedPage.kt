@@ -42,12 +42,19 @@ internal const val NOVA_TRAILER_BASE_URL = "$NOVA_TRAILER_ORIGIN/"
 /**
  * Dantotsu's player document, adapted to this app's frame and transport.
  *
- * The frame is filled rather than letterboxed: `#player` is sized from the
- * viewport's *height* (`177.78vh`) and then scaled 1.12, so a 16:9 embed that
- * YouTube renders with its own bars still covers the Compose frame edge to edge
- * instead of showing black bands inside a black surface. `pointer-events: none`
- * is what makes that safe - the document is a screen, not a control surface, and
- * every tap belongs to the app's transport below it.
+ * The frame is filled rather than letterboxed: `#player` covers the viewport with
+ * a 16:9 box and is then over-scanned by 12%, so a 16:9 embed that YouTube renders
+ * with its own bars still covers the Compose frame edge to edge instead of showing
+ * black bands inside a black surface. That crop used to be a CSS
+ * `transform: translate(-50%,-50%) scale(1.12)` on the absolutely positioned
+ * iframe, and a transform on this frame is a compositing layer: the page reported
+ * ready, the sound ran, and the video plane never attached, which is the black
+ * picture this player is supposed to have removed. The crop is measured in
+ * [NOVA_TRAILER_LAYOUT_SCRIPT] now - width, height and a centred offset, no
+ * transform - so there is no layer for Chromium to lose the picture on.
+ * `pointer-events: none` is what makes the over-scan safe: the document is a
+ * screen, not a control surface, and every tap belongs to the app's transport
+ * below it.
  *
  * The player is created by the IFrame API rather than as an `<iframe>` element:
  * that is how Dantotsu builds it, and it is why the three events the app acts on
@@ -96,12 +103,11 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
     .wrap { position: relative; width: 100%; height: 100%; overflow: hidden; }
-    #player {
+    #player, .wrap iframe {
       position: absolute;
-      top: 50%; left: 50%;
-      width: 177.78vh; height: 100vh;
-      min-width: 100%; min-height: 56.25vw;
-      transform: translate(-50%, -50%) scale(1.12);
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      border: 0;
       pointer-events: none;
     }
   </style>
@@ -110,6 +116,7 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
   <div class="wrap"><div id="player"></div></div>
   <script src="https://www.youtube.com/iframe_api"></script>
   <script>
+    $NOVA_TRAILER_LAYOUT_SCRIPT
     var player = null;
     window.__trailerCmd = function (fn, arg, arg2) {
       try {
@@ -165,6 +172,10 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
             onReady: function (e) {
               try {
                 player = e.target;
+                // The API has just replaced the #player div with its iframe, so
+                // the box measured while the document parsed has to be applied to
+                // the element that actually holds the video.
+                layoutTrailerPlayer();
                 e.target.mute();
                 e.target.playVideo();
                 TrailerBridge.onReady(e.target.getDuration() || 0);
@@ -184,6 +195,44 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
 </html>
 """.trimIndent()
 }
+
+/**
+ * Fills the frame by measuring the player's box, never by transforming it.
+ *
+ * This is the fill-crop Dantotsu's page did with `translate(-50%,-50%)
+ * scale(1.12)` on the iframe. On this cross-origin frame a transform is a
+ * compositing layer, and the failure that produces is the one NOTES.md records:
+ * the IFrame API reports ready, the audio starts, and the video plane never
+ * attaches - a black picture with working sound. The crop is kept because it is
+ * what hides YouTube's own letterbox bars inside a 16:9 hole, but it is plain
+ * arithmetic on the element now: cover the viewport with a 16:9 rectangle, add
+ * the same 12%, and centre it with `left`/`top`.
+ *
+ * `onReady` calls it again because the API replaces the `#player` div with its
+ * iframe, and the replacement does not inherit the div's inline box. The resize
+ * listener does the same for a rotation or a fullscreen toggle, both of which
+ * change the viewport this document is given.
+ */
+internal val NOVA_TRAILER_LAYOUT_SCRIPT: String = """
+    var TRAILER_BLEED = 1.12;
+    function layoutTrailerPlayer() {
+      var el = document.querySelector('.wrap iframe') || document.getElementById('player');
+      if (!el) { return; }
+      var w = window.innerWidth || 0;
+      var h = window.innerHeight || 0;
+      if (w <= 0 || h <= 0) { return; }
+      // Cover: whichever of the width- and height-limited 16:9 boxes is larger.
+      var width = Math.max(w, h * 16 / 9) * TRAILER_BLEED;
+      var height = Math.max(h, w * 9 / 16) * TRAILER_BLEED;
+      el.style.width = width + 'px';
+      el.style.height = height + 'px';
+      el.style.left = ((w - width) / 2) + 'px';
+      el.style.top = ((h - height) / 2) + 'px';
+      el.style.pointerEvents = 'none';
+    }
+    window.addEventListener('resize', layoutTrailerPlayer);
+    layoutTrailerPlayer();
+""".trimIndent()
 
 /** The hosts the player frame is allowed to load. */
 private val NOVA_TRAILER_HOSTS = setOf(

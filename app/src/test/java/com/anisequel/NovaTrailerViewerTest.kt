@@ -16,8 +16,9 @@ import org.junit.Test
  * picture and the app reported success. The old tests pinned that design, so they passed.
  * These pin the replacement: the view is visible from its first attached frame on the
  * platform default layer, the page is loaded only after layout, and the only thing that
- * can reveal the transport is the player's own ready event - which goes straight through
- * one pure reducer in `TrailerPlayerState`.
+ * can reveal the transport is the player's own ready event followed by a state that
+ * means it has a stream - which goes straight through one pure reducer in
+ * `TrailerPlayerState`.
  */
 class NovaTrailerViewerTest {
 
@@ -88,6 +89,30 @@ class NovaTrailerViewerTest {
         assertTrue(
             "the pause goes to the page, not only to the reduced state",
             signals.contains("pauseNovaTrailer(view)")
+        )
+    }
+
+    @Test
+    fun `a ready page that never paints keeps the first-frame deadline`() {
+        val controller = codeOnly(source(CONTROLLER))
+        val ready = functionBody(controller, "is NovaTrailerSignal.Ready ->")
+
+        // `onReady` proves the iframe exists, not that a frame was painted. The old
+        // branch cleared the deadline here, so a ready-but-black player kept its
+        // live transport, drew no error card and offered no retry - the reported
+        // black frame. The deadline has to survive the ready event and clear only
+        // when the reducer has left Loading.
+        assertFalse(
+            "a ready event must not clear the first-frame deadline",
+            ready.contains("cancelWatchdog")
+        )
+        assertTrue(
+            "the deadline is cleared once PLAYING or BUFFERING has been reduced",
+            controller.contains("if (state.phase != TrailerPhase.Loading) cancelWatchdog()")
+        )
+        assertTrue(
+            "the deadline is armed again for each attempt",
+            controller.contains("postDelayed(deadline, NOVA_TRAILER_FIRST_FRAME_TIMEOUT_MILLIS)")
         )
     }
 

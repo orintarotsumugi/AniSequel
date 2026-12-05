@@ -5,9 +5,10 @@ import java.util.Locale
 /**
  * Where a trailer is, as far as the viewer is allowed to know.
  *
- * The surface is visible from the first attached frame; [Loading] only means the
- * player page has not said it can play yet, so the app's controls stay disabled and
- * a spinner is drawn above the frame. A visible native view is the point: Chromium
+ * The surface is visible from the first attached frame; [Loading] means the player
+ * has not started drawing a picture yet - not merely that its iframe exists - so
+ * the app's controls stay disabled and a spinner is drawn above the frame. A
+ * visible native view is the point: Chromium
  * cannot attach a video plane to a view the app has hidden, and the previous design
  * started playback and then revealed the view, which is exactly the audio-over-black
  * failure this replacement removes.
@@ -19,7 +20,7 @@ internal sealed interface TrailerPhase {
     data class Failed(val code: Int) : TrailerPhase
 }
 
-/** A player that never reported ready. Not a YouTube error: the controller's deadline. */
+/** A player that never painted a first frame. Not a YouTube error: the controller's deadline. */
 internal const val NOVA_TRAILER_CODE_TIMEOUT = -1
 
 /** The IFrame API script itself did not load, so no player can ever appear. */
@@ -100,7 +101,7 @@ internal data class TrailerPlayerState(
     val isMuted: Boolean = false,
     val attempt: Int = 0
 ) {
-    /** Whether a page has reported ready and the transport may be used. */
+    /** Whether the player has painted a frame and the transport may be used. */
     val controlsEnabled: Boolean get() = phase == TrailerPhase.Ready || phase == TrailerPhase.Ended
 
     /** A duration is needed before a seek bar can mean anything. */
@@ -112,7 +113,19 @@ internal data class TrailerPlayerState(
 
     val hasEnded: Boolean get() = phase == TrailerPhase.Ended
 
-    /** The IFrame API's `onReady` is the only gate that unlocks the transport. */
+    /**
+     * The IFrame API's `onReady`: the player exists, which is not the same as the
+     * player having painted.
+     *
+     * This used to be the gate that unlocked the transport, and that is how a black
+     * frame reached a reader with live controls and no failure: `onReady` fires once
+     * the iframe is built and `playVideo()` has been called, which is before
+     * YouTube has decoded a frame or attached a video plane. The phase stays
+     * [TrailerPhase.Loading] - and the watchdog keeps running - until the player
+     * reports [NOVA_TRAILER_STATE_PLAYING] or [NOVA_TRAILER_STATE_BUFFERING], states
+     * it cannot reach without a stream to draw. The duration is recorded here
+     * because this is the first event that carries it.
+     */
     fun onReady(durationSeconds: Float): TrailerPlayerState {
         if (phase is TrailerPhase.Failed) return this
         val duration = if (durationSeconds.isFinite() && durationSeconds > 0f) {
@@ -120,7 +133,7 @@ internal data class TrailerPlayerState(
         } else {
             this.durationSeconds
         }
-        return copy(phase = TrailerPhase.Ready, durationSeconds = duration)
+        return copy(durationSeconds = duration)
     }
 
     /**
@@ -134,13 +147,22 @@ internal data class TrailerPlayerState(
         if (state !in NOVA_TRAILER_KNOWN_STATES) return this
         if (phase is TrailerPhase.Failed) return this
 
-        // `onReady` is the only gate. A state event can arrive from the player's
-        // own autoplay path before the wrapper's ready line is delivered, and
-        // unlocking the transport on it would put the app back to assuming a
-        // player is usable because something moved. Loading stays Loading until
-        // the API says ready; the watchdog is the other way out.
+        // Two gates, not one. A state event can arrive from the player's own
+        // autoplay path before the wrapper's ready line is delivered, so the phase
+        // does not follow every state. But `onReady` alone was the other half of
+        // the black-frame bug: it proves the iframe exists, not that a frame was
+        // painted. PLAYING and BUFFERING are the first states that mean the player
+        // has a stream; Loading stays Loading until one of them, and the watchdog
+        // is the other way out.
         val nextPhase = when {
-            phase == TrailerPhase.Loading -> phase
+            phase == TrailerPhase.Loading ->
+                if (state == NOVA_TRAILER_STATE_PLAYING ||
+                    state == NOVA_TRAILER_STATE_BUFFERING
+                ) {
+                    TrailerPhase.Ready
+                } else {
+                    phase
+                }
             state == NOVA_TRAILER_STATE_ENDED -> TrailerPhase.Ended
             phase == TrailerPhase.Ended -> TrailerPhase.Ready
             else -> phase
@@ -205,7 +227,7 @@ internal data class TrailerPlayerState(
  * answer.
  */
 internal fun novaTrailerFailureReason(code: Int): String = when (code) {
-    NOVA_TRAILER_CODE_TIMEOUT -> "YouTube did not answer in time."
+    NOVA_TRAILER_CODE_TIMEOUT -> "The trailer did not start playing in time."
     NOVA_TRAILER_CODE_NO_PLAYER -> "The YouTube player could not be loaded."
     NOVA_TRAILER_CODE_RENDERER_GONE -> "The in-app browser stopped while loading the trailer."
     NOVA_TRAILER_CODE_LOAD_FAILED ->

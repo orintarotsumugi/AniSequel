@@ -18,18 +18,51 @@ import org.junit.Test
 class TrailerPlayerStateTest {
 
     @Test
-    fun `loading is unlocked only by the player's ready event`() {
-        val playing = TrailerPlayerState().onStateChanged(NOVA_TRAILER_STATE_PLAYING)
-        assertEquals(TrailerPhase.Loading, playing.phase)
-        assertEquals(NOVA_TRAILER_STATE_PLAYING, playing.playerState)
-        assertFalse(playing.controlsEnabled)
-        assertFalse(playing.seekEnabled)
-
+    fun `a ready player is still loading until it has a stream to draw`() {
+        // `onReady` fires when the IFrame API has built the iframe and started it,
+        // which is before YouTube has decoded a frame. Unlocking there is the black
+        // frame: live controls, no picture, and no deadline left to fail it.
         val ready = TrailerPlayerState().onReady(120f)
-        assertEquals(TrailerPhase.Ready, ready.phase)
+        assertEquals(TrailerPhase.Loading, ready.phase)
         assertEquals(120f, ready.durationSeconds)
-        assertTrue(ready.controlsEnabled)
-        assertTrue(ready.seekEnabled)
+        assertFalse(ready.controlsEnabled)
+        assertFalse(ready.seekEnabled)
+
+        // A cued or unstarted player has a poster, not the trailer.
+        assertEquals(
+            TrailerPhase.Loading,
+            ready.onStateChanged(NOVA_TRAILER_STATE_CUED).phase
+        )
+        assertEquals(
+            TrailerPhase.Loading,
+            ready.onStateChanged(NOVA_TRAILER_STATE_UNSTARTED).phase
+        )
+
+        val playing = ready.onStateChanged(NOVA_TRAILER_STATE_PLAYING)
+        assertEquals(TrailerPhase.Ready, playing.phase)
+        assertTrue(playing.controlsEnabled)
+        assertTrue(playing.seekEnabled)
+
+        // Buffering is the other first state: a player fetching frames has a
+        // stream to draw even while it is stalled.
+        val buffering = ready.onStateChanged(NOVA_TRAILER_STATE_BUFFERING)
+        assertEquals(TrailerPhase.Ready, buffering.phase)
+        assertTrue(buffering.controlsEnabled)
+    }
+
+    @Test
+    fun `an early playing state unlocks but leaves the duration to onReady`() {
+        // The other order: a state event can arrive from the player's autoplay
+        // path before the wrapper's ready line. It still proves a stream exists, so
+        // it unlocks; the duration is what stays missing until onReady arrives.
+        val early = TrailerPlayerState().onStateChanged(NOVA_TRAILER_STATE_PLAYING)
+        assertEquals(TrailerPhase.Ready, early.phase)
+        assertEquals(0f, early.durationSeconds)
+        assertFalse(early.seekEnabled)
+
+        val withDuration = early.onReady(120f)
+        assertEquals(120f, withDuration.durationSeconds)
+        assertTrue(withDuration.seekEnabled)
     }
 
     @Test
@@ -102,7 +135,7 @@ class TrailerPlayerStateTest {
     @Test
     fun `a snapshot cannot move the position backwards to a negative reading`() {
         val ready = TrailerPlayerState().onReady(120f)
-            .onSnapshot(NovaTrailerSnapshot(42f, 120f, NOVA_TRAILER_STATE_PAUSED, false))
+            .onSnapshot(NovaTrailerSnapshot(42f, 120f, NOVA_TRAILER_STATE_PLAYING, false))
         val stale = ready.onSnapshot(NovaTrailerSnapshot(-1f, 0f, NOVA_TRAILER_STATE_UNSTARTED, false))
 
         assertEquals(42f, stale.positionSeconds)

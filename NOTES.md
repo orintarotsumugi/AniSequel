@@ -338,12 +338,25 @@ plane unattached while the page keeps running - the audio-over-black picture thi
 system was rebuilt to end. The 2.8.4 factory creates the view `VISIBLE`, at
 `alpha = 1f`, with no forced layer, no clip and no scale around it; the dialog window
 is opaque black; and the loading ring is a Compose sibling above an already-visible
-player, not a curtain in front of a hidden one. Readiness comes from the IFrame API's
-own `onReady`, carried out as a console line and reduced by `TrailerPlayerState`;
-`onPageFinished` is deliberately `= Unit`, because it fires for the wrapper document,
-not for the player. A page that never reports ready is a watchdog failure with a
-retry, and a retry replaces the `AndroidView` under a new attempt key instead of
-reloading the dead page.
+player, not a curtain in front of a hidden one. Readiness is the IFrame API's own
+`onReady` *and* the first PLAYING or BUFFERING state it reports afterwards, reduced by
+`TrailerPlayerState`; `onPageFinished` is deliberately `= Unit`, because it fires for
+the wrapper document, not for the player. A page that never paints a first frame is a
+watchdog failure with a retry, and a retry replaces the `AndroidView` under a new
+attempt key instead of reloading the dead page.
+
+That rule had the same failure one layer down, inside the page. The fill-crop that
+covers the 16:9 hole was `transform: translate(-50%,-50%) scale(1.12)` on the
+cross-origin iframe, and a transform there is the compositing layer the paragraph
+above warns about: the IFrame API called `onReady`, the sound started, the video
+plane never attached, and the frame stayed black. The crop is now the iframe's own
+measured width and height with a centred `left`/`top` (`NOVA_TRAILER_LAYOUT_SCRIPT`),
+re-run when the viewport changes and when the API replaces the `#player` div. The
+same report showed the second half of the problem: readiness was gated on `onReady`,
+which means the iframe exists, not that it has painted. The reducer now leaves
+`Loading` only on the first PLAYING or BUFFERING state, so the loading ring stays
+over the black gap and a player that never paints reaches the deadline as a
+retryable failure instead of a black surface with live controls.
 
 The frame is 16:9 at the window's width only *while that fits*. It was
 `fillMaxWidth().aspectRatio(16f / 9f)` with the title row above it and the escape
