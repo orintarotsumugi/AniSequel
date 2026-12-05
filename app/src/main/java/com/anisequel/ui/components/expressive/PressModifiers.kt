@@ -52,7 +52,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
  * composable factory modifier is never skipped, so each call site gets a scope
  * that re-runs when its own state changes. Converting this to a
  * `ModifierNodeElement` would remove it, and is the single biggest remaining
- * animation win in the app - see TO-DO.md.
+ * animation win in the app.
  *
  * ## Pass the `clickable`'s own `InteractionSource`, and this stops listening
  *

@@ -89,6 +89,22 @@ class ThemePreferences(context: Context) {
          * instead of guessing from whatever hex happens to be stored.
          */
         val ANIME_THEME_RETAINED_COLOR_HEX = stringPreferencesKey("anime_theme_retained_color_hex")
+
+        /**
+         * The artwork's second hue, stored beside the retained colour.
+         *
+         * The seed alone cannot rebuild the scheme the reader saw: tertiary is
+         * either the cover's second colour or Material's blind +60 rotation, and
+         * after the sheet closes there is no bitmap left to ask. Persisting it
+         * beside the marker is what carries the poster's other hue out of the
+         * sheet and into every other screen, instead of the whole app quietly
+         * reverting to the synthetic neighbour until the title is opened again.
+         *
+         * Provenance is the same as the colour's: this key is the feature's, never
+         * the reader's, and [removeAnimeClaim] takes it back with the marker.
+         */
+        val ANIME_THEME_RETAINED_ACCENT_HEX =
+            stringPreferencesKey("anime_theme_retained_accent_hex")
         val ANIME_THEME_RETAIN_COLOR = booleanPreferencesKey("anime_theme_retain_color")
         val ANIME_THEME_RETAINED_TINT = stringPreferencesKey("anime_theme_retained_tint")
         val ANIME_THEME_REVERT_DURATION = androidx.datastore.preferences.core.intPreferencesKey("anime_theme_revert_duration")
@@ -141,118 +157,6 @@ class ThemePreferences(context: Context) {
     }
 
     /**
-     * Both preferences at once, so the theme can apply them in a single read.
-     *
-     * [isLoaded] is what makes the difference between "the user chose the light
-     * theme" and "we have not read their choice yet" - and DataStore reports
-     * both as the same value. Without it, every cold start for someone who
-     * picked a non-default theme painted the whole app in the default one and
-     * then repainted it, which is the flash that reads as a bug.
-     */
-    data class ThemeSettings(
-        val themeMode: ThemeMode,
-        val useDynamicColor: Boolean,
-        val paletteId: String = "anisequel",
-        val motionStyle: MotionStyle = MotionStyle.DEFAULT,
-        val trueBlack: Boolean = false,
-        val customColorHex: String? = null,
-        /**
-         * The switch: whether opening a title is allowed to recolour the app.
-         *
-         * This used to be the same flag as [animeThemeActive], and the two mean
-         * different things now that the layer lives in memory. Keeping them apart
-         * is what lets a reader say "yes, do this for every title" without that
-         * also being a stored claim that a layer is on right now.
-         */
-        val animeThemeEnabled: Boolean = false,
-        /**
-         * True while an immersive layer is applied - a sheet is open, or a
-         * temporary colour has not timed out yet. Never survives the process.
-         */
-        val animeThemeActive: Boolean = false,
-        /** The applied layer's colour; null when [animeThemeActive] is false. */
-        val animeThemeColorHex: String? = null,
-        /**
-         * The cover colour this feature persisted as [customColorHex], if any.
-         * Null means the current accent is the reader's own pick.
-         */
-        val animeThemeRetainedColorHex: String? = null,
-        /**
-         * Whether the cover colour is *kept* as the app's accent once the sheet
-         * closes. Read by the detail sheet when deciding whether to persist the
-         * colour, and by [setAnimeThemeRetainColor] when the choice changes
-         * mid-session. Off means the layer is on a timer instead.
-         */
-        val animeThemeRetainColor: Boolean = true,
-        /**
-         * How much of the retained colour's tinted scheme the background keeps.
-         * Full by default, which is the colour the reader was looking at in the
-         * sheet; Subtle keeps the accent and leaves the surfaces to the palette.
-         */
-        val retainedTint: RetainedTint = RetainedTint.DEFAULT,
-        val animeThemeRevertDuration: Int = 300,
-        val appBackgroundColor: String? = null,
-        /**
-         * Hide the system bars, off by default.
-         *
-         * See [Keys.IMMERSIVE_MODE]: an absent key means the bars stay, and only an
-         * explicit `true` - written by the switch - hides them.
-         */
-        val immersive: Boolean = false,
-        /** Reading scale for every text style; see [setFontScale]. */
-        val fontScale: Float = 1f,
-        /** The imported font's file path, or null for the system face. */
-        val customFontPath: String? = null,
-        /** The optional bold file of a downloaded family, when it has one. */
-        val customFontBoldPath: String? = null,
-        /** The imported font's original file name, for Settings to name it by. */
-        val customFontName: String? = null,
-        /** The system face used when [customFontPath] is null. */
-        val systemFont: SystemFont = SystemFont.FALLBACK,
-        /** Scroll speed for titles that outgrow their row, in dp per second. */
-        val titleScrollDpPerSecond: Float = DEFAULT_TITLE_SCROLL_DP_PER_SECOND,
-        /**
-         * The artwork behind the Info page, and how soft it is.
-         *
-         * Defaults are "banner, soft": the wide key visual is what makes the page
-         * feel like the title it belongs to, and the blur keeps the card text
-         * legible without removing the colour. Both are appearance choices, so
-         * Reset appearance clears them with the rest of this class.
-         */
-        val infoBackdropSource: InfoBackdropSource = InfoBackdropSource.DEFAULT,
-        val infoBackdropBlur: InfoBackdropBlur = InfoBackdropBlur.DEFAULT,
-        val infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT,
-        /**
-         * Whether the title page draws the estimated-time-watched line.
-         *
-         * On by default because the estimate is part of what the page was built
-         * to answer, and off is the reader's own choice in the page's appearance
-         * editor - not a Settings page three screens away from the line it hides.
-         */
-        val showInfoWatchTime: Boolean = true,
-        /** Subtle blur on Nova UI backdrops; off by default. */
-        val novaBackdropBlur: Boolean = false,
-        /** False only until the stored values have actually been read once. */
-        val isLoaded: Boolean = false
-    ) {
-        /**
-         * The retained cover colour, if it is allowed to drive the scheme now.
-         *
-         * The marker on its own is provenance: it records who wrote the accent,
-         * and it outlives the switch being flipped so that turning the feature back
-         * on does not need a title opened to find the colour again. Only these two
-         * switches decide whether it may tint, which is why the resolution lives
-         * here rather than at each of the four call sites (the theme, the preview
-         * card, the palette/hue selection state and the reset button) - four copies
-         * is how one of them ends up naming a colour the app is not drawing.
-         */
-        val retainedAnimeColorHex: String?
-            get() = animeThemeRetainedColorHex?.takeIf {
-                animeThemeEnabled && animeThemeRetainColor
-            }
-    }
-
-    /**
      * The stored preferences and the in-memory anime layer, as one stream.
      *
      * Combined rather than collected twice at the call sites: the theme wraps the
@@ -262,8 +166,8 @@ class ThemePreferences(context: Context) {
      */
     val settings: Flow<ThemeSettings> = combine(
         appContext.themeDataStore.data,
-        appliedColorLayer
-    ) { preferences, layerHex ->
+        appliedLayer
+    ) { preferences, layer ->
         ThemeSettings(
             themeMode = ThemeMode.fromStorage(preferences[Keys.THEME_MODE]),
             useDynamicColor = preferences[Keys.USE_DYNAMIC_COLOR] ?: true,
@@ -283,14 +187,18 @@ class ThemePreferences(context: Context) {
                 // meant "this feature is what colours my app".
                 ?: preferences[Keys.ANIME_THEME_ACTIVE]
                 ?: false,
-            animeThemeActive = layerHex != null,
-            animeThemeColorHex = layerHex,
+            animeThemeActive = layer != null,
+            animeThemeColorHex = layer?.colorHex,
             // Normalised like `customColorHex` above: a marker written by an
             // older build (AniList's lowercase `coverColor`) or a hand-edited file
             // must read as the colour it names, not as a second spelling of it -
             // and junk must read as no marker rather than as a kept scheme.
             animeThemeRetainedColorHex = preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX]
                 ?.let { ArgbHex.normalize(it) },
+            animeThemeRetainedAccentHex =
+                preferences[Keys.ANIME_THEME_RETAINED_ACCENT_HEX]
+                    ?.let { ArgbHex.normalize(it) },
+            animeThemeAccentHex = layer?.accentHex?.let { ArgbHex.normalize(it) },
             animeThemeRetainColor = preferences[Keys.ANIME_THEME_RETAIN_COLOR] ?: true,
             retainedTint = RetainedTint.fromStorage(preferences[Keys.ANIME_THEME_RETAINED_TINT]),
             animeThemeRevertDuration = preferences[Keys.ANIME_THEME_REVERT_DURATION] ?: 300,
@@ -373,6 +281,7 @@ class ThemePreferences(context: Context) {
             // accent still had it deleted the next time Retain was turned off -
             // the marker now means "this app wrote the accent" and nothing else.
             preferences.remove(Keys.ANIME_THEME_RETAINED_COLOR_HEX)
+            preferences.remove(Keys.ANIME_THEME_RETAINED_ACCENT_HEX)
             if (clean != null) {
                 preferences[Keys.CUSTOM_COLOR_HEX] = clean
             } else {
@@ -523,7 +432,7 @@ class ThemePreferences(context: Context) {
         // The layer is process state, so a reader who turns the feature off while
         // a title is on screen has to see it go immediately, whatever the stored
         // value says next.
-        appliedColorLayer.value = null
+        appliedLayer.value = null
         cancelPendingRevert()
         appContext.themeDataStore.edit { preferences ->
             preferences[Keys.ANIME_THEME_ENABLED] = enabled
@@ -576,23 +485,35 @@ class ThemePreferences(context: Context) {
      *    background it showed in the sheet - which is what the reader asked for -
      *    without a process-scoped flag pretending a sheet is still open.
      *
-     * [retain] is the difference between the two paths: the accent *and* the
-     * provenance marker are persisted, so the retained scheme has a colour to be
-     * built from after the layer ends. With retention off nothing is stored and
-     * the sheet is a preview on its own timer.
+     * [retain] is the difference between the two paths: the accent, its
+     * provenance marker and the artwork's second hue are persisted, so the
+     * retained scheme has the same two palettes to be built from after the layer
+     * ends. With retention off nothing is stored and the sheet is a preview on its
+     * own timer.
      *
      * Order matters. The layer is emitted first, so everything the reader sees
      * while the accent write lands is the immersive scheme; writing the accent
      * first would flash the untinted theme in the middle of the sheet's entrance,
      * which is the two-wave arrival the old single-transaction comment is about.
      */
-    suspend fun applyAnimeColorLayer(colorHex: String, retain: Boolean) {
+    suspend fun applyAnimeColorLayer(
+        colorHex: String,
+        retain: Boolean,
+        accentHex: String? = null
+    ) {
         // One spelling for one colour: `colorHex` can be AniList's lowercase
         // `coverColor`, and a stored lowercase accent would compare as a different
         // colour to the marker this same call writes.
         val hex = ArgbHex.normalize(colorHex) ?: colorHex
+        // A second hue is only a second hue when it parses. A malformed value is
+        // dropped here rather than stored and handed to the palette builder, which
+        // would fall back to the +60 rotation while Settings claimed otherwise.
+        val accent = accentHex?.let { ArgbHex.normalize(it) }
         cancelPendingRevert()
-        appliedColorLayer.value = hex
+        // One value, not two: the seed and its accent are one palette, and two
+        // flows let the theme build a scheme from the new seed with the old
+        // title's accent for a frame.
+        appliedLayer.value = AppliedAnimeLayer(colorHex = hex, accentHex = accent)
         if (retain) {
             appContext.themeDataStore.edit { preferences ->
                 // The same title reopened, or a recomposition that reaches this
@@ -602,10 +523,19 @@ class ThemePreferences(context: Context) {
                 // value written by an older build can be the same colour in another
                 // spelling and would otherwise rewrite on every open.
                 if (!ArgbHex.sameColor(preferences[Keys.CUSTOM_COLOR_HEX], hex) ||
-                    !ArgbHex.sameColor(preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX], hex)
+                    !ArgbHex.sameColor(preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX], hex) ||
+                    !sameStoredColor(preferences[Keys.ANIME_THEME_RETAINED_ACCENT_HEX], accent)
                 ) {
                     preferences[Keys.CUSTOM_COLOR_HEX] = hex
                     preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX] = hex
+                    // The accent is a property of this seed. A new title with no
+                    // second hue has to remove the previous title's or the new
+                    // scheme would wear a hue that was never in its artwork.
+                    if (accent == null) {
+                        preferences.remove(Keys.ANIME_THEME_RETAINED_ACCENT_HEX)
+                    } else {
+                        preferences[Keys.ANIME_THEME_RETAINED_ACCENT_HEX] = accent
+                    }
                 }
             }
         }
@@ -624,7 +554,7 @@ class ThemePreferences(context: Context) {
             revertJob?.cancel()
             revertJob = revertScope.launch {
                 delay(revertAfterSeconds * 1000L)
-                appliedColorLayer.value = null
+                appliedLayer.value = null
             }
         }
     }
@@ -632,7 +562,7 @@ class ThemePreferences(context: Context) {
     /** Ends the immersive layer now, keeping whatever accent is stored. */
     fun clearAnimeColorLayer() {
         cancelPendingRevert()
-        appliedColorLayer.value = null
+        appliedLayer.value = null
     }
 
     /**
@@ -645,7 +575,8 @@ class ThemePreferences(context: Context) {
      * that colour.
      */
     suspend fun setAnimeThemeRetainColor(retain: Boolean) {
-        val liveHex = appliedColorLayer.value
+        val live = appliedLayer.value
+        val liveHex = live?.colorHex
         appContext.themeDataStore.edit { preferences ->
             preferences[Keys.ANIME_THEME_RETAIN_COLOR] = retain
             if (retain) {
@@ -654,6 +585,18 @@ class ThemePreferences(context: Context) {
                 if (color != null) {
                     preferences[Keys.CUSTOM_COLOR_HEX] = color
                     preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX] = color
+                    // The accent belongs to the seed beside it. A live layer
+                    // without one must take a stale marker with it; re-colouring
+                    // from the stored marker keeps the accent already stored,
+                    // because that is the same title being kept again.
+                    if (liveHex != null) {
+                        val accent = live?.accentHex?.let { ArgbHex.normalize(it) }
+                        if (accent == null) {
+                            preferences.remove(Keys.ANIME_THEME_RETAINED_ACCENT_HEX)
+                        } else {
+                            preferences[Keys.ANIME_THEME_RETAINED_ACCENT_HEX] = accent
+                        }
+                    }
                 }
             } else {
                 preferences.removeAnimeClaim()
@@ -692,6 +635,10 @@ class ThemePreferences(context: Context) {
      * and a fourth caller is how one of them would drift.
      */
     private fun MutablePreferences.removeAnimeClaim() {
+        // Removed before the early return below: the accent is the feature's
+        // whether or not the colour marker survived an older build's write, and a
+        // stray second hue would outlive the claim that explains it.
+        remove(Keys.ANIME_THEME_RETAINED_ACCENT_HEX)
         val retained = this[Keys.ANIME_THEME_RETAINED_COLOR_HEX] ?: return
         remove(Keys.ANIME_THEME_RETAINED_COLOR_HEX)
         // By colour, not by string: an accent written by an older build can be the
@@ -741,6 +688,7 @@ class ThemePreferences(context: Context) {
             preferences.remove(Keys.ANIME_THEME_ACTIVE)
             preferences.remove(Keys.ANIME_THEME_COLOR_HEX)
             preferences.remove(Keys.ANIME_THEME_RETAINED_COLOR_HEX)
+            preferences.remove(Keys.ANIME_THEME_RETAINED_ACCENT_HEX)
             preferences.remove(Keys.ANIME_THEME_RETAIN_COLOR)
             preferences.remove(Keys.ANIME_THEME_RETAINED_TINT)
             preferences.remove(Keys.ANIME_THEME_REVERT_DURATION)
@@ -757,16 +705,37 @@ class ThemePreferences(context: Context) {
         }
     }
 
+    /**
+     * Colour equality for a value that may be absent on either side.
+     *
+     * `ArgbHex.sameColor` deliberately says two nulls are *not* the same colour,
+     * which is right for a stored accent and a new one but wrong for the "has
+     * anything changed" check above: it would rewrite the accent key on every
+     * open of a cover that has no second hue.
+     */
+    private fun sameStoredColor(stored: String?, incoming: String?): Boolean = when {
+        stored == null || incoming == null -> stored == null && incoming == null
+        else -> ArgbHex.sameColor(stored, incoming)
+    }
+
+    /** A live layer's two colours: the seed and the poster's second hue, if any. */
+    private data class AppliedAnimeLayer(val colorHex: String, val accentHex: String?)
+
     private companion object {
         /**
-         * The immersive layer a detail sheet applied, as a hex colour, or null.
+         * The immersive layer a detail sheet applied, or null.
          *
          * Process state rather than a field on the instance because the sheet
          * builds its own `ThemePreferences` and the theme reads `MainActivity`'s:
-         * two instances, one colour. And deliberately not DataStore - see
+         * two instances, one layer. And deliberately not DataStore - see
          * [applyAnimeColorLayer] for what storing it cost.
+         *
+         * The seed and its second hue are one value rather than two flows: they
+         * are sampled from one palette, and two emissions would let the theme
+         * build a scheme from the new seed wearing the previous title's accent
+         * for a frame.
          */
-        val appliedColorLayer = MutableStateFlow<String?>(null)
+        val appliedLayer = MutableStateFlow<AppliedAnimeLayer?>(null)
 
         /**
          * The temporary anime layer's revert timer. Process-scoped on purpose:

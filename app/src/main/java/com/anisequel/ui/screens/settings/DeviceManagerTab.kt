@@ -22,6 +22,7 @@ import com.anisequel.data.repository.DevicePreferences
 import com.anisequel.data.repository.SeasonalPreferences
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.seasonal.SeasonalQuality
 import com.anisequel.domain.seasonal.SeasonalSettings
 import com.anisequel.domain.seasonal.availableSeasonalFrameRates
@@ -79,7 +80,7 @@ fun DeviceManagerTab(
         initialValue = SeasonalSettings()
     )
     val themeSettings by themePreferences.settings.collectAsStateWithLifecycle(
-        initialValue = ThemePreferences.ThemeSettings(
+        initialValue = ThemeSettings(
             themeMode = ThemeMode.DEFAULT,
             useDynamicColor = true
         )

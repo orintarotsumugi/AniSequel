@@ -4,26 +4,29 @@ import android.content.Context
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.VideoView
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,6 +38,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -46,12 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
-import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
-import com.anisequel.ui.components.rememberBoundSliderState
 import kotlinx.coroutines.delay
-import java.util.Locale
 
 /**
  * The two engines the theme player drives, and the one transport it draws over both.
@@ -84,13 +85,27 @@ import java.util.Locale
  */
 
 /**
- * The video half: a framework `VideoView` with the app's transport under it.
+ * The video half: a framework `VideoView`, and the app's transport over it in the
+ * theatre and under it in the sheet.
  *
  * `VideoView` rather than a hand-built `MediaPlayer` plus surface: it already owns
  * the surface attach/detach dance, and the one thing that would go wrong here - a
  * video plane that never attaches and plays sound over black - is the failure this
  * whole section exists to avoid. The view itself is never hidden, faded or given a
- * layer; the transport is composed beside it, not over it.
+ * layer, and it is one `AndroidView` call site in both layouts: the frame's size
+ * changes, the composition does not, so opening the theatre cannot build a second
+ * player or restart the track.
+ *
+ * ## Why the theatre's transport is not under the picture
+ *
+ * It used to be, and the landscape stage paid for it twice. The transport strip
+ * took roughly a fifth of a phone's height, so the 16:9 frame was measured against
+ * what was left and the picture arrived smaller than the screen could hold; the
+ * header sat above that and took another row. The theatre now gives the whole
+ * stage to the picture and floats the chrome over it, which is what "full screen"
+ * has to mean for a video. The sheet keeps the transport directly under the
+ * picture, because there the stage is tall and a strip at the bottom would be
+ * nowhere near what it controls.
  *
  * ## What the wait looks like
  *
@@ -99,7 +114,7 @@ import java.util.Locale
  * rendered frame - or while it reports buffering - a sibling scrim shows the page's
  * artwork and the app's loading indicator over the frame. It leaves on the
  * frame-rendered event, so it cannot sit between the reader and a picture that is
- * playing; the transport under the frame is never covered.
+ * playing.
  */
 @Composable
 internal fun ThemeSongVideoStage(
@@ -107,6 +122,10 @@ internal fun ThemeSongVideoStage(
     artworkUrl: String?,
     fullscreen: Boolean,
     paused: Boolean,
+    chromeVisible: Boolean = true,
+    onToggleChrome: () -> Unit = {},
+    onChromeInteraction: () -> Unit = {},
+    onPlayingChange: (Boolean) -> Unit = {},
     onFailure: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -143,6 +162,14 @@ internal fun ThemeSongVideoStage(
         }
     }
 
+    // The theatre hides its chrome while the track plays, so the window has to know
+    // whether it is playing at all - and it has to be told when this stage goes
+    // away, or a stale `true` keeps the header hidden over the audio stage.
+    LaunchedEffect(playback.isPlaying) { onPlayingChange(playback.isPlaying) }
+    DisposableEffect(Unit) {
+        onDispose { onPlayingChange(false) }
+    }
+
     DisposableEffect(url) {
         onDispose {
             // Stopping releases the decoder; dropping the reference is what keeps a
@@ -160,60 +187,120 @@ internal fun ThemeSongVideoStage(
         holder.view?.let { view -> seekThemeSongVideo(view, playback, seconds) }
     }
 
-    Box(
+    val chromeTaps = remember { MutableInteractionSource() }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        // One layout for both modes. The column is centred in the stage, so portrait
-        // puts the transport directly under the picture instead of at the bottom of a
-        // tall empty area, and the theatre puts the same column under a picture that
-        // has grown to the height it has. The `AndroidView` is the same call site in
-        // both, so toggling fullscreen cannot build a second player or restart the
-        // track.
-        Column(
-            modifier = if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        // The sheet's transport sits directly under the picture, not at the bottom
+        // of a tall empty stage. The picture is width-locked at 16:9 and centred, so
+        // its height is the stage's width times nine sixteenths - which is exactly
+        // where its bottom edge lands. The clamp is the compact-window case: in a
+        // stage too short to hold the picture and the controls, the controls may
+        // overlap the bottom of the picture rather than fall off the stage.
+        val sheetFrameHeight = maxWidth * 9f / 16f
+        val sheetTransportTop = minOf(
+            maxHeight / 2 + sheetFrameHeight / 2 + THEME_SONG_TRANSPORT_GAP,
+            (maxHeight - THEME_SONG_TRANSPORT_LANE).coerceAtLeast(0.dp)
+        )
+
+        // One call site, one `VideoView`, either size. The theatre hands the frame
+        // the whole stage - a 16:9 stream is letterboxed inside it by the platform,
+        // which is as large as the screen can show - while the sheet keeps the
+        // width-locked rectangle it has always drawn. Branching the composition
+        // instead would move the view to a new group and rebuild the player.
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = if (fullscreen) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .align(Alignment.Center)
+            }
         ) {
-            // The frame is capped by the height the theatre has left, not by the
-            // phone's width. A width-locked 16:9 rectangle is taller than a
-            // landscape stage, so it used to push the transport off the bottom
-            // edge; the weighted frame takes only what is left above the
-            // transport, and the height-first ratio keeps the widest 16:9 picture
-            // that fits in it.
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("theme_player_video_surface"),
+                factory = { context ->
+                    createThemeSongVideoView(
+                        context = context,
+                        url = url,
+                        holder = holder,
+                        playback = playback,
+                        frame = frame,
+                        paused = { pausedNow },
+                        onFailure = onFailure
+                    )
+                }
+            )
+            ThemeSongFrameWait(
+                artworkUrl = artworkUrl,
+                frame = frame,
+                paused = pausedNow
+            )
+        }
+
+        // The theatre's chrome hides while the track plays and comes back on a tap,
+        // which is the gesture every video player taught the reader. The layer is
+        // under the transport and under the floating header, so their buttons keep
+        // their own taps; it exists only over the picture, where there is nothing
+        // else to press.
+        if (fullscreen) {
             Box(
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
-            ) {
-                AndroidView(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("theme_player_video_surface"),
-                    factory = { context ->
-                        createThemeSongVideoView(
-                            context = context,
-                            url = url,
-                            holder = holder,
-                            playback = playback,
-                            frame = frame,
-                            paused = { pausedNow },
-                            onFailure = onFailure
+                    .matchParentSize()
+                    .clickable(
+                        interactionSource = chromeTaps,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = if (chromeVisible) {
+                            "Hide the controls"
+                        } else {
+                            "Show the controls"
+                        },
+                        onClick = onToggleChrome
+                    )
+                    .testTag("theme_player_chrome_toggle")
+            )
+        }
+
+        AnimatedVisibility(
+            visible = !fullscreen || chromeVisible,
+            enter = fadeIn(ExpressiveMotion.FastEffects),
+            exit = fadeOut(ExpressiveMotion.FastEffects),
+            modifier = if (fullscreen) {
+                // Over the picture, clear of the navigation bar and the cutout.
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f))
                         )
-                    }
-                )
-                ThemeSongFrameWait(
-                    artworkUrl = artworkUrl,
-                    frame = frame,
-                    paused = pausedNow
-                )
+                    )
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                        )
+                    )
+            } else {
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(top = sheetTransportTop)
             }
+        ) {
             ThemeSongTransportBar(
                 playback = playback,
                 onToggle = toggle,
                 onSeek = seek,
+                onInteraction = onChromeInteraction,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 6.dp)
@@ -221,6 +308,27 @@ internal fun ThemeSongVideoStage(
         }
     }
 }
+
+/**
+ * The gap between the sheet's picture and the transport under it.
+ *
+ * The sheet is the one place the transport is not an overlay: its stage is tall and
+ * centred, and a strip pinned to the bottom of it would sit nowhere near the
+ * picture it controls.
+ */
+private val THEME_SONG_TRANSPORT_GAP = 6.dp
+
+/**
+ * The room the sheet's transport needs under its picture, used only to keep it on
+ * the stage when the window is too short to hold both.
+ *
+ * An estimate rather than a measurement on purpose: the placement is computed
+ * before the bar composes, and the clamp exists for the compact window where the
+ * alternative is controls below the bottom edge. A few dp of error there costs a
+ * slight overlap with the picture's bottom; the real heights live in
+ * [ThemeSongTransportBar].
+ */
+private val THEME_SONG_TRANSPORT_LANE = 132.dp
 
 /** A plain holder, not Compose state: the view is written in the factory. */
 private class ThemeSongVideoHolder(var view: VideoView? = null)
@@ -607,205 +715,4 @@ private fun releaseThemeSongAudio(mediaPlayer: MediaPlayer?) {
     if (mediaPlayer == null) return
     runCatching { mediaPlayer.stop() }
     runCatching { mediaPlayer.release() }
-}
-
-/**
- * Elapsed, a draggable track and the total, with the three transport buttons under it.
- *
- * The slider follows a draft only while it is being dragged: the thumb is what the
- * finger says and the seek is committed on release, so a slow CDN cannot fight the
- * drag. It is the bound slider state rather than the retired value-first form, for
- * the reason recorded in `BoundSliderState`: a state object that only reads its
- * initial value stops following the player, and this one is rewritten every 400 ms.
- *
- * The two skip buttons and the play glyph are a transport vocabulary at sizes a
- * thumb can hit. The labels say "theme", not "video", so a screen reader is not told
- * the wrong thing is playing.
- */
-@Composable
-internal fun ThemeSongTransportBar(
-    playback: ThemeSongPlaybackState,
-    onToggle: () -> Unit,
-    onSeek: (Float) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var scrubSeconds by remember { mutableStateOf<Float?>(null) }
-    val end = playback.durationSeconds
-    val limit = if (end > 0f) end else 1f
-    val shown = (scrubSeconds ?: playback.positionSeconds).coerceIn(0f, limit)
-    val enabled = playback.isReady
-
-    Column(
-        modifier = modifier.testTag("theme_player_transport"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = formatThemeSongTime(shown),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.82f),
-                // A fixed lane on both clocks: a digit arriving would otherwise
-                // shift the track under the reader's thumb.
-                modifier = Modifier.width(THEME_SONG_TIME_LANE)
-            )
-            Slider(
-                state = rememberBoundSliderState(value = shown, trackRange = 0f..limit),
-                onValueChange = { scrubSeconds = it },
-                onValueChangeFinished = {
-                    scrubSeconds?.let(onSeek)
-                    scrubSeconds = null
-                },
-                enabled = playback.seekEnabled,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.White,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.24f),
-                    activeTickColor = Color.Transparent,
-                    inactiveTickColor = Color.Transparent,
-                    disabledThumbColor = Color.White.copy(alpha = 0.38f),
-                    disabledActiveTrackColor = Color.White.copy(alpha = 0.38f),
-                    disabledInactiveTrackColor = Color.White.copy(alpha = 0.16f)
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("theme_player_timeline")
-            )
-            Text(
-                text = if (end > 0f) formatThemeSongTime(end) else "--:--",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.82f),
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(THEME_SONG_TIME_LANE)
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ThemeTransportSkip(
-                label = "−10s",
-                description = "Rewind 10 seconds",
-                testTag = "theme_player_rewind",
-                enabled = enabled,
-                onClick = { onSeek(playback.positionSeconds - THEME_SONG_SKIP_SECONDS) }
-            )
-            ThemeTransportPlayPause(
-                enabled = enabled,
-                isPlaying = playback.isPlaying,
-                hasEnded = playback.hasEnded,
-                onClick = onToggle
-            )
-            ThemeTransportSkip(
-                label = "+10s",
-                description = "Forward 10 seconds",
-                testTag = "theme_player_forward",
-                enabled = enabled,
-                onClick = { onSeek(playback.positionSeconds + THEME_SONG_SKIP_SECONDS) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun ThemeTransportSkip(
-    label: String,
-    description: String,
-    testTag: String,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = CircleShape,
-        color = Color.White.copy(alpha = if (enabled) 0.14f else 0.06f),
-        modifier = Modifier
-            .size(44.dp)
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                onClickLabel = description,
-                onClick = onClick
-            )
-            .testTag(testTag)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = if (enabled) 1f else 0.38f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ThemeTransportPlayPause(
-    enabled: Boolean,
-    isPlaying: Boolean,
-    hasEnded: Boolean,
-    onClick: () -> Unit
-) {
-    val label = when {
-        hasEnded -> "Replay the theme"
-        isPlaying -> "Pause the theme"
-        else -> "Play the theme"
-    }
-    Surface(
-        shape = CircleShape,
-        color = Color.White.copy(alpha = if (enabled) 0.20f else 0.08f),
-        modifier = Modifier
-            .size(52.dp)
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                onClickLabel = label,
-                onClick = onClick
-            )
-            .testTag("theme_player_toggle")
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                // Not [AppVectorIcons.Pause]: that glyph is `PauseCircle`, a filled
-                // disc, and this button is already a disc - the two circles inside
-                // one another read as a ring around a ring instead of a pause mark.
-                imageVector = if (isPlaying) AppVectorIcons.PlaybackPause else AppVectorIcons.Play,
-                contentDescription = label,
-                tint = Color.White.copy(alpha = if (enabled) 1f else 0.38f),
-                modifier = Modifier.size(26.dp)
-            )
-        }
-    }
-}
-
-/** One lane for each clock, so the track does not move while a digit changes. */
-private val THEME_SONG_TIME_LANE = 44.dp
-
-/**
- * "1:04" and "1:02:03", with the hours dropped when there are none.
- *
- * A locale-pinned format: the reader's locale decides digit groups, and a Hindi
- * locale renders `%d` as Devanagari digits - correct for a date and wrong for a
- * transport clock that has to line up under a slider on every device. A negative or
- * non-finite value is "0:00".
- *
- * It used to live in the trailer player and be imported from there. The trailer
- * player is gone; the clock has to stay, so the formatter moved to its only caller.
- */
-private fun formatThemeSongTime(seconds: Float): String {
-    if (!seconds.isFinite() || seconds <= 0f) return "0:00"
-    val total = seconds.toInt()
-    val hours = total / 3600
-    val minutes = total % 3600 / 60
-    val remainder = total % 60
-    return if (hours > 0) {
-        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, remainder)
-    } else {
-        String.format(Locale.US, "%d:%02d", minutes, remainder)
-    }
 }

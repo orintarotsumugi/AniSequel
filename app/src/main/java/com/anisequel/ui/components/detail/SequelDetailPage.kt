@@ -69,6 +69,7 @@ import com.anisequel.data.model.posterUrl
 import com.anisequel.data.repository.CoverColorRepository
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.color.ArgbHex
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.domain.ui.PosterSource
@@ -131,7 +132,7 @@ internal fun SequelDetailPage(
     onOpenStaff: ((Int) -> Unit)?,
     onFindSimilar: ((MediaNode) -> Unit)?,
     themePreferences: ThemePreferences,
-    themeSettings: ThemePreferences.ThemeSettings,
+    themeSettings: ThemeSettings,
     entryEditor: EntryEditor?,
     editState: EntryEditState,
     quickEditState: NovaQuickEditState?,

@@ -2,7 +2,10 @@ package com.anisequel.ui.components.detail.info
 
 import android.content.Context
 import android.content.pm.ActivityInfo
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,15 +17,16 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -41,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -65,6 +70,7 @@ import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.theme.DialogImmersiveEffect
 import com.anisequel.ui.theme.LocalImmersiveMode
+import kotlinx.coroutines.delay
 
 /**
  * The in-app player behind one theme card.
@@ -91,6 +97,15 @@ import com.anisequel.ui.theme.LocalImmersiveMode
  * from one `ThemeSongPlaybackState`, so the timeline, the clock and the glyph are
  * the same objects whichever track is up - and the dialog's portrait sheet has the
  * same controls the theatre does.
+ *
+ * ## The theatre's chrome rides over the picture
+ *
+ * In landscape the stage is the whole window and the title row and transport are
+ * overlays over the video, with a scrim under each. They fade out a few seconds
+ * into playback and a tap on the picture brings them back. The sheet keeps its
+ * transport directly under the picture. The frame is the same `AndroidView` in
+ * both, so asking for the theatre resizes the player instead of building a second
+ * one and restarting the track.
  *
  * ## The track is chosen on evidence
  *
@@ -179,6 +194,30 @@ internal fun ThemeSongPlayerDialog(
             }
         }
     }
+    // The theatre's chrome hides itself after a few seconds of playback and comes
+    // back on a tap over the picture. It used to sit permanently on screen, which is
+    // what made "fullscreen" a picture with a header row above it and a transport
+    // strip below it. The epoch is the restart signal: every tap and every transport
+    // control bumps it, so the countdown begins at the last thing the reader did
+    // rather than at the moment the chrome appeared.
+    var chromeVisible by remember(theme.label, theater) { mutableStateOf(true) }
+    var chromeEpoch by remember(theme.label) { mutableStateOf(0) }
+    var playing by remember(theme.label) { mutableStateOf(false) }
+    val toggleChrome: () -> Unit = {
+        chromeVisible = !chromeVisible
+        chromeEpoch++
+    }
+    val noteChromeInteraction: () -> Unit = { chromeEpoch++ }
+    // Pausing brings the controls back: a paused picture with nothing to press and
+    // no visible way to resume is the one state a hiding chrome must not leave.
+    LaunchedEffect(playing) {
+        if (!playing) chromeVisible = true
+    }
+    LaunchedEffect(theater, chromeVisible, playing, chromeEpoch) {
+        if (!theater || !chromeVisible || !playing) return@LaunchedEffect
+        delay(THEME_SONG_CHROME_TIMEOUT_MILLIS)
+        chromeVisible = false
+    }
     DisposableEffect(activity, theme.label) {
         onDispose { activity?.requestedOrientation = initialOrientation }
     }
@@ -211,6 +250,7 @@ internal fun ThemeSongPlayerDialog(
  audioFailed = audioFailed,
  external = external,
  theater = theater,
+ chromeVisible = chromeVisible,
  paused = !allowPlayback,
  downloadPlan = downloadPlan
  ),
@@ -218,6 +258,9 @@ internal fun ThemeSongPlayerDialog(
  onVideoFailed = { videoFailed = true },
  onAudioFailed = { audioFailed = true },
  onTheaterChange = { theater = it },
+ onToggleChrome = toggleChrome,
+ onChromeInteraction = noteChromeInteraction,
+ onPlayingChange = { playing = it },
  onDismiss = onDismiss
  )
 }
@@ -236,6 +279,9 @@ private fun ThemeSongPlayerWindow(
  onVideoFailed: () -> Unit,
  onAudioFailed: () -> Unit,
  onTheaterChange: (Boolean) -> Unit,
+ onToggleChrome: () -> Unit,
+ onChromeInteraction: () -> Unit,
+ onPlayingChange: (Boolean) -> Unit,
  onDismiss: () -> Unit
 ) {
  val theme = state.theme
@@ -248,6 +294,7 @@ private fun ThemeSongPlayerWindow(
  val audioFailed = state.audioFailed
  val external = state.external
  val theater = state.theater
+ val chromeVisible = state.chromeVisible
  val paused = state.paused
  val downloadPlan = state.downloadPlan
  val startDownload: () -> Unit = { startThemeSongDownload(context, downloadPlan) }
@@ -273,7 +320,17 @@ private fun ThemeSongPlayerWindow(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    // The theatre's picture goes to the glass; only its floating
+                    // chrome keeps clear of the bars and the cutout, and it pads
+                    // itself. Insetting the whole column here is what used to leave
+                    // a black border around a "full-screen" video.
+                    .then(
+                        if (theater) {
+                            Modifier
+                        } else {
+                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                        }
+                    )
                     .padding(horizontal = if (theater) 0.dp else 16.dp),
                 verticalArrangement = if (theater) {
                     Arrangement.spacedBy(0.dp)
@@ -281,23 +338,33 @@ private fun ThemeSongPlayerWindow(
                     Arrangement.spacedBy(14.dp)
                 }
             ) {
-                if (!theater) Spacer(modifier = Modifier.height(4.dp))
-                ThemeSongPlayerHeader(
-                    // The badge's OP1/ED2 is jargon on the card it came from; the
-                    // player has the room to say which half of the show this is.
-                    themeLabel = theme.kindLabel,
-                    themeTitle = theme.title,
-                    canDownload = downloadPlan != null,
-                    theater = theater,
-                    onDownload = startDownload,
-                    onToggleTheater = if (video != null) {
-                        { onTheaterChange(!theater) }
-                    } else {
-                        null
-                    },
-                    onClose = onDismiss,
-                    modifier = Modifier.padding(horizontal = if (theater) 16.dp else 0.dp)
-                )
+                // The title row is the same three controls in both layouts; only
+                // where it sits changes. In the sheet it is a sibling above the
+                // stage, in the theatre the stage floats it over the picture - a
+                // header row of its own is height the picture cannot get back.
+                val header: @Composable (Modifier) -> Unit = { headerModifier ->
+                    ThemeSongPlayerHeader(
+                        // The badge's OP1/ED2 is jargon on the card it came from;
+                        // the player has the room to say which half of the show this
+                        // is.
+                        themeLabel = theme.kindLabel,
+                        themeTitle = theme.title,
+                        canDownload = downloadPlan != null,
+                        theater = theater,
+                        onDownload = startDownload,
+                        onToggleTheater = if (video != null) {
+                            { onTheaterChange(!theater) }
+                        } else {
+                            null
+                        },
+                        onClose = onDismiss,
+                        modifier = headerModifier
+                    )
+                }
+                if (!theater) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    header(Modifier)
+                }
                 ThemeSongPlayerStage(
                     video = video,
                     audio = audio,
@@ -312,6 +379,22 @@ private fun ThemeSongPlayerWindow(
                     external = external,
                     fullscreen = theater,
                     paused = paused,
+                    chromeVisible = chromeVisible,
+                    onToggleChrome = onToggleChrome,
+                    onChromeInteraction = onChromeInteraction,
+                    onPlayingChange = onPlayingChange,
+                    topChrome = {
+                        header(
+                            Modifier
+                                .windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(
+                                        WindowInsetsSides.Top +
+                                            WindowInsetsSides.Horizontal
+                                    )
+                                )
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                    },
                     onVideoFailed = {
  onVideoFailed()
  // A refused video is not a dead end: the theme usually has an audio
@@ -362,6 +445,7 @@ private data class ThemeSongPlayerWindowState(
  val audioFailed: Boolean,
  val external: String?,
  val theater: Boolean,
+ val chromeVisible: Boolean,
  val paused: Boolean,
  val downloadPlan: ThemeSongDownloadPlan?
 )
@@ -567,6 +651,11 @@ private fun ColumnScope.ThemeSongPlayerStage(
     external: String?,
     fullscreen: Boolean = false,
     paused: Boolean = false,
+    chromeVisible: Boolean = true,
+    onToggleChrome: () -> Unit = {},
+    onChromeInteraction: () -> Unit = {},
+    onPlayingChange: (Boolean) -> Unit = {},
+    topChrome: (@Composable () -> Unit)? = null,
     onVideoFailed: () -> Unit,
     onAudioFailed: () -> Unit,
     onPlayAudio: (() -> Unit)?,
@@ -588,6 +677,10 @@ private fun ColumnScope.ThemeSongPlayerStage(
                 artworkUrl = artworkUrl,
                 fullscreen = fullscreen,
                 paused = paused,
+                chromeVisible = chromeVisible,
+                onToggleChrome = onToggleChrome,
+                onChromeInteraction = onChromeInteraction,
+                onPlayingChange = onPlayingChange,
                 onFailure = onVideoFailed
             )
         } else if (useAudio && audio != null && !audioFailed) {
@@ -609,6 +702,29 @@ private fun ColumnScope.ThemeSongPlayerStage(
                     { onOpenExternal(url) }
                 }
             )
+        }
+        // The theatre's title row rides over the picture with the same fade as the
+        // transport. It lives here rather than inside the video stage so the failure
+        // panel and the audio fallback - which can both be what the theatre ends up
+        // showing - still carry a close button.
+        if (fullscreen) {
+            topChrome?.let { chrome ->
+                AnimatedVisibility(
+                    visible = chromeVisible,
+                    enter = fadeIn(ExpressiveMotion.FastEffects),
+                    exit = fadeOut(ExpressiveMotion.FastEffects),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)
+                            )
+                        )
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) { chrome() }
+                }
+            }
         }
     }
 }
