@@ -43,7 +43,6 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.pageUrl
 import com.anisequel.data.model.posterUrl
-import com.anisequel.data.model.trailerYoutubeUrl
 import com.anisequel.domain.trailer.TrailerResolver
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.cardPosterUrl
@@ -76,7 +75,6 @@ fun InfoExtrasCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val trailerUrl = media.trailerYoutubeUrl
 
     InfoCard(
         modifier = modifier.testTag("info_extras_card"),
@@ -90,8 +88,8 @@ fun InfoExtrasCard(
             ExtraArtworkRows(media = media, onOpenCover = onOpenCover)
         }
 
-        if (trailerUrl != null) {
-            ExtraTrailerRow(media = media, trailerUrl = trailerUrl)
+        if (media.trailer != null) {
+            ExtraTrailerRow(media = media)
         }
 
         // Anime only: LiveChart tracks airing anime, so its search answers
@@ -181,56 +179,33 @@ private fun ExtraArtworkRows(
 }
 
 /**
- * The trailer row, and the viewer it opens.
+ * The trailer row: one tap out of the app, or a search when there is no video.
  *
- * In the app whenever there is an id to embed. The row used to be a raw
- * `ACTION_VIEW` hand-off to YouTube - which left the app, lost the title, and on a
- * device with no browser tried to copy a URL instead. The player the Info page
- * already had is the honest destination; the hand-off survives only for a trailer
- * whose id AniList did not give us, where there is nothing to embed.
- *
- * The viewer is hosted here, not passed up as a callback: the extras card is where
- * the reader asked for the video, and a viewer that outlives the tap belongs to the
- * row that opened it.
+ * This row used to open the in-app viewer. The viewer is gone - a cross-origin
+ * video plane can report ready, run its audio and never paint, and that is not a
+ * failure a reader should be asked to retry - so the row hands the video to
+ * YouTube instead. An id AniList did not issue as YouTube's becomes a Google
+ * search for the title rather than a player that cannot play it; the subtitle
+ * says which of the two the tap will do.
  */
 @Composable
-private fun ExtraTrailerRow(
-    media: MediaNode,
-    trailerUrl: String
-) {
+private fun ExtraTrailerRow(media: MediaNode) {
     val context = LocalContext.current
-    // Validated exactly as the player validates it: an id that is not
-    // `[A-Za-z0-9_-]` is not a video, and the embed is refused rather than
-    // escaped into a page with scripting on.
-    val videoId = media.trailer?.id?.takeIf(TrailerResolver::isVideoId)
-    var playing by remember(media.namespaceKey) { mutableStateOf(false) }
+    val trailer = media.trailer ?: return
+    val videoId = TrailerResolver.videoId(trailer.id, trailer.site)
 
     InfoExtraRow(
         icon = AppVectorIcons.Trailer,
         title = "Watch the trailer",
-        subtitle = if (videoId != null) "Plays in the app" else "Opens on YouTube",
+        subtitle = if (videoId != null) "Opens on YouTube" else "Searches on Google",
         onClick = {
-            if (videoId != null) {
-                playing = true
-            } else {
-                // The YouTube app first, then the shared opener - so the "opens on
-                // YouTube" subtitle is true. The raw intent this replaced swallowed
-                // its own failure: a device with no browser got no browser, no message
-                // and no URL, which is that subtitle being false in the one case the
-                // hand-off exists for.
-                openTrailerExternally(context, trailerUrl)
-            }
+            openTrailerExternally(
+                context = context,
+                url = videoId?.let(TrailerResolver::watchUrl),
+                query = "${media.displayName} official trailer"
+            )
         }
     )
-
-    if (playing && videoId != null) {
-        NovaTrailerViewer(
-            videoId = videoId,
-            title = media.displayName,
-            fallbackUrl = trailerUrl,
-            onDismiss = { playing = false }
-        )
-    }
 }
 
 /**

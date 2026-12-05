@@ -1,12 +1,15 @@
 package com.anisequel.ui.components.detail.info
 
+import android.content.Context
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.VideoView
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -33,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -43,9 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.detail.info.trailer.formatNovaTrailerTime
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberBoundSliderState
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 /**
  * The two engines the theme player drives, and the one transport it draws over both.
@@ -65,9 +71,8 @@ import kotlinx.coroutines.delay
  * already decided what a control looks like. It also meant the picture and the
  * controls could disagree: the controller's play state was the view's, while the
  * dialog's facts were the dialog's. One transport reading
- * [ThemeSongPlaybackState] is the same bargain the trailer's section made, and it
- * is the only way audio-only playback - which has no platform controller at all -
- * gets seeking rather than one play button.
+ * [ThemeSongPlaybackState] is the only way audio-only playback - which has no
+ * platform controller at all - gets seeking rather than one play button.
  *
  * ## The lifecycle rule both stages share
  *
@@ -84,12 +89,22 @@ import kotlinx.coroutines.delay
  * `VideoView` rather than a hand-built `MediaPlayer` plus surface: it already owns
  * the surface attach/detach dance, and the one thing that would go wrong here - a
  * video plane that never attaches and plays sound over black - is the failure this
- * whole section exists to avoid. The view is never hidden, faded or given a layer;
- * the transport is composed beside it, not over it.
+ * whole section exists to avoid. The view itself is never hidden, faded or given a
+ * layer; the transport is composed beside it, not over it.
+ *
+ * ## What the wait looks like
+ *
+ * Opening a CDN stream takes a moment, and an empty `SurfaceView` is a black
+ * rectangle that reads as a broken player. Until the platform reports the first
+ * rendered frame - or while it reports buffering - a sibling scrim shows the page's
+ * artwork and the app's loading indicator over the frame. It leaves on the
+ * frame-rendered event, so it cannot sit between the reader and a picture that is
+ * playing; the transport under the frame is never covered.
  */
 @Composable
 internal fun ThemeSongVideoStage(
     url: String,
+    artworkUrl: String?,
     fullscreen: Boolean,
     paused: Boolean,
     onFailure: () -> Unit,
@@ -101,18 +116,21 @@ internal fun ThemeSongVideoStage(
     // `paused` would be the value from the frame the view was built. The state object
     // is what the dialog writes; the lambda reads it when it is called.
     val pausedNow by rememberUpdatedState(paused)
-
-    fun syncFrom(view: VideoView) {
-        playback.sync(
-            positionMillis = runCatching { view.currentPosition }.getOrDefault(0),
-            durationMillis = runCatching { view.duration }.getOrDefault(0),
-            playing = runCatching { view.isPlaying }.getOrDefault(false)
-        )
+    // The frame is a black plane until something is drawn on it. Its first-frame flag
+    // starts false so the artwork covers that plane from the first composable, and the
+    // platform tells us when the picture is actually there.
+    val frame = remember(url) { ThemeSongVideoFrame() }
+    LaunchedEffect(playback.isReady) {
+        if (!playback.isReady || frame.firstFrame) return@LaunchedEffect
+        // The rendering-start event is the honest signal, but not every decoder
+        // delivers it; a spinner that outlives the picture is the worse failure.
+        delay(1_500)
+        frame.firstFrame = true
     }
 
     LaunchedEffect(url) {
         while (true) {
-            holder.view?.let(::syncFrom)
+            holder.view?.let { view -> syncThemeSongVideo(view, playback) }
             delay(THEME_SONG_PLAYBACK_TICK_MILLIS)
         }
     }
@@ -121,7 +139,7 @@ internal fun ThemeSongVideoStage(
         if (!paused) return@LaunchedEffect
         holder.view?.let { view ->
             runCatching { view.pause() }
-            syncFrom(view)
+            syncThemeSongVideo(view, playback)
         }
     }
 
@@ -135,27 +153,11 @@ internal fun ThemeSongVideoStage(
     }
 
     val toggle: () -> Unit = {
-        holder.view?.let { view ->
-            runCatching {
-                if (runCatching { view.isPlaying }.getOrDefault(false)) {
-                    view.pause()
-                } else {
-                    // A play call on a finished view does nothing on some devices:
-                    // rewind first, then start, so the button always means "play".
-                    if (playback.hasEnded) view.seekTo(0)
-                    view.start()
-                }
-            }.onFailure { onFailure() }
-            syncFrom(view)
-        }
+        holder.view?.let { view -> toggleThemeSongVideo(view, playback, onFailure) }
     }
 
     val seek: (Float) -> Unit = { seconds ->
-        holder.view?.let { view ->
-            val target = themeSongSeekTarget(seconds, playback.durationSeconds)
-            runCatching { view.seekTo((target * 1000f).toInt()) }
-            syncFrom(view)
-        }
+        holder.view?.let { view -> seekThemeSongVideo(view, playback, seconds) }
     }
 
     Box(
@@ -175,36 +177,39 @@ internal fun ThemeSongVideoStage(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            AndroidView(
+            // The frame is capped by the height the theatre has left, not by the
+            // phone's width. A width-locked 16:9 rectangle is taller than a
+            // landscape stage, so it used to push the transport off the bottom
+            // edge; the weighted frame takes only what is left above the
+            // transport, and the height-first ratio keeps the widest 16:9 picture
+            // that fits in it.
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .testTag("theme_player_video_surface"),
-                factory = { context ->
-                    VideoView(context).apply {
-                        setOnPreparedListener { player ->
-                            if (holder.view !== this) return@setOnPreparedListener
-                            player.isLooping = false
-                            playback.onPrepared(player.duration)
-                            // The reader opened the player, so the first frame may
-                            // start on its own - but never while the screen is gone.
-                            if (!pausedNow) {
-                                runCatching { start() }.onFailure { onFailure() }
-                            }
-                            syncFrom(this)
-                        }
-                        setOnErrorListener { _, _, _ ->
-                            if (holder.view === this) onFailure()
-                            true
-                        }
-                        setOnCompletionListener {
-                            if (holder.view === this) playback.onCompleted()
-                        }
-                        holder.view = this
-                        setVideoURI(Uri.parse(url))
+                    .weight(1f, fill = false)
+                    .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
+            ) {
+                AndroidView(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("theme_player_video_surface"),
+                    factory = { context ->
+                        createThemeSongVideoView(
+                            context = context,
+                            url = url,
+                            holder = holder,
+                            playback = playback,
+                            frame = frame,
+                            paused = { pausedNow },
+                            onFailure = onFailure
+                        )
                     }
-                }
-            )
+                )
+                ThemeSongFrameWait(
+                    artworkUrl = artworkUrl,
+                    frame = frame,
+                    paused = pausedNow
+                )
+            }
             ThemeSongTransportBar(
                 playback = playback,
                 onToggle = toggle,
@@ -219,6 +224,152 @@ internal fun ThemeSongVideoStage(
 
 /** A plain holder, not Compose state: the view is written in the factory. */
 private class ThemeSongVideoHolder(var view: VideoView? = null)
+
+/**
+ * What the frame knows before it has drawn a picture.
+ *
+ * Kept out of the stage's own body so the player's info events and the stage read the
+ * same two flags without the stage body growing a third state variable for each one.
+ */
+private class ThemeSongVideoFrame {
+    var firstFrame by mutableStateOf(false)
+    var buffering by mutableStateOf(false)
+}
+
+/** Reads the video frame's elapsed position and length into the transport's state. */
+private fun syncThemeSongVideo(view: VideoView, playback: ThemeSongPlaybackState) {
+    playback.sync(
+        positionMillis = runCatching { view.currentPosition }.getOrDefault(0),
+        durationMillis = runCatching { view.duration }.getOrDefault(0),
+        playing = runCatching { view.isPlaying }.getOrDefault(false)
+    )
+}
+
+/**
+ * The `VideoView` and the four platform listeners, built once per session.
+ *
+ * `paused` is read through a lambda rather than captured as a value: the factory runs
+ * once and keeps its listeners, so a captured flag would be whatever the frame said on
+ * the composition that built it.
+ */
+private fun createThemeSongVideoView(
+    context: Context,
+    url: String,
+    holder: ThemeSongVideoHolder,
+    playback: ThemeSongPlaybackState,
+    frame: ThemeSongVideoFrame,
+    paused: () -> Boolean,
+    onFailure: () -> Unit
+): VideoView = VideoView(context).apply {
+    setOnPreparedListener { player ->
+        if (holder.view !== this) return@setOnPreparedListener
+        player.isLooping = false
+        playback.onPrepared(player.duration)
+        // The reader opened the player, so the first frame may start on its own -
+        // but never while the screen is gone.
+        if (!paused()) {
+            runCatching { start() }.onFailure { onFailure() }
+        }
+        syncThemeSongVideo(this, playback)
+    }
+    setOnInfoListener { _, what, _ ->
+        when (what) {
+            MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> {
+                frame.firstFrame = true
+                frame.buffering = false
+            }
+            MediaPlayer.MEDIA_INFO_BUFFERING_START -> frame.buffering = true
+            MediaPlayer.MEDIA_INFO_BUFFERING_END -> frame.buffering = false
+        }
+        true
+    }
+    setOnErrorListener { _, _, _ ->
+        if (holder.view === this) onFailure()
+        true
+    }
+    setOnCompletionListener {
+        if (holder.view === this) playback.onCompleted()
+    }
+    holder.view = this
+    setVideoURI(Uri.parse(url))
+}
+
+/** Play or pause the view, with the rewind a finished view needs before it starts. */
+private fun toggleThemeSongVideo(
+    view: VideoView,
+    playback: ThemeSongPlaybackState,
+    onFailure: () -> Unit
+) {
+    runCatching {
+        if (runCatching { view.isPlaying }.getOrDefault(false)) {
+            view.pause()
+        } else {
+            // A play call on a finished view does nothing on some devices: rewind
+            // first, then start, so the button always means "play".
+            if (playback.hasEnded) view.seekTo(0)
+            view.start()
+        }
+    }.onFailure { onFailure() }
+    syncThemeSongVideo(view, playback)
+}
+
+/** Seek the view, clamped to the track the transport already knows. */
+private fun seekThemeSongVideo(
+    view: VideoView,
+    playback: ThemeSongPlaybackState,
+    seconds: Float
+) {
+    val target = themeSongSeekTarget(seconds, playback.durationSeconds)
+    runCatching { view.seekTo((target * 1000f).toInt()) }
+    syncThemeSongVideo(view, playback)
+}
+
+/**
+ * The artwork scrim the frame wears until it has something to show.
+ *
+ * A plain alpha, not `AnimatedVisibility`: the call site sits in the stage's Column
+ * scope, whose `@LayoutScopeMarker` hides the top-level overload. The scrim is one
+ * layer over the video, so a draw-phase alpha is also the cheaper animation, and
+ * `matchParentSize` keeps it exactly on the frame the transport sits under.
+ */
+@Composable
+private fun BoxScope.ThemeSongFrameWait(
+    artworkUrl: String?,
+    frame: ThemeSongVideoFrame,
+    paused: Boolean
+) {
+    val overlayAlpha by animateFloatAsState(
+        targetValue = if ((frame.buffering || !frame.firstFrame) && !paused) 1f else 0f,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "theme_player_loading_alpha"
+    )
+    if (overlayAlpha <= 0.01f) return
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .graphicsLayer { alpha = overlayAlpha }
+    ) {
+        artworkUrl?.let { art ->
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.42f))
+        )
+        ExpressiveLoadingIndicator(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(34.dp),
+            color = Color.White.copy(alpha = 0.92f)
+        )
+    }
+}
 
 /**
  * The audio half: an artwork card with the same transport under it.
@@ -390,6 +541,17 @@ internal fun ThemeSongAudioStage(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                // `prepareAsync` is a network open too, and the transport is disabled
+                // until it answers; without this the first second of an audio theme
+                // looks like a player whose buttons do nothing.
+                if (!playback.isReady) {
+                    ExpressiveLoadingIndicator(
+                        modifier = Modifier
+                            .padding(bottom = 6.dp)
+                            .size(26.dp),
+                        color = Color.White.copy(alpha = 0.78f)
+                    )
+                }
             }
             ThemeSongTransportBar(
                 playback = playback,
@@ -456,10 +618,9 @@ private fun releaseThemeSongAudio(mediaPlayer: MediaPlayer?) {
  * the reason recorded in `BoundSliderState`: a state object that only reads its
  * initial value stops following the player, and this one is rewritten every 400 ms.
  *
- * The two skip buttons and the play glyph are the trailer's transport vocabulary at
- * the same sizes, because this is the same app asking the reader to do the same
- * thing. Only the labels differ: they say "theme", not "trailer", so a screen
- * reader is not told the wrong thing is playing.
+ * The two skip buttons and the play glyph are a transport vocabulary at sizes a
+ * thumb can hit. The labels say "theme", not "video", so a screen reader is not told
+ * the wrong thing is playing.
  */
 @Composable
 internal fun ThemeSongTransportBar(
@@ -485,7 +646,7 @@ internal fun ThemeSongTransportBar(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = formatNovaTrailerTime(shown),
+                text = formatThemeSongTime(shown),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.82f),
                 // A fixed lane on both clocks: a digit arriving would otherwise
@@ -515,7 +676,7 @@ internal fun ThemeSongTransportBar(
                     .testTag("theme_player_timeline")
             )
             Text(
-                text = if (end > 0f) formatNovaTrailerTime(end) else "--:--",
+                text = if (end > 0f) formatThemeSongTime(end) else "--:--",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.82f),
                 textAlign = TextAlign.End,
@@ -610,7 +771,10 @@ private fun ThemeTransportPlayPause(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = if (isPlaying) AppVectorIcons.Pause else AppVectorIcons.Play,
+                // Not [AppVectorIcons.Pause]: that glyph is `PauseCircle`, a filled
+                // disc, and this button is already a disc - the two circles inside
+                // one another read as a ring around a ring instead of a pause mark.
+                imageVector = if (isPlaying) AppVectorIcons.PlaybackPause else AppVectorIcons.Play,
                 contentDescription = label,
                 tint = Color.White.copy(alpha = if (enabled) 1f else 0.38f),
                 modifier = Modifier.size(26.dp)
@@ -621,3 +785,27 @@ private fun ThemeTransportPlayPause(
 
 /** One lane for each clock, so the track does not move while a digit changes. */
 private val THEME_SONG_TIME_LANE = 44.dp
+
+/**
+ * "1:04" and "1:02:03", with the hours dropped when there are none.
+ *
+ * A locale-pinned format: the reader's locale decides digit groups, and a Hindi
+ * locale renders `%d` as Devanagari digits - correct for a date and wrong for a
+ * transport clock that has to line up under a slider on every device. A negative or
+ * non-finite value is "0:00".
+ *
+ * It used to live in the trailer player and be imported from there. The trailer
+ * player is gone; the clock has to stay, so the formatter moved to its only caller.
+ */
+private fun formatThemeSongTime(seconds: Float): String {
+    if (!seconds.isFinite() || seconds <= 0f) return "0:00"
+    val total = seconds.toInt()
+    val hours = total / 3600
+    val minutes = total % 3600 / 60
+    val remainder = total % 60
+    return if (hours > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, remainder)
+    } else {
+        String.format(Locale.US, "%d:%02d", minutes, remainder)
+    }
+}

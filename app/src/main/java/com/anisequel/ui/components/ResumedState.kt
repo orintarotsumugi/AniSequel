@@ -41,7 +41,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
  * Inside a `Dialog` the default owner is the dialog window's own lifecycle, which
  * follows the window rather than the screen: a dialog left open while the app goes
  * to the home screen can keep its owner `RESUMED`. Every clock that trusts it - the
- * trailer's playback, an airing countdown, a wavy bar - then keeps running off
+ * theme player's playback, an airing countdown, a wavy bar - then keeps running off
  * screen, which is the one thing this helper exists to stop. The Activity is
  * reached through `LocalActivity`, and the provided owner stays as the fallback for
  * a host that is not an Activity (a preview, a test).

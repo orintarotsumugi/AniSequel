@@ -6,6 +6,7 @@ import android.media.MediaFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Whether this device has a decoder for the video track in one AnimeThemes stream.
@@ -27,11 +28,35 @@ import kotlinx.coroutines.withContext
  *
  * This is not a general media stack. It reads one URL, asks one question, and releases
  * the extractor on every path, including cancellation.
+ *
+ * ## One read per stream
+ *
+ * The answer is kept for the life of the process: a URL's video track and this
+ * device's codec list do not change while the app is running. The question costs an
+ * HTTP header read, and without the cache it was paid again every time a theme was
+ * replayed - the dialog's "Checking..." phase, for an answer the app already had. The
+ * negative answer is kept for the same reason: a device without a VP9 decoder should
+ * not read the same header to learn that twice. The cache is bounded by the number of
+ * themes a session opens, which is small, and a URL is an identity here: AnimeThemes
+ * serves one file per link.
  */
 internal object ThemeSongCodecProbe {
-    suspend fun canDecodeVideo(url: String): Boolean = withContext(Dispatchers.IO) {
+
+    private val answers = ConcurrentHashMap<String, Boolean>()
+
+    /** The answer already known for [url], or null when this stream has not been read. */
+    fun cachedAnswer(url: String): Boolean? = answers[url]
+
+    suspend fun canDecodeVideo(url: String): Boolean {
+        answers[url]?.let { return it }
+        val answer = withContext(Dispatchers.IO) { probe(url) }
+        answers[url] = answer
+        return answer
+    }
+
+    private fun probe(url: String): Boolean {
         val extractor = MediaExtractor()
-        try {
+        return try {
             extractor.setDataSource(url)
             (0 until extractor.trackCount).any { index ->
                 val format = runCatching { extractor.getTrackFormat(index) }.getOrNull()

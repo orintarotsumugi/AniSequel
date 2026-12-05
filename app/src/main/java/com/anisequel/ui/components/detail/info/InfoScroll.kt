@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,15 @@ internal fun ThemeSongsState.hasThemeRail(): Boolean = when (this) {
 @Immutable
 internal data class ThemeSongsUiState(
     val state: ThemeSongsState,
+    /**
+     * The page's artwork as it is now, not as it was when the request left.
+     *
+     * A summary opens with a cover and the detail arrives with a banner, so the art
+     * can improve one frame after the fetch started. Carrying it beside the state
+     * lets the cards repaint against the better image without asking AnimeThemes
+     * again - and without the skeleton that a restart showed for the cache hit.
+     */
+    val artworkUrl: String?,
     val retry: () -> Unit
 )
 
@@ -72,6 +82,12 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
     // fetch restart on the detail arrival. The type is still a key because an
     // unknown type that turns out to be MANGA must stop the request and drop the
     // loading rail rather than sit under a title that can never have themes.
+    //
+    // The artwork is deliberately *not* a key. It is only the card's backdrop, and
+    // the detail replacing a summary's cover with a banner used to restart this
+    // effect: the rail briefly flashed its skeleton for a request the repository
+    // answered from cache. The latest value is read when the request starts and the
+    // section draws the live one, so a better image is a repaint, not a refetch.
     var attempt by remember(media.namespaceKey, media.type) { mutableIntStateOf(0) }
     var load by remember(media.namespaceKey, media.type) {
         mutableStateOf(
@@ -79,19 +95,20 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
             else ThemeSongsState.NotApplicable
         )
     }
-    LaunchedEffect(media.namespaceKey, media.type, artwork, attempt) {
+    val latestArtwork by rememberUpdatedState(artwork)
+    LaunchedEffect(media.namespaceKey, media.type, attempt) {
         if (!themeSongsEligible(media.type)) {
             load = ThemeSongsState.NotApplicable
             return@LaunchedEffect
         }
         load = ThemeSongsState.Loading
-        load = when (val result = AniThemes.repository().load(media.id, media.type, artwork)) {
+        load = when (val result = AniThemes.repository().load(media.id, media.type, latestArtwork)) {
             is ThemeSongsFetch.Success -> ThemeSongsState.Loaded(result.songs)
             ThemeSongsFetch.Failure -> ThemeSongsState.Failed
         }
     }
-    return remember(load) {
-        ThemeSongsUiState(state = load, retry = { attempt += 1 })
+    return remember(load, artwork) {
+        ThemeSongsUiState(state = load, artworkUrl = artwork, retry = { attempt += 1 })
     }
 }
 

@@ -4,12 +4,9 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaRanking
 import com.anisequel.data.model.MediaTag
 import com.anisequel.data.model.MediaTitle
-import com.anisequel.data.model.MediaTrailer
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.RelationKind
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -36,44 +33,6 @@ class AnimeInfoSpecsTest {
         assertEquals("進撃の巨人 The Final Season", entry.nativeTitle)
         assertEquals("Shingeki no Kyojin The Final Season", entry.romajiTitle)
         assertEquals("Attack on Titan Final Season", entry.englishTitle)
-    }
-
-    @Test
-    fun `trailer youtube url is correctly constructed from trailer ID`() {
-        val entry = MissedSequel(
-            parentId = 1,
-            parentTitle = "Parent Show",
-            relationType = RelationKind.SEQUEL.apiValue,
-            sequelMedia = MediaNode(
-                id = 2,
-                trailer = MediaTrailer(id = "dQw4w9WgXcQ", site = "youtube")
-            )
-        )
-
-        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", entry.trailerUrl)
-    }
-
-    @Test
-    fun `trailer returns null for non-youtube sources or empty id`() {
-        val nonYt = MissedSequel(
-            parentId = 1,
-            parentTitle = "Parent",
-            sequelMedia = MediaNode(
-                id = 2,
-                trailer = MediaTrailer(id = "123", site = "dailymotion")
-            )
-        )
-        assertNull(nonYt.trailerUrl)
-
-        val emptyId = MissedSequel(
-            parentId = 1,
-            parentTitle = "Parent",
-            sequelMedia = MediaNode(
-                id = 2,
-                trailer = MediaTrailer(id = "", site = "youtube")
-            )
-        )
-        assertNull(emptyId.trailerUrl)
     }
 
     @Test

@@ -145,6 +145,30 @@ class ThemeSongPlayerLandscapeTest {
  }
 
 
+ @Test
+ fun `the picture fits the theatre, so the transport stays on screen`() {
+ val stages = codeOnly(File(root, STAGES).readText())
+ val video = stages.substringAfter("internal fun ThemeSongVideoStage(")
+ .substringBefore("internal fun ThemeSongAudioStage(")
+ val ratio = video.indexOf("aspectRatio(16f / 9f")
+ val chainStart = video.lastIndexOf("modifier = Modifier", ratio)
+ val frame = video.substring(chainStart, ratio)
+
+ assertTrue("the frame's modifier chain is the one to inspect", ratio > 0 && chainStart > 0)
+ assertFalse(
+ "a width-locked 16:9 frame is taller than a landscape stage and pushes the transport off it",
+ frame.contains("fillMaxWidth()")
+ )
+ assertTrue(
+ "the frame takes only the height left above the transport",
+ frame.contains("weight(1f, fill = false)")
+ )
+ assertTrue(
+ "and measures the ratio from that height, or a 16:9 picture needs more width than the phone has",
+ video.contains("matchHeightConstraintsFirst = true")
+ )
+ }
+
  private fun codeOnly(text: String): String =
  text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
 
@@ -165,6 +189,8 @@ class ThemeSongPlayerLandscapeTest {
  "app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongDownloads.kt"
  const val DIALOG =
  "app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongPlayerDialog.kt"
+ const val STAGES =
+ "app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongPlaybackStages.kt"
  const val ICONS = "app/src/main/java/com/anisequel/ui/components/icons/AppCustomVectors.kt"
  }
 }

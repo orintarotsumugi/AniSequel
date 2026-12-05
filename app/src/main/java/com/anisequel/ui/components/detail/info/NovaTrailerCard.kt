@@ -25,10 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,51 +42,54 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
-import com.anisequel.data.model.trailerYoutubeUrl
+import com.anisequel.data.model.posterUrl
 import com.anisequel.domain.trailer.TrailerResolver
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.unseamedCover
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.components.openExternalUrl
 import com.anisequel.ui.components.openExternalUrlOrCopy
 
 /**
- * The official trailer: the card that advertises it, and the door it opens.
+ * The official trailer, and the one tap that leaves the app for it.
  *
- * ## Why the player is in the app
+ * ## Why there is no player here
  *
- * Tapping this card used to hand the video to whatever browser the device had -
- * which left the app, lost the title, and on a phone with no browser silently
- * copied a URL to the clipboard instead. A trailer is one of the two things a
- * reader of a title page came for, and leaving the app for it is the sort of
- * hand-off that makes an app feel like a directory of other apps. The card opens
- * [NovaTrailerViewer] now, and the external route is still there as the *escape
- * hatch* inside it: a player that will not play must never be the end of the story,
- * so "Open on YouTube" sits under the frame and beside every refusal.
+ * This card used to open an in-app viewer: a `WebView` around YouTube's IFrame API,
+ * with its own controller, reducer, transport and failure cards. It was removed
+ * because the one thing it could not guarantee was the picture. A cross-origin video
+ * plane inside a Compose-composited native view can report `onReady`, run its audio
+ * and never attach - the black frame the viewer's whole state machine was written
+ * around. The fixes that removed the iframe's transform and waited for the first
+ * PLAYING state made the page more correct without making the picture provable: it
+ * still depended on Chromium's layer tree. YouTube's own app has the decoder, the
+ * controls, the background rules and the reader's account; handing the video to it
+ * is both less code and a better player.
  *
- * ## The id is validated before a player is built
+ * ## The tap never does nothing
  *
- * AniList sends a YouTube **id**, not a stream, and only an id YouTube could have
- * issued is a video. The embed builder drops anything outside that alphabet, so a
- * malformed id would open the viewer on an empty frame - a black player with no way
- * to tell it from a trailer that refused to play. Those taps go to the browser
- * instead: the card's own escape hatch, taken before the dead player is opened rather
- * than from inside it. See [TrailerResolver.isVideoId].
+ * A YouTube id that AniList actually issued opens the video: the YouTube app first,
+ * then any browser. A trailer with no YouTube id opens a Google search for the title
+ * instead, which is where a reader goes when there is no video to play. See
+ * [openTrailerExternally].
  */
 @Composable
 internal fun NovaTrailerCard(
     media: MediaNode,
     modifier: Modifier = Modifier
 ) {
-    val url = media.trailerYoutubeUrl ?: return
-    val trailerId = media.trailer?.id?.takeIf { it.isNotBlank() } ?: return
-    val videoId = trailerId.takeIf(TrailerResolver::isVideoId)
-    val context = LocalContext.current
-    // Keyed on [trailerId], not on the validated id: a trailer whose id YouTube could
-    // not have issued opens the browser instead of the player, and its card still
-    // draws - so the thumbnail has to be the one that was read, not the word "null"
-    // in a URL.
-    val thumbnail = remember(trailerId) { "https://img.youtube.com/vi/$trailerId/hqdefault.jpg" }
+    val trailer = media.trailer ?: return
+    val videoId = TrailerResolver.videoId(trailer.id, trailer.site)
+    // YouTube's poster is the one image the trailer object describes. The banner and
+    // then the cover keep the card drawable when a source sends a trailer with no
+    // playable id but a picture, so the Google fallback still has a button to tap.
+    val thumbnail = videoId
+        ?.let(TrailerResolver::thumbnailUrl)
+        ?.takeIf { it.isNotBlank() }
+        ?: trailer.thumbnail?.takeIf { it.isNotBlank() }
+        ?: media.bannerImage?.takeIf { it.isNotBlank() }
+        ?: media.posterUrl?.takeIf { it.isNotBlank() }
     val shape = MaterialTheme.shapes.large
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -108,13 +108,7 @@ internal fun NovaTrailerCard(
         animationSpec = ExpressiveMotion.FastColorEffects,
         label = "nova_trailer_scrim"
     )
-    // Saved, not remembered: the reason to rotate a phone with this open is to
-    // watch the trailer on its side, and a configuration change rebuilt the tree -
-    // so the one moment the reader asked for landscape was the moment the player
-    // closed, leaving the page they came from. The dialog reopens and the embed
-    // reloads from the start: a WebView belongs to the activity that created it
-    // and cannot outlive a recreation, which is a restart, not a resume.
-    var playing by rememberSaveable(videoId) { mutableStateOf(false) }
+    val context = LocalContext.current
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
@@ -129,13 +123,17 @@ internal fun NovaTrailerCard(
             .clickable(
                 interactionSource = interactionSource,
                 role = Role.Button,
-                onClickLabel = "Play the official trailer"
-            ) {
-                if (videoId != null) {
-                    playing = true
+                onClickLabel = if (videoId != null) {
+                    "Open the official trailer on YouTube"
                 } else {
-                    openTrailerExternally(context, url)
+                    "Search for the official trailer on Google"
                 }
+            ) {
+                openTrailerExternally(
+                    context = context,
+                    url = videoId?.let(TrailerResolver::watchUrl),
+                    query = "${media.displayName} official trailer"
+                )
             }
             .testTag("nova_info_trailer_card")
     ) {
@@ -144,14 +142,16 @@ internal fun NovaTrailerCard(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
         ) {
-            AsyncImage(
-                model = thumbnail,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .unseamedCover()
-            )
+            if (thumbnail != null) {
+                AsyncImage(
+                    model = thumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .unseamedCover()
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -174,15 +174,22 @@ internal fun NovaTrailerCard(
                         scaleX = playScale
                         scaleY = playScale
                     }
-                    .testTag("nova_info_trailer_play")
+                    .testTag("nova_info_trailer_action")
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = AppVectorIcons.Play,
+                        // A play glyph over a poster means "watch"; a search glyph
+                        // means the trailer has no video here and the tap looks for
+                        // one. The two are not the same promise.
+                        imageVector = if (videoId != null) {
+                            AppVectorIcons.Play
+                        } else {
+                            AppVectorIcons.Search
+                        },
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier
-                            .padding(start = 3.dp)
+                            .padding(start = if (videoId != null) 3.dp else 0.dp)
                             .size(26.dp)
                     )
                 }
@@ -194,7 +201,7 @@ internal fun NovaTrailerCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Official trailer",
+                    text = if (videoId != null) "Official trailer" else "Find the trailer",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -209,33 +216,39 @@ internal fun NovaTrailerCard(
             }
         }
     }
-
-    if (playing && videoId != null) {
-        NovaTrailerViewer(
-            videoId = videoId,
-            title = media.displayName,
-            fallbackUrl = url,
-            onDismiss = { playing = false }
-        )
-    }
 }
 
 /** The YouTube app's package. A trailer goes there before it goes to a browser. */
 private const val YOUTUBE_APP_PACKAGE = "com.google.android.youtube"
 
 /**
- * Hands a trailer to the YouTube app when it is installed, and to the shared opener when not.
+ * Hands a trailer to YouTube, and to Google when there is no video to hand over.
  *
- * This is what other Android apps do with a YouTube link: the YouTube app plays it
- * with its own controls, its own background rules and the reader's account, where a
- * browser tab shows a web page. The package is set on the intent rather than checked
- * beforehand, because the attempt is the check: startActivity throws when no app is
- * installed for it, and that exception is the signal to use the browser instead.
+ * The YouTube app is tried first because it plays the video with its own controls,
+ * its own background rules and the reader's account; a browser tab is the next best
+ * player and the same video. The package is set on the intent rather than checked
+ * beforehand, because the attempt is the check: `resolveActivity` on an implicit
+ * `https` intent is filtered by package visibility, and a positive answer there is
+ * not a promise that `startActivity` will find it.
+ *
+ * When [url] is null - AniList sent a trailer id that is not YouTube's - or when
+ * neither the app nor a browser will take the video, [query] becomes a Google
+ * search. That is the case the old viewer answered with a black frame and a failure
+ * card; a search is the honest answer to "there is no video here".
+ * [openExternalUrlOrCopy] keeps the search URL on the clipboard if the device has
+ * nothing that can open Google either, so the tap still returns something.
  */
-internal fun openTrailerExternally(context: Context, url: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        .setPackage(YOUTUBE_APP_PACKAGE)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (runCatching { context.startActivity(intent) }.isSuccess) return
-    openExternalUrlOrCopy(context, url)
+internal fun openTrailerExternally(
+    context: Context,
+    url: String?,
+    query: String
+) {
+    if (url != null) {
+        val youtube = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .setPackage(YOUTUBE_APP_PACKAGE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(youtube) }.isSuccess) return
+        if (openExternalUrl(context, url)) return
+    }
+    openExternalUrlOrCopy(context, TrailerResolver.googleSearchUrl(query))
 }

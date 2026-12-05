@@ -115,16 +115,6 @@ class CountedCopyTest {
     }
 
     @Test
-    fun `the embed host match survives a Turkish lower case`() {
-        val source = ui("components/detail/info/trailer/TrailerEmbedPage.kt")
-        assertTrue(
-            "the trailer host is lower-cased without a locale, so an upper-case host the " +
-                "player navigates to stops matching itself on a Turkish phone",
-            source.contains("lowercase(Locale.ROOT)")
-        )
-    }
-
-    @Test
     fun `a notification status is lower-cased with the root locale`() {
         val source = ui("screens/notifications/NotificationActivityScreen.kt")
         assertTrue(

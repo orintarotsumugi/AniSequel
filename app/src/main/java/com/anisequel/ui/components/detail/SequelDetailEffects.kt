@@ -104,14 +104,26 @@ internal fun DetailPaletteEffect(
         // Most specific first: the cover's own pixels, then AniList's dominant
         // colour, then the brand. A grey cover produces no seed, and the page
         // should still recolour to something the reader recognises.
+        //
+        // AniList sends `coverColor` lowercase, and the quantizer writes uppercase;
+        // the layer is normalised here so the sheet, the stored accent and the
+        // retained marker are one spelling of the colour the reader is seeing.
+        val posterHex = ArgbHex.normalize(media.posterColor)
         val colorHex = seed?.let { ArgbHex.format(it) }
-            ?: media.posterColor
+            ?: posterHex
             ?: "#0057B7"
+        // Retain means "keep what I am looking at", and the brand blue is not what
+        // the reader is looking at: a title with neither a cover seed nor an
+        // AniList colour used to persist that guess as the kept colour, replacing
+        // the show they actually chose with a blue no title ever had. The guess
+        // still previews while the sheet is open; it just does not claim the
+        // accent, so closing the sheet leaves the previous kept colour in place.
+        val keepsThisColor = seed != null || posterHex != null
 
         themeWrite {
             themePreferences.applyAnimeColorLayer(
                 colorHex = colorHex,
-                retain = themeSettings.animeThemeRetainColor
+                retain = themeSettings.animeThemeRetainColor && keepsThisColor
             )
         }
     }
