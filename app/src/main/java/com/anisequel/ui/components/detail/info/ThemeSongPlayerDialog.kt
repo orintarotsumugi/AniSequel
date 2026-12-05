@@ -2,11 +2,6 @@ package com.anisequel.ui.components.detail.info
 
 import android.content.Context
 import android.content.pm.ActivityInfo
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.net.Uri
-import android.widget.MediaController
-import android.widget.VideoView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -19,7 +14,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -57,10 +50,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
 import com.anisequel.data.model.ThemeSong
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -68,6 +59,7 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.findActivity
 import com.anisequel.ui.components.openExternalUrlOrCopy
+import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.theme.DialogImmersiveEffect
 import com.anisequel.ui.theme.LocalImmersiveMode
 
@@ -84,8 +76,18 @@ import com.anisequel.ui.theme.LocalImmersiveMode
  * then ExoPlayer would put a media dependency and a second surface lifecycle
  * into a page whose whole job is reading, to replace a VideoView the platform
  * already ships. VideoView handles the WebM streams AnimeThemes serves on
- * API 31+, and MediaController supplies seek and play/pause without a custom
- * transport row.
+ * API 31+.
+ *
+ * ## The transport is the app's, and one of them
+ *
+ * The video stage used to attach a `MediaController`, which brought a seek bar and
+ * a play/pause drawn in the platform's own colours, and the audio stage had a
+ * single play button because `MediaController` only anchors to a video surface. A
+ * six-second theme could be paused but not scrubbed, and the two tracks offered
+ * different controls for the same song. `ThemeSongPlaybackStages.kt` now drives both
+ * from one `ThemeSongPlaybackState`, so the timeline, the clock and the glyph are
+ * the same objects whichever track is up - and the dialog's portrait sheet has the
+ * same controls the theatre does.
  *
  * ## The track is chosen on evidence
  *
@@ -107,9 +109,10 @@ import com.anisequel.ui.theme.LocalImmersiveMode
  *
  * ## What is deliberately absent
  *
- * No auto-advance, no queue, no PiP and no background playback. The dialog
- * starts the track the user tapped and stops when it closes. Playback state is
- * local to this surface; nothing here outlives it.
+ * No auto-advance, no queue, no PiP and no background playback. The dialog starts
+ * the track the user tapped and stops when it closes - including when the screen it
+ * was on goes away, which the platform never tells a dialog on its own. Playback
+ * state is local to this surface; nothing here outlives it.
  */
 @Composable
 internal fun ThemeSongPlayerDialog(
@@ -161,6 +164,22 @@ internal fun ThemeSongPlayerDialog(
     DisposableEffect(activity, theme.label) {
         onDispose { activity?.requestedOrientation = initialOrientation }
     }
+    // A dialog is not a destination, so the platform never stops it: the theme used
+    // to keep playing behind the home screen and behind the page it was opened from.
+    // `rememberIsResumed` reads the Activity's lifecycle rather than the dialog
+    // window's, which can stay RESUMED while the app is gone. The first reading is
+    // not a transition, and coming back does not restart the track - the reader
+    // pressed play once, and a track that resumes by itself is not something they
+    // asked for.
+    val resumed = rememberIsResumed()
+    var allowPlayback by remember(theme.label) { mutableStateOf(true) }
+    var lastResumed by remember(theme.label) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(resumed) {
+        val previous = lastResumed
+        lastResumed = resumed
+        if (previous == null) return@LaunchedEffect
+        allowPlayback = resumed
+    }
     val downloadPlan = theme.downloadPlan(useAudio)
  val startDownload: () -> Unit = { startThemeSongDownload(context, downloadPlan) }
     ThemeSongPlayerWindow(
@@ -175,6 +194,7 @@ internal fun ThemeSongPlayerDialog(
  audioFailed = audioFailed,
  external = external,
  theater = theater,
+ paused = !allowPlayback,
  downloadPlan = downloadPlan
  ),
  onUseAudio = { useAudio = it },
@@ -211,6 +231,7 @@ private fun ThemeSongPlayerWindow(
  val audioFailed = state.audioFailed
  val external = state.external
  val theater = state.theater
+ val paused = state.paused
  val downloadPlan = state.downloadPlan
  val startDownload: () -> Unit = { startThemeSongDownload(context, downloadPlan) }
  Dialog(
@@ -245,7 +266,9 @@ private fun ThemeSongPlayerWindow(
             ) {
                 if (!theater) Spacer(modifier = Modifier.height(4.dp))
                 ThemeSongPlayerHeader(
-                    themeLabel = theme.label,
+                    // The badge's OP1/ED2 is jargon on the card it came from; the
+                    // player has the room to say which half of the show this is.
+                    themeLabel = theme.kindLabel,
                     themeTitle = theme.title,
                     canDownload = downloadPlan != null,
                     theater = theater,
@@ -268,8 +291,10 @@ private fun ThemeSongPlayerWindow(
                     artworkUrl = theme.artworkUrl,
                     title = theme.title,
                     artist = theme.artist,
+                    kind = theme.kindLabel,
                     external = external,
                     fullscreen = theater,
+                    paused = paused,
                     onVideoFailed = {
  onVideoFailed()
  if (audio == null) onAudioFailed()
@@ -316,6 +341,7 @@ private data class ThemeSongPlayerWindowState(
  val audioFailed: Boolean,
  val external: String?,
  val theater: Boolean,
+ val paused: Boolean,
  val downloadPlan: ThemeSongDownloadPlan?
 )
 
@@ -516,8 +542,10 @@ private fun ColumnScope.ThemeSongPlayerStage(
     artworkUrl: String?,
     title: String?,
     artist: String?,
+    kind: String?,
     external: String?,
     fullscreen: Boolean = false,
+    paused: Boolean = false,
     onVideoFailed: () -> Unit,
     onAudioFailed: () -> Unit,
     onPlayAudio: (() -> Unit)?,
@@ -534,16 +562,21 @@ private fun ColumnScope.ThemeSongPlayerStage(
         if (checkingVideo) {
             CheckingStage()
         } else if (!useAudio && video != null && !videoFailed) {
-            VideoStage(
+            ThemeSongVideoStage(
                 url = video,
+                fullscreen = fullscreen,
+                paused = paused,
                 onFailure = onVideoFailed
             )
         } else if (useAudio && audio != null && !audioFailed) {
-            AudioStage(
+            ThemeSongAudioStage(
                 url = audio,
                 artworkUrl = artworkUrl,
                 title = title,
                 artist = artist,
+                kind = kind,
+                fullscreen = fullscreen,
+                paused = paused,
                 onFailure = onAudioFailed
             )
         } else {
@@ -554,186 +587,6 @@ private fun ColumnScope.ThemeSongPlayerStage(
                     { onOpenExternal(url) }
                 }
             )
-        }
-    }
-}
-
-/**
- * A framework VideoView, with the platform controller anchored to it.
- *
- * The controller is the reason this is not a custom transport row: it brings
- * seek, play/pause and the elapsed-time readout, and it already knows how to
- * hide itself. The view is stopped in onDispose; a dialog that closes during
- * buffering must not leave a MediaPlayer holding the decoder.
- */
-@Composable
-private fun VideoStage(url: String, onFailure: () -> Unit) {
-    val holder = remember(url) { VideoViewHolder() }
-
-    DisposableEffect(url) {
-        onDispose {
-            holder.view?.stopPlayback()
-            holder.view = null
-        }
-    }
-
-    AndroidView(
-        factory = { context ->
-            VideoView(context).apply {
-                val controller = MediaController(context)
-                controller.setAnchorView(this)
-                setMediaController(controller)
-                setOnPreparedListener { player ->
-                    if (holder.view === this) {
-                        player.isLooping = false
-                        start()
-                        controller.show()
-                    }
-                }
-                setOnErrorListener { _, _, _ ->
-                    if (holder.view === this) onFailure()
-                    true
-                }
-                setOnCompletionListener {
-                    if (holder.view === this) controller.show()
-                }
-                holder.view = this
-                setVideoURI(Uri.parse(url))
-            }
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-    )
-}
-
-/** A plain holder, not Compose state: the view is written in the factory. */
-private class VideoViewHolder(var view: VideoView? = null)
-
-/**
- * The audio-only track, for a theme whose video is missing or refused above.
- *
- * MediaPlayer rather than a second VideoView: there is no picture, and a
- * video surface for an .ogg is a decoder asked to do nothing. The play button
- * is the only transport the audio needs; the dialog owns the lifetime and
- * releases the player on close.
- */
-@Composable
-private fun AudioStage(
-    url: String,
-    artworkUrl: String?,
-    title: String?,
-    artist: String?,
-    onFailure: () -> Unit
-) {
-    val player = remember(url) { mutableStateOf<MediaPlayer?>(null) }
-    var playing by remember(url) { mutableStateOf(false) }
-
-    DisposableEffect(url) {
-        // A prepare can outlive a rapid close. The callback then runs against a
-        // released player, so both it and the error path check this flag first.
-        var disposed = false
-        val mediaPlayer = MediaPlayer()
-        try {
-            mediaPlayer.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            mediaPlayer.setDataSource(url)
-            mediaPlayer.setOnPreparedListener { prepared ->
-                if (!disposed) {
-                    runCatching { prepared.start() }
-                        .onSuccess { playing = true }
-                        .onFailure { onFailure() }
-                }
-            }
-            mediaPlayer.setOnCompletionListener { if (!disposed) playing = false }
-            mediaPlayer.setOnErrorListener { _, _, _ ->
-                if (!disposed) {
-                    playing = false
-                    onFailure()
-                }
-                true
-            }
-            mediaPlayer.prepareAsync()
-            player.value = mediaPlayer
-        } catch (e: Exception) {
-            runCatching { mediaPlayer.release() }
-            onFailure()
-        }
-        onDispose {
-            disposed = true
-            player.value = null
-            runCatching { mediaPlayer.stop() }
-            runCatching { mediaPlayer.release() }
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        artworkUrl?.let { art ->
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.66f))
-            )
-        }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(24.dp)
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = Color.White.copy(alpha = 0.92f),
-                modifier = Modifier
-                    .size(72.dp)
-                    .clickable(role = Role.Button) {
-                        player.value?.let { mediaPlayer ->
-                            runCatching {
-                                if (mediaPlayer.isPlaying) {
-                                    mediaPlayer.pause()
-                                    playing = false
-                                } else {
-                                    mediaPlayer.start()
-                                    playing = true
-                                }
-                            }.onFailure { onFailure() }
-                        }
-                    }
-                    .testTag("theme_player_toggle")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (playing) AppVectorIcons.Pause else AppVectorIcons.Play,
-                        contentDescription = if (playing) "Pause" else "Play",
-                        tint = Color.Black.copy(alpha = 0.86f),
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-            }
-            title?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
-                )
-            }
-            artist?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.72f)
-                )
-            }
         }
     }
 }

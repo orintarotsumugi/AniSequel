@@ -43,6 +43,23 @@ data class ThemeSong(
 ) {
     val isOpening: Boolean get() = type.equals("OP", ignoreCase = true)
     val isEnding: Boolean get() = type.equals("ED", ignoreCase = true)
+
+    /**
+     * "Opening 1", "Ending 2": what the badge's OP1/ED2 means, in words.
+     *
+     * The card has a badge's width to say OP1 and a reader who knows the shorthand;
+     * the player opens on its own screen and has the room to spell it out, which is
+     * also the only way the surface says which half of the show is playing. The
+     * sequence is read off the label because that is where AnimeThemes puts it: the
+     * model has no separate number, and inventing one from the list position would
+     * number an ending 1 as "Ending 3" when it follows two openings.
+     */
+    val kindLabel: String
+        get() {
+            val kind = if (isEnding) "Ending" else "Opening"
+            val sequence = label.filter { it.isDigit() }
+            return if (sequence.isEmpty()) kind else "$kind $sequence"
+        }
 }
 
 /**
