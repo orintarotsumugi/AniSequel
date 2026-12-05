@@ -278,9 +278,10 @@ itself and answered with error 152, "This video is unavailable" - which was ever
 trailer, not one bad id. `loadDataWithBaseURL` turns that base URL into the
 `Referer` header YouTube now refuses embeds without (error 153), and the
 `origin`/`widget_referrer` player vars name the same value or the IFrame API's
-messages are discarded. The iframe itself still loads from
-`youtube-nocookie.com`: the origin names the page, the host names the player, and
-they are deliberately different. The watch-page rule matters for the same report:
+messages are discarded. The player itself still loads from
+`youtube-nocookie.com` - it is the `host` player var - because the origin names the
+page, the host names the player, and they are deliberately different. The watch-page
+rule matters for the same report:
 YouTube's only action on a refused video is "Watch on YouTube", and letting that
 load in the player replaced the video with the watch page in a 16:9 hole with no
 back button.
@@ -300,7 +301,7 @@ Visibility alone was not enough: the wrapper used to load with `autoplay=1` and 
 `onReady` called `playVideo()` while the WebView was still `INVISIBLE`. Chromium can
 run the page's audio in that state, but it has no visible view to attach the video
 surface to, and revealing the WebView after playback began can leave the picture
-behind. The iframe now loads without autoplay, `onReady` only reports, and the factory
+behind. The page now loads without autoplay, `onReady` only reports, and the factory
 shows the WebView and posts the play command on the next animation frame. That is the
 only automatic playback start; see `createNovaTrailerPlayer`.
 
@@ -4698,11 +4699,12 @@ player inside a `WebView`, which is what this is. Google's newer in-app path is 
 WebView Media Integrity API, which needs an attested app id issued through Play
 services; that is the direction, not something this change could adopt.
 
-The embed is a **nocookie** frame (`youtube-nocookie.com/embed/ID`) with
-`playsinline=1`, `rel=0`, `fs=1` and `enablejsapi=1`. Inline playback is what keeps the
-video in the frame instead of handing the screen to the system player; `fs=1` keeps the
-embed's own fullscreen button, which is routed to the dialog's window by
-`NovaTrailerChromeClient`.
+The player is created **by the API**, in a page this app writes: an empty `<div id="p">`
+is handed to `new YT.Player("p", {host, videoId, playerVars})` and the API builds the
+frame itself. That is not a style choice - see the next section. `playsinline: 1` keeps the
+video in the frame instead of handing the screen to the system player, `rel: 0` keeps the
+end screen to the same channel, and `fs: 1` keeps the embed's own fullscreen button, which
+is routed to the dialog's window by `NovaTrailerChromeClient`.
 
 ### The two errors that made every trailer fail
 
@@ -4717,8 +4719,9 @@ like "the video is unavailable" rather than like a bug in the app:
   origin of `https://www.youtube.com` is read as YouTube embedding itself, and the
   whole library comes back as 152. The origin here is
   `https://com.aistudio.anisequel.app` — a real `https` origin, unique to this app, and
-  not a YouTube host. The iframe still loads from `youtube-nocookie.com`; the origin
-  names the page, the host names the player, and they are not the same value.
+  not a YouTube host. The player still loads from `youtube-nocookie.com` - it is the
+  `host` player var now - because the origin names the page and the host names the
+  player, and they are not the same value.
 
 ### The protocol: console out, script in
 
@@ -4732,8 +4735,9 @@ boundary is crossed, so a prefix that drifts fails a JVM test instead of a devic
 `snapshot()` returns `[position, duration, state]` as a **JSON array**, not a string:
 `evaluateJavascript` hands its result back serialised, so a string arrives double-quoted
 and escaped, and an array parses without a JSON reader. That is why the viewer polls it
-four times a second while playing (`NOVA_TRAILER_PROGRESS_TICK_MILLIS`) and not at all
-while the reader is dragging the timeline.
+four times a second while the viewer is open (`NOVA_TRAILER_PROGRESS_TICK_MILLIS`) - see
+the 2.7.6 section for why that key is the viewer and not playback - and not at all while
+the reader is dragging the timeline.
 
 A refusal is final for the attempt: YouTube can emit `onReady` *after* `onError` for the
 same frame, and accepting it hid the explanation while its error card sat in the hole.
@@ -4748,7 +4752,7 @@ black" report. So:
 
 - `alpha = 1f` always, and the reveal is a `visibility` switch
   (`WebView.visibility = View.VISIBLE` once YouTube says ready), never a fade.
-- **Playback starts only after that switch.** The iframe has no `autoplay=1` and
+- **Playback starts only after that switch.** The page has no `autoplay: 1` and
   `onReady` does not call `playVideo()`; the factory shows the view and posts the play
   command on the next animation frame. A hidden WebView can play audio without ever
   attaching Chromium's video surface, and showing it afterwards does not guarantee the
@@ -4779,7 +4783,7 @@ truth is a `WebView` the composition owns, and it needs no scope.
 - **Background**: `rememberIsResumed()` reports false on its first frame, so only a
   transition counts; on leaving, the page is sent a pause *and* `WebView.onPause()` (the
   view call stops timers and releases audio focus but does not pause the `<video>`, which
-  was started inside the iframe).
+  is inside the player's own frame).
 - **Retry**: increments `attempt`, which re-keys the `AndroidView` so a *new* `WebView` is
   built. Reloading the same page would reuse the script state that just failed.
 
@@ -4885,3 +4889,92 @@ nothing outside the notification boundary had to change - but the node is total
 in the same way now. Adopting Apollo, or AniSync's per-member domain classes,
 would have been a second notification architecture in an app that already has
 one.
+
+## 2.7.6: the trailer's player is created by the API, not bound to the app's frame
+
+### The one line that made every trailer blank
+
+The wrapper page used to hold the frame itself:
+
+    <iframe id="p" src="https://www.youtube-nocookie.com/embed/ID?enablejsapi=1...">
+    var player = new YT.Player("p", { events: { ... } });
+
+`new YT.Player(elementId)` **binds** to an existing frame, and the IFrame API only
+binds to a frame on its own origin. This page is served under the app's origin
+(`https://com.aistudio.anisequel.app`, which error 152 makes mandatory), so the
+frame was always cross-origin: the API's bind never completed, `onReady` never
+fired, and `onError` did not either - a refused video would at least have said so.
+The app waited out the twenty-second watchdog on a spinner and then drew "YouTube
+did not answer in time", or, when the reveal fallback fired first, revealed a view
+playing a video the API had no handle on: no picture, no sound, no controls
+answering. Every trailer, on every device, which is why 2.7.5's autoplay and layer
+changes changed nothing.
+
+The API has to **create** the player, which it can do from any origin:
+
+    <div id="p"></div>
+    var player = new YT.Player("p", {
+      host: "https://www.youtube-nocookie.com",
+      videoId: "ID",
+      width: "100%", height: "100%",
+      playerVars: { playsinline: 1, rel: 0, modestbranding: 1, fs: 1,
+                    enablejsapi: 1, origin: "https://com.aistudio.anisequel.app",
+                    widget_referrer: "https://com.aistudio.anisequel.app" }
+    });
+
+The host stays `youtube-nocookie.com`; it is a player var now instead of an `src`.
+Nothing about the surrounding design changed - the console protocol, the app-owned
+origin, the visibility switch, no autoplay - because none of it was ever reached.
+`NovaTrailerViewerTest` refuses an `<iframe>` in the wrapper: a test that allows one
+back in is a test that allows this bug back in.
+
+### A load gated on a view that is invisible by design
+
+The factory loaded the page from an `OnGlobalLayoutListener` that first asked
+`webView.isShown`. That is false for a view that is `INVISIBLE`, and the view is
+`INVISIBLE` until the first signal arrives, which cannot arrive from a page that has
+not been loaded. The gate waited on the reveal and the reveal waited on the gate, so
+the page loaded on the seven-second fallback at best. It now waits for
+`isAttachedToWindow` and a non-zero size - what a load actually needs - and gates
+playback, not loading, on visibility. The reveal had the same `isShown` mistake in
+its own body and was dead code for it.
+
+### The timeline was keyed on the wrong event
+
+The progress poll ran under `LaunchedEffect(session.isPlaying)`, so it started only
+after a *playing* state event and stopped the moment the player paused or buffered.
+A player that was already playing when the dialog opened never started it, and the
+clock and the seek bar sat at zero under a running picture - which reads as "the
+timeline does not work", not as "the poll never ran". It is keyed on `session.started`
+now, set by the viewer's first frame, with `session.attempt` so a retry restarts it.
+The page answers `[-1,-1,-1]` until it has a player, and the session drops that
+reading, so asking early costs nothing.
+
+### A dead renderer, and a dead page
+
+Two ways the viewer used to freeze with no explanation: Chromium can kill the
+renderer under memory pressure (`onRenderProcessGone`, leaving the last frame on
+screen with every script gone - no play, no pause, no clock, no signal until the
+watchdog), and a failed main-frame load left an empty view under live chrome. Both
+arrive as `Failed(-4)` / `Failed(-3)` and offer a retry. `onRenderProcessGone`
+returns `true`: returning `false` tells the platform to kill the app along with the
+renderer.
+
+### Fullscreen belongs to the dialog
+
+YouTube's `fs=1` button hands Chromium a `CustomView`, and the chrome client used to
+attach it to the activity's `DecorView` - which is *behind* the dialog, so the
+fullscreen video played under the app's own surface: a black screen with sound. The
+view is hosted in the dialog's own window now (`NovaTrailerFullScreen`, an
+`AndroidView` over a `FrameLayout` this class owns), the dialog dims to zero and
+goes fullscreen, and both are undone when Chromium takes the view back.
+
+### Two smaller ones
+
+- `seekTo` formatted its seconds with the device locale. On a phone set to a comma
+  decimal separator the page received `seekTo(30,500, true)`, which is four
+  arguments of nonsense, and the seek silently did nothing. It formats with
+  `Locale.US`.
+- The trailer card's poster came from `img.youtube.com` while every host the player
+  itself is allowed to load is allowlisted. It uses `i.ytimg.com`, the same picture
+  on a host that is already trusted.

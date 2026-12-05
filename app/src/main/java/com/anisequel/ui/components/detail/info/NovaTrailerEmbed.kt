@@ -3,15 +3,33 @@ package com.anisequel.ui.components.detail.info
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.view.View
-import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.view.WindowManager
+import android.widget.FrameLayout
 import android.webkit.ConsoleMessage
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogWindowProvider
 import com.anisequel.ui.components.openExternalUrlOrCopy
-import java.net.URLEncoder
+import com.anisequel.ui.theme.LocalImmersiveMode
+import com.anisequel.ui.theme.applyImmersiveMode
 import java.util.Locale
 
 /**
@@ -27,7 +45,7 @@ import java.util.Locale
  * Chromium that does the job nothing else can, contained. It is also why this is the one
  * `WebView` in the app with JavaScript enabled: the player *is* a web app, and without
  * scripting the embed is a black rectangle. Everything a document could do with that is
- * closed off instead - the page is a fixed wrapper holding one iframe, the only hosts it
+ * closed off instead - the page is a fixed wrapper holding one player, the only hosts it
  * may load are YouTube's, and a navigation that is not the player's own pages is
  * cancelled here.
  *
@@ -37,13 +55,13 @@ import java.util.Locale
  * scale compositing around its video surface can leave audio and player chrome
  * visible while the video plane is black. The view therefore stays fully opaque and
  * switches visibility discretely: it starts `INVISIBLE` and becomes `VISIBLE` only
- * when the page says the player is ready (or the reveal watchdog decides a slow load
- * has to show something). The Compose loading ring sits above it only while it is
- * invisible, rather than trying to fade through a native video surface. Playback is
- * requested only after that switch: the embed loads without `autoplay=1`, and the
- * factory sends `playVideo()` on the frame after the view is shown, so the page is
- * never asked to play into a hidden WebView. The view is also left on the platform's
- * default layer; see the layer comment below.
+ * when there is a first image to show - YouTube's poster, or the player's own state -
+ * or when the reveal watchdog decides a slow load has to show something. The Compose
+ * loading ring sits above it only while it is invisible, rather than trying to fade
+ * through a native video surface. Playback is requested only after that switch: the
+ * embed loads without `autoplay=1`, and the factory sends `playVideo()` on the frame
+ * after the view is shown, so the page is never asked to play into a hidden WebView. The
+ * view is also left on the platform's default layer; see the layer comment below.
  *
  * ## The protocol: console in, script out
  *
@@ -52,11 +70,22 @@ import java.util.Locale
  * for one string to arrive. Commands and readings go *in* through
  * `evaluateJavascript`, which is a one-shot call the page cannot reach back through.
  *
- * The old protocol only had the events - so the viewer could tell whether the video was
- * playing but not where it was, and a seek bar was impossible. `snapshot()` now returns
- * `[position, duration, state]` as a JSON array (`evaluateJavascript` hands back the
- * value serialised, and an array needs no un-escaping; a string would arrive
- * double-quoted and escaped) and the viewer polls it while playing.
+ * `snapshot()` returns `[position, duration, state]` as a JSON array
+ * (`evaluateJavascript` hands back the value serialised, and an array needs no
+ * un-escaping; a string would arrive double-quoted and escaped) and the viewer polls it
+ * while playing.
+ *
+ * ## What was wrong before this version
+ *
+ * The page used to be a wrapper document holding a plain `<iframe>`, and the IFrame API
+ * was pointed at that iframe by id. That cannot work: the API refuses to attach to a
+ * frame that lives on another origin (`youtube-nocookie.com`), so `onReady` never fired.
+ * Every trailer therefore sat on the spinner until the reveal watchdog showed an
+ * INVISIBLE view - a black, silent frame - and the failure watchdog then replaced it with
+ * "YouTube did not answer in time". Nothing about the id, the network or the origin was
+ * at fault; the player and the page speaking to it were never in the same frame. The
+ * document now lets the IFrame API *create* the player, which is the only supported way
+ * for a page this app wrote to command a YouTube player: see [novaTrailerEmbedHtml].
  */
 @Suppress("SetJavaScriptEnabled", "OVERRIDE_DEPRECATION")
 internal fun createNovaTrailerPlayer(
@@ -64,41 +93,54 @@ internal fun createNovaTrailerPlayer(
     html: String,
     isDismissing: () -> Boolean,
     onReveal: () -> Unit,
+    onEngineReady: () -> Unit,
     onSignal: (NovaTrailerSignal) -> Unit
 ): WebView {
     val webView = WebView(context)
     var revealed = false
-    // Set by the page's onReady. Until then the failure watchdog has work to do.
+    // The player exists, so playback may be asked for. That is not the same as having
+    // a picture - the `Still` signal is - and the reveal does not wait for either.
     var ready = false
-    // Show the view, and optionally start playback once it is actually visible.
+    // Swap the view to VISIBLE, which is the only reveal this file performs.
     //
-    // The IFrame API's ready event and the reveal watchdog can both ask to show the
-    // view, so the visibility half is idempotent. Playback is not tied to it: a slow
-    // page can be revealed by the watchdog and only become ready afterwards. Starting
-    // the player while the WebView is still INVISIBLE is the one ordering this file
-    // exists to avoid - Chromium has no visible view to attach the video surface to,
-    // so the page can run its audio with no picture. The page therefore has no
-    // `autoplay=1`, and its `onReady` does not call `playVideo()`; this is the only
-    // place automatic playback starts, after `visibility` has been switched and the
-    // frame that carries it has been posted.
-    val showPlayer: (Boolean) -> Unit = { play ->
+    // This is not tied to anything the page says: every signal, and the reveal
+    // watchdog, arrives *after* the view has been laid out and attached, which is what
+    // `loadWhenShown` waited for, so the page is already being drawn inside an
+    // INVISIBLE view. Hiding it until the page talks, and giving up on a page that is
+    // slow to talk, is what put a spinner over a playing video; the ring now covers only
+    // the moment before the first paint, and the picture is whatever Chromium has in
+    // the view. (The old reveal was gated on `isShown`, which is false for an INVISIBLE
+    // view - so the reveal could never have happened.) `alpha` is untouched: the view is
+    // opaque, only its visibility changes.
+    val showPlayer: () -> Unit = {
         if (!revealed && !isDismissing()) {
             revealed = true
             webView.visibility = View.VISIBLE
             onReveal()
         }
-        if (play && !isDismissing()) {
-            webView.postOnAnimation {
-                if (!isDismissing()) playNovaTrailer(webView)
-            }
-        }
     }
     // Everything the page says is dropped once the window is on its way out: a state
     // change arriving mid-fade would repaint a panel the reader has already closed.
     val deliver: (NovaTrailerSignal) -> Unit = { signal ->
-        if (signal is NovaTrailerSignal.Ready) {
-            ready = true
-            showPlayer(true)
+        when (signal) {
+            is NovaTrailerSignal.Ready -> {
+                ready = true
+                onEngineReady()
+                showPlayer()
+                // Playback is asked for only after the switch above, on the frame that
+                // carries it: starting the player while the WebView is still INVISIBLE
+                // is the ordering this file exists to avoid - Chromium has no visible
+                // view to attach the video surface to, so the page can run its audio
+                // with no picture. The page has no `autoplay=1`, and its `onReady` does
+                // not call `playVideo()`; this is the only place playback starts.
+                webView.postOnAnimation {
+                    if (!isDismissing()) playNovaTrailer(webView)
+                }
+            }
+            // YouTube's own UI is in the frame, so there is something to look at even
+            // before onReady: a refused video's error card, a consent prompt.
+            is NovaTrailerSignal.StateChanged, NovaTrailerSignal.Still -> showPlayer()
+            is NovaTrailerSignal.Failed -> Unit
         }
         if (!isDismissing()) onSignal(signal)
     }
@@ -140,16 +182,16 @@ internal fun createNovaTrailerPlayer(
         // check can send it out. With windows enabled and no `onCreateWindow`, the
         // same tap would do nothing at all.
         settings.setSupportMultipleWindows(false)
-        webChromeClient = NovaTrailerChromeClient(
-            webView = this,
-            onSignal = deliver
-        )
         settings.setSupportZoom(false)
         settings.builtInZoomControls = false
         settings.displayZoomControls = false
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
+        webChromeClient = NovaTrailerChromeClient(
+            webView = this,
+            onSignal = deliver
+        )
         webViewClient = object : WebViewClient() {
             // There is deliberately no `onPageFinished` reveal: it fires for the
             // wrapper, i.e. for the HTML this app wrote, and not for the player.
@@ -169,42 +211,89 @@ internal fun createNovaTrailerPlayer(
                 }
                 return true
             }
+            // A page that never arrives used to spin until the failure watchdog and then
+            // blame YouTube for not answering. The main frame is the only frame read
+            // here: the embed requests ads, posters and measurement beacons, and one of
+            // those failing is not the trailer failing.
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (request?.isForMainFrame != true || isDismissing()) return
+                deliver(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_LOAD_FAILED))
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?
+            ) {
+                if (request?.isForMainFrame != true || isDismissing()) return
+                deliver(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_LOAD_FAILED))
+            }
+
+            // Chromium killed the renderer under memory pressure. The view keeps its
+            // last pixels while every script, including the wrapper's, is gone, so the
+            // failure watchdog's 20 seconds would show a frozen frame. Returning true
+            // also stops the platform terminating the whole app for it.
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                if (!isDismissing()) {
+                    deliver(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_RENDERER_GONE))
+                }
+                return true
+            }
             // The deprecated `(WebView, String)` overload is gone rather
             // than suppressed: the platform stopped calling it in API 24
             // and `minSdk` is 31, so a second entry point to the same rule
             // could never fire.
         }
         // Not loaded here: a view built during composition has not been measured,
-        // and this page's frame is sized in percentages of the viewport - so a load
-        // that starts now lays the wrapper out against a frame with no size, and the
-        // embed takes the picture's size from the frame it was given. It waits for
-        // the first layout that has one.
+        // and this page's player is sized from the viewport - so a load that starts now
+        // lays the wrapper out against a frame with no size, and YouTube's player takes
+        // the picture's size from the frame it was given. It waits for a layout that has
+        // one.
+        //
+        // The condition used to include `isShown`, which is false while the view is
+        // INVISIBLE - so the page was never loaded until the reveal watchdog made it
+        // visible *after* seven seconds, and on a device where the watchdog's reveal then
+        // lost the race it was never loaded at all. An attached, laid-out view is all a
+        // load needs; the visibility switch above gates *playback*, not the document.
         var loadPending = true
-        // Nine parameters, not the four that matter: this is
-        // `View.OnLayoutChangeListener`, and a shorter lambda is not a SAM
-        // conversion - it is a compile error the debug build caught.
-        addOnLayoutChangeListener { _, _, _, right, bottom, _, _, _, _ ->
-            if (loadPending && right > 0 && bottom > 0) {
-                loadPending = false
-                webView.loadDataWithBaseURL(
-                    NOVA_TRAILER_BASE_URL, html, "text/html", "UTF-8", null
-                )
-            }
+        fun loadWhenShown() {
+            if (!loadPending || isDismissing()) return
+            if (!webView.isAttachedToWindow) return
+            if (webView.width <= 0 || webView.height <= 0) return
+            loadPending = false
+            webView.viewTreeObserver.removeLoadListener(loadListener)
+            webView.loadDataWithBaseURL(
+                NOVA_TRAILER_BASE_URL, html, "text/html", "UTF-8", null
+            )
         }
+        val loadListener = ViewTreeObserver.OnGlobalLayoutListener { loadWhenShown() }
+        // A listener, not the nine-parameter `addOnLayoutChangeListener` lambda whose
+        // argument list was easy to get wrong, and it is removed once the page is
+        // loading so it cannot keep the view alive.
+        viewTreeObserver.addOnGlobalLayoutListener(loadListener)
+        post { loadWhenShown() }
     }
     // Two watchdogs, not one, because they answer different questions.
     //
-    // The first is the old last-resort reveal: a page that says nothing at all - no
+    // The first is the last-resort reveal: a view whose page never says anything - no
     // WebView provider, a script the page declined to run - must stop being a spinner
     // eventually. Showing the surface at that point is right even on a slow network: the
-    // reader sees YouTube's own loading state rather than an error that may not be true.
+    // reader sees YouTube's own loading state, or its error card, rather than a ring that
+    // may be lying about what is happening.
     //
-    // The second is the new failure deadline. A player that never reports ready is a
+    // The second is the failure deadline. A player that never reports ready is a
     // player that will not play this video here, and the reader may only learn that from
     // the panel with a retry - a black frame and a spinner forever is the failure this
     // replaces. It is deliberately much later than the reveal, so a slow connection is
     // not mistaken for a broken one.
-    val revealTimeout = Runnable { showPlayer(false) }
+    val revealTimeout = Runnable { showPlayer() }
     val failureTimeout = Runnable {
         if (!ready && !isDismissing()) {
             onSignal(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_TIMEOUT))
@@ -230,6 +319,11 @@ internal fun createNovaTrailerPlayer(
     return webView
 }
 
+/** Removes a global-layout listener, on a tree that may already have been torn down. */
+private fun ViewTreeObserver.removeLoadListener(listener: ViewTreeObserver.OnGlobalLayoutListener) {
+    if (isAlive) removeOnGlobalLayoutListener(listener)
+}
+
 /**
  * The origin the wrapper page is loaded under, and the one the player is told it
  * is embedded in.
@@ -241,28 +335,33 @@ internal fun createNovaTrailerPlayer(
  * bad id. The app id is a real `https://` origin, is unique to this caller, and is
  * the identifier Google documents for a WebView embed - `loadDataWithBaseURL`
  * turns it into the `Referer` header, which is the identification YouTube now
- * refuses embeds without (error 153). The iframe itself still loads from
+ * refuses embeds without (error 153). The player itself still loads from
  * youtube-nocookie.com: the origin names the *page*, the host names the *player*,
  * and they are not supposed to be the same value here.
  */
 internal const val NOVA_TRAILER_ORIGIN = "https://com.aistudio.anisequel.app"
 internal const val NOVA_TRAILER_BASE_URL = "$NOVA_TRAILER_ORIGIN/"
-private val NOVA_TRAILER_ORIGIN_QUERY: String =
-    URLEncoder.encode(NOVA_TRAILER_ORIGIN, Charsets.UTF_8.name())
 
-/** The page's handle, mirrored in the script below. */
-private const val NOVA_TRAILER_HANDLE = "window.anisequelTrailer"
+/**
+ * The page's handle, and the script below that creates it. Both are names the page and
+ * the app agree on; `NovaTrailerViewerTest` pins that agreement.
+ */
+internal const val NOVA_TRAILER_HANDLE = "window.anisequelTrailer"
 
-/** The IFrame API reported that the player can be commanded. Carries its duration. */
-private const val NOVA_TRAILER_READY_PREFIX = "anisequel:trailer-ready:"
+/** The IFrame API reported that the player exists. Carries its duration. */
+internal const val NOVA_TRAILER_READY_PREFIX = "anisequel:trailer-ready:"
 
 /** Playback-state events forwarded from the IFrame API to Compose. */
 private const val NOVA_TRAILER_STATE_PREFIX = "anisequel:trailer-state:"
 
+/** The first frame, or the poster, is on screen. */
+private const val NOVA_TRAILER_STILL_PREFIX = "anisequel:trailer-still:"
+
 /**
- * A refusal: either the IFrame API's `onError` code, or one of the two codes this app
- * raises for a player that never appeared ([NOVA_TRAILER_CODE_TIMEOUT],
- * [NOVA_TRAILER_CODE_NO_PLAYER]).
+ * A refusal: either the IFrame API's `onError` code, or one of the codes this app
+ * raises for a player that never appeared or whose renderer was killed
+ * ([NOVA_TRAILER_CODE_TIMEOUT], [NOVA_TRAILER_CODE_NO_PLAYER],
+ * [NOVA_TRAILER_CODE_LOAD_FAILED], [NOVA_TRAILER_CODE_RENDERER_GONE]).
  *
  * Without this a refused video (101/150 owner blocked embeds, 100 removed, 153 a
  * missing referer) rendered YouTube's own "Video unavailable" card inside the 16:9
@@ -280,10 +379,16 @@ private const val NOVA_TRAILER_FAILURE_TIMEOUT_MILLIS = 20000L
  * One event from the wrapper page.
  *
  * A sealed type rather than three nullable fields on a lambda: the viewer has to react
- * to each of these differently - ready reveals and starts the progress clock, a state
- * change drives one glyph, a failure replaces the frame - and a bare `(Int) -> Unit`
- * with three callbacks is how the previous version ended up with five `mutableStateOf`
- * values that could disagree.
+ * to each of these differently - ready unlocks the clock, a first image reveals the
+ * surface, a state change drives one glyph, a failure replaces the frame - and a bare
+ * `(Int) -> Unit` with three callbacks is how the previous version ended up with five
+ * `mutableStateOf` values that could disagree.
+ *
+ * State and picture are separate signals because they are separate facts. A player can
+ * be playing while its iframe has not painted yet - readiness is not a picture - and it
+ * can paint its poster while it is still unstarted, `-1` (nothing to drive, but
+ * something to show). [Still] is YouTube's player saying it has its own UI up, which is
+ * the first point in the page's life at which the frame is not black.
  */
 internal sealed interface NovaTrailerSignal {
     /** The IFrame API's `onReady`. [durationSeconds] is 0 when the video has none. */
@@ -291,6 +396,9 @@ internal sealed interface NovaTrailerSignal {
 
     /** `onStateChange`: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued. */
     data class StateChanged(val state: Int) : NovaTrailerSignal
+
+    /** Something other than black is in the frame; the surface may be shown. */
+    data object Still : NovaTrailerSignal
 
     /** `onError`, or one of this app's own codes. */
     data class Failed(val code: Int) : NovaTrailerSignal
@@ -320,6 +428,7 @@ internal fun parseNovaTrailerSignal(message: String): NovaTrailerSignal? = when 
         .removePrefix(NOVA_TRAILER_STATE_PREFIX)
         .toIntOrNull()
         ?.let { NovaTrailerSignal.StateChanged(it) }
+    message.startsWith(NOVA_TRAILER_STILL_PREFIX) -> NovaTrailerSignal.Still
     message.startsWith(NOVA_TRAILER_ERROR_PREFIX) -> message
         .removePrefix(NOVA_TRAILER_ERROR_PREFIX)
         .toIntOrNull()
@@ -339,7 +448,7 @@ internal data class NovaTrailerSnapshot(
  *
  * Hand-parsed rather than through `org.json`: the payload is three numbers this app
  * wrote, and a parser that accepts only that cannot be surprised by what a page
- * returns. `[0,0,-1]` is the page's "not ready" answer and reads as state -1.
+ * returns. `[-1,-1,-1]` is the page's "not ready" answer and reads as state -1.
  */
 internal fun parseNovaTrailerSnapshot(raw: String?): NovaTrailerSnapshot? {
     val text = raw?.trim().orEmpty()
@@ -390,17 +499,24 @@ internal fun pauseNovaTrailer(player: WebView) =
 internal fun toggleNovaTrailer(player: WebView) =
     sendNovaTrailerCommand(player, NOVA_TRAILER_TOGGLE_JS)
 
-/** Seeks to an absolute second. The page clamps to the video's own duration. */
+/**
+ * Seeks to an absolute second. The page clamps to the video's own duration.
+ *
+ * Locale-pinned, because this number is spliced into a script: a device whose decimal
+ * separator is a comma would otherwise send `seekTo(12,5)`, which is a call with two
+ * arguments to a page that takes one.
+ */
 internal fun seekNovaTrailer(player: WebView, seconds: Float) {
     if (!seconds.isFinite()) return
-    sendNovaTrailerCommand(player, novaTrailerCall("seekTo($seconds)"))
+    val value = String.format(Locale.US, "%.3f", seconds.coerceAtLeast(0f))
+    sendNovaTrailerCommand(player, novaTrailerCall("seekTo($value)"))
 }
 
 /**
  * Asks the page where playback is, and hands the answer back if there is an answer.
  *
  * The callback runs on the main thread after the document has evaluated the script, so
- * a closed viewer simply never receives it. A page with no player answers `[-1,...]`
+ * a closed viewer simply never receives it. A page with no player answers `[-1,-1,-1]`
  * and [parseNovaTrailerSnapshot] passes that on; the session ignores a negative position.
  */
 internal fun readNovaTrailerSnapshot(
@@ -415,41 +531,103 @@ internal fun readNovaTrailerSnapshot(
 }
 
 /**
- * Routes YouTube's full-screen video surface above the Compose dialog.
+ * Hosts YouTube's full-screen video surface in the *dialog's* window.
  *
- * `fs=1` is on the frame, so a reader who taps fullscreen in the embed gets the real
- * thing: YouTube hands the platform a view, and it is attached to the dialog's root.
+ * YouTube hands a full-screen request to `onShowCustomView` as a view, and the view has
+ * to be attached somewhere. It used to be attached to `webView.rootView` - the
+ * WindowManager's DecorView, not the dialog's content - so the full-screen player
+ * appeared in the activity's window, *behind* the viewer dialog: a black screen, or the
+ * trailer still sitting on top of a full-screen video playing under it. A `Box` on the
+ * dialog's content is above the dialog's scrim and inside the window the reader is
+ * looking at, which is the only placement that shows the picture where the reader tap
+ * happened.
+ *
+ * The dialog's window also drops its dim and the system bars for the duration: a
+ * full-screen video under a 94%-black scrim is dark, and the bars are the one thing a
+ * full-screen player is not supposed to keep. Both are given back when YouTube reports
+ * the video closed, and again if the viewer is dismissed while it is still up.
+ */
+@Composable
+internal fun NovaTrailerFullScreen(controller: NovaTrailerChromeClient) {
+    val view = LocalView.current
+    val window = (view.parent as? DialogWindowProvider)?.window
+    DisposableEffect(controller, window) {
+        // The viewer zeroes the dim itself on the next frame (see `NovaTrailerDialog`),
+        // so this is the value to hand back, not the platform's default.
+        val previousDim = window?.attributes?.dimAmount ?: 0f
+        val wasImmersive = LocalImmersiveMode.current
+        controller.fullScreen = { full ->
+            when {
+                window == null -> Unit
+                full -> {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                    window.setDimAmount(0f)
+                    window.applyImmersiveMode(true)
+                }
+                else -> {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                    window.setDimAmount(previousDim)
+                    // Back to what the reader chose before the viewer opened, which may
+                    // be bars-visible - not always full screen.
+                    window.applyImmersiveMode(wasImmersive)
+                }
+            }
+        }
+        onDispose {
+            controller.fullScreen = null
+            if (controller.isFullScreen) {
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                window?.applyImmersiveMode(wasImmersive)
+            }
+        }
+    }
+    AndroidView(
+        factory = { controller.host.container },
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("nova_trailer_fullscreen")
+    )
+}
+
+/**
+ * The `WebChromeClient`: the full-screen surface, and no channel.
+ *
+ * Playback is reported through the console rather than through a JavaScript interface: a
+ * bridge is a callable surface exposed to a frame this app does not control, and all
+ * this needs is for one string to arrive.
  */
 @Suppress("OVERRIDE_DEPRECATION")
 internal class NovaTrailerChromeClient(
     private val webView: WebView,
     private val onSignal: (NovaTrailerSignal) -> Unit
 ) : WebChromeClient() {
-    private var customView: View? = null
-    private var customViewCallback: CustomViewCallback? = null
+    private val host = CustomViewHost(webView.context)
+
+    /**
+     * Whether YouTube's full-screen video is showing.
+     *
+     * Compose state, not a plain flag: the container has to be composed into the dialog
+     * when the request lands, and the request arrives from the page on a frame no
+     * composition is running for.
+     */
+    internal var isFullScreen by mutableStateOf(false)
+        private set
+
+    /** Told when the full-screen window has to change; installed by [NovaTrailerFullScreen]. */
+    internal var fullScreen: ((Boolean) -> Unit)? = null
 
     override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-        val root = webView.rootView as? ViewGroup
-        if (root == null || customView != null) {
+        if (!host.show(view)) {
             callback.onCustomViewHidden()
             return
         }
-        customView = view
-        customViewCallback = callback
-        root.addView(
-            view,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
+        host.callback = callback
+        fullScreen?.invoke(true)
+        isFullScreen = true
     }
 
     override fun onHideCustomView() = hideCustomView()
 
-    // The player reports itself through the console rather than through a
-    // JavaScript interface: a bridge is a callable surface exposed to a frame this
-    // app does not control, and all this needs is for one string to arrive.
     override fun onConsoleMessage(message: ConsoleMessage): Boolean {
         val signal = parseNovaTrailerSignal(message.message())
             ?: return super.onConsoleMessage(message)
@@ -457,12 +635,61 @@ internal class NovaTrailerChromeClient(
         return true
     }
 
+    // A video page has no business asking for the camera or the microphone.
+    override fun onPermissionRequest(request: PermissionRequest) {
+        request.deny()
+    }
+
+    /**
+     * Takes the full-screen video down and tells YouTube it went.
+     *
+     * Idempotent, which is what makes it safe from three callers: the platform
+     * (`onHideCustomView`), the viewer's release path before the `WebView` is destroyed,
+     * and the close - a full-screen video whose callback is never answered stays a black
+     * window until the process dies.
+     */
     fun hideCustomView() {
-        val view = customView ?: return
-        (view.parent as? ViewGroup)?.removeView(view)
-        customView = null
-        customViewCallback?.onCustomViewHidden()
-        customViewCallback = null
+        val callback = host.hide() ?: return
+        isFullScreen = false
+        fullScreen?.invoke(false)
+        callback.onCustomViewHidden()
+    }
+}
+
+/**
+ * Where a custom view goes: a plain frame the viewer puts in the dialog.
+ *
+ * A class rather than state on the chrome client because `onShowCustomView` and the
+ * composable are on opposite sides of the AndroidView boundary, and the frame has to
+ * exist before the first request can land in it.
+ */
+internal class CustomViewHost(context: Context) {
+    internal val container = FrameLayout(context).apply {
+        visibility = View.GONE
+        setBackgroundColor(AndroidColor.BLACK)
+    }
+
+    internal var callback: WebChromeClient.CustomViewCallback? = null
+
+    internal fun show(view: View): Boolean {
+        if (container.childCount > 0) return false
+        container.addView(
+            view,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        container.visibility = View.VISIBLE
+        return true
+    }
+
+    internal fun hide(): WebChromeClient.CustomViewCallback? {
+        val removed = callback ?: return null
+        callback = null
+        container.removeAllViews()
+        container.visibility = View.GONE
+        return removed
     }
 }
 
@@ -558,15 +785,29 @@ internal fun isNovaTrailerId(id: String): Boolean =
     }
 
 /**
- * The wrapper page: one iframe, filling it, and nothing else.
+ * The wrapper page: one player, filling it, and nothing else.
+ *
+ * The player is **created by the IFrame API** (`new YT.Player(element)`) rather than
+ * written as an `<iframe>` and bound by id. That is not a style choice: the API refuses
+ * to attach to a frame that lives on another origin, and the old document's
+ * `<iframe src="https://www.youtube-nocookie.com/embed/...">` with `new YT.Player("p")`
+ * is exactly that - so `onReady` never fired, the app never learned the player existed,
+ * and the viewer either sat on its ring until the 20-second watchdog replaced it with
+ * "YouTube did not answer in time" or revealed a WebView with nothing painted in it:
+ * no picture, no sound, on every trailer. When the API creates the frame itself it owns
+ * it, and the three events the app acts on arrive on one object.
  *
  * `playsinline` is what keeps the video inside the frame instead of handing it to
  * the system's fullscreen player, `rel=0` stops the embed offering other videos on
  * top of the trailer once it ends, and `modestbranding` drops the badge that sits
- * over the picture. The frame is `allow="autoplay; encrypted-media"` because the
- * wrapper starts the player itself after the view is visible; leaving those out makes
- * the player start muted or refuse to start at all. The iframe has no `autoplay=1`
- * of its own for the same ordering reason - see `createNovaTrailerPlayer`.
+ * over the picture. There is no `autoplay=1`: the view is INVISIBLE while the player
+ * is being built, and a page that starts itself would play into a hidden surface -
+ * see `createNovaTrailerPlayer`.
+ *
+ * `origin`, `enablejsapi` and `widget_referrer` move from the iframe's query string to
+ * `playerVars`, because there is no query string any more; the values are the same ones
+ * YouTube's embed checks read. The origin must stay the app's own: see
+ * [NOVA_TRAILER_ORIGIN].
  *
  * The id is validated rather than escaped: AniList's ids are `[A-Za-z0-9_-]`, and
  * anything else is not a trailer. That is what keeps a malformed payload from
@@ -582,35 +823,18 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
     }
     return buildString {
         append("<!doctype html><html><head>")
+        append("<meta charset=\"utf-8\">")
         append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1\">")
+        // A wide viewport so the player is laid out at the frame's width rather than
+        // Chromium's default 980px desktop layout squeezed in - the embed takes the
+        // picture's size from the frame it was given, and the app's 16:9 hole is the
+        // picture.
         append("<style>")
-        append("html,body{margin:0;padding:0;background:#000;height:100%;overflow:hidden;}")
-        append("iframe{display:block;width:100%;height:100%;border:0;}")
+        append("html,body{margin:0;padding:0;background:#000;width:100%;height:100%;")
+        append("overflow:hidden;overscroll-behavior:none;}")
+        append("#p,iframe{display:block;width:100%;height:100%;border:0;background:#000;}")
         append("</style></head><body>")
-        append("<iframe id=\"p\" src=\"https://www.youtube-nocookie.com/embed/")
-        append(safeId)
-        // No `autoplay=1`: this wrapper is loaded while the WebView is still
-        // INVISIBLE. Letting the iframe start itself would begin playback before
-        // Chromium has a visible view to give the video surface to - audio with a
-        // black picture. The page reports ready, the factory shows the view, and
-        // only then sends `playVideo()` through the IFrame API.
-        append("?playsinline=1&rel=0&modestbranding=1&fs=1")
-        append("&enablejsapi=1&origin=")
-        append(NOVA_TRAILER_ORIGIN_QUERY)
-        // The widget referrer is the same origin by definition; the embed
-        // API takes it separately, and it is the value the player uses for
-        // attribution when the page is not a public site.
-        append("&widget_referrer=")
-        append(NOVA_TRAILER_ORIGIN_QUERY)
-        append("\"")
-        // `strict-origin-when-cross-origin` is the policy YouTube documents
-        // and the one a browser sends by default. It still sends only the
-        // origin cross-origin, which is all YouTube needs, and it stopped
-        // being `origin` here so the attribute matches what the platform now
-        // recommends rather than a value that happened to work.
-        append(" referrerpolicy=\"strict-origin-when-cross-origin\"")
-        append(" allow=\"autoplay; encrypted-media; picture-in-picture\"")
-        append(" allowfullscreen frameborder=\"0\"></iframe>")
+        append("<div id=\"p\"></div>")
         append("<script>")
         append(NOVA_TRAILER_WRAPPER_JS)
         append("</script>")
@@ -619,23 +843,24 @@ internal fun novaTrailerEmbedHtml(videoId: String): String {
 }
 
 /**
- * The script that turns the frame into something the app can command.
+ * The script that turns the element into something the app can command.
  *
- * It binds to the iframe the HTML already created (`YT.Player('p')`) rather than letting
- * the API build one, because the iframe starts loading with the document: waiting for a
- * second script before even asking for the video was the difference between a spinner
- * and a picture on a slow connection.
+ * The API script is loaded first and creates the player in `onYouTubeIframeAPIReady`;
+ * four things here are load-bearing:
  *
- * Three things here are load-bearing:
- *
- *  - **`onReady` reports the duration but does not play.** The view is still
- *    INVISIBLE at that point, and starting playback here would attach the video
- *    surface to a hidden view - audio with a black picture. The native factory shows
- *    the view and then sends `playVideo()`, so playback is requested only once the
- *    page is visible. The command is idempotent.
+ *  - **`onReady` reports the duration but does not play.** It is sent on the console,
+ *    and by the time it arrives the native factory has shown the view and started
+ *    playback itself - starting here would be a second, unsequenced request. The native
+ *    factory switches the view visible first and sends `playVideo()` on that frame, so
+ *    playback never starts into a hidden surface. The command is idempotent.
+ *  - **`onStateChange` and `onApiChange` both report a still image.** The first
+ *    state YouTube reports for a visible player (unstarted, buffering, cued) and an
+ *    `onApiChange` (the player's own scripts are up) are the earliest points at which
+ *    the iframe has something other than black in it. `still` is reported once; the
+ *    viewer reveals on it and the later states do not repeat it.
  *  - **Every command is guarded and wrapped.** A command can arrive between the
- *    document existing and the player existing, and an exception there would surface as
- *    a console error in a page nobody is reading.
+ *    document existing and the player existing, and an exception there would surface
+ *    as a console error in a page nobody is reading.
  *  - **`snapshot()` returns an array, not a string.** `evaluateJavascript` serialises
  *    its result as JSON, so a string arrives double-quoted and escaped; an array of
  *    three numbers arrives as `[t,d,s]` and parses without a JSON reader.
@@ -648,11 +873,17 @@ private val NOVA_TRAILER_WRAPPER_JS = """
     (function () {
       "use strict";
       var player = null;
+      var still = false;
       function say(line) { try { console.log(line); } catch (e) {} }
       function report(kind, value) { say("anisequel:trailer-" + kind + ":" + value); }
       function state() { try { return player ? (player.getPlayerState() | 0) : -1; } catch (e) { return -1; } }
       function duration() { try { return player ? (player.getDuration() || 0) : 0; } catch (e) { return 0; } }
       function now() { try { return player ? (player.getCurrentTime() || 0) : 0; } catch (e) { return 0; } }
+      function markStill() {
+        if (still) { return; }
+        still = true;
+        report("still", 1);
+      }
       function seek(seconds) {
         try {
           if (!player) { return; }
@@ -669,12 +900,17 @@ private val NOVA_TRAILER_WRAPPER_JS = """
         toggle: function () {
           try {
             if (!player) { return; }
-            if (state() === 1) { player.pauseVideo(); } else { player.playVideo(); }
+            var state = player.getPlayerState() | 0;
+            // 1 is playing and 3 is buffering, and the app's glyph draws pause for
+            // both - a toggle that only paused on 1 was a no-op under the pause icon
+            // during a stall, the one moment a reader reaches for it.
+            if (state === 1 || state === 3) { player.pauseVideo(); } else { player.playVideo(); }
           } catch (e) {}
         },
         seekTo: function (seconds) { seek(seconds); },
         seekBy: function (offset) { seek(now() + offset); },
         snapshot: function () {
+          if (!player) { return [0, 0, -1]; }
           var position = now();
           var end = duration();
           if (!isFinite(position)) { position = 0; }
@@ -685,14 +921,31 @@ private val NOVA_TRAILER_WRAPPER_JS = """
       window.onYouTubeIframeAPIReady = function () {
         if (!window.YT || !window.YT.Player) { report("error", -2); return; }
         try {
-          new YT.Player("p", {
+          player = new YT.Player("p", {
+            host: "https://www.youtube-nocookie.com",
+            videoId: "${SAFE_ID}",
+            width: "100%",
+            height: "100%",
+            playerVars: {
+              playsinline: 1,
+              rel: 0,
+              modestbranding: 1,
+              fs: 1,
+              enablejsapi: 1,
+              origin: "${ORIGIN}",
+              widget_referrer: "${ORIGIN}"
+            },
             events: {
               onReady: function (event) {
                 player = event.target;
                 window.anisequelTrailer.player = player;
                 report("ready", duration());
               },
-              onStateChange: function (event) { report("state", event.data); },
+              onStateChange: function (event) {
+                markStill();
+                report("state", event.data);
+              },
+              onApiChange: function () { markStill(); },
               onError: function (event) { report("error", event.data); }
             }
           });
@@ -701,7 +954,15 @@ private val NOVA_TRAILER_WRAPPER_JS = """
       var api = document.createElement("script");
       api.src = "https://www.youtube.com/iframe_api";
       api.onerror = function () { report("error", -2); };
-      var first = document.getElementsByTagName("script")[0];
-      first.parentNode.insertBefore(api, first);
+      document.head.appendChild(api);
+      // The API's `onerror` above only fires when the script request itself fails. A
+      // script that loads but never runs `onYouTubeIframeAPIReady` - a captive portal's
+      // login page is the common one - used to wait for the 20-second watchdog. This is
+      // the same answer, sooner, so the panel can offer a retry.
+      setTimeout(function () {
+        if (!player) { report("error", -2); }
+      }, 12000);
     })();
 """.trimIndent()
+        .replace("\${SAFE_ID}", safeId)
+        .replace("\${ORIGIN}", NOVA_TRAILER_ORIGIN)

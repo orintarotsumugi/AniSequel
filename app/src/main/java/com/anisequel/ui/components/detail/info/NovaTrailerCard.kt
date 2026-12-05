@@ -88,7 +88,12 @@ internal fun NovaTrailerCard(
     // not have issued opens the browser instead of the player, and its card still
     // draws - so the thumbnail has to be the one that was read, not the word "null"
     // in a URL.
-    val thumbnail = remember(trailerId) { "https://img.youtube.com/vi/$trailerId/hqdefault.jpg" }
+    //
+    // `i.ytimg.com`, not `img.youtube.com`: a YouTube host that answers with a redirect
+    // to `i.ytimg.com` costs a second round trip on every card, and it was the other
+    // place in the trailer feature that named a host the player's allowlist does not
+    // take. One host for the poster on the card and the poster in the player.
+    val thumbnail = remember(trailerId) { "https://i.ytimg.com/vi/$trailerId/hqdefault.jpg" }
     val shape = MaterialTheme.shapes.large
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()

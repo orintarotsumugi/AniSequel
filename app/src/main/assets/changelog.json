@@ -1,6 +1,39 @@
 {
   "versions": [
     {
+      "version": "2.7.6",
+      "entries": [
+        {
+          "title": "The trailer's player is now built by YouTube's own API",
+          "detail": "The wrapper page held an iframe on youtube-nocookie.com and then called new YT.Player(\"p\") to drive it. The IFrame API refuses to attach to a frame on another origin, so its ready event never fired: the dialog sat on the loading ring until the watchdog gave up, and a trailer that did get revealed had no picture and no sound at all. The page writes no frame now; it hands the API an empty element and lets it create the player, which is the only arrangement that works when the page and the player are on different origins."
+        },
+        {
+          "title": "A trailer loads without waiting for a view that is hidden on purpose",
+          "detail": "The player page only loaded once the WebView reported itself as shown, and the view is INVISIBLE until the first signal arrives - so the load waited on a reveal that was waiting on the load, and the whole thing resolved on the seven-second fallback, if it resolved at all. Loading needs the view attached and laid out, not visible, and that is all it waits for now."
+        },
+        {
+          "title": "A trailer's timeline follows the player from the moment the dialog opens",
+          "detail": "The progress poll started from a playing event and stopped whenever the player paused or buffered, so a trailer that was already playing when the dialog appeared was never asked where it was: the clock sat at 0:00 and the timeline stayed disabled under a running picture. The poll now starts with the viewer, and the page's \"no player yet\" answer is ignored instead of being drawn."
+        },
+        {
+          "title": "A trailer that dies says so instead of freezing",
+          "detail": "Chromium can kill the player's renderer under memory pressure and leave the view showing its last pixels with every script inside it gone, and a failed page load left the same silent frame. Both are failures the viewer hears about now and offers a retry for, as does a video YouTube refuses."
+        },
+        {
+          "title": "A trailer's full screen stays with the trailer",
+          "detail": "YouTube's fullscreen button attached the video view to the activity's window, which is behind the dialog, so the screen went black while the sound kept going. The fullscreen view is hosted inside the dialog now and the bars are hidden while it is up."
+        },
+        {
+          "title": "Seeking a trailer no longer rounds to a comma on some phones",
+          "detail": "The seek position was formatted with the device locale, so a phone set to a comma decimal separator sent YouTube a number it cannot parse and the seek did nothing. It is formatted as a plain decimal now."
+        },
+        {
+          "title": "The trailer card's poster comes from the host the player is allowed to load",
+          "detail": "The card asked img.youtube.com for the thumbnail while every other YouTube address in the viewer is allowlisted by host. It uses i.ytimg.com, which is the same picture on a host the player already trusts."
+        }
+      ]
+    },
+    {
       "version": "2.7.5",
       "entries": [
         {

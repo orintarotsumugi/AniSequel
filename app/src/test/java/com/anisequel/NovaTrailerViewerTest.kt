@@ -1,8 +1,10 @@
 package com.anisequel
 
-import com.anisequel.ui.components.detail.info.NOVA_TRAILER_BASE_URL
+import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_LOAD_FAILED
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_NO_PLAYER
+import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_RENDERER_GONE
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_CODE_TIMEOUT
+import com.anisequel.ui.components.detail.info.NOVA_TRAILER_HANDLE
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_ORIGIN
 import com.anisequel.ui.components.detail.info.NOVA_TRAILER_PAUSE_JS
 import com.anisequel.ui.components.detail.info.NovaTrailerPhase
@@ -20,7 +22,6 @@ import com.anisequel.ui.components.detail.info.parseNovaTrailerSignal
 import com.anisequel.ui.components.detail.info.parseNovaTrailerSnapshot
 import com.anisequel.ui.components.detail.info.staysInNovaTrailer
 import java.io.File
-import java.net.URLEncoder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -44,7 +45,7 @@ import org.robolectric.annotation.Config
  *
  *  1. **The id is validated, not escaped.** It is interpolated into markup, so an id
  *     carrying a quote or an angle bracket would not be a bad video, it would be injected
- *     HTML. Anything outside YouTube's alphabet produces a wrapper with no frame at all.
+ *     HTML. Anything outside YouTube's alphabet produces a wrapper with no player at all.
  *  2. **The player may load only YouTube, and only in its own subframe.** The allowlist
  *     decides which hosts exist for the player at all, and a lookalike
  *     (`youtube.com.example.net`) must not pass it; the frame rule decides what happens
@@ -57,22 +58,39 @@ import org.robolectric.annotation.Config
  */
 class NovaTrailerViewerTest {
 
+    /**
+     * The player is built by the API, not bound to a frame the app wrote itself.
+     *
+     * The page used to hold `<iframe src="https://www.youtube-nocookie.com/embed/...">`
+     * and hand its id to `new YT.Player("p")`. The IFrame API refuses to attach to a
+     * frame on another origin, so `onReady` never fired for any trailer: the app either
+     * waited out the failure watchdog on a spinner or revealed a WebView with no picture
+     * and no sound. That is the reported bug, and this is the shape that fixes it - the
+     * API creates the element and owns it. A test that allows an `<iframe>` back in is a
+     * test that allows the bug back in.
+     */
     @Test
-    fun `the embed is a single nocookie frame with inline playback`() {
+    fun `the player is created by the iframe api rather than bound to a foreign frame`() {
         val html = novaTrailerEmbedHtml("VQGCKyvzIM4")
 
-        assertTrue(html.contains("https://www.youtube-nocookie.com/embed/VQGCKyvzIM4"))
-        // Inline playback is what keeps the video inside the frame instead of handing
-        // the whole screen to the system player when the reader taps it.
-        assertTrue(html.contains("playsinline=1"))
-        assertTrue(
-            "the player needs a valid referrer for YouTube's embed checks",
-            html.contains("referrerpolicy=\"strict-origin-when-cross-origin\"")
+        assertFalse(
+            "an iframe the app wrote is a cross-origin frame the API will not attach to",
+            html.contains("<iframe")
         )
-        assertEquals(1, html.split("<iframe").size - 1)
-        // The frame is sized by the wrapper and the wrapper by the view: a fixed pixel
-        // width here would letterbox the video on every screen that is not that width.
-        assertTrue(html.contains("iframe{display:block;width:100%;height:100%;border:0;}"))
+        assertFalse(html.contains("youtube-nocookie.com/embed/"))
+        assertTrue("an element for the API to create the player in", html.contains("<div id=\"p\"></div>"))
+        assertTrue(html.contains("new YT.Player(\"p\", {"))
+        assertTrue(html.contains("videoId: \"VQGCKyvzIM4\""))
+        // The embed host is the API's own option now; it is still the privacy-enhanced one.
+        assertTrue(html.contains("host: \"https://www.youtube-nocookie.com\""))
+        // Inline playback keeps the video inside the frame instead of handing the whole
+        // screen to the system player.
+        assertTrue(html.contains("playsinline: 1"))
+        // Playback is the factory's to start, after the view is visible: a page that
+        // starts itself plays into a hidden surface.
+        assertFalse("the page must not autoplay", html.contains("autoplay=1") || html.contains("autoplay: 1"))
+        val onReady = html.substringAfter("onReady: function (event) {").substringBefore("onStateChange")
+        assertFalse("onReady must only report, not play", onReady.contains("playVideo()"))
     }
 
     /**
@@ -84,25 +102,20 @@ class NovaTrailerViewerTest {
      * which is exactly what a test is for.
      */
     @Test
-    fun `the page reports ready, state and failure, and answers a snapshot`() {
+    fun `the page reports ready, a picture, state and failure, and answers a snapshot`() {
         val html = novaTrailerEmbedHtml("VQGCKyvzIM4")
 
-        // The IFrame API's onReady is the gate for the app's controls: the wrapper
-        // document existing is not the player being able to play.
-        assertTrue(html.contains("new YT.Player(\"p\""))
+        // The IFrame API's onReady is the gate for the clock and for playback.
         assertTrue(html.contains("onReady: function (event) {"))
         assertTrue(html.contains("report(\"ready\", duration())"))
-        assertTrue(html.contains("onStateChange: function (event) { report(\"state\", event.data); }"))
+        assertTrue(html.contains("onStateChange: function (event) {"))
+        assertTrue(html.contains("report(\"state\", event.data)"))
         assertTrue(html.contains("onError: function (event) { report(\"error\", event.data); }"))
+        // The player's own UI coming up is the first moment the frame is not black.
+        assertTrue(html.contains("onApiChange: function () { markStill(); }"))
+        assertTrue(html.contains("report(\"still\", 1)"))
 
-        // Ready is not the moment playback starts. The view is still INVISIBLE here,
-        // and a play call into a hidden WebView is what left audio over a black frame.
-        assertFalse("the embed must not autoplay before the view is shown", html.contains("autoplay=1"))
-        val onReady = html.substringAfter("onReady: function (event) {").substringBefore("onStateChange")
-        assertFalse("onReady must only report, not play", onReady.contains("playVideo()"))
-
-        // A request that arrives before the page has a player is dropped, not thrown:
-        // the close can land on a document that is still empty.
+        // Every command is guarded: a request can arrive before the page has a player.
         assertTrue(html.contains("if (!player) { return; }"))
         assertTrue(html.contains("if (!window.YT || !window.YT.Player) { report(\"error\", -2); return; }"))
 
@@ -112,14 +125,19 @@ class NovaTrailerViewerTest {
         assertTrue(html.contains("return [position, end, state()];"))
     }
 
-    /** The command the close path sends must be a pause, guarded, and nothing else. */
+    /** The command the close path sends must be a pause, guarded, and match the page. */
     @Test
-    fun `closing the viewer sends a guarded pause`() {
+    fun `closing the viewer sends a guarded pause the page implements`() {
+        assertEquals(
+            "if($NOVA_TRAILER_HANDLE){${NOVA_TRAILER_HANDLE.removePrefix("window.")}.pause()}",
+            NOVA_TRAILER_PAUSE_JS
+        )
         assertEquals(
             "if(window.anisequelTrailer){window.anisequelTrailer.pause()}",
             NOVA_TRAILER_PAUSE_JS
         )
         val html = novaTrailerEmbedHtml("VQGCKyvzIM4")
+        assertTrue(html.contains("$NOVA_TRAILER_HANDLE = {"))
         assertTrue(
             html.contains("pause: function () { try { if (player) { player.pauseVideo(); } } catch (e) {} }")
         )
@@ -203,17 +221,24 @@ class NovaTrailerViewerTest {
     }
 
     /**
-     * The page is shown before it is ever asked to play.
+     * The page is shown before it is ever asked to play, and it is loaded before it is
+     * shown.
      *
      * A `WebView` that is INVISIBLE while the iframe starts can run its audio with
      * no picture: Chromium has no visible view to attach the video surface to, and
      * revealing the view after playback began does not reliably bring it back. The
      * wrapper therefore has no `autoplay=1`, `onReady` only reports, and the factory
-     * waits one animation frame after `visibility = VISIBLE` before it sends `play`.
-     * This pins the order in the source; only a device can prove the picture.
+     * switches the view visible before it sends `play`, one animation frame later.
+     *
+     * The load gate is the other half, and it used to be wrong: it required
+     * `WebView.isShown`, which is false while the view is INVISIBLE, so the page was not
+     * loaded until the reveal watchdog made the view visible after seven seconds - or,
+     * on a slow device, never. Attached and laid out is what a load needs; visibility
+     * gates playback. This pins the order in the source; only a device can prove the
+     * picture.
      */
     @Test
-    fun `the page is shown before it is told to play`() {
+    fun `the page is loaded and shown before it is told to play`() {
         val embed = codeOnly(File(root, EMBED).readText())
 
         val visible = embed.indexOf("webView.visibility = View.VISIBLE")
@@ -231,6 +256,15 @@ class NovaTrailerViewerTest {
                 .substringBefore("onStateChange")
                 .contains("playVideo()")
         )
+
+        // The load gate must not depend on the view being visible: it is invisible by
+        // design until the first signal, so `isShown` there is a seven-second stall.
+        val gate = keepCode(embed.substringAfter("fun loadWhenShown() {").substringBefore("val loadListener"))
+        assertTrue("a laid-out, attached view is a view that can load", gate.contains("isAttachedToWindow"))
+        assertFalse("isShown is false for an INVISIBLE view", gate.contains("isShown"))
+        // And the same mistake must not be back in the reveal.
+        val show = keepCode(embed.substringAfter("val showPlayer: () -> Unit = {").substringBefore("val deliver"))
+        assertFalse("the reveal cannot ask whether a hidden view is shown", show.contains("isShown"))
     }
 
     /**
@@ -251,12 +285,14 @@ class NovaTrailerViewerTest {
     }
 
     /**
-     * The timeline is a bound slider, polled, and never fights the thumb.
+     * The clock runs from the moment the viewer opens, not from the moment it plays.
      *
-     * Material 3 retired the value-first `Slider` because a state object that only reads
-     * its initial value stops following an external write - and this thumb is written by
-     * the player four times a second. The drag draft is what makes the seek land on
-     * release instead of on every frame, and the poll has to be skipped while it is held.
+     * The poll used to be keyed on `session.isPlaying`: it ran only after a playing event
+     * and stopped the moment the player paused or buffered, so a player that was already
+     * playing when the dialog appeared was never polled at all - the clock sat at 0:00 and
+     * the timeline stayed disabled under a running picture. It is keyed on the session's
+     * own `started` now, which the viewer sets on its first frame, and the page's
+     * "no player" answer is ignored by the session rather than by the poll.
      */
     @Test
     fun `the timeline follows the player and yields to the thumb`() {
@@ -268,8 +304,20 @@ class NovaTrailerViewerTest {
         assertFalse("the value-first overload is retired", viewer.contains("valueRange"))
         assertTrue(viewer.contains("onValueChangeFinished = onScrubFinished"))
         assertTrue(viewer.contains("scrubSeconds?.let(session::seekTo)"))
-        assertTrue(viewer.contains("if (!session.isPlaying || scrubSeconds != null) return@LaunchedEffect"))
+        assertTrue(
+            "the poll must run from the open, not from playback",
+            viewer.contains("LaunchedEffect(session.started, session.attempt, scrubSeconds != null)")
+        )
+        assertTrue(
+            "and it must run the moment the viewer is on screen, not when what it polls appears",
+            viewer.contains("if (!session.started || scrubSeconds != null) return@LaunchedEffect")
+        )
+        assertFalse(
+            "keying the poll on playback is the bug: a playing video starts no poll",
+            viewer.contains("if (!session.isPlaying || scrubSeconds != null) return@LaunchedEffect")
+        )
         assertTrue(viewer.contains("delay(NOVA_TRAILER_PROGRESS_TICK_MILLIS)"))
+        assertTrue("the session is started from the viewer's first frame", viewer.contains("session.start()"))
         assertTrue(viewer.contains("enabled = session.seekEnabled"))
         // A disabled track still shows where the player is: the clocks are outside the
         // slider, so they keep reading while the player is loading.
@@ -295,12 +343,41 @@ class NovaTrailerViewerTest {
         assertTrue(viewer.contains("hasEnded -> \"Replay the trailer\""))
     }
 
+    /**
+     * A page that is gone must say so, not freeze.
+     *
+     * Chromium kills a renderer under memory pressure and leaves the view showing its
+     * last pixels with every script in it gone: no play, no pause, no clock, and no signal
+     * until the twenty-second watchdog. A dead renderer and a dead main-frame load are
+     * both failures the viewer has to hear about, and both are retryable.
+     */
+    @Test
+    fun `a dead renderer or a failed page becomes the retry panel`() {
+        val embed = codeOnly(File(root, EMBED).readText())
+
+        val gone = keepCode(embed.substringAfter("override fun onRenderProcessGone("))
+            .substringBefore("override fun shouldOverrideUrlLoading(")
+        assertTrue(gone.isNotBlank())
+        assertTrue(gone.contains("NOVA_TRAILER_CODE_RENDERER_GONE"))
+        assertTrue(
+            "returning false makes the platform kill the app along with the renderer",
+            gone.contains("return true")
+        )
+        assertTrue(embed.contains("override fun onReceivedError("))
+        assertTrue(embed.contains("override fun onReceivedHttpError("))
+        // Only the wrapper's own frame: an ad or a poster failing is not the trailer
+        // failing.
+        assertEquals(2, Regex("request\\?\\.isForMainFrame != true").findAll(embed).count())
+        assertTrue(isNovaTrailerRetryable(NOVA_TRAILER_CODE_RENDERER_GONE))
+        assertTrue(isNovaTrailerRetryable(NOVA_TRAILER_CODE_LOAD_FAILED))
+    }
+
     @Test
     fun `an id outside YouTube's alphabet produces no frame`() {
-        // A quote would close the src attribute, an angle bracket would open an element.
+        // A quote would close the attribute, an angle bracket would open an element.
         val html = novaTrailerEmbedHtml("x\" onload=\"alert(1)")
 
-        assertFalse("nothing may be interpolated into the page", html.contains("<iframe"))
+        assertFalse("nothing may be interpolated into the page", html.contains("YT.Player"))
         assertFalse(html.contains("alert(1)"))
         assertFalse(html.contains("<script>"))
     }
@@ -322,7 +399,6 @@ class NovaTrailerViewerTest {
     @Test
     fun `the page identifies itself as the app, never as youtube`() {
         val html = novaTrailerEmbedHtml("VQGCKyvzIM4")
-        val origin = URLEncoder.encode(NOVA_TRAILER_ORIGIN, Charsets.UTF_8.name())
 
         assertTrue(NOVA_TRAILER_ORIGIN.startsWith("https://"))
         assertFalse(
@@ -333,9 +409,10 @@ class NovaTrailerViewerTest {
         // The base URL is what WebView turns into the Referer header, so it has to be the
         // same origin the player is told about, or the API messages and the embed check
         // disagree.
-        assertEquals("$NOVA_TRAILER_ORIGIN/", NOVA_TRAILER_BASE_URL)
-        assertTrue(html.contains("enablejsapi=1&origin=$origin"))
-        assertTrue("attribution must name the same origin", html.contains("widget_referrer=$origin"))
+        assertEquals("$NOVA_TRAILER_ORIGIN/", com.anisequel.ui.components.detail.info.NOVA_TRAILER_BASE_URL)
+        assertTrue(html.contains("origin: \"$NOVA_TRAILER_ORIGIN\""))
+        assertTrue("attribution must name the same origin", html.contains("widget_referrer: \"$NOVA_TRAILER_ORIGIN\""))
+        assertTrue("the API needs to be enabled for commands to arrive", html.contains("enablejsapi: 1"))
         assertFalse(
             "the old youtube.com origin is exactly what YouTube refuses",
             html.contains("origin=https%3A%2F%2Fwww.youtube.com")
@@ -350,7 +427,7 @@ class NovaTrailerViewerTest {
             staysInNovaTrailer("https://www.youtube.com/watch?v=x", isForMainFrame = true)
         )
         // The reported button is a target=_blank link and this view has no popup window,
-        // so the navigation happens inside the iframe: the frame test alone followed it
+        // so the navigation happens inside the player: the frame test alone followed it
         // and the watch page replaced the trailer one layer down.
         assertFalse(
             "a target=_blank link arrives as a subframe navigation, not a main-frame one",
@@ -408,7 +485,7 @@ class NovaTrailerViewerTest {
      */
     @Test
     fun `the player keeps the platform default layer`() {
-        val text = codeOnly(File(root, EMBED).readText())
+        val text = keepCode(codeOnly(File(root, EMBED).readText()))
 
         assertTrue(
             "the player must declare the platform default instead of forcing a layer",
@@ -439,6 +516,7 @@ class NovaTrailerViewerTest {
         )
         assertEquals(NovaTrailerSignal.Ready(0f), parseNovaTrailerSignal("anisequel:trailer-ready:"))
         assertEquals(NovaTrailerSignal.StateChanged(1), parseNovaTrailerSignal("anisequel:trailer-state:1"))
+        assertEquals(NovaTrailerSignal.Still, parseNovaTrailerSignal("anisequel:trailer-still:1"))
         assertEquals(NovaTrailerSignal.Failed(150), parseNovaTrailerSignal("anisequel:trailer-error:150"))
         assertEquals(NovaTrailerSignal.Failed(-2), parseNovaTrailerSignal("anisequel:trailer-error:-2"))
 
@@ -489,6 +567,8 @@ class NovaTrailerViewerTest {
         assertTrue(novaTrailerFailureReason(153).contains("referrer"))
         assertTrue(novaTrailerFailureReason(NOVA_TRAILER_CODE_TIMEOUT).contains("did not answer"))
         assertTrue(novaTrailerFailureReason(NOVA_TRAILER_CODE_NO_PLAYER).contains("could not be loaded"))
+        assertTrue(novaTrailerFailureReason(NOVA_TRAILER_CODE_RENDERER_GONE).contains("memory"))
+        assertTrue(novaTrailerFailureReason(NOVA_TRAILER_CODE_LOAD_FAILED).contains("connection"))
         // Every code has a sentence; an unknown one is not a blank panel.
         assertTrue(novaTrailerFailureReason(7).isNotBlank())
         assertNotEquals(novaTrailerFailureReason(2), novaTrailerFailureReason(100))
@@ -505,6 +585,20 @@ class NovaTrailerViewerTest {
 
     private fun codeOnly(text: String): String =
         text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
+
+    /**
+     * The code, with every comment removed and string literals blanked.
+     *
+     * A comment in this file names the bug it records - `isShown` is in both - and an
+     * assertion that looks for an identifier in raw source finds it in the explanation of
+     * why it is gone. Blanking the literals too keeps an assertion for `LAYER_TYPE_NONE`
+     * from passing on the error message that says `LAYER_TYPE_SOFTWARE` is wrong.
+     */
+    private fun keepCode(text: String): String {
+        val noComments = codeOnly(text)
+        return Regex("\"\"\"(?:[^\"]|\"(?!\"\"))*\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"")
+            .replace(noComments) { "\"\"" }
+    }
 
     private val root: File = findProjectRoot()
 
@@ -560,6 +654,85 @@ class NovaTrailerSessionTest {
         assertTrue(session.seekEnabled)
     }
 
+    /**
+     * The poll starts with the dialog, not with the player.
+     *
+     * This is the one line that made a playing trailer show 0:00 with a dead timeline: the
+     * viewer keyed its poll on `isPlaying`, so a player that was already playing when the
+     * dialog opened never started it.
+     */
+    @Test
+    fun `the session is started by the viewer and stopped by the close`() {
+        val session = NovaTrailerSession()
+        assertFalse("nothing is polled before the dialog is on screen", session.started)
+
+        session.start()
+        assertTrue("the viewer's first frame starts the clock", session.started)
+        assertEquals("and nothing is known yet", NovaTrailerPhase.Loading, session.phase)
+
+        session.stop()
+        assertFalse("a closed viewer has no position to report", session.started)
+    }
+
+    /**
+     * A picture is not a player event, and a player event is not a picture.
+     *
+     * The player can exist before anything is drawn (ready arrives before the first
+     * frame), and it can draw before it exists as a handle (YouTube's own error card, a
+     * consent screen). Each answers a different question - is the clock real, and is
+     * there something on screen - so neither may stand in for the other.
+     */
+    @Test
+    fun `engine ready and a picture are separate states`() {
+        val session = NovaTrailerSession()
+
+        session.onSignal(NovaTrailerSignal.Ready(212f))
+        assertEquals(NovaTrailerPhase.Ready, session.phase)
+        assertFalse("the player exists but has not drawn anything", session.revealed)
+
+        session.onSignal(NovaTrailerSignal.Still)
+        assertTrue("YouTube's own UI is up", session.revealed)
+    }
+
+    /**
+     * A picture replaces the timeout, and a refusal does not.
+     *
+     * A player that is slow enough to miss the deadline and then paints the poster is a
+     * player that works; the panel must get out of its way. A refused video is still a
+     * refusal even if YouTube paints its "unavailable" card - the card is the failure.
+     */
+    @Test
+    fun `a picture clears a timeout but never a refusal`() {
+        val slow = NovaTrailerSession()
+        slow.onSignal(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_TIMEOUT))
+        slow.onSignal(NovaTrailerSignal.Still)
+        assertEquals(NovaTrailerPhase.Ready, slow.phase)
+        assertTrue(slow.revealed)
+
+        val refused = NovaTrailerSession()
+        refused.onSignal(NovaTrailerSignal.Failed(150))
+        refused.onSignal(NovaTrailerSignal.Still)
+        assertEquals(NovaTrailerPhase.Failed(150), refused.phase)
+    }
+
+    /**
+     * A reading with a state is the player existing.
+     *
+     * The ready event could be lost - it is one console line - while the snapshot path
+     * keeps working, and the old code left the session in Loading with a disabled
+     * timeline under a player that was answering with a real duration.
+     */
+    @Test
+    fun `a snapshot with a player in it lifts the session out of loading`() {
+        val session = NovaTrailerSession()
+
+        session.onSnapshot("[30,240,2]")
+
+        assertEquals(NovaTrailerPhase.Ready, session.phase)
+        assertEquals(240f, session.durationSeconds, 0.001f)
+        assertFalse(session.isPlaying)
+    }
+
     @Test
     fun `a zero duration means the video has none, not that it is over`() {
         val session = readySession(duration = 0f)
@@ -608,10 +781,10 @@ class NovaTrailerSessionTest {
     /**
      * A refusal outlives a late ready; a timeout does not.
      *
-     * The IFrame API can emit its ready event after an error for the same frame. Accepting
-     * it hid the explanation while YouTube's own error card sat in the 16:9 hole. A
-     * timeout is a statement about the clock, so a player that arrives late is still
-     * welcome.
+     * The IFrame API can emit its ready event after an error for the same frame - and
+     * the page reports ready before it reports the error - so accepting it hid the
+     * explanation while YouTube's own error card sat in the 16:9 hole. A timeout is a
+     * statement about the clock, so a player that arrives late is still welcome.
      */
     @Test
     fun `a refusal is final but a timeout is not`() {
@@ -699,6 +872,20 @@ class NovaTrailerSessionTest {
         assertEquals(0f, session.positionSeconds, 0.001f)
         assertEquals(0f, session.durationSeconds, 0.001f)
         assertFalse(session.controlsEnabled)
+    }
+
+    @Test
+    fun `a retry keeps polling the player it just built`() {
+        val session = NovaTrailerSession()
+        session.start()
+        session.onSignal(NovaTrailerSignal.Failed(NOVA_TRAILER_CODE_TIMEOUT))
+
+        session.retry()
+
+        assertTrue(
+            "the dialog is still open: the new page has to be polled too",
+            session.started
+        )
     }
 
     @Test
