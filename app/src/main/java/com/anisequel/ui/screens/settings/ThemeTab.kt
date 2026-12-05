@@ -59,6 +59,7 @@ import com.anisequel.data.repository.MotionStyle
 import com.anisequel.data.repository.RetainedTint
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -127,7 +128,7 @@ internal fun ThemeTab(
 ) {
     val scope = rememberCoroutineScope()
     val themeSettings by themePreferences.settings.collectAsStateWithLifecycle(
-        initialValue = ThemePreferences.ThemeSettings(
+        initialValue = ThemeSettings(
             themeMode = ThemeMode.DEFAULT,
             useDynamicColor = true
         )
@@ -215,7 +216,7 @@ internal fun ThemeTab(
 private fun ThemeSectionBody(
     section: ThemeSection,
     themePreferences: ThemePreferences,
-    settings: ThemePreferences.ThemeSettings,
+    settings: ThemeSettings,
     scope: CoroutineScope
 ) {
     when (section) {
@@ -305,7 +306,7 @@ internal enum class ThemeSection(
 @Composable
 private fun ThemeHub(
     themePreferences: ThemePreferences,
-    settings: ThemePreferences.ThemeSettings,
+    settings: ThemeSettings,
     scope: CoroutineScope,
     onOpen: (ThemeSection) -> Unit
 ) {
@@ -424,7 +425,7 @@ private fun themeEntry(
 @Composable
 private fun AppearanceSection(
     themePreferences: ThemePreferences,
-    settings: ThemePreferences.ThemeSettings,
+    settings: ThemeSettings,
     scope: CoroutineScope
 ) {
     SectionCard(
@@ -610,7 +611,7 @@ private fun WindowChip(color: Color, modifier: Modifier = Modifier) {
 @Composable
 private fun BackgroundSection(
     themePreferences: ThemePreferences,
-    settings: ThemePreferences.ThemeSettings,
+    settings: ThemeSettings,
     scope: CoroutineScope
 ) {
     SectionCard(
@@ -785,7 +786,7 @@ private val backgroundColors = listOf(
 )
 
 /**
- * Five minutes, which is the default `ThemePreferences.ThemeSettings` stores for
+ * Five minutes, which is the default `ThemeSettings` stores for
  * the anime revert timer.
  *
  * Repeated here rather than read from the repository because the question this

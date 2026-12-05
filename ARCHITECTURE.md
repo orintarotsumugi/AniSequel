@@ -197,7 +197,6 @@ UpdateController / UI              UpdateManager                     GitHub Asse
 ├── ARCHITECTURE.md                          # This architecture specification
 ├── AGENTS.md                                # Repository rules and constraints for contributors & agents
 ├── README.md                                # Project overview and build instructions
-├── TO-DO.md                                 # Technical backlog and pending extractions
 ├── build.gradle.kts                         # Root build file
 ├── settings.gradle.kts                      # Gradle project settings
 ├── gradle.properties                        # Environment & baseline version definitions

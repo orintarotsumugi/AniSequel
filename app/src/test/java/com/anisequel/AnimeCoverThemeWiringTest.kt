@@ -193,15 +193,62 @@ class AnimeCoverThemeWiringTest {
         )
 
         // The gate itself, in the one place that can assert it without a device.
-        val preferences = source(
-            "app/src/main/java/com/anisequel/data/repository/ThemePreferences.kt"
+        val settings = source(
+            "app/src/main/java/com/anisequel/data/repository/ThemeSettings.kt"
         )
         assertTrue(
             "the retained marker must only drive the scheme while the feature and " +
                 "Retain are both on; otherwise a marker left by a downgrade outranks " +
                 "the reader's palette",
-            preferences.contains("val retainedAnimeColorHex: String?") &&
-                preferences.contains("animeThemeEnabled && animeThemeRetainColor")
+            settings.contains("val retainedAnimeColorHex: String?") &&
+                settings.contains("animeThemeEnabled && animeThemeRetainColor")
+        )
+    }
+
+    /**
+     * The second hue has to survive the sheet.
+     *
+     * The detail page has always sampled the cover's second colour for its
+     * tertiary, but the app-wide retained scheme was built from the seed alone,
+     * so closing the sheet quietly replaced the poster's other hue with
+     * Material's +60 rotation on every other screen. Storing it beside the kept
+     * colour is what makes the scheme the reader saw the scheme they keep.
+     */
+    @Test
+    fun `the retained scheme keeps the artwork's second hue`() {
+        val theme = source("app/src/main/java/com/anisequel/ui/theme/Theme.kt")
+        val activity = source("app/src/main/java/com/anisequel/MainActivity.kt")
+        val effects = source(
+            "app/src/main/java/com/anisequel/ui/components/detail/SequelDetailEffects.kt"
+        )
+        val preferences = source(
+            "app/src/main/java/com/anisequel/data/repository/ThemePreferences.kt"
+        )
+        val settings = source(
+            "app/src/main/java/com/anisequel/data/repository/ThemeSettings.kt"
+        )
+
+        assertTrue(
+            "the root theme needs a second hue to pass to both builders:\n$theme",
+            theme.contains("animeThemeAccentHex: String? = null") &&
+                theme.contains("createRetainedSchemes(") &&
+                theme.contains("accent = animeAccentColor")
+        )
+        assertTrue(
+            "the activity must pair the accent with the seed that is actually live:\n$activity",
+            activity.contains("animeThemeAccentHex = if (themeSettings.animeThemeActive)") &&
+                activity.contains("themeSettings.retainedAnimeAccentHex")
+        )
+        assertTrue(
+            "the sheet has to hand the sampled hue to retention, or it is lost on close:\n$effects",
+            effects.contains("palette?.accent") &&
+                effects.contains("accentHex = accentHex")
+        )
+        assertTrue(
+            "the preference has to store it and gate it with the kept colour:\n" +
+                preferences + "\n" + settings,
+            preferences.contains("ANIME_THEME_RETAINED_ACCENT_HEX") &&
+                settings.contains("val retainedAnimeAccentHex: String?")
         )
     }
 
@@ -220,7 +267,9 @@ class AnimeCoverThemeWiringTest {
         )
         assertTrue(
             "and they have to be generated, not read from a single dark-only field",
-            theme.contains("createDynamicSchemes(it, tintSurfaces = true)")
+            theme.contains("createDynamicSchemes(") &&
+                theme.contains("tintSurfaces = true") &&
+                theme.contains("accent = animeAccentColor")
         )
     }
 

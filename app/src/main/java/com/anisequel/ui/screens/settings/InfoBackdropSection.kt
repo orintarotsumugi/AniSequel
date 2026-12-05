@@ -14,6 +14,7 @@ import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressivePolygonSegmentedBar
 import com.anisequel.ui.components.expressive.SegmentedOption
@@ -37,7 +38,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun InfoBackdropSection(
     themePreferences: ThemePreferences,
-    settings: ThemePreferences.ThemeSettings,
+    settings: ThemeSettings,
     scope: CoroutineScope
 ) {
     val source = settings.infoBackdropSource
