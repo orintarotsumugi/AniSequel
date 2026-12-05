@@ -1,7 +1,7 @@
 {
   "versions": [
  {
- "version": "2.9.0",
+ "version": "2.9.1",
  "entries": [
  {"title": "Next Up turns your Planning list into a deck", "detail": "Others now opens Next Up: a full-screen deck drawn only from the signed-in viewer's own Planning list. Swipe left to save a title for later, up to add it to the next queue, or right to set it aside; the same three actions are available as labelled buttons for readers who do not use gestures. A decision is stored on the device and never edits the AniList Planning entry."},
  {"title": "Anime and manga share one discovery engine", "detail": "The deck, picker, filters, collections, persistence and navigation are one implementation. An adapter seam supplies only what genuinely differs - the card facts, the filter rules and the detail page - so anime and manga cannot drift into two features. Their AniList ids collide, so every decision carries its media type and the two pools are never mixed."},
@@ -10,6 +10,15 @@
  {"title": "Saved for Later, Next Queue and Not Interested persist per account", "detail": "The three collections are stored separately for every account and media type, so switching accounts cannot show another reader's saved titles. Next Queue can be reordered, rows can move between collections or return to discovery, and a title that later leaves Planning keeps its decision with a clear 'Not on Planning' label. Undo restores the previous collections, queue order and picker session."},
  {"title": "The random picker follows your queue or surprises you", "detail": "Next in Queue deals the next queued title in the order the reader set; Surprise Me draws uniformly from the undecided Planning pool. Neither repeats a title in a session, both respect the active filters, and starting over keeps the last card from being dealt twice in a row."},
  {"title": "The shared info page opens over the deck", "detail": "Tapping a card opens the same detail sheet used by the Library, Search and profiles, including seasons, relations, studios and AniList actions. It is a dialog, so the deck position, filters and section are still there when it closes."}
+ ]
+ },
+ {
+ "version": "2.9.0",
+ "entries": [
+ {"title": "The landscape player fills the screen", "detail": "Making a theme fullscreen used to keep a title row above the picture and a transport strip below it, so the 16:9 frame was measured against what was left and arrived smaller than the phone could show. The theatre now gives the whole display to the picture and floats its chrome over it; the platform letterboxes the stream, which is the largest picture the screen can hold."},
+ {"title": "The controls get out of the picture, and a tap brings them back", "detail": "In landscape the title row and the transport fade out a few seconds after the theme starts, leaving the picture alone. Tapping anywhere on it shows them again, pausing always brings them back, and touching the timeline restarts the countdown so the bar cannot disappear mid-drag. The portrait sheet keeps its transport directly under the picture, where it is never in the way."},
+ {"title": "The poster's second colour now keeps the whole app", "detail": "The title page already sampled a cover's second hue for its tertiary colour, but the scheme that outlived the sheet was built from the dominant colour alone - so closing a title quietly replaced the poster's other colour with Material's synthetic +60 neighbour everywhere else. The kept colour now stores its companion hue, and the app-wide scheme is built from both, so the chips, the progress and the surfaces on every other screen stay in the palette the sheet showed."},
+ {"title": "A kept scheme is built once for both modes, and the page keeps the show's hue", "detail": "Light and dark no longer build the same six tonal palettes twice: one palette set answers both modes, so every tone they share is solved once instead of twice whenever a cover arrives. The title page's neutral correction is also a chroma scale in HCT rather than an sRGB blend toward the app's blue, which keeps the cover's hue and contrast while removing the same fourteen percent of saturation that made its cards fight the artwork."}
  ]
  },
  {

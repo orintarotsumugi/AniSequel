@@ -419,6 +419,17 @@ fun AniSequelTheme(
      */
     animeThemeRetainedColorHex: String? = null,
     /**
+     * The artwork's second hue, belonging to whichever seed is driving the layer.
+     *
+     * Resolved by the caller with the same precedence as the seed - live layer
+     * first, retained marker second - because an accent and the seed it was
+     * sampled beside are one palette. Pairing a live seed with a stale retained
+     * accent would paint a hue that is not in the artwork on screen. Null keeps
+     * tertiary on Material's +60 rotation, which is the old behaviour for a
+     * one-hue cover.
+     */
+    animeThemeAccentHex: String? = null,
+    /**
      * How much of the retained colour's tinted surfaces survive the sheet.
      *
      * 1 is the full scheme the sheet was drawn with; lower values ease the neutral
@@ -496,6 +507,9 @@ fun AniSequelTheme(
     val animeColor = androidx.compose.runtime.remember(animeSeedHex) {
         DynamicThemeBuilder.parseHexColor(animeSeedHex)
     }
+    val animeAccentColor = androidx.compose.runtime.remember(animeThemeAccentHex) {
+        DynamicThemeBuilder.parseHexColor(animeThemeAccentHex)
+    }
 
     // The anime layer follows Light/Dark/System. It used to force dark mode,
     // which meant a reader on a light phone got a dark sheet the moment they
@@ -567,14 +581,23 @@ fun AniSequelTheme(
         animeThemeRetainedColorHex != null
     val animeSchemes = androidx.compose.runtime.remember(
         animeColor,
+        animeAccentColor,
         retainedOnly,
         animeTintStrength
     ) {
         animeColor?.let {
             if (retainedOnly) {
-                DynamicThemeBuilder.createRetainedSchemes(it, animeTintStrength)
+                DynamicThemeBuilder.createRetainedSchemes(
+                    it,
+                    animeTintStrength,
+                    accent = animeAccentColor
+                )
             } else {
-                DynamicThemeBuilder.createDynamicSchemes(it, tintSurfaces = true)
+                DynamicThemeBuilder.createDynamicSchemes(
+                    it,
+                    tintSurfaces = true,
+                    accent = animeAccentColor
+                )
             }
         }
     }

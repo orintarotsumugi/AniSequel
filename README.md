@@ -272,8 +272,6 @@ The repository's docs are a small library; this README is the door.
 | [BUILDING.md](BUILDING.md) | Prerequisites, tests, signing, CI, version numbers, APK size |
 | [UPDATER.md](UPDATER.md) | The update system end to end, and the failures it grew out of |
 | [AGENTS.md](AGENTS.md) | The rules. Every one cost something to learn |
-| [TO-DO.md](TO-DO.md) | Known improvements, each with the reason it was left |
-| [IMPROVEMENTS-NEEDS-TO-BE-DONE.md](IMPROVEMENTS-NEEDS-TO-BE-DONE.md) | A feature-by-feature comparison against AniSync, with a roadmap |
 
 Each layer directory carries a short `README.md` of its own - `data/`, `domain/`,
 `ui/`, `ui/screens/`, `ui/components/` - stating what belongs there and which

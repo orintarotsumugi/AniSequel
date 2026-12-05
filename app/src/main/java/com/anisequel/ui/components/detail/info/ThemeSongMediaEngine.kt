@@ -7,7 +7,7 @@ import android.media.MediaPlayer
  * Ported from Dantotsu `ani.dantotsu.media.MediaInfoFragment.createThemeMediaPlayer`
  * (commit ce43dee), © the Dantotsu contributors, licensed under the Unabandon Public
  * License 1.0 (GPLv3 plus the public-source requirement). Reused with the author's
- * permission; see THIRD-PARTY-NOTICES.md.
+ * permission.
  *
  * Dantotsu's theme-song *video* path is the part that could not come across: it hands
  * a standalone stream to `MpvPlayerActivity.launchStandaloneStream`, and this app has

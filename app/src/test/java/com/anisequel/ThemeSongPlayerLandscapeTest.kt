@@ -146,26 +146,58 @@ class ThemeSongPlayerLandscapeTest {
 
 
  @Test
- fun `the picture fits the theatre, so the transport stays on screen`() {
+ fun `the theatre's picture fills the screen and the controls float over it`() {
  val stages = codeOnly(File(root, STAGES).readText())
  val video = stages.substringAfter("internal fun ThemeSongVideoStage(")
  .substringBefore("internal fun ThemeSongAudioStage(")
- val ratio = video.indexOf("aspectRatio(16f / 9f")
- val chainStart = video.lastIndexOf("modifier = Modifier", ratio)
- val frame = video.substring(chainStart, ratio)
 
- assertTrue("the frame's modifier chain is the one to inspect", ratio > 0 && chainStart > 0)
+ assertTrue(
+ "the stage has to measure the window it was given, because the sheet's " +
+ "transport is placed under the picture rather than at the bottom",
+ video.contains("BoxWithConstraints(")
+ )
+ assertTrue(
+ "the theatre gives the picture the whole stage",
+ video.contains("if (fullscreen) {") && video.contains("Modifier.fillMaxSize()")
+ )
  assertFalse(
- "a width-locked 16:9 frame is taller than a landscape stage and pushes the transport off it",
- frame.contains("fillMaxWidth()")
- )
- assertTrue(
- "the frame takes only the height left above the transport",
- frame.contains("weight(1f, fill = false)")
- )
- assertTrue(
- "and measures the ratio from that height, or a 16:9 picture needs more width than the phone has",
+ "the old height-capped frame is what made a landscape picture smaller " +
+ "than the screen and pushed the transport off the bottom edge",
  video.contains("matchHeightConstraintsFirst = true")
+ )
+ assertTrue(
+ "the transport is an overlay on the picture, not a strip that takes its height",
+ video.contains("AnimatedVisibility(") &&
+ video.contains("Alignment.BottomCenter")
+ )
+ assertTrue(
+ "the theatre's header rides over the picture instead of sitting above it",
+ codeOnly(File(root, DIALOG).readText()).contains(".align(Alignment.TopCenter)")
+ )
+ }
+
+ @Test
+ fun `the theatre's controls hide while it plays and a tap brings them back`() {
+ val dialog = codeOnly(File(root, DIALOG).readText())
+ val stages = codeOnly(File(root, STAGES).readText())
+
+ assertTrue("the chrome has a visibility", dialog.contains("var chromeVisible by remember"))
+ assertTrue(
+ "it hides only after the countdown, so a tap cannot make it blink away",
+ dialog.contains("delay(THEME_SONG_CHROME_TIMEOUT_MILLIS)") &&
+ dialog.contains("chromeVisible = false")
+ )
+ assertTrue(
+ "pausing brings the controls back instead of leaving a picture nobody can restart",
+ dialog.contains("if (!playing) chromeVisible = true")
+ )
+ assertTrue(
+ "and a tap on the picture restores them",
+ stages.contains("\"Show the controls\"") && stages.contains("onClick = onToggleChrome")
+ )
+ assertTrue(
+ "touching the transport restarts the countdown rather than letting it expire mid-drag",
+ stages.contains("onInteraction = onChromeInteraction")
  )
  }
 

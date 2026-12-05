@@ -328,11 +328,12 @@ object MaterialColorSchemes {
     }
 
     /**
-     * Builds the light and dark schemes for [seedArgb].
+     * Builds the scheme for [seedArgb] in the requested mode.
      *
-     * Both are always generated even though the anime layer used to force dark
-     * mode: respecting the user's Light/Dark/System choice is what makes this
-     * behave like wallpaper-derived dynamic colour instead of a separate theme.
+     * Both modes are always available - respecting the reader's Light/Dark/System
+     * choice is what makes this behave like wallpaper-derived dynamic colour
+     * instead of a separate theme - but a caller that needs both should ask for
+     * [tonalSpotPair] so the palettes are built once.
      */
     fun tonalSpot(
         seedArgb: Int,
@@ -362,7 +363,62 @@ object MaterialColorSchemes {
          * the seed falls back to the rotation, so a one-hue cover is unchanged.
          */
         accentArgb: Int? = null
-    ): MaterialScheme {
+    ): MaterialScheme = palettes(seedArgb, tintSurfaces, tintStrength, accentArgb).scheme(dark)
+
+    /**
+     * Both schemes for one seed, from one set of tonal palettes.
+     *
+     * The light and dark schemes are functions of the same six palettes; building
+     * them separately rebuilt every palette and re-solved every tone the two modes
+     * share. `TonalPalette` memoises tones per palette instance, so one instance
+     * per role answers both modes and the shared tones (surface at 6 and 90, the
+     * container ladder, the on-colours) are computed once instead of twice. The
+     * result is identical to calling [tonalSpot] twice - `MaterialColorSchemeTest`
+     * pins that - so this is a cheaper path, not a second definition of the
+     * scheme.
+     *
+     * The pair is what every consumer actually needs: the theme resolves the
+     * reader's light/dark choice at the end, and both the sheet and the retained
+     * background crossfade between the two.
+     */
+    fun tonalSpotPair(
+        seedArgb: Int,
+        tintSurfaces: Boolean,
+        tintStrength: Float = 1f,
+        accentArgb: Int? = null
+    ): Pair<MaterialScheme, MaterialScheme> {
+        val palettes = palettes(seedArgb, tintSurfaces, tintStrength, accentArgb)
+        return palettes.scheme(dark = false) to palettes.scheme(dark = true)
+    }
+
+    /** The six palettes every role in both modes is drawn from. */
+    private class Palettes(
+        val primary: TonalPalette,
+        val secondary: TonalPalette,
+        val tertiary: TonalPalette,
+        val error: TonalPalette,
+        val neutral: TonalPalette,
+        val neutralVariant: TonalPalette
+    )
+
+    private fun Palettes.scheme(dark: Boolean): MaterialScheme = if (dark) {
+        darkScheme(primary, secondary, tertiary, error, neutral, neutralVariant)
+    } else {
+        lightScheme(primary, secondary, tertiary, error, neutral, neutralVariant)
+    }
+
+    /**
+     * Builds the palettes a scheme is drawn from.
+     *
+     * Extracted from [tonalSpot] so [tonalSpotPair] can ask for one set and read
+     * two schemes out of it. Nothing here depends on the mode.
+     */
+    private fun palettes(
+        seedArgb: Int,
+        tintSurfaces: Boolean,
+        tintStrength: Float,
+        accentArgb: Int?
+    ): Palettes {
         val strength = tintStrength.coerceIn(0f, 1f).toDouble()
         val seed = Hct.fromInt(seedArgb)
         val primary = primaryPalette(seed)
@@ -410,14 +466,14 @@ object MaterialColorSchemes {
         } else {
             BRAND_HUE
         }
-        val neutral = TonalPalette(neutralHue, neutralChroma)
-        val neutralVariant = TonalPalette(neutralHue, neutralChroma + 4.0)
-
-        return if (dark) {
-            darkScheme(primary, secondary, tertiary, error, neutral, neutralVariant)
-        } else {
-            lightScheme(primary, secondary, tertiary, error, neutral, neutralVariant)
-        }
+        return Palettes(
+            primary = primary,
+            secondary = secondary,
+            tertiary = tertiary,
+            error = error,
+            neutral = TonalPalette(neutralHue, neutralChroma),
+            neutralVariant = TonalPalette(neutralHue, neutralChroma + 4.0)
+        )
     }
 
     private fun lerpDouble(from: Double, to: Double, fraction: Double): Double =

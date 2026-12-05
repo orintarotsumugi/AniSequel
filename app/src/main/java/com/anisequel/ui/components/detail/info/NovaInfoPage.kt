@@ -24,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -45,6 +45,7 @@ import com.anisequel.data.model.steppedProgress
 import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
+import com.anisequel.domain.color.NeutralCorrection
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.AnimeRankingsSection
@@ -181,8 +182,11 @@ internal fun NovaInfoPage(
     // palette below lands as the page taking on a tint rather than as a repaint, and
     // it still changes in one frame under Instant and in one straight line under
     // Smooth, because those tokens branch on the reader's Motion style.
-    val correctedScheme = remember(derivedScheme, standingScheme) {
-        correctPageScheme(cover = derivedScheme, standing = standingScheme)
+    val correctedScheme = remember(derivedScheme, coverSeed) {
+        // Correcting the standing scheme would desaturate the app's own neutrals
+        // on a page that has no cover colour to correct: the old blend toward the
+        // standing scheme was a no-op there, and this has to stay one.
+        if (coverSeed == null) derivedScheme else correctPageScheme(cover = derivedScheme)
     }
     val pageScheme = rememberAnimatedColorScheme(correctedScheme)
 
@@ -604,25 +608,6 @@ private fun LazyListScope.novaPageItems(
 }
 
 /**
- * How much of the cover's neutral ramp is pulled back toward the app's own.
- *
- * Small on purpose. The page must still read as *this title's* page - the whole
- * point of a cover-derived scheme - but the tonal ladder is sampled from a single
- * seed, and a saturated cover (a hot pink poster, a neon green one) pushes every
- * neutral in it toward that hue. The cards on this page are translucent over a
- * blurred backdrop, so a fully tinted `surfaceContainer` ramp is not read against
- * one colour: it is read against the artwork showing through. Fourteen percent is
- * enough to keep the page's neutrals in the same family as the app around it and
- * its body text at the contrast the theme guarantees, without draining the cover
- * out of the page.
- */
-private const val NEUTRAL_CORRECTION = 0.14f
-
-/** One neutral, moved part of the way back to the reader's standing neutral. */
-private fun Color.correctedToward(standing: Color): Color =
-    lerp(this, standing, NEUTRAL_CORRECTION)
-
-/**
  * Colour-corrects the cover scheme before the page wears it.
  *
  * Only the **neutrals** move. `primary`, `secondary` and `tertiary` and their
@@ -635,25 +620,32 @@ private fun Color.correctedToward(standing: Color): Color =
  * the difference between a legible page and a glowing one is a few percent of
  * saturation rather than a different palette.
  *
+ * The correction itself lives in [NeutralCorrection] and is a chroma scale in
+ * HCT, not an sRGB blend toward the standing scheme. The old
+ * `lerp(coverSurface, standingSurface, 0.14f)` also carried the page's hue toward
+ * the brand's blue - a warm poster's cards went faintly blue - and because the
+ * two surfaces are not at exactly the same tone it moved contrast with them.
+ * Tone and hue stay exactly the cover's now, so the page keeps the show's colour
+ * and only calms the saturation that competes with the artwork behind it.
+ *
  * Applied before [rememberAnimatedColorScheme], so this correction is part of
  * what the colour spring animates toward rather than a second cut on top of it.
  */
-private fun correctPageScheme(cover: ColorScheme, standing: ColorScheme): ColorScheme =
+private fun correctPageScheme(cover: ColorScheme): ColorScheme =
     cover.copy(
-        background = cover.background.correctedToward(standing.background),
-        surface = cover.surface.correctedToward(standing.surface),
-        surfaceDim = cover.surfaceDim.correctedToward(standing.surfaceDim),
-        surfaceBright = cover.surfaceBright.correctedToward(standing.surfaceBright),
-        surfaceVariant = cover.surfaceVariant.correctedToward(standing.surfaceVariant),
-        surfaceContainerLowest = cover.surfaceContainerLowest
-            .correctedToward(standing.surfaceContainerLowest),
-        surfaceContainerLow = cover.surfaceContainerLow
-            .correctedToward(standing.surfaceContainerLow),
-        surfaceContainer = cover.surfaceContainer
-            .correctedToward(standing.surfaceContainer),
-        surfaceContainerHigh = cover.surfaceContainerHigh
-            .correctedToward(standing.surfaceContainerHigh),
-        surfaceContainerHighest = cover.surfaceContainerHighest
-            .correctedToward(standing.surfaceContainerHighest),
-        outlineVariant = cover.outlineVariant.correctedToward(standing.outlineVariant)
+        background = cover.background.correctedNeutral(),
+        surface = cover.surface.correctedNeutral(),
+        surfaceDim = cover.surfaceDim.correctedNeutral(),
+        surfaceBright = cover.surfaceBright.correctedNeutral(),
+        surfaceVariant = cover.surfaceVariant.correctedNeutral(),
+        surfaceContainerLowest = cover.surfaceContainerLowest.correctedNeutral(),
+        surfaceContainerLow = cover.surfaceContainerLow.correctedNeutral(),
+        surfaceContainer = cover.surfaceContainer.correctedNeutral(),
+        surfaceContainerHigh = cover.surfaceContainerHigh.correctedNeutral(),
+        surfaceContainerHighest = cover.surfaceContainerHighest.correctedNeutral(),
+        outlineVariant = cover.outlineVariant.correctedNeutral()
     )
+
+/** One neutral, with the part of its chroma that fights the artwork removed. */
+private fun Color.correctedNeutral(): Color =
+    Color(NeutralCorrection.corrected(toArgb()))
