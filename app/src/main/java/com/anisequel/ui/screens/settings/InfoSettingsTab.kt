@@ -82,7 +82,7 @@ internal enum class AboutSection(
     DIAGNOSTICS(
         title = "Diagnostics",
         subtitle = "The last crash, kept on this device",
-        icon = AppVectorIcons.Info,
+        icon = AppVectorIcons.Warning,
         testTag = "about_row_diagnostics"
     ),
     PRIVACY(
@@ -128,6 +128,11 @@ internal enum class AboutSection(
  * problem, and who to thank for the app being here at all. Diagnostics sits beside
  * Privacy because Privacy points at it - "off unless you turn them on in
  * Diagnostics" is only true with those two on one screen.
+ *
+ * The shelf closes with a way to help the project. It is below every row rather
+ * than beside them: this is the one place in the app where the reader has just
+ * looked at what the build is and where it comes from, and a request to star the
+ * repository belongs after that answer, not in front of the exit.
  */
 @Composable
 internal fun InfoSettingsTab(
@@ -175,6 +180,7 @@ internal fun InfoSettingsTab(
                     sections = listOf(AboutSection.LINKS, AboutSection.CREDITS),
                     onOpen = onOpen
                 )
+                StarProjectCard()
                 Spacer(modifier = Modifier.height(24.dp))
             }
         },
@@ -713,11 +719,43 @@ private fun AboutPoint(text: String) {
 }
 
 /**
+ * The one ask at the bottom of About & support.
+ *
+ * A GitHub star is not a donation and does not unlock anything; it is the only
+ * signal the repository gets that the app is being used, and it puts AniSequel in
+ * front of people who would otherwise never find a release-only app. The button
+ * opens the repository itself - GitHub decides whether the reader is signed in,
+ * and the Star control lives on that page - so this never pretends to star on the
+ * reader's behalf.
+ */
+@Composable
+private fun StarProjectCard() {
+    val context = LocalContext.current
+
+    SectionCard(
+        title = "Help the developer",
+        icon = AppVectorIcons.Star,
+        subtitle = "AniSequel is free and has no ads. A star on GitHub takes a " +
+            "second, helps other people find it, and tells the developer the app " +
+            "is worth keeping around."
+    ) {
+        SettingsButton(
+            text = "Star AniSequel on GitHub",
+            onClick = { openExternalUrl(context, GITHUB_REPOSITORY_URL) },
+            icon = AppVectorIcons.GitHub,
+            variant = SettingsButtonVariant.Filled,
+            fillWidth = true,
+            testTag = "about_star_project"
+        )
+    }
+}
+
+/**
  * Where the app comes from, and where to say it is broken.
  *
  * AniSequel is installed from GitHub Releases rather than a store, so the
- * repository is not a "star us" link - it is the download page, the changelog and
- * the issue tracker for the build in the reader's hand. The crash report above is
+ * repository is more than a "star us" link - it is the download page, the changelog
+ * and the issue tracker for the build in the reader's hand. The crash report above is
  * only useful if there is somewhere to paste it, which is why the issues link
  * sits here next to it rather than being left to a search.
  */

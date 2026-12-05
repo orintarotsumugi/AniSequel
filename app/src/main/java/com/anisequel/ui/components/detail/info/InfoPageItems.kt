@@ -1,287 +1,24 @@
 package com.anisequel.ui.components.detail.info
 
-import android.content.Context
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.anisequel.data.model.MediaExternalLink
-import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaNode
-import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.STREAMING_LINK_TYPE
-import com.anisequel.data.model.ThemeSong
 import com.anisequel.data.model.alternativeTitleRows
 import com.anisequel.data.model.characterList
 import com.anisequel.data.model.genreList
-import com.anisequel.data.model.hasProgressCard
 import com.anisequel.data.model.hasRankings
-import com.anisequel.data.model.isManga
-import com.anisequel.data.model.namespaceKey
-import com.anisequel.data.model.progressCardStatesAiring
 import com.anisequel.data.model.relatedMedia
 import com.anisequel.data.model.staffList
 import com.anisequel.data.model.streamingLinks
 import com.anisequel.data.model.studioCredits
 import com.anisequel.data.model.synonymList
-import com.anisequel.ui.components.detail.AnimeDetailSubject
-import com.anisequel.ui.components.detail.AnimeRankingsSection
-import com.anisequel.ui.components.detail.DetailActionRow
-import com.anisequel.ui.components.detail.toParentSummary
 import com.anisequel.ui.components.expressive.ExpressiveMotion
-import com.anisequel.ui.viewmodel.QuickAddStatus
 
-/**
- * What the Info page lists, and in which order.
- *
- * ## Why this is not inside [AnimeInfoPage]
- *
- * It used to be: the page function carried its state, its motion and all fifteen
- * `item { }` declarations in one body, and that body reached four hundred lines -
- * long enough that CodeFactor's Complex Method check failed the pull request for
- * it. Length was the symptom; the cause is that two different things had one
- * reason to change. [AnimeInfoPage] owns *how the page behaves* - what it derives
- * from scroll, what it fetches, what its floating bar does - and this file owns
- * *what the page draws and where*. Adding a section touches this file; retiming
- * the hero's collapse touches the page. When those are one function, every
- * change to either is a change to a 400-line body nobody can hold in their head.
- *
- * The split is a plain `LazyListScope` extension rather than a composable because
- * that is what a `LazyColumn`'s body already is: the items are declared against
- * the list, not composed by the page - the same shape as the `items { }` calls
- * this file is made of.
- *
- * ## Why sections pass `visible` instead of branching
- *
- * An item that draws nothing still costs a slot: `Arrangement.spacedBy` gives
- * every item its trailing 14dp gap whether or not its content produced anything,
- * so a section that returns early leaves a hole. Hence the gate on each below -
- * and hence the gate being an *argument* rather than an `if` around the call: with
- * the decision made at the call site, the list function itself has no branches to
- * count, and it stays a readable order-of-sections rather than a nesting problem.
- * The one exception is the parent card, which needs a non-null sequel and takes
- * the safe call instead - one branch, on the one item that cannot be drawn at all
- * without a value it may not have.
- *
- * The two helper functions at the bottom are the inset decision, which used to be
- * written out per section: a card takes the page's inset and joins the entrance
- * stagger, a row bleeds to the screen edge and draws its own heading inset - see
- * the note on [rowItem].
- */
-internal fun LazyListScope.infoPageItems(
-    args: InfoPageArgs,
-    sections: InfoSections,
-    themeSongs: List<ThemeSong>,
-    context: Context,
-    onOpenCover: () -> Unit
-) {
-    with(args) {
-    val media = subject.media
-
-    // The entrance identity for every section below. The item keys are constant
-    // strings, so without this the saved "already played" flag from the title the
-    // reader left would skip the stagger for the one they just opened - see
-    // [sectionReveal]. The type is part of it because `anime/7` and `manga/7` are
-    // different shows sharing a number.
-    val revealKey = media.namespaceKey
-
-    // Only a franchise recommendation has a parent; an arriving or activity row is
-    // a show the viewer already tracks. The safe call is the one branch in this
-    // list, and it earns itself: the card needs a non-null sequel, and there is no
-    // honest `visible` flag for "there is no parent to draw".
-    subject.sequel?.let { sequel ->
-        cardItem(key = "parent", index = 1, entranceKey = revealKey) {
-            InfoParentCard(
-                sequel = sequel,
-                // The parent is in no list this screen holds, so the tap hands
-                // `onOpenMedia` the summary built from the four fields the relation
-                // walk kept - the same route a dashboard relation banner takes.
-                onOpenParent = { onOpenMedia(sequel.toParentSummary()) },
-                modifier = it
-            )
-        }
-    }
-
-    // The actions are the first thing below the artwork, and they used to sit
-    // directly on the page's backdrop with a transparent outlined button. At the
-    // hero's bottom edge that read as a control cut in half - the artwork ended,
-    // the button continued, and nothing drew a boundary between the two surfaces.
-    // A card gives the row its own ground, so the hand-off from title art to page
-    // UI is a card edge rather than a seam through a button.
-    cardItem(key = "actions", index = 2, entranceKey = revealKey) {
-        InfoCard(modifier = it) {
-            DetailActionRow(
-                subject = subject,
-                canWriteToAniList = canWriteToAniList,
-                quickAddStatus = quickAddStatus,
-                onAddMediaToPlanning = onAddMediaToPlanning,
-                onAddMediaToWatching = onAddMediaToWatching,
-                onAddToPlanning = onAddToPlanning,
-                onAddToWatching = onAddToWatching,
-                isDetailLoading = isDetailLoading,
-                holdDurationSeconds = holdDurationSeconds,
-                swipeEnabled = swipeEnabled,
-                onEditEntry = onEditEntry,
-                context = context
-            )
-        }
-    }
-
-    cardItem(
-        key = "progress",
-        index = 3,
-        entranceKey = revealKey,
-        visible = sections.hasProgressCard
-    ) { InfoProgressCard(media = media, modifier = it) }
-
-    // Right after the viewer's own progress: "has anyone I follow seen this" is
-    // the same question the progress card answers about the viewer, and it is
-    // worth more before the synopsis than after the credits. Shown while the
-    // first answer is in flight too - the card then says it is checking rather
-    // than leaving a hole where a row will appear. Hidden once both the request
-    // and the row are empty - see [InfoFriendsCard].
-    cardItem(
-        key = "friends",
-        index = 4,
-        entranceKey = revealKey,
-        visible = friends.isNotEmpty() || isFriendsLoading
-    ) {
-        InfoFriendsCard(
-            friends = friends,
-            media = media,
-            modifier = it,
-            isLoading = isFriendsLoading
-        )
-    }
-
-    cardItem(
-        key = "streaming",
-        index = 5,
-        entranceKey = revealKey,
-        visible = sections.streamingLinks.isNotEmpty()
-    ) {
-        InfoWhereToWatchCard(
-            links = sections.streamingLinks,
-            modifier = it,
-            isManga = media.isManga
-        )
-    }
-
-    cardItem(key = "synopsis", index = 6, entranceKey = revealKey) {
-        InfoSynopsisCard(media = media, isDetailLoading = isDetailLoading, modifier = it)
-    }
-
-    cardItem(key = "specs", index = 7, entranceKey = revealKey) {
-        InfoSpecsCard(
-            media = media,
-            isDetailLoading = isDetailLoading,
-            onOpenStudio = onOpenStudio,
-            // This page has no stats strip, so the grid is the only place an
-            // untracked title can state its next episode. "Tracked" is not the
-            // question - `progressCardStatesAiring` asks whether the progress card
-            // above will actually print the sentence, which also needs the episode
-            // number and an airing time.
-            showAiring = !media.progressCardStatesAiring,
-            modifier = it
-        )
-    }
-
-    // The reference's "Categories": genres, weighted tags, the Expand control and
-    // the collapsible spoiler strip, in one section rather than the two cards
-    // genres and tags used to be.
-    cardItem(
-        key = "categories",
-        index = 8,
-        entranceKey = revealKey,
-        visible = sections.hasCategories
-    ) { InfoCategoriesSection(media = media, modifier = it) }
-
-    // Streaming links have their own card above; this is every *other* link
-    // AniList files for the title.
-    cardItem(
-        key = "external_links",
-        index = 9,
-        entranceKey = revealKey,
-        visible = sections.hasExternalLinks
-    ) { InfoExternalLinksSection(media = media, modifier = it) }
-
-    // Only added when the fetch landed with something: an empty item still costs
-    // the page's `spacedBy` gap. The row is cached per title, so a re-open draws it
-    // on the first pass.
-    rowItem(
-        key = "theme_songs",
-        index = 10,
-        entranceKey = revealKey,
-        visible = themeSongs.isNotEmpty()
-    ) { InfoThemeSongsSection(themes = themeSongs, modifier = it) }
-
-    // Titles, Synonyms and Producers are disclosure rows rather than a card of
-    // label/value pairs: each opens its own sheet with the complete list, which is
-    // what keeps six producers and fifteen synonyms from doubling the page's length.
-    cardItem(
-        key = "meta_rows",
-        index = 11,
-        entranceKey = revealKey,
-        visible = sections.hasMetaRows
-    ) { InfoMetaRowsSection(media = media, modifier = it) }
-
-    // The one section the reference has no equivalent for, and the reason it is
-    // kept: an all-time AniList ranking is a fact about this title that nothing
-    // else on the page can state.
-    cardItem(
-        key = "rankings",
-        index = 12,
-        entranceKey = revealKey,
-        visible = sections.hasRankings
-    ) { AnimeRankingsSection(media = media, modifier = it) }
-
-    // The three artwork rows are `rowItem` rather than `cardItem`, and that is
-    // deliberate: they are not cards, so they draw their own heading inset and
-    // their own `LazyRow` content padding, and adding the page inset on top would
-    // double it. See `InfoTalent.kt`.
-    rowItem(
-        key = "cast",
-        index = 13,
-        entranceKey = revealKey,
-        visible = sections.hasCast
-    ) { InfoCharactersSection(media = media, onOpenCharacter = onOpenCharacter, modifier = it) }
-
-    rowItem(
-        key = "relations",
-        index = 14,
-        entranceKey = revealKey,
-        visible = sections.hasRelations
-    ) { InfoRelationsSection(media = media, onOpen = onOpenMedia, modifier = it) }
-
-    rowItem(
-        key = "staff",
-        index = 15,
-        entranceKey = revealKey,
-        visible = sections.hasStaff
-    ) { InfoStaffSection(media = media, onOpenStaff = onOpenStaff, modifier = it) }
-
-    cardItem(key = "extras", index = 16, entranceKey = revealKey) {
-        InfoExtrasCard(media = media, onOpenCover = onOpenCover, modifier = it)
-    }
-    }
-}
-
-/**
- * A section that is a **card**: it takes the page's inset and joins the entrance
- * stagger. The modifier is handed to the content rather than taken by it, because
- * the inset and the stagger are the page's decisions - a section that added its
- * own would double the inset, which is exactly how [PAGE_INSET] came to exist
- * twice in two files.
- *
- * [visible] skips the item entirely rather than drawing nothing, for the reason
- * [infoPageItems] gives: an empty slot is still a gap.
- *
- * `contentType` is what lets the list recycle a slot after a fast fling instead
- * of disposing it: every card shares the same shell (the same `InfoCard` and the
- * same inset), so a scrolled-away card and an arriving one are the same kind of
- * slot to reuse.
- */
 internal fun LazyListScope.cardItem(
     key: String,
     index: Int,
@@ -377,15 +114,13 @@ private fun Modifier.infoSection(index: Int, entranceKey: Any? = null): Modifier
  * Every field is a flag or that one list: which sections draw is decided here, what
  * they draw is each section's own business. The gates have to be able to answer
  * *before* the list is built, because `Arrangement.spacedBy` charges every item its
- * gap whether or not the item's content went on to draw anything (see
- * [infoPageItems]).
+ * gap whether or not the item's content went on to draw anything.
  */
 internal data class InfoSections(
     val hasMetaRows: Boolean,
     val streamingLinks: List<MediaExternalLink>,
     val hasCategories: Boolean,
     val hasExternalLinks: Boolean,
-    val hasProgressCard: Boolean,
     val hasRankings: Boolean,
     val hasCast: Boolean,
     val hasRelations: Boolean,
@@ -417,7 +152,6 @@ internal fun infoSectionsFor(media: MediaNode): InfoSections = InfoSections(
             !it.url.isNullOrBlank() &&
             !it.type.equals(STREAMING_LINK_TYPE, ignoreCase = true)
     },
-    hasProgressCard = media.hasProgressCard,
     hasRankings = media.hasRankings,
     hasCast = media.characterList.isNotEmpty(),
     hasRelations = media.relatedMedia.isNotEmpty(),

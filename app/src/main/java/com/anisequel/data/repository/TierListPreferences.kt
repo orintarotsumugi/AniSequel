@@ -3,6 +3,7 @@ package com.anisequel.data.repository
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.PreferencesSerializer
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,10 +17,16 @@ import com.anisequel.domain.tier.decodeTierListDocument
 import com.anisequel.domain.tier.encodeDocumentIds
 import com.anisequel.domain.tier.encodeTierListDocument
 import com.anisequel.domain.tier.legacyTierListDocument
+import com.anisequel.domain.tier.mergeTierLibraries
 import com.anisequel.domain.tier.mostRecentTierList
 import com.anisequel.domain.tier.newTierListId
+import java.io.File
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import okio.buffer
+import okio.sink
+import okio.source
 
 private val Context.tierListDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "anisequel_tier_list_prefs"
@@ -67,6 +74,17 @@ class TierListPreferences(private val context: Context) {
         val INDEX = stringPreferencesKey("library_ids_v1")
 
         /**
+         * Ids the person deleted on purpose.
+         *
+         * A backup is a snapshot from before that decision. Without this list,
+         * restoring it would bring the deleted document back, which is not
+         * recovery - it is the app overruling a delete. It is also what lets a
+         * newly created list reuse a deleted id without inheriting the tombstone:
+         * [createEmpty] removes the id it takes.
+         */
+        val DELETED = stringPreferencesKey("deleted_ids_v1")
+
+        /**
          * The list the board was last showing.
          *
          * Separate from the index on purpose: it changes when a list is *opened*,
@@ -107,7 +125,8 @@ class TierListPreferences(private val context: Context) {
     val library: Flow<StoredTierLibrary> = context.tierListDataStore.data.map(::readLibrary)
 
     private fun readLibrary(prefs: Preferences): StoredTierLibrary {
-        val ids = decodeDocumentIds(prefs[Keys.INDEX])
+        val deleted = decodeDocumentIds(prefs[Keys.DELETED]).toSet()
+        val ids = decodeDocumentIds(prefs[Keys.INDEX]).filterNot { it in deleted }
         val documents = ids.mapNotNull { id ->
             decodeTierListDocument(id, prefs[Keys.document(id)])
         }
@@ -117,6 +136,70 @@ class TierListPreferences(private val context: Context) {
             // offering to continue it would open nothing.
             lastOpenedId = prefs[Keys.LAST_OPENED]?.takeIf { opened -> opened in ids }
         )
+    }
+
+    private fun documentsIn(prefs: Preferences): List<TierListDocument> =
+        decodeDocumentIds(prefs[Keys.INDEX]).mapNotNull { id ->
+            decodeTierListDocument(id, prefs[Keys.document(id)])
+        }
+
+    /**
+     * Folds a backup's tier lists into the live store before that backup is copied
+     * into place.
+     *
+     * The restore path replaces whole DataStore files. Replacing the tier list file
+     * with an older snapshot used to delete every list made after the backup and
+     * roll every edited list back, even though the person had asked to restore
+     * settings, not to replace work. This writes the union back into the staged
+     * backup file, so the copy that follows can still be a plain file replacement.
+     *
+     * A failure here is deliberately the caller's to handle: copying anyway would
+     * destroy the live library, and leaving the staged file untouched lets restore
+     * skip this one file and keep the local lists.
+     */
+    internal suspend fun mergeRestoredStore(restored: File) {
+        if (!restored.isFile) return
+        val live = context.tierListDataStore.data.first()
+        val fromBackup = restored.inputStream().source().buffer().use { source ->
+            PreferencesSerializer.readFrom(source)
+        }
+        val liveDocuments = documentsIn(live)
+        val liveIds = liveDocuments.mapTo(HashSet()) { it.id }
+        val backupDocuments = documentsIn(fromBackup)
+        // A tombstone in the backup is a fact about the backup's timeline, not the
+        // live one. If the live store has a document under that id, the id was
+        // reused after the backup was taken and the old tombstone must not delete
+        // the new list; the live store's own tombstone still wins.
+        val deleted = (
+            decodeDocumentIds(live[Keys.DELETED]) +
+                decodeDocumentIds(fromBackup[Keys.DELETED]).filterNot { it in liveIds }
+            ).toSet()
+        val merged = mergeTierLibraries(
+            current = liveDocuments,
+            restored = backupDocuments,
+            deletedIds = deleted,
+            currentLastOpenedId = live[Keys.LAST_OPENED],
+            restoredLastOpenedId = fromBackup[Keys.LAST_OPENED]
+        )
+
+        // Start from the backup and let the live map win every key it already has:
+        // a setting this install changed after the backup should stay changed. The
+        // library keys are then written from the merge rather than from either copy.
+        val result = fromBackup.toMutablePreferences()
+        result += live
+        result[Keys.INDEX] = encodeDocumentIds(merged.documents.map { it.id })
+        result[Keys.DELETED] = encodeDocumentIds(deleted.sorted())
+        deleted.forEach { id -> result.remove(Keys.document(id)) }
+        merged.documents.forEach { document ->
+            result[Keys.document(document.id)] = encodeTierListDocument(document)
+        }
+        val lastOpened = merged.lastOpenedId
+        if (lastOpened == null) result.remove(Keys.LAST_OPENED)
+        else result[Keys.LAST_OPENED] = lastOpened
+
+        restored.outputStream().sink().buffer().use { sink ->
+            PreferencesSerializer.writeTo(result, sink)
+        }
     }
 
     /**
@@ -250,6 +333,12 @@ class TierListPreferences(private val context: Context) {
             )
             prefs[Keys.document(id)] = encodeTierListDocument(document)
             prefs[Keys.INDEX] = encodeDocumentIds(ids + id)
+            // The id can be one a deleted list used to have. A tombstone belongs to
+            // that deleted document, not to the key name, so taking the id back
+            // has to take the tombstone with it or the new list would be invisible.
+            val deleted = decodeDocumentIds(prefs[Keys.DELETED]).filterNot { it == id }
+            if (deleted.isEmpty()) prefs.remove(Keys.DELETED)
+            else prefs[Keys.DELETED] = encodeDocumentIds(deleted)
             prefs[Keys.LAST_OPENED] = id
             created = id
         }
@@ -276,6 +365,9 @@ class TierListPreferences(private val context: Context) {
             if (ids.none { it == listId }) return@edit
             prefs.remove(Keys.document(listId))
             prefs[Keys.INDEX] = encodeDocumentIds(ids.filterNot { it == listId })
+            prefs[Keys.DELETED] = encodeDocumentIds(
+                (decodeDocumentIds(prefs[Keys.DELETED]) + listId).distinct()
+            )
             if (prefs[Keys.LAST_OPENED] == listId) prefs.remove(Keys.LAST_OPENED)
         }
     }

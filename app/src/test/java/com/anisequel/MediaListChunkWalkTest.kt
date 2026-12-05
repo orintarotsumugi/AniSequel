@@ -37,6 +37,8 @@ import com.anisequel.data.model.UserOverviewData
 import com.anisequel.data.model.ViewerData
 import com.anisequel.data.network.AniListApiService
 import com.anisequel.data.network.AniListErrorKind
+import com.anisequel.data.network.RecommendationCandidateData
+import com.anisequel.data.network.RecommendationTagCollectionData
 import com.anisequel.data.network.AniListException
 import com.anisequel.data.repository.AniListRepositoryImpl
 import kotlinx.coroutines.test.runTest
@@ -193,6 +195,10 @@ class MediaListChunkWalkTest {
 private class ChunkedListService(
     private val chunks: (Int) -> GraphQLResponse<MediaListCollectionData>
 ) : AniListApiService {
+    override suspend fun getMediaRecommendations(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.MediaRecommendationsData> =
+        throw UnsupportedOperationException("getMediaRecommendations is not served by this double")
     override suspend fun getThread(
         request: GraphQLRequest
     ): GraphQLResponse<com.anisequel.data.model.ThreadDetailData> =
@@ -352,6 +358,14 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
     override suspend fun getStaffProfile(
         request: GraphQLRequest
     ): GraphQLResponse<StaffProfileData> = notServed("getStaffProfile")
+
+    override suspend fun recommendationCandidates(
+        request: GraphQLRequest
+    ): GraphQLResponse<RecommendationCandidateData> = notServed("recommendationCandidates")
+
+    override suspend fun recommendationTags(
+        request: GraphQLRequest
+    ): GraphQLResponse<RecommendationTagCollectionData> = notServed("recommendationTags")
 
     // The reachability probe, added with the status strip. Refusing rather than
     // answering keeps an accidental call from inventing a reachable AniList.

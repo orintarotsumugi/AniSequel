@@ -57,9 +57,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * The progress card's bar, in whichever style the reader chose.
  *
  * The choice is held in [LocalProgressBarStyle] rather than passed down from the
- * detail sheet because three surfaces read it - the Nova card, the classic card
- * and the picker's own previews - and threading one enum through the sheet, both
- * pages and their section lists would be three places to forget it.
+ * detail sheet because the Nova cards and the picker's own previews read it, and
+ * threading one enum through the sheet and its section lists would be places to
+ * forget it.
  *
  * A long press of [HOLD_TO_EDIT_MILLIS] expands the three choices underneath the
  * bar, inside the same card. The delay is deliberate: this is a bar inside a
@@ -410,6 +410,11 @@ private fun DrawScope.drawRocket(
  * switch from doing the same. It is read only when the fill is created, so the
  * flag flipping after the first frame cannot recreate the `Animatable` under the
  * running spring.
+ *
+ * The spring is [ExpressiveMotion.SettleSpatial], not Fast: this fraction *is*
+ * the progress, and Fast's overshoot sent the rocket past the moon and drove the
+ * simple bar's end cap off the right edge at 100%. A progress indicator may not
+ * show a value the reader has not reached, even for a few frames.
  */
 @Composable
 private fun rememberAnimatedProgress(
@@ -424,7 +429,7 @@ private fun rememberAnimatedProgress(
     }
     LaunchedEffect(entranceKey, target, animate) {
         if (animate) {
-            fill.animateTo(target, ExpressiveMotion.FastSpatial)
+            fill.animateTo(target, ExpressiveMotion.SettleSpatial)
         } else {
             fill.snapTo(target)
         }

@@ -33,28 +33,16 @@ data class NotificationAlertPreferences(
      * name has no honest title or destination, and "Something happened on
      * AniList" is exactly the generic alert the feature exists to avoid.
      */
-    fun allows(kind: NotificationKind): Boolean = when (kind) {
-        NotificationKind.AIRING -> airing
-        NotificationKind.ACTIVITY_LIKE,
-        NotificationKind.ACTIVITY_REPLY_LIKE,
-        NotificationKind.THREAD_LIKE,
-        NotificationKind.THREAD_COMMENT_LIKE -> likes
-        NotificationKind.ACTIVITY_REPLY,
-        NotificationKind.ACTIVITY_REPLY_SUBSCRIBED,
-        NotificationKind.THREAD_COMMENT_REPLY,
-        NotificationKind.THREAD_COMMENT_SUBSCRIBED -> replies
-        NotificationKind.ACTIVITY_MENTION,
-        NotificationKind.THREAD_COMMENT_MENTION -> mentions
-        NotificationKind.ACTIVITY_MESSAGE -> messages
-        NotificationKind.FOLLOWING -> follows
-        NotificationKind.RELATED_MEDIA_ADDITION,
-        NotificationKind.MEDIA_DATA_CHANGE,
-        NotificationKind.MEDIA_MERGE,
-        NotificationKind.MEDIA_DELETION -> mediaUpdates
-        NotificationKind.MEDIA_SUBMISSION_UPDATE,
-        NotificationKind.STAFF_SUBMISSION_UPDATE,
-        NotificationKind.CHARACTER_SUBMISSION_UPDATE -> submissions
-        NotificationKind.UNKNOWN -> false
+    fun allows(kind: NotificationKind): Boolean = when (kind.category) {
+        NotificationCategory.AIRING -> airing
+        NotificationCategory.LIKES -> likes
+        NotificationCategory.REPLIES -> replies
+        NotificationCategory.MENTIONS -> mentions
+        NotificationCategory.MESSAGES -> messages
+        NotificationCategory.FOLLOWS -> follows
+        NotificationCategory.MEDIA_UPDATES -> mediaUpdates
+        NotificationCategory.SUBMISSIONS -> submissions
+        null -> false
     }
 
     /** True when at least one category could post, so the master switch is worth offering. */

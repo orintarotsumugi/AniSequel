@@ -1,0 +1,225 @@
+package com.anisequel.ui.components.detail.info
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.ThemeSong
+import com.anisequel.data.model.namespaceKey
+import com.anisequel.data.repository.AniThemes
+import com.anisequel.data.repository.ThemeSongsFetch
+import com.anisequel.data.repository.themeSongsEligible
+
+/**
+ * The rail's load, in the four states it can actually be in.
+ *
+ * [Loading] is distinct from [Loaded] with no cards: one is "still asking", the
+ * other is "AnimeThemes has none here", and a rail that drew both as absent was
+ * the reason a slow request looked exactly like a title with no themes. [Failed]
+ * is distinct from both so the failure can offer a retry instead of a hole.
+ */
+@Immutable
+internal sealed interface ThemeSongsState {
+    data object NotApplicable : ThemeSongsState
+    data object Loading : ThemeSongsState
+    data class Loaded(val songs: List<ThemeSong>) : ThemeSongsState
+    data object Failed : ThemeSongsState
+}
+
+/**
+ * Whether the rail has anything to draw, including its own waiting and failure.
+ *
+ * Loading and Failed both keep the slot: one has a skeleton to draw, the other a
+ * retry, and collapsing either before the answer arrives is the page jump this
+ * state exists to avoid. A settled empty answer is still absent, because there is
+ * no card to draw.
+ */
+internal fun ThemeSongsState.hasThemeRail(): Boolean = when (this) {
+ ThemeSongsState.NotApplicable -> false
+ ThemeSongsState.Loading, ThemeSongsState.Failed -> true
+ is ThemeSongsState.Loaded -> songs.isNotEmpty()
+}
+
+/**
+ * The load plus the one action the rail can take on it.
+ *
+ * A stable object rather than a bare [ThemeSongsState] because the retry has to
+ * re-run the effect, and the section has to be skippable while the rest of the
+ * page recomposes: an interface with a lambda field would be read as unstable and
+ * redraw the whole rail on every scroll-derived frame.
+ */
+@Immutable
+internal data class ThemeSongsUiState(
+    val state: ThemeSongsState,
+    val retry: () -> Unit
+)
+
+@Composable
+internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
+    val artwork = media.bannerImage?.takeIf { it.isNotBlank() }
+        ?: media.coverImage?.bestUrl
+    // The namespace, not the raw type: a summary's missing type used to make this
+    // fetch restart on the detail arrival. The type is still a key because an
+    // unknown type that turns out to be MANGA must stop the request and drop the
+    // loading rail rather than sit under a title that can never have themes.
+    var attempt by remember(media.namespaceKey, media.type) { mutableIntStateOf(0) }
+    var load by remember(media.namespaceKey, media.type) {
+        mutableStateOf(
+            if (themeSongsEligible(media.type)) ThemeSongsState.Loading
+            else ThemeSongsState.NotApplicable
+        )
+    }
+    LaunchedEffect(media.namespaceKey, media.type, artwork, attempt) {
+        if (!themeSongsEligible(media.type)) {
+            load = ThemeSongsState.NotApplicable
+            return@LaunchedEffect
+        }
+        load = ThemeSongsState.Loading
+        load = when (val result = AniThemes.repository().load(media.id, media.type, artwork)) {
+            is ThemeSongsFetch.Success -> ThemeSongsState.Loaded(result.songs)
+            ThemeSongsFetch.Failure -> ThemeSongsState.Failed
+        }
+    }
+    return remember(load) {
+        ThemeSongsUiState(state = load, retry = { attempt += 1 })
+    }
+}
+
+/**
+ * How far the page has scrolled, as the hero's own 0..1 collapse.
+ *
+ * Measured against the hero's own height rather than against the screen: the point
+ * of the value is "the artwork has moved as far as it can usefully move", which is
+ * a property of the hero and not of the device.
+ *
+ * ## Keyed on [listState], and that key is the whole fix
+ *
+ * `SequelDetailSheet` hands this page a *different* `LazyListState` for every
+ * title: it keys the state on the media's namespace so following a relation starts the
+ * new title at the top rather than inheriting the old one's offset. So when a
+ * relation is opened, this helper is called again against the new list state - and
+ * an unkeyed `remember` inside it would keep the *first* `derivedStateOf` it was
+ * ever given, whose lambda closes over the **old** list state. That state is
+ * detached from the list by then and keeps its last value, so the threshold was
+ * being compared against wherever the reader was on the title they just left.
+ *
+ * The reader is always *past* the hero when they open a relation - the relation row
+ * is a dozen sections down - so the collapse read 1f, and the new title opened with
+ * its hero at the top **and** the docked bar already on screen over it. The hero and
+ * the bar each draw their own "Open on AniList" and "Close" controls, so that is two
+ * of each stacked in the same corner of a page that is supposed to have exactly one
+ * way out. Keying on [listState] rebuilds the threshold with the scroll state it
+ * belongs to.
+ */
+@Composable
+internal fun rememberInfoCollapse(listState: LazyListState): State<Float> {
+    val distance = with(LocalDensity.current) { HERO_COLLAPSE.toPx() }
+    return remember(listState, distance) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                (listState.firstVisibleItemScrollOffset.toFloat() / distance).coerceIn(0f, 1f)
+            }
+        }
+    }
+}
+
+/**
+ * The bottom edge of the hero, in viewport pixels, for the page backdrop's
+ * hand-off.
+ *
+ * Item zero is the hero, so its laid-out offset plus its height is the line the
+ * hero's own scrim ends on. Reading that line out of the list rather than
+ * assuming a height is what keeps the hand-off correct when the hero grows for a
+ * large font scale.
+ *
+ * `NEGATIVE_INFINITY` means the hero is gone: item zero is no longer in the
+ * list, so there is no surface band to draw and the page's artwork can run all
+ * the way to the top of the viewport. `totalItemsCount == 0` is the first frame,
+ * before the list has measured anything; `POSITIVE_INFINITY` keeps the backdrop
+ * on surface for that frame rather than flashing the artwork into the 16dp gap
+ * below a hero that is already drawn.
+ */
+@Composable
+internal fun rememberHeroBottom(listState: LazyListState): State<Float> =
+    remember(listState) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            if (info.totalItemsCount == 0) {
+                Float.POSITIVE_INFINITY
+            } else {
+                info.visibleItemsInfo
+                    .firstOrNull { it.index == 0 }
+                    ?.let { (it.offset + it.size).toFloat() }
+                    ?: Float.NEGATIVE_INFINITY
+            }
+        }
+    }
+
+/**
+ * Whether the docked bar has crossed its threshold, as its own `Boolean`.
+ *
+ * The bar is the one thing on this page derived *in composition* rather than in the
+ * draw phase, and it is derived through a `derivedStateOf` producing a `Boolean`:
+ * the recomposition happens when the bar crosses [DOCKED_BAR_AT], not on the 300
+ * frames before it.
+ *
+ * Keyed on [collapse] for the same reason [rememberInfoCollapse] is keyed on its
+ * list state: a new collapse must produce a threshold over the state it was built
+ * from, not keep the one from the title the reader just left.
+ */
+@Composable
+internal fun rememberShowFloatingBar(collapse: State<Float>): State<Boolean> =
+    remember(collapse) {
+        derivedStateOf { collapse.value > DOCKED_BAR_AT }
+    }
+
+/**
+ * How much of the page is behind the reader, as a 0..1 share, for the docked bar's
+ * title pill to fill with. Read only inside that pill's `graphicsLayer`, so this
+ * recomputes during a scroll without recomposing anything - the same bargain the
+ * collapse makes.
+ *
+ * Measured in *items scrolled*, plus how far into the first visible one the reader
+ * is, rather than in pixels: the page's items differ in height by an order of
+ * magnitude (a 340dp hero against a one-line meta row), so a pixel fraction would
+ * sit still across the hero and then race through the cards.
+ * `visibleItemsInfo.first().size` is the height of the item being scrolled out,
+ * which is the divisor that makes the offset mean "how far into this item".
+ */
+@Composable
+internal fun rememberReadProgress(listState: LazyListState): State<Float> =
+    remember(listState) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val total = info.totalItemsCount
+            if (total <= 1) {
+                1f
+            } else {
+                val itemHeight = (info.visibleItemsInfo.firstOrNull()?.size ?: 1).coerceAtLeast(1)
+                val scrolled = listState.firstVisibleItemIndex +
+                    (listState.firstVisibleItemScrollOffset.toFloat() / itemHeight)
+                (scrolled / (total - 1)).coerceIn(0f, 1f)
+            }
+        }
+    }
+
+/**
+ * How far the page scrolls before the hero counts as collapsed.
+ *
+ * Measured against the hero's own height rather than against the screen: the point of
+ * the value is "the artwork has moved as far as it can usefully move", which is a
+ * property of the hero and not of the device.
+ */
+private val HERO_COLLAPSE = 200.dp

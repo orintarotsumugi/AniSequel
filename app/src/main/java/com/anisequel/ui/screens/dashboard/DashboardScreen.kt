@@ -1,25 +1,16 @@
 package com.anisequel.ui.screens.dashboard
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +22,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -49,35 +39,24 @@ import com.anisequel.data.network.ApiReachability
 import com.anisequel.data.network.ApiStatusSnapshot
 import com.anisequel.data.network.isConnectionTrouble
 import com.anisequel.domain.jokes.JokeMoment
-import com.anisequel.ui.components.AniTopAppBar
 import com.anisequel.ui.components.ApiRecoveryOverlay
-import com.anisequel.ui.components.EmptyStateView
 import com.anisequel.ui.components.FilterSortSheet
 import com.anisequel.ui.components.JokeMomentBus
-import com.anisequel.ui.components.QuickFilterBar
 import com.anisequel.ui.components.StateCrossfade
-import com.anisequel.ui.components.StatsBanner
-import com.anisequel.ui.components.cards.SequelCard
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.SequelDetailSheet
 import com.anisequel.ui.components.detail.toDetailMedia
-import com.anisequel.ui.components.detail.toParentSummary
-import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.navigation.MainBarClearance
-import com.anisequel.domain.ui.AppLayout
 import com.anisequel.ui.components.nova.NovaTopBar
 import com.anisequel.ui.navigation.mainBarClearance
-import com.anisequel.ui.screens.dashboard.ArrivingSection
-import com.anisequel.ui.screens.dashboard.DashboardDemoBanner
 import com.anisequel.ui.screens.dashboard.DashboardErrorView
-import com.anisequel.ui.screens.dashboard.DashboardLoadingView
-import com.anisequel.ui.screens.dashboard.DashboardSearchBar
-import com.anisequel.ui.screens.dashboard.DashboardSectionHeader
 import com.anisequel.ui.screens.nova.NovaHomeScreen
 import com.anisequel.ui.screens.nova.NovaHomeSkeleton
+import com.anisequel.ui.screens.recommend.MadeForYouUiState
+import com.anisequel.ui.screens.recommend.MadeForYouViewModel
+import com.anisequel.ui.screens.recommend.toMediaNode
 import com.anisequel.ui.screens.profile.LibraryType
-import com.anisequel.ui.theme.LocalAppLayout
 import com.anisequel.ui.theme.LocalMainBarLift
 import com.anisequel.ui.theme.LocalNotificationsTopBarShortcut
 import com.anisequel.ui.theme.LocalSearchTopBarShortcut
@@ -90,7 +69,22 @@ import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
 import com.anisequel.ui.viewmodel.toMediaNode
 import kotlinx.coroutines.flow.collectLatest
-private val MaxContentWidth = 640.dp
+/**
+ * Home's rail state, or [MadeForYouUiState.Hidden] for a route that has no store.
+ *
+ * A plain `if` rather than `.uiState?.collectAsState(...)?.value`: a collect that
+ * only sometimes exists is a conditional composable call whose structure changes
+ * with the parameter, which is the shape Compose forbids. A stable branch is fine,
+ * and the parameter never changes for one composition.
+ */
+@Composable
+private fun rememberMadeForYouState(viewModel: MadeForYouViewModel?): MadeForYouUiState =
+    if (viewModel != null) {
+        viewModel.uiState.collectAsStateWithLifecycle().value
+    } else {
+        MadeForYouUiState.Hidden
+    }
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,7 +115,7 @@ fun DashboardScreen(
      * always fails is the dead control this feature replaced.
      */
     repository: com.anisequel.data.repository.AniListRepository? = null,
-    /** Opens the new look's feature hub. Only the new Home has a card for it. */
+    /** Opens the feature hub. Only Home has a card for it. */
     onOpenOther: () -> Unit = {},
     /** Opens the Library, optionally on a named type. See [NovaHomeScreen]. */
     onOpenLibrary: (String?) -> Unit = {},
@@ -133,10 +127,30 @@ fun DashboardScreen(
      * page-resume bug this parameter exists to fix. Every route states its answer.
      */
     appResumed: Boolean,
+    /**
+     * Home's "Made for You" rail, when this route has a dataset profile to draw.
+     *
+     * Null on the demo and on a stranger's dashboard: both are pages that must not
+     * spend a request on the viewer's own taste.
+     */
+    madeForYouViewModel: MadeForYouViewModel? = null,
+    /**
+     * Hides the recommendation rail from Home and persists the choice.
+     *
+     * Null on the demo and stranger routes, which have no rail to hide and no
+     * preference owner to write through.
+     */
+    onHideRecommendations: (() -> Unit)? = null,
+    /**
+     * Opens the recommendation destination. The boolean is "apply the saved profile
+     * on arrival" — true for See all, false for Customize and Find Similar.
+     */
+    onOpenRecommendations: (seedId: Int?, apply: Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val uiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
-    val appLayout = LocalAppLayout.current
+
+    val madeForYouState = rememberMadeForYouState(madeForYouViewModel)
 
     // The connection status strip. The probe reads through the repository so it
     // asks the same client, with the same auth and the same classifier, as every
@@ -242,13 +256,12 @@ fun DashboardScreen(
     val currentViewer = successState?.viewer
     val missedCount = successState?.totalMissedCount ?: 0
 
-    // The shortcut cards' artwork is only drawn by the new Home. Ask for it when
-    // that page is actually on screen rather than on every dashboard load, so
-    // the classic layout never pays a request for cards it does not draw. The
-    // random AniList draw is what makes the Anime List and Other panels a real
+    // The shortcut cards' artwork is only drawn by the Home shelves. Ask for it
+    // when that page is actually on screen rather than on every dashboard load.
+    // The random AniList draw is what makes the Anime List and Other panels a real
     // piece of the catalogue rather than the same three local covers.
-    LaunchedEffect(appLayout, currentViewer?.id) {
-        if (appLayout == AppLayout.NOVA && currentViewer != null) {
+    LaunchedEffect(currentViewer?.id) {
+        if (currentViewer != null) {
             dashboardViewModel.ensureMangaPreview()
             dashboardViewModel.ensureRandomAnimeArtwork()
         }
@@ -290,10 +303,11 @@ fun DashboardScreen(
     // summary the detail query fills in, so its subject prefers the fetched node
     // and keeps the summary's progress either way.
     //
-    // A title reached by tapping a relation card, which replaces the subject rather
-    // than stacking a sheet on one. Cleared when a list row is tapped instead, so
-    // dismissing and re-opening from the list does not land the reader back in
-    // whatever franchise they had wandered into.
+    // A title reached by tapping a relation card, which replaces the visible page
+    // rather than stacking a sheet on one; the sheet keeps the page it replaced so
+    // Back returns to it. Cleared when a list row is tapped instead, so dismissing
+    // and re-opening from the list does not land the reader back in whatever
+    // franchise they had wandered into.
     //
     // What is held here is the *relation* node the card carried, and that node is a
     // summary rather than a record: the relations row is fetched with a narrow
@@ -339,27 +353,9 @@ fun DashboardScreen(
     val displayedSubject = selectedSubject ?: retainedSubjectState.value
 
     val isDetailLoading = displayedSubject?.media?.mediaCoverKey?.let { it in loadingDetailIds } == true
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-
-    // One definition of "the filters are narrowing this list", owned by
-    // [FilterCriteria] so the top bar's badge, the quick filter row and the
-    // empty state cannot drift apart again.
-    val hasActiveFilters = filterCriteria.isNarrowing
-
     Scaffold(
         modifier = modifier
             .fillMaxSize()
-            // The collapse behaviour belongs to the classic bar, which is a real
-            // `TopAppBar` the connection drives. The new look's bar is a static
-            // shelf, so registering it there would let a bar that cannot collapse
-            // take part in every scroll the new Home's list receives.
-            .then(
-                if (appLayout == AppLayout.NOVA) {
-                    Modifier
-                } else {
-                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-                }
-            )
             .testTag("dashboard_screen"),
         // Lifted clear of the main bar: the Scaffold sits a snackbar on the system
         // inset, which is exactly where the floating bar begins, so an "Added to
@@ -378,20 +374,12 @@ fun DashboardScreen(
         },
         topBar = {
             DashboardTopBar(
-                appLayout = appLayout,
                 viewer = currentViewer,
-                missedCount = missedCount,
-                onOpenFilter = { showFilterSheet = true },
-                onRefresh = requestRefresh,
                 onOpenSettings = { onOpenSettings(currentViewer) },
                 onOpenNotifications = onOpenNotifications,
                 onOpenProfile = { onOpenProfile(currentViewer) },
                 onOpenSearch = onOpenSearch,
-                onOpenTiers = onOpenTiers,
-                isRefreshing = successState?.isRefreshing == true,
-                hasActiveFilters = hasActiveFilters,
-                showingSavedCopy = successState?.isCached == true,
-                scrollBehavior = scrollBehavior
+                onOpenTiers = onOpenTiers
             )
         }
     ) { paddingValues ->
@@ -417,20 +405,7 @@ fun DashboardScreen(
                 label = "dashboard_state",
             ) { state ->
                 when (state) {
-                    is DashboardUiState.Loading -> {
-                        // The waiting state is part of the look, not a third one.
-                        // The classic skeleton is built from the classic page's
-                        // sections, so drawing it under the new bar put the new
-                        // bar over a page the reader had not chosen.
-                        if (appLayout == AppLayout.NOVA) {
-                            NovaHomeSkeleton()
-                        } else {
-                            DashboardLoadingView(
-                                message = state.message,
-                                maxWidth = MaxContentWidth
-                            )
-                        }
-                    }
+                    is DashboardUiState.Loading -> NovaHomeSkeleton()
 
                     is DashboardUiState.Error -> {
                         // Seed the strip from the failure, and probe only when the
@@ -450,70 +425,49 @@ fun DashboardScreen(
                     }
 
                     is DashboardUiState.Success -> {
-                        DashboardSuccessPane(
-                            layout = appLayout,
-                            nova = {
-                            NovaHomeScreen(
-                                state = state,
-                                filterCriteria = filterCriteria,
-                                quickAddSettings = quickAddSettings,
-                                arrivingEnabled = arrivingEnabled,
-                                arrivingCompact = arrivingCompact,
-                                arrivingSeparateGroups = arrivingSeparateGroups,
-                                onRefresh = requestRefresh,
-                                onOpenOther = onOpenOther,
-                                onOpenAnimeList = { onOpenLibrary(LibraryType.ANIME.name) },
-                                onOpenMangaList = { onOpenLibrary(LibraryType.MANGA.name) },
-                                onOpenSequel = {
-                                    selectedSequelKey = it.sequelMedia.namespaceKey
-                                    navigatedRelation = null
-                                    selectedArrivingKey = null
-                                },
-                                onOpenArriving = {
-                                    selectedArrivingKey = it.namespaceKey
-                                    selectedSequelKey = null
-                                    navigatedRelation = null
-                                },
-                                onOpenMedia = {
-                                    selectedSequelKey = null
-                                    selectedArrivingKey = null
-                                    navigatedRelation = it
-                                },
-                                onAddToPlanning = { dashboardViewModel.addToPlanning(it) },
-                                onAddToWatching = { dashboardViewModel.addToWatching(it) },
-                                onHide = { dashboardViewModel.toggleHideSequel(it) },
-                                onSearch = { dashboardViewModel.updateSearchQuery(it) },
-                                onOpenFilter = { showFilterSheet = true },
-                                onStatusSelected = { dashboardViewModel.updateStatusFilter(it) },
-                                onFormatSelected = { dashboardViewModel.selectFormat(it) },
-                                onClearFilters = { dashboardViewModel.resetFilters() }
-                            )
+                        NovaHomeScreen(
+                            state = state,
+                            filterCriteria = filterCriteria,
+                            quickAddSettings = quickAddSettings,
+                            arrivingEnabled = arrivingEnabled,
+                            arrivingCompact = arrivingCompact,
+                            arrivingSeparateGroups = arrivingSeparateGroups,
+                            onRefresh = requestRefresh,
+                            onOpenOther = onOpenOther,
+                            onOpenAnimeList = { onOpenLibrary(LibraryType.ANIME.name) },
+                            onOpenMangaList = { onOpenLibrary(LibraryType.MANGA.name) },
+                            onOpenSequel = {
+                                selectedSequelKey = it.sequelMedia.namespaceKey
+                                navigatedRelation = null
+                                selectedArrivingKey = null
                             },
-                            classic = {
-                                DashboardClassicList(
-                                    state = state,
-                                    filterCriteria = filterCriteria,
-                                    quickAddSettings = quickAddSettings,
-                                    arrivingEnabled = arrivingEnabled,
-                                    arrivingCompact = arrivingCompact,
-                                    arrivingSeparateGroups = arrivingSeparateGroups,
-                                    onRequestRefresh = requestRefresh,
-                                    onSelectSequel = { sequelKey ->
-                                        selectedSequelKey = sequelKey
-                                        navigatedRelation = null
-                                    },
-                                    onSelectArriving = { arrivingKey ->
-                                        selectedArrivingKey = arrivingKey
-                                        navigatedRelation = null
-                                    },
-                                    onSelectParent = { parent ->
-                                        selectedSequelKey = null
-                                        selectedArrivingKey = null
-                                        navigatedRelation = parent
-                                    },
-                                    viewModel = dashboardViewModel
-                                )
-                            }
+                            onOpenArriving = {
+                                selectedArrivingKey = it.namespaceKey
+                                selectedSequelKey = null
+                                navigatedRelation = null
+                            },
+                            onOpenMedia = {
+                                selectedSequelKey = null
+                                selectedArrivingKey = null
+                                navigatedRelation = it
+                            },
+                            onAddToPlanning = { dashboardViewModel.addToPlanning(it) },
+                            onAddToWatching = { dashboardViewModel.addToWatching(it) },
+                            onHide = { dashboardViewModel.toggleHideSequel(it) },
+                            onSearch = { dashboardViewModel.updateSearchQuery(it) },
+                            onOpenFilter = { showFilterSheet = true },
+                            onStatusSelected = { dashboardViewModel.updateStatusFilter(it) },
+                            onFormatSelected = { dashboardViewModel.selectFormat(it) },
+                            onClearFilters = { dashboardViewModel.resetFilters() },
+                            madeForYou = madeForYouState,
+                            onSeeAllRecommendations = { onOpenRecommendations(null, true) },
+                            onCustomizeRecommendations = { onOpenRecommendations(null, false) },
+                            onOpenRecommendation = { media ->
+                                selectedSequelKey = null
+                                selectedArrivingKey = null
+                                navigatedRelation = media
+                            },
+                            onHideRecommendations = onHideRecommendations
                         )
                     }
                 }
@@ -570,7 +524,14 @@ fun DashboardScreen(
                 onOpenStudio(id, name)
             },
             onOpenCharacter = profiles.onOpenCharacter,
-            onOpenStaff = profiles.onOpenStaff
+            onOpenStaff = profiles.onOpenStaff,
+            // The sheet closes before the page is pushed. Leaving it up would put a
+            // full-screen sheet over a full-screen destination it does not belong
+            // to, and Back would land on the sheet rather than the list.
+            onFindSimilar = { media ->
+                closeSheet()
+                onOpenRecommendations(media.id, false)
+            }
         )
     }
 
@@ -626,162 +587,6 @@ private fun resolveDetailSubject(
     else -> null
 }
 
-/**
- * The classic layout's feed, split out of [DashboardScreen].
- *
- * It was the deepest nesting in that screen's body - Scaffold, Box, crossfade, state
- * branch, pull-to-refresh, list, item - and a complexity metric reads that as hard to
- * follow even though every branch in it is a section gate. The screen still owns
- * *which* pane is drawn and what a tap on a title means; this owns what the classic
- * pane paints.
- *
- * Selection is passed as three callbacks rather than three mutable ids: the open sheet
- * is the screen's state, and a helper that wrote it directly would have to know all
- * three ids the sheet keys off - the same reason the screen keeps one `closeSheet`.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DashboardClassicList(
-    state: DashboardUiState.Success,
-    filterCriteria: FilterCriteria,
-    quickAddSettings: com.anisequel.data.repository.QuickAddPreferences.QuickAddSettings,
-    arrivingEnabled: Boolean,
-    arrivingCompact: Boolean,
-    arrivingSeparateGroups: Boolean,
-    onRequestRefresh: () -> Unit,
-    onSelectSequel: (String) -> Unit,
-    onSelectArriving: (String) -> Unit,
-    onSelectParent: (MediaNode) -> Unit,
-    viewModel: DashboardViewModel
-) {
-    PullToRefreshBox(
-        isRefreshing = state.isRefreshing,
-        onRefresh = onRequestRefresh,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("sequels_list"),
-            // The bar floats over the list, so the Scaffold's bottom inset is
-            // *replaced* by the bar's clearance rather than added to it - the two
-            // describe the same strip of screen. The 32dp of breathing room stays on
-            // top of it.
-            contentPadding = PaddingValues(bottom = 32.dp + mainBarClearance()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (state.isDemoMode) {
-                item(key = "demo_banner", contentType = "banner") {
-                    DashboardDemoBanner(modifier = Modifier.widthIn(max = MaxContentWidth))
-                }
-            }
-
-            // The saved-copy notice moved to the top app bar. It used to be an item
-            // here, so it appeared and disappeared above the stats card as the network
-            // answered and moved every row below it by its height.
-
-            item(key = "stats_banner", contentType = "banner") {
-                StatsBanner(
-                    totalWatched = state.totalWatchedCount,
-                    missedCount = state.totalMissedCount,
-                    modifier = Modifier
-                        .widthIn(max = MaxContentWidth)
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
-
-            // Above the search bar and the missed-sequel list because it is a
-            // different question from either, and hidden entirely when the viewer has
-            // nothing arriving rather than rendering an empty header. The same
-            // emptiness check gates the switch in Settings: disabled means the
-            // section - and every poster load it draws - is not composed at all.
-            if (state.arriving.isNotEmpty() && arrivingEnabled) {
-                item(key = "arriving_section", contentType = "arriving") {
-                    ArrivingSection(
-                        entries = state.arriving,
-                        compact = arrivingCompact,
-                        separateGroups = arrivingSeparateGroups,
-                        maxWidth = MaxContentWidth,
-                        onEntryClick = { entry -> onSelectArriving(entry.namespaceKey) }
-                    )
-                }
-            }
-
-            item(key = "search_bar", contentType = "controls") {
-                DashboardSearchBar(
-                    query = filterCriteria.searchQuery,
-                    onQueryChange = { viewModel.updateSearchQuery(it) },
-                    maxWidth = MaxContentWidth
-                )
-            }
-
-            item(key = "quick_filter_bar", contentType = "controls") {
-                QuickFilterBar(
-                    filterCriteria = filterCriteria,
-                    onStatusSelected = { viewModel.updateStatusFilter(it) },
-                    onFormatSelected = { viewModel.selectFormat(it) },
-                    onClearAll = { viewModel.resetFilters() }
-                )
-            }
-
-            item(key = "section_header", contentType = "header") {
-                DashboardSectionHeader(
-                    count = state.missedSequels.size,
-                    filterCriteria = filterCriteria,
-                    maxWidth = MaxContentWidth
-                )
-            }
-
-            if (state.missedSequels.isEmpty()) {
-                item(key = "empty_state", contentType = "empty") {
-                    EmptyStateView(
-                        // The same predicate as the badge and the quick filter row: an
-                        // empty list with no filter active has nothing to reset, and an
-                        // empty list with one active has a way out.
-                        filtersActive = filterCriteria.isNarrowing,
-                        onResetFilters = { viewModel.resetFilters() }
-                    )
-                }
-            } else {
-                items(
-                    items = state.missedSequels,
-                    // The bare ids collide across AniList's anime and manga
-                    // namespaces, which made one card inherit another card's
-                    // lazy state and could open the wrong title.
-                    key = {
-                        "${it.parentType.orEmpty().uppercase()}_${it.parentId}_${it.sequelMedia.namespaceKey}"
-                    },
-                    contentType = { "sequel_card" }
-                ) { item ->
-                    SequelCard(
-                        sequel = item,
-                        onClick = { onSelectSequel(item.sequelMedia.namespaceKey) },
-                        onAddToPlanning = { viewModel.addToPlanning(item) },
-                        onAddToWatching = { viewModel.addToWatching(item) },
-                        holdDurationSeconds = quickAddSettings.holdDurationSeconds,
-                        swipeEnabled = quickAddSettings.swipeEnabled,
-                        onHide = { viewModel.toggleHideSequel(item) },
-                        // The banner names the parent, and the parent is not in this
-                        // list - so the tap hands the sheet a summary built from the
-                        // four fields the relation walk kept, and the sheet's own
-                        // detail fetch replaces it. Same route an arriving row takes.
-                        onOpenParent = { onSelectParent(item.toParentSummary()) },
-                        modifier = Modifier
-                            .widthIn(max = MaxContentWidth)
-                            .padding(horizontal = 16.dp)
-                            .animateItem(
-                                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
-                                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
-                                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
-                            )
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** The filter sheet, hosted here so [DashboardScreen] does not branch for it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -819,81 +624,25 @@ private fun DashboardFilterSheetHost(
     )
 }
 
-/**
- * The bar is part of the two looks, not above them.
- *
- * The classic bar carries the filter button, the missed count and the collapse-
- * on-scroll behaviour the sequel feed is built around; the new look's bar is a
- * quiet identity strip over a page that puts its controls in the body. Swapping
- * only the body would leave a bar advertising controls the page does not have.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Home's quiet identity strip; the page puts its own controls in the body. */
 @Composable
 private fun DashboardTopBar(
-    appLayout: AppLayout,
     viewer: ViewerProfile?,
-    missedCount: Int,
-    onOpenFilter: () -> Unit,
-    onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenTiers: () -> Unit,
-    isRefreshing: Boolean,
-    hasActiveFilters: Boolean,
-    showingSavedCopy: Boolean,
-    scrollBehavior: TopAppBarScrollBehavior
+    onOpenTiers: () -> Unit
 ) {
-    if (appLayout == AppLayout.NOVA) {
-        NovaTopBar(
-            viewerName = viewer?.name,
-            avatarUrl = viewer?.avatar?.medium,
-            onOpenProfile = onOpenProfile,
-            onOpenSettings = onOpenSettings,
-            onOpenNotifications = onOpenNotifications.takeIf { LocalNotificationsTopBarShortcut.current },
-            onOpenSearch = onOpenSearch.takeIf { LocalSearchTopBarShortcut.current },
-            onOpenTiers = onOpenTiers.takeIf { LocalTierTopBarShortcut.current }
-        )
-    } else {
-        AniTopAppBar(
-            viewer = viewer,
-            missedCount = missedCount,
-            onOpenFilter = onOpenFilter,
-            onRefresh = onRefresh,
-            onOpenSettings = onOpenSettings,
-            onOpenNotifications = onOpenNotifications.takeIf { LocalNotificationsTopBarShortcut.current },
-            onOpenProfile = onOpenProfile,
-            isRefreshing = isRefreshing,
-            hasActiveFilters = hasActiveFilters,
-            onOpenSearch = onOpenSearch.takeIf { LocalSearchTopBarShortcut.current },
-            onOpenTiers = onOpenTiers.takeIf { LocalTierTopBarShortcut.current },
-            showingSavedCopy = showingSavedCopy,
-            scrollBehavior = scrollBehavior
-        )
-    }
-}
-
-/** Chooses the body without putting the layout branch in [DashboardScreen]. */
-@Composable
-private fun DashboardSuccessPane(
-    layout: AppLayout,
-    nova: @Composable () -> Unit,
-    classic: @Composable () -> Unit
-) {
-    // Crossfade, not an `if`: switching the app layout in Settings swapped the
-    // whole Home body in one frame, which read as the page reloading rather than
-    // the reader changing how it is arranged. The two layouts share the same
-    // view model, so the incoming one draws the data the outgoing one already
-    // had; only the arrangement changes. `FastEffects` follows Motion style, so
-    // Instant still switches in one frame as asked.
-    Crossfade(
-        targetState = layout,
-        animationSpec = ExpressiveMotion.FastEffects,
-        label = "dashboard_layout"
-    ) { current ->
-        if (current == AppLayout.NOVA) nova() else classic()
-    }
+    NovaTopBar(
+        viewerName = viewer?.name,
+        avatarUrl = viewer?.avatar?.medium,
+        onOpenProfile = onOpenProfile,
+        onOpenSettings = onOpenSettings,
+        onOpenNotifications = onOpenNotifications.takeIf { LocalNotificationsTopBarShortcut.current },
+        onOpenSearch = onOpenSearch.takeIf { LocalSearchTopBarShortcut.current },
+        onOpenTiers = onOpenTiers.takeIf { LocalTierTopBarShortcut.current }
+    )
 }
 
 /**

@@ -22,7 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -33,8 +32,8 @@ import com.anisequel.data.repository.InterfacePreferences
 import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.card.CardSize
 import com.anisequel.domain.card.MediaCardStyle
-import com.anisequel.domain.ui.AppLayout
 import com.anisequel.domain.ui.PosterSource
+import com.anisequel.domain.ui.posterSourceSwitchPrompt
 import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.domain.ui.NavBarLift
@@ -55,22 +54,21 @@ import kotlin.math.roundToInt
  *
  * The rule that put these choices on the Interface page in the first place still
  * holds one level down: a part whose decision is only judgeable by looking at it (a
- * card, a layout, a bar gap, a motion feel) gets a sample above its picker, and the
+ * card, a bar gap, a motion feel) gets a sample above its picker, and the
  * sample is drawn by the component the app actually uses rather than a drawing of it.
  */
 
 /**
- * Shelf or classic, the bar's gap and the Home rail.
+ * The bar's gap and the Home rail.
  *
- * The rail switch stays beside the layout picker rather than moving to the sequel
- * sub-page: it is gated on the new layout, and a setting whose dependency is on a
- * different page is a switch that appears not to work.
+ * The rail switch stays beside the bar gap rather than moving to the sequel
+ * sub-page: both describe how the Home page floats and what it opens with, and a
+ * reader should not have to leave this page to finish the thought.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun InterfaceLayoutSection(
     interfacePreferences: InterfacePreferences,
-    previewEntries: List<MediaListEntryItem>,
     /**
      * The bar the phone preview should draw.
      *
@@ -98,56 +96,11 @@ internal fun InterfaceLayoutSection(
     }
     SettingsScrollColumn {
         SectionCard(
-            // Not "App layout": that is the header above this card now, and a card
-            // title repeating the screen's own title is the stacking this page just
-            // stopped doing one level up.
-            title = "Layout and bar",
+            title = "Bar and rail",
             icon = AppVectorIcons.Settings,
-            subtitle = "Classic is untouched. New look changes Home and Library; " +
-                "the Info page is its own choice below."
+            subtitle = "The main bar floats over every page. Set the gap and choose " +
+                "whether Home opens with in-progress anime."
         ) {
-            AppLayoutPreviews(
-                selected = interfaceSettings.layout,
-                entries = previewEntries,
-                onSelect = { option ->
-                    if (option != interfaceSettings.layout) {
-                        scope.launch { interfacePreferences.setLayout(option) }
-                    }
-                },
-                modifier = Modifier.testTag("app_layout_row"),
-                barLift = NavBarLift.clamp(liftDraft.roundToInt())
-            )
-
-            // A second, independent choice rather than a third value on the layout
-            // picker above: wanting the new Home and the classic title page is a
-            // real preference, and folding the two together would make it
-            // unexpressible. The previews draw the two pages' *shape* - hero,
-            // stats, cards - so the switch is understood before it is tapped.
-            Spacer(modifier = Modifier.height(16.dp))
-            SettingsFieldLabel(text = "Info page")
-            Spacer(modifier = Modifier.height(8.dp))
-            InfoPageStylePreviews(
-                selected = interfaceSettings.infoPageStyle,
-                onSelect = { option ->
-                    if (option != interfaceSettings.infoPageStyle) {
-                        scope.launch { interfacePreferences.setInfoPageStyle(option) }
-                    }
-                },
-                modifier = Modifier.testTag("info_page_style_row")
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            CollapsibleText(
-                text = "Classic keeps the title page exactly as it shipped: one card per " +
-                    "section under a collapsing hero. Nova draws the key art full-bleed, " +
-                    "puts the poster and title in a lockup with the status capsule, and " +
-                    "leads with the score, popularity, favourites and length before the " +
-                    "synopsis. Both pages use the same AniList data and the same entry " +
-                    "editor, and this choice does not move the Home or Library layout.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -181,10 +134,9 @@ internal fun InterfaceLayoutSection(
                 modifier = Modifier.testTag("main_bar_lift_slider")
             )
             CollapsibleText(
-                text = "The mini layouts above move with the slider, and the phone " +
-                    "below shows the real gap from 0 to ${NavBarLift.MAX_DP} dp. " +
-                    "The real bar floats this far above the bottom edge, and every " +
-                    "list keeps room for it.",
+                text = "The phone below shows the real gap from 0 to " +
+                    "${NavBarLift.MAX_DP} dp. The bar floats this far above the bottom " +
+                    "edge, and every list keeps room for it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -194,16 +146,8 @@ internal fun InterfaceLayoutSection(
             Spacer(modifier = Modifier.height(8.dp))
             SwitchRow(
                 title = "Continue Watching rail",
-                // A disabled switch says *why* here, like the Seasonal page's
-                // dependent controls: "on" + grey without a sentence reads as a
-                // setting that broke, not as one waiting for the layout above.
-                subtitle = if (interfaceSettings.layout == AppLayout.NOVA) {
-                    "Show in-progress anime above the sequel feed on the new Home."
-                } else {
-                    "Only the new Home has this rail. Choose New look above to use it."
-                },
+                subtitle = "Show in-progress anime above the sequel feed on Home.",
                 checked = interfaceSettings.showContinueRail,
-                enabled = interfaceSettings.layout == AppLayout.NOVA,
                 onCheckedChange = { show ->
                     scope.launch { interfacePreferences.setShowContinueRail(show) }
                 },
@@ -560,12 +504,16 @@ internal fun CardTextSection(
     }
 }
 
+/** The two ends of a source change, kept together so the dialog cannot guess one. */
+private data class PosterSourceSwitch(val from: PosterSource, val to: PosterSource)
+
 /**
  * The artwork, its source, and what btttr may print on it.
  *
- * The "Clear saved AniList covers?" dialog lives here rather than on the shelf because
- * this is the one control that changes the source; it is asked once per switch, not on
- * arrival, and its confirm action is the reader's, never automatic.
+ * The clear-artwork dialog lives here rather than on the shelf because this is the
+ * one control that changes the source; it is asked once per switch, not on arrival,
+ * and its confirm action is the reader's, never automatic. Its copy names the source
+ * being left and the one being moved to, so it reads correctly in both directions.
  */
 @Composable
 internal fun CardPosterSection(
@@ -582,7 +530,10 @@ internal fun CardPosterSection(
     )
     val design = interfaceSettings.cardDesign
     val context = LocalContext.current
-    var pendingPosterSource by remember { mutableStateOf<PosterSource?>(null) }
+    // Both ends are captured when the switch is tapped: the preference write is
+    // fired before the dialog opens, so reading `posterSource` here later would
+    // always name the source the reader had just moved *to* as the one being left.
+    var pendingPosterSwitch by remember { mutableStateOf<PosterSourceSwitch?>(null) }
 
     SettingsScrollColumn {
         CardPosterPart(
@@ -594,8 +545,11 @@ internal fun CardPosterSection(
             posterSource = interfaceSettings.posterSource,
             onPosterSource = { option ->
                 if (option != interfaceSettings.posterSource) {
+                    pendingPosterSwitch = PosterSourceSwitch(
+                        from = interfaceSettings.posterSource,
+                        to = option
+                    )
                     scope.launch { interfacePreferences.setPosterSource(option) }
-                    pendingPosterSource = option
                 }
             },
             overlays = interfaceSettings.posterOverlays,
@@ -613,19 +567,13 @@ internal fun CardPosterSection(
         Spacer(modifier = Modifier.height(24.dp))
     }
 
-    val asked = pendingPosterSource
-    if (asked != null) {
+    val switch = pendingPosterSwitch
+    if (switch != null) {
+        val prompt = posterSourceSwitchPrompt(from = switch.from, to = switch.to)
         AlertDialog(
-            onDismissRequest = { pendingPosterSource = null },
-            title = { Text("Clear saved AniList covers?") },
-            text = {
-                Text(
-                    "If you switched poster sources, you can clear the saved " +
-                        "AniList cover images so the app reloads artwork. " +
-                        "Clearing can use more data and AniList requests later " +
-                        "because covers will be downloaded again."
-                )
-            },
+            onDismissRequest = { pendingPosterSwitch = null },
+            title = { Text(prompt.title) },
+            text = { Text(prompt.body) },
             confirmButton = {
                 TextButton(onClick = {
                     // The clear deletes Coil's disk cache; doing it on the click
@@ -636,12 +584,12 @@ internal fun CardPosterSection(
                             context.clearCoverCache()
                         }
                     }
-                    pendingPosterSource = null
-                }) { Text("Clear cache") }
+                    pendingPosterSwitch = null
+                }) { Text("Clear saved art") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingPosterSource = null }) {
-                    Text("Keep cache")
+                TextButton(onClick = { pendingPosterSwitch = null }) {
+                    Text("Keep saved art")
                 }
             }
         )

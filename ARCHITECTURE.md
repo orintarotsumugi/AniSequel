@@ -14,7 +14,7 @@ The code is grouped by responsibility:
 | --- | --- |
 | ui/ | Screens, reusable Compose components, navigation, themes, ViewModels and widgets |
 | domain/ | Business rules independent of Android UI and networking: sequel discovery, filtering, tier-list rules, motion and cover-colour calculations |
-| data/ | External I/O, persistence, repositories and API models: AniList GraphQL, DataStore preferences, snapshots and updater |
+| data/ | External I/O, persistence, repositories and API models: AniList GraphQL, AnimeThemes GraphQL for theme songs, DataStore preferences, snapshots and updater |
 
 ### Main app flows
 

@@ -4,12 +4,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.namespaceKey
+import com.anisequel.ui.components.cards.LocalScoreFormat
+import com.anisequel.ui.components.detail.ScoreFormat
 import com.anisequel.ui.viewmodel.UserOverviewUiState
 import com.anisequel.ui.viewmodel.UserOverviewViewModel
 
@@ -82,28 +85,35 @@ fun ProfileBorrowedListTab(
     }
     val remembered = remember { borrowedLibraryView() }
 
-    ProfileLibraryTab(
-        animeEntries = state.libraryAnime,
-        mangaEntries = mangaLibrary,
-        favouriteIds = favouriteIds,
-        isLoadingManga = isLoadingManga,
-        // "Not asked for yet" and "on its way" are the same flag here, and both forbid
-        // the grid's empty state, which would be a statement about this person's
-        // library that nothing has evidence for.
-        isAnimeLoading = state.isLibraryLoading,
-        libraryError = state.libraryError,
-        mangaError = mangaError,
-        onLoadManga = { overviewViewModel.loadMangaLibrary() },
-        // Pulling this tab already refreshes the anime half. Without the force
-        // flag the manga half returned from its guard and stayed as stale as the
-        // gesture was meant to fix.
-        onRefreshManga = { overviewViewModel.loadMangaLibrary(forceRefresh = true) },
-        contentPadding = profileListPadding(contentPadding),
-        onOpenDetail = onOpenDetail,
-        modifier = modifier,
-        remembered = remembered,
-        gridState = gridState,
-        isRefreshing = state.isRefreshing,
-        onRefresh = onRefresh
-    )
+    // The scale belongs to the list's owner, not to the reader looking at it.
+    // Without this override a ten-point friend's 8 would be drawn as the viewer's
+    // own format (or as a bare 80) on the borrowed profile.
+    CompositionLocalProvider(
+        LocalScoreFormat provides ScoreFormat.fromApi(state.scoreFormat)
+    ) {
+        ProfileLibraryTab(
+            animeEntries = state.libraryAnime,
+            mangaEntries = mangaLibrary,
+            favouriteIds = favouriteIds,
+            isLoadingManga = isLoadingManga,
+            // "Not asked for yet" and "on its way" are the same flag here, and both forbid
+            // the grid's empty state, which would be a statement about this person's
+            // library that nothing has evidence for.
+            isAnimeLoading = state.isLibraryLoading,
+            libraryError = state.libraryError,
+            mangaError = mangaError,
+            onLoadManga = { overviewViewModel.loadMangaLibrary() },
+            // Pulling this tab already refreshes the anime half. Without the force
+            // flag the manga half returned from its guard and stayed as stale as the
+            // gesture was meant to fix.
+            onRefreshManga = { overviewViewModel.loadMangaLibrary(forceRefresh = true) },
+            contentPadding = profileListPadding(contentPadding),
+            onOpenDetail = onOpenDetail,
+            modifier = modifier,
+            remembered = remembered,
+            gridState = gridState,
+            isRefreshing = state.isRefreshing,
+            onRefresh = onRefresh
+        )
+    }
 }

@@ -684,7 +684,7 @@ val MediaNode.hasRankings: Boolean get() = rankingList.any { it.rank != null }
 /**
  * Whether this title has a progress card worth drawing.
  *
- * The two conditions are the ones [com.anisequel.ui.components.detail.info.InfoProgressCard]
+ * The two conditions are the ones [com.anisequel.ui.components.detail.info.NovaProgressCard]
  * returns early on, kept together so the page cannot disagree with the card: a title
  * the viewer has not started is not at 0%, it is not being watched at all, and a
  * 0% bar would be a claim about a thing that does not exist.

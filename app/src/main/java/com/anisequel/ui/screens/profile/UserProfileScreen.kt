@@ -688,7 +688,8 @@ fun UserProfileScreen(
         SequelDetailSheet(
             subject = subject,
             onDismiss = { selectedMedia = null },
-            // A relation replaces the subject rather than stacking a sheet: see
+            // A relation replaces the visible page rather than stacking a sheet;
+            // the sheet keeps the page it replaced so Back returns to it. See
             // `InfoRelationsSection`. The summary is kept alongside the fetched
             // detail so the viewer's own progress survives the hop.
             onOpenMedia = { media -> selectedMedia = media },

@@ -31,3 +31,7 @@ release-key.jks
 my-upload-key.jks
 debug.keystore.base64
 release-artifacts/
+
+# Local code-intelligence caches, not project sources.
+/.ua/
+/.qoder/

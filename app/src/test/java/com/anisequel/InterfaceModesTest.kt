@@ -3,7 +3,6 @@ package com.anisequel
 import com.anisequel.domain.card.CardTitlePlacement
 import com.anisequel.domain.card.MediaCardStyle
 import com.anisequel.domain.ui.HomeSequelStyle
-import com.anisequel.domain.ui.InfoPageStyle
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.domain.ui.NavBarLift
 import com.anisequel.domain.ui.ProgressBarStyle
@@ -39,27 +38,6 @@ class InterfaceModesTest {
         assertEquals(HomeSequelStyle.SPOTLIGHT, HomeSequelStyle.fromStorage("spotlight"))
         assertEquals(LibraryViewMode.SPOTLIGHT, LibraryViewMode.fromStorage("spotlight"))
         assertEquals(MediaCardStyle.COVER_ONLY, MediaCardStyle.fromStorage("cover_only"))
-    }
-
-    /**
-     * The title-page switch is its own key, and an install that has never seen it
-     * must keep the page it shipped with.
-     *
-     * Both halves matter: a fresh value on the wrong key would make the switch
-     * look live while writing nothing the app reads, and the default has to be
-     * the page every install opens in when no choice is stored. Nova is that page
-     * now; Classic still wins whenever it was explicitly chosen.
-     */
-    @Test
-    fun `the title page style is stable and defaults to Nova`() {
-        assertEquals(InfoPageStyle.CLASSIC, InfoPageStyle.fromStorage("classic"))
-        assertEquals(InfoPageStyle.NOVA, InfoPageStyle.fromStorage("nova"))
-        assertEquals(InfoPageStyle.NOVA, InfoPageStyle.DEFAULT)
-        assertEquals(
-            "a value written by a newer build must fall back to Nova",
-            InfoPageStyle.NOVA,
-            InfoPageStyle.fromStorage("hologram")
-        )
     }
 
     /**

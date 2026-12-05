@@ -26,9 +26,9 @@ class SettingsSearchTest {
 
     @Test
     fun `an exact setting name ranks first and carries its destination`() {
-        val result = SettingsSearch.search("Info page").first()
+        val result = SettingsSearch.search("Bottom bar lift").first()
 
-        assertEquals("Info page", result.title)
+        assertEquals("Bottom bar lift", result.title)
         assertEquals(SettingsPage.UI, result.page)
         assertEquals(InterfaceSection.LAYOUT, result.interfaceSection)
     }
@@ -114,7 +114,7 @@ class SettingsSearchTest {
         val suggestions = SettingsSearch.suggestions()
 
         assertEquals(
-            listOf("Info page", "Theme mode", "App lock", "Motion", "What's new"),
+            listOf("Bottom bar lift", "Theme mode", "App lock", "Motion", "What's new"),
             suggestions.map { it.title }
         )
         assertTrue(suggestions.all { it.id.isNotBlank() })

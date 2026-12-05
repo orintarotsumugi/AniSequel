@@ -5,8 +5,8 @@ import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,8 +71,7 @@ fun BoxScope.SeasonalParticleHost(preferences: SeasonalPreferences) {
     val quality = remember(settings.quality, detected) { settings.quality.resolve(detected) }
     val frameHz = seasonalFrameHz(
         rate = settings.frameRate,
-        tierHz = quality.frameHz,
-        deviceHz = screen.currentHz
+        deviceHz = screen.peakHz()
     )
 
     LaunchedEffect(settings.enabled) {
@@ -94,15 +93,27 @@ fun BoxScope.SeasonalParticleHost(preferences: SeasonalPreferences) {
     // rather than a wrong answer: the sky still steps at the rate the reader chose,
     // it just cannot lift the window out of the bucket the platform left it in.
     val root = LocalView.current
-    SideEffect {
+    val wantsHighFrameRate =
+        settings.enabled && frameHz > DEFAULT_SEASONAL_FRAME_HZ
+    // Not a SideEffect: that only ran while this host was composed, so navigating
+    // away with the sky on left the whole next screen asking the window for 120.
+    // DisposableEffect releases the category on the way out as well as when the
+    // setting changes. The reset also runs while the sky is off, where it is a
+    // no-op on an already-default window.
+    DisposableEffect(root, wantsHighFrameRate) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             root.setRequestedFrameRate(
-                if (settings.enabled && frameHz > DEFAULT_SEASONAL_FRAME_HZ) {
+                if (wantsHighFrameRate) {
                     View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
                 } else {
                     View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
                 }
             )
+        }
+        onDispose {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                root.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT)
+            }
         }
     }
 

@@ -1,7 +1,10 @@
 package com.anisequel.ui.components.detail
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clipToBounds
@@ -68,7 +71,6 @@ import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.domain.color.ArgbHex
 import com.anisequel.domain.list.ListStatuses
-import com.anisequel.domain.ui.InfoPageStyle
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.domain.ui.SequelSeason
 import com.anisequel.ui.components.AppVectorIcons
@@ -78,7 +80,7 @@ import com.anisequel.ui.components.cards.LocalPosterSource
 import com.anisequel.ui.components.cards.LocalPosterUniqueSeasons
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.posterLookupTitle
-import com.anisequel.ui.components.detail.info.AnimeInfoPage
+import com.anisequel.ui.components.detail.comments.MediaCommentsPage
 import com.anisequel.ui.components.detail.info.InfoPageArgs
 import com.anisequel.ui.components.detail.info.InfoPageHost
 import com.anisequel.ui.components.detail.info.DetailAppearanceLayer
@@ -91,8 +93,8 @@ import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.CoverColors
 import com.anisequel.ui.theme.DialogImmersiveEffect
 import com.anisequel.ui.theme.LocalImmersiveMode
-import com.anisequel.ui.theme.LocalInfoPageStyle
 import com.anisequel.ui.theme.immersiveDisplayInsets
+import com.anisequel.ui.viewmodel.DantotsuCommentsStore
 import com.anisequel.ui.viewmodel.QuickAddStatus
 import com.anisequel.ui.viewmodel.quickAddKey
 import kotlinx.coroutines.CoroutineScope
@@ -127,12 +129,18 @@ internal fun SequelDetailPage(
     onOpenStudio: (Int, String?) -> Unit,
     onOpenCharacter: ((Int) -> Unit)?,
     onOpenStaff: ((Int) -> Unit)?,
+    onFindSimilar: ((MediaNode) -> Unit)?,
     themePreferences: ThemePreferences,
     themeSettings: ThemePreferences.ThemeSettings,
     entryEditor: EntryEditor?,
     editState: EntryEditState,
+    quickEditState: NovaQuickEditState?,
     showAppearance: Boolean,
     onShowAppearanceChange: (Boolean) -> Unit,
+    showComments: Boolean = false,
+    onShowCommentsChange: (Boolean) -> Unit = {},
+    commentsStore: DantotsuCommentsStore? = null,
+    commentsListState: LazyListState = rememberLazyListState(),
     showEntrySheet: Boolean,
     onShowEntrySheetChange: (Boolean) -> Unit,
     onEditEntry: (() -> Unit)?,
@@ -162,8 +170,16 @@ internal fun SequelDetailPage(
     // Info stays composed underneath My Entry. The editor is a real overlay,
     // not a second destination: its draft and the Info page's scroll state both
     // remain alive while the reader moves the sheet.
-    val destinations = detailDestinations(entryEditor != null)
-    val selected = detailSelected(showEntrySheet, destinations.size)
+    val destinations = detailDestinations(
+        hasComments = commentsStore != null,
+        hasEditor = entryEditor != null
+    )
+    val selected = detailSelected(
+        showEntrySheet = showEntrySheet,
+        showComments = showComments,
+        hasComments = commentsStore != null,
+        hasEditor = entryEditor != null
+    )
 
     // The capsule's measured height is also the page's bottom clearance. It
     // travels to the sheet's top edge while My Entry is open, then settles back
@@ -191,7 +207,6 @@ internal fun SequelDetailPage(
 
         Box(modifier = Modifier.fillMaxSize()) {
             InfoPageHost(
-                useNova = LocalInfoPageStyle.current == InfoPageStyle.NOVA,
                 args = InfoPageArgs(
                     subject = subject,
                     isDetailLoading = isDetailLoading,
@@ -205,12 +220,15 @@ internal fun SequelDetailPage(
                     friends = friends,
                     onAddMediaToPlanning = onAddMediaToPlanning,
                     onAddMediaToWatching = onAddMediaToWatching,
+                    editState = editState,
+                    quickEditState = quickEditState,
                     onClose = onDismiss,
                     onOpenMedia = onOpenMedia,
                     onOpenStudio = onOpenStudio,
                     onOpenCharacter = onOpenCharacter,
                     onOpenStaff = onOpenStaff,
-                    onEditEntry = onEditEntry
+                    onEditEntry = onEditEntry,
+                    onFindSimilar = onFindSimilar
                 ),
                 onOpenAppearance = { onShowAppearanceChange(true) },
                 modifier = Modifier.fillMaxSize(),
@@ -218,12 +236,31 @@ internal fun SequelDetailPage(
                 bottomContentPadding = navClearance,
                 infoBackdropSource = themeSettings.infoBackdropSource,
                 infoBackdropBlur = themeSettings.infoBackdropBlur,
-                infoBackdropTint = themeSettings.infoBackdropTint
+                infoBackdropTint = themeSettings.infoBackdropTint,
+                showInfoWatchTime = themeSettings.showInfoWatchTime
             )
+
+            AnimatedVisibility(
+                visible = showComments,
+                enter = fadeIn(ExpressiveMotion.FastEffects),
+                exit = fadeOut(ExpressiveMotion.FastEffects)
+            ) {
+                MediaCommentsPage(
+                    store = commentsStore,
+                    mediaTitle = media.displayName,
+                    immersive = immersive,
+                    bottomContentPadding = navClearance,
+                    onClose = { onShowCommentsChange(false) },
+                    listState = commentsListState,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             SequelDetailDock(
                 destinations = destinations,
                 selected = selected,
+                hasComments = commentsStore != null,
+                hasEditor = entryEditor != null,
                 showEntrySheet = showEntrySheet,
                 sheetDragging = sheetDragging,
                 dragFraction = dragFraction,
@@ -232,8 +269,24 @@ internal fun SequelDetailPage(
                 dockHeightPx = dockHeightPx,
                 immersive = immersive,
                 onDockHeightChange = { dockHeightPx = it },
-                onEditEntry = { onShowEntrySheetChange(true) },
-                onCloseEntry = closeEntrySheet
+                onSelectInfo = {
+                    if (showEntrySheet) closeEntrySheet()
+                    onShowCommentsChange(false)
+                },
+                onSelectComments = {
+                    if (showEntrySheet) closeEntrySheet()
+                    onShowCommentsChange(true)
+                },
+                // My Entry is a tab beside Comments, not a second layer over it. This
+                // used to leave showComments true, so tapping My Entry from the
+                // thread drew the editor over a still-composed Comments page, and
+                // dismissing the editor uncovered that page again even though the
+                // reader had moved on. Close it first, the same way selecting Info
+                // does.
+                onEditEntry = {
+                    onShowCommentsChange(false)
+                    onShowEntrySheetChange(true)
+                }
             )
 
             SequelDetailEntryOverlay(
@@ -281,17 +334,31 @@ internal fun SequelDetailPage(
 
 
 
-/** The page's own destinations; My Entry only exists once the editor does. */
-private fun detailDestinations(hasEditor: Boolean): List<NavigationDestination> = buildList {
+/** The page's own destinations; Comments and My Entry appear when backed by their stores. */
+private fun detailDestinations(
+    hasComments: Boolean,
+    hasEditor: Boolean
+): List<NavigationDestination> = buildList {
     add(NavigationDestination("Info", AppVectorIcons.Info, "detail_tab_info"))
+    if (hasComments) {
+        add(NavigationDestination("Comments", AppVectorIcons.ActivityReplies, "detail_tab_comments"))
+    }
     if (hasEditor) {
         add(NavigationDestination("My Entry", AppVectorIcons.EditEntry, "detail_tab_edit"))
     }
 }
 
-/** The selected destination only moves to My Entry while its overlay is open. */
-private fun detailSelected(showEntrySheet: Boolean, destinationCount: Int): Int =
-    if (showEntrySheet && destinationCount > 1) 1 else 0
+/** The selected destination on the detail capsule. */
+private fun detailSelected(
+    showEntrySheet: Boolean,
+    showComments: Boolean,
+    hasComments: Boolean,
+    hasEditor: Boolean
+): Int = when {
+    showEntrySheet && hasEditor -> if (hasComments) 2 else 1
+    showComments && hasComments -> 1
+    else -> 0
+}
 
 /** The page's bottom clearance: the capsule's measured height, or the nav bar. */
 private fun detailNavClearance(
@@ -318,6 +385,8 @@ private fun detailNavClearance(
 private fun BoxScope.SequelDetailDock(
     destinations: List<NavigationDestination>,
     selected: Int,
+    hasComments: Boolean,
+    hasEditor: Boolean,
     showEntrySheet: Boolean,
     sheetDragging: Boolean,
     dragFraction: () -> Float,
@@ -326,14 +395,22 @@ private fun BoxScope.SequelDetailDock(
     dockHeightPx: Int,
     immersive: Boolean,
     onDockHeightChange: (Int) -> Unit,
-    onEditEntry: () -> Unit,
-    onCloseEntry: () -> Unit
+    onSelectInfo: () -> Unit,
+    onSelectComments: () -> Unit,
+    onEditEntry: () -> Unit
 ) {
 if (destinations.size > 1) {
+    val editIndex = if (hasEditor) (if (hasComments) 2 else 1) else -1
     ExpressiveNavigationBar(
         destinations = destinations,
         selectedIndex = selected,
-        onSelect = { index -> if (index == 1) onEditEntry() else onCloseEntry() },
+        onSelect = { index ->
+            when {
+                index == 0 -> onSelectInfo()
+                hasComments && index == 1 -> onSelectComments()
+                index == editIndex -> onEditEntry()
+            }
+        },
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .onSizeChanged { onDockHeightChange(it.height) }

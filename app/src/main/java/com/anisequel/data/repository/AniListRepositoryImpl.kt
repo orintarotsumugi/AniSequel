@@ -24,6 +24,7 @@ import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaListCollection
 import com.anisequel.data.model.MediaName
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaRecommendationPage
 import com.anisequel.data.model.MediaSearchType
 import com.anisequel.data.model.NotificationNode
 import com.anisequel.data.model.NotificationPage
@@ -43,6 +44,7 @@ import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.model.sortedForDisplay
 import com.anisequel.data.model.toMediaFriend
 import com.anisequel.domain.notifications.ActivityNotification
+import com.anisequel.domain.recommend.RecommendationCandidateRequest
 import com.anisequel.domain.notifications.AiringNotification
 import com.anisequel.domain.notifications.CharacterSubmissionNotification
 import com.anisequel.domain.notifications.FollowNotification
@@ -338,6 +340,15 @@ class AniListRepositoryImpl(
          * lot of cards keeps their full cast/studio trees resident.
          */
         const val MAX_DETAIL_CACHE_NODES = 128
+
+        /**
+         * The most recommendation edges AniList accepts in one request.
+         *
+         * The connection documents 25 (the root `Page` allows 50, which is where
+         * a copied constant would come from). Asking for more is a 400, so the
+         * repository clamps rather than trusting the row's page size.
+         */
+        const val MAX_RECOMMENDATIONS_PER_PAGE = 25
 
         /**
          * Soft cap on cached cover URLs.
@@ -699,6 +710,13 @@ class AniListRepositoryImpl(
      * manga" is a fact worth not re-asking for on every refresh.
      */
     private val mangaPreviewCache = mutableMapOf<Int, List<MediaNode>>()
+
+    /**
+     * The tag vocabulary, once per process. Read-only public data, and the
+     * narrowing sheet reopens far more often than AniList adds a tag.
+     */
+    @Volatile
+    private var recommendationTagCache: List<String>? = null
 
     private class CachedViewer(val profile: ViewerProfile, val storedAtMillis: Long)
 
@@ -1146,6 +1164,13 @@ class AniListRepositoryImpl(
             .onSuccess { if (epoch == listEpoch.get()) storeList(key, it) }
     }
 
+    override suspend fun getRecommendationLibrary(userId: Int): Result<MediaListCollection> =
+        fetchFullMediaListCollection(
+            userId = userId,
+            userName = null,
+            queryOverride = GraphQLQueries.GET_RECOMMENDATION_LIBRARY
+        )
+
     /**
      * The user's manga list, cached under its own key.
      *
@@ -1184,6 +1209,52 @@ class AniListRepositoryImpl(
             GraphQLRequest(query = GraphQLQueries.SEARCH_MEDIA, variables = variables),
             apiService::searchMedia
         ).map { data -> data.page?.media.orEmpty() }
+    }
+
+    override suspend fun recommendationCandidates(
+        request: RecommendationCandidateRequest
+    ): Result<List<MediaNode>> {
+        // Omitted rather than sent as null when a plan does not use a filter.
+        // AniList treats an absent argument as no filter, and a null list has
+        // the same meaning with one more chance for a serializer to disagree.
+        val variables = buildMap<String, Any> {
+            put("page", request.page)
+            put("perPage", request.perPage)
+            if (request.genres.isNotEmpty()) put("genres", request.genres)
+            if (request.tags.isNotEmpty()) put("tags", request.tags)
+            if (request.formats.isNotEmpty()) put("formats", request.formats)
+            request.seasonYear?.let { put("seasonYear", it) }
+            request.season?.let { put("season", it) }
+            request.source?.let { put("source", it) }
+            request.country?.let { put("countryOfOrigin", it) }
+            put("sort", listOf(request.sort.apiValue))
+        }
+        return execute(
+            GraphQLRequest(
+                query = GraphQLQueries.RECOMMENDATION_CANDIDATES,
+                variables = variables
+            ),
+            apiService::recommendationCandidates
+        ).map { data -> data.page?.media.orEmpty() }
+    }
+
+    override suspend fun recommendationTagOptions(): Result<List<String>> {
+        recommendationTagCache?.let { return Result.success(it) }
+        return execute(
+            GraphQLRequest(query = GraphQLQueries.RECOMMENDATION_TAGS),
+            apiService::recommendationTags
+        ).map { data ->
+            val names = data.tags
+                .asSequence()
+                .filterNot { it.isAdult }
+                .sortedByDescending { it.rank ?: 0 }
+                .map { it.name.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .toList()
+            recommendationTagCache = names
+            names
+        }
     }
 
     override suspend fun getRandomAnimeArtwork(): Result<MediaNode?> {
@@ -1299,9 +1370,10 @@ class AniListRepositoryImpl(
     private suspend fun fetchFullMediaListCollection(
         userId: Int?,
         userName: String?,
-        listType: String = LIST_TYPE_ANIME
+        listType: String = LIST_TYPE_ANIME,
+        queryOverride: String? = null
     ): Result<MediaListCollection> {
-        val query = if (listType == LIST_TYPE_MANGA) {
+        val query = queryOverride ?: if (listType == LIST_TYPE_MANGA) {
             GraphQLQueries.GET_USER_MANGA_LIST
         } else {
             GraphQLQueries.GET_USER_ANIME_LIST
@@ -1439,6 +1511,32 @@ class AniListRepositoryImpl(
             storeDetail(cacheKey, node)
             node
         }
+    }
+
+    override suspend fun getMediaRecommendations(
+        mediaId: Int,
+        mediaType: String?,
+        page: Int,
+        perPage: Int
+    ): Result<MediaRecommendationPage> = execute(
+        GraphQLRequest(
+            query = GraphQLQueries.getMediaRecommendationsQuery(),
+            variables = buildMap {
+                put("id", mediaId)
+                mediaType?.let { put("type", it.uppercase(Locale.ROOT)) }
+                put("page", page.coerceAtLeast(1))
+                // 25 is the documented ceiling on this connection; asking for
+                // more is a 400, not a short page.
+                put("perPage", perPage.coerceIn(1, MAX_RECOMMENDATIONS_PER_PAGE))
+            }
+        ),
+        apiService::getMediaRecommendations
+    ).mapRequire {
+        val connection = it.media?.recommendations
+        MediaRecommendationPage(
+            recommendations = connection?.nodes.orEmpty(),
+            hasNextPage = connection?.pageInfo?.hasNextPage == true
+        )
     }
 
     /** Memory half of [knownDetail], on the status-keyed window below. */

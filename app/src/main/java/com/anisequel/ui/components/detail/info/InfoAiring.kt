@@ -53,12 +53,10 @@ private const val COUNTDOWN_TICK_MILLIS = 60_000L
  *
  * ## Why there is only ever one of these on the page
  *
- * The callers are gated so exactly one of them asks: the Nova stats strip takes
- * it for every airing anime and tells the details card to skip its row, and on the
- * classic page the progress card takes it whenever it is drawn while the details
- * card asks only when no progress card exists. Two countdowns a scroll apart would
- * tick out of step and disagree by up to a minute, which reads as a bug in
- * whichever one the reader looked at second.
+ * The callers are gated so exactly one of them asks: the stats strip takes it for
+ * every airing anime and tells the details card to skip its row. Two countdowns a
+ * scroll apart would tick out of step and disagree by up to a minute, which reads
+ * as a bug in whichever one the reader looked at second.
  *
  * Null means there is no scheduled airing. At the release boundary the shared
  * formatter briefly says "now", so the reader does not lose the episode line

@@ -20,6 +20,7 @@ import com.anisequel.data.model.MangaPreviewData
 import com.anisequel.data.model.MediaListCollectionData
 import com.anisequel.data.model.MediaListEntryData
 import com.anisequel.data.model.MediaDetailData
+import com.anisequel.data.model.MediaRecommendationsData
 import com.anisequel.data.model.MediaSearchData
 import com.anisequel.data.model.NotificationsData
 import com.anisequel.data.model.CharacterProfileData
@@ -41,6 +42,22 @@ import retrofit2.http.Body
 import retrofit2.http.Headers
 import retrofit2.http.POST
 
+/**
+ * The Retrofit declaration of AniList's GraphQL endpoint.
+ *
+ * Every annotated method here must stay **abstract**. Retrofit's proxy checks
+ * [java.lang.reflect.Method.isDefault] before it looks for a Retrofit service
+ * method and invokes the default body directly when it finds one. Kotlin 2.2+
+ * emits an interface method with a body as a JVM default method (the old
+ * `-Xjvm-default=disable` behaviour put the body in `DefaultImpls` and kept the
+ * interface method abstract, but that is no longer the default), so a body here
+ * is not a test-only fallback - it silently replaces the network call in the
+ * real app. That is exactly what happened to
+ * [recommendationCandidates] and [recommendationTags]: both had an
+ * `error("... is served by Retrofit")` body, and pressing Apply surfaced that
+ * message instead of candidates. The methods are abstract now, and every test
+ * double answers them with `notServed` if it does not use them.
+ */
 interface AniListApiService {
 
     @POST("/")
@@ -101,6 +118,20 @@ interface AniListApiService {
     suspend fun getMediaDetail(
         @Body request: GraphQLRequest
     ): GraphQLResponse<MediaDetailData>
+
+    /**
+     * One more page of a title's AniList recommendations.
+     *
+     * Separate from [getMediaDetail] because the detail query cannot paginate:
+     * it is one cached document per title, and re-fetching all of it to append
+     * twelve edges would pay for the cast, staff, relations and synopsis again.
+     * This asks only the recommendation connection.
+     */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun getMediaRecommendations(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<MediaRecommendationsData>
 
     /**
      * One studio and one page of its work.
@@ -378,6 +409,27 @@ interface AniListApiService {
     suspend fun searchMedia(
         @Body request: GraphQLRequest
     ): GraphQLResponse<MediaSearchData>
+
+    /**
+     * One page of the local recommendation candidate pool.
+     *
+     * The server-side arguments (genre/tag/format/sort) only decide which
+     * catalogue slice is fetched. No score or ordering from this response is
+     * displayed as a recommendation; [com.anisequel.domain.recommend.RecommendationEngine]
+     * scores every returned node on the device.
+     */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun recommendationCandidates(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<RecommendationCandidateData>
+
+    /** The AniList tag vocabulary used to populate the narrowing sheet. */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun recommendationTags(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<RecommendationTagCollectionData>
 
     /**
      * The reachability probe. Deliberately the narrowest call in this interface:

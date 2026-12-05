@@ -97,6 +97,7 @@ import com.anisequel.ui.theme.AniSequelTheme
 internal fun CreditsSectionBody(modifier: Modifier = Modifier) {
     SettingsScrollColumn(modifier) {
         DeveloperCard()
+        ContributorCard()
         HelpersCard()
         MentionsCard()
         Spacer(modifier = Modifier.height(24.dp))
@@ -189,7 +190,25 @@ private fun DeveloperCard() {
 }
 
 /**
- * Three developers whose apps this one learned from.
+ * The one person who contributed code to this app.
+ *
+ * A card of its own rather than the first row of Helpers: this is the person whose
+ * Dantotsu comment system the app borrowed, and folding that into the help list made
+ * the credit read as a thank-you for advice.
+ */
+@Composable
+private fun ContributorCard() {
+    SectionCard(
+        title = "Contributor",
+        icon = AppVectorIcons.SectionHelp,
+        subtitle = "The person who added the Dantotsu comment system"
+    ) {
+        CreditBlock(credit = CONTRIBUTOR)
+    }
+}
+
+/**
+ * The other people who made this app better.
  *
  * A `SectionCard` rather than three hero cards: they are one subject ("the help"),
  * and three surfaces with a border each would read as three sections of the page.
@@ -199,7 +218,7 @@ private fun HelpersCard() {
     SectionCard(
         title = "Helpers",
         icon = AppVectorIcons.SectionHelp,
-        subtitle = "Other app developers who made this one better"
+        subtitle = "People who made this app better"
     ) {
         HELPERS.forEachIndexed { index, credit ->
             if (index > 0) {
@@ -511,31 +530,33 @@ private val DEVELOPER = Credit(
     handle = "orintarotsumugi",
     avatarUrl = "https://avatars.githubusercontent.com/u/139042138?s=256",
     profileUrl = "https://github.com/orintarotsumugi",
-    note = "Solo developer of AniSequel",
+    note = "Creator and maintainer of AniSequel",
     apps = emptyList()
 )
 
-private val HELPERS = listOf(
-    Credit(
-        name = "itsmechinmoy",
-        handle = "itsmechinmoy",
-        profileUrl = "https://github.com/itsmechinmoy",
-        // The animated portrait, not the GitHub avatar: this is the picture he
-        // uses for himself in Dartotsu's developer list, and the one he asked to
-        // have here. Pinned as his own URL rather than re-hosted, so the credit
-        // points at the source of the image he chose.
-        avatarUrl = "https://files.catbox.moe/o45l03.gif",
-        note = "Maintaining Dantotsu from Rebelonion, and a lot of help with this " +
-            "app and its suggestions.",
-        apps = listOf(
-            CreditLink(
-                label = "Dantotsu",
-                url = "https://github.com/itsmechinmoy/Dantotsu",
-                icon = Icons.AutoMirrored.Filled.OpenInNew,
-                testTag = "credits_dantotsu_app"
-            )
+private val CONTRIBUTOR = Credit(
+    name = "itsmechinmoy",
+    handle = "itsmechinmoy",
+    profileUrl = "https://github.com/itsmechinmoy",
+    // The animated portrait, not the GitHub avatar: this is the picture he
+    // uses for himself in Dartotsu's developer list, and the one he asked to
+    // have here. Pinned as his own URL rather than re-hosted, so the credit
+    // points at the source of the image he chose.
+    avatarUrl = "https://files.catbox.moe/o45l03.gif",
+    note = "Added the Dantotsu Comment DB comment system to this app. " +
+        "Maintains Dantotsu from Rebelonion, and a lot of help with this app " +
+        "and its suggestions.",
+    apps = listOf(
+        CreditLink(
+            label = "Dantotsu",
+            url = "https://github.com/itsmechinmoy/Dantotsu",
+            icon = Icons.AutoMirrored.Filled.OpenInNew,
+            testTag = "credits_dantotsu_app"
         )
-    ),
+    )
+)
+
+private val HELPERS = listOf(
     Credit(
         name = "Aayush",
         handle = "aayush2622",

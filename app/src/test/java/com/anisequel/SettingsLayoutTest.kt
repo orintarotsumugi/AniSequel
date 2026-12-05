@@ -381,9 +381,7 @@ class SettingsLayoutTest {
             // would still fail here.
             settings + "CardDesignPreview.kt" to "the picker's preview",
             "app/src/main/java/com/anisequel/ui/screens/profile/ProfileLibraryTab.kt" to
-                "the Library grid",
-            "app/src/main/java/com/anisequel/ui/components/cards/SequelPoster.kt" to
-                "the dashboard's poster"
+                "the Library grid"
         )
         surfaces.forEach { (path, who) ->
             assertTrue(
@@ -392,15 +390,6 @@ class SettingsLayoutTest {
                 source(path).contains("MediaPosterCell(")
             )
         }
-
-        val details = source(
-            "app/src/main/java/com/anisequel/ui/components/cards/SequelCardDetails.kt"
-        )
-        assertTrue(
-            "the details column reads the style, so it cannot keep drawing a score " +
-                "the poster already shows",
-            details.contains("style.scoreOwner")
-        )
     }
 
     @Test
@@ -637,6 +626,43 @@ class SettingsLayoutTest {
             "the shelf's row values are not passed through the shared group, so a " +
                 "fact cannot be stated on any shelf",
             source(settings + "SettingsShelf.kt").contains("values: Map<T, String> = emptyMap()")
+        )
+    }
+
+    /**
+     * The About shelf's last card is the one place the app asks for help.
+     *
+     * It has to be after the credits, not in front of the exit: the reader has
+     * just read what the build is and where it comes from. The button opens the
+     * repository itself rather than pretending to star on the reader's behalf,
+     * which is the only honest form of this request without an OAuth scope for it.
+     */
+    @Test
+    fun `the about shelf closes with a star request that opens the repository`() {
+        val about = source(settings + "InfoSettingsTab.kt")
+        val credits = about.indexOf("AboutSection.CREDITS")
+        val star = about.indexOf("StarProjectCard()")
+
+        assertTrue("the star card is not on the About shelf", star >= 0)
+        assertTrue(
+            "the star request is drawn before the credits row instead of at the bottom",
+            credits >= 0 && credits < star
+        )
+
+        val card = about
+            .substringAfter("private fun StarProjectCard()")
+            .substringBefore("@Composable")
+        assertTrue(
+            "the star card does not open the repository: " + card,
+            card.contains("openExternalUrl(context, GITHUB_REPOSITORY_URL)")
+        )
+        assertTrue(
+            "the star card has no stable test tag",
+            card.contains("testTag = \"about_star_project\"")
+        )
+        assertTrue(
+            "the star card is not drawn with a star",
+            card.contains("AppVectorIcons.Star")
         )
     }
 

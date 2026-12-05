@@ -1,16 +1,28 @@
 package com.anisequel
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferencesSerializer
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.anisequel.data.repository.StoredTierLibrary
 import com.anisequel.data.repository.TierListPreferences
 import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierDefinition
+import com.anisequel.domain.tier.TierListDocument
 import com.anisequel.domain.tier.TierMediaType
+import com.anisequel.domain.tier.decodeDocumentIds
+import com.anisequel.domain.tier.decodeTierListDocument
+import com.anisequel.domain.tier.encodeTierListDocument
 import com.anisequel.domain.tier.withPlacement
+import java.io.File
 import kotlinx.coroutines.flow.first
+import okio.buffer
+import okio.sink
+import okio.source
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -261,5 +273,78 @@ class TierListPreferencesTest {
         val after = preferences.snapshot().documents.map { it.id }
         assertEquals("the migration must not add a list once the index exists", before, after)
         assertEquals("this test's own list must be in there exactly once", 1, after.count { it == id })
+    }
+
+    @Test
+    fun `restoring a backup merges lists instead of replacing the library`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preferences = preferences()
+        val local = preferences.createEmpty("Local winner")
+        preferences.mutate(local) { it.copy(name = "Local newer") }
+        val before = preferences.snapshot().documents.map { it.id }
+        val backupOnly = "list9001"
+        val deleted = preferences.createEmpty("Deleted on purpose")
+        preferences.delete(deleted)
+
+        val backupFile = File(context.cacheDir, "tier-backup-${System.nanoTime()}.preferences_pb")
+        val indexKey = stringPreferencesKey("library_ids_v1")
+        val lastOpenedKey = stringPreferencesKey("last_opened_v1")
+        fun documentKey(id: String) = stringPreferencesKey("list_${id}_v1")
+        val backup = mutablePreferencesOf(
+            indexKey to listOf(local, backupOnly, deleted).joinToString(","),
+            lastOpenedKey to backupOnly,
+            documentKey(local) to encodeTierListDocument(
+                TierListDocument(id = local, name = "Backup older", updatedAt = 1)
+            ),
+            documentKey(backupOnly) to encodeTierListDocument(
+                TierListDocument(id = backupOnly, name = "From backup", updatedAt = 2)
+            ),
+            documentKey(deleted) to encodeTierListDocument(
+                TierListDocument(id = deleted, name = "Should stay deleted", updatedAt = 3)
+            )
+        )
+        backupFile.outputStream().sink().buffer().use { sink ->
+            PreferencesSerializer.writeTo(backup, sink)
+        }
+
+        preferences.mergeRestoredStore(backupFile)
+
+        val merged = backupFile.inputStream().source().buffer().use { source ->
+            PreferencesSerializer.readFrom(source)
+        }
+        val ids = decodeDocumentIds(merged[indexKey])
+        before.forEach { id -> assertTrue("local list $id disappeared", id in ids) }
+        assertTrue("a list that only exists in the backup was not added", backupOnly in ids)
+        assertFalse("an older backup resurrected a deleted list", deleted in ids)
+        assertEquals(
+            "the newer local edit must beat the older backup copy",
+            "Local newer",
+            decodeTierListDocument(local, merged[documentKey(local)])?.name
+        )
+    }
+
+    @Test
+    fun `an old tombstone does not delete a list that reused the id`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preferences = preferences()
+        val reused = preferences.createEmpty("Reused id")
+        val backupFile = File(context.cacheDir, "tier-tombstone-${System.nanoTime()}.preferences_pb")
+        val deletedKey = stringPreferencesKey("deleted_ids_v1")
+        val indexKey = stringPreferencesKey("library_ids_v1")
+        // The backup was taken after that id was deleted, and before it was reused.
+        val backup = mutablePreferencesOf(deletedKey to reused)
+        backupFile.outputStream().sink().buffer().use { sink ->
+            PreferencesSerializer.writeTo(backup, sink)
+        }
+
+        preferences.mergeRestoredStore(backupFile)
+
+        val merged = backupFile.inputStream().source().buffer().use { source ->
+            PreferencesSerializer.readFrom(source)
+        }
+        assertTrue(
+            "an old tombstone deleted the list that took its id back",
+            reused in decodeDocumentIds(merged[indexKey])
+        )
     }
 }
