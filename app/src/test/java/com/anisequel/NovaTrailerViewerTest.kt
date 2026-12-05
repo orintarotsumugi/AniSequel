@@ -1,6 +1,7 @@
 package com.anisequel
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,6 +109,28 @@ class NovaTrailerViewerTest {
         assertTrue(viewer.contains("activity?.requestedOrientation = initialOrientation"))
         assertTrue("the dialog asks for landscape only while the reader wants it", viewer.contains("ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE"))
         assertTrue(viewer.contains("BackHandler(enabled = fullscreen && playable && !isClosing)"))
+    }
+
+    @Test
+    fun `fullscreen moves the player instead of building a second one`() {
+        val viewer = codeOnly(source(VIEWER))
+        val content = functionBody(viewer, "private fun NovaTrailerViewerContent(")
+
+        assertTrue(
+            "the stage has to be one composition that moves between the two layouts",
+            content.contains("movableContentOf")
+        )
+        assertEquals(
+            "a second call site is a second composition, a new WebView and a trailer " +
+                "that restarts from the beginning on the way into fullscreen",
+            1,
+            content.split("NovaTrailerStage(").size - 1
+        )
+        assertEquals(
+            "both layouts have to draw the same moved content",
+            2,
+            content.split("stage(").size - 1
+        )
     }
 
     @Test
