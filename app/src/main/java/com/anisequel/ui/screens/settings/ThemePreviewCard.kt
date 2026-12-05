@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -70,7 +71,7 @@ import com.anisequel.ui.theme.ThemePalette
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemePreviewCard(
-    themeSettings: ThemePreferences.ThemeSettings,
+    themeSettings: ThemeSettings,
     modifier: Modifier = Modifier
 ) {
     var isPlanned by remember { mutableStateOf(false) }

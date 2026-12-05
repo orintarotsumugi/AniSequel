@@ -78,6 +78,20 @@ and both are released when the dialog closes. Nothing is fetched, buffered or
 played until the reader taps a card, and there is no queue, no PiP and no
 background playback.
 
+**The theatre is the picture, and its chrome floats over it.** The landscape
+layout used to be the portrait sheet turned sideways: a title row above the
+stage, a two-lane transport below it. Both took height, so the 16:9 frame was
+measured against the remainder and the picture arrived smaller than the display -
+and the transport strip, being outside the picture, was the thing that had to fit
+rather than the thing that got out of the way. The theatre now gives the stage
+the whole window, draws the title row and transport over the video with a scrim,
+and fades them out a few seconds into playback; a tap on the picture brings them
+back and pausing pins them. The frame's `AndroidView` stays one call site at one
+position in the composition across the switch, so the theatre changes the size of
+the player rather than building a second one. The portrait sheet is deliberately
+unchanged: its stage is tall and centred, and a transport pinned to the bottom of
+it would sit nowhere near the picture it controls.
+
 ### The limits are decisions, not gaps
 
 - **Media3 waits for a reason to exist.** Queueing, PiP, subtitles and background
@@ -5178,9 +5192,9 @@ transition are the parts that still need a phone.
 ## 2.8.8: the two players are Dantotsu's, ported
 
 Dantotsu's maintainer gave permission to reuse the code itself, so this release stops
-imitating Dantotsu's players and ships them. The mapping is in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); what follows is why each piece
-looks the way it does once it is in this app.
+imitating Dantotsu's players and ships them. The mapping was in
+`THIRD-PARTY-NOTICES.md` (removed in 2.9.0; it remains in the history before that
+commit); what follows is why each piece looks the way it does once it is in this app.
 
 ### The trailer's document and bridge
 
@@ -5273,3 +5287,38 @@ the app entirely.
 
 `THIRD-PARTY-NOTICES.md` no longer lists the trailer port. The theme-song
 `MediaPlayer` port is unchanged, and so is the licence question it leaves open.
+
+## 2.9.0: the kept colour keeps its second hue
+
+The detail page has always sampled two colours from the artwork - the dominant one
+for the seed, and the strongest genuinely different hue for tertiary - but retention
+only stored the seed. `AniSequelTheme` therefore rebuilt the app-wide scheme from one
+colour, and the poster's second hue survived only inside the sheet. Closing the title
+replaced tertiary with Material's blind +60 rotation on Settings, the dashboard and
+every other screen. The second hue is now stored beside the retained marker (and
+cleared with it by the same provenance rules), passed on the live layer as well, and
+`MainActivity` resolves the pair with one precedence so a live seed can never wear a
+previous title's accent.
+
+Two smaller things came with it. `MaterialColorSchemes.tonalSpotPair` builds one set
+of six palettes and reads both modes out of it; light and dark used to rebuild the
+same palettes and re-solve every tone they share. And the info page's neutral
+correction - the 14% `NEUTRAL_CORRECTION` - used to be an sRGB `lerp` toward the
+standing scheme, which carried a warm cover's neutrals toward the brand's blue and
+moved their tone slightly. `NeutralCorrection` scales chroma in HCT instead: tone
+(contrast) and hue are exactly the cover's, and fourteen percent of the chroma still
+comes off, so the cards stop competing with the artwork without the page losing the
+show's colour.
+
+`ThemeSettings` moved to its own file in the same change. The appearance snapshot is
+the contract the UI reads; keeping it nested in the DataStore repository made that
+file carry both the contract and the plumbing, and the retention work pushed it past
+the size ceiling.
+
+### Housekeeping
+
+`TO-DO.md`, `IMPROVEMENTS-NEEDS-TO-BE-DONE.md` and `THIRD-PARTY-NOTICES.md` are gone
+from the tree. The last one was the record of the Dantotsu ports described in 2.8.8;
+the ported code and its in-file attribution are unchanged, and removing the file does
+not answer the licence question that section leaves open. `LICENSE` stays: it is the
+project's MIT grant, and the notice was the file that named the conflict.

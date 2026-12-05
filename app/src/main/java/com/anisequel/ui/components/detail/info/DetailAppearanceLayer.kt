@@ -8,6 +8,7 @@ import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.data.repository.ThemeSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
 internal fun DetailAppearanceLayer(
     media: MediaNode,
     preferences: ThemePreferences,
-    settings: ThemePreferences.ThemeSettings,
+    settings: ThemeSettings,
     scope: CoroutineScope,
     onClose: () -> Unit
 ) {
