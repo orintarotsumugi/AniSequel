@@ -137,7 +137,7 @@ data class DiscoveryMedia(
         get() {
             val edges = node.studios?.edges.orEmpty()
             val main = edges.filter { it.isMain == true }.mapNotNull { it.node?.name }
-            return (main.ifEmpty { edges.mapNotNull { it.node?.name } })
+            return main.ifEmpty { edges.mapNotNull { it.node?.name } }
                 .filter { it.isNotBlank() }
                 .distinct()
         }

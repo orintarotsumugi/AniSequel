@@ -132,7 +132,7 @@ data class StoredNextUpFilters(
             val id = filterId(rawId) ?: return@mapNotNull null
             val min = value.min
             val max = value.max
-            if (min > max) null else id to (min..max)
+            if (min > max) null else id to min..max
         }.toMap()
         return DiscoveryFilterState(
             choices = decodedChoices,

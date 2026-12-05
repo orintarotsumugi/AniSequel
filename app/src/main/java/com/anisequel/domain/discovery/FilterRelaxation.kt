@@ -44,118 +44,29 @@ object FilterRelaxation {
 
         val candidates = mutableListOf<FilterSuggestion>()
 
-        fun add(
-            title: String,
-            detail: String,
-            candidate: DiscoveryFilterState
-        ) {
-            if (candidate == filters) return
-            val count = items.count { candidate.match(it, specs).passes }
+        fun add(proposal: FilterProposal) {
+            if (proposal.filters == filters) return
+            val count = items.count { proposal.filters.match(it, specs).passes }
             if (count <= currentCount) return
             // The same resulting state can be reached by two routes (for
             // example, clearing the only selected genre and clearing all
             // genres). Keep the first, which is the most specific wording.
-            if (candidates.any { it.filters == candidate }) return
+            if (candidates.any { it.filters == proposal.filters }) return
             candidates += FilterSuggestion(
-                title = title,
-                detail = detail,
-                filters = candidate,
+                title = proposal.title,
+                detail = proposal.detail,
+                filters = proposal.filters,
                 matchingCount = count
             )
         }
 
-        if (!filters.includeUnknown) {
-            val candidate = filters.copy(includeUnknown = true)
-            val count = items.count { candidate.match(it, specs).passes }
-            if (count > 0) {
-                val nouns = specs
-                    .filter { it.control == DiscoveryFilterControl.RANGE && it.isActive(filters) }
-                    .filter { spec -> items.any { spec.value(it) == null } }
-                    .map { it.missingNoun ?: it.label.lowercase(Locale.ROOT) }
-                    .distinct()
-                val detail = if (nouns.isEmpty()) {
-                    countPhrase(count) + " would match once missing values are allowed."
-                } else {
-                    val verb = if (count == 1) "has" else "have"
-                    countPhrase(count) + " $verb no " +
-                        nouns.joinToString(" or ") +
-                        " listed, so the filters were leaving them out."
-                }
-                candidates += FilterSuggestion(
-                    title = "Include titles with missing details",
-                    detail = detail,
-                    filters = candidate,
-                    matchingCount = count
-                )
-            }
+        val proposals = buildList {
+            missingDetailsProposal(items, filters, specs)?.let { add(it) }
+            addAll(genreProposals(filters))
+            addAll(choiceProposals(filters, specs))
+            addAll(rangeProposals(items, filters, specs))
         }
-
-        val selectedGenres = filters.choices(DiscoveryFilterId.GENRE)
-        if (filters.genreMatch == GenreMatchMode.ALL && selectedGenres.size > 1) {
-            add(
-                title = "Match any selected genre",
-                detail = "A title would only need one of your ${selectedGenres.size} genres.",
-                candidate = filters.copy(genreMatch = GenreMatchMode.ANY)
-            )
-        }
-        selectedGenres.forEach { genre ->
-            add(
-                title = "Remove the $genre genre",
-                detail = "Keep every other filter, but stop requiring $genre.",
-                candidate = filters.withChoice(
-                    DiscoveryFilterId.GENRE,
-                    selectedGenres - genre
-                )
-            )
-        }
-        if (selectedGenres.size > 1) {
-            add(
-                title = "Clear all genres",
-                detail = "Keep the rest of your filters, including tags.",
-                candidate = filters.withChoice(DiscoveryFilterId.GENRE, emptySet())
-            )
-        }
-
-        val selectedTags = filters.choices(DiscoveryFilterId.TAG)
-        if (selectedTags.isNotEmpty()) {
-            add(
-                title = "Clear the tag filter",
-                detail = if (selectedTags.size == 1) {
-                    "Stop requiring the ${selectedTags.first()} tag."
-                } else {
-                    "Stop requiring all ${selectedTags.size} selected tags."
-                },
-                candidate = filters.withChoice(DiscoveryFilterId.TAG, emptySet())
-            )
-        }
-
-        specs.forEach { spec ->
-            if (spec.control != DiscoveryFilterControl.CHOICES) return@forEach
-            if (spec.id == DiscoveryFilterId.GENRE || spec.id == DiscoveryFilterId.TAG) {
-                return@forEach
-            }
-            if (filters.choices(spec.id).isEmpty()) return@forEach
-            add(
-                title = "Clear the ${spec.label.lowercase(Locale.ROOT)} filter",
-                detail = "Keep the rest of your filters and include every ${spec.label.lowercase(Locale.ROOT)}.",
-                candidate = filters.withChoice(spec.id, emptySet())
-            )
-        }
-
-        specs.forEach { spec ->
-            if (spec.control != DiscoveryFilterControl.RANGE) return@forEach
-            val range = filters.range(spec.id) ?: return@forEach
-            val bounds = spec.bounds(items)
-            if (bounds.first > bounds.last) return@forEach
-            val widened = minOf(bounds.first, range.first)..maxOf(bounds.last, range.last)
-            if (widened == range) return@forEach
-            add(
-                title = "Widen the ${spec.label.lowercase(Locale.ROOT)} range",
-                detail = "Include every ${spec.label.lowercase(Locale.ROOT)} in your Planning list " +
-                    "(${widened.first}–${widened.last}).",
-                candidate = filters.withRange(spec.id, widened)
-            )
-        }
+        proposals.forEach { add(it) }
 
         return candidates
             .sortedWith(
@@ -164,6 +75,136 @@ object FilterRelaxation {
             )
             .take(limit)
     }
+
+    private fun missingDetailsProposal(
+        items: List<DiscoveryMedia>,
+        filters: DiscoveryFilterState,
+        specs: List<DiscoveryFilterSpec>
+    ): FilterProposal? {
+        if (filters.includeUnknown) return null
+        val candidate = filters.copy(includeUnknown = true)
+        val count = items.count { candidate.match(it, specs).passes }
+        if (count == 0) return null
+        val nouns = specs
+            .filter { it.control == DiscoveryFilterControl.RANGE && it.isActive(filters) }
+            .filter { spec -> items.any { spec.value(it) == null } }
+            .map { it.missingNoun ?: it.label.lowercase(Locale.ROOT) }
+            .distinct()
+        val detail = if (nouns.isEmpty()) {
+            countPhrase(count) + " would match once missing values are allowed."
+        } else {
+            val verb = if (count == 1) "has" else "have"
+            countPhrase(count) + " $verb no " +
+                nouns.joinToString(" or ") +
+                " listed, so the filters were leaving them out."
+        }
+        return FilterProposal(
+            title = "Include titles with missing details",
+            detail = detail,
+            filters = candidate
+        )
+    }
+
+    private fun genreProposals(filters: DiscoveryFilterState): List<FilterProposal> {
+        val selected = filters.choices(DiscoveryFilterId.GENRE)
+        return buildList {
+            if (filters.genreMatch == GenreMatchMode.ALL && selected.size > 1) {
+                add(
+                    FilterProposal(
+                        title = "Match any selected genre",
+                        detail = "A title would only need one of your ${selected.size} genres.",
+                        filters = filters.copy(genreMatch = GenreMatchMode.ANY)
+                    )
+                )
+            }
+            selected.forEach { genre ->
+                add(
+                    FilterProposal(
+                        title = "Remove the $genre genre",
+                        detail = "Keep every other filter, but stop requiring $genre.",
+                        filters = filters.withChoice(
+                            DiscoveryFilterId.GENRE,
+                            selected - genre
+                        )
+                    )
+                )
+            }
+            if (selected.size > 1) {
+                add(
+                    FilterProposal(
+                        title = "Clear all genres",
+                        detail = "Keep the rest of your filters, including tags.",
+                        filters = filters.withChoice(DiscoveryFilterId.GENRE, emptySet())
+                    )
+                )
+            }
+        }
+    }
+
+    private fun choiceProposals(
+        filters: DiscoveryFilterState,
+        specs: List<DiscoveryFilterSpec>
+    ): List<FilterProposal> = buildList {
+        val tags = filters.choices(DiscoveryFilterId.TAG)
+        if (tags.isNotEmpty()) {
+            add(
+                FilterProposal(
+                    title = "Clear the tag filter",
+                    detail = if (tags.size == 1) {
+                        "Stop requiring the ${tags.first()} tag."
+                    } else {
+                        "Stop requiring all ${tags.size} selected tags."
+                    },
+                    filters = filters.withChoice(DiscoveryFilterId.TAG, emptySet())
+                )
+            )
+        }
+        specs
+            .filter { it.control == DiscoveryFilterControl.CHOICES }
+            .filter { it.id != DiscoveryFilterId.GENRE && it.id != DiscoveryFilterId.TAG }
+            .filter { filters.choices(it.id).isNotEmpty() }
+            .forEach { spec ->
+                val label = spec.label.lowercase(Locale.ROOT)
+                add(
+                    FilterProposal(
+                        title = "Clear the $label filter",
+                        detail = "Keep the rest of your filters and include every $label.",
+                        filters = filters.withChoice(spec.id, emptySet())
+                    )
+                )
+            }
+    }
+
+    private fun rangeProposals(
+        items: List<DiscoveryMedia>,
+        filters: DiscoveryFilterState,
+        specs: List<DiscoveryFilterSpec>
+    ): List<FilterProposal> = buildList {
+        specs
+            .filter { it.control == DiscoveryFilterControl.RANGE }
+            .forEach { spec ->
+                val range = filters.range(spec.id) ?: return@forEach
+                val bounds = spec.bounds(items)
+                if (bounds.first > bounds.last) return@forEach
+                val widened = minOf(bounds.first, range.first)..maxOf(bounds.last, range.last)
+                if (widened == range) return@forEach
+                val label = spec.label.lowercase(Locale.ROOT)
+                add(
+                    FilterProposal(
+                        title = "Widen the $label range",
+                        detail = "Include every $label in your Planning list " +
+                            "(${widened.first}–${widened.last}).",
+                        filters = filters.withRange(spec.id, widened)
+                    )
+                )
+            }
+    }
+
+    private data class FilterProposal(
+        val title: String,
+        val detail: String,
+        val filters: DiscoveryFilterState
+    )
 
     private fun countPhrase(count: Int): String =
         if (count == 1) "1 title" else "$count titles"
