@@ -9,7 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,19 +18,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +47,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +67,8 @@ import com.anisequel.ui.components.detail.info.trailer.formatNovaTrailerTime
 import com.anisequel.ui.components.detail.info.trailer.isNovaTrailerRetryable
 import com.anisequel.ui.components.detail.info.trailer.novaTrailerFailureReason
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.WavyTrackSlider
 import com.anisequel.ui.components.findActivity
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.components.rememberIsResumed
@@ -444,6 +441,7 @@ private fun NovaTrailerViewerContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             NovaTrailerHeader(
@@ -514,8 +512,8 @@ private fun NovaTrailerHeader(
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -523,55 +521,33 @@ private fun NovaTrailerHeader(
         )
         Spacer(modifier = Modifier.width(8.dp))
         if (canFullscreen && onToggleFullscreen != null) {
-            NovaTrailerIconButton(
-                icon = if (fullscreen) AppVectorIcons.FullscreenCollapse else AppVectorIcons.FullscreenExpand,
+            // The same capsule as the dock's controls, at the same 44dp: the header
+            // and the bar are one piece of chrome over the video, not two toolbars
+            // that happen to share a screen.
+            NovaTrailerRoundButton(
                 description = if (fullscreen) "Exit fullscreen" else "Watch fullscreen",
                 testTag = "nova_trailer_fullscreen",
                 enabled = !closing,
+                size = NOVA_TRAILER_CHROME_TARGET,
+                container = Color.White.copy(alpha = 0.10f),
+                icon = if (fullscreen) {
+                    AppVectorIcons.FullscreenCollapse
+                } else {
+                    AppVectorIcons.FullscreenExpand
+                },
                 onClick = onToggleFullscreen
             )
             Spacer(modifier = Modifier.width(8.dp))
         }
-        NovaTrailerIconButton(
-            icon = AppVectorIcons.Close,
+        NovaTrailerRoundButton(
             description = "Close the trailer",
             testTag = "nova_trailer_close",
             enabled = !closing,
+            size = NOVA_TRAILER_CHROME_TARGET,
+            container = Color.White.copy(alpha = 0.10f),
+            icon = AppVectorIcons.Close,
             onClick = onClose
         )
-    }
-}
-
-@Composable
-private fun NovaTrailerIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    testTag: String,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = CircleShape,
-        color = Color.White.copy(alpha = if (enabled) 0.12f else 0.05f),
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                onClickLabel = description,
-                onClick = onClick
-            )
-            .testTag(testTag)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = description,
-                tint = Color.White.copy(alpha = if (enabled) 1f else 0.38f),
-                modifier = Modifier.size(19.dp)
-            )
-        }
     }
 }
 
@@ -649,7 +625,7 @@ private fun NovaTrailerLoading() {
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             NovaWavyRing(
                 progress = null,
@@ -657,11 +633,19 @@ private fun NovaTrailerLoading() {
                 trackColor = Color.White.copy(alpha = 0.2f),
                 modifier = Modifier.size(44.dp)
             )
-            Text(
-                text = "Loading trailer",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.86f)
-            )
+            // A capsule under the ring, not loose text: the loading state is the same
+            // chrome as the transport, one surface with one shape.
+            Surface(
+                shape = ExpressiveShapes.pill,
+                color = Color.White.copy(alpha = 0.10f)
+            ) {
+                Text(
+                    text = "Loading trailer",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.90f),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
         }
     }
 }
@@ -700,21 +684,19 @@ private fun NovaTrailerTimeline(
             // thumb is down would move the track under the finger.
             modifier = Modifier.width(NOVA_TRAILER_TIME_LANE)
         )
-        Slider(
+        // The app's own expressive track rather than a stock slider: the wave is
+        // the transport's answer to a finger, and it is the one control under the
+        // video that has to feel like the rest of the app. Its colours are pinned
+        // to white here because the surface is the video, not the theme: a themed
+        // primary track over a bright scene disappears into the picture.
+        WavyTrackSlider(
             state = rememberBoundSliderState(value = shown, trackRange = 0f..limit),
             onValueChange = onScrub,
             onValueChangeFinished = onScrubFinished,
             enabled = enabled,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color.White.copy(alpha = 0.24f),
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent,
-                disabledThumbColor = Color.White.copy(alpha = 0.38f),
-                disabledActiveTrackColor = Color.White.copy(alpha = 0.38f),
-                disabledInactiveTrackColor = Color.White.copy(alpha = 0.16f)
-            ),
+            activeColor = Color.White.copy(alpha = if (enabled) 1f else 0.38f),
+            inactiveColor = Color.White.copy(alpha = if (enabled) 0.24f else 0.12f),
+            trackHeight = 40.dp,
             modifier = Modifier
                 .weight(1f)
                 .testTag("nova_trailer_timeline")
@@ -749,48 +731,70 @@ private fun NovaTrailerNotice(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(Color.White.copy(alpha = 0.08f))
-            .padding(horizontal = 20.dp, vertical = 24.dp)
+            // Proportional on a phone, a card on a tablet: a notice stretched across
+            // a landscape window is a paragraph a reader has to track with their head.
+            .widthIn(max = 420.dp)
+            .clip(ExpressiveShapes.large)
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), ExpressiveShapes.large)
+            .padding(horizontal = 20.dp, vertical = 22.dp)
             .testTag("nova_trailer_unavailable"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // The mark of the thing that refused, in the shape the rest of the chrome
+        // uses, so the panel is recognisably about YouTube and not about the app.
+        Surface(shape = ExpressiveShapes.pill, color = Color.White.copy(alpha = 0.12f)) {
+            Icon(
+                imageVector = AppVectorIcons.YouTube,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier
+                    .padding(13.dp)
+                    .size(24.dp)
+            )
+        }
+        Text(
+            text = "Trailer unavailable",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White
+        )
         Text(
             text = novaTrailerFailureReason(code),
             style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.86f),
+            color = Color.White.copy(alpha = 0.74f),
             textAlign = TextAlign.Center
         )
+        Spacer(modifier = Modifier.height(2.dp))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onRetry != null && isNovaTrailerRetryable(code)) {
-                TextButton(
-                    onClick = onRetry,
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-                    modifier = Modifier.testTag("nova_trailer_retry")
-                ) {
-                    Icon(
-                        imageVector = AppVectorIcons.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Try again")
-                }
+                NovaTrailerActionPill(
+                    label = "Try again",
+                    testTag = "nova_trailer_retry",
+                    icon = AppVectorIcons.Refresh,
+                    emphasized = false,
+                    onClick = onRetry
+                )
             }
-            Button(
-                onClick = onOpenYouTube,
-                modifier = Modifier.testTag("nova_trailer_external")
-            ) {
-                Text("Watch on YouTube")
-            }
+            // Filled, and always the one that works: a retry can only help when the
+            // failure was this attempt's, while the watch page answers a region lock,
+            // an age gate and a missing WebView provider alike.
+            NovaTrailerActionPill(
+                label = "Watch on YouTube",
+                testTag = "nova_trailer_external",
+                icon = AppVectorIcons.YouTube,
+                emphasized = true,
+                onClick = onOpenYouTube
+            )
         }
     }
 }
 
+/** The escape hatch for a working trailer the reader would rather watch elsewhere. */
 @Composable
 private fun NovaTrailerExternalLink(onClick: () -> Unit) {
     Row(
@@ -798,33 +802,13 @@ private fun NovaTrailerExternalLink(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // The escape hatch for region locks, age gates or a missing WebView provider.
-        Row(
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = "Open the trailer on YouTube",
-                    onClick = onClick
-                )
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .testTag("nova_trailer_external"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = AppVectorIcons.YouTube,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.86f),
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = "Open on YouTube",
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.86f),
-                textAlign = TextAlign.Center
-            )
-        }
+        NovaTrailerActionPill(
+            label = "Open on YouTube",
+            testTag = "nova_trailer_external",
+            icon = AppVectorIcons.YouTube,
+            emphasized = false,
+            onClick = onClick
+        )
     }
 }
 
@@ -833,3 +817,6 @@ private const val NOVA_TRAILER_SKIP_SECONDS = 10f
 
 /** One lane for each clock, so the track does not move while a digit changes. */
 private val NOVA_TRAILER_TIME_LANE: Dp = 44.dp
+
+/** 44dp: the platform's minimum touch target, shared by the header's two controls. */
+private val NOVA_TRAILER_CHROME_TARGET: Dp = 44.dp
