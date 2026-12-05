@@ -63,6 +63,32 @@ class NovaTrailerViewerTest {
             "the interface is removed with the view it was added to",
             controller.contains("removeJavascriptInterface")
         )
+        assertTrue(
+            "removal has to name the same constant the interface was added under, " +
+                "or it quietly removes nothing",
+            controller.contains("removeJavascriptInterface(TRAILER_BRIDGE_NAME)")
+        )
+    }
+
+    @Test
+    fun `a page that starts after the refusal is silenced again`() {
+        val controller = codeOnly(source(CONTROLLER))
+        val signals = functionBody(controller, "fun onSignal(")
+
+        // The page's ten-second fallback can fire after the app has shown its
+        // failure panel, and YouTube autoplays on `onReady`. The reducer treats a
+        // late ready as a no-op on purpose; the page does not, so the trailer
+        // would start sounding underneath a panel whose transport is unmounted -
+        // nothing left to stop it with. Both late paths therefore have to pause
+        // the page, and a late ready must not cancel or re-arm the watchdog.
+        assertTrue(
+            "a late ready after the refusal must pause the page",
+            signals.contains("state.phase is TrailerPhase.Failed")
+        )
+        assertTrue(
+            "the pause goes to the page, not only to the reduced state",
+            signals.contains("pauseNovaTrailer(view)")
+        )
     }
 
     @Test

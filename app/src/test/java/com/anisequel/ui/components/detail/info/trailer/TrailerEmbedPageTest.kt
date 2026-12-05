@@ -75,6 +75,11 @@ class TrailerEmbedPageTest {
         assertTrue(html.contains("'toggleMute'"))
         assertTrue(html.contains("'seekTo'"))
         assertTrue(html.contains("player.getCurrentTime()"))
+        // The app's state machine counts BUFFERING as playing and draws the pause
+        // glyph for it, so the page has to pause a buffering player too. Pausing
+        // only on PLAYING made the button a no-op during a stall, which is exactly
+        // when a reader reaches for it.
+        assertTrue(html.contains("state === 1 || state === 3"))
     }
 
     @Test

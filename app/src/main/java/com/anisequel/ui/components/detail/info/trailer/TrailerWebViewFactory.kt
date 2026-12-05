@@ -256,8 +256,14 @@ private class NovaTrailerWebViewClient(
     }
 }
 
-/** The name the ported document calls; it is a literal in the page's script too. */
-private const val TRAILER_BRIDGE_NAME = "TrailerBridge"
+/**
+ * The name the ported document calls; it is a literal in the page's script too.
+ *
+ * Internal, not private: the release path removes the interface by name, and a
+ * second spelling of it there would compile and then quietly fail to remove
+ * anything - the view would be destroyed with its channel still addable.
+ */
+internal const val TRAILER_BRIDGE_NAME = "TrailerBridge"
 
 /**
  * Dantotsu's page-to-app channel, ported with its document.
@@ -292,7 +298,10 @@ internal class TrailerBridge(
         webView.post {
             if (isDismissing() || !isCurrentAttempt()) return@post
             if (state == NOVA_TRAILER_STATE_ENDED) {
-                webView.evaluateJavascript(novaTrailerCommand("'playVideo'"), null)
+                // Dantotsu's seamless loop, sent through the same guarded command
+                // path as the transport: a replay that arrives after the view was
+                // released must be a no-op, not an exception on a destroyed view.
+                playNovaTrailer(webView)
                 onSignal(NovaTrailerSignal.StateChanged(NOVA_TRAILER_STATE_PLAYING))
             } else {
                 onSignal(NovaTrailerSignal.StateChanged(state))

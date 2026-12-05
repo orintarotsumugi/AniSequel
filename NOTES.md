@@ -5252,3 +5252,19 @@ Not run on a device here either: CI compiles it and runs the JVM tests, and the 
 that still need a phone are the muted autoplay actually starting, the loop rejoining
 seamlessly, `__trailerSnapshot` on a real WebView, and the `.ogg` engine on a stream
 that 404s.
+
+### v2.8.7 shipped none of this, so its notes moved
+
+The branch that carried the theme player reached `main` by accident and was reverted
+forward. The tag and the release named v2.8.7 point at that revert, so the APK
+published as v2.8.7 - build 1059 - is 2.8.6's content: the theme player and the
+fullscreen fix are not in it, and its committed `gradle.properties` still says 2.8.6.
+
+Before this landed, `assets/changelog.json` listed the theme work under a 2.8.7 block
+and the port under 2.8.8. The in-app What's new card renders only the newest block, so
+a reader updating from 2.8.6 would have been shown the port without the feature it was
+ported for. The 2.8.7 entries are folded into 2.8.8 and the 2.8.7 block is removed;
+v2.8.7 should be deleted from Releases rather than rebuilt, because a rebuild from this
+branch would publish an APK whose own `versionName` says 2.8.8 under a v2.8.7 tag.
+The ledger now runs 2.8.6 -> 2.8.8, and `VersionBaselineTest` allows that gap: it pins
+the position of the newest block, not the absence of numbers.
