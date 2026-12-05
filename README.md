@@ -55,9 +55,10 @@ middleman server. The current release is **2.8.6**.
   categories, themes, cast, crew, studios, openings and endings, where to watch,
   external links, the rest of the franchise, friends' progress, AniList's own
   recommendations, the trailer and the theme songs.
-- **The trailer plays inside the page**, on a player warmed before the tap, with
-  the app's own controls; a refused, blocked or crashed renderer says what
-  happened and offers a way out instead of a black frame.
+- **The trailer opens on YouTube** - the card and the Extras row hand the video to
+  the YouTube app (or a browser), and search Google when AniList has no YouTube
+  trailer for the title, instead of playing it in a WebView the app has to keep
+  working.
 - **Theme songs from AnimeThemes.moe** - OP/ED lists with the artist and an audio
   track, a player that opens where you tapped it (landscape only when you ask for
   fullscreen), and a save to your phone when you want to keep one.

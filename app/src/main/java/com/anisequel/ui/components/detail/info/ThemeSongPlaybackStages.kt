@@ -43,9 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.detail.info.trailer.formatNovaTrailerTime
 import com.anisequel.ui.components.rememberBoundSliderState
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 /**
  * The two engines the theme player drives, and the one transport it draws over both.
@@ -485,7 +485,7 @@ internal fun ThemeSongTransportBar(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = formatNovaTrailerTime(shown),
+                text = formatThemeSongTime(shown),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.82f),
                 // A fixed lane on both clocks: a digit arriving would otherwise
@@ -515,7 +515,7 @@ internal fun ThemeSongTransportBar(
                     .testTag("theme_player_timeline")
             )
             Text(
-                text = if (end > 0f) formatNovaTrailerTime(end) else "--:--",
+                text = if (end > 0f) formatThemeSongTime(end) else "--:--",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.82f),
                 textAlign = TextAlign.End,
@@ -621,3 +621,27 @@ private fun ThemeTransportPlayPause(
 
 /** One lane for each clock, so the track does not move while a digit changes. */
 private val THEME_SONG_TIME_LANE = 44.dp
+
+/**
+ * "1:04" and "1:02:03", with the hours dropped when there are none.
+ *
+ * A locale-pinned format: the reader's locale decides digit groups, and a Hindi
+ * locale renders `%d` as Devanagari digits - correct for a date and wrong for a
+ * transport clock that has to line up under a slider on every device. A negative or
+ * non-finite value is "0:00".
+ *
+ * It used to live in the trailer player and be imported from there. The trailer
+ * player is gone; the clock has to stay, so the formatter moved to its only caller.
+ */
+private fun formatThemeSongTime(seconds: Float): String {
+    if (!seconds.isFinite() || seconds <= 0f) return "0:00"
+    val total = seconds.toInt()
+    val hours = total / 3600
+    val minutes = total % 3600 / 60
+    val remainder = total % 60
+    return if (hours > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, remainder)
+    } else {
+        String.format(Locale.US, "%d:%02d", minutes, remainder)
+    }
+}

@@ -2,10 +2,11 @@ package com.anisequel.domain.trailer
 
 import java.net.URI
 import java.net.URLDecoder
+import java.net.URLEncoder
 import java.util.Locale
 
 /**
- * The one place an AniList trailer becomes a YouTube address this app can load.
+ * The one place an AniList trailer becomes an address this app can hand out.
  *
  * AniList's trailer object is normally { id: "dQw4w9WgXcQ", site: "youtube" }, but
  * the value is not guaranteed to be a bare id: a source can hand over a watch link,
@@ -13,12 +14,12 @@ import java.util.Locale
  * character string as an id. That turned "https://example.com" into a URL with a
  * slash in it, produced a page YouTube could not load, and left the reader with a
  * black frame. The resolver is deliberately strict: only a real YouTube video id
- * survives, and only from a host YouTube actually serves the embed from.
+ * survives, and only from a host YouTube actually serves.
  *
  * It is a plain JVM object with no Android imports because this is the part of the
- * trailer that should be testable without an emulator - and because the same answer
- * has to be given by the card's click path, the viewer's defense-in-depth check and
- * the embed page. A second regex in any of those is how they drift apart.
+ * trailer that should be testable without an emulator - and because the trailer card
+ * and the Extras row have to give the same answer about what the tap will open. A
+ * second regex in either of them is how the two drift apart.
  */
 internal object TrailerResolver {
 
@@ -81,7 +82,7 @@ internal object TrailerResolver {
             it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-'
         }
 
-    /** The canonical watch page, used for the escape hatch and for cards that can't play. */
+    /** The canonical watch page, used by both trailer entry points. */
     fun watchUrl(videoId: String): String =
         if (isVideoId(videoId)) "https://www.youtube.com/watch?v=$videoId" else
             "https://www.youtube.com/"
@@ -89,6 +90,20 @@ internal object TrailerResolver {
     /** The poster YouTube publishes for a video, at the card's 16:9 crop. */
     fun thumbnailUrl(videoId: String): String =
         if (isVideoId(videoId)) "https://img.youtube.com/vi/$videoId/hqdefault.jpg" else ""
+
+    /**
+     * The search that stands in for a trailer there is no video for.
+     *
+     * The card and the extras row both end here when AniList's trailer is not
+     * YouTube's, or when no app on the device will open the video. A Google search
+     * is the one answer that cannot fail for the same reason twice; `+` for a space
+     * is what a query string is allowed to carry, so the URL is safe to hand to any
+     * browser or to put on the clipboard unchanged.
+     */
+    fun googleSearchUrl(query: String): String {
+        val encoded = URLEncoder.encode(query.trim(), Charsets.UTF_8.name())
+        return "https://www.google.com/search?q=$encoded"
+    }
 
     private fun idFromUrl(raw: String): String? {
         val uri = runCatching { URI(raw) }.getOrNull() ?: return null
