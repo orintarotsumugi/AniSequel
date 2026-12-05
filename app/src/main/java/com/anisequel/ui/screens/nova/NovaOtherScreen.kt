@@ -57,6 +57,7 @@ import com.anisequel.ui.components.nova.NovaSurface
 fun NovaOtherScreen(
     onBack: () -> Unit,
     onOpenSchedule: () -> Unit,
+    onOpenNextUp: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenTiers: () -> Unit,
@@ -122,6 +123,16 @@ fun NovaOtherScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item(key = "next_up", span = { GridItemSpan(maxLineSpan) }) {
+                    NovaFeatureCard(
+                        icon = AppVectorIcons.Play,
+                        title = "Next Up",
+                        subtitle = "Swipe through your anime or manga Planning list",
+                        onClick = onOpenNextUp,
+                        wide = true
+                    )
+                }
+
                 item(key = "anime_heading", span = { GridItemSpan(maxLineSpan) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(

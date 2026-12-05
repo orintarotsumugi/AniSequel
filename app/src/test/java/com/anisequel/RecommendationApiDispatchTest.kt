@@ -34,6 +34,10 @@ class RecommendationApiDispatchTest {
             "recommendationTags is missing from AniListApiService",
             "recommendationTags" in names
         )
+        assertTrue(
+            "getNextUpPlanning is missing from AniListApiService",
+            "getNextUpPlanning" in names
+        )
 
         endpoints.forEach { method ->
             assertFalse(

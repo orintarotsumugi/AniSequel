@@ -1,0 +1,644 @@
+package com.anisequel.ui.screens.nextup
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import com.anisequel.domain.discovery.DiscoveryCollection
+import com.anisequel.domain.discovery.DiscoveryFact
+import com.anisequel.domain.discovery.DiscoveryMedia
+import com.anisequel.domain.discovery.FilterSuggestion
+import com.anisequel.domain.discovery.FilterSummary
+import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.components.expressive.ExpressiveMotion
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
+
+@Composable
+fun NextUpDeck(
+    state: NextUpUiState,
+    onDecide: (DiscoveryMedia, DiscoveryCollection) -> Unit,
+    onUndo: () -> Unit,
+    onOpenFilters: () -> Unit,
+    onOpenDetail: (DiscoveryMedia) -> Unit,
+    onOpenCollections: (DiscoveryCollection) -> Unit,
+    onApplySuggestion: (FilterSuggestion) -> Unit,
+    onClearFilters: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val current = state.current
+    Column(modifier = modifier.fillMaxSize()) {
+        DeckToolbar(
+            remaining = state.deckCards.size,
+            canUndo = current.document.undo != null,
+            onUndo = onUndo
+        )
+        if (state.filterSummary.isNotEmpty()) {
+            ActiveFilterSummary(
+                summaries = state.filterSummary,
+                onOpenFilters = onOpenFilters
+            )
+        }
+
+        when {
+            !current.loaded && current.loading -> CenteredLoading(Modifier.weight(1f))
+            current.error != null -> NextUpMessage(
+                icon = AppVectorIcons.Warning,
+                title = "Couldn't load your Planning list",
+                body = current.error,
+                modifier = Modifier.weight(1f),
+                actionLabel = "Try again",
+                onAction = onRetry
+            )
+
+            !current.loaded -> CenteredLoading(Modifier.weight(1f))
+            current.pool.isEmpty() -> NextUpMessage(
+                icon = AppVectorIcons.BookmarkAdd,
+                title = "Nothing planned yet",
+                body = "Add titles to ${state.selectedType.label} Planning on AniList, then " +
+                    "come back. Next Up only draws from that list.",
+                modifier = Modifier.weight(1f),
+                actionLabel = "Refresh",
+                onAction = onRetry
+            )
+
+            state.matchingPool.isEmpty() && state.activeFilterCount > 0 ->
+                NextUpNoMatches(
+                    suggestions = current.suggestions,
+                    summaries = state.filterSummary,
+                    poolSize = current.pool.size,
+                    onApplySuggestion = onApplySuggestion,
+                    onOpenFilters = onOpenFilters,
+                    onClearFilters = onClearFilters,
+                    modifier = Modifier.weight(1f)
+                )
+
+            state.deckCards.isEmpty() -> NextUpMessage(
+                icon = AppVectorIcons.CheckCircle,
+                title = "Deck finished",
+                body = "Every title that passes your filters is already in a collection. " +
+                    "Restore one from Next Queue, or undo your last decision.",
+                modifier = Modifier.weight(1f),
+                actionLabel = "Open Next Queue",
+                onAction = { onOpenCollections(DiscoveryCollection.QUEUE) },
+                secondaryLabel = if (current.document.undo != null) "Undo last decision" else null,
+                onSecondary = if (current.document.undo != null) onUndo else null
+            )
+
+            else -> DeckStack(
+                state = state,
+                onDecide = onDecide,
+                onOpenDetail = onOpenDetail,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CenteredLoading(modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        ExpressiveLoadingIndicator(
+            modifier = Modifier.size(30.dp),
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
+private fun DeckToolbar(
+    remaining: Int,
+    canUndo: Boolean,
+    onUndo: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 12.dp, top = 2.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (remaining == 1) "1 card left" else "$remaining cards left",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onUndo, enabled = canUndo) {
+            Icon(
+                imageVector = AppVectorIcons.Undo,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Undo")
+        }
+    }
+}
+
+@Composable
+fun ActiveFilterSummary(
+    summaries: List<FilterSummary>,
+    onOpenFilters: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 2.dp)
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onOpenFilters)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = AppVectorIcons.Filter,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = summaries.joinToString(" · ") { "${it.label}: ${it.value}" },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = AppVectorIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun DeckStack(
+    state: NextUpUiState,
+    onDecide: (DiscoveryMedia, DiscoveryCollection) -> Unit,
+    onOpenDetail: (DiscoveryMedia) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cards = state.deckCards
+    val top = cards.first()
+    var expanded by remember(top.key) { mutableStateOf(false) }
+    var exit by remember { mutableStateOf<ExitCard?>(null) }
+    val exitToken = remember { AtomicLong() }
+
+    fun commit(action: NextUpSwipe, startX: Float, startY: Float) {
+        if (exit != null) return
+        exit = ExitCard(
+            media = top,
+            action = action,
+            startX = startX,
+            startY = startY,
+            token = exitToken.incrementAndGet()
+        )
+        onDecide(top, action.collection)
+    }
+
+    Column(modifier = modifier.padding(horizontal = 18.dp)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            val density = LocalDensity.current
+            val widthPx = with(density) { maxWidth.toPx() }
+            val heightPx = with(density) { maxHeight.toPx() }
+            val threshold = (widthPx * 0.24f).coerceAtLeast(with(density) { 64.dp.toPx() })
+
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                // Back cards are static and non-interactive: the stack promises
+                // "more where this came from", and a tap two layers down would be
+                // a hidden second way to decide.
+                cards.getOrNull(2)?.let { media -> StackLayer(media = media, depth = 2) }
+                cards.getOrNull(1)?.let { media -> StackLayer(media = media, depth = 1) }
+                TopCardLayer(
+                    media = top,
+                    facts = state.adapter.facts(top),
+                    expanded = expanded,
+                    onToggleExpanded = { expanded = !expanded },
+                    onClick = { onOpenDetail(top) },
+                    widthPx = widthPx,
+                    thresholdPx = threshold,
+                    enabled = exit == null,
+                    onCommit = ::commit
+                )
+
+                exit?.let { leaving ->
+                    ExitOverlay(
+                        exit = leaving,
+                        facts = state.adapter.facts(leaving.media),
+                        widthPx = widthPx,
+                        heightPx = heightPx,
+                        onFinished = { exit = null }
+                    )
+                }
+            }
+        }
+
+        SwipeLegend(modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+        DeckActions(
+            title = top.title,
+            enabled = exit == null,
+            onSave = { commit(NextUpSwipe.SAVE, 0f, 0f) },
+            onQueue = { commit(NextUpSwipe.QUEUE, 0f, 0f) },
+            onReject = { commit(NextUpSwipe.REJECT, 0f, 0f) }
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun StackLayer(media: DiscoveryMedia, depth: Int) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = (depth * 7).dp, vertical = (depth * 5).dp)
+            .graphicsLayer {
+                scaleX = 1f - depth * 0.035f
+                scaleY = 1f - depth * 0.035f
+                translationY = depth * 8.dp.toPx()
+                alpha = 1f - depth * 0.18f
+            }
+    ) {
+        DiscoveryCard(
+            media = media,
+            facts = emptyList(),
+            expanded = false,
+            onToggleExpanded = {},
+            onClick = {},
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+private fun TopCardLayer(
+    media: DiscoveryMedia,
+    facts: List<DiscoveryFact>,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onClick: () -> Unit,
+    widthPx: Float,
+    thresholdPx: Float,
+    enabled: Boolean,
+    onCommit: (NextUpSwipe, Float, Float) -> Unit
+) {
+    val dragX = remember(media.key) { Animatable(0f) }
+    val dragY = remember(media.key) { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+
+    fun settle() {
+        scope.launch {
+            launch { dragX.animateTo(0f, ExpressiveMotion.FastSpatial) }
+            launch { dragY.animateTo(0f, ExpressiveMotion.FastSpatial) }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationX = dragX.value
+                translationY = dragY.value
+                rotationZ = nextUpDragRotation(dragX.value, widthPx)
+            }
+            .then(
+                if (enabled) {
+                    Modifier.pointerInput(media.key, widthPx, thresholdPx) {
+                        detectDragGestures(
+                            onDrag = { change, amount ->
+                                change.consume()
+                                scope.launch {
+                                    dragX.snapTo(dragX.value + amount.x)
+                                    dragY.snapTo(dragY.value + amount.y)
+                                }
+                            },
+                            onDragEnd = {
+                                val action = nextUpSwipeDecision(
+                                    dx = dragX.value,
+                                    dy = dragY.value,
+                                    thresholdPx = thresholdPx
+                                )
+                                if (action == NextUpSwipe.NONE) {
+                                    settle()
+                                } else {
+                                    onCommit(action, dragX.value, dragY.value)
+                                }
+                            },
+                            onDragCancel = { settle() }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
+            .testTag("next_up_deck_card")
+    ) {
+        DiscoveryCard(
+            media = media,
+            facts = facts,
+            expanded = expanded,
+            onToggleExpanded = onToggleExpanded,
+            onClick = onClick,
+            modifier = Modifier.fillMaxSize()
+        )
+        SwipeStamp(
+            text = "SAVE",
+            color = MaterialTheme.colorScheme.primary,
+            alignment = Alignment.CenterStart,
+            progress = {
+                if (dragX.value < 0f && abs(dragX.value) > abs(dragY.value)) {
+                    nextUpSwipeProgress(dragX.value, dragY.value, thresholdPx)
+                } else {
+                    0f
+                }
+            }
+        )
+        SwipeStamp(
+            text = "QUEUE",
+            color = MaterialTheme.colorScheme.tertiary,
+            alignment = Alignment.Center,
+            progress = {
+                if (dragY.value < 0f && abs(dragY.value) > abs(dragX.value)) {
+                    nextUpSwipeProgress(dragX.value, dragY.value, thresholdPx)
+                } else {
+                    0f
+                }
+            }
+        )
+        SwipeStamp(
+            text = "NOT FOR ME",
+            color = MaterialTheme.colorScheme.error,
+            alignment = Alignment.CenterEnd,
+            progress = {
+                if (dragX.value > 0f && abs(dragX.value) > abs(dragY.value)) {
+                    nextUpSwipeProgress(dragX.value, dragY.value, thresholdPx)
+                } else {
+                    0f
+                }
+            }
+        )
+    }
+}
+
+/**
+ * The word the card would land on, faded and scaled in as the drag approaches
+ * the threshold. The alpha is read inside `graphicsLayer` so a drag invalidates
+ * the layer rather than recomposing the card on every pointer event.
+ */
+@Composable
+private fun SwipeStamp(
+    text: String,
+    color: Color,
+    alignment: Alignment,
+    progress: () -> Float
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .align(alignment)
+                .padding(horizontal = 22.dp)
+                .graphicsLayer {
+                    val value = progress()
+                    alpha = value
+                    scaleX = 0.86f + value * 0.14f
+                    scaleY = 0.86f + value * 0.14f
+                }
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = color,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExitOverlay(
+    exit: ExitCard,
+    facts: List<DiscoveryFact>,
+    widthPx: Float,
+    heightPx: Float,
+    onFinished: () -> Unit
+) {
+    val progress = remember(exit.token) { Animatable(0f) }
+    LaunchedEffect(exit.token) {
+        progress.animateTo(1f, ExpressiveMotion.FastSpatial)
+        onFinished()
+    }
+    val target = exit.action.target(widthPx, heightPx)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = progress.value
+                val x = lerp(exit.startX, target.x, p)
+                translationX = x
+                translationY = lerp(exit.startY, target.y, p)
+                rotationZ = nextUpDragRotation(x, widthPx) * 1.5f
+                alpha = 1f - p
+            }
+    ) {
+        DiscoveryCard(
+            media = exit.media,
+            facts = facts,
+            expanded = false,
+            onToggleExpanded = {},
+            onClick = {},
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+private data class ExitCard(
+    val media: DiscoveryMedia,
+    val action: NextUpSwipe,
+    val startX: Float,
+    val startY: Float,
+    val token: Long
+)
+
+private val NextUpSwipe.collection: DiscoveryCollection
+    get() = when (this) {
+        NextUpSwipe.SAVE -> DiscoveryCollection.SAVED
+        NextUpSwipe.QUEUE -> DiscoveryCollection.QUEUE
+        NextUpSwipe.REJECT -> DiscoveryCollection.NOT_INTERESTED
+        NextUpSwipe.NONE -> error("A settled card has no collection")
+    }
+
+private fun NextUpSwipe.target(widthPx: Float, heightPx: Float): Offset = when (this) {
+    NextUpSwipe.SAVE -> Offset(-widthPx * 1.25f, 0f)
+    NextUpSwipe.QUEUE -> Offset(0f, -heightPx * 1.2f)
+    NextUpSwipe.REJECT -> Offset(widthPx * 1.25f, 0f)
+    NextUpSwipe.NONE -> Offset.Zero
+}
+
+@Composable
+private fun SwipeLegend(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        LegendItem("Left", "Save", AppVectorIcons.BookmarkAdd)
+        LegendItem("Up", "Queue", AppVectorIcons.StepUp)
+        LegendItem("Right", "Not for me", AppVectorIcons.Close)
+    }
+}
+
+@Composable
+private fun LegendItem(direction: String, action: String, icon: ImageVector) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = "$direction · $action",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+fun DeckActions(
+    title: String,
+    enabled: Boolean,
+    onSave: () -> Unit,
+    onQueue: () -> Unit,
+    onReject: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DeckAction(
+            icon = AppVectorIcons.Close,
+            label = "Not interested",
+            description = "Not interested in $title",
+            container = MaterialTheme.colorScheme.errorContainer,
+            content = MaterialTheme.colorScheme.onErrorContainer,
+            enabled = enabled,
+            onClick = onReject
+        )
+        DeckAction(
+            icon = AppVectorIcons.StepUp,
+            label = "Next queue",
+            description = "Add $title to Next Queue",
+            container = MaterialTheme.colorScheme.primary,
+            content = MaterialTheme.colorScheme.onPrimary,
+            enabled = enabled,
+            onClick = onQueue,
+            large = true
+        )
+        DeckAction(
+            icon = AppVectorIcons.BookmarkAdd,
+            label = "Save",
+            description = "Save $title for later",
+            container = MaterialTheme.colorScheme.secondaryContainer,
+            content = MaterialTheme.colorScheme.onSecondaryContainer,
+            enabled = enabled,
+            onClick = onSave
+        )
+    }
+}
+
+@Composable
+private fun DeckAction(
+    icon: ImageVector,
+    label: String,
+    description: String,
+    container: Color,
+    content: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    large: Boolean = false
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(if (large) 64.dp else 54.dp)
+                .clip(CircleShape)
+                .background(if (enabled) container else container.copy(alpha = 0.4f))
+                .semantics { contentDescription = description }
+                .clickable(enabled = enabled, onClickLabel = description, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(if (large) 28.dp else 23.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}

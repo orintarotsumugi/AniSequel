@@ -403,6 +403,20 @@ class AniListRepositoryImpl(
         const val MAX_LIST_CHUNKS = 40
 
         /**
+         * How many 50-entry pages the Next Up walk will fetch before failing.
+         *
+         * Planning lists are the smallest of the four AniList states for almost
+         * every account; 2,000 entries is a runaway guard, not a product limit.
+         * Reaching it fails the read rather than returning the first 2,000 as a
+         * success, for the same reason [MAX_LIST_CHUNKS] does: a truncated pool
+         * looks exactly like an account that removed those titles.
+         */
+        const val MAX_PLANNING_PAGES = 40
+
+        /** AniList's maximum page size for the `Page.mediaList` connection. */
+        const val PLANNING_PAGE_SIZE = 50
+
+        /**
          * AniList's `MediaType` enum names, as the GraphQL variables carry them.
          *
          * Strings rather than an enum because these travel into a query variable
@@ -644,6 +658,19 @@ class AniListRepositoryImpl(
     private val listCache = ConcurrentHashMap<String, CachedList>()
 
     private class CachedList(val collection: MediaListCollection, val storedAtMillis: Long)
+
+    /**
+     * Completed Next Up walks, keyed by account and media type.
+     *
+     * Memory only. The planning query carries a synopsis and every tag per
+     * entry, which is exactly the payload [SnapshotStore]'s 4 MB-per-kind cap is
+     * not sized for, and the read is cheap enough to repeat on a cold launch.
+     * A decision never changes AniList - only the local collections - so this
+     * cache is invalidated by account mutations, not by a swipe.
+     */
+    private val planningCache = ConcurrentHashMap<String, CachedPlanning>()
+
+    private class CachedPlanning(val items: List<MediaNode>, val storedAtMillis: Long)
 
     /**
      * Bumped whenever a mutation invalidates [listCache].
@@ -970,6 +997,10 @@ class AniListRepositoryImpl(
     private suspend fun invalidateLists() {
         listEpoch.incrementAndGet()
         listCache.clear()
+        // A Planning add or removal changes this answer, and the type's whole
+        // pool is the input to every deck. Clearing it here keeps the feature
+        // from offering a title the reader just added to Planning.
+        planningCache.clear()
         detailCache.clear()
         activityCache.clear()
         overviewCache.clear()
@@ -1170,6 +1201,119 @@ class AniListRepositoryImpl(
             userName = null,
             queryOverride = GraphQLQueries.GET_RECOMMENDATION_LIBRARY
         )
+
+    override suspend fun getPlanningMedia(
+        userId: Int,
+        mediaType: String,
+        forceRefresh: Boolean
+    ): Result<List<MediaNode>> {
+        val type = mediaType.uppercase(Locale.ROOT)
+        if (userId <= 0 || (type != LIST_TYPE_ANIME && type != LIST_TYPE_MANGA)) {
+            return Result.failure(
+                AniListException(
+                    AniListErrorKind.INVALID_REQUEST,
+                    "Next Up needs a viewer and an anime or manga media type."
+                )
+            )
+        }
+        val key = "planning:$userId:$type"
+        if (!forceRefresh) {
+            cachedPlanning(key)?.let { return Result.success(it) }
+        }
+
+        val epoch = listEpoch.get()
+        return fetchPlanningPages(userId = userId, type = type)
+            .onSuccess { items ->
+                // Same reconciliation rule as the full-list cache: a fetch that
+                // started before a Planning write must not repopulate the cache
+                // with its pre-write answer.
+                if (epoch == listEpoch.get()) {
+                    planningCache[key] = CachedPlanning(items, nowMillis())
+                }
+            }
+    }
+
+    /**
+     * Walks every `Page.mediaList` page, or fails.
+     *
+     * Sequential rather than parallel: AniList's rate limiter counts each Page
+     * separately, and firing forty pages at once turns a routine read into a
+     * burst rejection. The walk stops on the server's own `hasNextPage`.
+     */
+    private suspend fun fetchPlanningPages(
+        userId: Int,
+        type: String
+    ): Result<List<MediaNode>> {
+        val found = LinkedHashMap<Int, MediaNode>()
+        var page = 1
+        while (true) {
+            val response = execute(
+                GraphQLRequest(
+                    query = GraphQLQueries.GET_NEXT_UP_PLANNING,
+                    variables = mapOf(
+                        "userId" to userId,
+                        "type" to type,
+                        "page" to page,
+                        "perPage" to PLANNING_PAGE_SIZE
+                    )
+                ),
+                apiService::getNextUpPlanning
+            ).getOrElse { failure -> return Result.failure(failure) }
+
+            val connection = response.page ?: return Result.failure(
+                AniListException(
+                    AniListErrorKind.MALFORMED_RESPONSE,
+                    "AniList returned no Planning page."
+                )
+            )
+            connection.mediaList.orEmpty().forEach { item ->
+                val node = item.media
+                // An id collision across types is impossible here because the
+                // query is typed, but a duplicate can still arrive if an entry
+                // is moved between custom lists mid-walk. First answer wins, so
+                // the deck cannot contain the same card twice.
+                if (node.id > 0) found.putIfAbsent(node.id, node)
+            }
+
+            // Missing pageInfo is not "the end". Treating it as one would return
+            // the first page as though it were the whole Planning list, which is
+            // the partial-success shape this walk exists to avoid.
+            val pageInfo = connection.pageInfo ?: return Result.failure(
+                AniListException(
+                    AniListErrorKind.MALFORMED_RESPONSE,
+                    "AniList returned a Planning page without page information."
+                )
+            )
+            val hasNext = pageInfo.hasNextPage ?: return Result.failure(
+                AniListException(
+                    AniListErrorKind.MALFORMED_RESPONSE,
+                    "AniList returned a Planning page without a next-page flag."
+                )
+            )
+            if (!hasNext) {
+                return Result.success(found.values.toList())
+            }
+            if (page >= MAX_PLANNING_PAGES) {
+                return Result.failure(
+                    AniListException(
+                        AniListErrorKind.MALFORMED_RESPONSE,
+                        "Your Planning list is too large to load in one pass. " +
+                            "Try again after refreshing your AniList list."
+                    )
+                )
+            }
+            page += 1
+        }
+    }
+
+    private fun cachedPlanning(key: String): List<MediaNode>? {
+        val entry = planningCache[key] ?: return null
+        if (nowMillis() - entry.storedAtMillis > listCacheTtlMillis()) {
+            planningCache.remove(key)
+            return null
+        }
+        return entry.items
+    }
 
     /**
      * The user's manga list, cached under its own key.

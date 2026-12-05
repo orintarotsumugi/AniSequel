@@ -474,6 +474,11 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
         request: GraphQLRequest
     ): GraphQLResponse<MediaListCollectionData> = notServed("getMediaListCollection")
 
+    override suspend fun getNextUpPlanning(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.PlanningMediaData> =
+        throw UnsupportedOperationException("getNextUpPlanning is not served by this double")
+
     override suspend fun getMangaPreview(
         request: GraphQLRequest
     ): GraphQLResponse<MangaPreviewData> = notServed("getMangaPreview")

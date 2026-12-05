@@ -5273,3 +5273,52 @@ the app entirely.
 
 `THIRD-PARTY-NOTICES.md` no longer lists the trailer port. The theme-song
 `MediaPlayer` port is unchanged, and so is the licence question it leaves open.
+
+## 2.9.0: Next Up is one engine behind two Planning lists
+
+Next Up is a deck, a random picker and three local collections over the reader's own
+Planning list. The feature is deliberately one implementation: `domain/discovery`
+owns the media model, filters, relaxation, picker and document; `NextUpViewModel`
+owns the two pools and every transition; the Compose screens in
+`ui/screens/nextup` are shared. `DiscoveryAdapter` is the only seam that knows anime
+from manga - its `facts` choose the card's metadata and its `filterSpecs` choose the
+rules. A third media type would add an adapter, not a second deck.
+
+### The planning read is its own query
+
+The existing list query is the hottest request in the app and omits the synopsis and
+tags the cards and filters need. `GET_NEXT_UP_PLANNING` asks AniList for
+`status: PLANNING` at the server and walks `Page.mediaList` by `hasNextPage`, 50 at a
+time. A page failure fails the whole read; a shortened pool would look like the
+reader had deleted the tail of their list. The completed walk is held in memory only
+because the payload is too large for `SnapshotStore`'s cap, and every account mutation
+clears it with the list caches.
+
+### Ids collide, so type is part of identity
+
+AniList media id 1 is both an anime and a manga. `DiscoveryKey` carries
+`DiscoveryMediaType`, every entry stores it, and the DataStore has one document per
+account *and* type. `NextUpDocument.sanitizedFor` runs on load as a second wall, so a
+copied preference file cannot put a manga id into the anime queue.
+
+### Decisions are local, and undo is a whole snapshot
+
+A swipe never edits AniList. `NextUpDocument.withDecision` removes the key from every
+collection before adding it to one, so moving a title cannot leave a duplicate.
+Undo stores the whole collections-and-picker slice, not the one entry, because queue
+order is meaningful: restoring only the moved key would append it at the wrong place.
+Manual moves, reorders, resets and restore-to-pool clear the undo record, because a
+later undo would otherwise reverse an edit the reader did not ask it to reverse.
+
+### Filters explain an empty deck
+
+`DiscoveryFilterState.match` records missing numeric facts separately from failures;
+an unrated title is not a title that scored zero. `FilterRelaxation.suggest` evaluates
+concrete candidate states against the real pool and returns the count each would
+restore, and only the reader's tap applies one. Missing values are included only
+through the explicit `includeUnknown` switch. A filter change never mutates a
+collection: entries keep their decisions when they stop passing the filters.
+
+Not run on a device here: CI compiles it and the JVM tests cover the engine, storage
+and ViewModel, but the drag feel, the exit animation and the sheet's two-thumb sliders
+still need a phone.
