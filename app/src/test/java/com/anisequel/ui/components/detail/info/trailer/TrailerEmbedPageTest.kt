@@ -64,6 +64,29 @@ class TrailerEmbedPageTest {
     }
 
     @Test
+    fun `the player fills its frame with a measured box, not a transform`() {
+        val html = novaTrailerEmbedHtml(id)
+
+        // The fill-crop used to be `translate(-50%,-50%) scale(1.12)` on the
+        // iframe. On this cross-origin frame a transform is a compositing layer,
+        // and the video plane is what goes missing from it: the page reported
+        // ready, the audio ran, and the picture stayed black.
+        assertFalse(html.contains("transform"))
+        assertFalse(html.contains("scale("))
+        // It is plain width/height arithmetic over the viewport instead, re-run
+        // when the box changes and when the API replaces the #player div.
+        assertTrue(html.contains("function layoutTrailerPlayer()"))
+        assertTrue(html.contains("window.innerWidth"))
+        assertTrue(html.contains("window.innerHeight"))
+        assertTrue(html.contains("addEventListener('resize', layoutTrailerPlayer)"))
+        assertEquals(
+            "the initial layout plus the one after the API swaps in its iframe",
+            2,
+            html.split("layoutTrailerPlayer();").size - 1
+        )
+    }
+
+    @Test
     fun `the commands the transport sends exist in the document`() {
         val html = novaTrailerEmbedHtml(id)
 

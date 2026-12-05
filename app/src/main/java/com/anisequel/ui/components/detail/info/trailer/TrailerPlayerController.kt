@@ -28,7 +28,7 @@ import androidx.compose.runtime.setValue
  *
  * ## Ownership of the view
  *
- * [createView] builds the WebView and starts the ready deadline; [releaseView] stops
+ * [createView] builds the WebView and starts the first-frame deadline; [releaseView] stops
  * its media and destroys it. A retry increments the attempt, and the composition's
  * `key(attempt)` releases the old view and attaches a new one. Callbacks carry the
  * generation they were built for, so a console line already in flight from the dead
@@ -106,7 +106,7 @@ internal class TrailerPlayerController {
         }
         watchdog = deadline
         watchdogView = view
-        view.postDelayed(deadline, NOVA_TRAILER_READY_TIMEOUT_MILLIS)
+        view.postDelayed(deadline, NOVA_TRAILER_FIRST_FRAME_TIMEOUT_MILLIS)
     }
 
     /**
@@ -158,11 +158,18 @@ internal class TrailerPlayerController {
                     webView?.let { view -> runCatching { pauseNovaTrailer(view) } }
                     return
                 }
-                cancelWatchdog()
+                // The deadline is deliberately not cleared here. `onReady` fires
+                // when the iframe exists, which is the state that produced a black
+                // picture with working sound; it is cleared below when the reducer
+                // has actually seen PLAYING or BUFFERING.
                 state = state.onReady(signal.durationSeconds)
                 // onReady carries the duration but not the first position; one
                 // reading fills the timeline before the reader touches it.
                 syncPosition()
+                // A second reading shortly after: the first can land while the
+                // player still reports UNSTARTED, and the first PLAYING or
+                // BUFFERING state must not depend on one event arriving.
+                requestSnapshot(NOVA_TRAILER_FIRST_FRAME_SNAPSHOT_MILLIS)
             }
 
             is NovaTrailerSignal.StateChanged -> {
@@ -179,6 +186,7 @@ internal class TrailerPlayerController {
                     return
                 }
                 state = state.onStateChanged(signal.state)
+                cancelWatchdogIfStarted()
                 if (backgrounded) {
                     stopPolling()
                     webView?.let { runCatching { pauseNovaTrailer(it) } }
@@ -276,6 +284,9 @@ internal class TrailerPlayerController {
     private fun onSnapshot(snapshot: NovaTrailerSnapshot) {
         if (isReleased) return
         state = state.onSnapshot(snapshot)
+        // A snapshot is the other way the first state arrives, so it is the other
+        // place the deadline has to see that the player has started.
+        cancelWatchdogIfStarted()
         if (backgrounded) {
             stopPolling()
             webView?.let { runCatching { pauseNovaTrailer(it) } }
@@ -306,6 +317,17 @@ internal class TrailerPlayerController {
         watchdog?.let { runnable -> watchdogView?.removeCallbacks(runnable) }
         watchdog = null
         watchdogView = null
+    }
+
+    /**
+     * Clears the deadline only once the reducer has left [TrailerPhase.Loading].
+     *
+     * `onReady` is not enough on its own: it proves the iframe exists, not that the
+     * video plane attached, and a page in that state is a black picture with live
+     * sound. The deadline is what turns it into a failure the reader can retry.
+     */
+    private fun cancelWatchdogIfStarted() {
+        if (state.phase != TrailerPhase.Loading) cancelWatchdog()
     }
 
     /**
@@ -355,8 +377,18 @@ internal class TrailerPlayerController {
     }
 }
 
-/** How long a page that never reports ready may keep the reader waiting. */
-private const val NOVA_TRAILER_READY_TIMEOUT_MILLIS = 20_000L
+/**
+ * How long a player that never paints a frame may keep the reader waiting.
+ *
+ * The deadline used to end at `onReady`, which only proves the iframe exists; the
+ * reducer now also waits for the first PLAYING or BUFFERING state, so this covers
+ * the ready-but-black case as well. Twenty seconds is the whole page load plus
+ * YouTube's own ten-second API fallback plus a first frame on a slow connection.
+ */
+private const val NOVA_TRAILER_FIRST_FRAME_TIMEOUT_MILLIS = 20_000L
+
+/** One re-check after ready, so the first painted state does not depend on one event. */
+private const val NOVA_TRAILER_FIRST_FRAME_SNAPSHOT_MILLIS = 900L
 
 /** Two readings a second while sound is running: smooth enough for a thumb. */
 private const val NOVA_TRAILER_PROGRESS_TICK_MILLIS = 500L

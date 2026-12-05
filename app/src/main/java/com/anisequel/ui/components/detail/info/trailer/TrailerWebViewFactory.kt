@@ -205,7 +205,8 @@ private class NovaTrailerWebViewClient(
     // There is deliberately no `onPageFinished` signal: it fires for the
     // wrapper document, not for the player, and treating it as ready is
     // what used to reveal a black frame. Only the IFrame API's own onReady
-    // unlocks the transport.
+    // followed by a playing or buffering state unlocks the transport; the
+    // iframe existing is not the picture existing.
     override fun onPageFinished(view: WebView?, url: String?) = Unit
 
     // Chromium killed the renderer under memory pressure. The view keeps
