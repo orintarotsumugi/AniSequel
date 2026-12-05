@@ -295,88 +295,34 @@ The wavy progress card and the trailer card (drawn from YouTube's deterministic
 thumbnail) are the other new surfaces; the synopsis, Categories, cast, relations
 and the rest are the same cards, in the reference order.
 
-**The trailer plays in the app, and the score is a wavy ring.** The card used to
-hand the video to whatever browser the device had; it now opens a full-window
-player (`NovaTrailerViewer.kt`), with "Open on YouTube" under the frame as the
-escape hatch for a region-locked or refused embed. AniList gives an id, not a
-stream, so the player is YouTube's embed in a `WebView` — the one view in the app
-that runs with JavaScript on, because the player *is* a web app and without
-scripting the embed is a black rectangle. What keeps that contained: the page is a
-fixed wrapper built by `novaTrailerEmbedHtml` from a **validated** id (YouTube's
-alphabet only, so a payload cannot become markup), the only hosts it may load are
-YouTube's (`isNovaTrailerHost`, dot-anchored so `youtube.com.example.net` does not
-pass, port-stripped so `youtube.com:443` is still YouTube), and only the player's
-own pages stay in the view (`staysInNovaTrailer`): a **subframe** at the embed, its
-error card or its consent screen. Anything else — a main frame, a non-YouTube host,
-or a subframe that is the **watch page** — goes to the shared external opener. The
-watch-page clause is not redundant with the frame one: "Watch on YouTube" is a
-`target="_blank"` link and the view has no popup window, so the navigation arrives
-*inside the iframe* and the frame test alone followed it. A navigation that is not
-an `http(s)` page (`about:blank`, `data:`, `blob:`) is neither followed nor
-opened — handing those to the opener copied `about:blank` onto the clipboard and
-announced it. The guards are pinned by `NovaTrailerViewerTest`; what a `WebView`
-does cannot be asserted, so what it is *given* is.
+**The trailer leaves the app, by design.** The card and the Extras row open the
+video in YouTube; there is no in-app player, and the viewer that used to be here was
+removed on purpose rather than left half-fixed. It was a `WebView` around YouTube's
+IFrame API - the one view in the app with JavaScript on - and the failure it could
+not be talked out of is the compositing one: a cross-origin video plane can report
+`onReady`, run its audio and never attach, so the reader gets a black rectangle with
+live controls. Every attempt to make that reliable - size the iframe without a
+transform, gate readiness on the first PLAYING state, fail to a retry - still left a
+player whose picture depended on Chromium's layer tree. YouTube's app has the
+decoder, the controls, the background rules and the reader's account; the hand-off
+is less code and the better player.
 
-The wrapper's page origin is the app id, `https://com.aistudio.anisequel.app`, and
-not a YouTube host. It has to be: YouTube identifies the embedder by the page's
-origin, and a page claiming `https://www.youtube.com` is read as YouTube embedding
-itself and answered with error 152, "This video is unavailable" - which was every
-trailer, not one bad id. `loadDataWithBaseURL` turns that base URL into the
-`Referer` header YouTube now refuses embeds without (error 153), and the
-`origin`/`widget_referrer` player vars name the same value or the IFrame API's
-messages are discarded. The iframe itself still loads from
-`youtube-nocookie.com`: the origin names the page, the host names the player, and
-they are deliberately different. The watch-page rule matters for the same report:
-YouTube's only action on a refused video is "Watch on YouTube", and letting that
-load in the player replaced the video with the watch page in a 16:9 hole with no
-back button.
+`openTrailerExternally` is the whole path now: the YouTube app first (set as the
+intent package; the attempt is the check, because package visibility makes a
+`resolveActivity` answer unreliable), then any browser, and then a Google search.
+The search is not a consolation prize - it is what the card does when AniList's
+trailer is not a YouTube video at all (a bare id from another service is not
+evidence of one), so there is no state where the trailer control is a dead tap.
+The Extras row says which of the two the tap will do ("Opens on YouTube" or
+"Searches on Google"), the card swaps its play glyph for a search glyph and its
+label from "Official trailer" to "Find the trailer", and neither opens a window of
+this app's own.
 
-The player's stage is visible from creation, not a hidden view that is revealed. A
-`WebView` is an interop view: it draws above every Compose node, and a
-`graphicsLayer { alpha }`, a clip, or an `INVISIBLE` start can leave Chromium's video
-plane unattached while the page keeps running - the audio-over-black picture this
-system was rebuilt to end. The 2.8.4 factory creates the view `VISIBLE`, at
-`alpha = 1f`, with no forced layer, no clip and no scale around it; the dialog window
-is opaque black; and the loading ring is a Compose sibling above an already-visible
-player, not a curtain in front of a hidden one. Readiness is the IFrame API's own
-`onReady` *and* the first PLAYING or BUFFERING state it reports afterwards, reduced by
-`TrailerPlayerState`; `onPageFinished` is deliberately `= Unit`, because it fires for
-the wrapper document, not for the player. A page that never paints a first frame is a
-watchdog failure with a retry, and a retry replaces the `AndroidView` under a new
-attempt key instead of reloading the dead page.
-
-That rule had the same failure one layer down, inside the page. The fill-crop that
-covers the 16:9 hole was `transform: translate(-50%,-50%) scale(1.12)` on the
-cross-origin iframe, and a transform there is the compositing layer the paragraph
-above warns about: the IFrame API called `onReady`, the sound started, the video
-plane never attached, and the frame stayed black. The crop is now the iframe's own
-measured width and height with a centred `left`/`top` (`NOVA_TRAILER_LAYOUT_SCRIPT`),
-re-run when the viewport changes and when the API replaces the `#player` div. The
-same report showed the second half of the problem: readiness was gated on `onReady`,
-which means the iframe exists, not that it has painted. The reducer now leaves
-`Loading` only on the first PLAYING or BUFFERING state, so the loading ring stays
-over the black gap and a player that never paints reaches the deadline as a
-retryable failure instead of a black surface with live controls.
-
-The frame is 16:9 at the window's width only *while that fits*. It was
-`fillMaxWidth().aspectRatio(16f / 9f)` with the title row above it and the escape
-hatch below, which is right in portrait and impossible in landscape: a
-full-width 16:9 rectangle on a 360dp-tall screen is 450dp, so the column
-(44dp of chrome, 450dp of picture, 48dp of chrome) overflowed and the close
-button, the bottom of the video and "Open on YouTube" were all off the display.
-The picture now sits in a `weight(1f, fill = false)` box - offered the height the
-chrome leaves, not forced to take it - and
-`aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)` fits inside. Portrait
-is unchanged because the ratio fits the width there and the box wraps the
-picture; landscape gets the whole player letterboxed between its two rows.
-
-The other half of "landscape does not work" was that there was nothing to rotate
-*into* the good case: `playing` in the card was a plain `remember`, so the
-configuration change that a rotation is rebuilt the tree and the dialog closed -
-the one moment a reader turns the phone was the moment the player went away. It is
-`rememberSaveable` now. The embed still reloads from the start, because a
-`WebView` belongs to the activity that created it: this is a restart, not a
-resume, and it is the honest cost of not holding a view across a recreation.
+What the old player needed and no longer ships is gone with it: the wrapper
+document and its origin rules, the bridge, the controller, the reducer, the
+transport, and the poster-image handling. `TrailerResolver` stays, because a
+trailer id still has to be validated before it becomes a URL - the card and the row
+must agree with each other, and the id is interpolated into a URL, not into markup.
 
 **The poster is one picture in two windows.** A card records its rectangle on
 the *press* (`boundsInWindow`, `PointerEventPass.Initial`, consuming nothing), and
@@ -411,8 +357,7 @@ are one family rather than two squiggles that happen to be near each other. It i
 the one number on the strip that is already a share of a whole (76 of 100), which
 is why it gets the shape and the other three stay plain. Its **loading** state is
 the same ring with no fraction: the track stays and a short accent arc travels
-around it, which is also what the trailer player shows while the embed paints — the
-"circle loading" mark, in the two places on this page that wait for something.
+around it.
 
 There is no Episodes or Comments destination. The reference clients have both
 because they play video or own a comment store; AniSequel has neither, and an
@@ -4738,6 +4683,12 @@ runs the JVM suite, and the PR says which of those were not executed locally.
 
 ## 2.7.3: the trailer plays here, and the app drives it
 
+> **Superseded in 2.8.9.** The in-app trailer player this section describes - and
+> the fixes 2.8.4 and 2.8.7 describe - was deleted. The card and the Extras row now
+> hand the video to YouTube, or search Google when AniList has no YouTube trailer;
+> see [2.8.9](#289-the-trailer-leaves-the-app). The history below is kept because
+> it is why the player was attempted, not because it is still the design.
+
 > **Superseded by the 2.8.4 replacement below.** This section records why the first in-app player was built the way it was; the hidden-view start, the `fs=1` embed and the `NovaTrailerSession` state machine described in it no longer ship. The visible-from-creation player and the split files in 2.8.4 are the current ones.
 
 The trailer was the one thing on a title page that still left the app. It now opens a
@@ -5281,3 +5232,21 @@ v2.8.7 should be deleted from Releases rather than rebuilt, because a rebuild fr
 branch would publish an APK whose own `versionName` says 2.8.8 under a v2.8.7 tag.
 The ledger now runs 2.8.6 -> 2.8.8, and `VersionBaselineTest` allows that gap: it pins
 the position of the newest block, not the absence of numbers.
+
+## 2.8.9: the trailer leaves the app
+
+The in-app trailer player is deleted, not repaired. `NovaTrailerViewer`, its
+controls, the wrapper document, the `WebView` factory, the controller and the
+reducer are gone; the card and the Extras row hand the video to YouTube, or search
+Google when AniList's trailer has no YouTube id. The theme-song player is untouched
+- it is a different view with a different failure mode, and it stays.
+
+The reason is the one failure this player could not be made to survive: a
+cross-origin video plane inside a native view can report ready, play sound, and never
+paint. The branch's last attempt fixed the transform and the ready gate and still
+could not prove the picture on a device. A hand-off to the app that owns the decoder
+is the honest version of the feature, and it removes the JavaScript-on `WebView` from
+the app entirely.
+
+`THIRD-PARTY-NOTICES.md` no longer lists the trailer port. The theme-song
+`MediaPlayer` port is unchanged, and so is the licence question it leaves open.

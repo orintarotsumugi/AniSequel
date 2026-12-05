@@ -100,4 +100,19 @@ class TrailerResolverTest {
         assertEquals("https://img.youtube.com/vi/$id/hqdefault.jpg", TrailerResolver.thumbnailUrl(id))
         assertEquals("", TrailerResolver.thumbnailUrl("not-an-id"))
     }
+
+    @Test
+    fun `the Google fallback is a search, encoded so the query cannot break the URL`() {
+        assertEquals(
+            "https://www.google.com/search?q=Frieren+official+trailer",
+            TrailerResolver.googleSearchUrl("Frieren official trailer")
+        )
+        assertEquals(
+            "https://www.google.com/search?q=a%26b%3Dc",
+            TrailerResolver.googleSearchUrl("a&b=c")
+        )
+        // The fallback must not be a YouTube address: a search is the answer when
+        // there is no video, and the two links are never interchangeable.
+        assertFalse(TrailerResolver.googleSearchUrl(id).contains("youtube"))
+    }
 }
