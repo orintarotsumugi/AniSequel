@@ -67,7 +67,7 @@ import kotlin.math.sin
  * [progress] `null` means **loading**: the track stays, and a short accent arc
  * travels around it forever. That is the "circle loading" on this page - one moving
  * wavy ring in the score cell instead of a shimmer over a number that does not exist
- * yet, and the same mark inside the trailer frame while the embed paints.
+ * yet.
  *
  * ## The wobble travels
  *

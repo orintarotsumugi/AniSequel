@@ -151,7 +151,6 @@ data class MissedSequel(
     val siteUrl: String get() = sequelMedia.pageUrl
     val source: String? get() = sequelMedia.sourceLabel
     val duration: String? get() = sequelMedia.durationLabel
-    val trailerUrl: String? get() = sequelMedia.trailerYoutubeUrl
     val synonyms: List<String> get() = sequelMedia.synonymList
     val meanScore: String? get() = sequelMedia.meanScoreLabel
 
