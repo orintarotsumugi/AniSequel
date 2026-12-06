@@ -23,7 +23,13 @@ internal fun anime(
     format: String? = "TV",
     status: String? = "FINISHED",
     season: String? = "WINTER",
-    studios: List<String> = emptyList()
+    studios: List<String> = emptyList(),
+    startMonth: Int? = null,
+    startDay: Int? = null,
+    endYear: Int? = null,
+    endMonth: Int? = null,
+    endDay: Int? = null,
+    popularity: Int? = 1000
 ): DiscoveryMedia = DiscoveryMedia(
     key = DiscoveryKey(DiscoveryMediaType.ANIME, id),
     node = MediaNode(
@@ -35,7 +41,10 @@ internal fun anime(
         episodes = episodes,
         season = season,
         seasonYear = year,
+        startDate = FuzzyDate(year = year, month = startMonth, day = startDay),
+        endDate = FuzzyDate(year = endYear, month = endMonth, day = endDay),
         averageScore = score,
+        popularity = popularity,
         genres = genres,
         tags = tags.map { MediaTag(name = it) },
         coverImage = MediaCoverImage(extraLarge = "https://example.test/$id.jpg"),
@@ -57,7 +66,13 @@ internal fun manga(
     year: Int? = 2020,
     score: Int? = 80,
     format: String? = "MANGA",
-    status: String? = "FINISHED"
+    status: String? = "FINISHED",
+    startMonth: Int? = null,
+    startDay: Int? = null,
+    endYear: Int? = null,
+    endMonth: Int? = null,
+    endDay: Int? = null,
+    popularity: Int? = 1000
 ): DiscoveryMedia = DiscoveryMedia(
     key = DiscoveryKey(DiscoveryMediaType.MANGA, id),
     node = MediaNode(
@@ -68,8 +83,10 @@ internal fun manga(
         status = status,
         chapters = chapters,
         volumes = volumes,
-        startDate = FuzzyDate(year = year),
+        startDate = FuzzyDate(year = year, month = startMonth, day = startDay),
+        endDate = FuzzyDate(year = endYear, month = endMonth, day = endDay),
         averageScore = score,
+        popularity = popularity,
         genres = genres,
         tags = tags.map { MediaTag(name = it) },
         coverImage = MediaCoverImage(extraLarge = "https://example.test/manga-$id.jpg")

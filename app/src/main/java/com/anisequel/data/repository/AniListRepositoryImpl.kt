@@ -693,6 +693,15 @@ class AniListRepositoryImpl(
     private val listEpoch = AtomicInteger(0)
 
     /**
+     * Makes "compare the epoch, then write the cache" one step.
+     *
+     * The two were separate: a Planning write could invalidate between the check
+     * and the assignment, and the fetch that started before the write would put
+     * its stale list straight back into the cleared cache.
+     */
+    private val cacheWriteLock = Any()
+
+    /**
      * What [AniListRepository.listMutationVersion] publishes.
      *
      * Bumped beside [listEpoch] rather than derived from it, because the epoch is
@@ -963,9 +972,21 @@ class AniListRepositoryImpl(
      * One reading on purpose: a launch that follows must not be able to decide
      * the answer is older - or younger - than the launch that fetched it did.
      */
-    private suspend fun storeList(key: String, collection: MediaListCollection) {
+    private suspend fun storeList(
+        key: String,
+        collection: MediaListCollection,
+        epoch: Int
+    ) {
         val storedAt = nowMillis()
-        listCache[key] = CachedList(collection, storedAt)
+        val accepted = synchronized(cacheWriteLock) {
+            if (epoch != listEpoch.get()) {
+                false
+            } else {
+                listCache[key] = CachedList(collection, storedAt)
+                true
+            }
+        }
+        if (!accepted) return
         snapshots?.write(SNAPSHOT_LIST, key, MediaListCollection::class.java, collection, storedAt)
     }
 
@@ -995,12 +1016,14 @@ class AniListRepositoryImpl(
      * help the next screen that asks.
      */
     private suspend fun invalidateLists() {
-        listEpoch.incrementAndGet()
-        listCache.clear()
-        // A Planning add or removal changes this answer, and the type's whole
-        // pool is the input to every deck. Clearing it here keeps the feature
-        // from offering a title the reader just added to Planning.
-        planningCache.clear()
+        synchronized(cacheWriteLock) {
+            listEpoch.incrementAndGet()
+            listCache.clear()
+            // A Planning add or removal changes this answer, and the type's whole
+            // pool is the input to every deck. Clearing it here keeps the feature
+            // from offering a title the reader just added to Planning.
+            planningCache.clear()
+        }
         detailCache.clear()
         activityCache.clear()
         overviewCache.clear()
@@ -1155,13 +1178,18 @@ class AniListRepositoryImpl(
      */
     private suspend fun lastKnownList(key: String): MediaListCollection? {
         listCache[key]?.let { return it.collection }
+        val epoch = listEpoch.get()
         val stored = snapshots?.read(
             kind = SNAPSHOT_LIST,
             key = key,
             type = MediaListCollection::class.java,
             ttlMillis = STALE_FALLBACK_WINDOW_MILLIS
         ) ?: return null
-        listCache[key] = CachedList(stored.value, stored.storedAtMillis)
+        synchronized(cacheWriteLock) {
+            if (epoch == listEpoch.get()) {
+                listCache[key] = CachedList(stored.value, stored.storedAtMillis)
+            }
+        }
         return stored.value
     }
 
@@ -1192,7 +1220,7 @@ class AniListRepositoryImpl(
         val epoch = listEpoch.get()
         return fetchFullMediaListCollection(userId = userId, userName = null)
             .rejectUnexpectedEmpty(key)
-            .onSuccess { if (epoch == listEpoch.get()) storeList(key, it) }
+            .onSuccess { storeList(key, it, epoch) }
     }
 
     override suspend fun getRecommendationLibrary(userId: Int): Result<MediaListCollection> =
@@ -1227,8 +1255,10 @@ class AniListRepositoryImpl(
                 // Same reconciliation rule as the full-list cache: a fetch that
                 // started before a Planning write must not repopulate the cache
                 // with its pre-write answer.
-                if (epoch == listEpoch.get()) {
-                    planningCache[key] = CachedPlanning(items, nowMillis())
+                synchronized(cacheWriteLock) {
+                    if (epoch == listEpoch.get()) {
+                        planningCache[key] = CachedPlanning(items, nowMillis())
+                    }
                 }
             }
     }
@@ -1441,7 +1471,7 @@ class AniListRepositoryImpl(
         val epoch = listEpoch.get()
         return fetchFullMediaListCollection(userId = userId, userName = null, listType = LIST_TYPE_MANGA)
             .rejectUnexpectedEmpty(key)
-            .onSuccess { if (epoch == listEpoch.get()) storeList(key, it) }
+            .onSuccess { storeList(key, it, epoch) }
     }
 
     override suspend fun getUserAnimeListByUsername(
@@ -1458,7 +1488,7 @@ class AniListRepositoryImpl(
         val epoch = listEpoch.get()
         return fetchFullMediaListCollection(userId = null, userName = userName.trim())
             .rejectUnexpectedEmpty(key)
-            .onSuccess { if (epoch == listEpoch.get()) storeList(key, it) }
+            .onSuccess { storeList(key, it, epoch) }
     }
 
     /**

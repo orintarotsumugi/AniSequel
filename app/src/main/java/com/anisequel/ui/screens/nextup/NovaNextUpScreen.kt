@@ -265,14 +265,35 @@ private fun NextUpHome(
             )
         }
 
-        current.error != null -> NextUpMessage(
-            icon = AppVectorIcons.Warning,
-            title = "Couldn't load your Planning list",
-            body = current.error,
-            modifier = modifier.fillMaxSize(),
-            actionLabel = "Try again",
-            onAction = onRefresh
-        )
+        // A failed refresh keeps the loaded pool. Only a load with nothing on
+        // screen gets the full error page; otherwise the deck below would vanish
+        // and take the offline collections with it.
+        current.error != null && !current.loaded -> Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+        ) {
+            NextUpMessage(
+                icon = AppVectorIcons.Warning,
+                title = "Couldn't load your Planning list",
+                body = if (hasLocalDecisions(current)) {
+                    "${current.error}\n\nYour Saved, Queue and Not Interested " +
+                        "decisions are still on this device."
+                } else {
+                    current.error
+                },
+                modifier = Modifier.fillMaxWidth(),
+                actionLabel = "Try again",
+                onAction = onRefresh
+            )
+            if (hasLocalDecisions(current)) {
+                CollectionShortcuts(
+                    state = state,
+                    onOpenCollections = onOpenCollections,
+                    title = "Your collections"
+                )
+            }
+        }
 
         !current.loaded -> NextUpMessage(
             icon = AppVectorIcons.BookmarkAdd,
@@ -291,6 +312,9 @@ private fun NextUpHome(
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 64.dp)
         ) {
+            current.error?.let { message ->
+                NextUpRefreshFailure(message = message, onRetry = onRefresh)
+            }
             HeroCard(
                 state = state,
                 onOpenDeck = onOpenDeck,
@@ -308,35 +332,10 @@ private fun NextUpHome(
             }
 
             Spacer(modifier = Modifier.height(18.dp))
-            NovaSectionHeading(
-                title = "Collections",
-                count = state.current.document.saved.size +
-                    state.current.document.queue.size +
-                    state.current.document.notInterested.size
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            CollectionShortcut(
-                icon = AppVectorIcons.BookmarkAdd,
-                title = "Saved for later",
-                subtitle = "Kept, not queued",
-                count = state.current.document.saved.size,
-                onClick = { onOpenCollections(DiscoveryCollection.SAVED) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            CollectionShortcut(
-                icon = AppVectorIcons.List,
-                title = "Next Queue",
-                subtitle = "The order you'll start in",
-                count = state.current.document.queue.size,
-                onClick = { onOpenCollections(DiscoveryCollection.QUEUE) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            CollectionShortcut(
-                icon = AppVectorIcons.Close,
-                title = "Not Interested",
-                subtitle = "Set aside, never deleted",
-                count = state.current.document.notInterested.size,
-                onClick = { onOpenCollections(DiscoveryCollection.NOT_INTERESTED) }
+            CollectionShortcuts(
+                state = state,
+                onOpenCollections = onOpenCollections,
+                title = "Collections"
             )
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -506,6 +505,58 @@ private fun NextUpQueuePreview(
                     .padding(horizontal = 10.dp, vertical = 8.dp)
             )
         }
+    }
+}
+
+private fun hasLocalDecisions(current: NextUpTypeUi): Boolean =
+    current.document.saved.isNotEmpty() ||
+        current.document.queue.isNotEmpty() ||
+        current.document.notInterested.isNotEmpty()
+
+/**
+ * The three local collections.
+ *
+ * Kept outside the successful-load branch: an offline cold start used to replace
+ * the whole page with an error panel, hiding decisions that were already on disk
+ * and making the only way back to them a successful network read.
+ */
+@Composable
+private fun CollectionShortcuts(
+    state: NextUpUiState,
+    onOpenCollections: (DiscoveryCollection) -> Unit,
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    val document = state.current.document
+    Column(modifier = modifier) {
+        NovaSectionHeading(
+            title = title,
+            count = document.saved.size + document.queue.size + document.notInterested.size
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        CollectionShortcut(
+            icon = AppVectorIcons.BookmarkAdd,
+            title = "Saved for later",
+            subtitle = "Kept, not queued",
+            count = document.saved.size,
+            onClick = { onOpenCollections(DiscoveryCollection.SAVED) }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        CollectionShortcut(
+            icon = AppVectorIcons.List,
+            title = "Next Queue",
+            subtitle = "The order you'll start in",
+            count = document.queue.size,
+            onClick = { onOpenCollections(DiscoveryCollection.QUEUE) }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        CollectionShortcut(
+            icon = AppVectorIcons.Close,
+            title = "Not Interested",
+            subtitle = "Set aside, never deleted",
+            count = document.notInterested.size,
+            onClick = { onOpenCollections(DiscoveryCollection.NOT_INTERESTED) }
+        )
     }
 }
 

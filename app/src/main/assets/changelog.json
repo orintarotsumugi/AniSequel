@@ -1,6 +1,15 @@
 {
   "versions": [
  {
+ "version": "2.9.2",
+ "entries": [
+ {"title": "Dates, popularity and exclusions join the deck filters", "detail": "Planning titles can now be narrowed by exact release or end date, by AniList popularity, and by genres or tags the reader wants to exclude. Year, genre (any or all), score, format, status, length, season and studio rules remain, and every option list is built from the real pool. Only complete AniList dates are date-filterable; a partial date is reported as missing instead of being treated as January 1."},
+ {"title": "A card says what it is, and one tap opens the full page", "detail": "Every card now carries a short About synopsis and a Full info footer, and the whole card is one tap target for the shared detail sheet. The nested More control is gone, so a tap cannot mean two things and the description cannot push the deck's action buttons off a small screen."},
+ {"title": "Swiping and picking feel immediate", "detail": "The deck follows a drag in one state update instead of launching a coroutine for every pointer event, snaps back with the shared spring, and fades and scales each new card in. Background stack cards draw only their posters, the picker card gets the same entrance, and the filter sheet counts results off the main thread while wide ranges stop allocating a tick for every value."},
+ {"title": "Next Up keeps the right list, works offline and refreshes after an AniList write", "detail": "The undo notice now carries its media type, so switching between anime and manga cannot reverse a decision on the other list. Saved, Next Queue and Not Interested stay reachable when the Planning fetch fails, a refresh that fails leaves the loaded deck in place, a Planning change made in the detail sheet refreshes the deck, a refresh requested during a load runs after it, and an empty picker offers filters or collections instead of a button that cannot succeed."}
+ ]
+ },
+ {
  "version": "2.9.1",
  "entries": [
  {"title": "Next Up turns your Planning list into a deck", "detail": "Others now opens Next Up: a full-screen deck drawn only from the signed-in viewer's own Planning list. Swipe left to save a title for later, up to add it to the next queue, or right to set it aside; the same three actions are available as labelled buttons for readers who do not use gestures. A decision is stored on the device and never edits the AniList Planning entry."},

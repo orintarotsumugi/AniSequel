@@ -1,6 +1,8 @@
 package com.anisequel.domain.discovery
 
 import com.anisequel.data.model.MediaNode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * The one place that answers "which adapter for this type".
@@ -28,4 +30,12 @@ fun interface PlanningMediaSource {
         type: DiscoveryMediaType,
         forceRefresh: Boolean
     ): Result<List<DiscoveryMedia>>
+
+    /**
+     * A counter that advances when a Planning write happens elsewhere.
+     *
+     * A source with no mutation channel (the demo and JVM fakes) stays empty,
+     * so nothing can depend on a signal it does not send.
+     */
+    val mutations: Flow<Long> get() = emptyFlow()
 }

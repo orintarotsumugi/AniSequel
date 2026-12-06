@@ -1,9 +1,11 @@
 package com.anisequel.domain.discovery
 
+import com.anisequel.data.model.FuzzyDate
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.posterUrl
 import com.anisequel.data.model.synopsis
+import java.time.LocalDate
 import java.util.Locale
 
 /**
@@ -58,6 +60,16 @@ data class MangaFacts(
     val volumes: Int? = null
 )
 
+private fun FuzzyDate?.completeEpochDay(): Int? {
+    val date = this ?: return null
+    val year = date.year ?: return null
+    val month = date.month ?: return null
+    val day = date.day ?: return null
+    return runCatching {
+        LocalDate.of(year, month, day).toEpochDay().toInt()
+    }.getOrNull()
+}
+
 /**
  * One Planning-list title in the shape the discovery engine consumes.
  *
@@ -104,6 +116,20 @@ data class DiscoveryMedia(
 
     val format: String? get() = node.format
     val releaseStatus: String? get() = node.status
+
+    /** AniList's popularity count; zero means nobody has marked it. */
+    val popularity: Int? get() = node.popularity?.takeIf { it > 0 }
+
+    /**
+     * A complete release/start date as epoch days.
+     *
+     * Partial fuzzy dates are unknown for date filtering. Treating a year-only
+     * date as January 1 would make an exact-date filter claim precision AniList
+     * never supplied and silently hide titles that did start that year.
+     */
+    val startDateDay: Int? get() = node.startDate.completeEpochDay()
+
+    val endDateDay: Int? get() = node.endDate.completeEpochDay()
 
     val anime: AnimeFacts? get() = if (type == DiscoveryMediaType.ANIME) {
         AnimeFacts(

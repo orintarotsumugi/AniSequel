@@ -915,7 +915,9 @@ object GraphQLQueries {
                 season
                 seasonYear
                 averageScore
+                popularity
                 startDate { year month day }
+                endDate { year month day }
                 coverImage { extraLarge large color }
                 genres
                 tags { name rank isMediaSpoiler }
