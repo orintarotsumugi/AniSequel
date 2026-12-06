@@ -167,6 +167,39 @@ class NextUpViewModelTest {
     }
 
     @Test
+    fun `applying a filter narrows the deck and not just the hero count`() = runTest {
+        val pool = listOf(
+            anime(1, format = "TV"),
+            anime(2, format = "MOVIE"),
+            anime(3, format = "TV")
+        )
+        val vm = NextUpViewModel(
+            FakeSource(mapOf(DiscoveryMediaType.ANIME to pool)),
+            FakeStore(),
+            accountId = 77
+        )
+        advanceUntilIdle()
+
+        vm.applyFilters(
+            DiscoveryFilterState(
+                choices = mapOf(DiscoveryFilterId.FORMAT to setOf("MOVIE"))
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(2), vm.state.value.matchingPool.map { it.key.mediaId })
+        assertEquals(
+            "the deck must use the same filtered pool as the sheet's count",
+            listOf(2),
+            vm.state.value.deckCards.map { it.key.mediaId }
+        )
+
+        vm.clearFilters()
+        advanceUntilIdle()
+        assertEquals(3, vm.state.value.deckCards.size)
+    }
+
+    @Test
     fun `a filter that matches nothing produces explicit suggestions that apply`() = runTest {
         val vm = viewModel()
         advanceUntilIdle()

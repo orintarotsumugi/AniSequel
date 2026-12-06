@@ -12,9 +12,9 @@ class NextUpSwipeTest {
     private val threshold = 100f
 
     @Test
-    fun `left saves, right rejects and up queues`() {
-        assertEquals(NextUpSwipe.SAVE, nextUpSwipeDecision(-120f, 0f, threshold))
-        assertEquals(NextUpSwipe.REJECT, nextUpSwipeDecision(120f, 0f, threshold))
+    fun `left rejects, right saves and up queues`() {
+        assertEquals(NextUpSwipe.REJECT, nextUpSwipeDecision(-120f, 0f, threshold))
+        assertEquals(NextUpSwipe.SAVE, nextUpSwipeDecision(120f, 0f, threshold))
         assertEquals(NextUpSwipe.QUEUE, nextUpSwipeDecision(0f, -120f, threshold))
     }
 
@@ -39,7 +39,7 @@ class NextUpSwipeTest {
             nextUpSwipeDecision(80f, -120f, threshold)
         )
         assertEquals(
-            NextUpSwipe.REJECT,
+            NextUpSwipe.SAVE,
             nextUpSwipeDecision(150f, -90f, threshold)
         )
     }

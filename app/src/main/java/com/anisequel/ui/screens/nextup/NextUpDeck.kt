@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,7 +57,6 @@ import com.anisequel.domain.discovery.DiscoveryMedia
 import com.anisequel.domain.discovery.FilterSuggestion
 import com.anisequel.domain.discovery.FilterSummary
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.nova.NovaSurface
 import kotlinx.coroutines.Job
@@ -99,7 +101,11 @@ fun NextUpDeck(
         }
 
         when {
-            !current.loaded && current.loading -> CenteredLoading(Modifier.weight(1f))
+            !current.loaded && current.loading -> NextUpLoading(
+                title = "Building your ${state.selectedType.label.lowercase()} deck",
+                body = "Reading every title in Planning. Nothing is skipped or invented.",
+                modifier = Modifier.weight(1f)
+            )
             current.error != null && !current.loaded -> NextUpMessage(
                 icon = AppVectorIcons.Warning,
                 title = "Couldn't load your Planning list",
@@ -109,7 +115,11 @@ fun NextUpDeck(
                 onAction = onRetry
             )
 
-            !current.loaded -> CenteredLoading(Modifier.weight(1f))
+            !current.loaded -> NextUpLoading(
+                title = "Building your ${state.selectedType.label.lowercase()} deck",
+                body = "Reading every title in Planning. Nothing is skipped or invented.",
+                modifier = Modifier.weight(1f)
+            )
             current.pool.isEmpty() -> NextUpMessage(
                 icon = AppVectorIcons.BookmarkAdd,
                 title = "Nothing planned yet",
@@ -150,16 +160,6 @@ fun NextUpDeck(
                 modifier = Modifier.weight(1f)
             )
         }
-    }
-}
-
-@Composable
-private fun CenteredLoading(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        ExpressiveLoadingIndicator(
-            modifier = Modifier.size(30.dp),
-            color = MaterialTheme.colorScheme.primary
-        )
     }
 }
 
@@ -243,6 +243,10 @@ private fun DeckStack(
 ) {
     val cards = state.deckCards
     val top = cards.first()
+    // Held above the card so the backdrop can follow the drag without
+    // recomposing the card on every pointer sample. Only the draw phase reads
+    // it, and a new top card gets a fresh zero offset.
+    val drag = remember(top.key) { mutableStateOf(Offset.Zero) }
     var exit by remember { mutableStateOf<ExitCard?>(null) }
     val exitToken = remember { AtomicLong() }
 
@@ -278,7 +282,17 @@ private fun DeckStack(
                     widthPx = widthPx,
                     thresholdPx = threshold,
                     enabled = exit == null,
+                    drag = drag,
                     onCommit = ::commit
+                )
+                // Above the card, below the exit animation: the wash reads as the
+                // room lighting up the edge the card is being pulled toward.
+                DeckSwipeGlow(
+                    // Keep the edge lit while the card flies out: the decision
+                    // has landed, but the room should finish the gesture with it.
+                    drag = { exit?.let { Offset(it.startX, it.startY) } ?: drag.value },
+                    thresholdPx = threshold,
+                    modifier = Modifier.matchParentSize()
                 )
 
                 exit?.let { leaving ->
@@ -340,9 +354,9 @@ private fun TopCardLayer(
     widthPx: Float,
     thresholdPx: Float,
     enabled: Boolean,
+    drag: MutableState<Offset>,
     onCommit: (NextUpSwipe, Float, Float) -> Unit
 ) {
-    val drag = remember(media.key) { mutableStateOf(Offset.Zero) }
     val entrance = remember(media.key) { Animatable(0f) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(media.key) {
@@ -416,10 +430,11 @@ private fun TopCardLayer(
         )
         SwipeStamp(
             text = "SAVE",
-            color = MaterialTheme.colorScheme.primary,
-            alignment = Alignment.CenterStart,
+            color = NextUpSaveGreen,
+            contentColor = NextUpSaveInk,
+            alignment = Alignment.CenterEnd,
             progress = {
-                if (drag.value.x < 0f && abs(drag.value.x) > abs(drag.value.y)) {
+                if (drag.value.x > 0f && abs(drag.value.x) > abs(drag.value.y)) {
                     nextUpSwipeProgress(drag.value.x, drag.value.y, thresholdPx)
                 } else {
                     0f
@@ -428,7 +443,8 @@ private fun TopCardLayer(
         )
         SwipeStamp(
             text = "QUEUE",
-            color = MaterialTheme.colorScheme.tertiary,
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
             alignment = Alignment.Center,
             progress = {
                 if (drag.value.y < 0f && abs(drag.value.y) > abs(drag.value.x)) {
@@ -441,9 +457,10 @@ private fun TopCardLayer(
         SwipeStamp(
             text = "NOT FOR ME",
             color = MaterialTheme.colorScheme.error,
-            alignment = Alignment.CenterEnd,
+            contentColor = MaterialTheme.colorScheme.onError,
+            alignment = Alignment.CenterStart,
             progress = {
-                if (drag.value.x > 0f && abs(drag.value.x) > abs(drag.value.y)) {
+                if (drag.value.x < 0f && abs(drag.value.x) > abs(drag.value.y)) {
                     nextUpSwipeProgress(drag.value.x, drag.value.y, thresholdPx)
                 } else {
                     0f
@@ -462,6 +479,7 @@ private fun TopCardLayer(
 private fun SwipeStamp(
     text: String,
     color: Color,
+    contentColor: Color,
     alignment: Alignment,
     progress: () -> Float
 ) {
@@ -484,11 +502,11 @@ private fun SwipeStamp(
                 text = text,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
-                color = color,
+                color = contentColor,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(color.copy(alpha = 0.94f))
+                    .padding(horizontal = 13.dp, vertical = 8.dp)
             )
         }
     }
@@ -546,11 +564,73 @@ private val NextUpSwipe.collection: DiscoveryCollection
     }
 
 private fun NextUpSwipe.target(widthPx: Float, heightPx: Float): Offset = when (this) {
-    NextUpSwipe.SAVE -> Offset(-widthPx * 1.25f, 0f)
+    NextUpSwipe.SAVE -> Offset(widthPx * 1.25f, 0f)
     NextUpSwipe.QUEUE -> Offset(0f, -heightPx * 1.2f)
-    NextUpSwipe.REJECT -> Offset(widthPx * 1.25f, 0f)
+    NextUpSwipe.REJECT -> Offset(-widthPx * 1.25f, 0f)
     NextUpSwipe.NONE -> Offset.Zero
 }
+
+/**
+ * A directional wash over the stack. The card carries the gesture, but the
+ * room should answer it too: red gathers on the left for Not for me, green on
+ * the right for Save, and the theme's primary rises from the top for Queue.
+ * It is driven by the same 0..1 threshold progress as the stamp, so the two
+ * cannot disagree about whether a release will decide the card.
+ */
+@Composable
+private fun DeckSwipeGlow(
+    drag: () -> Offset,
+    thresholdPx: Float,
+    modifier: Modifier = Modifier
+) {
+    val queueColor = MaterialTheme.colorScheme.primary
+    val rejectColor = MaterialTheme.colorScheme.error
+    Box(
+        modifier = modifier.drawBehind {
+            val offset = drag()
+            val horizontal = abs(offset.x) > abs(offset.y)
+            val progress = nextUpSwipeProgress(offset.x, offset.y, thresholdPx)
+            if (progress <= 0f) return@drawBehind
+            when {
+                horizontal && offset.x < 0f -> drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            rejectColor.copy(alpha = 0.34f * progress),
+                            rejectColor.copy(alpha = 0f)
+                        ),
+                        startX = 0f,
+                        endX = size.width * 0.58f
+                    )
+                )
+
+                horizontal && offset.x > 0f -> drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            NextUpSaveGreen.copy(alpha = 0f),
+                            NextUpSaveGreen.copy(alpha = 0.34f * progress)
+                        ),
+                        startX = size.width * 0.42f,
+                        endX = size.width
+                    )
+                )
+
+                offset.y < 0f -> drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            queueColor.copy(alpha = 0.30f * progress),
+                            queueColor.copy(alpha = 0f)
+                        ),
+                        startY = 0f,
+                        endY = size.height * 0.62f
+                    )
+                )
+            }
+        }
+    )
+}
+
+private val NextUpSaveGreen = Color(0xFF2FBF71)
+private val NextUpSaveInk = Color(0xFF06301C)
 
 @Composable
 private fun SwipeLegend(modifier: Modifier = Modifier) {
@@ -558,19 +638,19 @@ private fun SwipeLegend(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
-        LegendItem("Left", "Save", AppVectorIcons.BookmarkAdd)
-        LegendItem("Up", "Queue", AppVectorIcons.StepUp)
-        LegendItem("Right", "Not for me", AppVectorIcons.Close)
+        LegendItem("Left", "Not for me", AppVectorIcons.Close, MaterialTheme.colorScheme.error)
+        LegendItem("Up", "Queue", AppVectorIcons.StepUp, MaterialTheme.colorScheme.primary)
+        LegendItem("Right", "Save", AppVectorIcons.BookmarkAdd, NextUpSaveGreen)
     }
 }
 
 @Composable
-private fun LegendItem(direction: String, action: String, icon: ImageVector) {
+private fun LegendItem(direction: String, action: String, icon: ImageVector, tint: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = tint,
             modifier = Modifier.size(14.dp)
         )
         Spacer(modifier = Modifier.width(4.dp))
@@ -622,8 +702,8 @@ fun DeckActions(
             icon = AppVectorIcons.BookmarkAdd,
             label = "Save",
             description = "Save $title for later",
-            container = MaterialTheme.colorScheme.secondaryContainer,
-            content = MaterialTheme.colorScheme.onSecondaryContainer,
+            container = NextUpSaveGreen,
+            content = NextUpSaveInk,
             enabled = enabled,
             onClick = onSave
         )
