@@ -478,39 +478,65 @@ private fun DateSpecSection(
         }
     }
     Spacer(modifier = Modifier.height(6.dp))
-    val containerColor = if (active != null) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+    DateChoicePod(
+        label = spec.label,
+        testTag = "next_up_${spec.id.name.lowercase()}_pick",
+        active = active != null,
+        selectedDay = selectedDay,
+        lowerBound = lowerBound,
+        onClick = { editing = true }
+    )
+
+    if (editing) {
+        NextUpDatePicker(
+            title = spec.label,
+            initialDay = selectedDay,
+            bounds = bounds,
+            onPicked = { picked ->
+                onDraft(
+                    draft.withRange(
+                        spec.id,
+                        nextUpDateRange(bounds = bounds, picked = picked, lowerBound = lowerBound)
+                    )
+                )
+                editing = false
+            },
+            onDismiss = { editing = false }
+        )
     }
-    val contentColor = if (active != null) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val valueColor = if (active != null) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val actionColor = if (active != null) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.primary
-    }
+}
+
+/**
+ * Kept separate from [DateSpecSection] so the sheet's overall date branch stays
+ * readable; the pod alone owns the active/inactive colours and semantics.
+ */
+@Composable
+private fun DateChoicePod(
+    label: String,
+    testTag: String,
+    active: Boolean,
+    selectedDay: Int?,
+    lowerBound: Boolean,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val containerColor = if (active) scheme.primaryContainer else scheme.surfaceContainerHigh
+    val contentColor = if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+    val valueColor = if (active) scheme.onPrimaryContainer else scheme.onSurface
+    val actionColor = if (active) scheme.onPrimaryContainer else scheme.primary
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .clickable { editing = true }
-            .testTag("next_up_${spec.id.name.lowercase()}_pick")
+            .clickable(onClick = onClick)
+            .testTag(testTag)
             .semantics {
-                contentDescription = if (active != null) {
-                    "Change ${spec.label.lowercase()} date"
+                contentDescription = if (active) {
+                    "Change ${label.lowercase()} date"
                 } else {
-                    "Choose ${spec.label.lowercase()} date"
+                    "Choose ${label.lowercase()} date"
                 }
                 stateDescription = selectedDay?.let(::formatDiscoveryDate) ?: "Any date"
             }
@@ -542,30 +568,12 @@ private fun DateSpecSection(
                 )
             }
             Text(
-                text = if (active != null) "Change" else "Choose",
+                text = if (active) "Change" else "Choose",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = actionColor
             )
         }
-    }
-
-    if (editing) {
-        NextUpDatePicker(
-            title = spec.label,
-            initialDay = selectedDay,
-            bounds = bounds,
-            onPicked = { picked ->
-                onDraft(
-                    draft.withRange(
-                        spec.id,
-                        nextUpDateRange(bounds = bounds, picked = picked, lowerBound = lowerBound)
-                    )
-                )
-                editing = false
-            },
-            onDismiss = { editing = false }
-        )
     }
 }
 
