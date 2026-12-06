@@ -7,6 +7,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import com.anisequel.data.repository.AniListRepository
+import com.anisequel.data.repository.NextUpStore
 import com.anisequel.data.repository.QuickAddPreferences
 import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.screens.nova.NovaOtherScreen
@@ -31,7 +32,9 @@ import com.anisequel.ui.viewmodel.MediaDetailHost
 fun NavGraphBuilder.otherDestinations(
     navController: NavHostController,
     signedIn: Boolean,
+    viewerId: Int?,
     aniListRepository: AniListRepository,
+    nextUpStore: NextUpStore,
     quickAddPreferences: QuickAddPreferences,
     dashboardViewModel: DashboardViewModel?,
     detailHost: MediaDetailHost,
@@ -42,6 +45,7 @@ fun NavGraphBuilder.otherDestinations(
         NovaOtherScreen(
             onBack = { navController.popBackStack() },
             onOpenSchedule = { navController.navigateSingle(AppRoutes.SCHEDULE) },
+            onOpenNextUp = { navController.navigateSingle(AppRoutes.NEXT_UP) },
             onOpenProfile = {
                 navController.navigateToMainTab(MainTab.PROFILE, signedIn = signedIn)
             },
@@ -55,6 +59,19 @@ fun NavGraphBuilder.otherDestinations(
             onOpenSettings = { navController.navigateSingle(AppRoutes.SETTINGS) }
         )
     }
+
+    nextUpDestination(
+        navController = navController,
+        viewerId = viewerId,
+        aniListRepository = aniListRepository,
+        nextUpStore = nextUpStore,
+        detailHost = detailHost,
+        entryEditor = entryEditor,
+        signedIn = signedIn,
+        onOpenStudio = { id, name ->
+            navController.navigateSingle(StudioRoutes.studio(id, name))
+        }
+    )
 
     // The catalogue search. One of the bar's pages when its tab is enabled, and
     // the only page in the app that is reached *only* through the bar - which is

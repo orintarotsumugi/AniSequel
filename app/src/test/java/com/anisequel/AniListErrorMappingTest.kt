@@ -112,6 +112,11 @@ class AniListErrorMappingTest {
             request: GraphQLRequest
         ): GraphQLResponse<MediaListCollectionData> = GraphQLResponse(null)
 
+        override suspend fun getNextUpPlanning(
+            request: GraphQLRequest
+        ): GraphQLResponse<com.anisequel.data.model.PlanningMediaData> =
+            throw UnsupportedOperationException("getNextUpPlanning is not served by this double")
+
         override suspend fun getMangaPreview(
             request: GraphQLRequest
         ): GraphQLResponse<MangaPreviewData> = GraphQLResponse(null)
@@ -476,6 +481,11 @@ class RequestCoalescingPolicyTest {
         override suspend fun getMediaListCollection(
             request: GraphQLRequest
         ): GraphQLResponse<MediaListCollectionData> = GraphQLResponse(null)
+
+        override suspend fun getNextUpPlanning(
+            request: GraphQLRequest
+        ): GraphQLResponse<com.anisequel.data.model.PlanningMediaData> =
+            throw UnsupportedOperationException("getNextUpPlanning is not served by this double")
 
         override suspend fun getMangaPreview(
             request: GraphQLRequest

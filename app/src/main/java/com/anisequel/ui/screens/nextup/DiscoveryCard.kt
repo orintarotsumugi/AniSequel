@@ -1,0 +1,225 @@
+package com.anisequel.ui.screens.nextup
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.anisequel.domain.discovery.DiscoveryFact
+import com.anisequel.domain.discovery.DiscoveryMedia
+import com.anisequel.domain.discovery.DiscoveryMediaType
+import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.nova.NovaSurface
+import com.anisequel.ui.components.expressive.ExpressiveShapes
+
+/**
+ * The card both the deck and the random picker draw.
+ *
+ * One composable for both surfaces on purpose: a picker card that dropped the
+ * studio row or the synopsis would be a second, quieter feature, and a reader
+ * comparing the two would think the data had failed to load. Only the trailing
+ * "open details" affordance and the surrounding controls differ.
+ *
+ * The synopsis is always visible but bounded. A Planning synopsis is frequently
+ * several paragraphs; letting it size the card made the stack jump and pushed the
+ * deck's action buttons off a small screen. Three lines say what the title is,
+ * while the whole card stays one tap target for the shared info page: an in-card
+ * "More" used to sit inside the same click target and made a tap mean two things.
+ */
+@Composable
+fun DiscoveryCard(
+    media: DiscoveryMedia,
+    facts: List<DiscoveryFact>,
+    /** Null makes the card a non-interactive preview, as the exit overlay needs. */
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    testTag: String = "next_up_card"
+) {
+    val interaction = if (onClick != null) {
+        Modifier
+            .clickable(onClickLabel = "Open full info", onClick = onClick)
+            // The card is one control, not a pile of loose text nodes: the
+            // title, description and footer are announced together, and there
+            // is no nested click target for TalkBack to get lost in.
+            .semantics(mergeDescendants = true) {}
+    } else {
+        // The swiped-away copy is decoration over state that already moved on.
+        // It used to stay in the semantics tree as a button with an empty click.
+        Modifier.clearAndSetSemantics {}
+    }
+
+    NovaSurface(
+        modifier = modifier
+            .testTag(testTag)
+            .then(interaction),
+        shape = RoundedCornerShape(30.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                NextUpCover(
+                    media = media,
+                    modifier = Modifier.fillMaxSize(),
+                    corner = 0.dp
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.12f),
+                                    Color.Black.copy(alpha = 0.62f)
+                                )
+                            )
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopStart)
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NextUpTypeChip(media.type)
+                    media.format?.let { format ->
+                        Surface(
+                            shape = ExpressiveShapes.pill,
+                            color = Color.Black.copy(alpha = 0.46f)
+                        ) {
+                            Text(
+                                text = media.node.formatLabelForCard(media.type),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+                media.averageScore?.let { score ->
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(14.dp)
+                    ) {
+                        Text(
+                            text = "$score%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 14.dp)
+            ) {
+                Text(
+                    text = media.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (facts.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = facts.take(4).joinToString(" · ") { it.value },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(9.dp))
+                Text(
+                    text = "ABOUT",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = media.synopsis?.takeIf { it.isNotBlank() }
+                        ?: "No synopsis on AniList yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (media.type == DiscoveryMediaType.ANIME) {
+                            "Planning · anime"
+                        } else {
+                            "Planning · manga"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Full info",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Icon(
+                        imageVector = AppVectorIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The format word on the poster's corner.
+ *
+ * A one-line helper rather than the full adapter facts because the card's top
+ * chip has no room for the "Format" label; the value is the whole text.
+ */
+private fun com.anisequel.data.model.MediaNode.formatLabelForCard(
+    type: DiscoveryMediaType
+): String = com.anisequel.data.model.formatLabelOf(format, isManga = type == DiscoveryMediaType.MANGA)

@@ -45,6 +45,7 @@ import com.anisequel.ui.components.novamarkdown.ProvideNovaCovers
 import com.anisequel.data.network.NetworkClient
 import com.anisequel.data.repository.AniListRepositoryImpl
 import com.anisequel.data.notifications.NotificationAlertStore
+import com.anisequel.data.repository.NextUpPreferences
 import com.anisequel.data.repository.NotificationPreferencesStore
 import com.anisequel.data.repository.NotificationReadStore
 import com.anisequel.data.repository.AniListSnapshots
@@ -147,6 +148,9 @@ object AppRoutes {
 
     /** Airing and announced titles from the viewer's list, opened from Other. */
     const val SCHEDULE = "schedule"
+
+    /** The personalized discovery deck over the viewer's own Planning lists. */
+    const val NEXT_UP = "next_up"
 
     /**
      * The path is encoded, not interpolated raw.
@@ -710,6 +714,13 @@ fun AppNavigation(
         RecommendationPreferences(context.applicationContext)
     }
 
+    // The Next Up decisions, filters and picker session. Application-scoped so
+    // leaving the page and coming back restores the same deck, and one DataStore
+    // reader per process so two destinations cannot disagree about a saved row.
+    val nextUpPreferences = remember(context) {
+        NextUpPreferences(context.applicationContext)
+    }
+
     // Whether the *app* is in the foreground, read once here where the lifecycle
     // owner is the Activity rather than a destination.
     //
@@ -911,7 +922,7 @@ fun AppNavigation(
     // The title page's "load more" follows the same repository the detail cache
     // uses, provided rather than threaded through eight sheet call sites.
     val detailRecommendationLoader = remember(aniListRepository) {
-        aniListRepository?.let(::detailRecommendationLoader)
+        detailRecommendationLoader(aniListRepository)
     }
 
     ProvideNovaCovers(aniListRepository) {
@@ -1130,7 +1141,9 @@ fun AppNavigation(
                     otherDestinations(
                         navController = navController,
                         signedIn = authenticated != null,
+                        viewerId = signedInViewer?.id,
                         aniListRepository = aniListRepository,
+                        nextUpStore = nextUpPreferences,
                         quickAddPreferences = quickAddPreferences,
                         dashboardViewModel = mainDashboardViewModel,
                         detailHost = detailHost,

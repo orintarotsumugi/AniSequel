@@ -880,6 +880,59 @@ object GraphQLQueries {
     val GET_USER_MANGA_LIST: String = mediaListQuery("GetUserMangaList")
 
     /**
+     * Planning entries only, with the two fields the discovery deck needs and the
+     * shared list query deliberately omits: `description` and `tags`.
+     *
+     * This is a separate document rather than four more fields on
+     * [mediaListQuery] because that query is the hottest request in the app -
+     * every dashboard and Library load pays for it. Tags and a synopsis are only
+     * needed once the reader opens Next Up, so paying for them everywhere would
+     * be the same mistake [GET_RECOMMENDATION_LIBRARY] exists to avoid.
+     *
+     * `Page.mediaList` is filtered by the server to PLANNING, so a 1,000-title
+     * completed list is not downloaded to discard most of it on the device. The
+     * status argument is a literal rather than a variable: there is no other
+     * status this document should ever ask for.
+     *
+     * `perPage` is AniList's maximum for a Page connection. The caller walks
+     * `hasNextPage`; it must not assume this one page is the whole list.
+     */
+    val GET_NEXT_UP_PLANNING = """
+        query GetNextUpPlanning(${'$'}userId: Int!, ${'$'}type: MediaType!, ${'$'}page: Int!, ${'$'}perPage: Int!) {
+          Page(page: ${'$'}page, perPage: ${'$'}perPage) {
+            pageInfo { hasNextPage }
+            mediaList(userId: ${'$'}userId, type: ${'$'}type, status: PLANNING) {
+              status
+              media {
+                id
+                type
+                title { romaji english native userPreferred }
+                format
+                status
+                episodes
+                chapters
+                volumes
+                season
+                seasonYear
+                averageScore
+                popularity
+                startDate { year month day }
+                endDate { year month day }
+                coverImage { extraLarge large color }
+                genres
+                tags { name rank isMediaSpoiler }
+                # The deck's synopsis and the filter sheet's tag chips are the
+                # only readers. `asHtml: false` keeps the card from rendering
+                # AniList's markup as literal angle brackets.
+                description(asHtml: false)
+                studios { edges { isMain node { id name } } }
+              }
+            }
+          }
+        }
+    """.trimIndent()
+
+    /**
      * Many media in one request, as one `Page.media` connection for the batch.
      *
      * The preview cards in a bio each name an AniList entity, and the obvious
