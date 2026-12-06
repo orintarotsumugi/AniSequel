@@ -81,6 +81,16 @@ fun NextUpCollections(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
+        if (state.initializing) {
+            NextUpLoading(
+                title = "Opening your collections",
+                body = "Reading the ${state.selectedType.label.lowercase()} decisions saved " +
+                    "on this device.",
+                modifier = Modifier.weight(1f)
+            )
+            return@Column
+        }
+
         ExpressiveSegmentedBar(
             options = DiscoveryCollection.entries.map { target ->
                 val count = counts.getValue(target)

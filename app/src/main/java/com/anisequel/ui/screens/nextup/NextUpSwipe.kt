@@ -8,13 +8,13 @@ enum class NextUpSwipe { SAVE, QUEUE, REJECT, NONE }
 /**
  * The swipe decision, kept pure so the threshold is testable without a device.
  *
- * Left is Saved for Later, up is Next Queue, right is Not Interested, and down
+ * Left is Not Interested, right is Saved for Later, up is Next Queue, and down
  * is deliberately a cancel: the card is dragged down to put it back, which is
  * the gesture readers try when they change their mind mid-drag. Treating down as
  * a fourth action would make that reflex destructive.
  *
  * The dominant axis wins. A diagonal drag that travels 80 px right and 120 px up
- * is a queue, not a rejection - comparing each axis against the threshold
+ * is a queue, not a save - comparing each axis against the threshold
  * independently would fire whichever test happened to be written first.
  */
 fun nextUpSwipeDecision(
@@ -26,7 +26,7 @@ fun nextUpSwipeDecision(
     val horizontal = abs(dx) > abs(dy)
     return when {
         horizontal && abs(dx) >= thresholdPx ->
-            if (dx < 0f) NextUpSwipe.SAVE else NextUpSwipe.REJECT
+            if (dx < 0f) NextUpSwipe.REJECT else NextUpSwipe.SAVE
 
         !horizontal && -dy >= thresholdPx -> NextUpSwipe.QUEUE
         else -> NextUpSwipe.NONE

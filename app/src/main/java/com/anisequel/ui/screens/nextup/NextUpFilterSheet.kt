@@ -1,24 +1,34 @@
 package com.anisequel.ui.screens.nextup
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +62,7 @@ import com.anisequel.domain.discovery.GenreMatchMode
 import com.anisequel.domain.discovery.RangeFilterSpec
 import com.anisequel.domain.discovery.formatDiscoveryDate
 import com.anisequel.domain.discovery.matching
+import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveSegmentedBar
@@ -145,6 +157,7 @@ fun NextUpFilterSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
             ) {
                 DiscoveryFilterGroup.entries.forEach { group ->
@@ -217,15 +230,22 @@ fun NextUpFilterSheet(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                ExpressivePrimaryButton(
-                    text = if (matchCount == 1) "Show 1 title" else "Show $matchCount titles",
-                    onClick = { onApply(normalize(draft, pool, specs)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "next_up_apply_filters"
-                )
-                Spacer(modifier = Modifier.height(18.dp))
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            // Pinned outside the scroll: on a phone with a long filter list the
+            // old action sat below the fold, so a selection could be made and
+            // never applied.
+            ExpressivePrimaryButton(
+                text = if (matchCount == 1) "Show 1 title" else "Show $matchCount titles",
+                onClick = { onApply(normalize(draft, pool, specs)) },
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "next_up_apply_filters"
+            )
+            Spacer(
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .height(8.dp)
+            )
         }
     }
 }
@@ -422,122 +442,169 @@ private fun DateSpecSection(
 ) {
     val bounds = remember(pool, spec.id) { spec.bounds(pool) }
     if (bounds.isEmpty()) return
-    val stored = draft.range(spec.id) ?: bounds
-    val low = stored.first.coerceIn(bounds.first, bounds.last)
-    val high = stored.last.coerceIn(low, bounds.last)
-    var editing by remember { mutableStateOf<DateEdge?>(null) }
+    val active = draft.range(spec.id)
+    val lowerBound = spec.id == DiscoveryFilterId.START_DATE
+    val selectedDay = active?.let { if (lowerBound) it.first else it.last }
+    var editing by remember { mutableStateOf(false) }
 
     Spacer(modifier = Modifier.height(14.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = spec.label,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = spec.rangeLabel(low..high),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        DateEdgeButton(
-            label = "From",
-            date = low,
-            onClick = { editing = DateEdge.FROM },
-            modifier = Modifier.weight(1f)
-        )
-        DateEdgeButton(
-            label = "To",
-            date = high,
-            onClick = { editing = DateEdge.TO },
-            modifier = Modifier.weight(1f)
-        )
-    }
-
-    editing?.let { edge ->
-        NextUpDatePicker(
-            initialDay = if (edge == DateEdge.FROM) low else high,
-            yearRange = LocalDate.ofEpochDay(bounds.first.toLong()).year..
-                LocalDate.ofEpochDay(bounds.last.toLong()).year,
-            onPicked = { picked ->
-                // Picking past the other edge swaps the ends rather than
-                // silently clamping the chosen date away. An inverted range is
-                // not a useful answer to "start after the end".
-                val next = when (edge) {
-                    DateEdge.FROM -> if (picked <= high) picked..high else high..picked
-                    DateEdge.TO -> if (picked >= low) low..picked else picked..low
-                }
-                onDraft(draft.withRange(spec.id, next))
-                editing = null
-            },
-            onDismiss = { editing = null }
-        )
-    }
-}
-
-private enum class DateEdge { FROM, TO }
-
-@Composable
-private fun DateEdgeButton(
-    label: String,
-    date: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    TextButton(onClick = onClick, modifier = modifier) {
-        Column(horizontalAlignment = Alignment.Start) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = formatDiscoveryDate(date),
-                style = MaterialTheme.typography.labelLarge,
+                text = spec.label,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
+            Text(
+                text = if (lowerBound) {
+                    "Keeps titles that begin on or after this date."
+                } else {
+                    "Keeps titles that finish on or before this date."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
+        if (active != null) {
+            TextButton(
+                onClick = { onDraft(draft.withRange(spec.id, null)) },
+                modifier = Modifier.testTag("next_up_${spec.id.name.lowercase()}_clear")
+            ) {
+                Text("Clear")
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+    val containerColor = if (active != null) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = if (active != null) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val valueColor = if (active != null) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val actionColor = if (active != null) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = containerColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { editing = true }
+            .testTag("next_up_${spec.id.name.lowercase()}_pick")
+            .semantics {
+                contentDescription = if (active != null) {
+                    "Change ${spec.label.lowercase()} date"
+                } else {
+                    "Choose ${spec.label.lowercase()} date"
+                }
+                stateDescription = selectedDay?.let(::formatDiscoveryDate) ?: "Any date"
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = AppVectorIcons.Calendar,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (lowerBound) "From" else "Until",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor
+                )
+                Text(
+                    text = selectedDay?.let(::formatDiscoveryDate) ?: "Any date",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = valueColor
+                )
+            }
+            Text(
+                text = if (active != null) "Change" else "Choose",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = actionColor
+            )
+        }
+    }
+
+    if (editing) {
+        NextUpDatePicker(
+            title = spec.label,
+            initialDay = selectedDay,
+            bounds = bounds,
+            onPicked = { picked ->
+                onDraft(
+                    draft.withRange(
+                        spec.id,
+                        nextUpDateRange(bounds = bounds, picked = picked, lowerBound = lowerBound)
+                    )
+                )
+                editing = false
+            },
+            onDismiss = { editing = false }
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NextUpDatePicker(
-    initialDay: Int,
-    yearRange: IntRange,
+    title: String,
+    initialDay: Int?,
+    bounds: IntRange,
     onPicked: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    // An unset filter opens on today but does not pre-select it: confirming a
+    // date the reader never touched would silently exclude half the pool.
+    val displayDay = (initialDay ?: LocalDate.now().toEpochDay().toInt()).coerceIn(bounds)
+    val initialMillis = initialDay?.toLong()?.times(MILLIS_PER_DAY)
+    val firstYear = LocalDate.ofEpochDay(bounds.first.toLong()).year
+    val lastYear = LocalDate.ofEpochDay(bounds.last.toLong()).year
     val state = rememberDatePickerState(
-        initialSelectedDateMillis = initialDay.toLong() * MILLIS_PER_DAY,
-        yearRange = yearRange
+        initialSelectedDateMillis = initialMillis,
+        initialDisplayedMonthMillis = displayDay.toLong() * MILLIS_PER_DAY,
+        yearRange = firstYear..lastYear,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                epochDayOf(utcTimeMillis) in bounds
+
+            override fun isSelectableYear(year: Int): Boolean = year in firstYear..lastYear
+        }
     )
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
                 onClick = {
-                    state.selectedDateMillis?.let { millis ->
-                        val day = Instant.ofEpochMilli(millis)
-                            .atZone(ZoneOffset.UTC)
-                            .toLocalDate()
-                            .toEpochDay()
-                            .toInt()
-                        onPicked(day)
-                    }
+                    state.selectedDateMillis?.let { millis -> onPicked(epochDayOf(millis)) }
                 },
                 enabled = state.selectedDateMillis != null
             ) {
-                Text("Set")
+                Text("Use date")
             }
         },
         dismissButton = {
@@ -546,9 +613,39 @@ private fun NextUpDatePicker(
             }
         }
     ) {
-        DatePicker(state = state)
+        DatePicker(
+            state = state,
+            title = {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)
+                )
+            }
+        )
     }
 }
+
+/**
+ * Turns the one date the reader picked into the bound the filter actually stores.
+ *
+ * DatePicker's year range is coarse: a pool that starts in June still lets the
+ * calendar page back to January. Clamping here is what keeps an "until" edge
+ * before the pool's first date from becoming an inverted [IntRange].
+ */
+internal fun nextUpDateRange(bounds: IntRange, picked: Int, lowerBound: Boolean): IntRange {
+    if (bounds.isEmpty()) return IntRange.EMPTY
+    val day = picked.coerceIn(bounds)
+    return if (lowerBound) day..bounds.last else bounds.first..day
+}
+
+private fun epochDayOf(utcTimeMillis: Long): Int =
+    Instant.ofEpochMilli(utcTimeMillis)
+        .atZone(ZoneOffset.UTC)
+        .toLocalDate()
+        .toEpochDay()
+        .toInt()
 
 private const val MILLIS_PER_DAY = 86_400_000L
 
