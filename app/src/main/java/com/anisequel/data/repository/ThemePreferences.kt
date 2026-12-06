@@ -590,7 +590,7 @@ class ThemePreferences(context: Context) {
                     // from the stored marker keeps the accent already stored,
                     // because that is the same title being kept again.
                     if (liveHex != null) {
-                        val accent = live?.accentHex?.let { ArgbHex.normalize(it) }
+                        val accent = live.accentHex?.let { ArgbHex.normalize(it) }
                         if (accent == null) {
                             preferences.remove(Keys.ANIME_THEME_RETAINED_ACCENT_HEX)
                         } else {

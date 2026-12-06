@@ -362,17 +362,17 @@ private fun LazyListScope.novaPageItems(
     // two facts a reader changes while reading, and pushing them below the stats
     // strip would put the action under the numbers it changes.
     if (quickEditorVisible) {
-        // quickEditorVisible is the single gate; the non-null locals make the
-        // callbacks below readable and keep the compiler from needing a !! on
-        // every line.
-        val quickState = inlineQuickEdit!!
-        val quickEditor = inlineEditor!!
-        val editorState = inlineEditState!!
+        // quickEditorVisible is the single gate; naming the three values keeps
+        // the callbacks below readable, and the condition has already narrowed
+        // each of them to non-null.
+        val quickState = inlineQuickEdit
+        val quickEditor = inlineEditor
+        val editorState = inlineEditState
         cardItem(key = "nova_quick_edit", index = 2, entranceKey = revealKey) {
             NovaQuickEditCard(
                 media = media,
-                status = media.mediaListEntry?.status,
-                progress = media.mediaListEntry?.progress ?: 0,
+                status = media.mediaListEntry.status,
+                progress = media.mediaListEntry.progress ?: 0,
                 isEntryLoading = quickDraft == null,
                 isSaving = quickState.isSaving,
                 enabled = quickState.canEdit(editorState, hasEntry = quickDraft != null),

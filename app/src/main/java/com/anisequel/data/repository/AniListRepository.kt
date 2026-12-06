@@ -105,6 +105,26 @@ interface AniListRepository {
         unsupported("getRecommendationLibrary")
 
     /**
+     * Every PLANNING entry of [mediaType] for [userId], in one complete walk.
+     *
+     * Unlike [getUserAnimeList] this does not return a collection grouped by
+     * status: Next Up only ever wants Planning, and asking AniList for it server
+     * side means a large Completed list is never downloaded. The nodes carry
+     * `description` and `tags`, which the shared list query omits.
+     *
+     * A failure on any page fails the whole result. Returning the pages that
+     * happened to arrive would show a Planning list missing its tail as though
+     * the reader had deleted those titles, so partial success is not represented.
+     *
+     * [forceRefresh] bypasses the short-lived memory cache, like the list reads.
+     */
+    suspend fun getPlanningMedia(
+        userId: Int,
+        mediaType: String,
+        forceRefresh: Boolean = false
+    ): Result<List<MediaNode>> = unsupported("getPlanningMedia")
+
+    /**
      * Cover art for several media, in **one** request.
      *
      * Batched because AniList is currently degraded to 30 requests a minute and a

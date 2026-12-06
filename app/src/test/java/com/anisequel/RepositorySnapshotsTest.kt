@@ -446,6 +446,11 @@ override suspend fun getActivityReplyWindow(request: GraphQLRequest): GraphQLRes
 // loudly with this name in the stack rather than invent an answer.
 override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLResponse<ActivityReplyLikersData> =
     throw UnsupportedOperationException("getActivityReplyLikers is not served by this double")
+    override suspend fun getNextUpPlanning(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.PlanningMediaData> =
+        throw UnsupportedOperationException("getNextUpPlanning is not served by this double")
+
     override suspend fun getMangaPreview(request: GraphQLRequest): GraphQLResponse<MangaPreviewData> =
         throw UnsupportedOperationException("getMangaPreview is not served by this double")
     override suspend fun searchMedia(

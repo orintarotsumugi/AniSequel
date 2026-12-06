@@ -23,6 +23,7 @@ import com.anisequel.data.model.MediaDetailData
 import com.anisequel.data.model.MediaRecommendationsData
 import com.anisequel.data.model.MediaSearchData
 import com.anisequel.data.model.NotificationsData
+import com.anisequel.data.model.PlanningMediaData
 import com.anisequel.data.model.CharacterProfileData
 import com.anisequel.data.model.ReceivedMessagesData
 import com.anisequel.data.model.SaveActivityReplyData
@@ -77,6 +78,21 @@ interface AniListApiService {
     suspend fun getMediaListCollection(
         @Body request: GraphQLRequest
     ): GraphQLResponse<MediaListCollectionData>
+
+    /**
+     * One page of the viewer's PLANNING entries, for Next Up.
+     *
+     * Separate from [getMediaListCollection] because it asks only for Planning,
+     * carries `description` and `tags`, and is paged by `Page` rather than the
+     * legacy `chunk`. It must stay abstract: Retrofit dispatches an abstract
+     * method, while a default body would silently run instead of the request -
+     * the failure documented on the interface itself.
+     */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun getNextUpPlanning(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<PlanningMediaData>
 
     /** A few manga covers for Home's shortcut. See [GraphQLQueries.GET_MANGA_PREVIEW]. */
     @POST("/")

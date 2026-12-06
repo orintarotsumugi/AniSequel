@@ -5322,3 +5322,102 @@ from the tree. The last one was the record of the Dantotsu ports described in 2.
 the ported code and its in-file attribution are unchanged, and removing the file does
 not answer the licence question that section leaves open. `LICENSE` stays: it is the
 project's MIT grant, and the notice was the file that named the conflict.
+
+## 2.9.1: Next Up is one engine behind two Planning lists
+
+Next Up is a deck, a random picker and three local collections over the reader's own
+Planning list. The feature is deliberately one implementation: `domain/discovery`
+owns the media model, filters, relaxation, picker and document; `NextUpViewModel`
+owns the two pools and every transition; the Compose screens in
+`ui/screens/nextup` are shared. `DiscoveryAdapter` is the only seam that knows anime
+from manga - its `facts` choose the card's metadata and its `filterSpecs` choose the
+rules. A third media type would add an adapter, not a second deck.
+
+### The planning read is its own query
+
+The existing list query is the hottest request in the app and omits the synopsis and
+tags the cards and filters need. `GET_NEXT_UP_PLANNING` asks AniList for
+`status: PLANNING` at the server and walks `Page.mediaList` by `hasNextPage`, 50 at a
+time. A page failure fails the whole read; a shortened pool would look like the
+reader had deleted the tail of their list. The completed walk is held in memory only
+because the payload is too large for `SnapshotStore`'s cap, and every account mutation
+clears it with the list caches.
+
+### Ids collide, so type is part of identity
+
+AniList media id 1 is both an anime and a manga. `DiscoveryKey` carries
+`DiscoveryMediaType`, every entry stores it, and the DataStore has one document per
+account *and* type. `NextUpDocument.sanitizedFor` runs on load as a second wall, so a
+copied preference file cannot put a manga id into the anime queue.
+
+### Decisions are local, and undo is a whole snapshot
+
+A swipe never edits AniList. `NextUpDocument.withDecision` removes the key from every
+collection before adding it to one, so moving a title cannot leave a duplicate.
+Undo stores the whole collections-and-picker slice, not the one entry, because queue
+order is meaningful: restoring only the moved key would append it at the wrong place.
+Manual moves, reorders, resets and restore-to-pool clear the undo record, because a
+later undo would otherwise reverse an edit the reader did not ask it to reverse.
+
+### Filters explain an empty deck
+
+`DiscoveryFilterState.match` records missing numeric facts separately from failures;
+an unrated title is not a title that scored zero. `FilterRelaxation.suggest` evaluates
+concrete candidate states against the real pool and returns the count each would
+restore, and only the reader's tap applies one. Missing values are included only
+through the explicit `includeUnknown` switch. A filter change never mutates a
+collection: entries keep their decisions when they stop passing the filters.
+
+Not run on a device here: CI compiles it and the JVM tests cover the engine, storage
+and ViewModel, but the drag feel, the exit animation and the sheet's two-thumb sliders
+still need a phone.
+
+## 2.9.2: Next Up's filters reach the calendar, and the deck stops hiding itself
+
+The 2.9.1 engine was sound but its filter vocabulary was incomplete and several
+Lifecycle edges leaked into what the reader saw. This pass closes those edges. The
+five new rules are still `DiscoveryFilterSpec` instances in the adapters, so the
+sheet, summary, relaxation and tests learn them from the same declaration.
+
+### Dates are exact or unknown
+
+`START_DATE` and `END_DATE` are `DateFilterSpec`s over complete calendar dates,
+stored as epoch-day integers in the existing `ranges` map. AniList dates are fuzzy:
+a title may have a year, or a month and year. Those are reported as unknown and can
+be included through the existing missing-data switch; they are never promoted to
+the first of the month. `POPULARITY` is a separate audience range because a score
+is a verdict and a popularity count is reach. `EXCLUDED_GENRE` and `EXCLUDED_TAG`
+are choice specs with `excludes = true`, so the shared evaluator can veto values
+without a fourth branch for every negative rule.
+
+The active specs are selected once per pool in `matching`, not once per title, and
+`NextUpUiState` now caches its derived pool, eligible list, key map and deck order
+per immutable state instance. The filter sheet counts drafts on `Dispatchers.Default`
+and gives ranges wider than 500 values a continuous slider; Material's tick array
+for a popularity span could otherwise be millions of entries.
+
+### The card is one control
+
+The synopsis is always three lines under an About label, followed by a Full info
+footer. The old nested More control was inside the card's own click target, so one
+tap meant two things, and expanding nine lines could push the deck's action row off
+a small screen. The whole card now opens the shared sheet and merges its semantics.
+The two background stack cards are poster-only: full cards behind the top one were
+composing unseen titles and two empty click targets. The swiped-away card is a
+non-interactive preview, and the swipe stamps are removed from semantics.
+
+### Decisions survive the edges
+
+The notice now carries its media type; switching tabs hides it, so Undo cannot
+reverse the other list while describing this one. Type taps made while restore is
+suspended win over the remembered type. The local collections are drawn under a
+failed Planning read instead of being replaced by the error panel. The planning
+source exposes its repository mutation counter, so a detail-sheet write refreshes
+the loaded deck; a forced refresh requested during a load waits for it instead of
+being dropped. Persistence starts undispatched under `NonCancellable`, and the JSON
+encoding runs on `Dispatchers.Default`.
+
+An empty picker no longer offers a pick that must return empty: it offers filter
+relaxation, or the collections where its titles went. Cache epoch checks and cache
+writes now share one lock, so a Planning write cannot be undone by a fetch that
+started before it.
