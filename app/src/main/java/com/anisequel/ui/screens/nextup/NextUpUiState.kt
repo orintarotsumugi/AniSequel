@@ -14,13 +14,21 @@ import com.anisequel.domain.discovery.FilterSuggestion
 import com.anisequel.domain.discovery.NextUpDocument
 import com.anisequel.domain.discovery.NextUpEntry
 import com.anisequel.domain.discovery.matching
+import kotlin.LazyThreadSafetyMode.NONE
 
 /** The four surfaces of the feature. Kept as state so Back is a state change. */
 enum class NextUpSection { HOME, DECK, PICKER, COLLECTIONS }
 
 data class NextUpNotice(
     val message: String,
-    val canUndo: Boolean = false
+    val canUndo: Boolean = false,
+    /**
+     * The type the message belongs to.
+     *
+     * Undo acts on the selected type. A notice left over from the other tab used
+     * to describe a manga decision while its Undo button reversed an anime one.
+     */
+    val mediaType: DiscoveryMediaType
 )
 
 /** One row of a collection, resolved against the live Planning pool. */
@@ -65,24 +73,37 @@ data class NextUpUiState(
 ) {
     val current: NextUpTypeUi get() = types[selectedType] ?: NextUpTypeUi()
 
-    val adapter: DiscoveryAdapter get() = DiscoveryAdapters.forType(selectedType)
+    val adapter: DiscoveryAdapter by lazy(NONE) {
+        DiscoveryAdapters.forType(selectedType)
+    }
 
-    val specs: List<DiscoveryFilterSpec> get() = adapter.filterSpecs
+    val specs: List<DiscoveryFilterSpec> by lazy(NONE) { adapter.filterSpecs }
 
-    val filters get() = current.document.filters
+    val filters by lazy(NONE) { current.document.filters }
 
-    val decided: Set<DiscoveryKey> get() = current.document.decidedKeys()
+    val decided: Set<DiscoveryKey> by lazy(NONE) { current.document.decidedKeys() }
 
-    /** The filtered pool, including titles already decided. */
-    val matchingPool: List<DiscoveryMedia>
-        get() = current.pool.matching(filters, specs)
+    /**
+     * The filtered pool, including titles already decided.
+     *
+     * These derivations are cached per state instance. Several surfaces read
+     * them in one composition (hero counts, deck, picker, collection rows), and
+     * an uncached pool scan over two thousand Planning titles ran once per read.
+     * Every input is immutable, so the cache cannot go stale; a state update
+     * creates a new instance rather than mutating this one.
+     */
+    val matchingPool: List<DiscoveryMedia> by lazy(NONE) {
+        current.pool.matching(filters, specs)
+    }
 
     /** What the deck and the random picker may still deal. */
-    val eligible: List<DiscoveryMedia>
-        get() = matchingPool.filterNot { it.key in decided }
+    val eligible: List<DiscoveryMedia> by lazy(NONE) {
+        matchingPool.filterNot { it.key in decided }
+    }
 
-    val poolByKey: Map<DiscoveryKey, DiscoveryMedia>
-        get() = current.pool.associateBy { it.key }
+    val poolByKey: Map<DiscoveryKey, DiscoveryMedia> by lazy(NONE) {
+        current.pool.associateBy { it.key }
+    }
 
     /**
      * The deck in key order, narrowed to cards that still pass the filters.
@@ -92,34 +113,29 @@ data class NextUpUiState(
      * the same reason: relaxing a filter brings back titles the deck had been
      * hiding, without reshuffling the ones already seen.
      */
-    val deckCards: List<DiscoveryMedia>
-        get() {
-            val byKey = poolByKey
-            return current.deckOrder.asSequence()
-                .mapNotNull(byKey::get)
-                .filter { it.key !in decided }
-                .filter { filters.match(it, specs).passes }
-                .toList()
-        }
+    val deckCards: List<DiscoveryMedia> by lazy(NONE) {
+        val byKey = poolByKey
+        val playable = eligible.mapTo(HashSet(eligible.size)) { it.key }
+        current.deckOrder.asSequence()
+            .mapNotNull(byKey::get)
+            .filter { it.key in playable }
+            .toList()
+    }
 
-    val activeFilterCount: Int get() = filters.activeCount(specs)
+    val activeFilterCount: Int by lazy(NONE) { filters.activeCount(specs) }
 
-    val filterSummary get() = filters.summary(specs)
+    val filterSummary by lazy(NONE) { filters.summary(specs) }
 
-    val queueMedia: List<Pair<NextUpEntry, DiscoveryMedia?>>
-        get() {
-            val byKey = poolByKey
-            return current.document.queue.map { it to byKey[it.key] }
-        }
+    val queueMedia: List<Pair<NextUpEntry, DiscoveryMedia?>> by lazy(NONE) {
+        current.document.queue.map { it to poolByKey[it.key] }
+    }
 
     /** The first queued title that still passes the filters, for the Home preview. */
-    val nextInQueue: DiscoveryMedia?
-        get() {
-            val byKey = poolByKey
-            return current.document.queue.asSequence()
-                .mapNotNull { byKey[it.key] }
-                .firstOrNull { filters.match(it, specs).passes }
-        }
+    val nextInQueue: DiscoveryMedia? by lazy(NONE) {
+        current.document.queue.asSequence()
+            .mapNotNull { poolByKey[it.key] }
+            .firstOrNull { filters.match(it, specs).passes }
+    }
 
     fun collectionRows(collection: DiscoveryCollection): List<NextUpCollectionRow> {
         val byKey = poolByKey

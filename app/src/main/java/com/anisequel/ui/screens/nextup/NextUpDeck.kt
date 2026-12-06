@@ -1,6 +1,7 @@
 package com.anisequel.ui.screens.nextup
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,8 @@ import com.anisequel.domain.discovery.FilterSummary
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.nova.NovaSurface
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -84,10 +88,19 @@ fun NextUpDeck(
                 onOpenFilters = onOpenFilters
             )
         }
+        if (current.loaded) {
+            current.error?.let { message ->
+                NextUpRefreshFailure(
+                    message = message,
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(horizontal = 18.dp)
+                )
+            }
+        }
 
         when {
             !current.loaded && current.loading -> CenteredLoading(Modifier.weight(1f))
-            current.error != null -> NextUpMessage(
+            current.error != null && !current.loaded -> NextUpMessage(
                 icon = AppVectorIcons.Warning,
                 title = "Couldn't load your Planning list",
                 body = current.error,
@@ -230,7 +243,6 @@ private fun DeckStack(
 ) {
     val cards = state.deckCards
     val top = cards.first()
-    var expanded by remember(top.key) { mutableStateOf(false) }
     var exit by remember { mutableStateOf<ExitCard?>(null) }
     val exitToken = remember { AtomicLong() }
 
@@ -262,8 +274,6 @@ private fun DeckStack(
                 TopCardLayer(
                     media = top,
                     facts = state.adapter.facts(top),
-                    expanded = expanded,
-                    onToggleExpanded = { expanded = !expanded },
                     onClick = { onOpenDetail(top) },
                     widthPx = widthPx,
                     thresholdPx = threshold,
@@ -308,14 +318,17 @@ private fun StackLayer(media: DiscoveryMedia, depth: Int) {
                 alpha = 1f - depth * 0.18f
             }
     ) {
-        DiscoveryCard(
-            media = media,
-            facts = emptyList(),
-            expanded = false,
-            onToggleExpanded = {},
-            onClick = {},
-            modifier = Modifier.fillMaxSize()
-        )
+        // The two cards behind the top one are deliberately poster-only. They
+        // used to be full DiscoveryCards with a no-op click each: that composed
+        // titles, synopses and two extra click targets underneath the real card,
+        // so a screen reader could focus a card that could not be tapped.
+        NovaSurface(shape = RoundedCornerShape(30.dp)) {
+            NextUpCover(
+                media = media,
+                modifier = Modifier.fillMaxSize(),
+                corner = 0.dp
+            )
+        }
     }
 }
 
@@ -323,54 +336,67 @@ private fun StackLayer(media: DiscoveryMedia, depth: Int) {
 private fun TopCardLayer(
     media: DiscoveryMedia,
     facts: List<DiscoveryFact>,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
     onClick: () -> Unit,
     widthPx: Float,
     thresholdPx: Float,
     enabled: Boolean,
     onCommit: (NextUpSwipe, Float, Float) -> Unit
 ) {
-    val dragX = remember(media.key) { Animatable(0f) }
-    val dragY = remember(media.key) { Animatable(0f) }
+    val drag = remember(media.key) { mutableStateOf(Offset.Zero) }
+    val entrance = remember(media.key) { Animatable(0f) }
     val scope = rememberCoroutineScope()
-
-    fun settle() {
-        scope.launch {
-            launch { dragX.animateTo(0f, ExpressiveMotion.FastSpatial) }
-            launch { dragY.animateTo(0f, ExpressiveMotion.FastSpatial) }
-        }
+    LaunchedEffect(media.key) {
+        entrance.animateTo(1f, ExpressiveMotion.BouncySpatial)
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                translationX = dragX.value
-                translationY = dragY.value
-                rotationZ = nextUpDragRotation(dragX.value, widthPx)
+                val entered = entrance.value
+                alpha = entered
+                scaleX = 0.94f + entered * 0.06f
+                scaleY = 0.94f + entered * 0.06f
+                translationX = drag.value.x
+                translationY = drag.value.y + (1f - entered) * 24.dp.toPx()
+                rotationZ = nextUpDragRotation(drag.value.x, widthPx)
             }
             .then(
                 if (enabled) {
                     Modifier.pointerInput(media.key, widthPx, thresholdPx) {
+                        var settleJob: Job? = null
+                        fun settle() {
+                            settleJob?.cancel()
+                            settleJob = scope.launch {
+                                val start = drag.value
+                                animate(
+                                    initialValue = 0f,
+                                    targetValue = 1f,
+                                    animationSpec = ExpressiveMotion.FastSpatial
+                                ) { value, _ ->
+                                    drag.value = start * (1f - value)
+                                }
+                            }
+                        }
                         detectDragGestures(
+                            onDragStart = { settleJob?.cancel() },
                             onDrag = { change, amount ->
                                 change.consume()
-                                scope.launch {
-                                    dragX.snapTo(dragX.value + amount.x)
-                                    dragY.snapTo(dragY.value + amount.y)
-                                }
+                                // A plain state write, not a coroutine per pointer
+                                // event: the old Animatable.snapTo launched one job
+                                // per frame and could overtake the next drag sample.
+                                drag.value += amount
                             },
                             onDragEnd = {
                                 val action = nextUpSwipeDecision(
-                                    dx = dragX.value,
-                                    dy = dragY.value,
+                                    dx = drag.value.x,
+                                    dy = drag.value.y,
                                     thresholdPx = thresholdPx
                                 )
                                 if (action == NextUpSwipe.NONE) {
                                     settle()
                                 } else {
-                                    onCommit(action, dragX.value, dragY.value)
+                                    onCommit(action, drag.value.x, drag.value.y)
                                 }
                             },
                             onDragCancel = { settle() }
@@ -385,8 +411,6 @@ private fun TopCardLayer(
         DiscoveryCard(
             media = media,
             facts = facts,
-            expanded = expanded,
-            onToggleExpanded = onToggleExpanded,
             onClick = onClick,
             modifier = Modifier.fillMaxSize()
         )
@@ -395,8 +419,8 @@ private fun TopCardLayer(
             color = MaterialTheme.colorScheme.primary,
             alignment = Alignment.CenterStart,
             progress = {
-                if (dragX.value < 0f && abs(dragX.value) > abs(dragY.value)) {
-                    nextUpSwipeProgress(dragX.value, dragY.value, thresholdPx)
+                if (drag.value.x < 0f && abs(drag.value.x) > abs(drag.value.y)) {
+                    nextUpSwipeProgress(drag.value.x, drag.value.y, thresholdPx)
                 } else {
                     0f
                 }
@@ -407,8 +431,8 @@ private fun TopCardLayer(
             color = MaterialTheme.colorScheme.tertiary,
             alignment = Alignment.Center,
             progress = {
-                if (dragY.value < 0f && abs(dragY.value) > abs(dragX.value)) {
-                    nextUpSwipeProgress(dragX.value, dragY.value, thresholdPx)
+                if (drag.value.y < 0f && abs(drag.value.y) > abs(drag.value.x)) {
+                    nextUpSwipeProgress(drag.value.x, drag.value.y, thresholdPx)
                 } else {
                     0f
                 }
@@ -419,8 +443,8 @@ private fun TopCardLayer(
             color = MaterialTheme.colorScheme.error,
             alignment = Alignment.CenterEnd,
             progress = {
-                if (dragX.value > 0f && abs(dragX.value) > abs(dragY.value)) {
-                    nextUpSwipeProgress(dragX.value, dragY.value, thresholdPx)
+                if (drag.value.x > 0f && abs(drag.value.x) > abs(drag.value.y)) {
+                    nextUpSwipeProgress(drag.value.x, drag.value.y, thresholdPx)
                 } else {
                     0f
                 }
@@ -441,7 +465,10 @@ private fun SwipeStamp(
     alignment: Alignment,
     progress: () -> Float
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    // The stamps are drag feedback, not content. Without this they stayed in the
+    // semantics tree at zero alpha, so TalkBack could read "SAVE QUEUE NOT FOR ME"
+    // over every card even when no finger was down.
+    Box(modifier = Modifier.fillMaxSize().clearAndSetSemantics {}) {
         Box(
             modifier = Modifier
                 .align(alignment)
@@ -496,9 +523,7 @@ private fun ExitOverlay(
         DiscoveryCard(
             media = exit.media,
             facts = facts,
-            expanded = false,
-            onToggleExpanded = {},
-            onClick = {},
+            onClick = null,
             modifier = Modifier.fillMaxSize()
         )
     }

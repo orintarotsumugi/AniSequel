@@ -18,13 +18,17 @@ import com.anisequel.domain.discovery.NextUpDocument
 import com.anisequel.domain.discovery.PlanningMediaSource
 import com.anisequel.domain.discovery.DiscoveryAdapters
 import com.anisequel.domain.discovery.matching
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 /**
@@ -54,9 +58,23 @@ class NextUpViewModel(
     val state: StateFlow<NextUpUiState> = _state.asStateFlow()
 
     private val writeMutex = Mutex()
+    private val queuedRefreshes = mutableSetOf<DiscoveryMediaType>()
+    private var selectionTouched = false
 
     init {
         viewModelScope.launch { restore() }
+        viewModelScope.launch {
+            // A Planning write made in the shared detail sheet invalidates the
+            // repository cache but does not reach this ViewModel by itself. The
+            // deck used to keep offering a title that had just left Planning, or
+            // omit one that had just been added, until the process was recreated.
+            source.mutations.drop(1).collect {
+                val state = _state.value
+                if (!state.initializing && state.typeState(state.selectedType).loaded) {
+                    loadPool(state.selectedType, forceRefresh = true)
+                }
+            }
+        }
     }
 
     private suspend fun restore() {
@@ -68,21 +86,32 @@ class NextUpViewModel(
                 .getOrElse { NextUpDocument() }
         }
         _state.update { current ->
+            val selected = if (selectionTouched) current.selectedType else lastType
             current.copy(
-                selectedType = lastType,
+                selectedType = selected,
+                // A type tap while restore was suspended may already have a pool
+                // or a request in flight. Keep that work and replace only the
+                // document; overwriting the whole type state lost the tap and
+                // could land the pool from the wrong type.
                 types = DiscoveryMediaType.entries.associateWith { type ->
-                    NextUpTypeUi(document = documents.getValue(type))
+                    current.typeState(type).copy(document = documents.getValue(type))
                 },
                 initializing = false
             )
         }
-        loadPool(lastType)
+        loadPool(_state.value.selectedType)
     }
 
     /** Switches anime/manga without discarding either side. */
     fun selectType(type: DiscoveryMediaType) {
         if (type == _state.value.selectedType) return
-        _state.update { it.copy(selectedType = type) }
+        selectionTouched = true
+        _state.update {
+            it.copy(
+                selectedType = type,
+                notice = it.notice?.takeIf { notice -> notice.mediaType == type }
+            )
+        }
         viewModelScope.launch {
             runCatching { store.saveLastMediaType(accountId, type) }
         }
@@ -125,15 +154,19 @@ class NextUpViewModel(
      */
     fun loadPool(type: DiscoveryMediaType, forceRefresh: Boolean = false) {
         val current = _state.value.typeState(type)
-        if (current.loading) return
+        if (current.loading) {
+            // Do not drop a pull-to-refresh or a mutation refresh just because a
+            // load happened to be in flight; run it once that load settles.
+            if (forceRefresh) queuedRefreshes += type
+            return
+        }
         updateType(type) { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             source.load(type, forceRefresh).fold(
                 onSuccess = { pool ->
                     updateType(type) { before ->
-                        val existing = before.deckOrder.filter { key ->
-                            pool.any { it.key == key }
-                        }
+                        val poolKeys = pool.mapTo(HashSet(pool.size)) { it.key }
+                        val existing = before.deckOrder.filter { it in poolKeys }
                         val existingSet = existing.toSet()
                         val added = pool.asSequence()
                             .map { it.key }
@@ -171,6 +204,9 @@ class NextUpViewModel(
                     }
                 }
             )
+            if (queuedRefreshes.remove(type)) {
+                loadPool(type, forceRefresh = true)
+            }
         }
     }
 
@@ -245,7 +281,8 @@ class NextUpViewModel(
             _state.update {
                 it.copy(
                     notice = NextUpNotice(
-                        message = "${media.title} is already in ${collection.label}."
+                        message = "${media.title} is already in ${collection.label}.",
+                        mediaType = type
                     )
                 )
             }
@@ -264,7 +301,8 @@ class NextUpViewModel(
             it.copy(
                 notice = NextUpNotice(
                     message = decisionMessage(media.title, collection),
-                    canUndo = document.undo != null
+                    canUndo = document.undo != null,
+                    mediaType = type
                 )
             )
         }
@@ -282,7 +320,8 @@ class NextUpViewModel(
         _state.update {
             it.copy(
                 notice = NextUpNotice(
-                    message = "Undid ${record.entry.title} → ${record.collection.label}."
+                    message = "Undid ${record.entry.title} → ${record.collection.label}.",
+                    mediaType = type
                 )
             )
         }
@@ -308,7 +347,12 @@ class NextUpViewModel(
             )
         }
         _state.update {
-            it.copy(notice = NextUpNotice(message = "Returned ${entry.title} to discovery."))
+            it.copy(
+                notice = NextUpNotice(
+                    message = "Returned ${entry.title} to discovery.",
+                    mediaType = type
+                )
+            )
         }
         recomputeSuggestions(type)
         persist(type)
@@ -355,7 +399,8 @@ class NextUpViewModel(
                 confirmResetRejected = false,
                 notice = NextUpNotice(
                     message = "$count ${if (count == 1) "title" else "titles"} " +
-                        "returned to discovery."
+                        "returned to discovery.",
+                    mediaType = type
                 )
             )
         }
@@ -386,9 +431,15 @@ class NextUpViewModel(
 
     /** Applies a relaxation the reader explicitly tapped. */
     fun applySuggestion(suggestion: FilterSuggestion) {
+        val type = _state.value.selectedType
         applyFilters(suggestion.filters)
         _state.update {
-            it.copy(notice = NextUpNotice(message = "Applied: ${suggestion.title}."))
+            it.copy(
+                notice = NextUpNotice(
+                    message = "Applied: ${suggestion.title}.",
+                    mediaType = type
+                )
+            )
         }
     }
 
@@ -433,21 +484,27 @@ class NextUpViewModel(
      * last. This converges on the newest state no matter which coroutine wins.
      */
     private fun persist(type: DiscoveryMediaType) {
-        viewModelScope.launch {
-            writeMutex.withLock {
-                val document = _state.value.typeState(type).document
-                runCatching { store.save(accountId, type, document) }
-                    .onFailure { failure ->
-                        _state.update {
-                            it.copy(
-                                notice = NextUpNotice(
-                                    message = "Couldn't save Next Up: " +
-                                        (failure.message ?: "storage error."),
-                                    canUndo = false
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // Start now and do not let leaving the screen cancel a decision the
+            // reader already saw acknowledged. A queued launch could be cancelled
+            // before its first line, which lost the write entirely.
+            withContext(NonCancellable) {
+                writeMutex.withLock {
+                    val document = _state.value.typeState(type).document
+                    runCatching { store.save(accountId, type, document) }
+                        .onFailure { failure ->
+                            _state.update {
+                                it.copy(
+                                    notice = NextUpNotice(
+                                        message = "Couldn't save Next Up: " +
+                                            (failure.message ?: "storage error."),
+                                        canUndo = false,
+                                        mediaType = type
+                                    )
                                 )
-                            )
+                            }
                         }
-                    }
+                }
             }
         }
     }

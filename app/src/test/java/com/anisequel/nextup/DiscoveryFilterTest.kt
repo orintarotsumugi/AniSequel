@@ -5,7 +5,9 @@ import com.anisequel.domain.discovery.DiscoveryFilterId
 import com.anisequel.domain.discovery.DiscoveryFilterState
 import com.anisequel.domain.discovery.GenreMatchMode
 import com.anisequel.domain.discovery.MangaDiscoveryAdapter
+import com.anisequel.domain.discovery.formatDiscoveryDate
 import com.anisequel.domain.discovery.matching
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -102,9 +104,14 @@ class DiscoveryFilterTest {
         assertEquals(
             setOf(
                 DiscoveryFilterId.GENRE,
+                DiscoveryFilterId.EXCLUDED_GENRE,
                 DiscoveryFilterId.TAG,
+                DiscoveryFilterId.EXCLUDED_TAG,
                 DiscoveryFilterId.YEAR,
+                DiscoveryFilterId.START_DATE,
+                DiscoveryFilterId.END_DATE,
                 DiscoveryFilterId.SCORE,
+                DiscoveryFilterId.POPULARITY,
                 DiscoveryFilterId.FORMAT,
                 DiscoveryFilterId.RELEASE_STATUS,
                 DiscoveryFilterId.EPISODES,
@@ -116,9 +123,14 @@ class DiscoveryFilterTest {
         assertEquals(
             setOf(
                 DiscoveryFilterId.GENRE,
+                DiscoveryFilterId.EXCLUDED_GENRE,
                 DiscoveryFilterId.TAG,
+                DiscoveryFilterId.EXCLUDED_TAG,
                 DiscoveryFilterId.YEAR,
+                DiscoveryFilterId.START_DATE,
+                DiscoveryFilterId.END_DATE,
                 DiscoveryFilterId.SCORE,
+                DiscoveryFilterId.POPULARITY,
                 DiscoveryFilterId.FORMAT,
                 DiscoveryFilterId.RELEASE_STATUS,
                 DiscoveryFilterId.CHAPTERS,
@@ -146,4 +158,81 @@ class DiscoveryFilterTest {
         assertEquals(24, show.anime?.episodes)
         assertEquals(null, show.manga)
     }
+
+    @Test
+    fun `an excluded genre vetoes a title while the positive genre still requires one`() {
+        val pool = listOf(
+            anime(1, genres = listOf("Action", "Ecchi")),
+            anime(2, genres = listOf("Action")),
+            anime(3, genres = listOf("Comedy"))
+        )
+        val filters = DiscoveryFilterState(
+            choices = mapOf(
+                DiscoveryFilterId.GENRE to setOf("Action"),
+                DiscoveryFilterId.EXCLUDED_GENRE to setOf("Ecchi")
+            )
+        )
+        assertEquals(
+            listOf(2),
+            pool.matching(filters, AnimeDiscoveryAdapter.filterSpecs).map { it.key.mediaId }
+        )
+        assertEquals(
+            setOf(DiscoveryFilterId.EXCLUDED_GENRE),
+            filters.match(pool[0], AnimeDiscoveryAdapter.filterSpecs).failed
+        )
+    }
+
+    @Test
+    fun `date ranges only trust complete dates and label them consistently`() {
+        val complete = anime(1, startMonth = 4, startDay = 2)
+        val partial = anime(2, startMonth = 4)
+        val day = LocalDate.of(2020, 4, 2).toEpochDay().toInt()
+        val filters = DiscoveryFilterState(
+            ranges = mapOf(DiscoveryFilterId.START_DATE to day..day)
+        )
+        val specs = AnimeDiscoveryAdapter.filterSpecs
+
+        assertTrue(filters.match(complete, specs).passes)
+        assertEquals(
+            "a year-and-month date is not silently promoted to the first of the month",
+            setOf(DiscoveryFilterId.START_DATE),
+            filters.match(partial, specs).unknown
+        )
+        assertFalse(filters.match(partial, specs).passes)
+        assertTrue(filters.copy(includeUnknown = true).match(partial, specs).passes)
+        assertEquals("2 Apr 2020", formatDiscoveryDate(day))
+        assertTrue(
+            filters.summary(specs).any { it.label == "Aired from" && it.value == "2 Apr 2020 – 2 Apr 2020" }
+        )
+    }
+
+    @Test
+    fun `popularity is a real audience filter and not conflated with score`() {
+        val niche = anime(1, score = 95, popularity = 12)
+        val popular = anime(2, score = 70, popularity = 90_000)
+        val filters = DiscoveryFilterState(
+            ranges = mapOf(DiscoveryFilterId.POPULARITY to 50_000..100_000)
+        )
+        val specs = AnimeDiscoveryAdapter.filterSpecs
+        assertEquals(
+            listOf(2),
+            listOf(niche, popular).matching(filters, specs).map { it.key.mediaId }
+        )
+    }
+
+    @Test
+    fun `an excluded tag vetoes only the titles carrying it`() {
+        val pool = listOf(
+            anime(1, tags = listOf("Isekai", "Time Skip")),
+            anime(2, tags = listOf("Time Skip"))
+        )
+        val filters = DiscoveryFilterState(
+            choices = mapOf(DiscoveryFilterId.EXCLUDED_TAG to setOf("Isekai"))
+        )
+        assertEquals(
+            listOf(2),
+            pool.matching(filters, AnimeDiscoveryAdapter.filterSpecs).map { it.key.mediaId }
+        )
+    }
+
 }

@@ -21,7 +21,10 @@ class NextUpStoredStateTest {
     fun `a document survives the stored round trip`() {
         val filters = DiscoveryFilterState(
             choices = mapOf(DiscoveryFilterId.GENRE to setOf("Action", "Comedy")),
-            ranges = mapOf(DiscoveryFilterId.YEAR to 2010..2020),
+            ranges = mapOf(
+                DiscoveryFilterId.YEAR to 2010..2020,
+                DiscoveryFilterId.START_DATE to 15_000..16_000
+            ),
             genreMatch = GenreMatchMode.ALL,
             includeUnknown = true
         )

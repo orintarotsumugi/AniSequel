@@ -39,14 +39,14 @@ object FilterRelaxation {
         limit: Int = 5
     ): List<FilterSuggestion> {
         if (items.isEmpty()) return emptyList()
-        val currentCount = items.count { filters.match(it, specs).passes }
+        val currentCount = items.matching(filters, specs).size
         if (currentCount > 0) return emptyList()
 
         val candidates = mutableListOf<FilterSuggestion>()
 
         fun add(proposal: FilterProposal) {
             if (proposal.filters == filters) return
-            val count = items.count { proposal.filters.match(it, specs).passes }
+            val count = items.matching(proposal.filters, specs).size
             if (count <= currentCount) return
             // The same resulting state can be reached by two routes (for
             // example, clearing the only selected genre and clearing all
@@ -83,10 +83,12 @@ object FilterRelaxation {
     ): FilterProposal? {
         if (filters.includeUnknown) return null
         val candidate = filters.copy(includeUnknown = true)
-        val count = items.count { candidate.match(it, specs).passes }
+        val count = items.matching(candidate, specs).size
         if (count == 0) return null
         val nouns = specs
-            .filter { it.control == DiscoveryFilterControl.RANGE && it.isActive(filters) }
+            .filter {
+                it.control != DiscoveryFilterControl.CHOICES && it.isActive(filters)
+            }
             .filter { spec -> items.any { spec.value(it) == null } }
             .map { it.missingNoun ?: it.label.lowercase(Locale.ROOT) }
             .distinct()
@@ -153,7 +155,10 @@ object FilterRelaxation {
                     detail = if (tags.size == 1) {
                         "Stop requiring the ${tags.first()} tag."
                     } else {
-                        "Stop requiring all ${tags.size} selected tags."
+                        // Tags match ANY, so "all selected tags" was a claim the
+                        // engine never made and sent readers looking for a mode
+                        // switch that does not exist.
+                        "Stop requiring any of the ${tags.size} selected tags."
                     },
                     filters = filters.withChoice(DiscoveryFilterId.TAG, emptySet())
                 )
@@ -165,13 +170,24 @@ object FilterRelaxation {
             .filter { filters.choices(it.id).isNotEmpty() }
             .forEach { spec ->
                 val label = spec.label.lowercase(Locale.ROOT)
-                add(
-                    FilterProposal(
-                        title = "Clear the $label filter",
-                        detail = "Keep the rest of your filters and include every $label.",
-                        filters = filters.withChoice(spec.id, emptySet())
+                if (spec.excludes) {
+                    val noun = spec.label.removePrefix("Exclude ").lowercase(Locale.ROOT)
+                    add(
+                        FilterProposal(
+                            title = "Stop excluding $noun",
+                            detail = "Keep the rest of your filters and allow those $noun again.",
+                            filters = filters.withChoice(spec.id, emptySet())
+                        )
                     )
-                )
+                } else {
+                    add(
+                        FilterProposal(
+                            title = "Clear the $label filter",
+                            detail = "Keep the rest of your filters and include every $label.",
+                            filters = filters.withChoice(spec.id, emptySet())
+                        )
+                    )
+                }
             }
     }
 
@@ -181,7 +197,7 @@ object FilterRelaxation {
         specs: List<DiscoveryFilterSpec>
     ): List<FilterProposal> = buildList {
         specs
-            .filter { it.control == DiscoveryFilterControl.RANGE }
+            .filter { it.control != DiscoveryFilterControl.CHOICES }
             .forEach { spec ->
                 val range = filters.range(spec.id) ?: return@forEach
                 val bounds = spec.bounds(items)
@@ -193,7 +209,7 @@ object FilterRelaxation {
                     FilterProposal(
                         title = "Widen the $label range",
                         detail = "Include every $label in your Planning list " +
-                            "(${widened.first}–${widened.last}).",
+                            "(${spec.rangeLabel(widened)}).",
                         filters = filters.withRange(spec.id, widened)
                     )
                 )

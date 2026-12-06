@@ -108,4 +108,31 @@ class FilterRelaxationTest {
         )
         assertTrue(FilterRelaxation.suggest(pool, filters, specs, limit = 3).size <= 3)
     }
+
+    @Test
+    fun `a date range suggests widening with readable dates`() {
+        val dated = listOf(
+            anime(1, startMonth = 4, startDay = 2),
+            anime(2, startMonth = 5, startDay = 8)
+        )
+        val day = java.time.LocalDate.of(2020, 4, 2).toEpochDay().toInt()
+        val filters = DiscoveryFilterState(
+            ranges = mapOf(DiscoveryFilterId.START_DATE to day..day)
+        )
+        assertTrue(dated.matching(filters, specs).isNotEmpty())
+        val suggestions = FilterRelaxation.suggest(
+            items = dated,
+            filters = filters.copy(ranges = mapOf(
+                DiscoveryFilterId.START_DATE to
+                    (day + 1)..(day + 1)
+            )),
+            specs = specs
+        )
+        assertTrue(suggestions.isNotEmpty())
+        assertTrue(
+            "date relaxation must use the formatted range, not raw epoch days",
+            suggestions.any { it.detail.contains("Apr 2020") || it.detail.contains("May 2020") }
+        )
+    }
+
 }

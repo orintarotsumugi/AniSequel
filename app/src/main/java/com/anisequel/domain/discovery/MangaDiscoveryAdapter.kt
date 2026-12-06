@@ -52,11 +52,27 @@ object MangaDiscoveryAdapter : DiscoveryAdapter {
             valuesOf = { it.genres.toSet() }
         ),
         ChoiceFilterSpec(
+            id = DiscoveryFilterId.EXCLUDED_GENRE,
+            label = "Exclude genres",
+            group = DiscoveryFilterGroup.STORY,
+            optionSource = { items -> items.flatMap { it.genres }.distinct().sorted() },
+            valuesOf = { it.genres.toSet() },
+            excludes = true
+        ),
+        ChoiceFilterSpec(
             id = DiscoveryFilterId.TAG,
             label = "Tags",
             group = DiscoveryFilterGroup.STORY,
             optionSource = { items -> topValues(items, limit = 40) { it.tags } },
             valuesOf = { it.tags.toSet() }
+        ),
+        ChoiceFilterSpec(
+            id = DiscoveryFilterId.EXCLUDED_TAG,
+            label = "Exclude tags",
+            group = DiscoveryFilterGroup.STORY,
+            optionSource = { items -> topValues(items, limit = 40) { it.tags } },
+            valuesOf = { it.tags.toSet() },
+            excludes = true
         ),
         RangeFilterSpec(
             id = DiscoveryFilterId.YEAR,
@@ -64,6 +80,20 @@ object MangaDiscoveryAdapter : DiscoveryAdapter {
             group = DiscoveryFilterGroup.RELEASE,
             missingNoun = "year",
             valueOf = { it.year }
+        ),
+        DateFilterSpec(
+            id = DiscoveryFilterId.START_DATE,
+            label = "Published from",
+            group = DiscoveryFilterGroup.RELEASE,
+            missingNoun = "start date",
+            valueOf = { it.startDateDay }
+        ),
+        DateFilterSpec(
+            id = DiscoveryFilterId.END_DATE,
+            label = "Published until",
+            group = DiscoveryFilterGroup.RELEASE,
+            missingNoun = "end date",
+            valueOf = { it.endDateDay }
         ),
         ChoiceFilterSpec(
             id = DiscoveryFilterId.FORMAT,
@@ -90,9 +120,16 @@ object MangaDiscoveryAdapter : DiscoveryAdapter {
         RangeFilterSpec(
             id = DiscoveryFilterId.SCORE,
             label = "Score",
-            group = DiscoveryFilterGroup.STORY,
+            group = DiscoveryFilterGroup.AUDIENCE,
             missingNoun = "score",
             valueOf = { it.averageScore }
+        ),
+        RangeFilterSpec(
+            id = DiscoveryFilterId.POPULARITY,
+            label = "Popularity",
+            group = DiscoveryFilterGroup.AUDIENCE,
+            missingNoun = "popularity",
+            valueOf = { it.popularity }
         ),
         RangeFilterSpec(
             id = DiscoveryFilterId.CHAPTERS,

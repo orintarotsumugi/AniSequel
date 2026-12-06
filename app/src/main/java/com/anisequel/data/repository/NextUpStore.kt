@@ -10,7 +10,9 @@ import com.anisequel.data.model.StoredNextUpState
 import com.anisequel.domain.discovery.DiscoveryMediaType
 import com.anisequel.domain.discovery.NextUpDocument
 import com.squareup.moshi.Moshi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
@@ -68,7 +70,12 @@ class NextUpPreferences(private val context: Context) : NextUpStore {
         type: DiscoveryMediaType,
         document: NextUpDocument
     ) {
-        val encoded = adapter.toJson(StoredNextUpState.from(document))
+        // A decision plus its undo snapshot can be large, and serialising it on
+        // the caller's main thread was a visible hitch on every swipe. The
+        // encoding is pure CPU, so Default rather than IO.
+        val encoded = withContext(Dispatchers.Default) {
+            adapter.toJson(StoredNextUpState.from(document))
+        }
         context.nextUpDataStore.edit { preferences ->
             preferences[stateKey(accountId, type)] = encoded
         }

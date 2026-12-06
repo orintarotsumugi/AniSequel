@@ -1,5 +1,6 @@
 package com.anisequel.ui.screens.nextup
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +16,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,6 +32,7 @@ import com.anisequel.domain.discovery.DiscoveryPickStatus
 import com.anisequel.domain.discovery.FilterSuggestion
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveSegmentedBar
 
@@ -79,10 +80,19 @@ fun NextUpPicker(
                 onOpenFilters = onOpenFilters
             )
         }
+        if (current.loaded) {
+            current.error?.let { message ->
+                NextUpRefreshFailure(
+                    message = message,
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(horizontal = 18.dp)
+                )
+            }
+        }
 
         when {
             !current.loaded && current.loading -> PickerLoading()
-            current.error != null -> NextUpMessage(
+            current.error != null && !current.loaded -> NextUpMessage(
                 icon = AppVectorIcons.Warning,
                 title = "Couldn't load your Planning list",
                 body = current.error,
@@ -183,7 +193,6 @@ private fun PickerResult(
     onPick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember(pick.key) { mutableStateOf(false) }
     Column(modifier = modifier) {
         Row(
             modifier = Modifier
@@ -210,17 +219,24 @@ private fun PickerResult(
                 )
             }
         }
+        val entry = remember(pick.key) { Animatable(0f) }
+        LaunchedEffect(pick.key) {
+            entry.animateTo(1f, ExpressiveMotion.BouncySpatial)
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp)
+                .graphicsLayer {
+                    alpha = entry.value
+                    scaleX = 0.94f + entry.value * 0.06f
+                    scaleY = 0.94f + entry.value * 0.06f
+                }
         ) {
             DiscoveryCard(
                 media = pick,
                 facts = state.adapter.facts(pick),
-                expanded = expanded,
-                onToggleExpanded = { expanded = !expanded },
                 onClick = { onOpenDetail(pick) },
                 modifier = Modifier
                     .fillMaxSize()
@@ -328,6 +344,16 @@ private fun PickerPrompt(
         actionLabel = when (status) {
             DiscoveryPickStatus.EMPTY_QUEUE -> "Switch to Surprise Me"
             DiscoveryPickStatus.EXHAUSTED -> "Start over"
+            // "Pick for me" here used to re-run a pick that was guaranteed to
+            // return EMPTY again. The filters are the narrowing that can be
+            // undone; when there are none, the collections are where the titles
+            // went and where they can be restored from.
+            DiscoveryPickStatus.EMPTY -> if (state.activeFilterCount > 0) {
+                "Edit filters"
+            } else {
+                "Open Saved"
+            }
+
             else -> "Pick for me"
         },
         onAction = when (status) {
@@ -339,11 +365,23 @@ private fun PickerPrompt(
             }
 
             DiscoveryPickStatus.EXHAUSTED -> onRestart
+            DiscoveryPickStatus.EMPTY -> if (state.activeFilterCount > 0) {
+                onOpenFilters
+            } else {
+                { onOpenCollections(DiscoveryCollection.SAVED) }
+            }
+
             else -> onPick
         },
         secondaryLabel = when (status) {
             DiscoveryPickStatus.EMPTY_QUEUE -> "Open Next Queue"
             DiscoveryPickStatus.EXHAUSTED -> "Edit filters"
+            DiscoveryPickStatus.EMPTY -> if (state.activeFilterCount > 0) {
+                "Open Saved"
+            } else {
+                "Not Interested"
+            }
+
             else -> null
         },
         onSecondary = when (status) {
@@ -352,6 +390,12 @@ private fun PickerPrompt(
             }
 
             DiscoveryPickStatus.EXHAUSTED -> onOpenFilters
+            DiscoveryPickStatus.EMPTY -> if (state.activeFilterCount > 0) {
+                { onOpenCollections(DiscoveryCollection.SAVED) }
+            } else {
+                { onOpenCollections(DiscoveryCollection.NOT_INTERESTED) }
+            }
+
             else -> null
         }
     )

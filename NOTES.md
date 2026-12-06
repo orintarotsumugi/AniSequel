@@ -5371,3 +5371,53 @@ collection: entries keep their decisions when they stop passing the filters.
 Not run on a device here: CI compiles it and the JVM tests cover the engine, storage
 and ViewModel, but the drag feel, the exit animation and the sheet's two-thumb sliders
 still need a phone.
+
+## 2.9.2: Next Up's filters reach the calendar, and the deck stops hiding itself
+
+The 2.9.1 engine was sound but its filter vocabulary was incomplete and several
+Lifecycle edges leaked into what the reader saw. This pass closes those edges. The
+five new rules are still `DiscoveryFilterSpec` instances in the adapters, so the
+sheet, summary, relaxation and tests learn them from the same declaration.
+
+### Dates are exact or unknown
+
+`START_DATE` and `END_DATE` are `DateFilterSpec`s over complete calendar dates,
+stored as epoch-day integers in the existing `ranges` map. AniList dates are fuzzy:
+a title may have a year, or a month and year. Those are reported as unknown and can
+be included through the existing missing-data switch; they are never promoted to
+the first of the month. `POPULARITY` is a separate audience range because a score
+is a verdict and a popularity count is reach. `EXCLUDED_GENRE` and `EXCLUDED_TAG`
+are choice specs with `excludes = true`, so the shared evaluator can veto values
+without a fourth branch for every negative rule.
+
+The active specs are selected once per pool in `matching`, not once per title, and
+`NextUpUiState` now caches its derived pool, eligible list, key map and deck order
+per immutable state instance. The filter sheet counts drafts on `Dispatchers.Default`
+and gives ranges wider than 500 values a continuous slider; Material's tick array
+for a popularity span could otherwise be millions of entries.
+
+### The card is one control
+
+The synopsis is always three lines under an About label, followed by a Full info
+footer. The old nested More control was inside the card's own click target, so one
+tap meant two things, and expanding nine lines could push the deck's action row off
+a small screen. The whole card now opens the shared sheet and merges its semantics.
+The two background stack cards are poster-only: full cards behind the top one were
+composing unseen titles and two empty click targets. The swiped-away card is a
+non-interactive preview, and the swipe stamps are removed from semantics.
+
+### Decisions survive the edges
+
+The notice now carries its media type; switching tabs hides it, so Undo cannot
+reverse the other list while describing this one. Type taps made while restore is
+suspended win over the remembered type. The local collections are drawn under a
+failed Planning read instead of being replaced by the error panel. The planning
+source exposes its repository mutation counter, so a detail-sheet write refreshes
+the loaded deck; a forced refresh requested during a load waits for it instead of
+being dropped. Persistence starts undispatched under `NonCancellable`, and the JSON
+encoding runs on `Dispatchers.Default`.
+
+An empty picker no longer offers a pick that must return empty: it offers filter
+relaxation, or the collections where its titles went. Cache epoch checks and cache
+writes now share one lock, so a Planning write cannot be undone by a fetch that
+started before it.

@@ -1,5 +1,7 @@
 package com.anisequel.domain.discovery
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -20,7 +22,14 @@ enum class DiscoveryFilterId {
     CHAPTERS,
     VOLUMES,
     SEASON,
-    STUDIO
+    STUDIO,
+
+    /** Negative rules: the title must carry none of these. */
+    EXCLUDED_GENRE,
+    EXCLUDED_TAG,
+    START_DATE,
+    END_DATE,
+    POPULARITY
 }
 
 /** The headings the sheet groups filters under. */
@@ -28,10 +37,11 @@ enum class DiscoveryFilterGroup(val label: String) {
     STORY("Story"),
     RELEASE("Release"),
     LENGTH("Length"),
-    PRODUCTION("Production")
+    PRODUCTION("Production"),
+    AUDIENCE("Audience")
 }
 
-enum class DiscoveryFilterControl { CHOICES, RANGE }
+enum class DiscoveryFilterControl { CHOICES, RANGE, DATE_RANGE }
 
 /** Whether two selected genres must both be present or either one is enough. */
 enum class GenreMatchMode(val label: String) {
@@ -84,11 +94,23 @@ interface DiscoveryFilterSpec {
     /** This title's numeric value for a range rule, or null when AniList has none. */
     fun value(item: DiscoveryMedia): Int? = null
 
-    /** The slider bounds for a range rule over the current pool. */
+    /** The slider or date bounds for a range rule over the current pool. */
     fun bounds(items: List<DiscoveryMedia>): IntRange = IntRange.EMPTY
 
     /** A human label for a stored choice value ("TV_SHORT" -> "TV Short"). */
     fun optionLabel(value: String): String = value
+
+    /**
+     * Whether the selected values are a veto instead of a requirement.
+     *
+     * Only the dedicated excluded-genre and excluded-tag specs set this; putting
+     * it on the same chip row as positive values would make one tap mean two
+     * different things.
+     */
+    val excludes: Boolean get() = false
+
+    /** How a range reads in the summary and relaxation copy. */
+    fun rangeLabel(range: IntRange): String = "${range.first}–${range.last}"
 
     fun isActive(filters: DiscoveryFilterState): Boolean =
         filters.choices[id].orEmpty().isNotEmpty() || filters.ranges[id] != null
@@ -101,7 +123,8 @@ class ChoiceFilterSpec(
     override val group: DiscoveryFilterGroup,
     private val optionSource: (List<DiscoveryMedia>) -> List<String>,
     private val valuesOf: (DiscoveryMedia) -> Set<String>,
-    private val display: (String) -> String = { it }
+    private val display: (String) -> String = { it },
+    override val excludes: Boolean = false
 ) : DiscoveryFilterSpec {
     override val control: DiscoveryFilterControl = DiscoveryFilterControl.CHOICES
 
@@ -136,6 +159,44 @@ class RangeFilterSpec(
         return values.min()..values.max()
     }
 }
+
+/**
+ * A range over complete calendar dates, stored as epoch-day integers.
+ *
+ * AniList dates are fuzzy: a title may have only a year, or a month and year.
+ * Those values are deliberately reported as unknown rather than coerced to the
+ * first of the month - a "January 1" range must not claim to know a day AniList
+ * never supplied. Completeness is decided by `DiscoveryMedia` before the value
+ * reaches this spec.
+ */
+class DateFilterSpec(
+    override val id: DiscoveryFilterId,
+    override val label: String,
+    override val group: DiscoveryFilterGroup,
+    override val missingNoun: String,
+    private val valueOf: (DiscoveryMedia) -> Int?
+) : DiscoveryFilterSpec {
+    override val control: DiscoveryFilterControl = DiscoveryFilterControl.DATE_RANGE
+
+    override fun value(item: DiscoveryMedia): Int? = valueOf(item)
+
+    override fun bounds(items: List<DiscoveryMedia>): IntRange {
+        val values = items.mapNotNull(valueOf)
+        if (values.isEmpty()) return IntRange.EMPTY
+        return values.min()..values.max()
+    }
+
+    override fun rangeLabel(range: IntRange): String =
+        "${formatDiscoveryDate(range.first)} – ${formatDiscoveryDate(range.last)}"
+}
+
+/** A stable, English date label for summaries and tests. */
+fun formatDiscoveryDate(epochDay: Int): String =
+    runCatching {
+        LocalDate.ofEpochDay(epochDay.toLong()).format(DATE_FORMAT)
+    }.getOrDefault(epochDay.toString())
+
+private val DATE_FORMAT = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
 /**
  * The active filter selection for one media type.
@@ -176,13 +237,13 @@ data class DiscoveryFilterState(
 
     fun cleared(): DiscoveryFilterState = DiscoveryFilterState()
 
-    fun activeCount(specs: List<DiscoveryFilterSpec>): Int =
-        specs.count { it.isActive(this) } +
-            if (includeUnknown && specs.any { it.control == DiscoveryFilterControl.RANGE && it.isActive(this) }) {
-                1
-            } else {
-                0
-            }
+    fun activeCount(specs: List<DiscoveryFilterSpec>): Int {
+        val rules = specs.count { it.isActive(this) }
+        val missingData = includeUnknown && specs.any {
+            it.control != DiscoveryFilterControl.CHOICES && it.isActive(this)
+        }
+        return rules + if (missingData) 1 else 0
+    }
 
     fun summary(specs: List<DiscoveryFilterSpec>): List<FilterSummary> = buildList {
         specs.forEach { spec ->
@@ -205,18 +266,22 @@ data class DiscoveryFilterState(
                     }
                 }
 
-                DiscoveryFilterControl.RANGE -> {
+                DiscoveryFilterControl.RANGE, DiscoveryFilterControl.DATE_RANGE -> {
                     val range = range(spec.id) ?: return@forEach
                     add(
                         FilterSummary(
                             label = spec.label,
-                            value = "${range.first}–${range.last}"
+                            value = spec.rangeLabel(range)
                         )
                     )
                 }
             }
         }
-        if (includeUnknown && specs.any { it.control == DiscoveryFilterControl.RANGE && it.isActive(this@DiscoveryFilterState) }) {
+        if (includeUnknown && specs.any {
+                it.control != DiscoveryFilterControl.CHOICES &&
+                    it.isActive(this@DiscoveryFilterState)
+            }
+        ) {
             add(FilterSummary("Missing data", "Included"))
         }
     }
@@ -229,26 +294,38 @@ data class DiscoveryFilterState(
      * one. Tags are always ANY: a title carrying every selected tag is a much
      * narrower request than a reader means by a tag chip.
      */
-    fun match(item: DiscoveryMedia, specs: List<DiscoveryFilterSpec>): FilterMatch {
+    fun match(item: DiscoveryMedia, specs: List<DiscoveryFilterSpec>): FilterMatch =
+        matchActive(item, specs.filter { it.isActive(this) })
+
+    /**
+     * Evaluates a pre-filtered active rule set.
+     *
+     * Split out so [matching] can decide which specs are active once for the
+     * whole pool instead of once per title. The List page can hold two thousand
+     * Planning entries; a filter slider used to re-walk every spec for each one.
+     */
+    internal fun matchActive(
+        item: DiscoveryMedia,
+        activeSpecs: List<DiscoveryFilterSpec>
+    ): FilterMatch {
         val failed = mutableSetOf<DiscoveryFilterId>()
         val unknown = mutableSetOf<DiscoveryFilterId>()
-        specs.forEach { spec ->
-            if (!spec.isActive(this)) return@forEach
+        activeSpecs.forEach { spec ->
             when (spec.control) {
                 DiscoveryFilterControl.CHOICES -> {
                     val selected = choices(spec.id)
+                    if (selected.isEmpty()) return@forEach
                     val values = spec.values(item)
-                    val matches = if (spec.id == DiscoveryFilterId.GENRE &&
-                        genreMatch == GenreMatchMode.ALL
-                    ) {
-                        values.containsAll(selected)
-                    } else {
-                        values.any { it in selected }
+                    val matches = when {
+                        spec.excludes -> values.none { it in selected }
+                        spec.id == DiscoveryFilterId.GENRE &&
+                            genreMatch == GenreMatchMode.ALL -> values.containsAll(selected)
+                        else -> values.any { it in selected }
                     }
                     if (!matches) failed += spec.id
                 }
 
-                DiscoveryFilterControl.RANGE -> {
+                DiscoveryFilterControl.RANGE, DiscoveryFilterControl.DATE_RANGE -> {
                     val range = range(spec.id) ?: return@forEach
                     val value = spec.value(item)
                     when {
@@ -258,7 +335,11 @@ data class DiscoveryFilterState(
                 }
             }
         }
-        return FilterMatch(failed = failed, unknown = unknown, includeUnknown = includeUnknown)
+        return FilterMatch(
+            failed = failed,
+            unknown = unknown,
+            includeUnknown = includeUnknown
+        )
     }
 }
 
@@ -266,7 +347,10 @@ data class DiscoveryFilterState(
 fun List<DiscoveryMedia>.matching(
     filters: DiscoveryFilterState,
     specs: List<DiscoveryFilterSpec>
-): List<DiscoveryMedia> = filter { filters.match(it, specs).passes }
+): List<DiscoveryMedia> {
+    val active = specs.filter { it.isActive(filters) }
+    return filter { filters.matchActive(it, active).passes }
+}
 
 /** The top values for a chip filter, by frequency then name. */
 internal fun topValues(

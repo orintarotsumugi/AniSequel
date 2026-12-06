@@ -4,6 +4,7 @@ import com.anisequel.domain.discovery.DiscoveryAdapters
 import com.anisequel.domain.discovery.DiscoveryMedia
 import com.anisequel.domain.discovery.DiscoveryMediaType
 import com.anisequel.domain.discovery.PlanningMediaSource
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Adapts the repository's Planning read to the discovery engine's type.
@@ -17,6 +18,8 @@ class AniListPlanningSource(
     private val repository: AniListRepository,
     private val userId: Int
 ) : PlanningMediaSource {
+    override val mutations: Flow<Long> = repository.listMutationVersion
+
     override suspend fun load(
         type: DiscoveryMediaType,
         forceRefresh: Boolean

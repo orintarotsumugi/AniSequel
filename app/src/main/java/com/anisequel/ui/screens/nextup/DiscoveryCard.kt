@@ -25,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,25 +45,38 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
  * comparing the two would think the data had failed to load. Only the trailing
  * "open details" affordance and the surrounding controls differ.
  *
- * The synopsis starts collapsed. A Planning synopsis is frequently several
- * paragraphs; letting it size the card makes the stack jump and pushes the deck's
- * action buttons off a small screen. "More" expands in place to a bounded number
- * of lines, and the info page remains the place to read all of it.
+ * The synopsis is always visible but bounded. A Planning synopsis is frequently
+ * several paragraphs; letting it size the card made the stack jump and pushed the
+ * deck's action buttons off a small screen. Three lines say what the title is,
+ * while the whole card stays one tap target for the shared info page: an in-card
+ * "More" used to sit inside the same click target and made a tap mean two things.
  */
 @Composable
 fun DiscoveryCard(
     media: DiscoveryMedia,
     facts: List<DiscoveryFact>,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-    onClick: () -> Unit,
+    /** Null makes the card a non-interactive preview, as the exit overlay needs. */
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     testTag: String = "next_up_card"
 ) {
+    val interaction = if (onClick != null) {
+        Modifier
+            .clickable(onClickLabel = "Open full info", onClick = onClick)
+            // The card is one control, not a pile of loose text nodes: the
+            // title, description and footer are announced together, and there
+            // is no nested click target for TalkBack to get lost in.
+            .semantics(mergeDescendants = true) {}
+    } else {
+        // The swiped-away copy is decoration over state that already moved on.
+        // It used to stay in the semantics tree as a button with an empty click.
+        Modifier.clearAndSetSemantics {}
+    }
+
     NovaSurface(
         modifier = modifier
             .testTag(testTag)
-            .clickable(onClickLabel = "Open details", onClick = onClick),
+            .then(interaction),
         shape = RoundedCornerShape(30.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -150,27 +165,23 @@ fun DiscoveryCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                val synopsis = media.synopsis
-                if (!synopsis.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = synopsis,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (expanded) 9 else 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (expanded) "Less" else "More",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(ExpressiveShapes.pill)
-                            .clickable(onClick = onToggleExpanded)
-                            .padding(horizontal = 4.dp, vertical = 8.dp)
-                    )
-                }
+                Spacer(modifier = Modifier.height(9.dp))
+                Text(
+                    text = "ABOUT",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = media.synopsis?.takeIf { it.isNotBlank() }
+                        ?: "No synopsis on AniList yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -184,6 +195,12 @@ fun DiscoveryCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Full info",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Icon(
                         imageVector = AppVectorIcons.ChevronRight,

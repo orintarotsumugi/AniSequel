@@ -11,11 +11,16 @@ import com.anisequel.domain.discovery.NextUpDocument
 import com.anisequel.domain.discovery.PlanningMediaSource
 import com.anisequel.ui.screens.nextup.NextUpSection
 import com.anisequel.ui.screens.nextup.NextUpViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -66,14 +71,21 @@ class NextUpViewModelTest {
     }
 
     private class FakeSource(
-        private val pools: Map<DiscoveryMediaType, List<DiscoveryMedia>>
+        private val pools: Map<DiscoveryMediaType, List<DiscoveryMedia>>,
+        private val mutationFlow: Flow<Long> = emptyFlow()
     ) : PlanningMediaSource {
         var calls = 0
+        var failNext = false
+        override val mutations: Flow<Long> = mutationFlow
         override suspend fun load(
             type: DiscoveryMediaType,
             forceRefresh: Boolean
         ): Result<List<DiscoveryMedia>> {
             calls += 1
+            if (failNext) {
+                failNext = false
+                return Result.failure(IllegalStateException("offline"))
+            }
             return Result.success(pools[type].orEmpty())
         }
     }
@@ -260,5 +272,119 @@ class NextUpViewModelTest {
         assertEquals(1, vm.state.value.current.document.saved.size)
         assertTrue(vm.state.value.notice?.message?.contains("already in") == true)
     }
+
+    @Test
+    fun `switching type hides the other type's notice so undo cannot act on the wrong one`() =
+        runTest {
+            val vm = viewModel()
+            advanceUntilIdle()
+            vm.decide(anime(1), DiscoveryCollection.SAVED)
+            advanceUntilIdle()
+            assertEquals(DiscoveryMediaType.ANIME, vm.state.value.notice?.mediaType)
+
+            vm.selectType(DiscoveryMediaType.MANGA)
+            advanceUntilIdle()
+            assertNull(
+                "the notice belongs to anime; showing its Undo over manga was the bug",
+                vm.state.value.notice
+            )
+            vm.undo()
+            advanceUntilIdle()
+            assertEquals(
+                "undo on manga must not reverse the anime decision",
+                1,
+                vm.state.value.typeState(DiscoveryMediaType.ANIME).document.saved.size
+            )
+        }
+
+    @Test
+    fun `a type tap during restore is not overwritten by the remembered type`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val store = object : NextUpStore {
+            val documents = mutableMapOf<DiscoveryMediaType, NextUpDocument>()
+            override suspend fun load(accountId: Int, type: DiscoveryMediaType): NextUpDocument {
+                if (type == DiscoveryMediaType.ANIME) gate.await()
+                return documents[type] ?: NextUpDocument()
+            }
+
+            override suspend fun save(
+                accountId: Int,
+                type: DiscoveryMediaType,
+                document: NextUpDocument
+            ) {
+                documents[type] = document
+            }
+
+            override suspend fun lastMediaType(accountId: Int): DiscoveryMediaType? =
+                DiscoveryMediaType.ANIME
+
+            override suspend fun saveLastMediaType(accountId: Int, type: DiscoveryMediaType) = Unit
+        }
+        store.documents[DiscoveryMediaType.MANGA] =
+            NextUpDocument().withDecision(manga(2), DiscoveryCollection.QUEUE, now = 1)
+
+        val vm = NextUpViewModel(
+            FakeSource(
+                mapOf(
+                    DiscoveryMediaType.ANIME to animePool,
+                    DiscoveryMediaType.MANGA to mangaPool
+                )
+            ),
+            store,
+            accountId = 77
+        )
+        runCurrent()
+        vm.selectType(DiscoveryMediaType.MANGA)
+        advanceUntilIdle()
+        assertEquals(DiscoveryMediaType.MANGA, vm.state.value.selectedType)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(
+            "the reader's tap wins over the remembered type",
+            DiscoveryMediaType.MANGA,
+            vm.state.value.selectedType
+        )
+        assertEquals(
+            "the manga document still restores after the merge",
+            1,
+            vm.state.value.typeState(DiscoveryMediaType.MANGA).document.queue.size
+        )
+    }
+
+    @Test
+    fun `a Planning mutation from another screen refreshes the loaded deck`() = runTest {
+        val mutations = MutableStateFlow(0L)
+        val source = FakeSource(
+            mapOf(DiscoveryMediaType.ANIME to animePool),
+            mutationFlow = mutations
+        )
+        val vm = NextUpViewModel(source, FakeStore(), accountId = 77)
+        advanceUntilIdle()
+        assertEquals(1, source.calls)
+
+        mutations.value = 1
+        advanceUntilIdle()
+        assertEquals(
+            "the detail sheet's add-to-Planning must not leave a stale deck",
+            2,
+            source.calls
+        )
+    }
+
+    @Test
+    fun `a failed refresh keeps the loaded pool instead of replacing it with an error`() =
+        runTest {
+            val source = FakeSource(mapOf(DiscoveryMediaType.ANIME to animePool))
+            val vm = NextUpViewModel(source, FakeStore(), accountId = 77)
+            advanceUntilIdle()
+            source.failNext = true
+            vm.refresh()
+            advanceUntilIdle()
+            val current = vm.state.value.typeState(DiscoveryMediaType.ANIME)
+            assertTrue("the pool is still usable offline", current.loaded)
+            assertEquals(animePool.size, current.pool.size)
+            assertEquals("offline", current.error)
+        }
 
 }

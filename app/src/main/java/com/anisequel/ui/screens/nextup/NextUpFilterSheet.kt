@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -20,17 +22,24 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.discovery.ChoiceFilterSpec
+import com.anisequel.domain.discovery.DateFilterSpec
 import com.anisequel.domain.discovery.DiscoveryFilterControl
 import com.anisequel.domain.discovery.DiscoveryFilterGroup
 import com.anisequel.domain.discovery.DiscoveryFilterId
@@ -40,11 +49,17 @@ import com.anisequel.domain.discovery.DiscoveryMedia
 import com.anisequel.domain.discovery.DiscoveryMediaType
 import com.anisequel.domain.discovery.GenreMatchMode
 import com.anisequel.domain.discovery.RangeFilterSpec
+import com.anisequel.domain.discovery.formatDiscoveryDate
 import com.anisequel.domain.discovery.matching
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveSegmentedBar
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -69,7 +84,17 @@ fun NextUpFilterSheet(
     modifier: Modifier = Modifier
 ) {
     var draft by remember(mediaType) { mutableStateOf(active) }
-    val matchCount = remember(draft, pool, specs) { pool.matching(draft, specs).size }
+    var matchCount by remember(mediaType) {
+        mutableIntStateOf(pool.matching(active, specs).size)
+    }
+    LaunchedEffect(draft, pool, specs) {
+        // A slider can emit dozens of drafts per second. Filtering two thousand
+        // titles synchronously in composition made the sheet stutter; the count
+        // now runs off the main thread and a newer draft cancels the old count.
+        matchCount = withContext(Dispatchers.Default) {
+            pool.matching(draft, specs).size
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -149,12 +174,19 @@ fun NextUpFilterSheet(
                                 onDraft = { draft = it }
                             )
 
+                            is DateFilterSpec -> DateSpecSection(
+                                spec = spec,
+                                pool = pool,
+                                draft = draft,
+                                onDraft = { draft = it }
+                            )
+
                             else -> Unit
                         }
                     }
                 }
 
-                if (specs.any { it.control == DiscoveryFilterControl.RANGE }) {
+                if (specs.any { it.control != DiscoveryFilterControl.CHOICES }) {
                     Spacer(modifier = Modifier.height(16.dp))
                     HorizontalDivider()
                     Spacer(modifier = Modifier.height(12.dp))
@@ -169,8 +201,8 @@ fun NextUpFilterSheet(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Titles AniList has no score or count for pass the " +
-                                    "range filters instead of disappearing.",
+                                text = "Titles without a score, count or complete date pass " +
+                                    "the range filters instead of disappearing.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -291,7 +323,15 @@ private fun RangeSpecSection(
     val current = draft.range(spec.id) ?: bounds
     val low = current.first.coerceIn(bounds.first, bounds.last)
     val high = current.last.coerceIn(low, bounds.last)
-    val steps = (bounds.last - bounds.first - 1).coerceAtLeast(0)
+    val span = bounds.last - bounds.first
+    // Popularity spans can be in the millions. Material's Slider allocates a
+    // tick per step and draws them all, so a huge span used to build a tick
+    // array far larger than the screen. Wide ranges are continuous instead.
+    val steps = when {
+        span <= 1 -> 0
+        span <= 500 -> span - 1
+        else -> 0
+    }
 
     Spacer(modifier = Modifier.height(14.dp))
     Row(
@@ -338,6 +378,10 @@ private fun RangeSpecSection(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("next_up_${spec.id.name.lowercase()}_min")
+                    .semantics {
+                        contentDescription = "${spec.label} minimum"
+                        stateDescription = low.toString()
+                    }
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -360,10 +404,153 @@ private fun RangeSpecSection(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("next_up_${spec.id.name.lowercase()}_max")
+                    .semantics {
+                        contentDescription = "${spec.label} maximum"
+                        stateDescription = high.toString()
+                    }
             )
         }
     }
 }
+
+@Composable
+private fun DateSpecSection(
+    spec: DateFilterSpec,
+    pool: List<DiscoveryMedia>,
+    draft: DiscoveryFilterState,
+    onDraft: (DiscoveryFilterState) -> Unit
+) {
+    val bounds = remember(pool, spec.id) { spec.bounds(pool) }
+    if (bounds.isEmpty()) return
+    val stored = draft.range(spec.id) ?: bounds
+    val low = stored.first.coerceIn(bounds.first, bounds.last)
+    val high = stored.last.coerceIn(low, bounds.last)
+    var editing by remember { mutableStateOf<DateEdge?>(null) }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = spec.label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = spec.rangeLabel(low..high),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        DateEdgeButton(
+            label = "From",
+            date = low,
+            onClick = { editing = DateEdge.FROM },
+            modifier = Modifier.weight(1f)
+        )
+        DateEdgeButton(
+            label = "To",
+            date = high,
+            onClick = { editing = DateEdge.TO },
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    editing?.let { edge ->
+        NextUpDatePicker(
+            initialDay = if (edge == DateEdge.FROM) low else high,
+            yearRange = LocalDate.ofEpochDay(bounds.first.toLong()).year..
+                LocalDate.ofEpochDay(bounds.last.toLong()).year,
+            onPicked = { picked ->
+                // Picking past the other edge swaps the ends rather than
+                // silently clamping the chosen date away. An inverted range is
+                // not a useful answer to "start after the end".
+                val next = when (edge) {
+                    DateEdge.FROM -> if (picked <= high) picked..high else high..picked
+                    DateEdge.TO -> if (picked >= low) low..picked else picked..low
+                }
+                onDraft(draft.withRange(spec.id, next))
+                editing = null
+            },
+            onDismiss = { editing = null }
+        )
+    }
+}
+
+private enum class DateEdge { FROM, TO }
+
+@Composable
+private fun DateEdgeButton(
+    label: String,
+    date: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    TextButton(onClick = onClick, modifier = modifier) {
+        Column(horizontalAlignment = Alignment.Start) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = formatDiscoveryDate(date),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NextUpDatePicker(
+    initialDay: Int,
+    yearRange: IntRange,
+    onPicked: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initialDay.toLong() * MILLIS_PER_DAY,
+        yearRange = yearRange
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    state.selectedDateMillis?.let { millis ->
+                        val day = Instant.ofEpochMilli(millis)
+                            .atZone(ZoneOffset.UTC)
+                            .toLocalDate()
+                            .toEpochDay()
+                            .toInt()
+                        onPicked(day)
+                    }
+                },
+                enabled = state.selectedDateMillis != null
+            ) {
+                Text("Set")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    ) {
+        DatePicker(state = state)
+    }
+}
+
+private const val MILLIS_PER_DAY = 86_400_000L
 
 /**
  * Drops a range that covers the pool's whole extent.
@@ -378,7 +565,7 @@ private fun normalize(
     specs: List<DiscoveryFilterSpec>
 ): DiscoveryFilterState {
     var result = draft
-    specs.filterIsInstance<RangeFilterSpec>().forEach { spec ->
+    specs.filter { it.control != DiscoveryFilterControl.CHOICES }.forEach { spec ->
         val range = result.range(spec.id) ?: return@forEach
         val bounds = spec.bounds(pool)
         if (!bounds.isEmpty() && range.first <= bounds.first && range.last >= bounds.last) {

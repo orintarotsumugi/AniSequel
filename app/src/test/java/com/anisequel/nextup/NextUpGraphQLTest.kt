@@ -29,6 +29,8 @@ class NextUpGraphQLTest {
             "volumes",
             "seasonYear",
             "averageScore",
+            "popularity",
+            "endDate",
             "genres",
             "coverImage"
         ).forEach { field ->
