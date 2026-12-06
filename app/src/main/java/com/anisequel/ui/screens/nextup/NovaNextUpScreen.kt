@@ -370,7 +370,7 @@ private fun HeroCard(
     // Decisions can outlive an AniList Planning entry, so count only the
     // decisions that still name a title in this pool. Subtracting the raw set
     // could make Undecided disagree with Planned while both sat on one rail.
-    val undecided = current.pool.size - decided.count { it in state.poolByKey }
+    val undecided = current.pool.size - state.decided.count { it in state.poolByKey }
     val colors = MaterialTheme.colorScheme
     NovaSurface(
         shape = RoundedCornerShape(32.dp),
