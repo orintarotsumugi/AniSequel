@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,7 +30,6 @@ import com.anisequel.domain.discovery.DiscoveryPickSource
 import com.anisequel.domain.discovery.DiscoveryPickStatus
 import com.anisequel.domain.discovery.FilterSuggestion
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveSegmentedBar
@@ -91,7 +89,11 @@ fun NextUpPicker(
         }
 
         when {
-            !current.loaded && current.loading -> PickerLoading()
+            !current.loaded && current.loading -> NextUpLoading(
+                title = "Finding your next ${state.selectedType.label.lowercase()}",
+                body = "Reading every title in Planning. Nothing is skipped or invented.",
+                modifier = Modifier.weight(1f)
+            )
             current.error != null && !current.loaded -> NextUpMessage(
                 icon = AppVectorIcons.Warning,
                 title = "Couldn't load your Planning list",
@@ -101,7 +103,11 @@ fun NextUpPicker(
                 onAction = onRetry
             )
 
-            !current.loaded -> PickerLoading()
+            !current.loaded -> NextUpLoading(
+                title = "Finding your next ${state.selectedType.label.lowercase()}",
+                body = "Reading every title in Planning. Nothing is skipped or invented.",
+                modifier = Modifier.weight(1f)
+            )
             current.pool.isEmpty() -> NextUpMessage(
                 icon = AppVectorIcons.BookmarkAdd,
                 title = "Nothing planned yet",
@@ -285,16 +291,6 @@ private fun PickerResult(
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
-    }
-}
-
-@Composable
-private fun PickerLoading() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        ExpressiveLoadingIndicator(
-            modifier = Modifier.size(30.dp),
-            color = MaterialTheme.colorScheme.primary
-        )
     }
 }
 
