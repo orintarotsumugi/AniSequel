@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.IntSize
  *
  * The press gestures that read these tokens live in `PressModifiers.kt`: they are
  * `Modifier` extensions rather than motion constants, and keeping them here put
- * this file past the 700-line ceiling once the sixth style landed. They stayed in
+ * this file past the file ceiling (700 when it was split; 900 is the current
+ * rule) once the sixth style landed. They stayed in
  * the same package on purpose, so every `import ...expressive.bouncyPress` still
  * resolves and no call site had to move.
  */

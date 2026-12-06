@@ -3,8 +3,9 @@ package com.anisequel.ui.components.expressive
 /**
  * The two press gestures that read [ExpressiveMotion]'s springs.
  *
- * Split out of `ExpressiveMotion.kt` so that file stays under the project's
- * 700-line ceiling after the sixth motion style landed; the tokens themselves are
+ * Split out of `ExpressiveMotion.kt` so that file stays under the project's file
+ * ceiling (700 when it was split; 900 is the current rule) after the sixth motion
+ * style landed; the tokens themselves are
  * still there, and nothing here changed behaviour. Staying in the same package is
  * deliberate - every call site imports `...expressive.bouncyPress` by name, so a
  * different package would have meant editing two dozen files to move one function.

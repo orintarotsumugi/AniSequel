@@ -29,10 +29,12 @@ import java.util.Locale
  * a user taps open, so they are fetched on demand rather than shipped for all
  * ~1,500 relation nodes on every load.
  *
- * ## This file is over the 700-line ceiling, on purpose
+ * ## This file is over the ceiling, on purpose
  *
- * `AGENTS.md` says to keep files under 700 lines and split by responsibility.
- * This one is exempt, and the reason is the two rules above.
+ * `AGENTS.md` says to keep files under 900 lines and split by responsibility.
+ * (It said 700 when this exemption was written; the ceiling moved up to 900 and
+ * this file is over both, so the exemption stands either way.) This one is
+ * exempt, and the reason is the two rules above.
  *
  * The whole file is one responsibility: **what this app asks AniList for**. The
  * reason a field is or is not in a document is its effect on the *other*

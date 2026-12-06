@@ -16,10 +16,10 @@ import com.anisequel.domain.tier.tierLabelInk
  * rows.
  *
  * Split out of [com.anisequel.ui.screens.tier.TierListImageExporter] when the
- * exporter crossed the 700-line ceiling in AGENTS §1. The split is by
- * responsibility rather than by count: this file draws the document around the
- * posters, the exporter draws the posters themselves, and the caption helpers the
- * two share live here because the heading is what established them.
+ * exporter crossed the file ceiling in AGENTS §1 (700 at the time; 900 now). The
+ * split is by responsibility rather than by count: this file draws the document
+ * around the posters, the exporter draws the posters themselves, and the caption
+ * helpers the two share live here because the heading is what established them.
  */
 
 /** White for the score badges drawn over a poster, and any other text on artwork. */

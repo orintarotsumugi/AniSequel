@@ -86,10 +86,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * ## This file is over the 700-line ceiling, on purpose
+ * ## This file is over the ceiling, on purpose
  *
- * `AGENTS.md` says to keep files under 700 lines and split by responsibility.
- * This one is exempt.
+ * `AGENTS.md` says to keep files under 900 lines and split by responsibility.
+ * (It said 700 when this exemption was written; the ceiling moved up to 900 and
+ * this file is over both, so the exemption stands either way.) This one is
+ * exempt.
  *
  * It is one responsibility: **how this app talks to AniList over time**. The
  * caches, the coalescer, the rate-limit errors and the namespace-keyed detail
