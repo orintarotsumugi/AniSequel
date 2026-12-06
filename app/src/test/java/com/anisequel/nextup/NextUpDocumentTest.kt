@@ -177,4 +177,16 @@ class NextUpDocumentTest {
         assertTrue(document.contains(a.key))
         assertFalse(document.contains(DiscoveryKey(DiscoveryMediaType.MANGA, a.key.mediaId)))
     }
+
+    @Test
+    fun `a discovery key has a bundle-safe string form that stays namespaced`() {
+        val animeKey = DiscoveryKey(DiscoveryMediaType.ANIME, 151806)
+        val mangaKey = DiscoveryKey(DiscoveryMediaType.MANGA, 151806)
+        assertEquals("ANIME_151806", animeKey.saveableKey)
+        assertEquals("MANGA_151806", mangaKey.saveableKey)
+        assertFalse(
+            "the same AniList id is two different titles",
+            animeKey.saveableKey == mangaKey.saveableKey
+        )
+    }
 }

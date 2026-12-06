@@ -5421,3 +5421,23 @@ An empty picker no longer offers a pick that must return empty: it offers filter
 relaxation, or the collections where its titles went. Cache epoch checks and cache
 writes now share one lock, so a Planning write cannot be undone by a fetch that
 started before it.
+
+## 2.9.3: collection rows use a key Android can save
+
+Opening Saved, Next Queue or Not Interested with at least one row crashed before
+the list drew:
+
+    java.lang.IllegalArgumentException: Type of the key
+    DiscoveryKey(mediaType=ANIME, mediaId=151806) is not supported.
+
+`LazyColumn` validates every item key when it saves scroll state, and on Android
+only types a `Bundle` can hold are accepted. `DiscoveryKey` is a domain data
+class on purpose - keeping it free of Android imports means manga and anime ids
+cannot collide without dragging `Parcelable` into the engine - so passing the key
+itself to `items(key = ...)` could never be provider-safe.
+
+The list now passes `DiscoveryKey.saveableKey`, the namespaced string
+`ANIME_151806`. It is still unique across the two AniList namespaces, and it is
+the same identity the rest of the collection logic uses. The regression test pins
+the string and the anime/manga distinction, because a plain id would collide and
+a data class would crash again.
