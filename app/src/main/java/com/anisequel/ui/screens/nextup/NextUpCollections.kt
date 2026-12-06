@@ -136,7 +136,10 @@ fun NextUpCollections(
             ) {
                 items(
                     items = rows,
-                    key = { it.entry.key },
+                    // LazyColumn saves this key in a Bundle. DiscoveryKey is a
+                    // domain data class, so pass its Bundle-safe string form or
+                    // opening a collection crashes on Android.
+                    key = { it.entry.key.saveableKey },
                     contentType = { "next_up_collection_row" }
                 ) { row ->
                     CollectionRow(
