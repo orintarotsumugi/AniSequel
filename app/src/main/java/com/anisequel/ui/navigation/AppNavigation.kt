@@ -922,7 +922,7 @@ fun AppNavigation(
     // The title page's "load more" follows the same repository the detail cache
     // uses, provided rather than threaded through eight sheet call sites.
     val detailRecommendationLoader = remember(aniListRepository) {
-        aniListRepository?.let(::detailRecommendationLoader)
+        detailRecommendationLoader(aniListRepository)
     }
 
     ProvideNovaCovers(aniListRepository) {

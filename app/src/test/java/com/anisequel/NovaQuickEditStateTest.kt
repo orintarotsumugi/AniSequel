@@ -7,6 +7,7 @@ import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.components.detail.NovaQuickEditState
 import com.anisequel.ui.components.detail.UNSAVED_EDITOR_MESSAGE
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -27,6 +28,7 @@ import java.io.IOException
  * drive the state, not a composition, so each one fails for exactly one of those
  * reasons.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class NovaQuickEditStateTest {
 
     private fun entry(
