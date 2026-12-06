@@ -1,6 +1,7 @@
 package com.anisequel.ui.screens.nextup
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,11 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,7 +54,7 @@ import com.anisequel.data.repository.AniListRepository
 import com.anisequel.domain.discovery.DiscoveryCollection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.detail.EntryEditor
-import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.nova.NovaBackdrop
@@ -245,25 +251,17 @@ private fun NextUpHome(
 ) {
     val current = state.current
     when {
-        state.initializing -> Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            ExpressiveLoadingIndicator(
-                modifier = Modifier.size(30.dp),
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
+        state.initializing -> NextUpLoading(
+            title = "Opening Next Up",
+            body = "Getting your ${state.selectedType.label.lowercase()} Planning list ready.",
+            modifier = modifier.fillMaxSize()
+        )
 
-        !current.loaded && current.loading -> Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            ExpressiveLoadingIndicator(
-                modifier = Modifier.size(30.dp),
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
+        !current.loaded && current.loading -> NextUpLoading(
+            title = "Building your ${state.selectedType.label.lowercase()} deck",
+            body = "Reading every title in Planning. Nothing is skipped or invented.",
+            modifier = modifier.fillMaxSize()
+        )
 
         // A failed refresh keeps the loaded pool. Only a load with nothing on
         // screen gets the full error page; otherwise the deck below would vanish
@@ -369,92 +367,175 @@ private fun HeroCard(
 ) {
     val current = state.current
     val decided = state.decided.size
+    // Decisions can outlive an AniList Planning entry, so count only the
+    // decisions that still name a title in this pool. Subtracting the raw set
+    // could make Undecided disagree with Planned while both sat on one rail.
+    val undecided = current.pool.size - state.decided.count { it in state.poolByKey }
+    val colors = MaterialTheme.colorScheme
     NovaSurface(
-        shape = RoundedCornerShape(30.dp),
+        shape = RoundedCornerShape(32.dp),
         tonalElevation = true,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-                text = "NEXT UP",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Pick what's next.",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.semantics { heading() }
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "${current.pool.size} ${state.selectedType.label.lowercase()} planned · " +
-                    "${state.eligible.size} still undecided",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatPill(value = current.pool.size.toString(), label = "Planned")
-                StatPill(value = state.eligible.size.toString(), label = "In play")
-                StatPill(value = decided.toString(), label = "Decided")
-            }
-            Spacer(modifier = Modifier.height(18.dp))
-            ExpressivePrimaryButton(
-                text = "Start the deck",
-                onClick = onOpenDeck,
-                modifier = Modifier.fillMaxWidth(),
-                testTag = "next_up_start_deck"
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(ExpressiveShapes.pill)
-                    .clickable(onClick = onOpenPicker)
-                    .padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+        // A quiet wash of the theme's primary at the top gives the hero a light
+        // source instead of another flat card. It fades through transparent
+        // primary, not gray transparent, so both light and dark schemes stay clean.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            colors.primary.copy(alpha = 0.18f),
+                            colors.primary.copy(alpha = 0f)
+                        ),
+                        endY = 340f
+                    )
+                )
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    imageVector = AppVectorIcons.AnimeSparkle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Surprise me instead",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "NEXT UP",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.primary
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Pick what's next.",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = "A deck drawn only from your ${state.selectedType.label.lowercase()} " +
+                        "Planning list.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(18.dp))
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.surfaceContainerHigh.copy(alpha = 0.72f),
+                    modifier = Modifier
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatBlock(
+                            value = current.pool.size,
+                            label = "Planned",
+                            accent = colors.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatDivider()
+                        StatBlock(
+                            value = undecided,
+                            label = "Undecided",
+                            accent = colors.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatDivider()
+                        StatBlock(
+                            value = decided,
+                            label = "Decided",
+                            accent = colors.tertiary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+                ExpressivePrimaryButton(
+                    text = "Start the deck",
+                    onClick = onOpenDeck,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "next_up_start_deck"
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(ExpressiveShapes.pill)
+                        .clickable(onClick = onOpenPicker)
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.AnimeSparkle,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Surprise me instead",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primary
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * The hero's three numbers are the page's answer to "how much is left?", so they
+ * sit on one centred rail and count up with the same spring the deck uses. The
+ * old row was start-aligned and packed into tiny pills, which made the most
+ * important numbers on the page read like metadata.
+ */
 @Composable
-private fun StatPill(value: String, label: String) {
+private fun StatBlock(
+    value: Int,
+    label: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val animated by animateIntAsState(
+        targetValue = value,
+        animationSpec = ExpressiveMotion.FastSpatialInt,
+        label = "next up $label"
+    )
     Column(
-        modifier = Modifier
-            .clip(ExpressiveShapes.pill)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.ExtraBold
+            text = animated.coerceAtLeast(0).toString(),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = accent
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+@Composable
+private fun StatDivider() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(36.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    )
 }
 
 @Composable

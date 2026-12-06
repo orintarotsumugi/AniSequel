@@ -44,7 +44,20 @@ enum class DiscoveryMediaType(
 data class DiscoveryKey(
     val mediaType: DiscoveryMediaType,
     val mediaId: Int
-)
+) {
+    /**
+     * A Bundle-safe identity for Compose's saved list state.
+     *
+     * `LazyColumn` validates item keys when it saves a list's scroll position,
+     * and on Android it accepts only types a Bundle can hold. This data class is
+     * deliberately domain-only and therefore neither `Parcelable` nor
+     * `Serializable`; handing the key itself to `items(key = ...)` threw
+     * "Type of the key DiscoveryKey(...) is not supported" as soon as a
+     * collection opened. The media type is part of the string because AniList
+     * ids collide between anime and manga.
+     */
+    val saveableKey: String get() = "${mediaType.name}_$mediaId"
+}
 
 /** The two pieces of metadata anime cards and filters need, kept typed. */
 data class AnimeFacts(
