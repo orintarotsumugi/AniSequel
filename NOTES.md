@@ -1587,6 +1587,12 @@ one adapter offered and the other dropped; `both adapters read the shared filter
 one order` and `a blank format is not offered as a chip by either adapter` in
 `DiscoveryFilterTest` now pin the order and that decision.
 
+The poster layouts are sequences of steps for the same reason: Stack, Split, Spotlight
+and Editorial each read as picture, headline, facts, synopsis, foot, and the theme's
+one decision about each of those is a function underneath it. They used to be two to
+five screens' worth of nested branches each, which is where the first version's
+complexity score came from and why a theme could quietly stop honouring a switch.
+
 Shipping changes without adding a block is a broken build, not an oversight —
 [AGENTS.md §6](AGENTS.md) makes the changelog and the version bump mandatory
 together, and `ChangelogTest` and `VersionBaselineTest` enforce it.
