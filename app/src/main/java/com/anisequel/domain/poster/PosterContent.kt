@@ -142,7 +142,7 @@ private fun posterCredits(media: MediaNode): PosterCredits {
         role.split(',', '&', '/')
             .map { it.trim().lowercase(Locale.ROOT) }
             .any { it in roles }
-    }?.second
+    }?.let { (_, name) -> name }
     if (!media.isManga) return PosterCredits(author = null, artist = null)
     val combined = match("story & art")
     val author = combined ?: match("story", "original creator", "original story")
