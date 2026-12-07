@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -183,17 +182,25 @@ private data class ChipOption(
  * `minTouchTargetHeight` was the one that shipped a 32dp tap target.
  */
 @Composable
-private fun RowScope.ChipRow(options: List<ChipOption>) {
-    options.forEach { option ->
-        ExpressiveStateChip(
-            label = option.label,
-            selected = option.selected,
-            onClick = option.onClick,
-            modifier = Modifier.weight(1f),
-            minTouchTargetHeight = 44.dp,
-            role = Role.RadioButton,
-            onClickLabel = option.onClickLabel
-        )
+private fun ChipRow(options: List<ChipOption>) {
+    // A `Row` of its own rather than a `RowScope` extension: `ControlSection` gives
+    // its content a `ColumnScope`, so an extension could not be called from there
+    // at all - the three call sites are sections, not rows.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { option ->
+            ExpressiveStateChip(
+                label = option.label,
+                selected = option.selected,
+                onClick = option.onClick,
+                modifier = Modifier.weight(1f),
+                minTouchTargetHeight = 44.dp,
+                role = Role.RadioButton,
+                onClickLabel = option.onClickLabel
+            )
+        }
     }
 }
 
