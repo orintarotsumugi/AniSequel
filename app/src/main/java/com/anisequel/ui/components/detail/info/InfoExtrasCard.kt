@@ -72,6 +72,7 @@ import kotlinx.coroutines.launch
 fun InfoExtrasCard(
     media: MediaNode,
     onOpenCover: () -> Unit,
+    onOpenPoster: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -81,6 +82,15 @@ fun InfoExtrasCard(
         title = "Extras",
         icon = AppVectorIcons.Star
     ) {
+        if (onOpenPoster != null) {
+            InfoExtraRow(
+                icon = AppVectorIcons.Export,
+                title = "Create a poster",
+                subtitle = "Choose a theme, size and what this title shows",
+                onClick = onOpenPoster
+            )
+        }
+
         // The artwork viewer tries every source the app knows about, including a
         // BetterPosters render when that art is chosen, so a title with no AniList
         // cover is not the same thing as a title with nothing to open.

@@ -145,6 +145,7 @@ internal fun NovaInfoHero(
     onEditEntry: (() -> Unit)?,
     canWriteToAniList: Boolean,
     onOpenStudio: (Int, String?) -> Unit,
+    onOpenPoster: (() -> Unit)? = null,
     backdropSource: InfoBackdropSource,
     modifier: Modifier = Modifier
 ) {
@@ -288,7 +289,8 @@ internal fun NovaInfoHero(
             onClose = onClose,
             onSearch = { openExternalUrlOrCopy(context, webSearchUrl(media)) },
             onOpenAniList = { openExternalUrlOrCopy(context, media.pageUrl) },
-            onOpenAppearance = onOpenAppearance
+            onOpenAppearance = onOpenAppearance,
+            onOpenPoster = onOpenPoster
         )
 
         Column(
@@ -346,7 +348,8 @@ private fun BoxScope.HeroTopControls(
     onClose: () -> Unit,
     onSearch: () -> Unit,
     onOpenAniList: () -> Unit,
-    onOpenAppearance: (() -> Unit)?
+    onOpenAppearance: (() -> Unit)?,
+    onOpenPoster: (() -> Unit)?
 ) {
     Surface(
         shape = CircleShape,
@@ -393,6 +396,14 @@ private fun BoxScope.HeroTopControls(
                     label = "Open on AniList",
                     onClick = onOpenAniList
                 )
+                if (onOpenPoster != null) {
+                    HeroDivider()
+                    HeroIconButton(
+                        icon = AppVectorIcons.Export,
+                        label = "Create a poster",
+                        onClick = onOpenPoster
+                    )
+                }
                 if (onOpenAppearance != null) {
                     HeroDivider()
                     HeroIconButton(

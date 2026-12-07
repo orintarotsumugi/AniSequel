@@ -1,0 +1,337 @@
+package com.anisequel.ui.poster
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.anisequel.data.model.displayName
+import com.anisequel.data.model.namespaceKey
+import com.anisequel.data.model.synopsis
+import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_ENTRIES
+import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterElementGroup
+import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveStateChip
+
+private val CUSTOM_TEXT_CORNER = RoundedCornerShape(16.dp)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
+    val content = state.content
+    if (content == null) {
+        Text(
+            text = "Waiting for this title's information…",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        return
+    }
+    ControlSection(
+        title = "Elements",
+        hint = "Only metadata this title actually has is offered."
+    ) {
+        PosterElementGroup.entries.forEach { group ->
+            val elements = PosterElement.entries.filter {
+                it.group == group && it in content.elements
+            }
+            if (elements.isNotEmpty()) {
+                Text(
+                    text = group.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    elements.forEach { element ->
+                        val visible = element in state.design.visibleElements
+                        ExpressiveStateChip(
+                            label = element.label,
+                            selected = visible,
+                            onClick = { viewModel.toggleElement(element) },
+                            minTouchTargetHeight = 44.dp,
+                            role = Role.Checkbox,
+                            onClickLabel = if (visible) {
+                                "Hide ${element.label.lowercase()}"
+                            } else {
+                                "Show ${element.label.lowercase()}"
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+    ControlSection(
+        title = "Genres",
+        hint = "Tap or hold a genre to hide it. Hidden genres stay listed so you can " +
+            "bring them back."
+    ) {
+        if (content.allGenres.isEmpty()) {
+            Text(
+                text = "This title has no genres to show.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                content.genres.forEach { genre ->
+                    GenreChip(
+                        label = genre,
+                        onClick = { viewModel.hideGenre(genre) }
+                    )
+                }
+            }
+            if (state.hiddenGenres.isNotEmpty()) {
+                Text(
+                    text = "Hidden — tap to restore",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    state.hiddenGenres.forEach { genre ->
+                        ExpressiveStateChip(
+                            label = genre,
+                            selected = false,
+                            onClick = { viewModel.showGenre(genre) },
+                            minTouchTargetHeight = 44.dp,
+                            onClickLabel = "Restore $genre"
+                        )
+                    }
+                }
+            }
+        }
+    }
+    ControlSection(
+        title = "Title and synopsis",
+        hint = "Edits apply to this title's poster, not to the saved template."
+    ) {
+        TitleEditor(state, viewModel)
+        SynopsisEditor(state, viewModel)
+    }
+    ControlSection(
+        title = "Extra text",
+        hint = "Your own lines for this poster. Nothing is invented for you."
+    ) {
+        state.edits.customTexts.forEachIndexed { index, text ->
+            Surface(
+                shape = CUSTOM_TEXT_CORNER,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Line ${index + 1}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = text.visible,
+                            onCheckedChange = { viewModel.setCustomTextVisible(text.id, it) }
+                        )
+                        IconButton(onClick = { viewModel.removeCustomText(text.id) }) {
+                            Icon(
+                                imageVector = AppVectorIcons.Close,
+                                contentDescription = "Delete line ${index + 1}",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = text.text,
+                        onValueChange = { viewModel.updateCustomText(text.id, it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("e.g. Aired with friends") },
+                        singleLine = false,
+                        minLines = 1,
+                        maxLines = 3
+                    )
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = viewModel::addCustomText,
+            enabled = state.edits.customTexts.size < MAX_CUSTOM_TEXT_ENTRIES,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Icon(
+                imageVector = AppVectorIcons.NewList,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                if (state.edits.customTexts.size >= MAX_CUSTOM_TEXT_ENTRIES) {
+                    "Line limit reached"
+                } else {
+                    "Add a line"
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun TitleEditor(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
+    val content = state.content ?: return
+    var focused by remember { mutableStateOf(false) }
+    var draft by remember(state.media?.namespaceKey) {
+        mutableStateOf(state.edits.titleOverride ?: content.title)
+    }
+    // `focused` is a key as well: a field that is not being typed into follows the
+    // state again as soon as the reader leaves it, which is what resyncs a draft
+    // after a template or a reset has changed the words underneath it.
+    LaunchedEffect(state.edits.titleOverride, content.title, focused) {
+        if (!focused) draft = state.edits.titleOverride ?: content.title
+    }
+    OutlinedTextField(
+        value = draft,
+        onValueChange = {
+            draft = it
+            viewModel.setTitleOverride(it)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused },
+        label = { Text("Title") },
+        singleLine = true,
+        maxLines = 1,
+        trailingIcon = {
+            if (state.edits.titleOverride != null) {
+                IconButton(
+                    onClick = {
+                        viewModel.setTitleOverride(null)
+                        // The field is still focused when this is tapped, and the
+                        // effect above deliberately leaves a focused draft alone,
+                        // so without this the box kept the typed title while the
+                        // poster went back to the stored one. It is the *stored*
+                        // title that goes back in the box: `content` still holds
+                        // the override, so taking it from there put the text the
+                        // reader had just cleared straight back.
+                        draft = state.media?.displayName.orEmpty()
+                    }
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.Refresh,
+                        contentDescription = "Restore the stored title"
+                    )
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun SynopsisEditor(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
+    val content = state.content ?: return
+    var focused by remember { mutableStateOf(false) }
+    var draft by remember(state.media?.namespaceKey) {
+        mutableStateOf(state.edits.synopsisOverride ?: content.synopsis.orEmpty())
+    }
+    LaunchedEffect(state.edits.synopsisOverride, content.synopsis, focused) {
+        if (!focused) draft = state.edits.synopsisOverride ?: content.synopsis.orEmpty()
+    }
+    OutlinedTextField(
+        value = draft,
+        onValueChange = {
+            draft = it
+            viewModel.setSynopsisOverride(it)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused },
+        label = { Text("Synopsis") },
+        minLines = 3,
+        maxLines = 6,
+        trailingIcon = {
+            if (state.edits.synopsisOverride != null) {
+                IconButton(
+                    onClick = {
+                        viewModel.setSynopsisOverride(null)
+                        // Same as the title, from the same place: the stored
+                        // synopsis, not the resolved one that still carries the
+                        // override being cleared.
+                        draft = state.media?.synopsis.orEmpty()
+                    }
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.Refresh,
+                        contentDescription = "Restore the stored synopsis"
+                    )
+                }
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GenreChip(label: String, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onClick,
+                onClickLabel = "Hide $label",
+                onLongClickLabel = "Hide $label"
+            )
+            .testTag("poster_genre_$label"),
+        shape = RoundedCornerShape(percent = 50),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.labelMedium
+        )
+    }
+}

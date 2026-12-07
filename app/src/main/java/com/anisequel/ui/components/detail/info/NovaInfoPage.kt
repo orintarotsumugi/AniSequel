@@ -270,6 +270,9 @@ internal fun NovaInfoPage(
                             onEditEntry = onEditEntry,
                             canWriteToAniList = canWriteToAniList,
                             onOpenStudio = onOpenStudio,
+                            onOpenPoster = args.onOpenPoster?.let { open ->
+                                { open(pageMedia) }
+                            },
                             backdropSource = infoBackdropSource
                         )
                     }
@@ -602,7 +605,12 @@ private fun LazyListScope.novaPageItems(
     }
 
     cardItem(key = "nova_extras", index = 19, entranceKey = revealKey) {
-        InfoExtrasCard(media = media, onOpenCover = onOpenCover, modifier = it)
+        InfoExtrasCard(
+            media = media,
+            onOpenCover = onOpenCover,
+            onOpenPoster = args.onOpenPoster?.let { open -> { open(media) } },
+            modifier = it
+        )
     }
     }
 }

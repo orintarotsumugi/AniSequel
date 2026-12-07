@@ -1,0 +1,164 @@
+package com.anisequel.data.model
+
+import com.anisequel.domain.poster.DEFAULT_POSTER_ELEMENTS
+import com.anisequel.domain.poster.PosterAlignment
+import com.anisequel.domain.poster.PosterCustomText
+import com.anisequel.domain.poster.PosterDensity
+import com.anisequel.domain.poster.PosterDesign
+import com.anisequel.domain.poster.PosterDimensionPreset
+import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterLayout
+import com.anisequel.domain.poster.PosterMediaEdits
+import com.anisequel.domain.poster.PosterTemplate
+import com.anisequel.domain.poster.PosterTheme
+import com.squareup.moshi.JsonClass
+
+/**
+ * The on-disk shape of one poster design.
+ *
+ * Enums are stored as their names, not as ints, and a name this build does not
+ * know falls back to the default instead of failing the whole document. That is
+ * the same contract `StoredRecommendationPreferences` uses. The visibility list is
+ * nullable on purpose: `null` means "this build predates the field, use the
+ * shipped defaults", while an empty list is a real choice - a poster with every
+ * element hidden.
+ */
+@JsonClass(generateAdapter = true)
+data class StoredPosterDesign(
+    val theme: String = PosterTheme.MINIMAL.name,
+    val layout: String = PosterLayout.STACK.name,
+    val alignment: String = PosterAlignment.START.name,
+    val density: String = PosterDensity.BALANCED.name,
+    val textScale: Float = 1f,
+    val preset: String = PosterDimensionPreset.PORTRAIT.name,
+    val width: Int = PosterDimensionPreset.PORTRAIT.width,
+    val height: Int = PosterDimensionPreset.PORTRAIT.height,
+    val visible: List<String>? = null
+) {
+    fun toDesign(): PosterDesign {
+        val decodedPreset = PosterDimensionPreset.entries
+            .firstOrNull { it.name == preset }
+            ?: PosterDimensionPreset.PORTRAIT
+        val decodedVisible = visible
+            ?.mapNotNull { raw -> PosterElement.entries.firstOrNull { it.name == raw } }
+            ?.toSet()
+            ?: DEFAULT_POSTER_ELEMENTS
+        return PosterDesign(
+            theme = PosterTheme.entries.firstOrNull { it.name == theme } ?: PosterTheme.MINIMAL,
+            layout = PosterLayout.entries.firstOrNull { it.name == layout } ?: PosterLayout.STACK,
+            alignment = PosterAlignment.entries
+                .firstOrNull { it.name == alignment } ?: PosterAlignment.START,
+            density = PosterDensity.entries
+                .firstOrNull { it.name == density } ?: PosterDensity.BALANCED,
+            textScale = textScale.takeIf { it.isFinite() } ?: 1f,
+            preset = decodedPreset,
+            width = width.takeIf { it > 0 } ?: decodedPreset.width,
+            height = height.takeIf { it > 0 } ?: decodedPreset.height,
+            visibleElements = decodedVisible
+        ).normalized()
+    }
+
+    companion object {
+        fun from(design: PosterDesign): StoredPosterDesign = StoredPosterDesign(
+            theme = design.theme.name,
+            layout = design.layout.name,
+            alignment = design.alignment.name,
+            density = design.density.name,
+            textScale = design.textScale,
+            preset = design.preset.name,
+            width = design.resolvedWidth,
+            height = design.resolvedHeight,
+            visible = design.visibleElements.map { it.name }
+        )
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class StoredPosterCustomText(
+    val id: String = "",
+    val text: String = "",
+    val visible: Boolean = true
+) {
+    fun toDomain(): PosterCustomText = PosterCustomText(
+        id = id,
+        text = text,
+        visible = visible
+    )
+
+    companion object {
+        fun from(text: PosterCustomText): StoredPosterCustomText = StoredPosterCustomText(
+            id = text.id,
+            text = text.text,
+            visible = text.visible
+        )
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class StoredPosterMediaEdits(
+    val titleOverride: String? = null,
+    val synopsisOverride: String? = null,
+    val hiddenGenres: List<String> = emptyList(),
+    val customTexts: List<StoredPosterCustomText> = emptyList()
+) {
+    fun toDomain(): PosterMediaEdits = PosterMediaEdits(
+        titleOverride = titleOverride,
+        synopsisOverride = synopsisOverride,
+        hiddenGenres = hiddenGenres.toSet(),
+        customTexts = customTexts.map { it.toDomain() }
+    ).normalized()
+
+    companion object {
+        fun from(edits: PosterMediaEdits): StoredPosterMediaEdits = StoredPosterMediaEdits(
+            titleOverride = edits.titleOverride,
+            synopsisOverride = edits.synopsisOverride,
+            hiddenGenres = edits.hiddenGenres.sorted(),
+            customTexts = edits.customTexts.map(StoredPosterCustomText::from)
+        )
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class StoredPosterMediaEditsDocument(
+    /**
+     * Keyed by `MediaNode.namespaceKey`, never by the bare id: AniList's anime
+     * and manga ids share a number space, and a title's edits must not follow it
+     * across the boundary.
+     */
+    val edits: Map<String, StoredPosterMediaEdits> = emptyMap()
+)
+
+@JsonClass(generateAdapter = true)
+data class StoredPosterTemplate(
+    val id: String = "",
+    val name: String = "",
+    val design: StoredPosterDesign = StoredPosterDesign(),
+    val customTexts: List<StoredPosterCustomText> = emptyList(),
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L
+) {
+    fun toDomain(): PosterTemplate = PosterTemplate(
+        id = id,
+        name = name,
+        design = design.toDesign(),
+        customTexts = customTexts.map { it.toDomain() },
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    ).normalized()
+
+    companion object {
+        fun from(template: PosterTemplate): StoredPosterTemplate = StoredPosterTemplate(
+            id = template.id,
+            name = template.name,
+            design = StoredPosterDesign.from(template.design),
+            customTexts = template.customTexts.map(StoredPosterCustomText::from),
+            createdAt = template.createdAt,
+            updatedAt = template.updatedAt
+        )
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class StoredPosterTemplateDocument(
+    val templates: List<StoredPosterTemplate> = emptyList()
+)

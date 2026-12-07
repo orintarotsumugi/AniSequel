@@ -25,6 +25,7 @@ That is this file. Read the section for the screen before you change it.
 - [The main bar](#the-main-bar)
 - [The profile screen](#the-profile-screen)
 - [The tier list](#the-tier-list)
+- [The poster studio](#the-poster-studio)
 - [Home-screen widgets](#home-screen-widgets)
 - [Release notes](#release-notes)
 - [Card posters and display density](#card-posters-and-display-density)
@@ -1407,6 +1408,87 @@ descender off the bottom of the image the moment either number changes.
 
 ---
 
+## The poster studio
+
+The poster is the title's page, printed: the Nova hero's "Create a poster" pill and
+the first row of the Extras card open a full-screen studio over the page that is
+already drawing the title, and it generates a poster of that title on open. What
+the reader can change is the design (four themes, four layouts, alignment,
+spacing, one text size), what the poster shows (each element on or off, a genre
+hidden, the title or the synopsis rewritten, their own lines of text) and its
+size (Square, Portrait, Story, Landscape or an exact width and height).
+
+Seven decisions are worth knowing before changing it.
+
+**It is a dialog over the page, not a route.** The exporter needs the exact
+`MediaNode` the page is showing, including the artwork the reader's poster-source
+preference chose. A route would mean re-fetching that node or threading it through
+the navigation graph, and the page already owns it. Opening as a `Dialog` with
+`decorFitsSystemWindows = false` keeps the subject, its loading state and the back
+stack where they were - and back closes the studio before it closes the sheet.
+
+**Nothing is fetched.** There is no second query, no new repository and no new
+image loader: the content is `resolvePosterContent` over the node the page
+resolved, and the artwork is the same Coil image the hero is drawing, decoded
+once at 2048 px and handed to the renderer. A title with no synopsis, no score,
+no genres or no crew is a poster with fewer lines - `PosterElement` entries are
+only offered where the metadata exists (`resolvePosterContent.elements`), so no
+switch in the panel does nothing and no field prints "N/A".
+
+**The preview and the file are the same drawing.** `drawPoster` runs on a Compose
+`Canvas` in the dialog and again inside `CanvasDrawScope` over a
+`Bitmap.createBitmap` at the requested size. Both read design pixels scaled by
+`unit = width / 1080f`, because the layout is authored once. Capturing the
+preview would bake in the phone's scale and whatever was on screen, and a poster
+is not a picture of a phone.
+
+**The design is a preference; a title's edits are not.** The theme, layout,
+alignment, spacing, size, element switches and the last custom size fields are
+global (`anisequel_poster_prefs`, `poster_design`) and are what the next title
+opens with. A rewritten title or synopsis, a hidden genre and the extra text
+belong to one `namespaceKey` (`poster_media_edits`) and are never applied to
+another title - storing them together drew the first title's rewritten synopsis
+on the second one's poster. Templates (`anisequel_poster_template_prefs`) keep a
+design plus the reader's own lines, and deliberately not the title, the synopsis
+or the hidden genres: applying one to a new media populates its facts and carries
+none of the old title's words. `PosterPreferencesTest` pins the split.
+
+**A template changes the look, not the words.** `PosterMediaEdits.withTemplate` is
+the one rule, and it is deliberately non-destructive in both directions. A template
+carries no title or synopsis, so applying one must not *clear* them either - it did
+at first, and picking a look silently restored the AniList title over a rewritten
+one, on the same title as well as across titles. The template's own lines fill in
+only where this title has none. `PosterContentTest` pins both halves, and the rule
+lives in `domain/` rather than in the ViewModel so it can be.
+
+**Writes are debounced, and the close is a flush.** A slider drag is dozens of
+values a second and typing is one per key. The DataStore write happens 250 ms
+after the last design change and 300 ms after the last text change, and `flush()`
+on dismiss writes whatever is still pending straight away, so closing immediately
+after a drag still persists the last value.
+
+**A synopsis is stored as typed; a title is not.** `setTitleOverride` and
+`setSynopsisOverride` save on every keystroke, so `normalized()` trims a title but
+keeps a synopsis verbatim: trimming stored "My revi" for a field that went on to
+read "My review ", and a cleared paragraph - a real choice - was dropped and the
+AniList blurb drawn in its place. A cleared title is likewise kept, and the field's
+reset control puts the stored text back.
+
+**The size is the size that was asked for.** `outputSize()` clamps each side to
+320..4096 and, past 16 MP, scales *both* sides by one factor so the shape is
+unchanged; the sheet and the Output tab say so instead of silently returning a
+square. The file is a PNG written through MediaStore into `Pictures/AniSequel`
+(no storage permission on `minSdk = 31`) or handed to the system chooser as a
+`FileProvider` URI - the same delivery the tier board uses, in
+`ui/export/ImageExportDelivery.kt`, so the published `cache-path/exports` and the
+directory written into cannot drift apart. The MediaStore row is inserted pending
+and taken back on *every* way out of the write that is not a commit - a throw, a
+refused `IS_PENDING = 0` update, or the reader closing the studio mid-save - because
+only the false-return path cleaned up at first, and anything else left a zero-byte,
+permanently pending image in the gallery database.
+
+---
+
 ## Home-screen widgets
 
 Four tiles, each answering one question without opening the app:
@@ -1495,6 +1577,33 @@ an empty box. That cap is now a size sanity bound (6000 bytes) rather than the
 1200 that was chosen to fit the old fixed-height dialog — at 1200 a six-entry
 release was cut off in the middle of its third entry, so the prompt showed less
 than the settings page did.
+
+### The status menu and the shared filters are written once
+
+The editor's status row and the Info page's quick edit each carried their own copy of
+the six-status `DropdownMenu` - same label, same three colours, same leading glyph,
+same tick - differing only in which callback closed the menu and what it wrote. That
+is the shape of defect this project keeps finding: two copies of one menu drifting
+apart, a status renamed on one screen and not the other. `StatusMenuItems` in
+`DetailEditControls.kt` is now the only copy; the callers pass a `tagPrefix` so the
+two menus stay addressable apart in tests.
+
+The same pass took the ten filter specs anime and manga discovery had in common
+into `domain/discovery/DiscoverySharedFilters.kt`. Everything both adapters compute
+identically is built there - genres, excluded genres, tags, the year and the two date
+bounds, format, release status, score and popularity - and the adapters are left with
+what actually differs: the verbs in "Aired from" and "Published from", the episodic
+and chapter/volume length rules, anime's season and studio, and the one word
+`RELEASING` becomes. Two copies had already diverged on a blank format token, which
+one adapter offered and the other dropped; `both adapters read the shared filters in
+one order` and `a blank format is not offered as a chip by either adapter` in
+`DiscoveryFilterTest` now pin the order and that decision.
+
+The poster layouts are sequences of steps for the same reason: Stack, Split, Spotlight
+and Editorial each read as picture, headline, facts, synopsis, foot, and the theme's
+one decision about each of those is a function underneath it. They used to be two to
+five screens' worth of nested branches each, which is where the first version's
+complexity score came from and why a theme could quietly stop honouring a switch.
 
 Shipping changes without adding a block is a broken build, not an oversight —
 [AGENTS.md §6](AGENTS.md) makes the changelog and the version bump mandatory
