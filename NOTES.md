@@ -1453,6 +1453,14 @@ design plus the reader's own lines, and deliberately not the title, the synopsis
 or the hidden genres: applying one to a new media populates its facts and carries
 none of the old title's words. `PosterPreferencesTest` pins the split.
 
+**A template changes the look, not the words.** `PosterMediaEdits.withTemplate` is
+the one rule, and it is deliberately non-destructive in both directions. A template
+carries no title or synopsis, so applying one must not *clear* them either - it did
+at first, and picking a look silently restored the AniList title over a rewritten
+one, on the same title as well as across titles. The template's own lines fill in
+only where this title has none. `PosterContentTest` pins both halves, and the rule
+lives in `domain/` rather than in the ViewModel so it can be.
+
 **Writes are debounced, and the close is a flush.** A slider drag is dozens of
 values a second and typing is one per key. The DataStore write happens 250 ms
 after the last design change and 300 ms after the last text change, and `flush()`
@@ -1473,7 +1481,11 @@ square. The file is a PNG written through MediaStore into `Pictures/AniSequel`
 (no storage permission on `minSdk = 31`) or handed to the system chooser as a
 `FileProvider` URI - the same delivery the tier board uses, in
 `ui/export/ImageExportDelivery.kt`, so the published `cache-path/exports` and the
-directory written into cannot drift apart.
+directory written into cannot drift apart. The MediaStore row is inserted pending
+and taken back on *every* way out of the write that is not a commit - a throw, a
+refused `IS_PENDING = 0` update, or the reader closing the studio mid-save - because
+only the false-return path cleaned up at first, and anything else left a zero-byte,
+permanently pending image in the gallery database.
 
 ---
 

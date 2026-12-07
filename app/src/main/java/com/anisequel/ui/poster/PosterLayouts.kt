@@ -189,7 +189,7 @@ private fun DrawScope.drawSplitArt(frame: PosterFrame, artOnEnd: Boolean): Rect 
     }
     if (frame.isCinematic) {
         drawRect(
-            brush = splitFade(frame.palette.paper, fadingFromLeft = !artOnEnd),
+            brush = splitFade(frame.palette.paper, artOnEnd = artOnEnd),
             topLeft = rect.topLeft,
             size = rect.size
         )
@@ -197,9 +197,17 @@ private fun DrawScope.drawSplitArt(frame: PosterFrame, artOnEnd: Boolean): Rect 
     return rect
 }
 
-/** Cinema's hand-off from the art into the copy, whichever side the art is on. */
-private fun splitFade(paper: Color, fadingFromLeft: Boolean): Brush = Brush.horizontalGradient(
-    *if (fadingFromLeft) {
+/**
+ * Cinema's hand-off from the art into the copy: opaque where the copy begins, clear
+ * toward the far edge of the picture.
+ *
+ * The condition is spelled `artOnEnd` because the copy is on the *left* whenever the
+ * art is on the right, and this was briefly written the other way round during the
+ * split into steps - the picture then washed into the page margin and met the text
+ * at a hard edge, which is the opposite of the effect.
+ */
+private fun splitFade(paper: Color, artOnEnd: Boolean): Brush = Brush.horizontalGradient(
+    *if (artOnEnd) {
         arrayOf(0f to paper, 0.38f to paper.copy(alpha = 0f))
     } else {
         arrayOf(0f to paper.copy(alpha = 0f), 0.38f to paper)
@@ -392,7 +400,7 @@ private fun DrawScope.drawEditorialLeftColumn(
         )
     )
     if (frame.visibleCustomTexts.isNotEmpty()) {
-        left.customTexts(maxLines = 3)
+        left.customTexts(maxLines = 3, bottom = bottom)
     }
     if (left.canDraw(bottom, frame.unit * 40f)) left.genres()
 }

@@ -201,9 +201,30 @@ data class PosterMediaEdits(
         synopsisOverride = synopsisOverride?.take(MAX_SYNOPSIS_OVERRIDE_LENGTH),
         hiddenGenres = hiddenGenres.mapTo(LinkedHashSet()) { it.trim() }
             .filterTo(LinkedHashSet()) { it.isNotBlank() },
-        customTexts = customTexts.map { it.normalized() }
+        // Capped here as well as in the controls: the stored document can outlive
+        // the build that wrote it, and a poster cannot hold six lines of its own
+        // plus however many a hand-edited file was given.
+        customTexts = customTexts.take(MAX_CUSTOM_TEXT_ENTRIES).map { it.normalized() }
     )
 }
+
+/**
+ * This title's edits with [template] laid over them.
+ *
+ * A template is a design, and everything the reader wrote about *this* title is
+ * theirs: the rewritten title, the rewritten synopsis, the genres they hid. The
+ * template's own lines fill in only where this title has none, so nothing the
+ * reader typed is ever deleted by picking a different look.
+ *
+ * It did the opposite first. Applying a template nulled the title and synopsis
+ * overrides and cleared the hidden genres, which reads as safe - those fields are
+ * not in the template either - but the effect was that choosing a look silently
+ * restored the AniList title over a rewritten one, on the same title as well as
+ * across titles, with no undo and no visible sign beyond the text changing.
+ */
+fun PosterMediaEdits.withTemplate(template: PosterTemplate): PosterMediaEdits = copy(
+    customTexts = if (customTexts.isEmpty()) template.customTexts else customTexts
+).normalized()
 
 data class PosterCustomText(
     val id: String,
@@ -219,7 +240,8 @@ data class PosterCustomText(
  * The title and synopsis overrides are deliberately absent: those are about one
  * media item. Custom text is included because it is design content the reader
  * wrote for a template ("Now watching", "Screened at...") rather than metadata
- * copied from the last poster. Applying a template always clears hidden genres.
+ * copied from the last poster. What applying one does to the current title's own
+ * edits is [withTemplate].
  */
 data class PosterTemplate(
     val id: String,

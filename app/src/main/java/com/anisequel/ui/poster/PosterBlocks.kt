@@ -234,29 +234,39 @@ internal fun DrawScope.drawPosterCustomTexts(
     x: Float,
     y: Float,
     width: Float,
-    maxLines: Int = 3
+    maxLines: Int = 3,
+    /**
+     * The last y a line may reach, or `MAX_VALUE` when the caller has no floor.
+     *
+     * A line is drawn whole or not at all: the old version drew every line it was
+     * given, so a long synopsis plus six of the reader's own lines put the last
+     * ones below the edge of the image, where they were clipped in half by the
+     * bitmap and by nothing in particular on the preview.
+     */
+    bottom: Float = Float.MAX_VALUE
 ): Float {
     val texts = frame.visibleCustomTexts
     if (texts.isEmpty() || maxLines <= 0) return 0f
     var cursor = y
-    texts.forEach { custom ->
-        val ruleWidth = 3f * frame.unit
-        drawRect(
-            color = frame.palette.accent,
-            topLeft = Offset(x, cursor + 4f * frame.unit),
-            size = Size(ruleWidth, 20f * frame.unit)
-        )
-        val style = frame.typography.body(24f * frame.unit).copy(
-            color = frame.palette.ink
-        )
+    val style = frame.typography.body(24f * frame.unit).copy(
+        color = frame.palette.ink
+    )
+    for (custom in texts) {
         val layout = frame.measurePosterText(
             custom.text,
             style,
             width - 16f * frame.unit,
             maxLines = maxLines
         )
+        val height = layout.size.height.toFloat()
+        if (cursor + height > bottom) break
+        drawRect(
+            color = frame.palette.accent,
+            topLeft = Offset(x, cursor + 4f * frame.unit),
+            size = Size(3f * frame.unit, 20f * frame.unit)
+        )
         drawPosterText(layout, x + 16f * frame.unit, cursor)
-        cursor += layout.size.height.toFloat() + 12f * frame.unit
+        cursor += height + 12f * frame.unit
     }
     return cursor - y
 }
@@ -462,8 +472,10 @@ internal class PosterColumn(
         if (height > 0f) y += height
     }
 
-    fun customTexts(maxLines: Int = 3) {
-        val height = with(scope) { drawPosterCustomTexts(frame, x, y, width, maxLines) }
+    fun customTexts(maxLines: Int = 3, bottom: Float = Float.MAX_VALUE) {
+        val height = with(scope) {
+            drawPosterCustomTexts(frame, x, y, width, maxLines, bottom)
+        }
         if (height > 0f) y += height
     }
 
@@ -482,7 +494,7 @@ internal class PosterColumn(
      */
     fun trailingBlocks(bottom: Float) {
         if (frame.visibleCustomTexts.isNotEmpty()) {
-            customTexts(maxLines = 2)
+            customTexts(maxLines = 2, bottom = bottom)
         }
         if (canDraw(bottom, frame.unit * 40f)) genres()
         if (canDraw(bottom, frame.unit * 50f)) credits()

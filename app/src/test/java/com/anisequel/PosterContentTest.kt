@@ -9,13 +9,16 @@ import com.anisequel.data.model.MediaStaffEdge
 import com.anisequel.domain.poster.MAX_POSTER_DIMENSION
 import com.anisequel.domain.poster.MAX_POSTER_PIXELS
 import com.anisequel.domain.poster.MIN_POSTER_DIMENSION
+import com.anisequel.domain.poster.PosterCustomText
 import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterMediaEdits
 import com.anisequel.domain.poster.PosterTemplate
+import com.anisequel.domain.poster.PosterTheme
 import com.anisequel.domain.poster.nextPosterTemplateName
 import com.anisequel.domain.poster.resolvePosterContent
+import com.anisequel.domain.poster.withTemplate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -81,7 +84,7 @@ class PosterContentTest {
     @Test
     fun `manga does not print an episode count and anime does not print volumes`() {
         val anime = resolvePosterContent(
-            title().copy(episodes = 28, volumes = 12),
+            title().copy(episodes = 28, volumes = 12, chapters = 5),
             PosterMediaEdits()
         )
         assertEquals(
@@ -89,8 +92,11 @@ class PosterContentTest {
             anime.facts.filter { it.element == PosterElement.EPISODES }.map { it.value }
         )
         // `volumes` on an anime is a field AniList sometimes fills; a poster that
-        // printed it would be claiming the show has twelve volumes.
+        // printed it would be claiming the show has twelve volumes. Chapters is the
+        // same field one type over, and it was the one that got through: the poster
+        // printed "Chapters 5" for a twenty-eight episode series.
         assertTrue(anime.facts.none { it.element == PosterElement.VOLUMES })
+        assertTrue(anime.facts.none { it.element == PosterElement.CHAPTERS })
 
         val manga = resolvePosterContent(
             MediaNode(id = 2, type = "MANGA", title = MediaTitle(english = "Oyasumi Punpun"))
@@ -243,6 +249,41 @@ class PosterContentTest {
         // An empty set is a real design - the reader can hide everything - and an
         // earlier `ifEmpty` fallback silently restored every element on load.
         assertEquals(emptySet<PosterElement>(), template.design.visibleElements)
+    }
+
+    @Test
+    fun `applying a template keeps this title's own words`() {
+        val template = PosterTemplate(
+            id = "1",
+            name = "Magazine",
+            design = PosterDesign(theme = PosterTheme.MAGAZINE)
+        )
+        val edited = PosterMediaEdits(
+            titleOverride = "Frieren, again",
+            synopsisOverride = "My own review",
+            hiddenGenres = setOf("Fantasy")
+        )
+        val applied = edited.withTemplate(template)
+        assertEquals("Frieren, again", applied.titleOverride)
+        assertEquals("My own review", applied.synopsisOverride)
+        assertEquals(setOf("Fantasy"), applied.hiddenGenres)
+
+        // A template with lines of its own lends them to a title that has none, and
+        // never replaces lines the reader wrote for this poster.
+        val withLines = template.copy(
+            customTexts = listOf(PosterCustomText(id = "a", text = "Now watching"))
+        )
+        assertEquals(
+            listOf("Now watching"),
+            PosterMediaEdits().withTemplate(withLines).customTexts.map { it.text }
+        )
+        assertEquals(
+            listOf("Screened at home"),
+            PosterMediaEdits(customTexts = listOf(PosterCustomText("b", "Screened at home")))
+                .withTemplate(withLines)
+                .customTexts
+                .map { it.text }
+        )
     }
 
     @Test

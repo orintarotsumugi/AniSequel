@@ -176,7 +176,9 @@ private fun posterFacts(media: MediaNode): List<PosterFact> = buildList {
     add(
         PosterElement.CHAPTERS,
         "Chapters",
-        media.chapters?.takeIf { it > 0 }?.toString()
+        // Gated on the type like episodes and volumes: an anime node that carries
+        // a stray chapter count would otherwise print "Chapters" on a TV series.
+        media.chapters?.takeIf { manga && it > 0 }?.toString()
     )
     add(
         PosterElement.VOLUMES,

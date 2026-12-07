@@ -63,6 +63,11 @@ internal fun rememberPosterArtwork(
         key2 = bannerUrl
     ) {
         if (coverUrl == null && bannerUrl == null) return@produceState
+        // `produceState` remembers its value without the keys, so a new URL
+        // restarts the load but leaves the *old* artwork marked Ready: the poster
+        // kept the previous cover until the new one arrived, and Export was
+        // enabled the whole time. Back to Loading first, then fetch.
+        value = PosterArtworkState.Loading
         value = withContext(Dispatchers.IO) {
             val cover = loadPosterBitmap(context, coverUrl)
             val banner = if (bannerUrl == coverUrl) {

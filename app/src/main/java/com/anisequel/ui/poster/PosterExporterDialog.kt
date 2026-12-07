@@ -102,7 +102,11 @@ internal fun PosterExporterDialog(
 
     val coverUrl = cardPosterUrl(media) ?: media.posterUrl
     val accent = (CoverColors.color(coverUrl) ?: CoverColors.color(media.posterUrl))?.toArgb()
-    LaunchedEffect(media.namespaceKey, media.bannerImage, coverUrl, accent) {
+    // Keyed on the whole node, not just its key. The detail response can land
+    // under an already-open dialog and fill in the synopsis, genres, score or
+    // crew without changing the id or the artwork, and keyed on the id alone the
+    // poster kept drawing the thinner node it opened with until it was reopened.
+    LaunchedEffect(media, coverUrl, accent) {
         viewModel.prepare(media, coverUrl, media.bannerImage, accent)
     }
 
@@ -262,14 +266,15 @@ internal fun PosterExporterDialog(
             outputSize = outputSize,
             baseName = baseName,
             onDismiss = { showExport = false },
-            // The sheet stays up until the snackbar has had its time, so "Saved to
-            // Pictures/AniSequel" cannot be covered by the sheet's own scrim and
-            // the reader sees the confirmation for an export that did happen.
+            // The sheet closes first and the confirmation follows it. Waiting for
+            // the snackbar to finish before closing did the opposite of what it
+            // was written for: the snackbar is behind the sheet's scrim, so the
+            // sheet sat motionless for four seconds with the reader's "Saved to
+            // Pictures/AniSequel" hidden underneath it, and Save was usable again
+            // the whole time - a second tap wrote the same poster twice.
             onResult = { message ->
-                scope.launch {
-                    snackbarHostState.showSnackbar(message)
-                    showExport = false
-                }
+                showExport = false
+                scope.launch { snackbarHostState.showSnackbar(message) }
             }
         )
     }

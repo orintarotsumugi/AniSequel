@@ -7,7 +7,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.anisequel.domain.poster.PosterTheme
 
@@ -17,7 +16,17 @@ internal data class PosterTypefaces(
     val body: FontFamily,
     val label: FontFamily,
     val displayWeight: FontWeight,
-    val labelTracking: TextUnit
+    /**
+     * Label tracking as a fraction of the label's own size, not a fixed sp.
+     *
+     * It was a fixed sp value while the font size is multiplied per call site by
+     * the poster's scale, so a label tracked at 2px in a 1080-wide preview was
+     * still tracked at 2px in a 4096-wide export - where the letters were nearly
+     * four times larger. The exported file then set its kicker, masthead and credit
+     * lines tighter than the preview the reader approved, and a long one could
+     * even wrap onto a line the preview had not used.
+     */
+    val labelTracking: Float
 )
 
 internal fun typefacesFor(theme: PosterTheme): PosterTypefaces = when (theme) {
@@ -27,7 +36,7 @@ internal fun typefacesFor(theme: PosterTheme): PosterTypefaces = when (theme) {
         body = FontFamily.SansSerif,
         label = FontFamily.SansSerif,
         displayWeight = FontWeight.Normal,
-        labelTracking = 2.sp
+        labelTracking = 0.09f
     )
     // A film poster: a tight grotesque title, a wide small-caps credit line.
     PosterTheme.CINEMATIC -> PosterTypefaces(
@@ -35,21 +44,21 @@ internal fun typefacesFor(theme: PosterTheme): PosterTypefaces = when (theme) {
         body = FontFamily.SansSerif,
         label = FontFamily.SansSerif,
         displayWeight = FontWeight.Bold,
-        labelTracking = 4.sp
+        labelTracking = 0.18f
     )
     PosterTheme.COLORFUL -> PosterTypefaces(
         display = FontFamily.SansSerif,
         body = FontFamily.SansSerif,
         label = FontFamily.SansSerif,
         displayWeight = FontWeight.Black,
-        labelTracking = 1.5.sp
+        labelTracking = 0.07f
     )
     PosterTheme.MAGAZINE -> PosterTypefaces(
         display = FontFamily.Serif,
         body = FontFamily.Serif,
         label = FontFamily.SansSerif,
         displayWeight = FontWeight.Bold,
-        labelTracking = 1.5.sp
+        labelTracking = 0.07f
     )
 }
 
@@ -86,11 +95,8 @@ internal class PosterTypography(
         fontFamily = faces.label,
         fontWeight = FontWeight.SemiBold,
         fontSize = (sizeSp * scale).sp,
-        letterSpacing = if (theme == PosterTheme.COLORFUL) {
-            (sizeSp * scale * 0.12f).sp
-        } else {
-            faces.labelTracking
-        }
+        // Proportional, so the export tracks like the preview (see [PosterTypefaces]).
+        letterSpacing = (sizeSp * scale * faces.labelTracking).sp
     )
 
     fun italicBody(sizeSp: Float): TextStyle = body(sizeSp).copy(fontStyle = FontStyle.Italic)
