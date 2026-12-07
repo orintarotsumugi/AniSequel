@@ -91,7 +91,9 @@ class PosterStudioLayoutTest {
                 "when the design finishes loading",
             code.contains("private fun PosterLoadLine(") &&
                 code.contains("height(4.dp)") &&
-                code.contains("PosterLoadLine(active = preparing)")
+                // Unconditional, and always given the same slot: the state it reads
+                // moved into `PosterReadiness`, the line stayed where it was.
+                code.contains("PosterLoadLine(active = readiness.isPreparing)")
         )
     }
 

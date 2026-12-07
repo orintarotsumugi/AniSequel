@@ -124,17 +124,9 @@ internal fun PosterExporterDialog(
         coverUrl = preparedContent?.coverUrl ?: coverUrl,
         bannerUrl = preparedContent?.bannerUrl ?: media.bannerImage
     )
-    val artwork = (artworkState as? PosterArtworkState.Ready)?.artwork ?: PosterArtwork()
-    val prepared = state.media?.namespaceKey == media.namespaceKey
+    val readiness = PosterReadiness.of(state, media, artworkState)
+    val artwork = readiness.artwork
     val model = state.renderModel
-    val readyToExport = prepared && !state.loading &&
-        artworkState is PosterArtworkState.Ready && model != null
-    // Two different waits, named apart: the design loads from DataStore in a few
-    // milliseconds and the artwork comes off the network. One label for both made a
-    // slow picture look like a slow screen.
-    val preparing = !prepared || state.loading
-    val artworkPending = artworkState is PosterArtworkState.Loading
-    val artworkMissing = !artworkPending && artwork.cover == null && artwork.banner == null
     val outputSize = state.design.outputSize()
     val baseName = "${media.displayName}-poster"
 
@@ -187,7 +179,7 @@ internal fun PosterExporterDialog(
                     PosterTopBar(
                         title = media.displayName,
                         hasTemplates = state.templates.isNotEmpty(),
-                        exportEnabled = readyToExport,
+                        exportEnabled = readiness.canExport,
                         onClose = { close() },
                         onTemplates = { showTemplates = true },
                         onExport = { showExport = true }
@@ -196,17 +188,13 @@ internal fun PosterExporterDialog(
                     // itself, so the preview was 4dp shorter while the design loaded
                     // and the whole poster jumped when the answer landed - at the
                     // same moment the artwork finished decoding.
-                    PosterLoadLine(active = preparing)
+                    PosterLoadLine(active = readiness.isPreparing)
                     PosterPreview(
-                        model = model.takeIf { prepared && artworkState is PosterArtworkState.Ready },
+                        model = model.takeIf { readiness.canPreview },
                         artwork = artwork,
                         accent = accent,
-                        loading = preparing || artworkPending,
-                        loadingLabel = if (preparing) {
-                            "Preparing the poster…"
-                        } else {
-                            "Loading artwork…"
-                        },
+                        loading = readiness.isWaiting,
+                        loadingLabel = readiness.loadingLabel,
                         outputSize = outputSize,
                         // A floor, so an open panel on a short window cannot squeeze
                         // the poster to a strip and leave the reader judging their
@@ -220,17 +208,8 @@ internal fun PosterExporterDialog(
                     PosterStatusLine(
                         outputSize = outputSize,
                         resolution = state.design.export.label,
-                        status = when {
-                            preparing -> "Preparing"
-                            artworkPending -> "Loading artwork"
-                            artworkMissing -> "No artwork"
-                            else -> "Ready"
-                        },
-                        tone = when {
-                            preparing || artworkPending -> PosterStatusTone.WAITING
-                            artworkMissing -> PosterStatusTone.MISSING
-                            else -> PosterStatusTone.READY
-                        },
+                        status = readiness.statusLabel,
+                        tone = readiness.statusTone,
                         trailing = {
                             ControlsToggle(
                                 expanded = showControls,
@@ -290,7 +269,7 @@ internal fun PosterExporterDialog(
             onDismiss = { showTemplates = false }
         )
     }
-    if (showExport && model != null && artworkState is PosterArtworkState.Ready) {
+    if (showExport && readiness.canExport) {
         PosterExportSheet(
             model = model,
             artwork = artwork,
@@ -308,6 +287,90 @@ internal fun PosterExporterDialog(
                 scope.launch { snackbarHostState.showSnackbar(message) }
             }
         )
+    }
+}
+
+/**
+ * What the dialog can currently show, in one place.
+ *
+ * The composable used to work all of this out inline - six derived booleans, each
+ * one a comparison of the loaded media's namespace or the artwork's sealed state -
+ * which made the drawing code between them hard to read and made every new status a
+ * change in the middle of the layout. They are also the same three questions asked
+ * four times: is the *media* loaded, is the *artwork* loaded, and can either be
+ * exported yet.
+ *
+ * Two of the waits are deliberately named apart: the design loads from DataStore in
+ * a few milliseconds and the artwork comes off the network, and one label for both
+ * made a slow picture look like a slow screen.
+ */
+private data class PosterReadiness(
+    val isPrepared: Boolean,
+    val isArtworkReady: Boolean,
+    val artwork: PosterArtwork,
+    val isPreparing: Boolean,
+    val isDesignLoading: Boolean,
+    val artworkPending: Boolean,
+    val artworkMissing: Boolean
+) {
+    /** The preview may draw only once both the media and the picture are in. */
+    val canPreview: Boolean get() = isPrepared && isArtworkReady
+
+    /**
+     * Exporting needs the design, the picture and nothing still loading.
+     *
+     * `isDesignLoading` is `state.loading`, which `isPreparing` already folds in -
+     * kept separate here because export was gated on it directly before this was
+     * extracted, and dropping the term would let an export start against a design
+     * still being read out of DataStore.
+     */
+    val canExport: Boolean get() = canPreview && !isDesignLoading
+
+    val isWaiting: Boolean get() = isPreparing || artworkPending
+
+    val loadingLabel: String get() = if (isPreparing) {
+        "Preparing the poster…"
+    } else {
+        "Loading artwork…"
+    }
+
+    val statusLabel: String get() = when {
+        isPreparing -> "Preparing"
+        artworkPending -> "Loading artwork"
+        artworkMissing -> "No artwork"
+        else -> "Ready"
+    }
+
+    val statusTone: PosterStatusTone get() = when {
+        isWaiting -> PosterStatusTone.WAITING
+        artworkMissing -> PosterStatusTone.MISSING
+        else -> PosterStatusTone.READY
+    }
+
+    companion object {
+        fun of(
+            state: PosterExporterUiState,
+            media: MediaNode,
+            artworkState: PosterArtworkState
+        ): PosterReadiness {
+            // The namespace key, not the id: the detail response can land under an
+            // already-open dialog carrying the same title with more fields, and the
+            // poster should draw the fuller node rather than the one it opened with.
+            val prepared = state.media?.namespaceKey == media.namespaceKey
+            val artworkReady = artworkState is PosterArtworkState.Ready
+            val artwork = (artworkState as? PosterArtworkState.Ready)?.artwork ?: PosterArtwork()
+            return PosterReadiness(
+                isPrepared = prepared,
+                isArtworkReady = artworkReady,
+                artwork = artwork,
+                isPreparing = !prepared || state.loading,
+                isDesignLoading = state.loading,
+                artworkPending = artworkState is PosterArtworkState.Loading,
+                // Not "loading" and empty: those are the same picture seen twice.
+                artworkMissing = artworkState !is PosterArtworkState.Loading &&
+                    artwork.cover == null && artwork.banner == null
+            )
+        }
     }
 }
 
