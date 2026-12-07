@@ -87,7 +87,7 @@ class PosterExporterViewModel(
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PosterExporterUiState())
-    val state: StateFlow<PosterExporterUiState> = _state.asStateFlow()
+    internal val state: StateFlow<PosterExporterUiState> = _state.asStateFlow()
 
     private var mediaKey: String? = null
     private var coverUrl: String? = null
