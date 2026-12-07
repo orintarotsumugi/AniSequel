@@ -18,7 +18,8 @@ import java.util.Locale
  */
 enum class PosterSynopsisSignal(val label: String, internal val prefixes: List<String>) {
     /** AniList's own "[Written by ...]" credit, which every poster was printing. */
-    CREDIT("Credit", listOf("[written by", "written by", "[report]", "mal rewrite"));
+    CREDIT("Credit", listOf("[written by", "written by", "[report]", "mal rewrite")),
+
     /** A caveat before the pitch: the reader may want it, so it is labelled, not cut. */
     CONTENT_WARNING(
         "Content warning",
@@ -43,16 +44,15 @@ enum class PosterSynopsisSignal(val label: String, internal val prefixes: List<S
     /** The contributor announcing the story has ended, before telling it. */
     COMPLETION("Completion", listOf("completed", "finished", "the story"));
 
-
     companion object {
         /**
-         * Every signal the [text] opens with, most specific first.
+         * Every signal the [text] opens with, in enum order.
          *
-         * "Note: Contains nudity." is both a note and a content warning, and a
-         * reader deciding whether to switch it off needs to know the second. The
-         * caveat words are therefore listed under [NOTE] as well and both are
-         * returned - `distinct()` keeps one chip per kind, and `tagline` prints
-         * them in enum order, so the warning leads.
+         * "Note: Contains nudity." is both a note and a content warning, and a reader
+         * deciding whether to switch it off needs to know the second, so a caveat that
+         * names a warning returns both. The order is the enum's, not the order the
+         * notes were found in: an appended kind left the list unsorted the first time
+         * it had to add one, and "the warning leads" was then a claim nothing enforced.
          */
         fun detect(text: String): List<PosterSynopsisSignal> {
             // A bracketed credit can lead the same sentence as the note it precedes -
