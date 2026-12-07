@@ -143,7 +143,7 @@ class PosterContentTest {
         // A cleared synopsis is the reader removing the blurb, not a missing one:
         // it must not fall back to the AniList text.
         val cleared = resolvePosterContent(
-            title().copy(synopsis = "A long blurb AniList wrote"),
+            title().copy(description = "A long blurb AniList wrote"),
             PosterMediaEdits(synopsisOverride = "")
         )
         assertEquals("", cleared.synopsis)
@@ -152,7 +152,7 @@ class PosterContentTest {
     @Test
     fun `a cleared title is drawn blank because the reader cleared it`() {
         val content = resolvePosterContent(
-            title().copy(synopsis = "Stored blurb"),
+            title().copy(description = "Stored blurb"),
             PosterMediaEdits(titleOverride = "")
         )
         assertEquals("", content.title)
