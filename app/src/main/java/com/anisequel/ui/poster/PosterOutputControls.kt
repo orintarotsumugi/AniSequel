@@ -25,8 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
@@ -35,15 +35,51 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.domain.poster.MAX_POSTER_DIMENSION
 import com.anisequel.domain.poster.MIN_POSTER_DIMENSION
 import com.anisequel.domain.poster.PosterDimensionPreset
+import com.anisequel.domain.poster.PosterExportResolution
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
     val output = state.design.outputSize()
+    // The same two controls the tier exporter offers, in the same words: a shape
+    // and a resolution. The chips used to carry both ("Square 1080", "Landscape
+    // 1080"), so there was no way to make a 4K square or a 1080-wide landscape,
+    // and the number the reader was choosing sat in the middle of a different
+    // control.
     ControlSection(
-        title = "Size",
-        hint = "The file is drawn at this size, never captured from the preview."
+        title = "Resolution",
+        hint = "The file is drawn at this many pixels, never captured from the preview."
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PosterExportResolution.entries.forEach { resolution ->
+                ExpressiveStateChip(
+                    label = resolution.label,
+                    selected = state.design.export == resolution,
+                    onClick = { viewModel.chooseExport(resolution) },
+                    // The tier exporter's tag names the width; so does this, because
+                    // the number is what the tests and a reader both mean.
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("poster_export_resolution_${resolution.longSide}"),
+                    minTouchTargetHeight = 44.dp,
+                    role = Role.RadioButton,
+                    onClickLabel = "Export at ${resolution.label}"
+                )
+            }
+        }
+        Text(
+            text = state.design.export.detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    ControlSection(
+        title = "Shape",
+        hint = "The shape sets the ratio; the resolution sets its longer side."
     ) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -70,15 +106,11 @@ internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterVi
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
-        if (output.limited) {
-            Text(
-                text = "Reduced from ${state.design.resolvedWidth} × " +
-                    "${state.design.resolvedHeight} to stay inside the image memory budget. " +
-                    "The aspect ratio is unchanged.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
+        // No "reduced to fit" line here any more. It described a shrink `outputSize`
+        // no longer performs: the long side is capped at 3840 for every shape, so
+        // the largest file is 14.7 MP against a 32 MP guard and nothing the chips
+        // offer can reach it. `PosterContentTest` pins that, and keeping a warning
+        // that cannot fire would teach the reader to ignore the ones that can.
     }
     if (state.design.preset == PosterDimensionPreset.CUSTOM) {
         CustomSizeFields(state, viewModel)
@@ -140,23 +172,32 @@ private fun CustomSizeFields(state: PosterExporterUiState, viewModel: PosterExpo
             widthText = width.toString()
             heightText = height.toString()
         } else {
-            widthText = state.design.resolvedWidth.toString()
-            heightText = state.design.resolvedHeight.toString()
+            // The shape, not the file: these boxes set the proportion and the
+            // resolution sets the pixels, so showing `resolvedWidth` here made a
+            // 2000 x 2000 Custom poster read "3840 x 3840" at 4K and commit that
+            // back on blur - the reader's own size, replaced by the file's.
+            widthText = state.design.width.toString()
+            heightText = state.design.height.toString()
         }
     }
     // A field of its own key, not `state.design.preset`: a preset change leaves
     // these boxes showing the size of the preset they were left on, so coming
     // back to Custom started the reader again from a number that was not the
     // poster's. They follow the design, except while being typed into.
+    // Keyed on the shape's own fields, not the resolved size: a resolution change
+    // is a different question and must not overwrite what is being typed.
     var editingWidth by remember { mutableStateOf(false) }
-    LaunchedEffect(state.design.resolvedWidth) {
-        if (!editingWidth) widthText = state.design.resolvedWidth.toString()
+    LaunchedEffect(state.design.width) {
+        if (!editingWidth) widthText = state.design.width.toString()
     }
     var editingHeight by remember { mutableStateOf(false) }
-    LaunchedEffect(state.design.resolvedHeight) {
-        if (!editingHeight) heightText = state.design.resolvedHeight.toString()
+    LaunchedEffect(state.design.height) {
+        if (!editingHeight) heightText = state.design.height.toString()
     }
-    ControlSection(title = "Custom size", hint = "Width and height in pixels.") {
+    ControlSection(
+        title = "Custom shape",
+        hint = "The proportion, in pixels. The resolution above sets the file's size."
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -219,7 +260,8 @@ private fun CustomSizeFields(state: PosterExporterUiState, viewModel: PosterExpo
             )
         }
         Text(
-            text = "Between $MIN_POSTER_DIMENSION and $MAX_POSTER_DIMENSION px per side.",
+            text = "Between $MIN_POSTER_DIMENSION and $MAX_POSTER_DIMENSION px per side; " +
+                "the file is drawn bigger or smaller than this to match the resolution.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

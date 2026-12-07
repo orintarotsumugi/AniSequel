@@ -1,9 +1,13 @@
 package com.anisequel.ui.poster
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,8 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,6 +56,7 @@ import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -65,6 +70,7 @@ import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterUrl
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.cardPosterUrl
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.theme.CoverColors
@@ -122,6 +128,12 @@ internal fun PosterExporterDialog(
     val model = state.renderModel
     val readyToExport = prepared && !state.loading &&
         artworkState is PosterArtworkState.Ready && model != null
+    // Two different waits, named apart: the design loads from DataStore in a few
+    // milliseconds and the artwork comes off the network. One label for both made a
+    // slow picture look like a slow screen.
+    val preparing = !prepared || state.loading
+    val artworkPending = artworkState is PosterArtworkState.Loading
+    val artworkMissing = !artworkPending && artwork.cover == null && artwork.banner == null
     val outputSize = state.design.outputSize()
     val baseName = "${media.displayName}-poster"
 
@@ -171,19 +183,40 @@ internal fun PosterExporterDialog(
                         onTemplates = { showTemplates = true },
                         onExport = { showExport = true }
                     )
-                    if (state.loading || !prepared) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
+                    // One line tall with or without it. The bar used to be the item
+                    // itself, so the preview was 4dp shorter while the design loaded
+                    // and the whole poster jumped when the answer landed - at the
+                    // same moment the artwork finished decoding.
+                    PosterLoadLine(active = preparing)
                     PosterPreview(
                         model = model.takeIf { prepared && artworkState is PosterArtworkState.Ready },
                         artwork = artwork,
                         accent = accent,
-                        loading = !prepared || state.loading ||
-                            artworkState is PosterArtworkState.Loading,
+                        loading = preparing || artworkPending,
+                        loadingLabel = if (preparing) {
+                            "Preparing the poster…"
+                        } else {
+                            "Loading artwork…"
+                        },
                         outputSize = outputSize,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                    )
+                    PosterStatusLine(
+                        outputSize = outputSize,
+                        resolution = state.design.export.label,
+                        status = when {
+                            preparing -> "Preparing"
+                            artworkPending -> "Loading artwork"
+                            artworkMissing -> "No artwork"
+                            else -> "Ready"
+                        },
+                        tone = when {
+                            preparing || artworkPending -> PosterStatusTone.WAITING
+                            artworkMissing -> PosterStatusTone.MISSING
+                            else -> PosterStatusTone.READY
+                        }
                     )
                     if (!showControls) {
                         Row(
@@ -192,12 +225,7 @@ internal fun PosterExporterDialog(
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${outputSize.width} × ${outputSize.height} px",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Spacer(modifier = Modifier.weight(1f))
                             ControlsToggle(
                                 expanded = false,
                                 onClick = { showControls = true }
@@ -226,12 +254,7 @@ internal fun PosterExporterDialog(
                                     .padding(horizontal = 16.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "${outputSize.width} × ${outputSize.height} px",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Spacer(modifier = Modifier.weight(1f))
                                 ControlsToggle(
                                     expanded = true,
                                     onClick = { showControls = false }
@@ -280,6 +303,17 @@ internal fun PosterExporterDialog(
     }
 }
 
+/**
+ * The width the preview is drawn at, in design units, before it is fitted to the
+ * phone.
+ *
+ * Independent of the export resolution on purpose: `PosterFrame.unit` is this
+ * divided by 1080, so it is also what every font size and margin is measured
+ * against. A 4K export therefore draws the same composition at 3.55 units a pixel
+ * rather than a tighter one, and the preview never pays for the file's size.
+ */
+private const val PREVIEW_UNIT_WIDTH = 1080f
+
 @Composable
 private fun PosterTopBar(
     title: String,
@@ -313,7 +347,12 @@ private fun PosterTopBar(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                // A long title runs off both edges of a box that only clipped it: an
+                // unbounded `maxLines = 1` leaves the start off-screen on a centred
+                // measurement, so half a title was simply cut in silence. One line,
+                // on the start, with the ellipsis the app uses everywhere else.
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         IconButton(onClick = onTemplates) {
@@ -344,6 +383,7 @@ private fun PosterPreview(
     artwork: PosterArtwork,
     accent: Int?,
     loading: Boolean,
+    loadingLabel: String,
     outputSize: com.anisequel.domain.poster.PosterOutputSize,
     modifier: Modifier = Modifier
 ) {
@@ -359,8 +399,13 @@ private fun PosterPreview(
     val density = LocalDensity.current
     val palette = posterPalette(model?.design?.theme ?: com.anisequel.domain.poster.PosterTheme.MINIMAL, accent)
     val aspect = outputSize.width.toFloat() / outputSize.height.toFloat()
-    val logicalWidth = 1080f
-    val logicalHeight = 1080f / aspect
+    // The preview draws in its own units and is scaled to the phone, so the export
+    // resolution only decides how many pixels the file has. Feeding the file's
+    // width in here measured and laid out every string a second time at 33 MP
+    // while the reader dragged the 4K chip - for a picture whose largest side is
+    // a few hundred dp - and it is the only place in the app that would notice.
+    val logicalWidth = PREVIEW_UNIT_WIDTH
+    val logicalHeight = PREVIEW_UNIT_WIDTH / aspect
 
     BoxWithConstraints(
         modifier = modifier
@@ -405,27 +450,136 @@ private fun PosterPreview(
                     }
                 }
             }
-            if (loading) {
+            // Faded rather than switched: the poster underneath is already drawn
+            // when this is only the artwork arriving, so a hard cut showed the same
+            // picture twice in one frame.
+            AnimatedVisibility(
+                visible = loading,
+                enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects),
+                exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects)
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(palette.paper.copy(alpha = 0.82f)),
+                        .background(palette.paper.copy(alpha = 0.86f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        CircularProgressIndicator(
+                        // The gated M3 indicator, not `CircularProgressIndicator`:
+                        // the plain one keeps morphing behind a stopped Activity and
+                        // ignores the app's Instant motion setting.
+                        ExpressiveLoadingIndicator(
                             color = palette.accent,
                             modifier = Modifier.size(28.dp)
                         )
                         Text(
-                            text = "Loading artwork…",
+                            text = loadingLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.inkMuted
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * How a waiting state is told apart at a glance.
+ *
+ * Colour is the second signal, never the only one - the words are there and the
+ * reader can read them - so this stays usable with a monochrome theme.
+ */
+private enum class PosterStatusTone { READY, WAITING, MISSING }
+
+/**
+ * The progress line, held at one height whether or not it is showing.
+ *
+ * The bar used to *be* the item: 4dp of layout that appeared with the design read
+ * and went away when it finished, so the preview below it moved twice in the first
+ * hundred milliseconds - once when the data landed, once when the artwork did.
+ * A reserved line means the poster does not move while it is being prepared.
+ */
+@Composable
+private fun PosterLoadLine(active: Boolean) {
+    Box(modifier = Modifier.fillMaxWidth().height(4.dp)) {
+        AnimatedVisibility(
+            visible = active,
+            enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects),
+            exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects)
+        ) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/**
+ * What the poster is: its size, and whether everything it needs has arrived.
+ *
+ * The size used to live on the controls toggle row, which meant it was in one place
+ * with the panel open and another with it closed - and, with everything hidden, in
+ * neither. It is a property of the poster, so it sits under the poster with the
+ * state of its two waits.
+ */
+@Composable
+private fun PosterStatusLine(
+    outputSize: com.anisequel.domain.poster.PosterOutputSize,
+    resolution: String,
+    status: String,
+    tone: PosterStatusTone
+) {
+    val dot = when (tone) {
+        PosterStatusTone.READY -> MaterialTheme.colorScheme.primary
+        PosterStatusTone.WAITING -> MaterialTheme.colorScheme.onSurfaceVariant
+        PosterStatusTone.MISSING -> MaterialTheme.colorScheme.error
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "${outputSize.width} × ${outputSize.height} px · $resolution · PNG",
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Surface(
+            shape = RoundedCornerShape(percent = 50),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .background(dot, CircleShape)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                // Crossfaded rather than replaced: the three states differ by a
+                // word or two, and swapping the string changed the chip's width in
+                // one frame and nudged the whole row.
+                AnimatedContent(
+                    targetState = status,
+                    transitionSpec = {
+                        fadeIn(animationSpec = ExpressiveMotion.FastEffects) togetherWith
+                            fadeOut(animationSpec = ExpressiveMotion.FastEffects) using null
+                    },
+                    label = "poster_status_label"
+                ) { label ->
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

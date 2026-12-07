@@ -1,6 +1,16 @@
 {
   "versions": [
  {
+ "version": "2.9.5",
+ "entries": [
+ {"title": "1080p, 2K or 4K, exactly as the tier list exports", "detail": "The Output tab now asks for a resolution the same way the tier board does: 1080p for phone screens and chat apps, 2K for retina phones and tablets, and 4K for monitors, TV walls and printing. The number is the file's longer side whichever way the poster stands, so a 4K landscape is 3840 x 2161 and a 4K story poster is 2160 x 3840. The export sheet and the status line name the resolution beside the pixel size, and the preview never reflows with it."},
+ {"title": "A 4K export writes a 4K file", "detail": "Picking 4K used to write a smaller image and apologise for it in the sheet: the memory guard was 16 megapixels, which is under 4K, so the size the reader chose was quietly reduced. The ceiling is now the tier exporter's 32 megapixels, which every size the studio offers fits inside, so the size printed above the Export button is the size written to the gallery."},
+ {"title": "The shape and the resolution are separate choices", "detail": "Square, Portrait, Story, Landscape and Custom used to carry their own pixel width, so there was no way to make a 4K square and Landscape could not be exported at 1080 at all. A shape is now a ratio and the resolution sets its size, which means any shape can leave at any of the three. Landscapes are 16:9 rather than a fixed 1920-wide file."},
+ {"title": "A saved poster comes back the size you saved it", "detail": "A design now remembers its shape and its resolution separately, so a custom 1600 x 2000 poster saved at 4K returns as 1600 x 2000 at 4K instead of writing 4K into its text fields. Designs saved before this update open at 1080p in the shape they were drawn with."},
+ {"title": "Tall posters stop losing their last lines", "detail": "Spotlight was clipping custom lines below the artwork and Editorial could push the crew credit off the bottom of a long synopsis. Both columns now measure what they are about to draw and fit it inside the poster instead of overflowing it."}
+ ]
+ },
+ {
  "version": "2.9.4",
  "entries": [
  {"title": "A poster for every title, built from the page you are reading", "detail": "The Nova page's top-right pill and the first row of Extras now open a poster studio that draws the title you are looking at: its artwork, name, score, genres, facts, crew and your own lines, laid out as one image. It reuses what the page already loaded, so it opens instantly and asks AniList for nothing, and whatever the metadata does not have - a synopsis, a score, a crew - is left out rather than printed as a placeholder."},

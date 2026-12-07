@@ -48,6 +48,32 @@ enum class PosterAlignment(val label: String) {
     END("End")
 }
 
+/**
+ * The physical size the file is drawn at, from the phone in a hand to a desk.
+ *
+ * Two dials, not one: [preset] is the shape of the page and [export] is how many
+ * pixels it is drawn with, so the same square poster can leave as 1080px or as
+ * 4K. They used to be one list, which meant "Square 1080" and "Square 4K" could
+ * not both exist, and Landscape - the one shape whose width is not 1080 - could
+ * not be exported at 1080 at all: it asked for a 1920-wide file and got one, and
+ * there was no way to scale it down for a chat app.
+ *
+ * The widths are the tier list exporter's, so the two exports in the app name a
+ * resolution the same way and 2K means 2560 rather than 2160. The number is the
+ * *longer* side, whichever way the poster stands: a 4K landscape is 3840 x 2161
+ * and a 4K story poster is 2160 x 3840. Keyed on width, that story poster was 4K
+ * wide and 6827 tall - a file no screen has a name for.
+ */
+enum class PosterExportResolution(
+    val label: String,
+    val detail: String,
+    val longSide: Int
+) {
+    STANDARD("1080p", "Phone screens and chat apps", 1080),
+    HIGH("2K", "Retina phones and tablets", 2560),
+    ULTRA("4K", "Monitors, TV walls and printing", 3840);
+}
+
 enum class PosterDensity(val label: String) {
     COMPACT("Compact"),
     BALANCED("Balanced"),
@@ -111,7 +137,9 @@ enum class PosterDimensionPreset(
     SQUARE("Square", "1:1", 1080, 1080),
     PORTRAIT("Portrait", "4:5", 1080, 1350),
     STORY("Story", "9:16", 1080, 1920),
-    LANDSCAPE("Landscape", "16:9", 1920, 1080),
+    // 1080 tall rather than 1920 wide: the width is the export resolution's job,
+    // and a shape that only existed at one size could not be exported small.
+    LANDSCAPE("Landscape", "16:9", 1080, 608),
     CUSTOM("Custom", "Your size", 1080, 1350)
 }
 
@@ -123,6 +151,7 @@ data class PosterDesign(
     val density: PosterDensity = PosterDensity.BALANCED,
     val textScale: Float = 1f,
     val preset: PosterDimensionPreset = PosterDimensionPreset.PORTRAIT,
+    val export: PosterExportResolution = PosterExportResolution.STANDARD,
     val width: Int = PosterDimensionPreset.PORTRAIT.width,
     val height: Int = PosterDimensionPreset.PORTRAIT.height,
     val visibleElements: Set<PosterElement> = DEFAULT_POSTER_ELEMENTS
@@ -130,14 +159,52 @@ data class PosterDesign(
     /**
      * The size the preview and the renderer actually use.
      *
-     * A preset owns its dimensions, so a design cannot keep "Story" in its label
-     * while drawing a square because an old build wrote a different pair. Custom
-     * is the one preset that reads the stored width and height.
+     * A preset owns the shape, so a design cannot keep "Story" in its label while
+     * drawing a square because an old build wrote a different pair. Custom is the
+     * one preset that reads the stored width and height. The export resolution is
+     * then applied to that shape's longer side, and the other side truncated.
      */
+    private val custom: Boolean get() = preset == PosterDimensionPreset.CUSTOM
+    private val shapeWidth: Int get() = if (custom) width else preset.width
+    private val shapeHeight: Int get() = if (custom) height else preset.height
+
+    // The stored pair, not `resolvedWidth`: for Custom those fields *are* the
+    // shape, so asking the resolved getters here read one number twice and laid
+    // every wide custom poster out as a portrait.
+    private val wide: Boolean get() = shapeWidth > shapeHeight
+
     val resolvedWidth: Int
-        get() = if (preset == PosterDimensionPreset.CUSTOM) width else preset.width
+        get() = if (wide) export.longSide else scaledSide(shapeWidth)
     val resolvedHeight: Int
-        get() = if (preset == PosterDimensionPreset.CUSTOM) height else preset.height
+        get() = if (wide) scaledSide(shapeHeight) else export.longSide
+
+    /**
+     * One side, in the shape's own proportions.
+     *
+     * Truncation, and `coerceAtLeast(1)` so a very wide strip cannot become a
+     * zero-high file: `3840 * 608 / 1080` is 2161.7, and rounding it produced a
+     * 3840 x 2162 landscape - a shape off by two pixels, from a preset whose ratio
+     * is exact.
+     */
+    private fun scaledSide(side: Int): Int {
+        val base = maxOf(shapeWidth, shapeHeight, 1)
+        return (side.toLong() * export.longSide / base).toInt().coerceAtLeast(1)
+    }
+
+    /**
+     * The shape alone, as a pair a Custom field can hold.
+     *
+     * A preset's stored sides are not a ratio this can round-trip: 9:16 is 607.5 at
+     * a 1080 long side, so the 607 x 1080 that [scaledSide] derives reads back as
+     * 607 / 1080 and every later size is a pixel narrower than the poster on
+     * screen. Handing back the resolved pair keeps both sides exact, because the
+     * resolution is still there to derive them from next time. Every pair fits the
+     * field: the widest short side a preset has is a 4K landscape's 2161.
+     *
+     * Custom is its own shape already and comes back untouched.
+     */
+    fun shapePair(): Pair<Int, Int> =
+        if (custom) width to height else resolvedWidth to resolvedHeight
 
     val aspectRatio: Float
         get() = resolvedWidth.toFloat() / resolvedHeight.toFloat()
@@ -145,15 +212,21 @@ data class PosterDesign(
     /**
      * Pixel dimensions after the memory guard.
      *
-     * A 4096 x 4096 custom poster is 64 MB as ARGB_8888 before any artwork is
-     * decoded, and Android will throw `OutOfMemoryError` on a phone that has been
-     * open for a while. The guard reduces both sides proportionally so the poster
-     * keeps the aspect the reader chose, and [limited] lets the UI say so instead
-     * of silently exporting a different file.
+     * The guard reduces both sides proportionally so the poster keeps the shape the
+     * reader chose, and [limited] lets a caller say so instead of silently
+     * exporting a different file.
+     *
+     * Since the long side is capped at [PosterExportResolution.longSide]'s largest
+     * value, the biggest reachable file is 3840 x 3840 - 14.7 MP against a 32 MP
+     * budget - so no choice in the studio reaches this. It is kept as the backstop
+     * for a stored document this build did not write.
      */
     fun outputSize(): PosterOutputSize {
-        val width = resolvedWidth.coerceIn(MIN_POSTER_DIMENSION, MAX_POSTER_DIMENSION)
-        val height = resolvedHeight.coerceIn(MIN_POSTER_DIMENSION, MAX_POSTER_DIMENSION)
+        // Against the resolution's own ceiling, not the custom text field's: a
+        // 3840-wide side is the point of the 4K choice.
+        val ceiling = maxOf(MAX_POSTER_DIMENSION, export.longSide)
+        val width = resolvedWidth.coerceIn(MIN_POSTER_DIMENSION, ceiling)
+        val height = resolvedHeight.coerceIn(MIN_POSTER_DIMENSION, ceiling)
         val pixels = width.toLong() * height.toLong()
         if (pixels <= MAX_POSTER_PIXELS) {
             return PosterOutputSize(width, height, limited = false)
@@ -166,6 +239,9 @@ data class PosterDesign(
 
     fun normalized(): PosterDesign = copy(
         textScale = textScale.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE),
+        // This is the custom text field's ceiling, not the file's: the export
+        // resolution decides the size, so a stored pair beyond it is a shape to
+        // keep, not a size to correct.
         width = width.coerceIn(MIN_POSTER_DIMENSION, MAX_POSTER_DIMENSION),
         height = height.coerceIn(MIN_POSTER_DIMENSION, MAX_POSTER_DIMENSION),
         visibleElements = visibleElements.filterTo(LinkedHashSet()) { element ->
@@ -268,8 +344,17 @@ fun nextPosterTemplateName(existingNames: Collection<String>): String {
 }
 
 const val MIN_POSTER_DIMENSION: Int = 320
+/** The ceiling for a custom side as typed. The export resolutions are wider. */
 const val MAX_POSTER_DIMENSION: Int = 4096
-const val MAX_POSTER_PIXELS: Long = 16_000_000L
+
+/**
+ * What one bitmap can hold, as ARGB_8888.
+ *
+ * It was 16 MP, which is under 4K: the guard then quietly shrank the very file the
+ * reader had asked for, and a 4K export was a 2K export with a warning. 32 MP is
+ * the tier exporter's ceiling, and the studio's own largest size is inside it.
+ */
+const val MAX_POSTER_PIXELS: Long = 33_554_432L
 const val MIN_TEXT_SCALE: Float = 0.8f
 const val MAX_TEXT_SCALE: Float = 1.25f
 const val MAX_CUSTOM_TEXT_LENGTH: Int = 280

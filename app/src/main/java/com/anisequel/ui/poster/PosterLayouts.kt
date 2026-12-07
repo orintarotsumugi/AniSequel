@@ -256,10 +256,13 @@ internal fun DrawScope.drawSpotlightLayout(frame: PosterFrame) {
         exclude = setOf(PosterElement.FORMAT, PosterElement.STATUS),
         maxLines = 1
     )
+    // The reader's own lines were left out of this estimate while
+    // `trailingBlocks` still drew them, so the synopsis took the last lines of the
+    // page and the lines under it were clipped by the bottom edge.
     val reserved = frame.reservedBelow(
         includeCredits = true,
         includeGenres = true,
-        includeCustom = false
+        includeCustom = true
     )
     column.synopsis(
         maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 6),
@@ -291,14 +294,22 @@ internal fun DrawScope.drawEditorialLayout(frame: PosterFrame) {
         val issueStyle = frame.typography.label(18f * frame.unit).copy(
             color = frame.palette.inkMuted
         )
+        // The room the masthead leaves, and the right edge of the page: the issue
+        // line is the masthead's other half and belongs flush right of it. It used
+        // to be measured across the full width and drawn at `margin`, which is the
+        // masthead's own origin - so "TV / WINTER 2024 / FINISHED" was printed
+        // straight through "ANISEQUEL". `TextAlign.End` did not save it, because a
+        // measured layout is only as wide as its text (see `PosterFrame.alignedX`).
+        val issueRoom = (fullWidth - masthead.size.width - frame.gutter * 1.5f)
+            .coerceAtLeast(frame.gutter)
         val issueLayout = frame.measurePosterText(
             issue.uppercase(),
             issueStyle,
-            fullWidth,
+            issueRoom,
             maxLines = 1,
             align = PosterAlignment.END
         )
-        drawPosterText(issueLayout, margin, top)
+        drawPosterText(issueLayout, margin + fullWidth - issueLayout.size.width, top)
     }
     posterRule(
         x = margin,
@@ -389,6 +400,9 @@ private fun DrawScope.drawEditorialLeftColumn(
         gap = frame.gutter * 0.8f,
         startY = spread.top
     )
+    // Only what is under the prose in *this* column: the reader's own lines and the
+    // genre chips. The crew credit is drawn in the right column and used to be
+    // reserved here too, which took a fifth of the article's lines away.
     val customReserve = frame.visibleCustomTexts.size * 50f * frame.unit
     val genreReserve = if (frame.shows(PosterElement.GENRES)) 80f * frame.unit else 0f
     left.synopsis(
@@ -444,6 +458,17 @@ private fun DrawScope.drawEditorialRightColumn(
         gap = frame.gutter * 0.7f,
         startY = rightTop
     )
+    // Everything the column holds has to be on the page: this used to draw the
+    // score and the crew with no floor at all, so a long title in the full-width
+    // headline pushed the spread down and the credit was clipped by the bitmap -
+    // at the same edge on the preview, which is why it looked like nothing.
+    // The estimate is the column's own height, and the overflow is taken out here
+    // rather than from the title every layout shares.
+    val height = right.estimate { right.score(baseSize = 58f); right.credits() }
+        .coerceAtLeast(0f)
+    val floor = frame.height - frame.margin
+    val overflow = (right.y + height - floor).coerceAtLeast(0f)
+    if (overflow > 0f) right.advance(-overflow)
     right.score(baseSize = 58f)
     right.credits()
 }

@@ -1415,10 +1415,11 @@ the first row of the Extras card open a full-screen studio over the page that is
 already drawing the title, and it generates a poster of that title on open. What
 the reader can change is the design (four themes, four layouts, alignment,
 spacing, one text size), what the poster shows (each element on or off, a genre
-hidden, the title or the synopsis rewritten, their own lines of text) and its
-size (Square, Portrait, Story, Landscape or an exact width and height).
+hidden, the title or the synopsis rewritten, their own lines of text), its shape
+(Square, Portrait, Story, Landscape or an exact width and height) and the
+resolution it is drawn at (1080p, 2K or 4K).
 
-Seven decisions are worth knowing before changing it.
+Nine decisions are worth knowing before changing it.
 
 **It is a dialog over the page, not a route.** The exporter needs the exact
 `MediaNode` the page is showing, including the artwork the reader's poster-source
@@ -1434,6 +1435,22 @@ once at 2048 px and handed to the renderer. A title with no synopsis, no score,
 no genres or no crew is a poster with fewer lines - `PosterElement` entries are
 only offered where the metadata exists (`resolvePosterContent.elements`), so no
 switch in the panel does nothing and no field prints "N/A".
+
+**Alignment moves the block, not the paragraph.** `TextMeasurer.measure` returns a
+layout only as wide as its text, so `TextAlign.End` inside it aligns the glyphs to
+the right of a box that is already exactly the width of the glyphs - which is
+nothing. Every measured block therefore drew flush left and the alignment control
+only reached paragraphs that wrapped. `PosterFrame.alignedX` is the one place that
+offset is applied; a new block draws at `alignedX(layout, x, width)` or it is
+left-aligned whatever the reader chose.
+
+**Two waits are named apart, and the poster does not move for either.** The design
+comes out of DataStore in milliseconds and the artwork comes off the network, and
+one label for both made a slow picture look like a slow screen; the progress bar
+was also the layout item itself, so the preview below it moved twice while the
+studio opened. The bar now holds a 4dp line, the label says which wait it is, and
+the line under the poster carries the output size and whether the poster is ready
+to export - so a failed cover reads "No artwork" before the reader taps Export.
 
 **The preview and the file are the same drawing.** `drawPoster` runs on a Compose
 `Canvas` in the dialog and again inside `CanvasDrawScope` over a
@@ -1474,10 +1491,28 @@ read "My review ", and a cleared paragraph - a real choice - was dropped and the
 AniList blurb drawn in its place. A cleared title is likewise kept, and the field's
 reset control puts the stored text back.
 
-**The size is the size that was asked for.** `outputSize()` clamps each side to
-320..4096 and, past 16 MP, scales *both* sides by one factor so the shape is
-unchanged; the sheet and the Output tab say so instead of silently returning a
-square. The file is a PNG written through MediaStore into `Pictures/AniSequel`
+**The shape and the resolution are two controls, not one list.** A preset owns the
+ratio and `PosterExportResolution` owns the width, so a square can leave as 1080px
+or 4K and landscape can leave small - as one list of "Square 1080", "Square 4K",
+"Landscape 1080" it could do neither. The widths are the tier exporter's, so both
+exports in the app mean the same thing by "2K" (2560) and "4K" (3840), and the
+number is the **longer** side whichever way the poster stands: a 4K landscape is
+3840 x 2161 and a 4K story poster is 2160 x 3840. Landscape is stored as 1080x608
+rather than 1920x1080 for the same reason: a preset is a ratio, and the file's
+width is not its job.
+
+**The size is the size that was asked for.** `outputSize()` gives the chosen
+resolution's long side to the longer axis and the other side in proportion,
+truncated (a 16:9 landscape at 4K is 3840 x 2161, not 2160 or 2162), clamps each
+side to 320..max(4096, long side), and past 32 MP scales *both* sides by one
+factor so the shape is unchanged. That guard is now unreachable from the chips -
+the largest reachable file is 3840 x 3840, 14.7 MP - so `limited` is a backstop for
+a stored document this build did not write, and `PosterContentTest` pins that every
+preset at every resolution is written at exactly the size the reader was shown. It
+used to be 16 MP, which is under 4K, so picking 4K quietly shrank the file and the
+export sheet apologised for it.
+
+The file is a PNG written through MediaStore into `Pictures/AniSequel`
 (no storage permission on `minSdk = 31`) or handed to the system chooser as a
 `FileProvider` URI - the same delivery the tier board uses, in
 `ui/export/ImageExportDelivery.kt`, so the published `cache-path/exports` and the

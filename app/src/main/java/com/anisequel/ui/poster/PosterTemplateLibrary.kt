@@ -76,9 +76,14 @@ internal fun PosterTemplateLibrary(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
+                    // "Applying one keeps this title's own facts" was the one thing a
+                    // template does *not* keep - a template has no facts, and applying
+                    // it re-reads them from this title. What it does keep is the
+                    // reader's edits to them, which is the sentence worth having.
                     text = "A template keeps the theme, layout, spacing, size, element " +
-                        "switches and your extra text. Applying one keeps this title's own " +
-                        "facts.",
+                        "switches and your extra text. Applying one changes the look " +
+                        "only: your title, synopsis and hidden genres stay as you left " +
+                        "them.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
