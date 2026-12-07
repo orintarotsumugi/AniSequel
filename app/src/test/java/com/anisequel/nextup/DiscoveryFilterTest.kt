@@ -235,4 +235,45 @@ class DiscoveryFilterTest {
         )
     }
 
+    @Test
+    fun `both adapters read the shared filters in one order`() {
+        val shared = listOf(
+            DiscoveryFilterId.GENRE,
+            DiscoveryFilterId.EXCLUDED_GENRE,
+            DiscoveryFilterId.TAG,
+            DiscoveryFilterId.EXCLUDED_TAG,
+            DiscoveryFilterId.YEAR,
+            DiscoveryFilterId.START_DATE,
+            DiscoveryFilterId.END_DATE,
+            DiscoveryFilterId.FORMAT,
+            DiscoveryFilterId.RELEASE_STATUS
+        )
+        assertEquals(
+            "Story first, then release and format, then the audience ranges",
+            shared,
+            AnimeDiscoveryAdapter.filterSpecs.map { it.id }.take(shared.size)
+        )
+        assertEquals(
+            shared,
+            MangaDiscoveryAdapter.filterSpecs.map { it.id }.take(shared.size)
+        )
+        for (adapter in listOf(AnimeDiscoveryAdapter, MangaDiscoveryAdapter)) {
+            val groups = adapter.filterSpecs.map { it.group }
+            assertEquals(
+                "a sheet rebuilt from this list draws Story, Release, Length, Production, Audience",
+                groups.sortedBy { it.ordinal },
+                groups
+            )
+        }
+    }
+
+    @Test
+    fun `a blank format is not offered as a chip by either adapter`() {
+        val blank = anime(1).copy(format = " ")
+        for (adapter in listOf(AnimeDiscoveryAdapter, MangaDiscoveryAdapter)) {
+            val format = adapter.filterSpecs.first { it.id == DiscoveryFilterId.FORMAT }
+            assertEquals(emptyList<String>(), format.options(listOf(blank)))
+            assertEquals(emptySet<String>(), format.values(blank))
+        }
+    }
 }

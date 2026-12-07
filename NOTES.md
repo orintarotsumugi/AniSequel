@@ -1566,6 +1566,27 @@ an empty box. That cap is now a size sanity bound (6000 bytes) rather than the
 release was cut off in the middle of its third entry, so the prompt showed less
 than the settings page did.
 
+### The status menu and the shared filters are written once
+
+The editor's status row and the Info page's quick edit each carried their own copy of
+the six-status `DropdownMenu` - same label, same three colours, same leading glyph,
+same tick - differing only in which callback closed the menu and what it wrote. That
+is the shape of defect this project keeps finding: two copies of one menu drifting
+apart, a status renamed on one screen and not the other. `StatusMenuItems` in
+`DetailEditControls.kt` is now the only copy; the callers pass a `tagPrefix` so the
+two menus stay addressable apart in tests.
+
+The same pass took the ten filter specs anime and manga discovery had in common
+into `domain/discovery/DiscoverySharedFilters.kt`. Everything both adapters compute
+identically is built there - genres, excluded genres, tags, the year and the two date
+bounds, format, release status, score and popularity - and the adapters are left with
+what actually differs: the verbs in "Aired from" and "Published from", the episodic
+and chapter/volume length rules, anime's season and studio, and the one word
+`RELEASING` becomes. Two copies had already diverged on a blank format token, which
+one adapter offered and the other dropped; `both adapters read the shared filters in
+one order` and `a blank format is not offered as a chip by either adapter` in
+`DiscoveryFilterTest` now pin the order and that decision.
+
 Shipping changes without adding a block is a broken build, not an oversight —
 [AGENTS.md §6](AGENTS.md) makes the changelog and the version bump mandatory
 together, and `ChangelogTest` and `VersionBaselineTest` enforce it.
