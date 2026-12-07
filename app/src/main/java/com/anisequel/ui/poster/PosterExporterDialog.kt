@@ -174,6 +174,10 @@ internal fun PosterExporterDialog(
             // bottom of them. Here the preview takes what is left, the status line
             // and toggle sit above the panel, and the snackbar floats over both.
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                // Read here, not at the use site: inside the `AnimatedVisibility`
+                // lambda the `BoxWithConstraints` scope is not the implicit receiver,
+                // and `maxHeight` refuses to resolve through an outer one.
+                val panelBudget = maxHeight * PANEL_HEIGHT_SHARE
                 Column(modifier = Modifier.fillMaxSize()) {
                     PosterTopBar(
                         title = media.displayName,
@@ -240,7 +244,7 @@ internal fun PosterExporterDialog(
                         PosterControlsPanel(
                             state = state,
                             viewModel = viewModel,
-                            contentMaxHeight = maxHeight * PANEL_HEIGHT_SHARE
+                            contentMaxHeight = panelBudget
                         )
                     }
                 }
