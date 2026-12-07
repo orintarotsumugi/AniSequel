@@ -269,11 +269,14 @@ class DiscoveryFilterTest {
 
     @Test
     fun `a blank format is not offered as a chip by either adapter`() {
-        val blank = anime(1).copy(format = " ")
-        for (adapter in listOf(AnimeDiscoveryAdapter, MangaDiscoveryAdapter)) {
-            val format = adapter.filterSpecs.first { it.id == DiscoveryFilterId.FORMAT }
-            assertEquals(emptyList<String>(), format.options(listOf(blank)))
-            assertEquals(emptySet<String>(), format.values(blank))
+        // A format of " " is what a sloppy import leaves behind; the sheet would draw
+        // an empty chip for it that matches nothing but itself.
+        for (blank in listOf(anime(1, format = " "), manga(id = 2, format = " "))) {
+            for (adapter in listOf(AnimeDiscoveryAdapter, MangaDiscoveryAdapter)) {
+                val format = adapter.filterSpecs.first { it.id == DiscoveryFilterId.FORMAT }
+                assertEquals(emptyList<String>(), format.options(listOf(blank)))
+                assertEquals(emptySet<String>(), format.values(blank))
+            }
         }
     }
 }
