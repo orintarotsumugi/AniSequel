@@ -397,6 +397,39 @@ object ExpressiveMotion {
         }
 
     /**
+     * The [FastSpatial] counterpart for `AnimatedVisibility` panels.
+     *
+     * `expandVertically`/`shrinkVertically` animate an `IntOffset`, which no
+     * `Float` token can stand in for. The poster's control panel opens under the
+     * preview and gives the preview its height back on close, so it needs the tap
+     * spring rather than a literal `spring()` at that one call site.
+     */
+    val PanelSpatial: FiniteAnimationSpec<IntOffset> get() =
+        when (speed) {
+            com.anisequel.data.repository.MotionStyle.INSTANT -> snap()
+            com.anisequel.data.repository.MotionStyle.SMOOTH -> spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+            com.anisequel.data.repository.MotionStyle.SNAPPY -> spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessHigh
+            )
+            com.anisequel.data.repository.MotionStyle.CHILL -> spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+            com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessLow
+            )
+            com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessVeryLow
+            )
+        }
+
+    /**
      * The [effects] counterpart for `animateIntAsState` - a count that may not
      * overshoot the number it is counting to.
      *

@@ -1,0 +1,197 @@
+package com.anisequel.domain.poster
+
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.displayName
+import com.anisequel.data.model.englishName
+import com.anisequel.data.model.formatLabel
+import com.anisequel.data.model.genreList
+import com.anisequel.data.model.isManga
+import com.anisequel.data.model.nativeName
+import com.anisequel.data.model.posterUrl
+import com.anisequel.data.model.releaseLabel
+import com.anisequel.data.model.romajiName
+import com.anisequel.data.model.seasonLabel
+import com.anisequel.data.model.staffList
+import com.anisequel.data.model.statusLabel
+import com.anisequel.data.model.studioCredits
+import com.anisequel.data.model.synopsis
+import com.anisequel.data.model.topRankingLabel
+import java.util.Locale
+
+/** One switchable line of the poster, already spelled for paper. */
+data class PosterFact(
+    val element: PosterElement,
+    val label: String,
+    val value: String
+)
+
+/**
+ * Everything the poster draws for one title, with only what it can honestly say.
+ *
+ * ## Why this is resolved once, outside the renderer
+ *
+ * The preview and the export have to agree, and they are drawn by the same
+ * functions against the same value. Resolving here also means the "is this
+ * available at all?" decisions - a novel has no episodes, an unannounced title
+ * has no season - are made in one place from the app's existing display helpers
+ * rather than re-derived per layout.
+ *
+ * ## Why an absent value is null and never a placeholder
+ *
+ * A poster that reads "N/A" three times is a poster about missing data. An
+ * element with nothing behind it is left out of [facts], and the design's
+ * visibility for it becomes inert instead of printing an apology.
+ */
+data class PosterContent(
+    val mediaId: Int,
+    val isManga: Boolean,
+    val title: String,
+    val subtitle: String?,
+    val nativeTitle: String?,
+    val synopsis: String?,
+    val allGenres: List<String>,
+    val genres: List<String>,
+    val facts: List<PosterFact>,
+    val studio: String?,
+    val author: String?,
+    val artist: String?,
+    val score: String?,
+    val coverUrl: String?,
+    val bannerUrl: String?,
+    val accentArgb: Int?
+) {
+    val elements: Set<PosterElement> = buildSet {
+        if (title.isNotBlank() && title != "Unknown Title") add(PosterElement.TITLE)
+        if (coverUrl != null || bannerUrl != null) add(PosterElement.COVER)
+        if (!synopsis.isNullOrBlank()) add(PosterElement.SYNOPSIS)
+        if (allGenres.isNotEmpty()) add(PosterElement.GENRES)
+        if (studio != null) add(PosterElement.STUDIO)
+        if (author != null) add(PosterElement.AUTHOR)
+        if (artist != null) add(PosterElement.ARTIST)
+        if (score != null) add(PosterElement.SCORE)
+        facts.forEach { add(it.element) }
+    }
+
+    /** Whether the design switches [element] on *and* this title has something to show. */
+    fun shows(element: PosterElement, design: PosterDesign): Boolean =
+        element in design.visibleElements && element in elements
+}
+
+/**
+ * Resolves the poster content for [media], applying this title's edits.
+ *
+ * [coverUrl] is handed in because the app's chosen artwork can come from a store
+ * this package has no business reading; [posterUrl] is only the fallback.
+ */
+fun resolvePosterContent(
+    media: MediaNode,
+    edits: PosterMediaEdits,
+    coverUrl: String? = media.posterUrl,
+    bannerUrl: String? = media.bannerImage,
+    accentArgb: Int? = null
+): PosterContent {
+    val normalized = edits.normalized()
+    val title = normalized.titleOverride ?: media.displayName
+    val subtitle = listOfNotNull(
+        media.romajiName?.takeIf { it != title },
+        media.englishName?.takeIf { it != title }
+    ).firstOrNull()
+    val allGenres = media.genreList
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .distinct()
+    val genres = allGenres.filterNot { it in normalized.hiddenGenres }
+    val credits = posterCredits(media)
+    return PosterContent(
+        mediaId = media.id,
+        isManga = media.isManga,
+        title = title,
+        subtitle = subtitle,
+        nativeTitle = media.nativeName?.takeIf { it != title },
+        synopsis = normalized.synopsisOverride ?: media.synopsis,
+        allGenres = allGenres,
+        genres = genres,
+        facts = posterFacts(media),
+        studio = media.studioCredits.firstOrNull { it.isMain }?.name
+            ?: media.studioCredits.firstOrNull()?.name,
+        author = credits.author,
+        artist = credits.artist,
+        score = media.averageScore?.takeIf { it > 0 }?.let { "$it%" },
+        coverUrl = coverUrl,
+        bannerUrl = bannerUrl,
+        accentArgb = accentArgb
+    )
+}
+
+private data class PosterCredits(val author: String?, val artist: String?)
+
+/**
+ * Who wrote and who drew the title, read off the crew's roles.
+ *
+ * AniList has no `author` field: the answer is in `staff.edges`, under roles the
+ * detail query spells "Story", "Art", "Story & Art" or "Original Creator". A
+ * title whose crew the app has not loaded has no roles to read, so both are null
+ * rather than guessed from the first name in the list.
+ */
+private fun posterCredits(media: MediaNode): PosterCredits {
+    val staff = media.staffList.mapNotNull { edge ->
+        val name = edge.node?.name?.full?.takeIf { it.isNotBlank() } ?: return null
+        edge.role.orEmpty() to name
+    }
+    fun match(vararg roles: String): String? = staff.firstOrNull { (role, _) ->
+        role.split(',', '&', '/')
+            .map { it.trim().lowercase(Locale.ROOT) }
+            .any { it in roles }
+    }?.second
+    if (!media.isManga) return PosterCredits(author = null, artist = null)
+    val combined = match("story & art")
+    val author = combined ?: match("story", "original creator", "original story")
+    val artist = combined ?: match("art")
+    return PosterCredits(author = author, artist = artist?.takeIf { it != author })
+}
+
+/**
+ * The fact lines this title can fill, in the order a poster reads them.
+ *
+ * Formats and statuses are worded through the same helpers the Info page uses,
+ * so a poster printed from a "TV Short" cannot disagree with the card behind it.
+ */
+private fun posterFacts(media: MediaNode): List<PosterFact> = buildList {
+    fun add(element: PosterElement, label: String, value: String?) {
+        val trimmed = value?.trim()?.takeIf { it.isNotBlank() } ?: return
+        add(PosterFact(element = element, label = label, value = trimmed))
+    }
+    val manga = media.isManga
+    add(
+        PosterElement.EPISODES,
+        "Episodes",
+        media.episodes?.takeIf { !manga && it > 0 }?.toString()
+    )
+    add(
+        PosterElement.CHAPTERS,
+        "Chapters",
+        media.chapters?.takeIf { it > 0 }?.toString()
+    )
+    add(
+        PosterElement.VOLUMES,
+        "Volumes",
+        media.volumes?.takeIf { manga && it > 0 }?.toString()
+    )
+    add(PosterElement.SEASON, "Season", media.seasonLabel)
+    add(
+        PosterElement.RELEASE,
+        "Release",
+        media.releaseLabel.takeIf { it.isNotBlank() && it != "TBA" }
+    )
+    add(
+        PosterElement.STATUS,
+        "Status",
+        media.status?.takeIf { it.isNotBlank() }?.let { media.statusLabel }
+    )
+    add(
+        PosterElement.FORMAT,
+        "Format",
+        media.format?.takeIf { it.isNotBlank() }?.let { media.formatLabel }
+    )
+    add(PosterElement.RANK, "Ranking", media.topRankingLabel)
+}
