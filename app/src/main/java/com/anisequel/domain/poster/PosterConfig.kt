@@ -176,6 +176,39 @@ enum class PosterDimensionPreset(
 }
 
 /** The user's stored design. Text that belongs to one title is not in here. */
+/**
+ * Where the episode headline takes its colour from.
+ *
+ * The episode count is the one fact people actually put a poster up for - it is the
+ * first thing a reader scanning a show wants - and it was set in the same muted
+ * grey as the country. Giving it the score's accent was the obvious fix and the
+ * wrong one: the score is already the poster's one accent number, and two of them
+ * in one row read as a tie.
+ */
+enum class PosterEpisodeAccent(val label: String) {
+    INK("Poster ink"),
+    ACCENT("Cover accent"),
+    PAPER("Paper"),
+    SECOND_INK("Second ink")
+}
+
+/**
+ * An optional flourish behind the episode headline.
+ *
+ * Off by default and drawn *behind* the type, never instead of it: a poster is
+ * printed on whatever the reader shares it to, and a number that is only legible
+ * because of an effect would be a number that is not legible. Every effect is a
+ * drawing, not a new font, so it costs the layout no extra height - the reason a
+ * "make it bigger" preset was rejected: it would have re-flowed the row and pushed
+ * the synopsis down on every poster that did not ask for it.
+ */
+enum class PosterEpisodeEffect(val label: String) {
+    NONE("None"),
+    SWATCH("Accent swatch"),
+    OUTLINE("Outlined"),
+    GLOW("Glow")
+}
+
 data class PosterDesign(
     val theme: PosterTheme = PosterTheme.MINIMAL,
     val layout: PosterLayout = PosterLayout.STACK,
@@ -193,6 +226,25 @@ data class PosterDesign(
      * was the only move available, and it made the body text follow.
      */
     val displayScale: Float = 1f,
+    /**
+     * The episode headline, beside the score.
+     *
+     * Every layout now draws the count in a row with the score rather than leaving
+     * it in the metadata run, where "12 eps" sat between a release date and a
+     * country in one grey line and the number a reader came for was the hardest
+     * thing on the poster to find.
+     */
+    val episodeAccent: PosterEpisodeAccent = PosterEpisodeAccent.ACCENT,
+    val episodeEffect: PosterEpisodeEffect = PosterEpisodeEffect.NONE,
+    /**
+     * A multiplier on every vertical gap the layouts are made of.
+     *
+     * Separate from [textScale] for the same reason [displayScale] is: the gaps
+     * between blocks and the size of the type inside them are two decisions, and
+     * one slider for both meant a poster could not breathe without its words
+     * growing.
+     */
+    val spacing: Float = 1f,
     val preset: PosterDimensionPreset = PosterDimensionPreset.PORTRAIT,
     val export: PosterExportResolution = PosterExportResolution.STANDARD,
     val width: Int = PosterDimensionPreset.PORTRAIT.width,
@@ -283,6 +335,7 @@ data class PosterDesign(
     fun normalized(): PosterDesign = copy(
         textScale = textScale.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE),
         displayScale = displayScale.coerceIn(MIN_DISPLAY_SCALE, MAX_DISPLAY_SCALE),
+        spacing = spacing.coerceIn(MIN_SPACING, MAX_SPACING),
         // This is the custom text field's ceiling, not the file's: the export
         // resolution decides the size, so a stored pair beyond it is a shape to
         // keep, not a size to correct.
@@ -317,6 +370,22 @@ data class PosterMediaEdits(
      */
     val taglineOverride: String? = null,
     val synopsisOverride: String? = null,
+    /**
+     * How much of the story the poster shows.
+     *
+     * The synopsis is the one block a reader routinely wants more of than a poster
+     * has room for, and the only way to get it was to crop the image by hand.
+     */
+    val synopsisLength: PosterSynopsisLength = PosterSynopsisLength.CLIPPED,
+    /**
+     * The notes the recogniser lifted off the front of the story.
+     *
+     * `null` means "not asked yet", which is not the same as "asked and wants them":
+     * a reader who has never touched the control should see whatever the current
+     * recogniser finds, and that answer changes as the recogniser learns. An empty
+     * set is a decision that survives.
+     */
+    val hiddenSignals: Set<PosterSynopsisSignal>? = null,
     val hiddenGenres: Set<String> = emptySet(),
     val customTexts: List<PosterCustomText> = emptyList()
 ) {
@@ -337,6 +406,7 @@ data class PosterMediaEdits(
             ?.replace(Regex("""\s*\n\s*"""), " ")
             ?.take(MAX_TAGLINE_OVERRIDE_LENGTH),
         synopsisOverride = synopsisOverride?.take(MAX_SYNOPSIS_OVERRIDE_LENGTH),
+        hiddenSignals = hiddenSignals,
         hiddenGenres = hiddenGenres.mapTo(LinkedHashSet()) { it.trim() }
             .filterTo(LinkedHashSet()) { it.isNotBlank() },
         // Capped here as well as in the controls: the stored document can outlive
@@ -425,6 +495,9 @@ const val MAX_TEXT_SCALE: Float = 1.25f
  * Wider than [textScale]'s band on purpose: this is the one control that has to
  * rescue a five-word title on a portrait poster, and 0.8 was not enough to do it.
  */
+const val MIN_SPACING: Float = 0.7f
+const val MAX_SPACING: Float = 1.3f
+
 const val MIN_DISPLAY_SCALE: Float = 0.6f
 const val MAX_DISPLAY_SCALE: Float = 1.6f
 const val MAX_CUSTOM_TEXT_LENGTH: Int = 280

@@ -7,9 +7,13 @@ import com.anisequel.domain.poster.PosterDensity
 import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterEpisodeAccent
+import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterExportResolution
 import com.anisequel.domain.poster.PosterLayout
 import com.anisequel.domain.poster.PosterMediaEdits
+import com.anisequel.domain.poster.PosterSynopsisLength
+import com.anisequel.domain.poster.PosterSynopsisSignal
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.domain.poster.PosterTheme
 import com.squareup.moshi.JsonClass
@@ -32,6 +36,9 @@ data class StoredPosterDesign(
     val density: String = PosterDensity.BALANCED.name,
     val textScale: Float = 1f,
     val displayScale: Float = 1f,
+    val spacing: Float = 1f,
+    val episodeAccent: String = PosterEpisodeAccent.ACCENT.name,
+    val episodeEffect: String = PosterEpisodeEffect.NONE.name,
     val preset: String = PosterDimensionPreset.PORTRAIT.name,
     val resolution: String = PosterExportResolution.STANDARD.name,
     val width: Int = PosterDimensionPreset.PORTRAIT.width,
@@ -55,6 +62,11 @@ data class StoredPosterDesign(
                 .firstOrNull { it.name == density } ?: PosterDensity.BALANCED,
             textScale = textScale.takeIf { it.isFinite() } ?: 1f,
             displayScale = displayScale.takeIf { it.isFinite() } ?: 1f,
+            spacing = spacing.takeIf { it.isFinite() } ?: 1f,
+            episodeAccent = PosterEpisodeAccent.entries
+                .firstOrNull { it.name == episodeAccent } ?: PosterEpisodeAccent.ACCENT,
+            episodeEffect = PosterEpisodeEffect.entries
+                .firstOrNull { it.name == episodeEffect } ?: PosterEpisodeEffect.NONE,
             preset = decodedPreset,
             export = PosterExportResolution.entries
                 .firstOrNull { it.name == resolution } ?: PosterExportResolution.STANDARD,
@@ -72,6 +84,9 @@ data class StoredPosterDesign(
             density = design.density.name,
             textScale = design.textScale,
             displayScale = design.displayScale,
+            spacing = design.spacing,
+            episodeAccent = design.episodeAccent.name,
+            episodeEffect = design.episodeEffect.name,
             preset = design.preset.name,
             resolution = design.export.name,
             // The shape, not the file: the resolution is stored beside it, so a
@@ -110,6 +125,16 @@ data class StoredPosterMediaEdits(
     val titleOverride: String? = null,
     val taglineOverride: String? = null,
     val synopsisOverride: String? = null,
+    val synopsisLength: String? = null,
+    /**
+     * The notes the reader switched off.
+     *
+     * Nullable, and `null` is load-bearing: it means "never asked", which is not
+     * the same as the empty list. A document written before this field existed has
+     * to keep following the recogniser as it learns, and only an explicit empty
+     * list is the decision to show everything it finds.
+     */
+    val hiddenSignals: List<String>? = null,
     val hiddenGenres: List<String> = emptyList(),
     val customTexts: List<StoredPosterCustomText> = emptyList()
 ) {
@@ -117,6 +142,12 @@ data class StoredPosterMediaEdits(
         titleOverride = titleOverride,
         taglineOverride = taglineOverride,
         synopsisOverride = synopsisOverride,
+        synopsisLength = PosterSynopsisLength.fromStored(synopsisLength),
+        // A name this build does not know is dropped rather than failing the
+        // document, exactly as the enums above are.
+        hiddenSignals = hiddenSignals?.mapNotNullTo(LinkedHashSet()) { raw ->
+            PosterSynopsisSignal.entries.firstOrNull { it.name == raw }
+        },
         hiddenGenres = hiddenGenres.toSet(),
         customTexts = customTexts.map { it.toDomain() }
     ).normalized()
@@ -126,6 +157,8 @@ data class StoredPosterMediaEdits(
             titleOverride = edits.titleOverride,
             taglineOverride = edits.taglineOverride,
             synopsisOverride = edits.synopsisOverride,
+            synopsisLength = edits.synopsisLength.name,
+            hiddenSignals = edits.hiddenSignals?.map { it.name }?.sorted(),
             hiddenGenres = edits.hiddenGenres.sorted(),
             customTexts = edits.customTexts.map(StoredPosterCustomText::from)
         )

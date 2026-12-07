@@ -17,7 +17,11 @@ import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterExportResolution
+import com.anisequel.domain.poster.PosterEpisodeAccent
+import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterMediaEdits
+import com.anisequel.domain.poster.PosterSynopsisLength
+import com.anisequel.domain.poster.PosterSynopsisSignal
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.domain.poster.nextPosterTemplateName
 import com.anisequel.domain.poster.resolvePosterContent
@@ -201,6 +205,14 @@ class PosterExporterViewModel(
 
     fun setDisplayScale(scale: Float) = updateDesign { it.copy(displayScale = scale) }
 
+    fun setSpacing(spacing: Float) = updateDesign { it.copy(spacing = spacing) }
+
+    fun chooseEpisodeAccent(accent: PosterEpisodeAccent) =
+        updateDesign { it.copy(episodeAccent = accent) }
+
+    fun chooseEpisodeEffect(effect: PosterEpisodeEffect) =
+        updateDesign { it.copy(episodeEffect = effect) }
+
     fun choosePreset(preset: PosterDimensionPreset) = updateDesign { design ->
         if (preset == PosterDimensionPreset.CUSTOM) {
             // The shape that is on the poster now, as a pair: see `shapePair`. The
@@ -262,6 +274,25 @@ class PosterExporterViewModel(
 
     fun setSynopsisOverride(text: String?) = updateEdits {
         it.copy(synopsisOverride = text)
+    }
+
+    fun setSynopsisLength(length: PosterSynopsisLength) = updateEdits {
+        it.copy(synopsisLength = length)
+    }
+
+    /**
+     * Switches one recognised note on or off.
+     *
+     * The first toggle has to *create* the set. `hiddenSignals = null` means "never
+     * asked", so writing `existing + signal` onto it would be writing onto nothing -
+     * and what the reader sees before they ask is everything the recogniser found.
+     */
+    fun setSynopsisSignalVisible(signal: PosterSynopsisSignal, visible: Boolean) = updateEdits { edits ->
+        // What the reader is looking at right now, not what the document says: a
+        // `null` list means every recognised note is showing, so switching one off
+        // starts from all of them rather than from nothing.
+        val showing = edits.hiddenSignals ?: PosterSynopsisSignal.entries.toSet()
+        edits.copy(hiddenSignals = if (visible) showing - signal else showing + signal)
     }
 
     fun addCustomText() {
