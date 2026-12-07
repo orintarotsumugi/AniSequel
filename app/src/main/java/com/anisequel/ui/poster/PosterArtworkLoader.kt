@@ -5,6 +5,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -48,7 +49,7 @@ internal fun rememberPosterArtwork(
     bannerUrl: String?
 ): PosterArtworkState {
     val context = LocalContext.current
-    return produceState<PosterArtworkState>(
+    return produceState(
         initialValue = if (coverUrl == null && bannerUrl == null) {
             PosterArtworkState.Ready(PosterArtwork())
         } else {
@@ -82,6 +83,11 @@ private suspend fun loadPosterBitmap(
             .size(2048)
             .build()
         val result = context.imageLoader.execute(request)
-        (result as? SuccessResult)?.drawable?.toBitmap()?.asImageBitmap()
+        // androidx.core's Drawable.toBitmap, with both dimensions spelled out: the
+        // bare call reads the intrinsic size through the same extension, and the
+        // import that resolves it is exactly the one this file needs.
+        (result as? SuccessResult)?.drawable?.let { drawable ->
+            drawable.toBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight)
+        }?.asImageBitmap()
     }.getOrNull()
 }

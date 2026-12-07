@@ -112,7 +112,7 @@ class PosterPreferences(private val context: Context) {
     }
 
     fun decodeEdits(raw: String?): Map<String, PosterMediaEdits> =
-        decodeStoredEdits(raw).mapValues { it.toDomain() }
+        decodeStoredEdits(raw).mapValues { (_, stored) -> stored.toDomain() }
 
     /**
      * The stored entries, so a write of one title does not re-spell the others.
