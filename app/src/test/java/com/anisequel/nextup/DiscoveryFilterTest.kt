@@ -257,8 +257,11 @@ class DiscoveryFilterTest {
             shared,
             MangaDiscoveryAdapter.filterSpecs.map { it.id }.take(shared.size)
         )
+        // The sheet draws group by group in enum order (NextUpFilterSheet groups the
+        // specs itself), so a list is free to interleave - the anime adapter's length
+        // rule follows its season on purpose. What it may not do is skip a group.
         for (adapter in listOf(AnimeDiscoveryAdapter, MangaDiscoveryAdapter)) {
-            val groups = adapter.filterSpecs.map { it.group }
+            val groups = adapter.filterSpecs.map { it.group }.distinct()
             assertEquals(
                 "a sheet rebuilt from this list draws Story, Release, Length, Production, Audience",
                 groups.sortedBy { it.ordinal },
