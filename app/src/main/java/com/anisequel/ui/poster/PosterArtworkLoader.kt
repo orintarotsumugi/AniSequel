@@ -49,6 +49,10 @@ internal fun rememberPosterArtwork(
     bannerUrl: String?
 ): PosterArtworkState {
     val context = LocalContext.current
+    // `.value`, because the return type is the artwork, not the `State` holding
+    // it. Returning the `State` is what the compiler caught here; what a reader
+    // catching it a version later would see is a poster that never finishes
+    // loading, since every `is PosterArtworkState.Ready` test would be false.
     return produceState(
         initialValue = if (coverUrl == null && bannerUrl == null) {
             PosterArtworkState.Ready(PosterArtwork())
@@ -68,7 +72,7 @@ internal fun rememberPosterArtwork(
             }
             PosterArtworkState.Ready(PosterArtwork(cover = cover, banner = banner))
         }
-    }
+    }.value
 }
 
 private suspend fun loadPosterBitmap(
