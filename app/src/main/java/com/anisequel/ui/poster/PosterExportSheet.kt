@@ -101,18 +101,14 @@ internal fun PosterExportSheet(
             )
             Text(
                 text = "${model.design.theme.label} · ${model.design.layout.label} · " +
-                    "${model.design.preset.label}",
+                    "${model.design.preset.label} · ${model.design.export.label}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (outputSize.limited) {
-                Text(
-                    text = "This size is reduced to stay inside the image memory budget; " +
-                        "the shape you chose is unchanged.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
+            // No "reduced to stay inside the memory budget" line: nothing is
+            // reduced any more. The long side is capped at 3840 for every shape, so
+            // the biggest file this sheet can write is 14.7 MP and `outputSize`
+            // returns exactly the size stated above it.
             Text(
                 text = "The file is rendered at this resolution, not captured from the " +
                     "preview. Artwork that has not loaded yet is left out rather than " +

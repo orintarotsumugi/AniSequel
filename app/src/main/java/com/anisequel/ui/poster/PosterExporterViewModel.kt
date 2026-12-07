@@ -16,7 +16,12 @@ import com.anisequel.domain.poster.PosterCustomText
 import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterExportResolution
+import com.anisequel.domain.poster.PosterEpisodeAccent
+import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterMediaEdits
+import com.anisequel.domain.poster.PosterSynopsisLength
+import com.anisequel.domain.poster.PosterSynopsisSignal
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.domain.poster.nextPosterTemplateName
 import com.anisequel.domain.poster.resolvePosterContent
@@ -198,16 +203,42 @@ class PosterExporterViewModel(
 
     fun setTextScale(scale: Float) = updateDesign { it.copy(textScale = scale) }
 
+    fun setDisplayScale(scale: Float) = updateDesign { it.copy(displayScale = scale) }
+
+    fun setSpacing(spacing: Float) = updateDesign { it.copy(spacing = spacing) }
+
+    fun chooseEpisodeAccent(accent: PosterEpisodeAccent) =
+        updateDesign { it.copy(episodeAccent = accent) }
+
+    fun chooseEpisodeEffect(effect: PosterEpisodeEffect) =
+        updateDesign { it.copy(episodeEffect = effect) }
+
     fun choosePreset(preset: PosterDimensionPreset) = updateDesign { design ->
         if (preset == PosterDimensionPreset.CUSTOM) {
+            // The shape that is on the poster now, as a pair: see `shapePair`. The
+            // boxes used to be set from the resolved sides one at a time and a
+            // 9:16 poster came back a pixel narrower than the one on screen.
+            val (shapeWidth, shapeHeight) = design.shapePair()
             design.copy(
                 preset = preset,
-                width = design.resolvedWidth,
-                height = design.resolvedHeight
+                width = shapeWidth,
+                height = shapeHeight
             )
         } else {
+            // The shape, at the resolution already chosen: the pair stored here is
+            // only what the size fields show, and the resolved size is
+            // `preset` scaled by `export`.
             design.copy(preset = preset, width = preset.width, height = preset.height)
         }
+    }
+
+    fun chooseExport(resolution: PosterExportResolution) = updateDesign { design ->
+        // One field on every shape: the boxes hold a proportion and the resolution
+        // holds the pixels, so Custom has nothing of its own to rescale here. It
+        // used to scale the typed sides by the ratio of the two long sides, which
+        // turned a 1600 x 2000 shape into 4096 x 4096 - a different poster - the
+        // moment the reader asked for a bigger file.
+        design.copy(export = resolution)
     }
 
     fun setCustomDimensions(width: Int, height: Int) = updateDesign {
@@ -237,8 +268,31 @@ class PosterExporterViewModel(
         it.copy(titleOverride = text)
     }
 
+    fun setTaglineOverride(text: String?) = updateEdits {
+        it.copy(taglineOverride = text)
+    }
+
     fun setSynopsisOverride(text: String?) = updateEdits {
         it.copy(synopsisOverride = text)
+    }
+
+    fun setSynopsisLength(length: PosterSynopsisLength) = updateEdits {
+        it.copy(synopsisLength = length)
+    }
+
+    /**
+     * Switches one recognised note on or off.
+     *
+     * The first toggle has to *create* the set. `hiddenSignals = null` means "never
+     * asked", so writing `existing + signal` onto it would be writing onto nothing -
+     * and what the reader sees before they ask is everything the recogniser found.
+     */
+    fun setSynopsisSignalVisible(signal: PosterSynopsisSignal, visible: Boolean) = updateEdits { edits ->
+        // What the reader is looking at right now, not what the document says: a
+        // `null` list means every recognised note is showing, so switching one off
+        // starts from all of them rather than from nothing.
+        val showing = edits.hiddenSignals ?: PosterSynopsisSignal.entries.toSet()
+        edits.copy(hiddenSignals = if (visible) showing - signal else showing + signal)
     }
 
     fun addCustomText() {
@@ -299,6 +353,9 @@ class PosterExporterViewModel(
             id = "",
             name = name.ifBlank { nextPosterTemplateName(state.templates.map { it.name }) },
             design = state.design,
+            // The lines come along, as they always have: they are design content the
+            // reader wrote for a look, not part of one title. What cannot come along
+            // is the reader's own title, synopsis and hidden genres - see the KDoc.
             customTexts = state.edits.customTexts.filter { it.text.isNotBlank() },
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()

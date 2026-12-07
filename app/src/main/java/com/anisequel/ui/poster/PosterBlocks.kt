@@ -40,6 +40,27 @@ internal fun PosterFrame.measurePosterText(
     constraints = Constraints(maxWidth = maxWidth.roundToInt().coerceAtLeast(1))
 )
 
+/**
+ * Where a measured block starts inside the slot `x .. x + width`.
+ *
+ * `TextMeasurer.measure` returns a layout only as wide as its *text*, so a
+ * `TextAlign.End` inside it aligns the glyphs to the right of a box that is already
+ * exactly the width of the glyphs - which is to say it does nothing. Every
+ * right- or centre-aligned block on the poster therefore drew flush left, and the
+ * alignment control was a switch that only changed wrapped paragraphs.
+ *
+ * The kicker and the chip rows had each noticed this and pushed their own x by
+ * hand; this is the same correction for the blocks that had not.
+ */
+internal fun PosterFrame.alignedX(layout: TextLayoutResult, x: Float, width: Float): Float {
+    val slack = (width - layout.size.width).coerceAtLeast(0f)
+    return when (design.alignment) {
+        PosterAlignment.START -> x
+        PosterAlignment.CENTER -> x + slack / 2f
+        PosterAlignment.END -> x + slack
+    }
+}
+
 internal fun PosterAlignment.toTextAlign(): TextAlign = when (this) {
     PosterAlignment.START -> TextAlign.Start
     PosterAlignment.CENTER -> TextAlign.Center
@@ -70,7 +91,7 @@ internal fun DrawScope.drawPosterTitle(
         maxWidth = width,
         maxLines = maxLines
     )
-    drawPosterText(layout, x, y)
+    drawPosterText(layout, frame.alignedX(layout, x, width), y)
     return layout.size.height.toFloat()
 }
 
@@ -87,7 +108,7 @@ internal fun DrawScope.drawPosterSubtitle(
         color = frame.palette.inkMuted
     )
     val layout = frame.measurePosterText(subtitle, style, width, maxLines = 2)
-    drawPosterText(layout, x, y)
+    drawPosterText(layout, frame.alignedX(layout, x, width), y)
     return layout.size.height.toFloat()
 }
 
@@ -116,7 +137,7 @@ internal fun DrawScope.drawPosterMeta(
         maxWidth = width,
         maxLines = maxLines
     )
-    drawPosterText(layout, x, y)
+    drawPosterText(layout, frame.alignedX(layout, x, width), y)
     return layout.size.height.toFloat()
 }
 
@@ -135,7 +156,7 @@ internal fun DrawScope.drawPosterSynopsis(
         color = frame.palette.inkMuted
     )
     val layout = frame.measurePosterText(synopsis, style, width, maxLines = maxLines)
-    drawPosterText(layout, x, y)
+    drawPosterText(layout, frame.alignedX(layout, x, width), y)
     return layout.size.height.toFloat()
 }
 
@@ -157,13 +178,13 @@ internal fun DrawScope.drawPosterScore(
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
         )
         val layout = frame.measurePosterText(score, style, width, maxLines = 1)
-        drawPosterText(layout, x, cursor)
+        drawPosterText(layout, frame.alignedX(layout, x, width), cursor)
         cursor += layout.size.height.toFloat()
         val labelStyle = frame.typography.label(18f * frame.unit).copy(
             color = frame.palette.inkMuted
         )
         val label = frame.measurePosterText("SCORE", labelStyle, width, maxLines = 1)
-        drawPosterText(label, x, cursor)
+        drawPosterText(label, frame.alignedX(label, x, width), cursor)
         cursor += label.size.height.toFloat() + 4f * frame.unit
     }
     if (rank != null) {
@@ -171,7 +192,7 @@ internal fun DrawScope.drawPosterScore(
             color = frame.palette.accent
         )
         val layout = frame.measurePosterText(rank, style, width, maxLines = 1)
-        drawPosterText(layout, x, cursor)
+        drawPosterText(layout, frame.alignedX(layout, x, width), cursor)
         cursor += layout.size.height.toFloat()
     }
     return cursor - y
@@ -210,13 +231,13 @@ internal fun DrawScope.drawPosterCredits(
             width,
             maxLines = 1
         )
-        drawPosterText(labelLayout, x, cursor)
+        drawPosterText(labelLayout, frame.alignedX(labelLayout, x, width), cursor)
         cursor += labelLayout.size.height.toFloat() + 2f * frame.unit
         val valueStyle = frame.typography.body(24f * frame.unit).copy(
             color = frame.palette.ink
         )
         val valueLayout = frame.measurePosterText(value, valueStyle, width, maxLines = 1)
-        drawPosterText(valueLayout, x, cursor)
+        drawPosterText(valueLayout, frame.alignedX(valueLayout, x, width), cursor)
         cursor += valueLayout.size.height.toFloat() + 12f * frame.unit
     }
     return cursor - y
@@ -260,12 +281,15 @@ internal fun DrawScope.drawPosterCustomTexts(
         )
         val height = layout.size.height.toFloat()
         if (cursor + height > bottom) break
+        // The rule travels with its line: with the text right-aligned, a tick left
+        // at the column's edge would point at nothing.
+        val lineX = frame.alignedX(layout, x + 16f * frame.unit, width - 16f * frame.unit)
         drawRect(
             color = frame.palette.accent,
-            topLeft = Offset(x, cursor + 4f * frame.unit),
+            topLeft = Offset(lineX - 16f * frame.unit, cursor + 4f * frame.unit),
             size = Size(3f * frame.unit, 20f * frame.unit)
         )
-        drawPosterText(layout, x + 16f * frame.unit, cursor)
+        drawPosterText(layout, lineX, cursor)
         cursor += height + 12f * frame.unit
     }
     return cursor - y
@@ -313,6 +337,63 @@ private data class MeasuredChip(
     val height: Float,
     val index: Int
 )
+
+/** How one genre chip is filled, inked and rounded for the current theme. */
+private data class ChipStyle(
+    val background: Color,
+    val ink: Color,
+    val corner: Float
+)
+
+/**
+ * A chip's look, decided in one place.
+ *
+ * It used to be five `when`s over the theme sitting inline in the draw loop -
+ * background, ink, corner, outline, and the alternating print colour - which meant
+ * six themes' rules were spread over an 80-line loop and adding one meant editing a
+ * branch in each. Two of them disagreed: Zine's ink and its outline both branched on
+ * whether the chip was a printed (even) one, and that question is answered once here.
+ */
+private fun chipStyle(frame: PosterFrame, chip: MeasuredChip): ChipStyle {
+    val palette = frame.palette
+    // Zine prints its genres as alternating solid and knocked-out fields, like a
+    // second pass of ink. Everything else is either a fill or an outline.
+    val printed = chip.index % 2 == 0
+    return when (frame.design.theme) {
+        PosterTheme.COLORFUL -> {
+            val background = if (printed) palette.accent
+            else mix(palette.paper, palette.accent, 0.30f)
+            ChipStyle(background = background, ink = readableInk(background), corner = chip.height / 2f)
+        }
+        PosterTheme.MAGAZINE -> ChipStyle(palette.paper, palette.ink, 0f)
+        PosterTheme.CINEMATIC -> ChipStyle(Color.Black.copy(alpha = 0.25f), palette.ink, 2f * frame.unit)
+        PosterTheme.MINIMAL -> ChipStyle(Color.Transparent, palette.ink, 3f * frame.unit)
+        // On black a genre is a hairline outline rather than a fill: a row of solid
+        // chips was the one place Noir picked up a second colour.
+        PosterTheme.NOIR -> ChipStyle(Color.Transparent, palette.ink, chip.height / 2f)
+        PosterTheme.ZINE -> ChipStyle(
+            background = if (printed) palette.accent else Color.Transparent,
+            // Knocked out of the solid field, printed in the black one.
+            ink = if (printed) palette.accentInk else palette.ink,
+            corner = 0f
+        )
+    }
+}
+
+/** The chip's edge, transparent when the fill is already its own outline. */
+private fun chipOutline(frame: PosterFrame, chip: MeasuredChip): Color {
+    val palette = frame.palette
+    return when (frame.design.theme) {
+        PosterTheme.MINIMAL -> palette.hairline
+        PosterTheme.CINEMATIC -> palette.accent.copy(alpha = 0.45f)
+        PosterTheme.MAGAZINE -> palette.ink
+        PosterTheme.COLORFUL -> Color.Transparent
+        PosterTheme.NOIR -> palette.hairline
+        // Only the knocked-out chips need an edge; a solid one is its own outline.
+        PosterTheme.ZINE -> if (chip.index % 2 == 0) Color.Transparent else
+            palette.ink.copy(alpha = 0.5f)
+    }
+}
 
 private fun DrawScope.drawPosterChips(
     frame: PosterFrame,
@@ -366,50 +447,28 @@ private fun DrawScope.drawPosterChips(
             PosterAlignment.END -> x + width - rowWidth
         }
         row.forEach { chip ->
-            val background = when (frame.design.theme) {
-                PosterTheme.COLORFUL -> if (chip.index % 2 == 0) {
-                    frame.palette.accent
-                } else {
-                    mix(frame.palette.paper, frame.palette.accent, 0.30f)
-                }
-                PosterTheme.MAGAZINE -> frame.palette.paper
-                PosterTheme.MINIMAL -> Color.Transparent
-                PosterTheme.CINEMATIC -> Color.Black.copy(alpha = 0.25f)
-            }
-            val ink = when (frame.design.theme) {
-                PosterTheme.COLORFUL -> readableInk(background)
-                PosterTheme.CINEMATIC -> frame.palette.ink
-                else -> frame.palette.ink
-            }
-            val corner = when (frame.design.theme) {
-                PosterTheme.COLORFUL -> chip.height / 2f
-                PosterTheme.MAGAZINE -> 0f
-                PosterTheme.CINEMATIC -> 2f * unit
-                PosterTheme.MINIMAL -> 3f * unit
-            }
-            if (background != Color.Transparent) {
+            val style = chipStyle(frame, chip)
+            if (style.background != Color.Transparent) {
                 drawRoundRect(
-                    color = background,
+                    color = style.background,
                     topLeft = Offset(chipX, cursor),
                     size = Size(chip.width, chip.height),
-                    cornerRadius = CornerRadius(corner, corner)
+                    cornerRadius = CornerRadius(style.corner, style.corner)
                 )
             }
-            drawRoundRect(
-                color = when (frame.design.theme) {
-                    PosterTheme.MINIMAL -> frame.palette.hairline
-                    PosterTheme.CINEMATIC -> frame.palette.accent.copy(alpha = 0.45f)
-                    PosterTheme.MAGAZINE -> frame.palette.ink
-                    PosterTheme.COLORFUL -> Color.Transparent
-                },
-                topLeft = Offset(chipX, cursor),
-                size = Size(chip.width, chip.height),
-                cornerRadius = CornerRadius(corner, corner),
-                style = Stroke(width = 1.1f * unit)
-            )
+            val outline = chipOutline(frame, chip)
+            if (outline != Color.Transparent) {
+                drawRoundRect(
+                    color = outline,
+                    topLeft = Offset(chipX, cursor),
+                    size = Size(chip.width, chip.height),
+                    cornerRadius = CornerRadius(style.corner, style.corner),
+                    style = Stroke(width = 1.1f * unit)
+                )
+            }
             val textX = chipX + (chip.width - chip.layout.size.width) / 2f
             val textY = cursor + (chip.height - chip.layout.size.height) / 2f
-            drawPosterText(chip.layout, textX, textY, color = ink)
+            drawPosterText(chip.layout, textX, textY, color = style.ink)
             chipX += chip.width + gap
         }
         cursor += row.maxOf { it.height } + rowGap
@@ -502,6 +561,34 @@ internal class PosterColumn(
 
     fun advance(amount: Float) {
         y += amount
+    }
+
+    /**
+     * Drops the cursor to [top].
+     *
+     * Banner sets its headline inside the band and its synopsis under the rail, two
+     * separate regions that do not flow into one another, so it re-anchors between
+     * them rather than trying to make the vertical sequence add up. `advance` cannot
+     * express this: the distance is not known until the band's height is.
+     */
+    fun moveTo(top: Float) {
+        y = top
+    }
+
+    /**
+     * How far the cursor moves while running [block].
+     *
+     * A block's height only comes back from drawing it, so asking "does this fit"
+     * means drawing it and putting the cursor back. That is only safe because a
+     * block draws at the cursor it is given: the first pass lands exactly where
+     * the second one will.
+     */
+    fun estimate(block: () -> Unit): Float {
+        val start = y
+        block()
+        val end = y
+        y = start
+        return end - start
     }
 
     fun remainingBottom(bottom: Float): Float = bottom - y

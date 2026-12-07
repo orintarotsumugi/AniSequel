@@ -1,7 +1,9 @@
 package com.anisequel.domain.poster
 
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.countryLabel
 import com.anisequel.data.model.displayName
+import com.anisequel.data.model.durationLabel
 import com.anisequel.data.model.englishName
 import com.anisequel.data.model.formatLabel
 import com.anisequel.data.model.genreList
@@ -58,11 +60,25 @@ data class PosterContent(
     val score: String?,
     val coverUrl: String?,
     val bannerUrl: String?,
-    val accentArgb: Int?
+    val accentArgb: Int?,
+    /**
+     * The episode count on its own, for the layouts that headline it beside the score.
+     *
+     * Kept apart from [facts] because it is drawn at display size in a cluster of its
+     * own, not as a chip or a line of metadata - the same number, two jobs.
+     */
+    val episodeCount: String? = null,
+    /** The story as AniList wrote it, before the layout's line provider truncates it. */
+    val fullSynopsis: String? = synopsis,
+    /** What the recogniser lifted off the front and the reader kept switched on. */
+    val synopsisSignals: List<PosterSynopsisSignal> = emptyList()
 ) {
     val elements: Set<PosterElement> = buildSet {
         if (title.isNotBlank() && title != "Unknown Title") add(PosterElement.TITLE)
         if (coverUrl != null || bannerUrl != null) add(PosterElement.COVER)
+        // Null *or* blank. A cleared synopsis reaches here as the empty string since
+        // `PosterSynopsis` stopped trimming it, and an element whose text is blank is
+        // an element with nothing behind it - the rule the class KDoc states.
         if (!synopsis.isNullOrBlank()) add(PosterElement.SYNOPSIS)
         if (allGenres.isNotEmpty()) add(PosterElement.GENRES)
         if (studio != null) add(PosterElement.STUDIO)
@@ -83,6 +99,19 @@ data class PosterContent(
  * [coverUrl] is handed in because the app's chosen artwork can come from a store
  * this package has no business reading; [posterUrl] is only the fallback.
  */
+/**
+ * The other name AniList has for this title, for the slot under it.
+ *
+ * Romaji first, English second - the same order AniList's own title prefers - and
+ * never the title itself twice. Exposed rather than inlined because the studio's
+ * tagline field starts from this line and its Clear button returns to it, and a UI
+ * that guessed at the order would offer a spelling the poster does not use.
+ */
+fun MediaNode.alternateSpelling(title: String): String? = listOfNotNull(
+    romajiName?.takeIf { it != title },
+    englishName?.takeIf { it != title }
+).firstOrNull()
+
 fun resolvePosterContent(
     media: MediaNode,
     edits: PosterMediaEdits,
@@ -92,23 +121,44 @@ fun resolvePosterContent(
 ): PosterContent {
     val normalized = edits.normalized()
     val title = normalized.titleOverride ?: media.displayName
-    val subtitle = listOfNotNull(
-        media.romajiName?.takeIf { it != title },
-        media.englishName?.takeIf { it != title }
-    ).firstOrNull()
+    val subtitle = media.alternateSpelling(title)
     val allGenres = media.genreList
         .map { it.trim() }
         .filter { it.isNotBlank() }
         .distinct()
     val genres = allGenres.filterNot { it in normalized.hiddenGenres }
     val credits = posterCredits(media)
+    // The recogniser reads the *edited* story, so a reader who rewrote the synopsis
+    // gets their own words printed rather than AniList's notes about them.
+    val sourceSynopsis = normalized.synopsisOverride ?: media.synopsis
+    val story = PosterSynopsis.recognize(sourceSynopsis)
+    // The recogniser answers `""` both for "AniList has no story" and for "the reader
+    // cleared it", and those are not the same thing: the first is `null`, so the
+    // element is not offered at all; the second is an empty string the poster prints
+    // because the reader asked for it. Restore the distinction from the source rather
+    // than from the recogniser's body.
+    val storyBody = if (sourceSynopsis == null) null else story.body
+    // `null` is "never asked", and the answer the recogniser found is the right one.
+    // A set is the reader's decision, and an empty set - show me everything - has to
+    // survive as a decision rather than turning back into `null` and re-lifting the
+    // notes they just switched off.
+    val hidden = normalized.hiddenSignals
+    val visibleSignals = if (hidden == null) story.signals else story.signals - hidden
     return PosterContent(
         mediaId = media.id,
         isManga = media.isManga,
         title = title,
-        subtitle = subtitle,
+        // The reader's line replaces the alternate spelling in the same slot. A
+        // template cannot carry one (it belongs to this title), so the fallback
+        // stays: clear the tagline and the romaji name comes back rather than a gap.
+        subtitle = normalized.taglineOverride?.takeIf { it.isNotBlank() } ?: subtitle,
         nativeTitle = media.nativeName?.takeIf { it != title },
-        synopsis = normalized.synopsisOverride ?: media.synopsis,
+        // The recogniser already removed what it recognised off the front, so the
+        // poster prints the story and not its preamble. Which notes it removed is
+        // kept beside it for the Content tab, which is the only place that can say.
+        synopsis = storyBody,
+        fullSynopsis = storyBody,
+        synopsisSignals = visibleSignals,
         allGenres = allGenres,
         genres = genres,
         facts = posterFacts(media),
@@ -119,7 +169,10 @@ fun resolvePosterContent(
         score = media.averageScore?.takeIf { it > 0 }?.let { "$it%" },
         coverUrl = coverUrl,
         bannerUrl = bannerUrl,
-        accentArgb = accentArgb
+        accentArgb = accentArgb,
+        // The count on its own, for the layouts that set it beside the score. Gated
+        // on the type exactly as the "Episodes" fact is, so the two cannot disagree.
+        episodeCount = media.episodes?.takeIf { !media.isManga && it > 0 }?.toString()
     )
 }
 
@@ -201,5 +254,13 @@ private fun posterFacts(media: MediaNode): List<PosterFact> = buildList {
         "Format",
         media.format?.takeIf { it.isNotBlank() }?.let { media.formatLabel }
     )
+    add(
+        PosterElement.DURATION,
+        // Anime only, and gated on the type for the same reason chapters are: a
+        // manga node carrying a stray runtime would print an episode length.
+        "Episode length",
+        media.durationLabel.takeIf { !media.isManga }
+    )
+    add(PosterElement.COUNTRY, "Country", media.countryLabel)
     add(PosterElement.RANK, "Ranking", media.topRankingLabel)
 }
