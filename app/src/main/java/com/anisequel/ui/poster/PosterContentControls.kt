@@ -36,7 +36,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.anisequel.data.model.displayName
 import com.anisequel.data.model.namespaceKey
+import com.anisequel.data.model.synopsis
 import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_ENTRIES
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterElementGroup
@@ -224,7 +226,10 @@ private fun TitleEditor(state: PosterExporterUiState, viewModel: PosterExporterV
     var draft by remember(state.media?.namespaceKey) {
         mutableStateOf(state.edits.titleOverride ?: content.title)
     }
-    LaunchedEffect(state.edits.titleOverride, content.title) {
+    // `focused` is a key as well: a field that is not being typed into follows the
+    // state again as soon as the reader leaves it, which is what resyncs a draft
+    // after a template or a reset has changed the words underneath it.
+    LaunchedEffect(state.edits.titleOverride, content.title, focused) {
         if (!focused) draft = state.edits.titleOverride ?: content.title
     }
     OutlinedTextField(
@@ -241,7 +246,19 @@ private fun TitleEditor(state: PosterExporterUiState, viewModel: PosterExporterV
         maxLines = 1,
         trailingIcon = {
             if (state.edits.titleOverride != null) {
-                IconButton(onClick = { viewModel.setTitleOverride(null) }) {
+                IconButton(
+                    onClick = {
+                        viewModel.setTitleOverride(null)
+                        // The field is still focused when this is tapped, and the
+                        // effect above deliberately leaves a focused draft alone,
+                        // so without this the box kept the typed title while the
+                        // poster went back to the stored one. It is the *stored*
+                        // title that goes back in the box: `content` still holds
+                        // the override, so taking it from there put the text the
+                        // reader had just cleared straight back.
+                        draft = state.media?.displayName.orEmpty()
+                    }
+                ) {
                     Icon(
                         imageVector = AppVectorIcons.Refresh,
                         contentDescription = "Restore the stored title"
@@ -259,7 +276,7 @@ private fun SynopsisEditor(state: PosterExporterUiState, viewModel: PosterExport
     var draft by remember(state.media?.namespaceKey) {
         mutableStateOf(state.edits.synopsisOverride ?: content.synopsis.orEmpty())
     }
-    LaunchedEffect(state.edits.synopsisOverride, content.synopsis) {
+    LaunchedEffect(state.edits.synopsisOverride, content.synopsis, focused) {
         if (!focused) draft = state.edits.synopsisOverride ?: content.synopsis.orEmpty()
     }
     OutlinedTextField(
@@ -276,7 +293,15 @@ private fun SynopsisEditor(state: PosterExporterUiState, viewModel: PosterExport
         maxLines = 6,
         trailingIcon = {
             if (state.edits.synopsisOverride != null) {
-                IconButton(onClick = { viewModel.setSynopsisOverride(null) }) {
+                IconButton(
+                    onClick = {
+                        viewModel.setSynopsisOverride(null)
+                        // Same as the title, from the same place: the stored
+                        // synopsis, not the resolved one that still carries the
+                        // override being cleared.
+                        draft = state.media?.synopsis.orEmpty()
+                    }
+                ) {
                     Icon(
                         imageVector = AppVectorIcons.Refresh,
                         contentDescription = "Restore the stored synopsis"

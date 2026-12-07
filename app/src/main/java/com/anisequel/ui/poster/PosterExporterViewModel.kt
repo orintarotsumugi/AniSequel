@@ -20,6 +20,7 @@ import com.anisequel.domain.poster.PosterMediaEdits
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.domain.poster.nextPosterTemplateName
 import com.anisequel.domain.poster.resolvePosterContent
+import com.anisequel.domain.poster.withTemplate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -273,12 +274,10 @@ class PosterExporterViewModel(
     fun applyTemplate(id: String) {
         val state = _state.value
         val template = state.templates.firstOrNull { it.id == id } ?: return
-        val edits = state.edits.copy(
-            titleOverride = null,
-            synopsisOverride = null,
-            hiddenGenres = emptySet(),
-            customTexts = template.customTexts
-        ).normalized()
+        // Only the design and, where this title has none of its own, the extra
+        // lines come from the template: see [withTemplate] for why the title,
+        // synopsis and hidden genres stay.
+        val edits = state.edits.withTemplate(template)
         _state.update { current ->
             current.copy(
                 design = template.design,
@@ -329,6 +328,14 @@ class PosterExporterViewModel(
     fun renameTemplate(id: String, name: String) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
+        // Two templates under one name cannot be told apart on the row, and
+        // delete and apply both act on an id the reader picked by reading it.
+        // Suggested names are already unique; a typed one was not checked.
+        val taken = _state.value.templates.any { it.id != id && it.name.equals(trimmed, true) }
+        if (taken) {
+            showNotice("Another template is already called \"$trimmed\".")
+            return
+        }
         viewModelScope.launch {
             templates.rename(id, trimmed)
             showNotice("Renamed to $trimmed.")
@@ -348,7 +355,6 @@ class PosterExporterViewModel(
 
     /** Writes both drafts now. Called on dismiss, so a last-second drag is not lost. */
     fun flush() {
-        designSaveJob?.cancel()
         persistDesign(_state.value.design)
         editsSaveJob?.cancel()
         persistEditsNow(_state.value.edits)
@@ -361,6 +367,13 @@ class PosterExporterViewModel(
     }
 
     private fun persistDesign(design: PosterDesign) {
+        // The pending debounce has to die first. It was scheduled with the design
+        // that was current *then*, so letting it fire after a write made now means
+        // the older value lands last and wins: apply a template within 250 ms of
+        // dragging the text slider and the theme reverted on the next launch, while
+        // the poster on screen still looked right.
+        designSaveJob?.cancel()
+        designSaveJob = null
         viewModelScope.launch { preferences.saveDesign(design) }
     }
 

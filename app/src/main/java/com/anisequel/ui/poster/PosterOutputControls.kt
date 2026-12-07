@@ -119,6 +119,19 @@ private fun CustomSizeFields(state: PosterExporterUiState, viewModel: PosterExpo
     val focus = LocalFocusManager.current
     var widthText by remember { mutableStateOf(state.design.resolvedWidth.toString()) }
     var heightText by remember { mutableStateOf(state.design.resolvedHeight.toString()) }
+    /**
+     * Takes what is in the boxes, and shows what the poster actually got.
+     *
+     * Both, or neither: a cleared or out-of-range box is not a size, so the pair
+     * goes back to the design rather than showing a number the poster is not
+     * using. A cleared box used to stay blank - Done changed nothing, the design
+     * had not changed so the effect above did not refire - while the header and
+     * the export went on using the old size, and a typed 5000 sat there reading
+     * 5000 next to a poster clamped to 4096.
+     *
+     * Focus is not cleared here: this also runs when the reader moves from one box
+     * to the other, and clearing it would take focus off the box they just tapped.
+     */
     fun apply() {
         val width = widthText.toIntOrNull()?.coerceIn(MIN_POSTER_DIMENSION, MAX_POSTER_DIMENSION)
         val height = heightText.toIntOrNull()?.coerceIn(MIN_POSTER_DIMENSION, MAX_POSTER_DIMENSION)
@@ -126,8 +139,10 @@ private fun CustomSizeFields(state: PosterExporterUiState, viewModel: PosterExpo
             viewModel.setCustomDimensions(width, height)
             widthText = width.toString()
             heightText = height.toString()
+        } else {
+            widthText = state.design.resolvedWidth.toString()
+            heightText = state.design.resolvedHeight.toString()
         }
-        focus.clearFocus()
     }
     // A field of its own key, not `state.design.preset`: a preset change leaves
     // these boxes showing the size of the preset they were left on, so coming
@@ -160,11 +175,19 @@ private fun CustomSizeFields(state: PosterExporterUiState, viewModel: PosterExpo
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .onFocusChanged { editingWidth = it.isFocused },
+                    .onFocusChanged {
+                        editingWidth = it.isFocused
+                        if (!it.isFocused) apply()
+                    },
                 label = { Text("Width") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                keyboardActions = KeyboardActions(onDone = { apply() })
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        apply()
+                        focus.clearFocus()
+                    }
+                )
             )
             OutlinedTextField(
                 value = heightText,
@@ -180,11 +203,19 @@ private fun CustomSizeFields(state: PosterExporterUiState, viewModel: PosterExpo
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .onFocusChanged { editingHeight = it.isFocused },
+                    .onFocusChanged {
+                        editingHeight = it.isFocused
+                        if (!it.isFocused) apply()
+                    },
                 label = { Text("Height") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                keyboardActions = KeyboardActions(onDone = { apply() })
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        apply()
+                        focus.clearFocus()
+                    }
+                )
             )
         }
         Text(

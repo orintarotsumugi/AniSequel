@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -81,18 +82,37 @@ internal suspend fun saveExportImage(
             values
         ) ?: return@withContext false
 
-        val written = resolver.openOutputStream(uri)?.use { output ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-        } ?: false
-        if (!written) {
-            resolver.delete(uri, null, null)
-            return@withContext false
+        // The row is inserted pending and only becomes visible once the bytes are
+        // complete. Everything between the insert and that commit has to be able to
+        // take the row back: a write that throws, an encoder that returns false, a
+        // commit the provider refuses, or the coroutine being cancelled because the
+        // reader left the screen. Only the false-return case did that at first, so a
+        // failure could leave a zero-byte, permanently pending image in the gallery
+        // database - invisible to the reader, and exactly the kind of row the
+        // provider never cleans up on its own.
+        var committed = false
+        try {
+            val written = resolver.openOutputStream(uri)?.use { output ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+            } ?: false
+            if (written) {
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                // A refused update leaves the row pending; that is a failed save
+                // whatever the write did, so it is reported as one.
+                committed = resolver.update(uri, values, null, null) > 0
+            }
+        } finally {
+            if (!committed) {
+                // `delete` on a cancelled coroutine must run on a context that is
+                // not itself cancelled: the row is the thing being cleaned up, and
+                // the work is one content-provider call.
+                withContext(NonCancellable) {
+                    runCatching { resolver.delete(uri, null, null) }
+                }
+            }
         }
-
-        values.clear()
-        values.put(MediaStore.Images.Media.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-        true
+        committed
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {
