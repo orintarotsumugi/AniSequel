@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,6 +39,7 @@ import com.anisequel.ui.components.AppVectorIcons
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Locale
 
 /**
  * The pieces the entry editor is assembled from.
@@ -392,6 +394,76 @@ internal fun statusIcon(status: String?): ImageVector = when (ListStatuses.norma
     ListStatuses.PAUSED -> AppVectorIcons.Pause
     ListStatuses.DROPPED -> AppVectorIcons.BrokenHeart
     else -> AppVectorIcons.Info
+}
+
+/**
+ * The six statuses, as the menu both editors open.
+ *
+ * The entry editor's status row and the Info page's quick edit carried a copy of
+ * this menu each - same label, same colours, same leading glyph, same tick - and
+ * differed only in which callback closed it and what it wrote. Two copies of a
+ * menu is two places to get "On-Hold" in the wrong colour, so the rows live here
+ * and the callers keep only the parts that are theirs.
+ *
+ * [tagPrefix] keeps the two menus addressable apart ("edit" and "nova_quick") for
+ * the same reason the statuses were copied in the first place: they are on two
+ * different screens and a test may only be looking at one.
+ */
+@Composable
+internal fun StatusMenuItems(
+    status: String?,
+    isManga: Boolean,
+    tagPrefix: String,
+    onSelect: (String) -> Unit
+) {
+    ENTRY_STATUSES.forEach { option ->
+        // The entry's token can be a v1 alias, so the comparison goes through
+        // `normalize` rather than against the raw string - otherwise a cached
+        // "ON_HOLD" entry would open the menu with nothing marked current.
+        val selected = ListStatuses.normalize(status) == option.apiValue
+        val tint = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = option.labelFor(isManga),
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = statusIcon(option.apiValue),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+            trailingIcon = if (selected) {
+                {
+                    Icon(
+                        imageVector = AppVectorIcons.Done,
+                        contentDescription = "Current status",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else {
+                null
+            },
+            onClick = { onSelect(option.apiValue) },
+            modifier = Modifier.testTag(
+                "${tagPrefix}_status_option_${option.apiValue.lowercase(Locale.ROOT)}"
+            )
+        )
+    }
 }
 
 /**

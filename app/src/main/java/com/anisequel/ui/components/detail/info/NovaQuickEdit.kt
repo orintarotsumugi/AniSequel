@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,14 +32,12 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.missingProgressTotalMessage
 import com.anisequel.data.model.progressTotalUnits
 import com.anisequel.data.model.quickProgressLabel
-import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.detail.ENTRY_STATUSES
+import com.anisequel.ui.components.detail.StatusMenuItems
 import com.anisequel.ui.components.detail.StepButton
 import com.anisequel.ui.components.detail.statusIcon
 import com.anisequel.ui.components.detail.statusLabel
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
-import java.util.Locale
 
 /**
  * Status and progress for the viewer's entry, editable where they are read.
@@ -210,53 +207,13 @@ private fun QuickStatusPicker(
             expanded = menuOpen,
             onDismissRequest = { onMenuOpenChange(false) }
         ) {
-            ENTRY_STATUSES.forEach { option ->
-                val selected = ListStatuses.normalize(status) == option.apiValue
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = option.labelFor(isManga),
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = statusIcon(option.apiValue),
-                            contentDescription = null,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    trailingIcon = if (selected) {
-                        {
-                            Icon(
-                                imageVector = AppVectorIcons.Done,
-                                contentDescription = "Current status",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        onMenuOpenChange(false)
-                        onStatusChange(option.apiValue)
-                    },
-                    modifier = Modifier.testTag(
-                        "nova_quick_status_option_" +
-                            option.apiValue.lowercase(Locale.ROOT)
-                    )
-                )
+            StatusMenuItems(
+                status = status,
+                isManga = isManga,
+                tagPrefix = "nova_quick"
+            ) { value ->
+                onMenuOpenChange(false)
+                onStatusChange(value)
             }
         }
     }

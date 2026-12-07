@@ -3,7 +3,6 @@ package com.anisequel.domain.discovery
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.episodesLabel
 import com.anisequel.data.model.formatLabel
-import com.anisequel.data.model.formatLabelOf
 import com.anisequel.data.model.scoreLabel
 import com.anisequel.data.model.statusLabel
 import com.anisequel.data.model.seasonLabel
@@ -57,123 +56,51 @@ object AnimeDiscoveryAdapter : DiscoveryAdapter {
         add(DiscoveryFact("Status", node.statusLabel))
     }
 
-    override val filterSpecs: List<DiscoveryFilterSpec> = listOf(
-        ChoiceFilterSpec(
-            id = DiscoveryFilterId.GENRE,
-            label = "Genres",
-            group = DiscoveryFilterGroup.STORY,
-            optionSource = { items -> items.flatMap { it.genres }.distinct().sorted() },
-            valuesOf = { it.genres.toSet() }
-        ),
-        ChoiceFilterSpec(
-            id = DiscoveryFilterId.EXCLUDED_GENRE,
-            label = "Exclude genres",
-            group = DiscoveryFilterGroup.STORY,
-            optionSource = { items -> items.flatMap { it.genres }.distinct().sorted() },
-            valuesOf = { it.genres.toSet() },
-            excludes = true
-        ),
-        ChoiceFilterSpec(
-            id = DiscoveryFilterId.TAG,
-            label = "Tags",
-            group = DiscoveryFilterGroup.STORY,
-            optionSource = { items -> topValues(items, limit = 40) { it.tags } },
-            valuesOf = { it.tags.toSet() }
-        ),
-        ChoiceFilterSpec(
-            id = DiscoveryFilterId.EXCLUDED_TAG,
-            label = "Exclude tags",
-            group = DiscoveryFilterGroup.STORY,
-            optionSource = { items -> topValues(items, limit = 40) { it.tags } },
-            valuesOf = { it.tags.toSet() },
-            excludes = true
-        ),
-        RangeFilterSpec(
-            id = DiscoveryFilterId.YEAR,
-            label = "Year",
-            group = DiscoveryFilterGroup.RELEASE,
-            missingNoun = "year",
-            valueOf = { it.year }
-        ),
-        DateFilterSpec(
-            id = DiscoveryFilterId.START_DATE,
-            label = "Aired from",
-            group = DiscoveryFilterGroup.RELEASE,
-            missingNoun = "start date",
-            valueOf = { it.startDateDay }
-        ),
-        DateFilterSpec(
-            id = DiscoveryFilterId.END_DATE,
-            label = "Aired until",
-            group = DiscoveryFilterGroup.RELEASE,
-            missingNoun = "end date",
-            valueOf = { it.endDateDay }
-        ),
-        ChoiceFilterSpec(
-            id = DiscoveryFilterId.FORMAT,
-            label = "Format",
-            group = DiscoveryFilterGroup.RELEASE,
-            optionSource = { items ->
-                items.mapNotNull { it.format }.distinct().sorted()
-            },
-            valuesOf = { listOfNotNull(it.format).toSet() },
-            display = { formatLabelOf(it, isManga = false) }
-        ),
-        ChoiceFilterSpec(
-            id = DiscoveryFilterId.RELEASE_STATUS,
-            label = "Airing status",
-            group = DiscoveryFilterGroup.RELEASE,
-            optionSource = { items ->
-                releaseStatusOrder.filter { status ->
-                    items.any { it.releaseStatus.equals(status, ignoreCase = true) }
-                }
-            },
-            valuesOf = { listOfNotNull(it.releaseStatus?.uppercase()).toSet() },
-            display = { releaseStatusLabel(it) }
-        ),
-        ChoiceFilterSpec(
-            id = DiscoveryFilterId.SEASON,
-            label = "Season",
-            group = DiscoveryFilterGroup.RELEASE,
-            optionSource = { items ->
-                seasonOrder.filter { season ->
-                    items.any { it.anime?.season.equals(season, ignoreCase = true) }
-                }
-            },
-            valuesOf = { listOfNotNull(it.anime?.season?.uppercase()).toSet() },
-            display = { it.lowercase().replaceFirstChar(Char::uppercase) }
-        ),
-        RangeFilterSpec(
-            id = DiscoveryFilterId.SCORE,
-            label = "Score",
-            group = DiscoveryFilterGroup.AUDIENCE,
-            missingNoun = "score",
-            valueOf = { it.averageScore }
-        ),
-        RangeFilterSpec(
-            id = DiscoveryFilterId.POPULARITY,
-            label = "Popularity",
-            group = DiscoveryFilterGroup.AUDIENCE,
-            missingNoun = "popularity",
-            valueOf = { it.popularity }
-        ),
-        RangeFilterSpec(
-            id = DiscoveryFilterId.EPISODES,
-            label = "Episodes",
-            group = DiscoveryFilterGroup.LENGTH,
-            missingNoun = "episode count",
-            valueOf = { it.anime?.episodes }
-        ),
-        ChoiceFilterSpec(
-            id = DiscoveryFilterId.STUDIO,
-            label = "Studio",
-            group = DiscoveryFilterGroup.PRODUCTION,
-            optionSource = { items ->
-                topValues(items, limit = 60) { it.anime?.studios.orEmpty() }
-            },
-            valuesOf = { it.anime?.studios.orEmpty().toSet() }
-        )
-    )
+    /**
+     * Anime's own rules among the shared ones: episodes, seasons and studios.
+     *
+     * Order is reading order, so the lists are spliced rather than appended:
+     * [storyChoiceFilters] is the whole Story group, the shared release group is
+     * the dates and format with anime's airing status and season between them.
+     */
+    override val filterSpecs: List<DiscoveryFilterSpec> =
+        storyChoiceFilters() +
+            releaseDateFilters(fromLabel = "Aired from", untilLabel = "Aired until") +
+            formatFilter(isManga = false) +
+            releaseStatusFilter(
+                label = "Airing status",
+                order = releaseStatusOrder,
+                display = { releaseStatusLabel(it) }
+            ) +
+            ChoiceFilterSpec(
+                id = DiscoveryFilterId.SEASON,
+                label = "Season",
+                group = DiscoveryFilterGroup.RELEASE,
+                optionSource = { items ->
+                    seasonOrder.filter { season ->
+                        items.any { it.anime?.season.equals(season, ignoreCase = true) }
+                    }
+                },
+                valuesOf = { listOfNotNull(it.anime?.season?.uppercase()).toSet() },
+                display = { it.lowercase().replaceFirstChar(Char::uppercase) }
+            ) +
+            audienceFilters() +
+            RangeFilterSpec(
+                id = DiscoveryFilterId.EPISODES,
+                label = "Episodes",
+                group = DiscoveryFilterGroup.LENGTH,
+                missingNoun = "episode count",
+                valueOf = { it.anime?.episodes }
+            ) +
+            ChoiceFilterSpec(
+                id = DiscoveryFilterId.STUDIO,
+                label = "Studio",
+                group = DiscoveryFilterGroup.PRODUCTION,
+                optionSource = { items ->
+                    topValues(items, limit = 60) { it.anime?.studios.orEmpty() }
+                },
+                valuesOf = { it.anime?.studios.orEmpty().toSet() }
+            )
 
     override fun releaseStatusLabel(status: String?): String =
         when (status?.uppercase()) {
@@ -187,12 +114,4 @@ object AnimeDiscoveryAdapter : DiscoveryAdapter {
         }
 
     private val seasonOrder = listOf("WINTER", "SPRING", "SUMMER", "FALL")
-
-    private val releaseStatusOrder = listOf(
-        "RELEASING",
-        "NOT_YET_RELEASED",
-        "FINISHED",
-        "HIATUS",
-        "CANCELLED"
-    )
 }
