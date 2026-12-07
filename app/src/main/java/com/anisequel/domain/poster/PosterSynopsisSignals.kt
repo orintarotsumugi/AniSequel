@@ -95,7 +95,10 @@ data class PosterSynopsis(
 
         fun recognize(synopsis: String?): PosterSynopsis {
             val raw = synopsis.orEmpty()
-            if (raw.isEmpty()) return PosterSynopsis("", emptyList(), emptyList())
+            // Blank, not merely empty: a synopsis of spaces has no story to print, and
+            // returning it unchanged put a blank-but-non-null body on the poster where
+            // the caller expects an empty story.
+            if (raw.isBlank()) return PosterSynopsis("", emptyList(), emptyList())
 
             val sentences = splitSentences(raw)
             val signals = mutableListOf<PosterSynopsisSignal>()
