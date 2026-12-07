@@ -52,7 +52,8 @@ internal suspend fun renderPosterBitmap(
     val typography = PosterTypography(
         measurer = createPosterTextMeasurer(context),
         theme = model.design.theme,
-        scale = model.design.textScale
+        scale = model.design.textScale,
+        displayScale = model.design.displayScale
     )
     CanvasDrawScope().draw(
         density = Density(1f, 1f),

@@ -6,17 +6,21 @@ import com.anisequel.data.model.MediaName
 import com.anisequel.data.model.MediaStaff
 import com.anisequel.data.model.MediaStaffConnection
 import com.anisequel.data.model.MediaStaffEdge
+import com.anisequel.domain.poster.MAX_DISPLAY_SCALE
 import com.anisequel.domain.poster.MAX_POSTER_DIMENSION
 import com.anisequel.domain.poster.MAX_POSTER_PIXELS
+import com.anisequel.domain.poster.MIN_DISPLAY_SCALE
 import com.anisequel.domain.poster.MIN_POSTER_DIMENSION
 import com.anisequel.domain.poster.PosterCustomText
 import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterDimensionPreset
+import com.anisequel.domain.poster.PosterExportResolution
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterMediaEdits
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.domain.poster.PosterTheme
 import com.anisequel.domain.poster.nextPosterTemplateName
+import com.anisequel.domain.poster.alternateSpelling
 import com.anisequel.domain.poster.resolvePosterContent
 import com.anisequel.domain.poster.withTemplate
 import org.junit.Assert.assertEquals
@@ -188,40 +192,245 @@ class PosterContentTest {
     }
 
     @Test
-    fun `a preset owns its size and custom reads the fields`() {
+    fun `a preset owns its shape and custom reads the fields`() {
+        // 9:16 at a 1080 long side is 607.5, and a file has whole pixels.
         val story = PosterDesign(preset = PosterDimensionPreset.STORY, width = 10, height = 10)
-        assertEquals(1080, story.resolvedWidth)
-        assertEquals(1920, story.resolvedHeight)
+        assertEquals(607, story.resolvedWidth)
+        assertEquals(1080, story.resolvedHeight)
 
+        // Custom is a shape too: 1600 x 2000 at 1080p is a 1080-tall poster in
+        // the same 4:5 proportion, not a 1600-pixel file.
         val custom = PosterDesign(
             preset = PosterDimensionPreset.CUSTOM,
             width = 1600,
             height = 2000
         )
-        assertEquals(1600, custom.resolvedWidth)
-        assertEquals(2000, custom.resolvedHeight)
+        assertEquals(864, custom.resolvedWidth)
+        assertEquals(1080, custom.resolvedHeight)
+        // 1600 x 2000 at 4K is 3072 x 3840, not 2160 x 3840: Custom keeps the
+        // proportion the reader typed, and 4:5 is not 9:16.
+        val atFourK = custom.copy(export = PosterExportResolution.ULTRA)
+        assertEquals(3072, atFourK.resolvedWidth)
+        assertEquals(3840, atFourK.resolvedHeight)
     }
 
     @Test
-    fun `an oversized custom poster keeps its shape`() {
-        val huge = PosterDesign(
-            preset = PosterDimensionPreset.CUSTOM,
-            width = MAX_POSTER_DIMENSION,
-            height = MAX_POSTER_DIMENSION
+    fun `the resolution sets the longer side`() {
+        val expected = mapOf(
+            PosterDimensionPreset.SQUARE to (1080 to 1080),
+            PosterDimensionPreset.PORTRAIT to (864 to 1080),
+            PosterDimensionPreset.STORY to (607 to 1080),
+            PosterDimensionPreset.LANDSCAPE to (1080 to 608)
         )
-        val output = huge.outputSize()
-        assertTrue(output.limited)
-        assertTrue(output.width.toLong() * output.height.toLong() <= MAX_POSTER_PIXELS)
-        val chosenAspect = huge.resolvedWidth.toFloat() / huge.resolvedHeight
-        val exportedAspect = output.width.toFloat() / output.height
-        assertEquals(chosenAspect, exportedAspect, 0.01f)
+        expected.forEach { (preset, sides) ->
+            val design = PosterDesign(preset = preset)
+            assertEquals(sides.first, design.resolvedWidth)
+            assertEquals(sides.second, design.resolvedHeight)
+        }
+        // 4K is 3840 on the longer side whichever way the poster stands: keyed on
+        // width, a story poster came out 4K wide and 6827 tall, a file no screen
+        // names. A landscape is the one shape whose longer side is its width, so
+        // it is the only one that reads "4K" as 3840 wide.
+        val cinematic = PosterDesign(
+            preset = PosterDimensionPreset.LANDSCAPE,
+            export = PosterExportResolution.ULTRA
+        )
+        assertEquals(3840, cinematic.resolvedWidth)
+        // 3840 * 608 / 1080 is 2161.7: the shape is what the preset stores, and the
+        // side is truncated, so a 16:9 poster is one pixel over a screen's 2160.
+        assertEquals(2161, cinematic.resolvedHeight)
+        // A 9:16 poster at 4K is 2160 x 3840, not 3840 x 6827: the ratio is the
+        // shape's, and the long side is the number the reader chose.
+        val tall = PosterDesign(
+            preset = PosterDimensionPreset.STORY,
+            export = PosterExportResolution.ULTRA
+        )
+        assertEquals(2160, tall.resolvedWidth)
+        assertEquals(3840, tall.resolvedHeight)
+        val small = PosterDesign(
+            preset = PosterDimensionPreset.STORY,
+            export = PosterExportResolution.STANDARD
+        )
+        assertEquals(1080, small.resolvedHeight)
+    }
+
+    @Test
+    fun `no size the studio can ask for is quietly shrunk`() {
+        // It used to shrink the file that was asked for: 16 MP is under 4K, so
+        // choosing 4K changed the caption and not the pixels. The long side is now
+        // capped at 3840 whatever the shape, so the worst case is 3840 squared at
+        // 14.7 MP - well inside the guard - and `limited` is unreachable from the
+        // chips. This pins that every preset at every resolution is exported at the
+        // size the reader was shown.
+        PosterExportResolution.entries.forEach { resolution ->
+            PosterDimensionPreset.entries.forEach { preset ->
+                val design = PosterDesign(preset = preset, export = resolution)
+                val output = design.outputSize()
+                assertFalse(
+                    "$preset at ${resolution.label} was shrunk",
+                    output.limited
+                )
+                assertEquals(design.resolvedWidth, output.width)
+                assertEquals(design.resolvedHeight, output.height)
+                assertTrue(output.width.toLong() * output.height.toLong() <= MAX_POSTER_PIXELS)
+            }
+        }
+    }
+
+    @Test
+    fun `a tagline fills the subtitle slot and a cleared one gives it back`() {
+        // The poster had a subtitle slot the reader could not write into: it was
+        // filled from AniList's romaji or English spelling, so a line of their own
+        // had to go in the extra-text block at the foot of the poster.
+        val media = MediaNode(
+            id = 12,
+            title = MediaTitle(romaji = "Shingeki no Kyojin", english = "Attack on Titan")
+        )
+        val untouched = resolvePosterContent(media, PosterMediaEdits())
+        assertEquals("Shingeki no Kyojin", untouched.subtitle)
+
+        val tagged = resolvePosterContent(
+            media,
+            PosterMediaEdits(taglineOverride = "  the one\n everyone  cried about ")
+        )
+        // Trimmed and folded to one line: a pasted trailing newline is not a
+        // two-line tagline, and the poster has one slot.
+        assertEquals("the one everyone  cried about", tagged.subtitle)
+
+        // A cleared tagline is the reader's choice, but a blank caption is not a
+        // caption: the spelling comes back rather than the slot going empty.
+        val cleared = resolvePosterContent(media, PosterMediaEdits(taglineOverride = ""))
+        assertEquals("Shingeki no Kyojin", cleared.subtitle)
+    }
+
+    @Test
+    fun `clearing the tagline offers the spelling the poster would draw`() {
+        // The studio's tagline field starts from `alternateSpelling` and its Clear
+        // button returns to it. The first version of that read the *resolved*
+        // subtitle instead, which is the override itself - so Clear refilled the
+        // field with the line it was in the middle of removing.
+        val media = MediaNode(
+            id = 31,
+            title = MediaTitle(
+                romaji = "Sousou no Frieren",
+                english = "Frieren: Beyond Journey's End"
+            )
+        )
+        val spelling = media.alternateSpelling("Frieren: Beyond Journey's End")
+        assertEquals("Sousou no Frieren", spelling)
+
+        // And it is exactly what the poster falls back to.
+        val resolved = resolvePosterContent(
+            media,
+            PosterMediaEdits(titleOverride = "Frieren: Beyond Journey's End")
+        )
+        assertEquals(spelling, resolved.subtitle)
+
+        // A title with nothing else to say offers an empty line rather than its own
+        // name repeated underneath itself.
+        val single = MediaNode(id = 32, title = MediaTitle(romaji = "Berserk"))
+        assertNull(single.alternateSpelling("Berserk"))
+    }
+
+    @Test
+    fun `the poster offers every fact it can honestly fill`() {
+        // Episode length and country were on the title page and not on the poster,
+        // so a reader could not print either of them onto one.
+        val anime = MediaNode(
+            id = 1,
+            type = "ANIME",
+            title = MediaTitle(romaji = "Cowboy Bebop"),
+            duration = 24,
+            countryOfOrigin = "JP"
+        )
+        val facts = resolvePosterContent(anime, PosterMediaEdits()).facts
+        assertEquals(
+            "24 mins / ep",
+            facts.firstOrNull { it.element == PosterElement.DURATION }?.value
+        )
+        assertEquals("Japan", facts.firstOrNull { it.element == PosterElement.COUNTRY }?.value)
+
+        // Both are gated on the media type, like episodes and chapters: a manga
+        // node carrying a stray runtime must not print an episode length.
+        val manga = MediaNode(
+            id = 2,
+            type = "MANGA",
+            title = MediaTitle(romaji = "Berserk"),
+            duration = 24,
+            countryOfOrigin = "JP"
+        )
+        val mangaFacts = resolvePosterContent(manga, PosterMediaEdits()).facts
+        assertNull(mangaFacts.firstOrNull { it.element == PosterElement.DURATION })
+        assertNotNull(mangaFacts.firstOrNull { it.element == PosterElement.COUNTRY })
+    }
+
+    @Test
+    fun `the headline can be set against the body`() {
+        // One slider moved every line together, so fixing a three-line title meant
+        // shrinking the synopsis with it. The two fields are independent and both
+        // survive `.normalized()` with their own bands.
+        val wide = PosterDesign(textScale = 0.9f, displayScale = 1.6f).normalized()
+        assertEquals(0.9f, wide.textScale)
+        assertEquals(1.6f, wide.displayScale)
+
+        // Far past the body's band, which is the point: the headline's is wider.
+        val tiny = PosterDesign(displayScale = 0.1f).normalized()
+        assertEquals(MIN_DISPLAY_SCALE, tiny.displayScale)
+        val huge = PosterDesign(displayScale = 9f).normalized()
+        assertEquals(MAX_DISPLAY_SCALE, huge.displayScale)
+    }
+
+    @Test
+    fun `switching to Custom keeps the shape that is on the poster`() {
+        // The Custom boxes are the whole geometry, so tapping Custom has to put the
+        // current shape in them. Filling them from the resolved size looked right
+        // and was not: a 1080-wide 9:16 pair is 607.5, and reading 607 back gave a
+        // file two pixels narrower than the poster on screen.
+        PosterExportResolution.entries.forEach { resolution ->
+            PosterDimensionPreset.entries
+                .filter { it != PosterDimensionPreset.CUSTOM }
+                .forEach { preset ->
+                    val design = PosterDesign(preset = preset, export = resolution)
+                    val (width, height) = design.shapePair()
+                    val asCustom = design.copy(
+                        preset = PosterDimensionPreset.CUSTOM,
+                        width = width,
+                        height = height
+                    )
+                    assertEquals(
+                        "$preset at ${resolution.label} changed shape on the way to Custom",
+                        design.resolvedWidth to design.resolvedHeight,
+                        asCustom.resolvedWidth to asCustom.resolvedHeight
+                    )
+                    // And the pair has to be something the fields can hold, or the
+                    // reader cannot edit the poster they are looking at.
+                    assertTrue(width in MIN_POSTER_DIMENSION..MAX_POSTER_DIMENSION)
+                    assertTrue(height in MIN_POSTER_DIMENSION..MAX_POSTER_DIMENSION)
+                }
+        }
+    }
+
+    @Test
+    fun `a 4K story poster is exported whole`() {
+        // It used to be shrunk by the guard: 16 MP is under 4K, so picking 4K
+        // changed the file's numbers and not its pixels.
+        val story = PosterDesign(
+            preset = PosterDimensionPreset.STORY,
+            export = PosterExportResolution.ULTRA
+        )
+        val output = story.outputSize()
+        assertFalse(output.limited)
+        assertEquals(story.resolvedWidth, output.width)
+        assertEquals(story.resolvedHeight, output.height)
     }
 
     @Test
     fun `a poster inside the budget is exported at exactly the size chosen`() {
+        // Portrait at 1080p: the long side is the 1080 the chip promises, and the
+        // short one follows the 4:5 shape.
         val output = PosterDesign(preset = PosterDimensionPreset.PORTRAIT).outputSize()
-        assertEquals(1080, output.width)
-        assertEquals(1350, output.height)
+        assertEquals(864, output.width)
+        assertEquals(1080, output.height)
         assertFalse(output.limited)
     }
 

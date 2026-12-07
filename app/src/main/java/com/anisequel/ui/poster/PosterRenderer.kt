@@ -41,7 +41,7 @@ internal data class PosterRenderModel(
 )
 
 /**
- * The measurements shared by the four layouts.
+ * The measurements shared by the five layouts.
  *
  * A poster is drawn in "design pixels": every x, y and font size is multiplied by
  * [unit], which is 1 at 1080px wide and 2 at 4K. That is what lets the same code
@@ -71,6 +71,10 @@ internal class PosterFrame(
     val isCinematic = design.theme == PosterTheme.CINEMATIC
     val isMagazine = design.theme == PosterTheme.MAGAZINE
     val isColorful = design.theme == PosterTheme.COLORFUL
+    val isNoir = design.theme == PosterTheme.NOIR
+    val isZine = design.theme == PosterTheme.ZINE
+    /** The themes that put the title over artwork rather than under it. */
+    val artOwnsFrame = design.theme == PosterTheme.CINEMATIC || isNoir
 
     /** The art a cover-shaped slot should show, if the element is on and art arrived. */
     val coverImage: ImageBitmap?
@@ -92,7 +96,9 @@ internal class PosterFrame(
             PosterElement.SEASON to "",
             PosterElement.RELEASE to "",
             PosterElement.STATUS to "",
-            PosterElement.FORMAT to ""
+            PosterElement.FORMAT to "",
+            PosterElement.DURATION to "",
+            PosterElement.COUNTRY to ""
         )
         return order.mapNotNull { (element, suffix) ->
             if (element in exclude || !shows(element)) return@mapNotNull null
@@ -149,6 +155,7 @@ internal fun DrawScope.drawPoster(
         PosterLayout.SPLIT -> drawSplitLayout(frame)
         PosterLayout.SPOTLIGHT -> drawSpotlightLayout(frame)
         PosterLayout.EDITORIAL -> drawEditorialLayout(frame)
+        PosterLayout.BANNER -> drawBannerLayout(frame)
     }
     drawPosterFrameLines(frame)
 }
@@ -252,6 +259,69 @@ private fun DrawScope.drawPosterBackground(frame: PosterFrame) {
                 size = androidx.compose.ui.geometry.Size(width - frame.margin * 2f, height * 0.10f)
             )
         }
+
+        PosterTheme.NOIR -> {
+            drawRect(palette.paper)
+            // A picture is a texture here, not the composition: a dimmed panel on
+            // black rather than the frame's subject. Cinematic already lets the art
+            // own the poster, so a second theme doing the same thing would be a
+            // recolour of it.
+            val hero = if (frame.showsHeroArt) frame.heroImage else null
+            if (hero != null) {
+                drawPosterArt(
+                    image = hero,
+                    rect = Rect(0f, 0f, width, height * 0.42f),
+                    corner = 0f,
+                    alpha = 0.34f
+                )
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.45f to Color.Transparent,
+                        1f to palette.paper
+                    ),
+                    topLeft = Offset(0f, 0f),
+                    size = androidx.compose.ui.geometry.Size(width, height * 0.42f)
+                )
+            }
+            // One hot rule under the header, which is the only ornament it needs.
+            drawRect(
+                color = palette.accent,
+                topLeft = Offset(0f, height * 0.42f),
+                size = androidx.compose.ui.geometry.Size(width, 3f * frame.unit)
+            )
+        }
+
+        PosterTheme.ZINE -> {
+            drawRect(palette.paper)
+            // A second ink laid down as two flat fields, no gradient: the whole
+            // point of the theme is that a photocopier could have made it.
+            drawRect(
+                color = palette.accent.copy(alpha = 0.14f),
+                topLeft = Offset(0f, 0f),
+                size = androidx.compose.ui.geometry.Size(width * 0.58f, height)
+            )
+            drawRect(
+                color = palette.accent,
+                topLeft = Offset(width * 0.58f, 0f),
+                size = androidx.compose.ui.geometry.Size(6f * frame.unit, height)
+            )
+            // A registration cross, the printer's proof mark, in the corner.
+            val cross = 14f * frame.unit
+            val crossX = width - frame.margin * 0.6f
+            val crossY = frame.margin * 0.6f
+            drawLine(
+                color = palette.ink.copy(alpha = 0.35f),
+                start = Offset(crossX - cross, crossY),
+                end = Offset(crossX + cross, crossY),
+                strokeWidth = frame.unit
+            )
+            drawLine(
+                color = palette.ink.copy(alpha = 0.35f),
+                start = Offset(crossX, crossY - cross),
+                end = Offset(crossX, crossY + cross),
+                strokeWidth = frame.unit
+            )
+        }
     }
 }
 
@@ -297,6 +367,21 @@ private fun DrawScope.drawPosterFrameLines(frame: PosterFrame) {
         }
 
         PosterTheme.COLORFUL -> Unit
+
+        // Noir has no border: its brackets are drawn by the layout that knows where
+        // the picture is (Stack and Banner, around the art). Framing the whole page
+        // as well drew two sets of arms in two different places on one poster.
+        PosterTheme.NOIR -> Unit
+
+        PosterTheme.ZINE -> {
+            // A hard black frame around the trim: a printed sheet has an edge.
+            drawRect(
+                color = palette.ink,
+                topLeft = Offset.Zero,
+                size = androidx.compose.ui.geometry.Size(frame.width, frame.height),
+                style = Stroke(width = 4f * frame.unit)
+            )
+        }
     }
 }
 

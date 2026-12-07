@@ -31,6 +31,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.anisequel.domain.poster.MAX_DISPLAY_SCALE
+import com.anisequel.domain.poster.MAX_TEXT_SCALE
+import com.anisequel.domain.poster.MIN_DISPLAY_SCALE
+import com.anisequel.domain.poster.MIN_TEXT_SCALE
 import com.anisequel.domain.poster.PosterAlignment
 import com.anisequel.domain.poster.PosterDensity
 import com.anisequel.domain.poster.PosterLayout
@@ -87,66 +91,146 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
         }
     }
     ControlSection(title = "Alignment") {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PosterAlignment.entries.forEach { alignment ->
-                ExpressiveStateChip(
+        ChipRow(
+            options = PosterAlignment.entries.map { alignment ->
+                ChipOption(
                     label = alignment.label,
                     selected = state.design.alignment == alignment,
                     onClick = { viewModel.chooseAlignment(alignment) },
-                    modifier = Modifier.weight(1f),
-                    minTouchTargetHeight = 44.dp,
-                    role = Role.RadioButton,
                     onClickLabel = "Align ${alignment.label.lowercase()}"
                 )
             }
-        }
+        )
     }
     ControlSection(title = "Spacing") {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PosterDensity.entries.forEach { density ->
-                ExpressiveStateChip(
+        ChipRow(
+            options = PosterDensity.entries.map { density ->
+                ChipOption(
                     label = density.label,
                     selected = state.design.density == density,
                     onClick = { viewModel.chooseDensity(density) },
-                    modifier = Modifier.weight(1f),
-                    minTouchTargetHeight = 44.dp,
-                    role = Role.RadioButton,
                     onClickLabel = "Use ${density.label.lowercase()} spacing"
                 )
             }
-        }
+        )
     }
     ControlSection(
         title = "Text size",
-        hint = "Scales every line together so the composition stays intact."
+        hint = "All of it, and then the headline on its own."
     ) {
-        val slider = rememberBoundSliderState(
+        TextSizeSlider(
+            label = "All text",
             value = state.design.textScale,
+            range = MIN_TEXT_SCALE..MAX_TEXT_SCALE,
             steps = 8,
-            trackRange = 0.8f..1.25f
+            onChange = viewModel::setTextScale
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Slider(
-                state = slider,
-                onValueChange = viewModel::setTextScale,
-                modifier = Modifier.weight(1f)
+        TextSizeSlider(
+            label = "Headline",
+            value = state.design.displayScale,
+            range = MIN_DISPLAY_SCALE..MAX_DISPLAY_SCALE,
+            steps = 12,
+            onChange = viewModel::setDisplayScale
+        )
+        // The two looks a reader reaches for, so neither is a drag away. Both write
+        // the same two fields the sliders above do - a preset is a starting point,
+        // not a third mode that then has to stay in sync with them.
+        ChipRow(
+            options = TEXT_SIZE_PRESETS.map { preset ->
+                ChipOption(
+                    label = preset.label,
+                    selected = state.design.textScale == preset.textScale &&
+                        state.design.displayScale == preset.displayScale,
+                    onClick = {
+                        viewModel.setTextScale(preset.textScale)
+                        viewModel.setDisplayScale(preset.displayScale)
+                    },
+                    onClickLabel = "Use the ${preset.label.lowercase()} text size"
+                )
+            }
+        )
+    }
+}
+
+/** One starting point for the two text-size fields. */
+private data class TextSizePreset(
+    val label: String,
+    val textScale: Float,
+    val displayScale: Float
+)
+
+private val TEXT_SIZE_PRESETS = listOf(
+    TextSizePreset("Balanced", textScale = 1f, displayScale = 1f),
+    TextSizePreset("Quote card", textScale = 0.9f, displayScale = 1.32f),
+    TextSizePreset("Long title", textScale = 1f, displayScale = 0.74f)
+)
+
+/** One choice in a [ChipRow]. */
+private data class ChipOption(
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+    val onClickLabel: String
+)
+
+/**
+ * An evenly divided row of exclusive chips.
+ *
+ * Alignment, spacing and the text-size presets are the same control three times -
+ * equal weights, a 44dp target and the radio role - and had been written out three
+ * times. A row also lays its chips out itself, so the copy that forgot
+ * `minTouchTargetHeight` was the one that shipped a 32dp tap target.
+ */
+@Composable
+private fun ChipRow(options: List<ChipOption>) {
+    // A `Row` of its own rather than a `RowScope` extension: `ControlSection` gives
+    // its content a `ColumnScope`, so an extension could not be called from there
+    // at all - the three call sites are sections, not rows.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { option ->
+            ExpressiveStateChip(
+                label = option.label,
+                selected = option.selected,
+                onClick = option.onClick,
+                modifier = Modifier.weight(1f),
+                minTouchTargetHeight = 44.dp,
+                role = Role.RadioButton,
+                onClickLabel = option.onClickLabel
             )
-            Spacer(modifier = Modifier.width(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun TextSizeSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onChange: (Float) -> Unit
+) {
+    val slider = rememberBoundSliderState(value = value, steps = steps, trackRange = range)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "${(state.design.textScale * 100).roundToInt()}%",
-                style = MaterialTheme.typography.labelLarge,
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (state.design.textScale != 1f) {
-                TextButton(onClick = { viewModel.setTextScale(1f) }) { Text("Reset") }
-            }
+            Slider(state = slider, onValueChange = onChange)
         }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = "${(value * 100).roundToInt()}%",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        // Disabled rather than absent: a button that appears on the first drag
+        // narrows the slider under the reader's thumb, mid-gesture.
+        TextButton(onClick = { onChange(1f) }, enabled = value != 1f) { Text("Reset") }
     }
 }
 
@@ -303,6 +387,17 @@ private fun LayoutSchematic(
                     ink,
                     startX = size.width * 0.12f
                 )
+            }
+            PosterLayout.BANNER -> {
+                drawSchematicBlock(0f, 0f, size.width, size.height * 0.42f, accent)
+                listOf(0f, 0.34f, 0.67f).forEach { column ->
+                    drawRect(
+                        color = ink.copy(alpha = 0.55f),
+                        topLeft = Offset(size.width * column, size.height * 0.52f),
+                        size = Size(size.width * 0.24f, 2.dp.toPx())
+                    )
+                }
+                schematicLines(startY = size.height * 0.66f, width = size.width * 0.8f, ink)
             }
             PosterLayout.EDITORIAL -> {
                 drawRect(
