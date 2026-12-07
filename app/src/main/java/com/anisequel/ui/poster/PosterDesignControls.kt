@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -91,40 +92,28 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
         }
     }
     ControlSection(title = "Alignment") {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PosterAlignment.entries.forEach { alignment ->
-                ExpressiveStateChip(
+        ChipRow(
+            options = PosterAlignment.entries.map { alignment ->
+                ChipOption(
                     label = alignment.label,
                     selected = state.design.alignment == alignment,
                     onClick = { viewModel.chooseAlignment(alignment) },
-                    modifier = Modifier.weight(1f),
-                    minTouchTargetHeight = 44.dp,
-                    role = Role.RadioButton,
                     onClickLabel = "Align ${alignment.label.lowercase()}"
                 )
             }
-        }
+        )
     }
     ControlSection(title = "Spacing") {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PosterDensity.entries.forEach { density ->
-                ExpressiveStateChip(
+        ChipRow(
+            options = PosterDensity.entries.map { density ->
+                ChipOption(
                     label = density.label,
                     selected = state.design.density == density,
                     onClick = { viewModel.chooseDensity(density) },
-                    modifier = Modifier.weight(1f),
-                    minTouchTargetHeight = 44.dp,
-                    role = Role.RadioButton,
                     onClickLabel = "Use ${density.label.lowercase()} spacing"
                 )
             }
-        }
+        )
     }
     ControlSection(
         title = "Text size",
@@ -147,31 +136,20 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
         // The two looks a reader reaches for, so neither is a drag away. Both write
         // the same two fields the sliders above do - a preset is a starting point,
         // not a third mode that then has to stay in sync with them.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                TextSizePreset("Balanced", 1f, 1f),
-                TextSizePreset("Quote card", 0.9f, 1.32f),
-                TextSizePreset("Long title", 1f, 0.74f)
-            ).forEach { preset ->
-                val selected = state.design.textScale == preset.textScale &&
-                    state.design.displayScale == preset.displayScale
-                ExpressiveStateChip(
+        ChipRow(
+            options = TEXT_SIZE_PRESETS.map { preset ->
+                ChipOption(
                     label = preset.label,
-                    selected = selected,
+                    selected = state.design.textScale == preset.textScale &&
+                        state.design.displayScale == preset.displayScale,
                     onClick = {
                         viewModel.setTextScale(preset.textScale)
                         viewModel.setDisplayScale(preset.displayScale)
                     },
-                    modifier = Modifier.weight(1f),
-                    minTouchTargetHeight = 44.dp,
-                    role = Role.RadioButton,
                     onClickLabel = "Use the ${preset.label.lowercase()} text size"
                 )
             }
-        }
+        )
     }
 }
 
@@ -181,6 +159,43 @@ private data class TextSizePreset(
     val textScale: Float,
     val displayScale: Float
 )
+
+private val TEXT_SIZE_PRESETS = listOf(
+    TextSizePreset("Balanced", textScale = 1f, displayScale = 1f),
+    TextSizePreset("Quote card", textScale = 0.9f, displayScale = 1.32f),
+    TextSizePreset("Long title", textScale = 1f, displayScale = 0.74f)
+)
+
+/** One choice in a [ChipRow]. */
+private data class ChipOption(
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+    val onClickLabel: String
+)
+
+/**
+ * An evenly divided row of exclusive chips.
+ *
+ * Alignment, spacing and the text-size presets are the same control three times -
+ * equal weights, a 44dp target and the radio role - and had been written out three
+ * times. A row also lays its chips out itself, so the copy that forgot
+ * `minTouchTargetHeight` was the one that shipped a 32dp tap target.
+ */
+@Composable
+private fun RowScope.ChipRow(options: List<ChipOption>) {
+    options.forEach { option ->
+        ExpressiveStateChip(
+            label = option.label,
+            selected = option.selected,
+            onClick = option.onClick,
+            modifier = Modifier.weight(1f),
+            minTouchTargetHeight = 44.dp,
+            role = Role.RadioButton,
+            onClickLabel = option.onClickLabel
+        )
+    }
+}
 
 @Composable
 private fun TextSizeSlider(
@@ -206,9 +221,9 @@ private fun TextSizeSlider(
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        if (value != 1f) {
-            TextButton(onClick = { onChange(1f) }) { Text("Reset") }
-        }
+        // Disabled rather than absent: a button that appears on the first drag
+        // narrows the slider under the reader's thumb, mid-gesture.
+        TextButton(onClick = { onChange(1f) }, enabled = value != 1f) { Text("Reset") }
     }
 }
 
