@@ -1,5 +1,6 @@
 package com.anisequel.ui.poster
 
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -20,63 +21,17 @@ import kotlin.math.min
  * frame, and Editorial sets the title as a masthead over a two-column spread.
  * Every function draws through [PosterColumn] and the block helpers, so a title
  * wraps, ellipsizes and skips exactly the same way whichever layout is active.
+ *
+ * Each `draw*Layout` is the reading order and nothing else - picture, headline,
+ * facts, synopsis, foot - and the theme's one decision about each of those is a
+ * step of its own underneath. They used to be single functions with every theme's
+ * branch inline, which made the sequence of a poster impossible to read without
+ * holding all four themes in your head at once.
  */
 
 internal fun DrawScope.drawStackLayout(frame: PosterFrame) {
     val bottom = frame.height - frame.margin
-    var contentTop = frame.margin
-    if (frame.showsCoverArt) {
-        val image = frame.coverImage
-        if (image != null) {
-            val artRect = if (frame.isCinematic) {
-                Rect(0f, 0f, frame.width, frame.height * 0.52f)
-            } else {
-                val x = frame.margin
-                val width = frame.width - frame.margin * 2f
-                val height = min(frame.height * 0.44f, width * 1.18f)
-                Rect(x, frame.margin, x + width, frame.margin + height)
-            }
-            if (frame.isColorful) {
-                drawRoundRect(
-                    color = frame.palette.accent,
-                    topLeft = Offset(artRect.left + 14f * frame.unit, artRect.top + 14f * frame.unit),
-                    size = Size(artRect.width, artRect.height),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                        30f * frame.unit,
-                        30f * frame.unit
-                    )
-                )
-            }
-            if (frame.isMagazine) {
-                drawRect(
-                    color = frame.palette.ink,
-                    topLeft = Offset(artRect.left + 10f * frame.unit, artRect.top + 10f * frame.unit),
-                    size = Size(artRect.width, artRect.height)
-                )
-            }
-            drawPosterArt(
-                image = image,
-                rect = artRect,
-                corner = when (frame.design.theme) {
-                    PosterTheme.COLORFUL -> 28f * frame.unit
-                    PosterTheme.MINIMAL -> 3f * frame.unit
-                    else -> 0f
-                }
-            )
-            if (frame.isCinematic) {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.58f to Color.Transparent,
-                        1f to frame.palette.paper
-                    ),
-                    topLeft = Offset(0f, artRect.top),
-                    size = Size(artRect.width, artRect.height)
-                )
-            }
-            contentTop = artRect.bottom + frame.gutter
-        }
-    }
-    if (!frame.showsCoverArt) contentTop = frame.margin
+    val art = if (frame.showsCoverArt) drawStackArt(frame) else null
 
     val column = PosterColumn(
         scope = this,
@@ -84,7 +39,7 @@ internal fun DrawScope.drawStackLayout(frame: PosterFrame) {
         x = frame.margin,
         width = frame.width - frame.margin * 2f,
         gap = frame.gutter * 0.88f,
-        startY = contentTop
+        startY = art?.let { it.bottom + frame.gutter } ?: frame.margin
     )
     column.title(baseSize = 92f, maxLines = 4)
     column.subtitle()
@@ -99,71 +54,72 @@ internal fun DrawScope.drawStackLayout(frame: PosterFrame) {
         includeGenres = true,
         includeCustom = true
     )
-    val lineHeight = 30f * frame.unit * 1.45f
-    val synopsisLines = ((bottom - column.y - reserved) / lineHeight)
-        .toInt()
-        .coerceIn(0, 6)
-    column.synopsis(maxLines = synopsisLines)
-    if (frame.visibleCustomTexts.isNotEmpty()) {
-        column.customTexts(maxLines = 2)
+    column.synopsis(maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 6))
+    column.trailingBlocks(bottom)
+}
+
+/**
+ * Stack's picture, or null when the theme or the element switch leaves it off.
+ *
+ * The three themes that decorate the art do it differently and in a fixed order:
+ * the colour block sits behind the picture, the magazine's keyline sits beside it,
+ * and Cinema's gradient sits on top of it so the picture fades into the copy.
+ */
+private fun DrawScope.drawStackArt(frame: PosterFrame): Rect {
+    val image = frame.coverImage ?: return Rect.Zero
+    val rect = if (frame.isCinematic) {
+        Rect(0f, 0f, frame.width, frame.height * 0.52f)
+    } else {
+        val x = frame.margin
+        val width = frame.width - frame.margin * 2f
+        val height = min(frame.height * 0.44f, width * 1.18f)
+        Rect(x, frame.margin, x + width, frame.margin + height)
     }
-    if (column.canDraw(bottom, frame.unit * 40f)) column.genres()
-    if (column.canDraw(bottom, frame.unit * 50f)) column.credits()
+    if (frame.isColorful) {
+        drawPosterOffsetBlock(frame, rect, color = frame.palette.accent, corner = 30f)
+    }
+    if (frame.isMagazine) {
+        drawRect(
+            color = frame.palette.ink,
+            topLeft = Offset(rect.left + 10f * frame.unit, rect.top + 10f * frame.unit),
+            size = rect.size
+        )
+    }
+    drawPosterArt(
+        image = image,
+        rect = rect,
+        corner = when (frame.design.theme) {
+            PosterTheme.COLORFUL -> 28f * frame.unit
+            PosterTheme.MINIMAL -> 3f * frame.unit
+            else -> 0f
+        }
+    )
+    if (frame.isCinematic) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.58f to Color.Transparent,
+                1f to frame.palette.paper
+            ),
+            topLeft = rect.topLeft,
+            size = rect.size
+        )
+    }
+    return rect
 }
 
 internal fun DrawScope.drawSplitLayout(frame: PosterFrame) {
     val artOnEnd = frame.design.alignment == PosterAlignment.END
-    val artWidth = frame.width * 0.43f
+    val art = if (frame.showsCoverArt && frame.coverImage != null) {
+        drawSplitArt(frame, artOnEnd)
+    } else {
+        null
+    }
+
     var textX = frame.margin
     var textWidth = frame.width - frame.margin * 2f
-    if (frame.showsCoverArt) {
-        val image = frame.coverImage
-        if (image != null) {
-            val artRect = if (artOnEnd) {
-                Rect(frame.width - artWidth, 0f, frame.width, frame.height)
-            } else {
-                Rect(0f, 0f, artWidth, frame.height)
-            }
-            if (frame.isColorful) {
-                drawRect(
-                    color = frame.palette.accent,
-                    topLeft = Offset(
-                        artRect.left + if (artOnEnd) -12f * frame.unit else 12f * frame.unit,
-                        12f * frame.unit
-                    ),
-                    size = Size(artRect.width, artRect.height - 24f * frame.unit)
-                )
-            }
-            drawPosterArt(image = image, rect = artRect, corner = 0f)
-            if (frame.isMagazine) {
-                drawRect(
-                    color = frame.palette.ink,
-                    topLeft = Offset(artRect.left, 0f),
-                    size = Size(artRect.width, frame.height),
-                    style = Stroke(width = 2f * frame.unit)
-                )
-            }
-            if (frame.isCinematic) {
-                val stops = if (artOnEnd) {
-                    arrayOf(
-                        0f to frame.palette.paper,
-                        0.38f to frame.palette.paper.copy(alpha = 0f)
-                    )
-                } else {
-                    arrayOf(
-                        0f to frame.palette.paper.copy(alpha = 0f),
-                        0.38f to frame.palette.paper
-                    )
-                }
-                drawRect(
-                    brush = Brush.horizontalGradient(*stops),
-                    topLeft = artRect.topLeft,
-                    size = Size(artRect.width, artRect.height)
-                )
-            }
-            textX = if (artOnEnd) frame.margin else artWidth + frame.gutter
-            textWidth = frame.width - artWidth - frame.gutter - frame.margin
-        }
+    if (art != null) {
+        textX = if (artOnEnd) frame.margin else art.width + frame.gutter
+        textWidth = frame.width - art.width - frame.gutter - frame.margin
     }
     if (textWidth < frame.unit * 160f) {
         textX = frame.margin
@@ -196,17 +152,59 @@ internal fun DrawScope.drawSplitLayout(frame: PosterFrame) {
         includeGenres = true,
         includeCustom = true
     )
-    val lineHeight = 30f * frame.unit * 1.45f
-    val synopsisLines = ((bottom - column.y - reserved) / lineHeight)
-        .toInt()
-        .coerceIn(0, 9)
-    column.synopsis(maxLines = synopsisLines)
-    if (frame.visibleCustomTexts.isNotEmpty()) {
-        column.customTexts(maxLines = 2)
-    }
-    if (column.canDraw(bottom, frame.unit * 40f)) column.genres()
-    if (column.canDraw(bottom, frame.unit * 50f)) column.credits()
+    column.synopsis(maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 9))
+    column.trailingBlocks(bottom)
 }
+
+/**
+ * Split's full-height column of art, and the three themes' ways of framing it.
+ *
+ * The colour block hangs off the inner edge of the picture - negative when the art
+ * is on the right - so the offset reads as a shadow toward the copy either way.
+ */
+private fun DrawScope.drawSplitArt(frame: PosterFrame, artOnEnd: Boolean): Rect {
+    val artWidth = frame.width * 0.43f
+    val image = frame.coverImage ?: return Rect.Zero
+    val rect = if (artOnEnd) {
+        Rect(frame.width - artWidth, 0f, frame.width, frame.height)
+    } else {
+        Rect(0f, 0f, artWidth, frame.height)
+    }
+    if (frame.isColorful) {
+        val shift = if (artOnEnd) -12f else 12f
+        drawRect(
+            color = frame.palette.accent,
+            topLeft = Offset(rect.left + shift * frame.unit, 12f * frame.unit),
+            size = Size(rect.width, rect.height - 24f * frame.unit)
+        )
+    }
+    drawPosterArt(image = image, rect = rect, corner = 0f)
+    if (frame.isMagazine) {
+        drawRect(
+            color = frame.palette.ink,
+            topLeft = rect.topLeft,
+            size = rect.size,
+            style = Stroke(width = 2f * frame.unit)
+        )
+    }
+    if (frame.isCinematic) {
+        drawRect(
+            brush = splitFade(frame.palette.paper, fadingFromLeft = !artOnEnd),
+            topLeft = rect.topLeft,
+            size = rect.size
+        )
+    }
+    return rect
+}
+
+/** Cinema's hand-off from the art into the copy, whichever side the art is on. */
+private fun splitFade(paper: Color, fadingFromLeft: Boolean): Brush = Brush.horizontalGradient(
+    *if (fadingFromLeft) {
+        arrayOf(0f to paper, 0.38f to paper.copy(alpha = 0f))
+    } else {
+        arrayOf(0f to paper.copy(alpha = 0f), 0.38f to paper)
+    }
+)
 
 internal fun DrawScope.drawSpotlightLayout(frame: PosterFrame) {
     if (frame.showsHeroArt) {
@@ -255,16 +253,11 @@ internal fun DrawScope.drawSpotlightLayout(frame: PosterFrame) {
         includeGenres = true,
         includeCustom = false
     )
-    val lineHeight = 30f * frame.unit * 1.45f
-    val synopsisLines = ((bottom - column.y - reserved) / lineHeight)
-        .toInt()
-        .coerceIn(0, 6)
-    column.synopsis(maxLines = synopsisLines, baseSize = 29f)
-    if (frame.visibleCustomTexts.isNotEmpty()) {
-        column.customTexts(maxLines = 2)
-    }
-    if (column.canDraw(bottom, frame.unit * 40f)) column.genres()
-    if (column.canDraw(bottom, frame.unit * 50f)) column.credits()
+    column.synopsis(
+        maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 6),
+        baseSize = 29f
+    )
+    column.trailingBlocks(bottom)
 }
 
 internal fun DrawScope.drawEditorialLayout(frame: PosterFrame) {
@@ -307,69 +300,129 @@ internal fun DrawScope.drawEditorialLayout(frame: PosterFrame) {
         thickness = 2f * frame.unit
     )
 
-    var cursor = top + masthead.size.height + 28f * frame.unit
+    val mastheadBottom = top + masthead.size.height + 28f * frame.unit
+    val titleBottom = drawEditorialTitle(frame, margin, mastheadBottom, fullWidth)
+
+    val bottomMetaY = frame.height - margin - 42f * frame.unit
+    val spread = spreadColumns(frame, margin, fullWidth, titleBottom)
+    drawEditorialLeftColumn(frame, spread, bottomMetaY)
+    drawEditorialRightColumn(frame, spread)
+    drawEditorialFootline(frame, margin, fullWidth, bottomMetaY)
+}
+
+/** Editorial's headline and standfirst, returning the cursor below them. */
+private fun DrawScope.drawEditorialTitle(
+    frame: PosterFrame,
+    x: Float,
+    top: Float,
+    width: Float
+): Float {
+    var cursor = top
     if (frame.shows(PosterElement.TITLE)) {
         val titleHeight = drawPosterTitle(
             frame = frame,
-            x = margin,
+            x = x,
             y = cursor,
-            width = fullWidth,
+            width = width,
             baseSize = 108f,
             maxLines = 3
         )
         if (titleHeight > 0f) cursor += titleHeight + frame.gutter * 0.25f
-        val subtitleHeight = drawPosterSubtitle(frame, margin, cursor, fullWidth)
+        val subtitleHeight = drawPosterSubtitle(frame, x, cursor, width)
         if (subtitleHeight > 0f) cursor += subtitleHeight + frame.gutter * 0.4f
     }
     posterRule(
-        x = margin,
+        x = x,
         y = cursor,
-        width = fullWidth,
+        width = width,
         color = frame.palette.hairline,
         thickness = frame.unit
     )
-    cursor += frame.gutter * 0.7f
+    return cursor + frame.gutter * 0.7f
+}
 
-    val bottomMetaY = frame.height - margin - 42f * frame.unit
+/** Editorial's two columns: the left holds the prose, so it is the wider one. */
+private class EditorialSpread(
+    val leftX: Float,
+    val leftWidth: Float,
+    val rightX: Float,
+    val rightWidth: Float,
+    val top: Float
+)
+
+private fun spreadColumns(
+    frame: PosterFrame,
+    margin: Float,
+    fullWidth: Float,
+    top: Float
+): EditorialSpread {
     val leftWidth = (fullWidth - frame.gutter) * 0.57f
     val rightWidth = fullWidth - leftWidth - frame.gutter
-    val rightX = margin + leftWidth + frame.gutter
+    return EditorialSpread(
+        leftX = margin,
+        leftWidth = leftWidth,
+        rightX = margin + leftWidth + frame.gutter,
+        rightWidth = rightWidth,
+        top = top
+    )
+}
 
+/** The left column: the synopsis as the article, then the reader's own lines. */
+private fun DrawScope.drawEditorialLeftColumn(
+    frame: PosterFrame,
+    spread: EditorialSpread,
+    bottom: Float
+) {
     val left = PosterColumn(
         scope = this,
         frame = frame,
-        x = margin,
-        width = leftWidth,
+        x = spread.leftX,
+        width = spread.leftWidth,
         gap = frame.gutter * 0.8f,
-        startY = cursor
+        startY = spread.top
     )
     val customReserve = frame.visibleCustomTexts.size * 50f * frame.unit
     val genreReserve = if (frame.shows(PosterElement.GENRES)) 80f * frame.unit else 0f
-    val lineHeight = 30f * frame.unit * 1.45f
-    val synopsisLines = ((bottomMetaY - left.y - customReserve - genreReserve) / lineHeight)
-        .toInt()
-        .coerceIn(0, 10)
-    left.synopsis(maxLines = synopsisLines)
+    left.synopsis(
+        maxLines = frame.synopsisLines(
+            bottom = bottom,
+            top = left.y,
+            reserved = customReserve + genreReserve,
+            cap = 10
+        )
+    )
     if (frame.visibleCustomTexts.isNotEmpty()) {
         left.customTexts(maxLines = 3)
     }
-    if (left.canDraw(bottomMetaY, frame.unit * 40f)) left.genres()
+    if (left.canDraw(bottom, frame.unit * 40f)) left.genres()
+}
 
-    var rightTop = cursor
+/** The right column: the cover as a plate, then score and crew underneath it. */
+private fun DrawScope.drawEditorialRightColumn(
+    frame: PosterFrame,
+    spread: EditorialSpread
+) {
+    // The plate is capped so score and crew stay on the page even on a tall poster.
+    var rightTop = spread.top
     if (frame.showsCoverArt) {
         val image = frame.coverImage
         if (image != null) {
-            val artHeight = min(frame.height * 0.34f, rightWidth * 1.28f)
+            val artHeight = min(frame.height * 0.34f, spread.rightWidth * 1.28f)
             if (frame.isColorful) {
                 drawRect(
                     color = frame.palette.accent,
-                    topLeft = Offset(rightX + 12f * frame.unit, rightTop + 12f * frame.unit),
-                    size = Size(rightWidth, artHeight)
+                    topLeft = Offset(spread.rightX + 12f * frame.unit, rightTop + 12f * frame.unit),
+                    size = Size(spread.rightWidth, artHeight)
                 )
             }
             drawPosterArt(
                 image = image,
-                rect = Rect(rightX, rightTop, rightX + rightWidth, rightTop + artHeight),
+                rect = Rect(
+                    spread.rightX,
+                    rightTop,
+                    spread.rightX + spread.rightWidth,
+                    rightTop + artHeight
+                ),
                 corner = if (frame.isColorful) 24f * frame.unit else 0f
             )
             rightTop += artHeight + frame.gutter * 0.8f
@@ -378,42 +431,45 @@ internal fun DrawScope.drawEditorialLayout(frame: PosterFrame) {
     val right = PosterColumn(
         scope = this,
         frame = frame,
-        x = rightX,
-        width = rightWidth,
+        x = spread.rightX,
+        width = spread.rightWidth,
         gap = frame.gutter * 0.7f,
         startY = rightTop
     )
     right.score(baseSize = 58f)
     right.credits()
+}
 
-    val meta = frame.metaLine(
-        exclude = setOf(
-            PosterElement.FORMAT,
-            PosterElement.SEASON,
-            PosterElement.STATUS
-        )
+/** Editorial's issue line along the foot: the facts the masthead did not carry. */
+private fun DrawScope.drawEditorialFootline(
+    frame: PosterFrame,
+    margin: Float,
+    fullWidth: Float,
+    bottomMetaY: Float
+) {
+    // The masthead already prints these three, so the foot would be the same words
+    // twice on one page.
+    val footless = setOf(
+        PosterElement.FORMAT,
+        PosterElement.SEASON,
+        PosterElement.STATUS
     )
-    if (meta.isNotBlank()) {
-        posterRule(
-            x = margin,
-            y = bottomMetaY - 8f * frame.unit,
-            width = fullWidth,
-            color = frame.palette.ink,
-            thickness = 1.2f * frame.unit
-        )
-        drawPosterMeta(
-            frame = frame,
-            x = margin,
-            y = bottomMetaY + 6f * frame.unit,
-            width = fullWidth,
-            exclude = setOf(
-                PosterElement.FORMAT,
-                PosterElement.SEASON,
-                PosterElement.STATUS
-            ),
-            maxLines = 1
-        )
-    }
+    if (frame.metaLine(exclude = footless).isBlank()) return
+    posterRule(
+        x = margin,
+        y = bottomMetaY - 8f * frame.unit,
+        width = fullWidth,
+        color = frame.palette.ink,
+        thickness = 1.2f * frame.unit
+    )
+    drawPosterMeta(
+        frame = frame,
+        x = margin,
+        y = bottomMetaY + 6f * frame.unit,
+        width = fullWidth,
+        exclude = footless,
+        maxLines = 1
+    )
 }
 
 private fun DrawScope.drawSpotlightScrim(frame: PosterFrame) {
@@ -447,6 +503,39 @@ private fun spotlightKicker(frame: PosterFrame): String = listOfNotNull(
 private fun PosterFrame.factValue(element: PosterElement): String? =
     if (!shows(element)) null
     else content.facts.firstOrNull { it.element == element }?.value
+
+/**
+ * How many synopsis lines fit between [top] and [bottom] once [reserved] is set
+ * aside for the blocks underneath.
+ *
+ * Shared rather than computed per layout: the three single-column layouts read the
+ * same line height and differ only in the cap and the size the lines are drawn at,
+ * and when they did it separately the caps had drifted to 4, 6 and 9 with nothing
+ * to say why.
+ */
+private fun PosterFrame.synopsisLines(bottom: Float, top: Float, reserved: Float, cap: Int): Int {
+    val lineHeight = 30f * unit * 1.45f
+    return ((bottom - top - reserved) / lineHeight).toInt().coerceIn(0, cap)
+}
+
+/**
+ * A colour block the same size as [rect], offset by [corner] and rounded when the
+ * theme is, so Colorful's art sits on a card rather than in a slab.
+ */
+private fun DrawScope.drawPosterOffsetBlock(
+    frame: PosterFrame,
+    rect: Rect,
+    color: Color,
+    corner: Float
+) {
+    val offset = 14f * frame.unit
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(rect.left + offset, rect.top + offset),
+        size = rect.size,
+        cornerRadius = CornerRadius(corner * frame.unit, corner * frame.unit)
+    )
+}
 
 /**
  * How much room the blocks after the synopsis are expected to need.

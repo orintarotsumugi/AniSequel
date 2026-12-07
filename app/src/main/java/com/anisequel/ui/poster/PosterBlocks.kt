@@ -472,6 +472,22 @@ internal class PosterColumn(
         y += gap * 0.75f
     }
 
+    /**
+     * The blocks under the synopsis: the reader's own lines, then genres, then crew.
+     *
+     * Each one is skipped when the room above [bottom] is gone rather than drawn
+     * over the edge, and the estimate is a block's own height - so the check is
+     * "would this fit", not "is the page nearly full". The three layouts that run a
+     * single column call this so they cannot answer that question differently.
+     */
+    fun trailingBlocks(bottom: Float) {
+        if (frame.visibleCustomTexts.isNotEmpty()) {
+            customTexts(maxLines = 2)
+        }
+        if (canDraw(bottom, frame.unit * 40f)) genres()
+        if (canDraw(bottom, frame.unit * 50f)) credits()
+    }
+
     fun advance(amount: Float) {
         y += amount
     }
