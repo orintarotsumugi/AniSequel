@@ -1,7 +1,6 @@
 package com.anisequel.domain.poster
 
 import com.anisequel.data.model.MediaNode
-import com.anisequel.data.model.MediaStaffEdge
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.englishName
 import com.anisequel.data.model.formatLabel
@@ -135,13 +134,15 @@ private data class PosterCredits(val author: String?, val artist: String?)
  * rather than guessed from the first name in the list.
  */
 private fun posterCredits(media: MediaNode): PosterCredits {
-    // The pair type is spelled out because the lambda's last expression is a
-    // non-null `Pair` and its early `return null` is what makes it a `mapNotNull`;
-    // without it the inferred return type is `PosterCredits` and `null` is
-    // rejected at the return.
-    val staff = media.staffList.mapNotNull<MediaStaffEdge, Pair<String, String>> { edge ->
-        val name = edge.node?.name?.full?.takeIf { it.isNotBlank() } ?: return null
-        edge.role.orEmpty() to name
+    // Built by a loop rather than `mapNotNull`: with the lambda ending in
+    // `role to name` and a `?: return null` above it, Kotlin resolved the call
+    // against this function's return type instead of the call's own, even with
+    // both type arguments written out, and reported the `null` as a value for
+    // `PosterCredits`.
+    val staff = mutableListOf<Pair<String, String>>()
+    media.staffList.forEach { edge ->
+        val name = edge.node?.name?.full?.takeIf { it.isNotBlank() }
+        if (name != null) staff += edge.role.orEmpty() to name
     }
     fun match(vararg roles: String): String? = staff.firstOrNull { (role, _) ->
         role.split(',', '&', '/')
