@@ -1,7 +1,9 @@
 package com.anisequel.domain.poster
 
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.countryLabel
 import com.anisequel.data.model.displayName
+import com.anisequel.data.model.durationLabel
 import com.anisequel.data.model.englishName
 import com.anisequel.data.model.formatLabel
 import com.anisequel.data.model.genreList
@@ -106,7 +108,10 @@ fun resolvePosterContent(
         mediaId = media.id,
         isManga = media.isManga,
         title = title,
-        subtitle = subtitle,
+        // The reader's line replaces the alternate spelling in the same slot. A
+        // template cannot carry one (it belongs to this title), so the fallback
+        // stays: clear the tagline and the romaji name comes back rather than a gap.
+        subtitle = normalized.taglineOverride?.takeIf { it.isNotBlank() } ?: subtitle,
         nativeTitle = media.nativeName?.takeIf { it != title },
         synopsis = normalized.synopsisOverride ?: media.synopsis,
         allGenres = allGenres,
@@ -201,5 +206,13 @@ private fun posterFacts(media: MediaNode): List<PosterFact> = buildList {
         "Format",
         media.format?.takeIf { it.isNotBlank() }?.let { media.formatLabel }
     )
+    add(
+        PosterElement.DURATION,
+        // Anime only, and gated on the type for the same reason chapters are: a
+        // manga node carrying a stray runtime would print an episode length.
+        "Episode length",
+        media.durationLabel.takeIf { !media.isManga }
+    )
+    add(PosterElement.COUNTRY, "Country", media.countryLabel)
     add(PosterElement.RANK, "Ranking", media.topRankingLabel)
 }

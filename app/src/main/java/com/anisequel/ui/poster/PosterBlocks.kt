@@ -399,10 +399,21 @@ private fun DrawScope.drawPosterChips(
                 PosterTheme.MAGAZINE -> frame.palette.paper
                 PosterTheme.MINIMAL -> Color.Transparent
                 PosterTheme.CINEMATIC -> Color.Black.copy(alpha = 0.25f)
+                // On black a genre is a hairline outline rather than a fill: a row
+                // of solid chips was the one place Noir picked up a second colour.
+                PosterTheme.NOIR -> Color.Transparent
+                // Printed, not tinted: the ink is a solid field and the type is
+                // knocked out of it, which is what a second ink looks like.
+                PosterTheme.ZINE -> if (chip.index % 2 == 0) frame.palette.accent else
+                    Color.Transparent
             }
             val ink = when (frame.design.theme) {
                 PosterTheme.COLORFUL -> readableInk(background)
-                PosterTheme.CINEMATIC -> frame.palette.ink
+                PosterTheme.ZINE -> if (chip.index % 2 == 0) {
+                    frame.palette.accentInk
+                } else {
+                    frame.palette.ink
+                }
                 else -> frame.palette.ink
             }
             val corner = when (frame.design.theme) {
@@ -410,6 +421,8 @@ private fun DrawScope.drawPosterChips(
                 PosterTheme.MAGAZINE -> 0f
                 PosterTheme.CINEMATIC -> 2f * unit
                 PosterTheme.MINIMAL -> 3f * unit
+                PosterTheme.NOIR -> chip.height / 2f
+                PosterTheme.ZINE -> 0f
             }
             if (background != Color.Transparent) {
                 drawRoundRect(
@@ -425,6 +438,14 @@ private fun DrawScope.drawPosterChips(
                     PosterTheme.CINEMATIC -> frame.palette.accent.copy(alpha = 0.45f)
                     PosterTheme.MAGAZINE -> frame.palette.ink
                     PosterTheme.COLORFUL -> Color.Transparent
+                    PosterTheme.NOIR -> frame.palette.hairline
+                    // Only the knocked-out chips need an edge; the solid ones are
+                    // already their own outline.
+                    PosterTheme.ZINE -> if (chip.index % 2 == 0) {
+                        Color.Transparent
+                    } else {
+                        frame.palette.ink.copy(alpha = 0.5f)
+                    }
                 },
                 topLeft = Offset(chipX, cursor),
                 size = Size(chip.width, chip.height),
@@ -526,6 +547,18 @@ internal class PosterColumn(
 
     fun advance(amount: Float) {
         y += amount
+    }
+
+    /**
+     * Drops the cursor to [top].
+     *
+     * Banner sets its headline inside the band and its synopsis under the rail, two
+     * separate regions that do not flow into one another, so it re-anchors between
+     * them rather than trying to make the vertical sequence add up. `advance` cannot
+     * express this: the distance is not known until the band's height is.
+     */
+    fun moveTo(top: Float) {
+        y = top
     }
 
     /**

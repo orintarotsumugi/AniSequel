@@ -2,7 +2,25 @@ package com.anisequel.domain.poster
 
 import kotlin.math.sqrt
 
-/** The four built-in looks. Each one changes the poster's type and composition, not only its colours. */
+/**
+ * The built-in looks. Each one changes the poster's type and composition, not only
+ * its colours.
+ *
+ * ## Why there are six and what they are for
+ *
+ * The first four were four variations on "warm paper with dark ink", and a reader
+ * picking between them was really picking a colour. They are now spread across the
+ * jobs a poster actually does: a print piece on cream paper ([MINIMAL]), a film
+ * one-sheet over key art ([CINEMATIC]), a loud feed post ([COLORFUL]), a magazine
+ * spread ([MAGAZINE]), a small screen at night ([NOIR]) and a fanzine cover printed
+ * in two inks ([ZINE]).
+ *
+ * [NOIR] and [ZINE] are the two the set was missing, and they are missing for a
+ * reason rather than an oversight: every early theme was light-paper, and the one
+ * dark theme leaned on the artwork being there. Noir is dark *without* a picture,
+ * and Zine is what a poster looks like when it is allowed to be printed in two
+ * flat inks with no gradients at all.
+ */
 enum class PosterTheme(val label: String, val blurb: String) {
     MINIMAL(
         label = "Minimal",
@@ -19,6 +37,14 @@ enum class PosterTheme(val label: String, val blurb: String) {
     MAGAZINE(
         label = "Magazine",
         blurb = "Editorial paper, a masthead and a two-column spread."
+    ),
+    NOIR(
+        label = "Noir",
+        blurb = "Ink-black, one hot accent and a poster that stands without its picture."
+    ),
+    ZINE(
+        label = "Zine",
+        blurb = "Two flat inks, hard edges and a folded photocopy feel."
     )
 }
 
@@ -39,6 +65,10 @@ enum class PosterLayout(val label: String, val blurb: String) {
     EDITORIAL(
         label = "Editorial",
         blurb = "A masthead, a display title and a two-column feature."
+    ),
+    BANNER(
+        label = "Banner",
+        blurb = "A tall key-art header with the facts set as a rail beneath it."
     )
 }
 
@@ -103,7 +133,9 @@ enum class PosterElement(val label: String, val group: PosterElementGroup) {
     SEASON("Season", PosterElementGroup.FACTS),
     RELEASE("Release", PosterElementGroup.FACTS),
     STATUS("Status", PosterElementGroup.FACTS),
-    FORMAT("Format", PosterElementGroup.FACTS)
+    FORMAT("Format", PosterElementGroup.FACTS),
+    DURATION("Episode length", PosterElementGroup.FACTS),
+    COUNTRY("Country", PosterElementGroup.FACTS)
 }
 
 enum class PosterElementGroup(val label: String) {
@@ -150,6 +182,17 @@ data class PosterDesign(
     val alignment: PosterAlignment = PosterAlignment.START,
     val density: PosterDensity = PosterDensity.BALANCED,
     val textScale: Float = 1f,
+    /**
+     * How the *headline* is set against everything else, as a multiplier on
+     * [textScale].
+     *
+     * One slider moved every line together, which is right for breathing room and
+     * wrong for the thing a reader actually wants to change. A poster whose title is
+     * three lines long needs a smaller title and the same synopsis; the same poster
+     * on a quote card wants the opposite. Flexing the whole page to fix the title
+     * was the only move available, and it made the body text follow.
+     */
+    val displayScale: Float = 1f,
     val preset: PosterDimensionPreset = PosterDimensionPreset.PORTRAIT,
     val export: PosterExportResolution = PosterExportResolution.STANDARD,
     val width: Int = PosterDimensionPreset.PORTRAIT.width,
@@ -239,6 +282,7 @@ data class PosterDesign(
 
     fun normalized(): PosterDesign = copy(
         textScale = textScale.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE),
+        displayScale = displayScale.coerceIn(MIN_DISPLAY_SCALE, MAX_DISPLAY_SCALE),
         // This is the custom text field's ceiling, not the file's: the export
         // resolution decides the size, so a stored pair beyond it is a shape to
         // keep, not a size to correct.
@@ -259,6 +303,19 @@ data class PosterOutputSize(
 /** Text edits, hidden genres and extra text that belong to *this* title. */
 data class PosterMediaEdits(
     val titleOverride: String? = null,
+    /**
+     * The line under the title: a poster's own tagline.
+     *
+     * The poster already has a subtitle slot, but it is filled from AniList's
+     * romaji or English spelling - a second *name*, not a line of copy. A reader
+     * writing "the one everyone cried about" had nowhere to put it except the extra
+     * text at the foot, which every layout sets small. This is the one field a
+     * poster needs that the metadata cannot supply.
+     *
+     * `null` means "use the spelling AniList has"; an empty string means the reader
+     * cleared it and wants the slot to stay empty.
+     */
+    val taglineOverride: String? = null,
     val synopsisOverride: String? = null,
     val hiddenGenres: Set<String> = emptySet(),
     val customTexts: List<PosterCustomText> = emptyList()
@@ -274,6 +331,11 @@ data class PosterMediaEdits(
         // having cleared the paragraph - was dropped and the AniList blurb
         // redrawn. Both are kept exactly as typed.
         titleOverride = titleOverride?.trim()?.take(MAX_TITLE_OVERRIDE_LENGTH),
+        // Trimmed, unlike the synopsis: a tagline is one line, and a trailing
+        // newline from a paste would silently become a second blank line.
+        taglineOverride = taglineOverride?.trim()
+            ?.replace(Regex("""\s*\n\s*"""), " ")
+            ?.take(MAX_TAGLINE_OVERRIDE_LENGTH),
         synopsisOverride = synopsisOverride?.take(MAX_SYNOPSIS_OVERRIDE_LENGTH),
         hiddenGenres = hiddenGenres.mapTo(LinkedHashSet()) { it.trim() }
             .filterTo(LinkedHashSet()) { it.isNotBlank() },
@@ -357,8 +419,17 @@ const val MAX_POSTER_DIMENSION: Int = 4096
 const val MAX_POSTER_PIXELS: Long = 33_554_432L
 const val MIN_TEXT_SCALE: Float = 0.8f
 const val MAX_TEXT_SCALE: Float = 1.25f
+/**
+ * The narrowest and widest a headline may be set relative to the body.
+ *
+ * Wider than [textScale]'s band on purpose: this is the one control that has to
+ * rescue a five-word title on a portrait poster, and 0.8 was not enough to do it.
+ */
+const val MIN_DISPLAY_SCALE: Float = 0.6f
+const val MAX_DISPLAY_SCALE: Float = 1.6f
 const val MAX_CUSTOM_TEXT_LENGTH: Int = 280
 const val MAX_TITLE_OVERRIDE_LENGTH: Int = 220
 const val MAX_SYNOPSIS_OVERRIDE_LENGTH: Int = 4000
+const val MAX_TAGLINE_OVERRIDE_LENGTH: Int = 90
 const val MAX_CUSTOM_TEXT_ENTRIES: Int = 6
 const val MAX_TEMPLATE_NAME_LENGTH: Int = 60

@@ -60,6 +60,25 @@ internal fun typefacesFor(theme: PosterTheme): PosterTypefaces = when (theme) {
         displayWeight = FontWeight.Bold,
         labelTracking = 0.07f
     )
+    // A title card: heavy, tightly tracked sans on black, with a whisper of a
+    // label. The tracking is negative because a heavy grotesque at this size is
+    // loose by default and a film title is set tight.
+    PosterTheme.NOIR -> PosterTypefaces(
+        display = FontFamily.SansSerif,
+        body = FontFamily.SansSerif,
+        label = FontFamily.SansSerif,
+        displayWeight = FontWeight.Black,
+        labelTracking = 0.24f
+    )
+    // Two inks and a photocopier: the title is the paper's own sans at bold, and
+    // every label is set wide enough to read as a stencil.
+    PosterTheme.ZINE -> PosterTypefaces(
+        display = FontFamily.SansSerif,
+        body = FontFamily.SansSerif,
+        label = FontFamily.SansSerif,
+        displayWeight = FontWeight.Bold,
+        labelTracking = 0.14f
+    )
 }
 
 /**
@@ -74,14 +93,25 @@ internal class PosterTypography(
     private val measurer: TextMeasurer,
     val theme: PosterTheme,
     /** Multiplies every size, so the reader's scale reaches display and body alike. */
-    val scale: Float
+    val scale: Float,
+    /** Multiplies [scale] for headlines only: see `PosterDesign.displayScale`. */
+    val displayScale: Float = 1f
 ) {
     private val faces: PosterTypefaces = typefacesFor(theme)
+
+    /**
+     * The title's effective multiplier.
+     *
+     * Composed rather than one of the two scale fields being pre-multiplied by the
+     * caller, so a change to either control is a change to exactly one field.
+     */
+    private val headline: Float get() = scale * displayScale
+
     fun display(sizeSp: Float): TextStyle = TextStyle(
         fontFamily = faces.display,
         fontWeight = faces.displayWeight,
-        fontSize = (sizeSp * scale).sp,
-        lineHeight = (sizeSp * scale * 1.06f).sp,
+        fontSize = (sizeSp * headline).sp,
+        lineHeight = (sizeSp * headline * 1.06f).sp,
         color = Color.Unspecified
     )
 

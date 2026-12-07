@@ -40,6 +40,7 @@ import com.anisequel.data.model.displayName
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.synopsis
 import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_ENTRIES
+import com.anisequel.domain.poster.MAX_TAGLINE_OVERRIDE_LENGTH
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterElementGroup
 import com.anisequel.ui.components.AppVectorIcons
@@ -145,10 +146,11 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
         }
     }
     ControlSection(
-        title = "Title and synopsis",
+        title = "Words",
         hint = "Edits apply to this title's poster, not to the saved template."
     ) {
         TitleEditor(state, viewModel)
+        TaglineEditor(state, viewModel)
         SynopsisEditor(state, viewModel)
     }
     ControlSection(
@@ -262,6 +264,62 @@ private fun TitleEditor(state: PosterExporterUiState, viewModel: PosterExporterV
                     Icon(
                         imageVector = AppVectorIcons.Refresh,
                         contentDescription = "Restore the stored title"
+                    )
+                }
+            }
+        }
+    )
+}
+
+/**
+ * The line under the title.
+ *
+ * A plain field rather than a rich one: a tagline is a caption, and the poster has
+ * exactly one slot for it. What it buys over the extra-text block is position -
+ * every layout sets the subtitle directly under the title at the theme's own size,
+ * where the extra lines sit at the foot in small type.
+ */
+@Composable
+private fun TaglineEditor(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
+    val content = state.content ?: return
+    var focused by remember { mutableStateOf(false) }
+    var draft by remember(state.media?.namespaceKey) {
+        mutableStateOf(state.edits.taglineOverride ?: content.subtitle.orEmpty())
+    }
+    LaunchedEffect(state.edits.taglineOverride, content.subtitle, focused) {
+        if (!focused) draft = state.edits.taglineOverride ?: content.subtitle.orEmpty()
+    }
+    OutlinedTextField(
+        value = draft,
+        onValueChange = {
+            draft = it.take(MAX_TAGLINE_OVERRIDE_LENGTH)
+            viewModel.setTaglineOverride(it)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
+            .testTag("poster_tagline"),
+        label = { Text("Tagline") },
+        placeholder = { Text("A line of your own under the title") },
+        singleLine = true,
+        maxLines = 1,
+        supportingText = {
+            Text("${draft.length} / $MAX_TAGLINE_OVERRIDE_LENGTH")
+        },
+        trailingIcon = {
+            if (state.edits.taglineOverride != null) {
+                IconButton(
+                    onClick = {
+                        viewModel.setTaglineOverride(null)
+                        // The stored subtitle, for the same reason the title field
+                        // takes the stored title: `content` still carries the
+                        // override this is clearing.
+                        draft = content.subtitle.orEmpty()
+                    }
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.Refresh,
+                        contentDescription = "Clear the tagline"
                     )
                 }
             }

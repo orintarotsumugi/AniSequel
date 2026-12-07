@@ -31,6 +31,7 @@ data class StoredPosterDesign(
     val alignment: String = PosterAlignment.START.name,
     val density: String = PosterDensity.BALANCED.name,
     val textScale: Float = 1f,
+    val displayScale: Float = 1f,
     val preset: String = PosterDimensionPreset.PORTRAIT.name,
     val resolution: String = PosterExportResolution.STANDARD.name,
     val width: Int = PosterDimensionPreset.PORTRAIT.width,
@@ -53,6 +54,7 @@ data class StoredPosterDesign(
             density = PosterDensity.entries
                 .firstOrNull { it.name == density } ?: PosterDensity.BALANCED,
             textScale = textScale.takeIf { it.isFinite() } ?: 1f,
+            displayScale = displayScale.takeIf { it.isFinite() } ?: 1f,
             preset = decodedPreset,
             export = PosterExportResolution.entries
                 .firstOrNull { it.name == resolution } ?: PosterExportResolution.STANDARD,
@@ -69,6 +71,7 @@ data class StoredPosterDesign(
             alignment = design.alignment.name,
             density = design.density.name,
             textScale = design.textScale,
+            displayScale = design.displayScale,
             preset = design.preset.name,
             resolution = design.export.name,
             // The shape, not the file: the resolution is stored beside it, so a
@@ -105,12 +108,14 @@ data class StoredPosterCustomText(
 @JsonClass(generateAdapter = true)
 data class StoredPosterMediaEdits(
     val titleOverride: String? = null,
+    val taglineOverride: String? = null,
     val synopsisOverride: String? = null,
     val hiddenGenres: List<String> = emptyList(),
     val customTexts: List<StoredPosterCustomText> = emptyList()
 ) {
     fun toDomain(): PosterMediaEdits = PosterMediaEdits(
         titleOverride = titleOverride,
+        taglineOverride = taglineOverride,
         synopsisOverride = synopsisOverride,
         hiddenGenres = hiddenGenres.toSet(),
         customTexts = customTexts.map { it.toDomain() }
@@ -119,6 +124,7 @@ data class StoredPosterMediaEdits(
     companion object {
         fun from(edits: PosterMediaEdits): StoredPosterMediaEdits = StoredPosterMediaEdits(
             titleOverride = edits.titleOverride,
+            taglineOverride = edits.taglineOverride,
             synopsisOverride = edits.synopsisOverride,
             hiddenGenres = edits.hiddenGenres.sorted(),
             customTexts = edits.customTexts.map(StoredPosterCustomText::from)

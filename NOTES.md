@@ -1413,13 +1413,14 @@ descender off the bottom of the image the moment either number changes.
 The poster is the title's page, printed: the Nova hero's "Create a poster" pill and
 the first row of the Extras card open a full-screen studio over the page that is
 already drawing the title, and it generates a poster of that title on open. What
-the reader can change is the design (four themes, four layouts, alignment,
-spacing, one text size), what the poster shows (each element on or off, a genre
-hidden, the title or the synopsis rewritten, their own lines of text), its shape
-(Square, Portrait, Story, Landscape or an exact width and height) and the
-resolution it is drawn at (1080p, 2K or 4K).
+the reader can change is the design (six themes, five layouts, alignment,
+spacing, a text size for everything and a second one for the headline), what the
+poster shows (each element on or off, a genre hidden, the title, the tagline under
+it or the synopsis rewritten, their own lines of text), its shape (Square,
+Portrait, Story, Landscape or an exact width and height) and the resolution it is
+drawn at (1080p, 2K or 4K).
 
-Nine decisions are worth knowing before changing it.
+Eleven decisions are worth knowing before changing it.
 
 **It is a dialog over the page, not a route.** The exporter needs the exact
 `MediaNode` the page is showing, including the artwork the reader's poster-source
@@ -1490,6 +1491,28 @@ keeps a synopsis verbatim: trimming stored "My revi" for a field that went on to
 read "My review ", and a cleared paragraph - a real choice - was dropped and the
 AniList blurb drawn in its place. A cleared title is likewise kept, and the field's
 reset control puts the stored text back.
+
+**Six themes and five layouts, and they are two different questions.** A theme is
+what the poster is printed on: Minimal is cream paper and a serif, Cinematic is
+key art on black, Colorful is a feed post, Magazine is a masthead and a spread,
+Noir is a title card with no picture to lean on, and Zine is two flat inks and a
+hard frame. A layout is the reading order of the same elements, so Banner - the
+fifth - exists because the other four are all tall: it spends its top two-fifths
+on one picture and sets three facts as a rail underneath, which is the
+composition that still reads when the bottom third of a card is cropped away.
+
+**The headline has its own size.** `textScale` moves every line together, which is
+the right control for breathing room and the wrong one for the thing a reader
+actually needs to change: a three-line title on a portrait poster had to shrink
+the synopsis with it, and no amount of moving the whole page fixes a title that
+does not fit. `displayScale` multiplies `textScale` for `PosterTypography.display`
+only, so the headline can be set at 74% of a poster whose body text is untouched.
+
+**A tagline is the one field the metadata cannot supply.** `subtitle` was already
+a slot on every layout, and it was filled from AniList's romaji or English
+spelling - a second *name*, not a line of copy. `PosterMediaEdits.taglineOverride`
+writes into that slot and takes it back when cleared, and like the title override
+it belongs to one title and is never carried by a template.
 
 **The shape and the resolution are two controls, not one list.** A preset owns the
 ratio and `PosterExportResolution` owns the width, so a square can leave as 1080px
