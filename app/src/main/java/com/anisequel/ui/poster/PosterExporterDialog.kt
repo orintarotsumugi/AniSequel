@@ -174,7 +174,6 @@ internal fun PosterExporterDialog(
             // bottom of them. Here the preview takes what is left, the status line
             // and toggle sit above the panel, and the snackbar floats over both.
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val availableHeight = with(LocalDensity.current) { maxHeight.toDp() }
                 Column(modifier = Modifier.fillMaxSize()) {
                     PosterTopBar(
                         title = media.displayName,
@@ -241,7 +240,7 @@ internal fun PosterExporterDialog(
                         PosterControlsPanel(
                             state = state,
                             viewModel = viewModel,
-                            contentMaxHeight = (availableHeight * PANEL_HEIGHT_SHARE).dp
+                            contentMaxHeight = maxHeight * PANEL_HEIGHT_SHARE
                         )
                     }
                 }
@@ -253,8 +252,11 @@ internal fun PosterExporterDialog(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
+                        // Overloaded by scope: the two-axis `padding` needs a Row,
+                        // a Column or a BoxWithConstraints parent to resolve.
                         .padding(
-                            horizontal = 16.dp,
+                            start = 16.dp,
+                            end = 16.dp,
                             bottom = if (showControls) SNACKBAR_OVER_PANEL else 16.dp
                         )
                 )
@@ -269,7 +271,9 @@ internal fun PosterExporterDialog(
             onDismiss = { showTemplates = false }
         )
     }
-    if (showExport && readiness.canExport) {
+    // `model != null` is restated rather than left to `canExport`: a property's
+    // check does not smart-cast the local, and the sheet takes a non-null model.
+    if (showExport && readiness.canExport && model != null) {
         PosterExportSheet(
             model = model,
             artwork = artwork,
