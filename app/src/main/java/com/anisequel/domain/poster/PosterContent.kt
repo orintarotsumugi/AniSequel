@@ -130,7 +130,14 @@ fun resolvePosterContent(
     val credits = posterCredits(media)
     // The recogniser reads the *edited* story, so a reader who rewrote the synopsis
     // gets their own words printed rather than AniList's notes about them.
-    val story = PosterSynopsis.recognize(normalized.synopsisOverride ?: media.synopsis)
+    val sourceSynopsis = normalized.synopsisOverride ?: media.synopsis
+    val story = PosterSynopsis.recognize(sourceSynopsis)
+    // The recogniser answers `""` both for "AniList has no story" and for "the reader
+    // cleared it", and those are not the same thing: the first is `null`, so the
+    // element is not offered at all; the second is an empty string the poster prints
+    // because the reader asked for it. Restore the distinction from the source rather
+    // than from the recogniser's body.
+    val storyBody = if (sourceSynopsis == null) null else story.body
     // `null` is "never asked", and the answer the recogniser found is the right one.
     // A set is the reader's decision, and an empty set - show me everything - has to
     // survive as a decision rather than turning back into `null` and re-lifting the
@@ -149,8 +156,8 @@ fun resolvePosterContent(
         // The recogniser already removed what it recognised off the front, so the
         // poster prints the story and not its preamble. Which notes it removed is
         // kept beside it for the Content tab, which is the only place that can say.
-        synopsis = story.body,
-        fullSynopsis = story.body,
+        synopsis = storyBody,
+        fullSynopsis = storyBody,
         synopsisSignals = visibleSignals,
         allGenres = allGenres,
         genres = genres,
