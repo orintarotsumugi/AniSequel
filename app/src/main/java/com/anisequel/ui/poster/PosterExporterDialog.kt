@@ -202,12 +202,16 @@ internal fun PosterExporterDialog(
                     }
                     AnimatedVisibility(
                         visible = showControls,
+                        // `FastSpatialSize` is the token for `expandVertically`:
+                        // it takes an `IntSize`, and the panel opening under the
+                        // preview is the same reveal as the hidden-sequels
+                        // section collapsing.
                         enter = expandVertically(
-                            animationSpec = ExpressiveMotion.PanelSpatial,
+                            animationSpec = ExpressiveMotion.FastSpatialSize,
                             expandFrom = Alignment.Top
                         ),
                         exit = shrinkVertically(
-                            animationSpec = ExpressiveMotion.PanelSpatial,
+                            animationSpec = ExpressiveMotion.FastSpatialSize,
                             shrinkTowards = Alignment.Top
                         )
                     ) {
