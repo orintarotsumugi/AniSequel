@@ -60,11 +60,25 @@ data class PosterContent(
     val score: String?,
     val coverUrl: String?,
     val bannerUrl: String?,
-    val accentArgb: Int?
+    val accentArgb: Int?,
+    /**
+     * The episode count on its own, for the layouts that headline it beside the score.
+     *
+     * Kept apart from [facts] because it is drawn at display size in a cluster of its
+     * own, not as a chip or a line of metadata - the same number, two jobs.
+     */
+    val episodeCount: String? = null,
+    /** The story as AniList wrote it, before the layout's line provider truncates it. */
+    val fullSynopsis: String? = synopsis,
+    /** What the recogniser lifted off the front and the reader kept switched on. */
+    val synopsisSignals: List<PosterSynopsisSignal> = emptyList()
 ) {
     val elements: Set<PosterElement> = buildSet {
         if (title.isNotBlank() && title != "Unknown Title") add(PosterElement.TITLE)
         if (coverUrl != null || bannerUrl != null) add(PosterElement.COVER)
+        // Null *or* blank. A cleared synopsis reaches here as the empty string since
+        // `PosterSynopsis` stopped trimming it, and an element whose text is blank is
+        // an element with nothing behind it - the rule the class KDoc states.
         if (!synopsis.isNullOrBlank()) add(PosterElement.SYNOPSIS)
         if (allGenres.isNotEmpty()) add(PosterElement.GENRES)
         if (studio != null) add(PosterElement.STUDIO)
@@ -114,6 +128,15 @@ fun resolvePosterContent(
         .distinct()
     val genres = allGenres.filterNot { it in normalized.hiddenGenres }
     val credits = posterCredits(media)
+    // The recogniser reads the *edited* story, so a reader who rewrote the synopsis
+    // gets their own words printed rather than AniList's notes about them.
+    val story = PosterSynopsis.recognize(normalized.synopsisOverride ?: media.synopsis)
+    // `null` is "never asked", and the answer the recogniser found is the right one.
+    // A set is the reader's decision, and an empty set - show me everything - has to
+    // survive as a decision rather than turning back into `null` and re-lifting the
+    // notes they just switched off.
+    val hidden = normalized.hiddenSignals
+    val visibleSignals = if (hidden == null) story.signals else story.signals - hidden
     return PosterContent(
         mediaId = media.id,
         isManga = media.isManga,
@@ -123,7 +146,12 @@ fun resolvePosterContent(
         // stays: clear the tagline and the romaji name comes back rather than a gap.
         subtitle = normalized.taglineOverride?.takeIf { it.isNotBlank() } ?: subtitle,
         nativeTitle = media.nativeName?.takeIf { it != title },
-        synopsis = normalized.synopsisOverride ?: media.synopsis,
+        // The recogniser already removed what it recognised off the front, so the
+        // poster prints the story and not its preamble. Which notes it removed is
+        // kept beside it for the Content tab, which is the only place that can say.
+        synopsis = story.body,
+        fullSynopsis = story.body,
+        synopsisSignals = visibleSignals,
         allGenres = allGenres,
         genres = genres,
         facts = posterFacts(media),
@@ -134,7 +162,10 @@ fun resolvePosterContent(
         score = media.averageScore?.takeIf { it > 0 }?.let { "$it%" },
         coverUrl = coverUrl,
         bannerUrl = bannerUrl,
-        accentArgb = accentArgb
+        accentArgb = accentArgb,
+        // The count on its own, for the layouts that set it beside the score. Gated
+        // on the type exactly as the "Episodes" fact is, so the two cannot disagree.
+        episodeCount = media.episodes?.takeIf { !media.isManga && it > 0 }?.toString()
     )
 }
 
