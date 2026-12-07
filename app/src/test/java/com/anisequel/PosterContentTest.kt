@@ -6,8 +6,10 @@ import com.anisequel.data.model.MediaName
 import com.anisequel.data.model.MediaStaff
 import com.anisequel.data.model.MediaStaffConnection
 import com.anisequel.data.model.MediaStaffEdge
+import com.anisequel.domain.poster.MAX_DISPLAY_SCALE
 import com.anisequel.domain.poster.MAX_POSTER_DIMENSION
 import com.anisequel.domain.poster.MAX_POSTER_PIXELS
+import com.anisequel.domain.poster.MIN_DISPLAY_SCALE
 import com.anisequel.domain.poster.MIN_POSTER_DIMENSION
 import com.anisequel.domain.poster.PosterCustomText
 import com.anisequel.domain.poster.PosterDesign
@@ -272,6 +274,80 @@ class PosterContentTest {
                 assertTrue(output.width.toLong() * output.height.toLong() <= MAX_POSTER_PIXELS)
             }
         }
+    }
+
+    @Test
+    fun `a tagline fills the subtitle slot and a cleared one gives it back`() {
+        // The poster had a subtitle slot the reader could not write into: it was
+        // filled from AniList's romaji or English spelling, so a line of their own
+        // had to go in the extra-text block at the foot of the poster.
+        val media = MediaNode(
+            id = 12,
+            title = MediaTitle(romaji = "Shingeki no Kyojin", english = "Attack on Titan")
+        )
+        val untouched = resolvePosterContent(media, PosterMediaEdits())
+        assertEquals("Shingeki no Kyojin", untouched.subtitle)
+
+        val tagged = resolvePosterContent(
+            media,
+            PosterMediaEdits(taglineOverride = "  the one\n everyone  cried about ")
+        )
+        // Trimmed and folded to one line: a pasted trailing newline is not a
+        // two-line tagline, and the poster has one slot.
+        assertEquals("the one everyone  cried about", tagged.subtitle)
+
+        // A cleared tagline is the reader's choice, but a blank caption is not a
+        // caption: the spelling comes back rather than the slot going empty.
+        val cleared = resolvePosterContent(media, PosterMediaEdits(taglineOverride = ""))
+        assertEquals("Shingeki no Kyojin", cleared.subtitle)
+    }
+
+    @Test
+    fun `the poster offers every fact it can honestly fill`() {
+        // Episode length and country were on the title page and not on the poster,
+        // so a reader could not print either of them onto one.
+        val anime = MediaNode(
+            id = 1,
+            type = "ANIME",
+            title = MediaTitle(romaji = "Cowboy Bebop"),
+            duration = 24,
+            countryOfOrigin = "JP"
+        )
+        val facts = resolvePosterContent(anime, PosterMediaEdits()).facts
+        assertEquals(
+            "24 mins / ep",
+            facts.firstOrNull { it.element == PosterElement.DURATION }?.value
+        )
+        assertEquals("Japan", facts.firstOrNull { it.element == PosterElement.COUNTRY }?.value)
+
+        // Both are gated on the media type, like episodes and chapters: a manga
+        // node carrying a stray runtime must not print an episode length.
+        val manga = MediaNode(
+            id = 2,
+            type = "MANGA",
+            title = MediaTitle(romaji = "Berserk"),
+            duration = 24,
+            countryOfOrigin = "JP"
+        )
+        val mangaFacts = resolvePosterContent(manga, PosterMediaEdits()).facts
+        assertNull(mangaFacts.firstOrNull { it.element == PosterElement.DURATION })
+        assertNotNull(mangaFacts.firstOrNull { it.element == PosterElement.COUNTRY })
+    }
+
+    @Test
+    fun `the headline can be set against the body`() {
+        // One slider moved every line together, so fixing a three-line title meant
+        // shrinking the synopsis with it. The two fields are independent and both
+        // survive `.normalized()` with their own bands.
+        val wide = PosterDesign(textScale = 0.9f, displayScale = 1.6f).normalized()
+        assertEquals(0.9f, wide.textScale)
+        assertEquals(1.6f, wide.displayScale)
+
+        // Far past the body's band, which is the point: the headline's is wider.
+        val tiny = PosterDesign(displayScale = 0.1f).normalized()
+        assertEquals(MIN_DISPLAY_SCALE, tiny.displayScale)
+        val huge = PosterDesign(displayScale = 9f).normalized()
+        assertEquals(MAX_DISPLAY_SCALE, huge.displayScale)
     }
 
     @Test

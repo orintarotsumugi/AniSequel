@@ -199,6 +199,8 @@ class PosterExporterViewModel(
 
     fun setTextScale(scale: Float) = updateDesign { it.copy(textScale = scale) }
 
+    fun setDisplayScale(scale: Float) = updateDesign { it.copy(displayScale = scale) }
+
     fun choosePreset(preset: PosterDimensionPreset) = updateDesign { design ->
         if (preset == PosterDimensionPreset.CUSTOM) {
             // The shape that is on the poster now, as a pair: see `shapePair`. The
@@ -252,6 +254,10 @@ class PosterExporterViewModel(
 
     fun setTitleOverride(text: String?) = updateEdits {
         it.copy(titleOverride = text)
+    }
+
+    fun setTaglineOverride(text: String?) = updateEdits {
+        it.copy(taglineOverride = text)
     }
 
     fun setSynopsisOverride(text: String?) = updateEdits {

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -173,7 +174,15 @@ internal fun PosterExporterDialog(
                 .testTag("poster_exporter"),
             color = MaterialTheme.colorScheme.surfaceContainerLowest
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            // The panel is docked rather than stacked: an open controls panel is
+            // up to half the window tall, and inside a `Column` it was the *last*
+            // child, so it either stretched the preview to nothing or - on a short
+            // window - simply ran past the bottom edge with its own scroll area off
+            // screen. The reader could open the controls and then not reach the
+            // bottom of them. Here the preview takes what is left, the status line
+            // and toggle sit above the panel, and the snackbar floats over both.
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val availableHeight = with(LocalDensity.current) { maxHeight.toDp() }
                 Column(modifier = Modifier.fillMaxSize()) {
                     PosterTopBar(
                         title = media.displayName,
@@ -199,8 +208,13 @@ internal fun PosterExporterDialog(
                             "Loading artwork…"
                         },
                         outputSize = outputSize,
+                        // A floor, so an open panel on a short window cannot squeeze
+                        // the poster to a strip and leave the reader judging their
+                        // design against a sliver. Past it, the preview scrolls out
+                        // of the remaining space rather than shrinking further.
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = PREVIEW_MIN_HEIGHT)
                             .fillMaxWidth()
                     )
                     PosterStatusLine(
@@ -216,22 +230,14 @@ internal fun PosterExporterDialog(
                             preparing || artworkPending -> PosterStatusTone.WAITING
                             artworkMissing -> PosterStatusTone.MISSING
                             else -> PosterStatusTone.READY
-                        }
-                    )
-                    if (!showControls) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Spacer(modifier = Modifier.weight(1f))
+                        },
+                        trailing = {
                             ControlsToggle(
-                                expanded = false,
-                                onClick = { showControls = true }
+                                expanded = showControls,
+                                onClick = { showControls = !showControls }
                             )
                         }
-                    }
+                    )
                     AnimatedVisibility(
                         visible = showControls,
                         // `FastSpatialSize` is the token for `expandVertically`:
@@ -240,36 +246,38 @@ internal fun PosterExporterDialog(
                         // section collapsing.
                         enter = expandVertically(
                             animationSpec = ExpressiveMotion.FastSpatialSize,
-                            expandFrom = Alignment.Top
+                            expandFrom = Alignment.Bottom
                         ),
                         exit = shrinkVertically(
                             animationSpec = ExpressiveMotion.FastSpatialSize,
-                            shrinkTowards = Alignment.Top
+                            shrinkTowards = Alignment.Bottom
                         )
                     ) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Spacer(modifier = Modifier.weight(1f))
-                                ControlsToggle(
-                                    expanded = true,
-                                    onClick = { showControls = false }
-                                )
-                            }
-                            PosterControlsPanel(state = state, viewModel = viewModel)
-                        }
+                        // Bounded by the dialog's own height, not by half the
+                        // window: a dialog that already spent its top bar, preview
+                        // and status line on this screen does not have a window's
+                        // half to give away. `weight` is not available inside an
+                        // `AnimatedVisibility` - it measures its child unconstrained
+                        // - so this is a cap the panel's scroll area respects.
+                        PosterControlsPanel(
+                            state = state,
+                            viewModel = viewModel,
+                            contentMaxHeight = (availableHeight * PANEL_HEIGHT_SHARE).dp
+                        )
                     }
                 }
+                // Above the parked panel, whatever is showing. The panel is a
+                // sibling drawn first, so a docked snackbar would otherwise land on
+                // top of the very controls the notice is usually about.
                 SnackbarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(16.dp)
+                        .padding(
+                            horizontal = 16.dp,
+                            bottom = if (showControls) SNACKBAR_OVER_PANEL else 16.dp
+                        )
                 )
             }
         }
@@ -313,6 +321,28 @@ internal fun PosterExporterDialog(
  * rather than a tighter one, and the preview never pays for the file's size.
  */
 private const val PREVIEW_UNIT_WIDTH = 1080f
+
+/**
+ * How far a notice clears the docked panel, in dp.
+ *
+ * The panel's own height is its tab content's, which is measured inside the
+ * composable; this is the ceiling that content is capped at (half a window, at
+ * most 390dp) minus room for the tab row. A notice floating over the *tabs* is
+ * readable, one floating over the text field it is describing is not.
+ */
+private val SNACKBAR_OVER_PANEL = 120.dp
+
+/** The shortest the preview may get while the panel is open, in dp. */
+private val PREVIEW_MIN_HEIGHT = 160.dp
+
+/**
+ * The most of the dialog's height the controls panel may take.
+ *
+ * The preview keeps its half of the window below this, so the two shares overlap
+ * on a short screen and the preview's floor wins: what is left for the panel is
+ * whatever the column has not already given away.
+ */
+private const val PANEL_HEIGHT_SHARE = 0.55f
 
 @Composable
 private fun PosterTopBar(
@@ -429,11 +459,17 @@ private fun PosterPreview(
         ) {
             val current = model
             if (current != null) {
-                val typography = remember(current.design.theme, current.design.textScale, measurer) {
+                val typography = remember(
+                    current.design.theme,
+                    current.design.textScale,
+                    current.design.displayScale,
+                    measurer
+                ) {
                     PosterTypography(
                         measurer = measurer,
                         theme = current.design.theme,
-                        scale = current.design.textScale
+                        scale = current.design.textScale,
+                        displayScale = current.design.displayScale
                     )
                 }
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -523,13 +559,21 @@ private fun PosterLoadLine(active: Boolean) {
  * with the panel open and another with it closed - and, with everything hidden, in
  * neither. It is a property of the poster, so it sits under the poster with the
  * state of its two waits.
+ *
+ * The toggle rides along in [trailing] rather than on a row of its own. It used to
+ * be a "Customize" button in the corner that appeared only while the panel was
+ * closed and a "Hide controls" row - inside the panel - while it was open, so the
+ * one control that changes the layout moved, changed its name and lost its
+ * position under the reader's thumb. One always-visible toggle on this line keeps
+ * it where they last left it.
  */
 @Composable
 private fun PosterStatusLine(
     outputSize: com.anisequel.domain.poster.PosterOutputSize,
     resolution: String,
     status: String,
-    tone: PosterStatusTone
+    tone: PosterStatusTone,
+    trailing: @Composable () -> Unit = {}
 ) {
     val dot = when (tone) {
         PosterStatusTone.READY -> MaterialTheme.colorScheme.primary
@@ -539,7 +583,7 @@ private fun PosterStatusLine(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -550,6 +594,7 @@ private fun PosterStatusLine(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
+        trailing()
         Surface(
             shape = RoundedCornerShape(percent = 50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -586,6 +631,14 @@ private fun PosterStatusLine(
     }
 }
 
+/**
+ * The one control that shows and hides the panel, and never moves.
+ *
+ * It used to be two different widgets in two different places, and the closed one
+ * was a `TextButton` in a row that only existed while the panel did not - so
+ * hiding the controls moved the way to bring them back. It is an `IconButton`
+ * here, which is also a 48dp touch target rather than a text button's inline one.
+ */
 @Composable
 private fun ControlsToggle(expanded: Boolean, onClick: () -> Unit) {
     val rotation by animateFloatAsState(
@@ -593,15 +646,23 @@ private fun ControlsToggle(expanded: Boolean, onClick: () -> Unit) {
         animationSpec = ExpressiveMotion.FastSpatial,
         label = "poster_controls_chevron"
     )
-    TextButton(onClick = onClick) {
-        Text(if (expanded) "Hide controls" else "Customize")
-        Spacer(modifier = Modifier.width(4.dp))
-        Icon(
-            imageVector = AppVectorIcons.ExpandMore,
-            contentDescription = null,
-            modifier = Modifier
-                .size(18.dp)
-                .graphicsLayer { rotationZ = rotation }
-        )
+    IconButton(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (expanded) "Hide" else "Customize",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Icon(
+                imageVector = AppVectorIcons.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer { rotationZ = rotation }
+            )
+        }
     }
 }

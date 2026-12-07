@@ -120,6 +120,46 @@ class PosterStudioLayoutTest {
         )
     }
 
+    /**
+     * The controls could be opened and then not reached.
+     *
+     * The panel was the last child of a `Column`, capped at half the *window* with
+     * the bar inset added on top of that cap, so on a short window it ran past the
+     * bottom edge and carried its own scroll area off screen with it. And the way
+     * back was a button that only existed while the panel was closed, so hiding
+     * the controls moved the control that brings them back.
+     */
+    @Test
+    fun `the controls stay reachable when they are open`() {
+        val panel = source("app/src/main/java/com/anisequel/ui/poster/PosterControlsPanel.kt")
+        assertTrue(
+            "the panel's tab content is capped at the whole window again instead of " +
+                "the room the dialog actually has after the navigation bar",
+            panel.contains("(contentMaxHeight - bottomInset)")
+        )
+        assertTrue(
+            "the navigation bar inset is added to the panel instead of taken out of " +
+                "its height, so the last line sits under the bar",
+            !panel.contains(".navigationBarsPadding()")
+        )
+
+        val code = source(dialog)
+        assertTrue(
+            "the controls toggle is conditional again, so hiding the controls moves " +
+                "the way to bring them back",
+            code.contains("private fun ControlsToggle(") &&
+                code.contains("onClick = { showControls = !showControls }")
+        )
+        assertFalse(
+            "a second, differently named way of opening the controls is back",
+            code.contains("onClick = { showControls = true }")
+        )
+        assertTrue(
+            "the preview has no floor, so an open panel can squeeze the poster to a strip",
+            code.contains("PREVIEW_MIN_HEIGHT")
+        )
+    }
+
     private fun findProjectRoot(): File {
         var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (!File(candidate, "gradle.properties").isFile) {
