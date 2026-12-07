@@ -7,6 +7,7 @@ import com.anisequel.domain.poster.PosterDensity
 import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterExportResolution
 import com.anisequel.domain.poster.PosterLayout
 import com.anisequel.domain.poster.PosterMediaEdits
 import com.anisequel.domain.poster.PosterTemplate
@@ -31,6 +32,7 @@ data class StoredPosterDesign(
     val density: String = PosterDensity.BALANCED.name,
     val textScale: Float = 1f,
     val preset: String = PosterDimensionPreset.PORTRAIT.name,
+    val resolution: String = PosterExportResolution.STANDARD.name,
     val width: Int = PosterDimensionPreset.PORTRAIT.width,
     val height: Int = PosterDimensionPreset.PORTRAIT.height,
     val visible: List<String>? = null
@@ -52,6 +54,8 @@ data class StoredPosterDesign(
                 .firstOrNull { it.name == density } ?: PosterDensity.BALANCED,
             textScale = textScale.takeIf { it.isFinite() } ?: 1f,
             preset = decodedPreset,
+            export = PosterExportResolution.entries
+                .firstOrNull { it.name == resolution } ?: PosterExportResolution.STANDARD,
             width = width.takeIf { it > 0 } ?: decodedPreset.width,
             height = height.takeIf { it > 0 } ?: decodedPreset.height,
             visibleElements = decodedVisible
@@ -66,8 +70,12 @@ data class StoredPosterDesign(
             density = design.density.name,
             textScale = design.textScale,
             preset = design.preset.name,
-            width = design.resolvedWidth,
-            height = design.resolvedHeight,
+            resolution = design.export.name,
+            // The shape, not the file: the resolution is stored beside it, so a
+            // custom 1600 x 2000 poster saved at 4K comes back as 1600 x 2000 at
+            // 4K rather than as 4K written into the text fields.
+            width = design.width,
+            height = design.height,
             visible = design.visibleElements.map { it.name }
         )
     }

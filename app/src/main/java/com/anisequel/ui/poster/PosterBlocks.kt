@@ -40,6 +40,27 @@ internal fun PosterFrame.measurePosterText(
     constraints = Constraints(maxWidth = maxWidth.roundToInt().coerceAtLeast(1))
 )
 
+/**
+ * Where a measured block starts inside the slot `x .. x + width`.
+ *
+ * `TextMeasurer.measure` returns a layout only as wide as its *text*, so a
+ * `TextAlign.End` inside it aligns the glyphs to the right of a box that is already
+ * exactly the width of the glyphs - which is to say it does nothing. Every
+ * right- or centre-aligned block on the poster therefore drew flush left, and the
+ * alignment control was a switch that only changed wrapped paragraphs.
+ *
+ * The kicker and the chip rows had each noticed this and pushed their own x by
+ * hand; this is the same correction for the blocks that had not.
+ */
+internal fun PosterFrame.alignedX(layout: TextLayoutResult, x: Float, width: Float): Float {
+    val slack = (width - layout.size.width).coerceAtLeast(0f)
+    return when (design.alignment) {
+        PosterAlignment.START -> x
+        PosterAlignment.CENTER -> x + slack / 2f
+        PosterAlignment.END -> x + slack
+    }
+}
+
 internal fun PosterAlignment.toTextAlign(): TextAlign = when (this) {
     PosterAlignment.START -> TextAlign.Start
     PosterAlignment.CENTER -> TextAlign.Center
@@ -70,7 +91,7 @@ internal fun DrawScope.drawPosterTitle(
         maxWidth = width,
         maxLines = maxLines
     )
-    drawPosterText(layout, x, y)
+    drawPosterText(layout, frame.alignedX(layout, x, width), y)
     return layout.size.height.toFloat()
 }
 
@@ -87,7 +108,7 @@ internal fun DrawScope.drawPosterSubtitle(
         color = frame.palette.inkMuted
     )
     val layout = frame.measurePosterText(subtitle, style, width, maxLines = 2)
-    drawPosterText(layout, x, y)
+    drawPosterText(layout, frame.alignedX(layout, x, width), y)
     return layout.size.height.toFloat()
 }
 
@@ -116,7 +137,7 @@ internal fun DrawScope.drawPosterMeta(
         maxWidth = width,
         maxLines = maxLines
     )
-    drawPosterText(layout, x, y)
+    drawPosterText(layout, frame.alignedX(layout, x, width), y)
     return layout.size.height.toFloat()
 }
 
@@ -135,7 +156,7 @@ internal fun DrawScope.drawPosterSynopsis(
         color = frame.palette.inkMuted
     )
     val layout = frame.measurePosterText(synopsis, style, width, maxLines = maxLines)
-    drawPosterText(layout, x, y)
+    drawPosterText(layout, frame.alignedX(layout, x, width), y)
     return layout.size.height.toFloat()
 }
 
@@ -157,13 +178,13 @@ internal fun DrawScope.drawPosterScore(
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
         )
         val layout = frame.measurePosterText(score, style, width, maxLines = 1)
-        drawPosterText(layout, x, cursor)
+        drawPosterText(layout, frame.alignedX(layout, x, width), cursor)
         cursor += layout.size.height.toFloat()
         val labelStyle = frame.typography.label(18f * frame.unit).copy(
             color = frame.palette.inkMuted
         )
         val label = frame.measurePosterText("SCORE", labelStyle, width, maxLines = 1)
-        drawPosterText(label, x, cursor)
+        drawPosterText(label, frame.alignedX(label, x, width), cursor)
         cursor += label.size.height.toFloat() + 4f * frame.unit
     }
     if (rank != null) {
@@ -171,7 +192,7 @@ internal fun DrawScope.drawPosterScore(
             color = frame.palette.accent
         )
         val layout = frame.measurePosterText(rank, style, width, maxLines = 1)
-        drawPosterText(layout, x, cursor)
+        drawPosterText(layout, frame.alignedX(layout, x, width), cursor)
         cursor += layout.size.height.toFloat()
     }
     return cursor - y
@@ -210,13 +231,13 @@ internal fun DrawScope.drawPosterCredits(
             width,
             maxLines = 1
         )
-        drawPosterText(labelLayout, x, cursor)
+        drawPosterText(labelLayout, frame.alignedX(labelLayout, x, width), cursor)
         cursor += labelLayout.size.height.toFloat() + 2f * frame.unit
         val valueStyle = frame.typography.body(24f * frame.unit).copy(
             color = frame.palette.ink
         )
         val valueLayout = frame.measurePosterText(value, valueStyle, width, maxLines = 1)
-        drawPosterText(valueLayout, x, cursor)
+        drawPosterText(valueLayout, frame.alignedX(valueLayout, x, width), cursor)
         cursor += valueLayout.size.height.toFloat() + 12f * frame.unit
     }
     return cursor - y
@@ -260,12 +281,15 @@ internal fun DrawScope.drawPosterCustomTexts(
         )
         val height = layout.size.height.toFloat()
         if (cursor + height > bottom) break
+        // The rule travels with its line: with the text right-aligned, a tick left
+        // at the column's edge would point at nothing.
+        val lineX = frame.alignedX(layout, x + 16f * frame.unit, width - 16f * frame.unit)
         drawRect(
             color = frame.palette.accent,
-            topLeft = Offset(x, cursor + 4f * frame.unit),
+            topLeft = Offset(lineX - 16f * frame.unit, cursor + 4f * frame.unit),
             size = Size(3f * frame.unit, 20f * frame.unit)
         )
-        drawPosterText(layout, x + 16f * frame.unit, cursor)
+        drawPosterText(layout, lineX, cursor)
         cursor += height + 12f * frame.unit
     }
     return cursor - y
@@ -502,6 +526,22 @@ internal class PosterColumn(
 
     fun advance(amount: Float) {
         y += amount
+    }
+
+    /**
+     * How far the cursor moves while running [block].
+     *
+     * A block's height only comes back from drawing it, so asking "does this fit"
+     * means drawing it and putting the cursor back. That is only safe because a
+     * block draws at the cursor it is given: the first pass lands exactly where
+     * the second one will.
+     */
+    fun estimate(block: () -> Unit): Float {
+        val start = y
+        block()
+        val end = y
+        y = start
+        return end - start
     }
 
     fun remainingBottom(bottom: Float): Float = bottom - y

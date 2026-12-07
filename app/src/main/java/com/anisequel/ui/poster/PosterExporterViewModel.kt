@@ -16,6 +16,7 @@ import com.anisequel.domain.poster.PosterCustomText
 import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterExportResolution
 import com.anisequel.domain.poster.PosterMediaEdits
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.domain.poster.nextPosterTemplateName
@@ -200,14 +201,30 @@ class PosterExporterViewModel(
 
     fun choosePreset(preset: PosterDimensionPreset) = updateDesign { design ->
         if (preset == PosterDimensionPreset.CUSTOM) {
+            // The shape that is on the poster now, as a pair: see `shapePair`. The
+            // boxes used to be set from the resolved sides one at a time and a
+            // 9:16 poster came back a pixel narrower than the one on screen.
+            val (shapeWidth, shapeHeight) = design.shapePair()
             design.copy(
                 preset = preset,
-                width = design.resolvedWidth,
-                height = design.resolvedHeight
+                width = shapeWidth,
+                height = shapeHeight
             )
         } else {
+            // The shape, at the resolution already chosen: the pair stored here is
+            // only what the size fields show, and the resolved size is
+            // `preset` scaled by `export`.
             design.copy(preset = preset, width = preset.width, height = preset.height)
         }
+    }
+
+    fun chooseExport(resolution: PosterExportResolution) = updateDesign { design ->
+        // One field on every shape: the boxes hold a proportion and the resolution
+        // holds the pixels, so Custom has nothing of its own to rescale here. It
+        // used to scale the typed sides by the ratio of the two long sides, which
+        // turned a 1600 x 2000 shape into 4096 x 4096 - a different poster - the
+        // moment the reader asked for a bigger file.
+        design.copy(export = resolution)
     }
 
     fun setCustomDimensions(width: Int, height: Int) = updateDesign {
@@ -299,6 +316,9 @@ class PosterExporterViewModel(
             id = "",
             name = name.ifBlank { nextPosterTemplateName(state.templates.map { it.name }) },
             design = state.design,
+            // The lines come along, as they always have: they are design content the
+            // reader wrote for a look, not part of one title. What cannot come along
+            // is the reader's own title, synopsis and hidden genres - see the KDoc.
             customTexts = state.edits.customTexts.filter { it.text.isNotBlank() },
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()
