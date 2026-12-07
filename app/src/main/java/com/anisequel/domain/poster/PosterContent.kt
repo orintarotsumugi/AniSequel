@@ -1,6 +1,7 @@
 package com.anisequel.domain.poster
 
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaStaffEdge
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.englishName
 import com.anisequel.data.model.formatLabel
@@ -134,7 +135,11 @@ private data class PosterCredits(val author: String?, val artist: String?)
  * rather than guessed from the first name in the list.
  */
 private fun posterCredits(media: MediaNode): PosterCredits {
-    val staff = media.staffList.mapNotNull { edge ->
+    // The pair type is spelled out because the lambda's last expression is a
+    // non-null `Pair` and its early `return null` is what makes it a `mapNotNull`;
+    // without it the inferred return type is `PosterCredits` and `null` is
+    // rejected at the return.
+    val staff = media.staffList.mapNotNull<MediaStaffEdge, Pair<String, String>> { edge ->
         val name = edge.node?.name?.full?.takeIf { it.isNotBlank() } ?: return null
         edge.role.orEmpty() to name
     }
