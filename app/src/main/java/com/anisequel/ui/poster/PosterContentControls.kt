@@ -43,6 +43,7 @@ import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_ENTRIES
 import com.anisequel.domain.poster.MAX_TAGLINE_OVERRIDE_LENGTH
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterElementGroup
+import com.anisequel.domain.poster.alternateSpelling
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 
@@ -282,12 +283,18 @@ private fun TitleEditor(state: PosterExporterUiState, viewModel: PosterExporterV
 @Composable
 private fun TaglineEditor(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
     val content = state.content ?: return
+    // Read from the node, not from `content`: `PosterContent.subtitle` is already the
+    // resolved line, so using it here would refill the field with the override the
+    // Clear button is in the middle of removing - the same trap the title field
+    // documents. `alternateSpelling` is the domain's own rule, so the box and the
+    // poster cannot disagree about which name goes underneath.
+    val blankTagline = state.media?.alternateSpelling(content.title).orEmpty()
     var focused by remember { mutableStateOf(false) }
     var draft by remember(state.media?.namespaceKey) {
-        mutableStateOf(state.edits.taglineOverride ?: content.subtitle.orEmpty())
+        mutableStateOf(state.edits.taglineOverride ?: blankTagline)
     }
-    LaunchedEffect(state.edits.taglineOverride, content.subtitle, focused) {
-        if (!focused) draft = state.edits.taglineOverride ?: content.subtitle.orEmpty()
+    LaunchedEffect(state.edits.taglineOverride, blankTagline, focused) {
+        if (!focused) draft = state.edits.taglineOverride ?: blankTagline
     }
     OutlinedTextField(
         value = draft,
@@ -311,10 +318,7 @@ private fun TaglineEditor(state: PosterExporterUiState, viewModel: PosterExporte
                 IconButton(
                     onClick = {
                         viewModel.setTaglineOverride(null)
-                        // The stored subtitle, for the same reason the title field
-                        // takes the stored title: `content` still carries the
-                        // override this is clearing.
-                        draft = content.subtitle.orEmpty()
+                        draft = blankTagline
                     }
                 ) {
                     Icon(

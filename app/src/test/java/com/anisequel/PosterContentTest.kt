@@ -20,6 +20,7 @@ import com.anisequel.domain.poster.PosterMediaEdits
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.domain.poster.PosterTheme
 import com.anisequel.domain.poster.nextPosterTemplateName
+import com.anisequel.domain.poster.alternateSpelling
 import com.anisequel.domain.poster.resolvePosterContent
 import com.anisequel.domain.poster.withTemplate
 import org.junit.Assert.assertEquals
@@ -300,6 +301,35 @@ class PosterContentTest {
         // caption: the spelling comes back rather than the slot going empty.
         val cleared = resolvePosterContent(media, PosterMediaEdits(taglineOverride = ""))
         assertEquals("Shingeki no Kyojin", cleared.subtitle)
+    }
+
+    @Test
+    fun `clearing the tagline offers the spelling the poster would draw`() {
+        // The studio's tagline field starts from `alternateSpelling` and its Clear
+        // button returns to it. The first version of that read the *resolved*
+        // subtitle instead, which is the override itself - so Clear refilled the
+        // field with the line it was in the middle of removing.
+        val media = MediaNode(
+            id = 31,
+            title = MediaTitle(
+                romaji = "Sousou no Frieren",
+                english = "Frieren: Beyond Journey's End"
+            )
+        )
+        val spelling = media.alternateSpelling("Frieren: Beyond Journey's End")
+        assertEquals("Sousou no Frieren", spelling)
+
+        // And it is exactly what the poster falls back to.
+        val resolved = resolvePosterContent(
+            media,
+            PosterMediaEdits(titleOverride = "Frieren: Beyond Journey's End")
+        )
+        assertEquals(spelling, resolved.subtitle)
+
+        // A title with nothing else to say offers an empty line rather than its own
+        // name repeated underneath itself.
+        val single = MediaNode(id = 32, title = MediaTitle(romaji = "Berserk"))
+        assertNull(single.alternateSpelling("Berserk"))
     }
 
     @Test

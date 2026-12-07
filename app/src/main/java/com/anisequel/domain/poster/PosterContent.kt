@@ -85,6 +85,19 @@ data class PosterContent(
  * [coverUrl] is handed in because the app's chosen artwork can come from a store
  * this package has no business reading; [posterUrl] is only the fallback.
  */
+/**
+ * The other name AniList has for this title, for the slot under it.
+ *
+ * Romaji first, English second - the same order AniList's own title prefers - and
+ * never the title itself twice. Exposed rather than inlined because the studio's
+ * tagline field starts from this line and its Clear button returns to it, and a UI
+ * that guessed at the order would offer a spelling the poster does not use.
+ */
+fun MediaNode.alternateSpelling(title: String): String? = listOfNotNull(
+    romajiName?.takeIf { it != title },
+    englishName?.takeIf { it != title }
+).firstOrNull()
+
 fun resolvePosterContent(
     media: MediaNode,
     edits: PosterMediaEdits,
@@ -94,10 +107,7 @@ fun resolvePosterContent(
 ): PosterContent {
     val normalized = edits.normalized()
     val title = normalized.titleOverride ?: media.displayName
-    val subtitle = listOfNotNull(
-        media.romajiName?.takeIf { it != title },
-        media.englishName?.takeIf { it != title }
-    ).firstOrNull()
+    val subtitle = media.alternateSpelling(title)
     val allGenres = media.genreList
         .map { it.trim() }
         .filter { it.isNotBlank() }
