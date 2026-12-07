@@ -6,10 +6,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.namespaceKey
+import com.anisequel.data.model.posterUrl
 import com.anisequel.data.repository.PosterPreferences
 import com.anisequel.data.repository.PosterTemplatePreferences
 import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_ENTRIES
 import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_LENGTH
+import com.anisequel.domain.poster.PosterContent
 import com.anisequel.domain.poster.PosterCustomText
 import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterDimensionPreset
@@ -27,11 +29,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-data class PosterNotice(val id: Long, val text: String)
+internal data class PosterNotice(val id: Long, val text: String)
 
-data class PosterExporterUiState(
+internal data class PosterExporterUiState(
     val media: MediaNode? = null,
-    val content: com.anisequel.domain.poster.PosterContent? = null,
+    val content: PosterContent? = null,
     val design: PosterDesign = PosterDesign(),
     val edits: PosterMediaEdits = PosterMediaEdits(),
     val templates: List<PosterTemplate> = emptyList(),
