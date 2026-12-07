@@ -24,7 +24,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +53,6 @@ import com.anisequel.data.model.displayName
 import com.anisequel.data.model.hasNotAired
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
-import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -674,56 +672,13 @@ private fun EditStatusCard(
             expanded = state.statusMenuOpen,
             onDismissRequest = { state.statusMenuOpen = false }
         ) {
-            ENTRY_STATUSES.forEach { option ->
-                // The entry's token can be a v1 alias, so the comparison
-                // goes through `normalize` rather than against the raw
-                // string - otherwise a cached "ON_HOLD" entry would open
-                // the menu with nothing marked current.
-                val selected = ListStatuses.normalize(entryState.status) == option.apiValue
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = option.labelFor(isManga),
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = statusIcon(option.apiValue),
-                            contentDescription = null,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    trailingIcon = if (selected) {
-                        {
-                            Icon(
-                                imageVector = AppVectorIcons.Done,
-                                contentDescription = "Current status",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        state.statusMenuOpen = false
-                        state.draft = entryState.copy(status = option.apiValue)
-                    },
-                    modifier = Modifier.testTag(
-                        "edit_status_option_${option.apiValue.lowercase(java.util.Locale.ROOT)}"
-                    )
-                )
+            StatusMenuItems(
+                status = entryState.status,
+                isManga = isManga,
+                tagPrefix = "edit"
+            ) { value ->
+                state.statusMenuOpen = false
+                state.draft = entryState.copy(status = value)
             }
         }
     }

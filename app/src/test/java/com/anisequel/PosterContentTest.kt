@@ -1,0 +1,311 @@
+package com.anisequel
+
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaTitle
+import com.anisequel.data.model.MediaName
+import com.anisequel.data.model.MediaStaff
+import com.anisequel.data.model.MediaStaffConnection
+import com.anisequel.data.model.MediaStaffEdge
+import com.anisequel.domain.poster.MAX_POSTER_DIMENSION
+import com.anisequel.domain.poster.MAX_POSTER_PIXELS
+import com.anisequel.domain.poster.MIN_POSTER_DIMENSION
+import com.anisequel.domain.poster.PosterCustomText
+import com.anisequel.domain.poster.PosterDesign
+import com.anisequel.domain.poster.PosterDimensionPreset
+import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterMediaEdits
+import com.anisequel.domain.poster.PosterTemplate
+import com.anisequel.domain.poster.PosterTheme
+import com.anisequel.domain.poster.nextPosterTemplateName
+import com.anisequel.domain.poster.resolvePosterContent
+import com.anisequel.domain.poster.withTemplate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The poster exporter's content decisions, pinned.
+ *
+ * ## Why these are requirements and not preferences
+ *
+ * Every assertion here is a promise the exporter makes to the reader: only real
+ * metadata is drawn, a hidden genre stays recoverable, a template never carries
+ * one title's words onto another, and the file size is the size that was chosen.
+ * They are also the four places where a "helpful" fallback is most tempting - an
+ * "N/A" for a missing episode count, a template that remembers the synopsis it
+ * was saved next to, a size silently clamped to a square.
+ */
+class PosterContentTest {
+
+    private fun title(
+        id: Int = 1,
+        type: String = "ANIME",
+        english: String? = "Frieren",
+        romaji: String? = null
+    ) = MediaNode(
+        id = id,
+        type = type,
+        title = MediaTitle(romaji = romaji, english = english)
+    )
+
+    @Test
+    fun `missing facts are absent instead of printed as unknown`() {
+        val content = resolvePosterContent(MediaNode(id = 1, type = "ANIME"), PosterMediaEdits())
+        assertTrue(content.facts.isEmpty())
+        assertNull(content.score)
+        assertNull(content.synopsis)
+        assertFalse(PosterElement.EPISODES in content.elements)
+        assertFalse(PosterElement.SCORE in content.elements)
+        // The title itself is the media's own placeholder, so there is nothing to
+        // print - and the element must not be offered as a switch that does nothing.
+        assertFalse(PosterElement.TITLE in content.elements)
+    }
+
+    @Test
+    fun `score is only offered when AniList actually has one`() {
+        val withoutScore = resolvePosterContent(title(), PosterMediaEdits())
+        assertFalse(PosterElement.SCORE in withoutScore.elements)
+
+        val scored = resolvePosterContent(title().copy(averageScore = 84), PosterMediaEdits())
+        assertTrue(PosterElement.SCORE in scored.elements)
+        assertEquals("84%", scored.score)
+    }
+
+    @Test
+    fun `a zero score is a missing score, not a zero`() {
+        val content = resolvePosterContent(title().copy(averageScore = 0), PosterMediaEdits())
+        assertNull(content.score)
+        assertFalse(PosterElement.SCORE in content.elements)
+    }
+
+    @Test
+    fun `manga does not print an episode count and anime does not print volumes`() {
+        val anime = resolvePosterContent(
+            title().copy(episodes = 28, volumes = 12, chapters = 5),
+            PosterMediaEdits()
+        )
+        assertEquals(
+            listOf("28"),
+            anime.facts.filter { it.element == PosterElement.EPISODES }.map { it.value }
+        )
+        // `volumes` on an anime is a field AniList sometimes fills; a poster that
+        // printed it would be claiming the show has twelve volumes. Chapters is the
+        // same field one type over, and it was the one that got through: the poster
+        // printed "Chapters 5" for a twenty-eight episode series.
+        assertTrue(anime.facts.none { it.element == PosterElement.VOLUMES })
+        assertTrue(anime.facts.none { it.element == PosterElement.CHAPTERS })
+
+        val manga = resolvePosterContent(
+            MediaNode(id = 2, type = "MANGA", title = MediaTitle(english = "Oyasumi Punpun"))
+                .copy(episodes = 13, volumes = 13, chapters = 147),
+            PosterMediaEdits()
+        )
+        assertTrue(manga.facts.none { it.element == PosterElement.EPISODES })
+        assertEquals(
+            listOf("147"),
+            manga.facts.filter { it.element == PosterElement.CHAPTERS }.map { it.value }
+        )
+        assertEquals(
+            listOf("13"),
+            manga.facts.filter { it.element == PosterElement.VOLUMES }.map { it.value }
+        )
+    }
+
+    @Test
+    fun `hidden genres stay available for the restore control`() {
+        val media = title().copy(genres = listOf("Drama", "Fantasy"))
+        val edits = PosterMediaEdits(hiddenGenres = setOf("Fantasy"))
+        val content = resolvePosterContent(media, edits)
+        assertEquals(listOf("Drama", "Fantasy"), content.allGenres)
+        assertEquals(listOf("Drama"), content.genres)
+        // Still a switchable element: the reader has something to show again.
+        assertTrue(PosterElement.GENRES in content.elements)
+    }
+
+    @Test
+    fun `hiding every genre keeps the element rather than removing it`() {
+        val media = title().copy(genres = listOf("Drama", "Fantasy"))
+        val content = resolvePosterContent(
+            media,
+            PosterMediaEdits(hiddenGenres = setOf("Drama", "Fantasy"))
+        )
+        assertTrue(content.genres.isEmpty())
+        assertTrue(PosterElement.GENRES in content.elements)
+    }
+
+    @Test
+    fun `a synopsis being typed is not stored half-typed`() {
+        // Every keystroke saves, so trimming the stored value saved "My revi"
+        // while the field went on to read "My review ".
+        val typing = resolvePosterContent(
+            title(),
+            PosterMediaEdits(synopsisOverride = "My review of ")
+        )
+        assertEquals("My review of ", typing.synopsis)
+
+        // A cleared synopsis is the reader removing the blurb, not a missing one:
+        // it must not fall back to the AniList text.
+        val cleared = resolvePosterContent(
+            title().copy(description = "A long blurb AniList wrote"),
+            PosterMediaEdits(synopsisOverride = "")
+        )
+        assertEquals("", cleared.synopsis)
+    }
+
+    @Test
+    fun `a cleared title is drawn blank because the reader cleared it`() {
+        val content = resolvePosterContent(
+            title().copy(description = "Stored blurb"),
+            PosterMediaEdits(titleOverride = "")
+        )
+        assertEquals("", content.title)
+        // The uncleared synopsis still comes from AniList.
+        assertEquals("Stored blurb", content.synopsis)
+    }
+
+    @Test
+    fun `author and artist are read off the crew roles and only for manga`() {
+        fun staff(vararg rolePairs: Pair<String, String>) = MediaStaffConnection(
+            edges = rolePairs.map { (role, name) ->
+                MediaStaffEdge(role = role, node = MediaStaff(id = 1, name = MediaName(full = name)))
+            }
+        )
+        val drawnByOne = title(type = "MANGA").copy(
+            staff = staff("Story & Art" to "Inio Asano")
+        )
+        val credits = resolvePosterContent(drawnByOne, PosterMediaEdits())
+        assertEquals("Inio Asano", credits.author)
+        // The same person wrote and drew it; naming them twice is not more credit.
+        assertNull(credits.artist)
+
+        val anime = title().copy(staff = staff("Story" to "Someone"))
+        val animeContent = resolvePosterContent(anime, PosterMediaEdits())
+        assertNull(animeContent.author)
+        assertFalse(PosterElement.AUTHOR in animeContent.elements)
+    }
+
+    @Test
+    fun `a preset owns its size and custom reads the fields`() {
+        val story = PosterDesign(preset = PosterDimensionPreset.STORY, width = 10, height = 10)
+        assertEquals(1080, story.resolvedWidth)
+        assertEquals(1920, story.resolvedHeight)
+
+        val custom = PosterDesign(
+            preset = PosterDimensionPreset.CUSTOM,
+            width = 1600,
+            height = 2000
+        )
+        assertEquals(1600, custom.resolvedWidth)
+        assertEquals(2000, custom.resolvedHeight)
+    }
+
+    @Test
+    fun `an oversized custom poster keeps its shape`() {
+        val huge = PosterDesign(
+            preset = PosterDimensionPreset.CUSTOM,
+            width = MAX_POSTER_DIMENSION,
+            height = MAX_POSTER_DIMENSION
+        )
+        val output = huge.outputSize()
+        assertTrue(output.limited)
+        assertTrue(output.width.toLong() * output.height.toLong() <= MAX_POSTER_PIXELS)
+        val chosenAspect = huge.resolvedWidth.toFloat() / huge.resolvedHeight
+        val exportedAspect = output.width.toFloat() / output.height
+        assertEquals(chosenAspect, exportedAspect, 0.01f)
+    }
+
+    @Test
+    fun `a poster inside the budget is exported at exactly the size chosen`() {
+        val output = PosterDesign(preset = PosterDimensionPreset.PORTRAIT).outputSize()
+        assertEquals(1080, output.width)
+        assertEquals(1350, output.height)
+        assertFalse(output.limited)
+    }
+
+    @Test
+    fun `a design restored from storage cannot leave its own limits`() {
+        val restored = PosterDesign(
+            textScale = 40f,
+            width = -5,
+            height = Int.MAX_VALUE,
+            preset = PosterDimensionPreset.CUSTOM
+        ).normalized()
+        assertEquals(1.25f, restored.textScale)
+        assertEquals(MIN_POSTER_DIMENSION, restored.width)
+        assertEquals(MAX_POSTER_DIMENSION, restored.height)
+    }
+
+    @Test
+    fun `an empty visibility set is a real saved design`() {
+        val template = PosterTemplate(
+            id = "1",
+            name = "  ",
+            design = PosterDesign(visibleElements = emptySet())
+        ).normalized()
+        assertEquals("Untitled poster", template.name)
+        // An empty set is a real design - the reader can hide everything - and an
+        // earlier `ifEmpty` fallback silently restored every element on load.
+        assertEquals(emptySet<PosterElement>(), template.design.visibleElements)
+    }
+
+    @Test
+    fun `applying a template keeps this title's own words`() {
+        val template = PosterTemplate(
+            id = "1",
+            name = "Magazine",
+            design = PosterDesign(theme = PosterTheme.MAGAZINE)
+        )
+        val edited = PosterMediaEdits(
+            titleOverride = "Frieren, again",
+            synopsisOverride = "My own review",
+            hiddenGenres = setOf("Fantasy")
+        )
+        val applied = edited.withTemplate(template)
+        assertEquals("Frieren, again", applied.titleOverride)
+        assertEquals("My own review", applied.synopsisOverride)
+        assertEquals(setOf("Fantasy"), applied.hiddenGenres)
+
+        // A template with lines of its own lends them to a title that has none, and
+        // never replaces lines the reader wrote for this poster.
+        val withLines = template.copy(
+            customTexts = listOf(PosterCustomText(id = "a", text = "Now watching"))
+        )
+        assertEquals(
+            listOf("Now watching"),
+            PosterMediaEdits().withTemplate(withLines).customTexts.map { it.text }
+        )
+        assertEquals(
+            listOf("Screened at home"),
+            PosterMediaEdits(customTexts = listOf(PosterCustomText("b", "Screened at home")))
+                .withTemplate(withLines)
+                .customTexts
+                .map { it.text }
+        )
+    }
+
+    @Test
+    fun `template names do not repeat the one already saved`() {
+        val names = listOf("Poster 1", "poster 2", "Something else")
+        val next = nextPosterTemplateName(names)
+        assertEquals("Poster 3", next)
+    }
+
+    @Test
+    fun `overrides win over stored metadata and hidden genres are filtered`() {
+        val content = resolvePosterContent(
+            title().copy(genres = listOf("Drama")),
+            PosterMediaEdits(
+                titleOverride = "My title",
+                synopsisOverride = "My words",
+                hiddenGenres = setOf("Drama")
+            )
+        )
+        assertEquals("My title", content.title)
+        assertEquals("My words", content.synopsis)
+        assertEquals(emptyList<String>(), content.genres)
+        assertNotNull(content.allGenres.firstOrNull())
+    }
+}

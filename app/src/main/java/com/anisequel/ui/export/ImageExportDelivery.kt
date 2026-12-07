@@ -1,4 +1,4 @@
-package com.anisequel.ui.screens.tier
+package com.anisequel.ui.export
 
 import android.content.ContentValues
 import android.content.Context
@@ -10,18 +10,20 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
 /**
- * Where an exported board goes: the share chooser, or `Pictures/AniSequel`.
+ * Where an exported image goes: the share chooser, or `Pictures/AniSequel`.
  *
- * Split from [renderTierListImage] because it is a different question with a
- * different failure mode. Rendering can fail because a poster 404s or the bitmap
- * does not fit the heap; delivery fails because the device has no app that
- * accepts `image/png`, or because MediaStore refused the insert. Keeping both in
- * one file made the renderer's memory work read as if it were about file paths.
+ * Shared by the tier board and the poster exporter because the last step is the
+ * same question with the same two failure modes. Rendering can fail because a
+ * poster 404s or the bitmap does not fit the heap; delivery fails because the
+ * device has no app that accepts `image/png`, or because MediaStore refused the
+ * insert. A second copy for posters would be a second place for the
+ * `cacheDir/exports` path and the FileProvider's published path to drift apart.
  */
 
 /**
@@ -33,12 +35,13 @@ import java.io.IOException
  * would fail `getUriForFile` at the last step - the same two-strings-must-agree
  * trap the updater's paths file documents.
  */
-internal suspend fun shareTierListImage(
+internal suspend fun shareExportImage(
     context: Context,
     bitmap: Bitmap,
-    listName: String
+    baseName: String,
+    chooserTitle: String = "Share image"
 ): Boolean {
-    val file = withContext(Dispatchers.IO) { writeExportFile(context, bitmap, listName) }
+    val file = withContext(Dispatchers.IO) { writeExportImageFile(context, bitmap, baseName) }
     val uri = FileProvider.getUriForFile(
         context,
         "${context.packageName}.fileprovider",
@@ -48,24 +51,24 @@ internal suspend fun shareTierListImage(
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TITLE, listName)
+            putExtra(Intent.EXTRA_TITLE, baseName)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(send, "Share tier list"))
+        context.startActivity(Intent.createChooser(send, chooserTitle))
     }
     return true
 }
 
 /** Writes a PNG to `Pictures/AniSequel` through MediaStore. */
-internal suspend fun saveTierListImage(
+internal suspend fun saveExportImage(
     context: Context,
     bitmap: Bitmap,
-    listName: String
+    baseName: String
 ): Boolean = withContext(Dispatchers.IO) {
     try {
         val now = System.currentTimeMillis()
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "${safeName(listName)}-$now.png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "${safeExportName(baseName)}-$now.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(
                 MediaStore.Images.Media.RELATIVE_PATH,
@@ -79,18 +82,37 @@ internal suspend fun saveTierListImage(
             values
         ) ?: return@withContext false
 
-        val written = resolver.openOutputStream(uri)?.use { output ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-        } ?: false
-        if (!written) {
-            resolver.delete(uri, null, null)
-            return@withContext false
+        // The row is inserted pending and only becomes visible once the bytes are
+        // complete. Everything between the insert and that commit has to be able to
+        // take the row back: a write that throws, an encoder that returns false, a
+        // commit the provider refuses, or the coroutine being cancelled because the
+        // reader left the screen. Only the false-return case did that at first, so a
+        // failure could leave a zero-byte, permanently pending image in the gallery
+        // database - invisible to the reader, and exactly the kind of row the
+        // provider never cleans up on its own.
+        var committed = false
+        try {
+            val written = resolver.openOutputStream(uri)?.use { output ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+            } ?: false
+            if (written) {
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                // A refused update leaves the row pending; that is a failed save
+                // whatever the write did, so it is reported as one.
+                committed = resolver.update(uri, values, null, null) > 0
+            }
+        } finally {
+            if (!committed) {
+                // `delete` on a cancelled coroutine must run on a context that is
+                // not itself cancelled: the row is the thing being cleaned up, and
+                // the work is one content-provider call.
+                withContext(NonCancellable) {
+                    runCatching { resolver.delete(uri, null, null) }
+                }
+            }
         }
-
-        values.clear()
-        values.put(MediaStore.Images.Media.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-        true
+        committed
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {
@@ -98,11 +120,11 @@ internal suspend fun saveTierListImage(
     }
 }
 
-private fun writeExportFile(context: Context, bitmap: Bitmap, listName: String): File {
+private fun writeExportImageFile(context: Context, bitmap: Bitmap, baseName: String): File {
     val directory = File(context.cacheDir, "exports").apply { mkdirs() }
     val file = File(
         directory,
-        "${safeName(listName)}-${System.currentTimeMillis()}.png"
+        "${safeExportName(baseName)}-${System.currentTimeMillis()}.png"
     )
     file.outputStream().use { output ->
         if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
@@ -140,14 +162,14 @@ private fun pruneOldExports(directory: File, keep: File) {
 /**
  * A file name that survives every filesystem without becoming a different name.
  *
- * The list name is user text: it can contain `/`, a colon, or a leading dot, and
+ * The base name is user text: it can contain `/`, a colon, or a leading dot, and
  * a `File` built from it would write outside the cache or vanish as a hidden
  * file. Everything outside the conservative set becomes a dash, and the result
  * is bounded so the MediaStore display name stays usable.
  */
-private fun safeName(listName: String): String =
-    listName.trim()
+internal fun safeExportName(baseName: String): String =
+    baseName.trim()
         .replace(Regex("[^A-Za-z0-9._-]+"), "-")
         .trim('-', '.')
         .take(60)
-        .ifBlank { "tier-list" }
+        .ifBlank { "anisequel-poster" }

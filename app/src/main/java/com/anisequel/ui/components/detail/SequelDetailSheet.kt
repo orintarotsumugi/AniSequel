@@ -68,6 +68,7 @@ import com.anisequel.ui.components.detail.info.DetailAppearanceLayer
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveNavigationBar
 import com.anisequel.ui.components.expressive.NavigationDestination
+import com.anisequel.ui.poster.PosterExporterDialog
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.DialogImmersiveEffect
 import com.anisequel.ui.theme.LocalImmersiveMode
@@ -430,6 +431,12 @@ fun SequelDetailSheet(
     var showComments by rememberSaveable(shownSubject.media.namespaceKey) {
         mutableStateOf(false)
     }
+    // The poster studio is a second window over this one. It stays keyed to the
+    // title the page is drawing, so a relation hop cannot leave it showing the
+    // previous title's facts.
+    var showPoster by rememberSaveable(shownSubject.media.namespaceKey) {
+        mutableStateOf(false)
+    }
     LaunchedEffect(showComments, commentsStore) {
         if (showComments) {
             commentsStore?.ensureStarted()
@@ -450,6 +457,7 @@ fun SequelDetailSheet(
     Dialog(
         onDismissRequest = {
             when {
+                showPoster -> showPoster = false
                 showAppearance -> showAppearance = false
                 entrySheet.show -> entrySheet.close()
                 showComments -> showComments = false
@@ -517,6 +525,7 @@ fun SequelDetailSheet(
             onOpenCharacter = onOpenCharacter,
             onOpenStaff = onOpenStaff,
             onFindSimilar = onFindSimilar,
+            onOpenPoster = { showPoster = true },
             themePreferences = themePreferences,
             themeSettings = themeSettings,
             entryEditor = entryEditor,
@@ -541,6 +550,12 @@ fun SequelDetailSheet(
             infoListState = infoListState,
             posterUrl = posterUrl
         )
+        if (showPoster) {
+            PosterExporterDialog(
+                media = shownSubject.media,
+                onDismiss = { showPoster = false }
+            )
+        }
         }
         }
     }

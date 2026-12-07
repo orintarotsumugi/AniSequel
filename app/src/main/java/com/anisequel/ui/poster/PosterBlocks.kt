@@ -1,0 +1,510 @@
+package com.anisequel.ui.poster
+
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.sp
+import com.anisequel.domain.poster.PosterAlignment
+import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterTheme
+import kotlin.math.roundToInt
+
+/**
+ * The poster's small, reusable drawing pieces.
+ *
+ * A layout is a sequence of these calls at an x/y cursor, which is why the four
+ * layouts can share all of the type and chip work without sharing their
+ * composition. Each returns the height it occupied, so a layout can decide what
+ * still fits without measuring anything twice.
+ */
+internal fun PosterFrame.measurePosterText(
+    text: String,
+    style: TextStyle,
+    maxWidth: Float,
+    maxLines: Int = Int.MAX_VALUE,
+    align: PosterAlignment = design.alignment
+): TextLayoutResult = measurer.measure(
+    text = AnnotatedString(text),
+    style = style.copy(textAlign = align.toTextAlign()),
+    overflow = TextOverflow.Ellipsis,
+    maxLines = maxLines,
+    constraints = Constraints(maxWidth = maxWidth.roundToInt().coerceAtLeast(1))
+)
+
+internal fun PosterAlignment.toTextAlign(): TextAlign = when (this) {
+    PosterAlignment.START -> TextAlign.Start
+    PosterAlignment.CENTER -> TextAlign.Center
+    PosterAlignment.END -> TextAlign.End
+}
+
+/** Draws the title, with the theme's own case and face. */
+internal fun DrawScope.drawPosterTitle(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float,
+    baseSize: Float,
+    maxLines: Int = 4
+): Float {
+    if (!frame.shows(PosterElement.TITLE)) return 0f
+    val title = frame.content.title.takeIf { it.isNotBlank() && it != "Unknown Title" } ?: return 0f
+    val uppercase = frame.design.theme == PosterTheme.CINEMATIC ||
+        frame.design.theme == PosterTheme.COLORFUL
+    val style = frame.typography.display(baseSize * frame.unit).copy(
+        color = frame.palette.ink,
+        letterSpacing = if (uppercase) (baseSize * frame.unit * 0.015f).sp else
+            androidx.compose.ui.unit.TextUnit.Unspecified
+    )
+    val layout = frame.measurePosterText(
+        text = if (uppercase) title.uppercase(java.util.Locale.ROOT) else title,
+        style = style,
+        maxWidth = width,
+        maxLines = maxLines
+    )
+    drawPosterText(layout, x, y)
+    return layout.size.height.toFloat()
+}
+
+/** The alternate spelling, one quiet step below the title. */
+internal fun DrawScope.drawPosterSubtitle(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float
+): Float {
+    if (!frame.shows(PosterElement.TITLE)) return 0f
+    val subtitle = frame.content.subtitle ?: frame.content.nativeTitle ?: return 0f
+    val style = frame.typography.italicBody(27f * frame.unit).copy(
+        color = frame.palette.inkMuted
+    )
+    val layout = frame.measurePosterText(subtitle, style, width, maxLines = 2)
+    drawPosterText(layout, x, y)
+    return layout.size.height.toFloat()
+}
+
+/** The "TV · 12 eps · Spring 2023" running line. */
+internal fun DrawScope.drawPosterMeta(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float,
+    exclude: Set<PosterElement> = emptySet(),
+    maxLines: Int = 2
+): Float {
+    val text = frame.metaLine(exclude)
+    if (text.isBlank()) return 0f
+    val style = frame.typography.label(24f * frame.unit).copy(
+        color = frame.palette.inkMuted,
+        letterSpacing = (if (frame.design.theme == PosterTheme.MINIMAL) {
+            1.2f * frame.unit
+        } else {
+            2.4f * frame.unit
+        }).sp
+    )
+    val layout = frame.measurePosterText(
+        text = if (frame.design.theme == PosterTheme.MAGAZINE) text else text.uppercase(),
+        style = style,
+        maxWidth = width,
+        maxLines = maxLines
+    )
+    drawPosterText(layout, x, y)
+    return layout.size.height.toFloat()
+}
+
+/** The story. [maxLines] is the layout's decision about how much room is left. */
+internal fun DrawScope.drawPosterSynopsis(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float,
+    maxLines: Int,
+    baseSize: Float = 30f
+): Float {
+    if (!frame.shows(PosterElement.SYNOPSIS) || maxLines <= 0) return 0f
+    val synopsis = frame.content.synopsis ?: return 0f
+    val style = frame.typography.body(baseSize * frame.unit).copy(
+        color = frame.palette.inkMuted
+    )
+    val layout = frame.measurePosterText(synopsis, style, width, maxLines = maxLines)
+    drawPosterText(layout, x, y)
+    return layout.size.height.toFloat()
+}
+
+/** A large score and, under it, the ranking when both are available. */
+internal fun DrawScope.drawPosterScore(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float,
+    baseSize: Float = 76f
+): Float {
+    val score = frame.scoreText()
+    val rank = frame.rankText()
+    if (score == null && rank == null) return 0f
+    var cursor = y
+    if (score != null) {
+        val style = frame.typography.display(baseSize * frame.unit).copy(
+            color = frame.palette.accent,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+        )
+        val layout = frame.measurePosterText(score, style, width, maxLines = 1)
+        drawPosterText(layout, x, cursor)
+        cursor += layout.size.height.toFloat()
+        val labelStyle = frame.typography.label(18f * frame.unit).copy(
+            color = frame.palette.inkMuted
+        )
+        val label = frame.measurePosterText("SCORE", labelStyle, width, maxLines = 1)
+        drawPosterText(label, x, cursor)
+        cursor += label.size.height.toFloat() + 4f * frame.unit
+    }
+    if (rank != null) {
+        val style = frame.typography.label(22f * frame.unit).copy(
+            color = frame.palette.accent
+        )
+        val layout = frame.measurePosterText(rank, style, width, maxLines = 1)
+        drawPosterText(layout, x, cursor)
+        cursor += layout.size.height.toFloat()
+    }
+    return cursor - y
+}
+
+/** Filled or outlined genre chips, wrapped to [width]. */
+internal fun DrawScope.drawPosterGenres(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float
+): Float {
+    if (!frame.shows(PosterElement.GENRES)) return 0f
+    val genres = frame.content.genres
+    if (genres.isEmpty()) return 0f
+    return drawPosterChips(frame, genres, x, y, width)
+}
+
+/** The studio and the two crew credits, as small label/value pairs. */
+internal fun DrawScope.drawPosterCredits(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float
+): Float {
+    val credits = frame.credits()
+    if (credits.isEmpty()) return 0f
+    var cursor = y
+    credits.forEach { (label, value) ->
+        val labelStyle = frame.typography.label(17f * frame.unit).copy(
+            color = frame.palette.accent
+        )
+        val labelLayout = frame.measurePosterText(
+            label.uppercase(),
+            labelStyle,
+            width,
+            maxLines = 1
+        )
+        drawPosterText(labelLayout, x, cursor)
+        cursor += labelLayout.size.height.toFloat() + 2f * frame.unit
+        val valueStyle = frame.typography.body(24f * frame.unit).copy(
+            color = frame.palette.ink
+        )
+        val valueLayout = frame.measurePosterText(value, valueStyle, width, maxLines = 1)
+        drawPosterText(valueLayout, x, cursor)
+        cursor += valueLayout.size.height.toFloat() + 12f * frame.unit
+    }
+    return cursor - y
+}
+
+/**
+ * The reader's own lines.
+ *
+ * The accent rule on the left is deliberate: custom text is not metadata, and a
+ * block that looks exactly like the synopsis would read as something AniList
+ * said. The rule is the one visual difference that survives every theme.
+ */
+internal fun DrawScope.drawPosterCustomTexts(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float,
+    maxLines: Int = 3,
+    /**
+     * The last y a line may reach, or `MAX_VALUE` when the caller has no floor.
+     *
+     * A line is drawn whole or not at all: the old version drew every line it was
+     * given, so a long synopsis plus six of the reader's own lines put the last
+     * ones below the edge of the image, where they were clipped in half by the
+     * bitmap and by nothing in particular on the preview.
+     */
+    bottom: Float = Float.MAX_VALUE
+): Float {
+    val texts = frame.visibleCustomTexts
+    if (texts.isEmpty() || maxLines <= 0) return 0f
+    var cursor = y
+    val style = frame.typography.body(24f * frame.unit).copy(
+        color = frame.palette.ink
+    )
+    for (custom in texts) {
+        val layout = frame.measurePosterText(
+            custom.text,
+            style,
+            width - 16f * frame.unit,
+            maxLines = maxLines
+        )
+        val height = layout.size.height.toFloat()
+        if (cursor + height > bottom) break
+        drawRect(
+            color = frame.palette.accent,
+            topLeft = Offset(x, cursor + 4f * frame.unit),
+            size = Size(3f * frame.unit, 20f * frame.unit)
+        )
+        drawPosterText(layout, x + 16f * frame.unit, cursor)
+        cursor += height + 12f * frame.unit
+    }
+    return cursor - y
+}
+
+/** A small accent tick followed by the uppercased kicker text. */
+internal fun DrawScope.drawPosterKicker(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float,
+    text: String
+): Float {
+    if (text.isBlank()) return 0f
+    val tickWidth = 28f * frame.unit
+    val style = frame.typography.label(19f * frame.unit).copy(
+        color = frame.palette.accent
+    )
+    val layout = frame.measurePosterText(
+        text.uppercase(),
+        style,
+        width - tickWidth - 10f * frame.unit,
+        maxLines = 1,
+        align = PosterAlignment.START
+    )
+    val atEnd = frame.design.alignment == PosterAlignment.END
+    val tickX = if (atEnd) x + width - tickWidth else x
+    drawRect(
+        color = frame.palette.accent,
+        topLeft = Offset(tickX, y + 7f * frame.unit),
+        size = Size(tickWidth, 2f * frame.unit)
+    )
+    val textX = if (atEnd) {
+        x + width - tickWidth - 10f * frame.unit - layout.size.width
+    } else {
+        x + tickWidth + 10f * frame.unit
+    }
+    drawPosterText(layout, textX, y)
+    return maxOf(layout.size.height.toFloat(), 20f * frame.unit)
+}
+
+private data class MeasuredChip(
+    val layout: TextLayoutResult,
+    val width: Float,
+    val height: Float,
+    val index: Int
+)
+
+private fun DrawScope.drawPosterChips(
+    frame: PosterFrame,
+    labels: List<String>,
+    x: Float,
+    y: Float,
+    width: Float
+): Float {
+    val unit = frame.unit
+    val paddingH = 17f * unit
+    val paddingV = 9f * unit
+    val gap = 8f * unit
+    val rowGap = 8f * unit
+    val style = frame.typography.label(21f * unit).copy(
+        color = Color.Unspecified,
+        letterSpacing = (0.4f * unit).sp
+    )
+    val measured = labels.mapIndexed { index, label ->
+        val layout = frame.measurer.measure(
+            text = AnnotatedString(label),
+            style = style
+        )
+        MeasuredChip(
+            layout = layout,
+            width = layout.size.width + paddingH * 2f,
+            height = layout.size.height + paddingV * 2f,
+            index = index
+        )
+    }
+    val rows = mutableListOf<MutableList<MeasuredChip>>()
+    var current = mutableListOf<MeasuredChip>()
+    var currentWidth = 0f
+    measured.forEach { chip ->
+        val nextWidth = if (current.isEmpty()) chip.width else currentWidth + gap + chip.width
+        if (current.isNotEmpty() && nextWidth > width) {
+            rows += current
+            current = mutableListOf()
+            currentWidth = 0f
+        }
+        current += chip
+        currentWidth = if (current.size == 1) chip.width else currentWidth + gap + chip.width
+    }
+    if (current.isNotEmpty()) rows += current
+
+    var cursor = y
+    rows.forEach { row ->
+        val rowWidth = row.sumOf { it.width.toDouble() }.toFloat() + gap * (row.size - 1)
+        var chipX = when (frame.design.alignment) {
+            PosterAlignment.START -> x
+            PosterAlignment.CENTER -> x + (width - rowWidth) / 2f
+            PosterAlignment.END -> x + width - rowWidth
+        }
+        row.forEach { chip ->
+            val background = when (frame.design.theme) {
+                PosterTheme.COLORFUL -> if (chip.index % 2 == 0) {
+                    frame.palette.accent
+                } else {
+                    mix(frame.palette.paper, frame.palette.accent, 0.30f)
+                }
+                PosterTheme.MAGAZINE -> frame.palette.paper
+                PosterTheme.MINIMAL -> Color.Transparent
+                PosterTheme.CINEMATIC -> Color.Black.copy(alpha = 0.25f)
+            }
+            val ink = when (frame.design.theme) {
+                PosterTheme.COLORFUL -> readableInk(background)
+                PosterTheme.CINEMATIC -> frame.palette.ink
+                else -> frame.palette.ink
+            }
+            val corner = when (frame.design.theme) {
+                PosterTheme.COLORFUL -> chip.height / 2f
+                PosterTheme.MAGAZINE -> 0f
+                PosterTheme.CINEMATIC -> 2f * unit
+                PosterTheme.MINIMAL -> 3f * unit
+            }
+            if (background != Color.Transparent) {
+                drawRoundRect(
+                    color = background,
+                    topLeft = Offset(chipX, cursor),
+                    size = Size(chip.width, chip.height),
+                    cornerRadius = CornerRadius(corner, corner)
+                )
+            }
+            drawRoundRect(
+                color = when (frame.design.theme) {
+                    PosterTheme.MINIMAL -> frame.palette.hairline
+                    PosterTheme.CINEMATIC -> frame.palette.accent.copy(alpha = 0.45f)
+                    PosterTheme.MAGAZINE -> frame.palette.ink
+                    PosterTheme.COLORFUL -> Color.Transparent
+                },
+                topLeft = Offset(chipX, cursor),
+                size = Size(chip.width, chip.height),
+                cornerRadius = CornerRadius(corner, corner),
+                style = Stroke(width = 1.1f * unit)
+            )
+            val textX = chipX + (chip.width - chip.layout.size.width) / 2f
+            val textY = cursor + (chip.height - chip.layout.size.height) / 2f
+            drawPosterText(chip.layout, textX, textY, color = ink)
+            chipX += chip.width + gap
+        }
+        cursor += row.maxOf { it.height } + rowGap
+    }
+    return (cursor - y - rowGap).coerceAtLeast(0f)
+}
+
+/**
+ * A full-width column used by the layouts that read top-to-bottom.
+ *
+ * The cursor is the whole point: a poster has one fixed frame, and every block
+ * has to know where the previous one ended before it can decide whether the
+ * synopsis has room for four lines or one.
+ */
+internal class PosterColumn(
+    private val scope: DrawScope,
+    private val frame: PosterFrame,
+    private val x: Float,
+    private val width: Float,
+    private val gap: Float,
+    startY: Float
+) {
+    var y: Float = startY
+        private set
+
+    fun title(baseSize: Float, maxLines: Int = 4) {
+        val height = with(scope) { drawPosterTitle(frame, x, y, width, baseSize, maxLines) }
+        if (height > 0f) y += height + gap * 0.25f
+    }
+
+    fun subtitle() {
+        val height = with(scope) { drawPosterSubtitle(frame, x, y, width) }
+        if (height > 0f) y += height + gap * 0.35f
+    }
+
+    fun meta(exclude: Set<PosterElement> = emptySet(), maxLines: Int = 2) {
+        val height = with(scope) {
+            drawPosterMeta(frame, x, y, width, exclude = exclude, maxLines = maxLines)
+        }
+        if (height > 0f) y += height + gap * 0.45f
+    }
+
+    fun score(baseSize: Float = 68f) {
+        val height = with(scope) { drawPosterScore(frame, x, y, width, baseSize) }
+        if (height > 0f) y += height + gap * 0.45f
+    }
+
+    fun synopsis(maxLines: Int, baseSize: Float = 30f) {
+        val height = with(scope) { drawPosterSynopsis(frame, x, y, width, maxLines, baseSize) }
+        if (height > 0f) y += height + gap * 0.65f
+    }
+
+    fun genres() {
+        val height = with(scope) { drawPosterGenres(frame, x, y, width) }
+        if (height > 0f) y += height + gap * 0.65f
+    }
+
+    fun credits() {
+        val height = with(scope) { drawPosterCredits(frame, x, y, width) }
+        if (height > 0f) y += height
+    }
+
+    fun customTexts(maxLines: Int = 3, bottom: Float = Float.MAX_VALUE) {
+        val height = with(scope) {
+            drawPosterCustomTexts(frame, x, y, width, maxLines, bottom)
+        }
+        if (height > 0f) y += height
+    }
+
+    fun rule(color: Color = frame.palette.hairline, thickness: Float = frame.unit) {
+        with(scope) { posterRule(x, y, width, color, thickness) }
+        y += gap * 0.75f
+    }
+
+    /**
+     * The blocks under the synopsis: the reader's own lines, then genres, then crew.
+     *
+     * Each one is skipped when the room above [bottom] is gone rather than drawn
+     * over the edge, and the estimate is a block's own height - so the check is
+     * "would this fit", not "is the page nearly full". The three layouts that run a
+     * single column call this so they cannot answer that question differently.
+     */
+    fun trailingBlocks(bottom: Float) {
+        if (frame.visibleCustomTexts.isNotEmpty()) {
+            customTexts(maxLines = 2, bottom = bottom)
+        }
+        if (canDraw(bottom, frame.unit * 40f)) genres()
+        if (canDraw(bottom, frame.unit * 50f)) credits()
+    }
+
+    fun advance(amount: Float) {
+        y += amount
+    }
+
+    fun remainingBottom(bottom: Float): Float = bottom - y
+
+    fun canDraw(bottom: Float, estimate: Float = 0f): Boolean = y + estimate <= bottom
+}
