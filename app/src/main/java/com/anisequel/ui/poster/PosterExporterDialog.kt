@@ -1,0 +1,442 @@
+package com.anisequel.ui.poster
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.displayName
+import com.anisequel.data.model.namespaceKey
+import com.anisequel.data.model.posterUrl
+import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.cards.cardPosterUrl
+import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
+import com.anisequel.ui.theme.CoverColors
+import kotlinx.coroutines.launch
+import kotlin.math.min
+
+/**
+ * The poster studio, opened over the Nova page that already has the data.
+ *
+ * ## Why this is a dialog rather than a route
+ *
+ * The exporter needs the exact [MediaNode] the page is drawing, including the
+ * artwork the reader's poster-source preference chose. Routing to a separate
+ * screen would mean either re-fetching that node or threading it through the
+ * navigation graph, and the page already owns it. A dialog opened from the page
+ * keeps the subject, its loading state and the back stack exactly where they were.
+ *
+ * ## Why the preview is not a screenshot of the layout
+ *
+ * The preview draws the same `drawPoster` function as the export, into a canvas
+ * fitted to the phone. The export draws it again into a bitmap at the requested
+ * size. Capturing the preview would bake in the phone's scale, its available
+ * width and whatever the reader was scrolling, and would produce the one thing a
+ * poster cannot be: a picture of a screen.
+ */
+@Composable
+internal fun PosterExporterDialog(
+    media: MediaNode,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val factory = remember(context) { PosterExporterViewModel.Factory(context) }
+    val viewModel: PosterExporterViewModel = viewModel(factory = factory)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    val coverUrl = cardPosterUrl(media) ?: media.posterUrl
+    val accent = (CoverColors.color(coverUrl) ?: CoverColors.color(media.posterUrl))?.toArgb()
+    LaunchedEffect(media.namespaceKey, media.bannerImage, coverUrl, accent) {
+        viewModel.prepare(media, coverUrl, media.bannerImage, accent)
+    }
+
+    val preparedContent = state.content?.takeIf {
+        state.media?.namespaceKey == media.namespaceKey
+    }
+    val artworkState = rememberPosterArtwork(
+        coverUrl = preparedContent?.coverUrl ?: coverUrl,
+        bannerUrl = preparedContent?.bannerUrl ?: media.bannerImage
+    )
+    val artwork = (artworkState as? PosterArtworkState.Ready)?.artwork ?: PosterArtwork()
+    val prepared = state.media?.namespaceKey == media.namespaceKey
+    val model = state.renderModel
+    val readyToExport = prepared && !state.loading &&
+        artworkState is PosterArtworkState.Ready && model != null
+    val outputSize = state.design.outputSize()
+    val baseName = "${media.displayName}-poster"
+
+    var showControls by rememberSaveable { mutableStateOf(true) }
+    var showExport by rememberSaveable { mutableStateOf(false) }
+    var showTemplates by rememberSaveable { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // The notice is cleared only once its snackbar has gone, so a second tap
+    // during the four seconds the first is on screen replaces the text of the
+    // one being read - which is the same "last action wins" reading the controls
+    // themselves have.
+    val notice = state.notice
+    LaunchedEffect(notice?.id) {
+        if (notice != null) {
+            snackbarHostState.showSnackbar(notice.text)
+            viewModel.consumeNotice(notice.id)
+        }
+    }
+
+    fun close() {
+        viewModel.flush()
+        onDismiss()
+    }
+
+    Dialog(
+        onDismissRequest = { close() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("poster_exporter"),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    PosterTopBar(
+                        title = media.displayName,
+                        hasTemplates = state.templates.isNotEmpty(),
+                        exportEnabled = readyToExport,
+                        onClose = { close() },
+                        onTemplates = { showTemplates = true },
+                        onExport = { showExport = true }
+                    )
+                    if (state.loading || !prepared) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    PosterPreview(
+                        model = model.takeIf { prepared && artworkState is PosterArtworkState.Ready },
+                        artwork = artwork,
+                        accent = accent,
+                        loading = !prepared || state.loading ||
+                            artworkState is PosterArtworkState.Loading,
+                        outputSize = outputSize,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                    if (!showControls) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${outputSize.width} × ${outputSize.height} px",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            ControlsToggle(
+                                expanded = false,
+                                onClick = { showControls = true }
+                            )
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = showControls,
+                        enter = expandVertically(
+                            animationSpec = ExpressiveMotion.PanelSpatial,
+                            expandFrom = Alignment.Top
+                        ),
+                        exit = shrinkVertically(
+                            animationSpec = ExpressiveMotion.PanelSpatial,
+                            shrinkTowards = Alignment.Top
+                        )
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${outputSize.width} × ${outputSize.height} px",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ControlsToggle(
+                                    expanded = true,
+                                    onClick = { showControls = false }
+                                )
+                            }
+                            PosterControlsPanel(state = state, viewModel = viewModel)
+                        }
+                    }
+                }
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(16.dp)
+                )
+            }
+        }
+    }
+
+    if (showTemplates) {
+        PosterTemplateLibrary(
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { showTemplates = false }
+        )
+    }
+    if (showExport && model != null && artworkState is PosterArtworkState.Ready) {
+        PosterExportSheet(
+            model = model,
+            artwork = artwork,
+            outputSize = outputSize,
+            baseName = baseName,
+            onDismiss = { showExport = false },
+            // The sheet stays up until the snackbar has had its time, so "Saved to
+            // Pictures/AniSequel" cannot be covered by the sheet's own scrim and
+            // the reader sees the confirmation for an export that did happen.
+            onResult = { message ->
+                scope.launch {
+                    snackbarHostState.showSnackbar(message)
+                    showExport = false
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PosterTopBar(
+    title: String,
+    hasTemplates: Boolean,
+    exportEnabled: Boolean,
+    onClose: () -> Unit,
+    onTemplates: () -> Unit,
+    onExport: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onClose) {
+            Icon(
+                imageVector = AppVectorIcons.Close,
+                contentDescription = "Close the poster studio"
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Poster studio",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+        IconButton(onClick = onTemplates) {
+            Icon(
+                imageVector = AppVectorIcons.Library,
+                contentDescription = if (hasTemplates) {
+                    "Saved posters"
+                } else {
+                    "Saved posters, none yet"
+                }
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        ExpressivePrimaryButton(
+            text = "Export",
+            icon = AppVectorIcons.Export,
+            onClick = onExport,
+            enabled = exportEnabled,
+            modifier = Modifier.height(42.dp),
+            testTag = "poster_open_export"
+        )
+    }
+}
+
+@Composable
+private fun PosterPreview(
+    model: PosterRenderModel?,
+    artwork: PosterArtwork,
+    accent: Int?,
+    loading: Boolean,
+    outputSize: com.anisequel.domain.poster.PosterOutputSize,
+    modifier: Modifier = Modifier
+) {
+    val resolver = LocalFontFamilyResolver.current
+    val measurer = remember(resolver) {
+        TextMeasurer(
+            defaultFontFamilyResolver = resolver,
+            defaultDensity = Density(1f, 1f),
+            defaultLayoutDirection = LayoutDirection.Ltr,
+            cacheSize = 32
+        )
+    }
+    val density = LocalDensity.current
+    val palette = posterPalette(model?.design?.theme ?: com.anisequel.domain.poster.PosterTheme.MINIMAL, accent)
+    val aspect = outputSize.width.toFloat() / outputSize.height.toFloat()
+    val logicalWidth = 1080f
+    val logicalHeight = 1080f / aspect
+
+    BoxWithConstraints(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val availableWidth = with(density) { maxWidth.toPx() }
+        val availableHeight = with(density) { maxHeight.toPx() }
+        val scale = min(availableWidth / logicalWidth, availableHeight / logicalHeight)
+            .coerceAtLeast(0.01f)
+        val width = with(density) { (logicalWidth * scale).toDp() }
+        val height = with(density) { (logicalHeight * scale).toDp() }
+
+        Box(
+            modifier = Modifier
+                .size(width, height)
+                .shadow(18.dp, RoundedCornerShape(10.dp))
+                .background(palette.paper, RoundedCornerShape(10.dp))
+                .testTag("poster_preview")
+        ) {
+            val current = model
+            if (current != null) {
+                val typography = remember(current.design.theme, current.design.textScale, measurer) {
+                    PosterTypography(
+                        measurer = measurer,
+                        theme = current.design.theme,
+                        scale = current.design.textScale
+                    )
+                }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    withTransform({
+                        scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
+                    }) {
+                        drawPoster(
+                            model = current,
+                            artwork = artwork,
+                            typography = typography,
+                            width = logicalWidth,
+                            height = logicalHeight
+                        )
+                    }
+                }
+            }
+            if (loading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(palette.paper.copy(alpha = 0.82f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = palette.accent,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(
+                            text = "Loading artwork…",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.inkMuted
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlsToggle(expanded: Boolean, onClick: () -> Unit) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = ExpressiveMotion.FastSpatial,
+        label = "poster_controls_chevron"
+    )
+    TextButton(onClick = onClick) {
+        Text(if (expanded) "Hide controls" else "Customize")
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+            imageVector = AppVectorIcons.ExpandMore,
+            contentDescription = null,
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer { rotationZ = rotation }
+        )
+    }
+}

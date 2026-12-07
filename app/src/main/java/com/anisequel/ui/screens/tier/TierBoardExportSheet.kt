@@ -49,6 +49,8 @@ import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierDisplay
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.export.saveExportImage
+import com.anisequel.ui.export.shareExportImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -659,8 +661,8 @@ private suspend fun exportTierListImage(
         ?: return TierExportOutcome.RenderFailed
     return try {
         val delivered = when (action) {
-            TierExportAction.SHARE -> shareTierListImage(context, bitmap, request.listName)
-            TierExportAction.SAVE -> saveTierListImage(context, bitmap, request.listName)
+            TierExportAction.SHARE -> shareExportImage(context, bitmap, request.listName, "Share tier list")
+            TierExportAction.SAVE -> saveExportImage(context, bitmap, request.listName)
         }
         if (delivered) action.success else action.failure
     } catch (cancellation: CancellationException) {

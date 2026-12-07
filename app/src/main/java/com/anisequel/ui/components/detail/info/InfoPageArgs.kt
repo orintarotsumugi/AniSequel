@@ -60,5 +60,7 @@ internal data class InfoPageArgs(
      */
     val quickEditState: NovaQuickEditState? = null,
     /** Opens the recommendation screen seeded with [MediaNode.id]; null hides the action. */
-    val onFindSimilar: ((MediaNode) -> Unit)? = null
+    val onFindSimilar: ((MediaNode) -> Unit)? = null,
+    /** Opens the poster studio for this title; null hides both entry points. */
+    val onOpenPoster: ((MediaNode) -> Unit)? = null
 )

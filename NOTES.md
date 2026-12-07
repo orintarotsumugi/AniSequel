@@ -25,6 +25,7 @@ That is this file. Read the section for the screen before you change it.
 - [The main bar](#the-main-bar)
 - [The profile screen](#the-profile-screen)
 - [The tier list](#the-tier-list)
+- [The poster studio](#the-poster-studio)
 - [Home-screen widgets](#home-screen-widgets)
 - [Release notes](#release-notes)
 - [Card posters and display density](#card-posters-and-display-density)
@@ -1404,6 +1405,75 @@ Both exporters also centre a caption from the paint's own ascent and descent
 rather than from a constant baseline. `poster.bottom + 16` happened to sit inside
 a 26-unit band at 11pt, which is exactly the kind of coincidence that cuts a
 descender off the bottom of the image the moment either number changes.
+
+---
+
+## The poster studio
+
+The poster is the title's page, printed: the Nova hero's "Create a poster" pill and
+the first row of the Extras card open a full-screen studio over the page that is
+already drawing the title, and it generates a poster of that title on open. What
+the reader can change is the design (four themes, four layouts, alignment,
+spacing, one text size), what the poster shows (each element on or off, a genre
+hidden, the title or the synopsis rewritten, their own lines of text) and its
+size (Square, Portrait, Story, Landscape or an exact width and height).
+
+Seven decisions are worth knowing before changing it.
+
+**It is a dialog over the page, not a route.** The exporter needs the exact
+`MediaNode` the page is showing, including the artwork the reader's poster-source
+preference chose. A route would mean re-fetching that node or threading it through
+the navigation graph, and the page already owns it. Opening as a `Dialog` with
+`decorFitsSystemWindows = false` keeps the subject, its loading state and the back
+stack where they were - and back closes the studio before it closes the sheet.
+
+**Nothing is fetched.** There is no second query, no new repository and no new
+image loader: the content is `resolvePosterContent` over the node the page
+resolved, and the artwork is the same Coil image the hero is drawing, decoded
+once at 2048 px and handed to the renderer. A title with no synopsis, no score,
+no genres or no crew is a poster with fewer lines - `PosterElement` entries are
+only offered where the metadata exists (`resolvePosterContent.elements`), so no
+switch in the panel does nothing and no field prints "N/A".
+
+**The preview and the file are the same drawing.** `drawPoster` runs on a Compose
+`Canvas` in the dialog and again inside `CanvasDrawScope` over a
+`Bitmap.createBitmap` at the requested size. Both read design pixels scaled by
+`unit = width / 1080f`, because the layout is authored once. Capturing the
+preview would bake in the phone's scale and whatever was on screen, and a poster
+is not a picture of a phone.
+
+**The design is a preference; a title's edits are not.** The theme, layout,
+alignment, spacing, size, element switches and the last custom size fields are
+global (`anisequel_poster_prefs`, `poster_design`) and are what the next title
+opens with. A rewritten title or synopsis, a hidden genre and the extra text
+belong to one `namespaceKey` (`poster_media_edits`) and are never applied to
+another title - storing them together drew the first title's rewritten synopsis
+on the second one's poster. Templates (`anisequel_poster_template_prefs`) keep a
+design plus the reader's own lines, and deliberately not the title, the synopsis
+or the hidden genres: applying one to a new media populates its facts and carries
+none of the old title's words. `PosterPreferencesTest` pins the split.
+
+**Writes are debounced, and the close is a flush.** A slider drag is dozens of
+values a second and typing is one per key. The DataStore write happens 250 ms
+after the last design change and 300 ms after the last text change, and `flush()`
+on dismiss writes whatever is still pending straight away, so closing immediately
+after a drag still persists the last value.
+
+**A synopsis is stored as typed; a title is not.** `setTitleOverride` and
+`setSynopsisOverride` save on every keystroke, so `normalized()` trims a title but
+keeps a synopsis verbatim: trimming stored "My revi" for a field that went on to
+read "My review ", and a cleared paragraph - a real choice - was dropped and the
+AniList blurb drawn in its place. A cleared title is likewise kept, and the field's
+reset control puts the stored text back.
+
+**The size is the size that was asked for.** `outputSize()` clamps each side to
+320..4096 and, past 16 MP, scales *both* sides by one factor so the shape is
+unchanged; the sheet and the Output tab say so instead of silently returning a
+square. The file is a PNG written through MediaStore into `Pictures/AniSequel`
+(no storage permission on `minSdk = 31`) or handed to the system chooser as a
+`FileProvider` URI - the same delivery the tier board uses, in
+`ui/export/ImageExportDelivery.kt`, so the published `cache-path/exports` and the
+directory written into cannot drift apart.
 
 ---
 
