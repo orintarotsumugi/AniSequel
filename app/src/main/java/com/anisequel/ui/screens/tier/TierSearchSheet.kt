@@ -54,6 +54,7 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 
 /**
  * The board's own search: a name search across every title the open list can
@@ -108,6 +109,20 @@ internal fun TierSearchSheet(
     val pages = remember(results) { results.chunked(SEARCH_PAGE_SIZE) }
     val pager = rememberPagerState(pageCount = { pages.size })
     val sheetState = rememberFullHeightSheetState()
+    // A pick leaves through the sheet's own exit, and only then hands over:
+    // the host closed this sheet and opened the place sheet in the same state
+    // write, so the search sheet cut to the board for one frame before its
+    // replacement arrived. Hiding first hands over from a settled board edge
+    // instead. See `rememberSheetDismissal`.
+    var pendingPick by remember { mutableStateOf<TierCandidate?>(null) }
+    val dismissAfterPick = rememberSheetDismissal(sheetState) {
+        pendingPick?.let(onPick)
+        pendingPick = null
+    }
+    val pickThenDismiss: (TierCandidate) -> Unit = { candidate ->
+        pendingPick = candidate
+        dismissAfterPick()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -204,7 +219,7 @@ internal fun TierSearchSheet(
                     ) { page ->
                         SearchPage(
                             page = pages[page],
-                            onPick = onPick
+                            onPick = pickThenDismiss
                         )
                     }
 

@@ -58,6 +58,7 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.novamarkdown.NovaMarkdownWithCovers
 import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.screens.profile.AttachmentEmbedRows
 import com.anisequel.ui.screens.profile.ComposerBottomBar
 import com.anisequel.ui.screens.profile.EmbedStyle
@@ -95,6 +96,11 @@ internal fun DantotsuCommentComposerSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberFullHeightSheetState()
+    // Cancel goes through the sheet's own exit: reporting the dismissal straight
+    // from the header unmounted the sheet on that frame, while a swipe away
+    // animated. `onDismissRequest` below stays raw - by the time Material fires
+    // it the sheet is already hidden. See `rememberSheetDismissal`.
+    val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
     var pane by rememberSaveable { mutableIntStateOf(PANE_WRITE) }
     var showTagEditor by remember { mutableStateOf(false) }
 
@@ -201,7 +207,7 @@ internal fun DantotsuCommentComposerSheet(
                 pane = pane,
                 isPosting = isPosting,
                 onTogglePreview = { pane = if (pane == PANE_PREVIEW) PANE_WRITE else PANE_PREVIEW },
-                onDismiss = onDismiss
+                onDismiss = dismissSheet
             )
 
             HorizontalDivider(color = AniSequelTheme.emphasis.divider)

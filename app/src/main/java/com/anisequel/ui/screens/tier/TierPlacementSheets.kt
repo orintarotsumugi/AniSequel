@@ -48,6 +48,8 @@ import coil.compose.AsyncImage
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 
@@ -72,8 +74,23 @@ internal fun TierPlaceSheet(
     onRemove: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    // Choosing a tier (or removing the title) leaves through the sheet's own
+    // exit, and only then reports the choice: the host applied the move and
+    // cleared the placing id in the same write, so the sheet cut away on the
+    // tap instead of settling. This sheet carried no state of its own before -
+    // the default state was enough for swipes, which animate themselves - so
+    // the state is declared here for the programmatic closes. See
+    // `rememberSheetDismissal`. `onDismissRequest` stays raw for the same
+    // reason as everywhere else: Material has already hidden the sheet.
+    val sheetState = rememberFullHeightSheetState()
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val dismissAfterAction = rememberSheetDismissal(sheetState) {
+        pendingAction?.invoke()
+        pendingAction = null
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
@@ -118,8 +135,14 @@ internal fun TierPlaceSheet(
             TierChoiceList(
                 tiers = tiers,
                 currentTierId = currentTierId,
-                onPick = onMove,
-                onRemove = onRemove
+                onPick = { tierId ->
+                    pendingAction = { onMove(tierId) }
+                    dismissAfterAction()
+                },
+                onRemove = {
+                    pendingAction = { onRemove() }
+                    dismissAfterAction()
+                }
             )
         }
     }

@@ -5608,3 +5608,71 @@ The list now passes `DiscoveryKey.saveableKey`, the namespaced string
 the same identity the rest of the collection logic uses. The regression test pins
 the string and the anime/manga distinction, because a plain id would collide and
 a data class would crash again.
+
+## 2.9.6: a sheet that is dismissed must first be allowed to leave
+
+Modal bottom sheets in this app sit behind a boolean in their host
+(`if (filterOpen) { … }`). A swipe or a scrim tap animated out correctly, because
+Material moves the sheet state to `Hidden` before it fires `onDismissRequest`.
+Every *programmatic* close did not: Apply on the filter sheets, the dashboard
+filter sheet's close glyph, Back on the person sheet, and a successful activity
+post all flipped the boolean (or nulled the store) and unmounted the sheet window
+on that frame. The exit was a cut, in an app whose every other surface springs.
+
+`rememberSheetDismissal` in `FullHeightSheetState.kt` is the funnel those closes
+now go through: it hides the sheet, then reports the dismissal the boolean was
+waiting on. Two details matter and both are pinned. The in-flight guard makes a
+double tap on Apply a no-op instead of a second hide, and it resets *before* the
+callback runs — left set, it would still be set when the same host reopened the
+sheet later and would refuse to close it. And the already-`Hidden` check is what
+lets one callback serve both the button and `onDismissRequest`: on the swipe path
+Material has finished the exit by the time it asks, so there is nothing to replay.
+
+The activity composer needed the host-side version of the same shape. Success
+clears the store, and the host used to return on that null; it now keeps the last
+composer state mounted (`shown`) until the hide has run, then unmounts. The sync
+write that keeps `shown` current is the previous-value pattern and converges
+before draw, so the field being typed into never draws a frame behind the draft.
+
+A second pass over the rest of the sheet catalogue found the same cut in five
+more places, and they all funnel the same way now: the comment composer's
+Cancel, the message sheet's close glyph, and the tier export sheet's return
+from a share or a save. The two tier hand-offs were worse than a cut. Picking
+a title in the search sheet closed search and opened the place sheet in the
+same state write, so the board flashed for a frame with neither sheet on it;
+a tier choice (or a removal) applied the move and cleared the placing id
+together, so the place sheet vanished on the tap instead of settling. Both
+now hide first and report after, with the pending pick/action held in the
+sheet until the exit lands. The place sheet also gained its own
+`rememberFullHeightSheetState()` — it had relied on the default state, which
+was enough while only swipes closed it, because swipes animate themselves.
+
+Two smaller findings from the same audit, both one-liners with tests:
+
+- `LocalEmphasisColors` was a `staticCompositionLocalOf` provided from
+  `remember(animatedColorScheme)` — a value that changes on every frame of a
+  theme cross-fade, published in the one form that recomposes the provider's
+  entire content when it changes. One light-to-dark switch rebuilt the whole app
+  per frame for the length of the spring to move some caption colours. It is a
+  dynamic local now, like `LocalMainBarLift` already was for the same reason.
+- Next Up's hero counts animated on `FastSpatialInt`. A spatial spring overshoots
+  on Chill, Floaty and Dreamy, so the numbers at the top of the page drew values
+  that were never true (14 on the way to 12) and came back. They use
+  `FastEffectsInt` now, the token the shared counter already uses for exactly
+  this reason.
+
+The inbox rows carried the last unconditional entrance stagger in the app:
+`delay(index * 26L)` per row, with no regard for the motion style. A reader on
+Instant — the setting that promises no decorative movement anywhere — still
+watched the list cascade in. The stagger now stands down under Instant,
+joining the joke typewriter, the icon carousel and the empty-state orb behind
+the same gate.
+
+And the sign-in page's demo button was the one plain hop in the app still using a
+raw `navigate`: a second tap while the demo dashboard travelled in pushed a
+second copy of it. It goes through `navigateSingle` now, stacks on login exactly
+as before, and just cannot stack on itself.
+
+Not run on a device in this environment; `./gradlew test` is CI's job here. The
+sheet exits, the composer's post-success close and the theme fade are the parts
+that still want a phone.

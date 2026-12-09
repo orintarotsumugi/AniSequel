@@ -256,6 +256,212 @@ class AnimationDisciplineTest {
         }
     }
 
+    /**
+     * A count is not a position.
+     *
+     * Next Up's hero numbers animated on `FastSpatialInt`, the spatial spring:
+     * on Chill, Floaty and Dreamy that spring overshoots, so a Plan of 12 drew
+     * 14 in·flight and then 12 again. No frame of the overshoot is true, and
+     * those three numbers are the page's entire answer to "how much is left?".
+     * The effects Int spring cannot overshoot, which is why the shared counter
+     * already uses it. The spatial token must not come back to this file.
+     */
+    @Test
+    fun `next up counts on the effects spring, not the spatial one`() {
+        val code = ui("screens/nextup/NovaNextUpScreen.kt")
+
+        assertTrue(
+            "the hero numbers do not count on FastEffectsInt",
+            code.contains("ExpressiveMotion.FastEffectsInt")
+        )
+        assertFalse(
+            "FastSpatialInt overshoots the number itself on the expressive " +
+                "styles; a count that draws 14 on its way to 12 is lying",
+            code.contains("FastSpatialInt")
+        )
+    }
+
+    /**
+     * A static local on an animated value recomposes the world.
+     *
+     * `LocalEmphasisColors` is provided from `remember(animatedColorScheme)`, so
+     * it changes on every frame of a theme cross-fade. As a
+     * `staticCompositionLocalOf` that invalidated the provider's entire content
+     * per frame for the length of the spring - the whole app rebuilt because a
+     * caption colour moved. Dynamic, it invalidates only the readers. The same
+     * trap `LocalMainBarLift` already records.
+     */
+    @Test
+    fun `the emphasis colours are a dynamic local`() {
+        val code = ui("theme/EmphasisColors.kt")
+
+        assertTrue(
+            "LocalEmphasisColors lost its dynamic local",
+            code.contains("= compositionLocalOf {")
+        )
+        assertFalse(
+            "a static local here recomposes the whole app on every frame of " +
+                "a theme cross-fade",
+            code.contains("staticCompositionLocalOf")
+        )
+    }
+
+    /**
+     * A boolean-gated sheet unmounts instantly; its exit has to be asked for.
+     *
+     * These hosts held their sheets behind `if (open)` and flipped the boolean
+     * from Apply buttons, close glyphs and a posted composer. Unmounting on the
+     * flip removed the sheet window that frame - no exit, while the swipe path
+     * beside it animated. Each of these now leaves through
+     * `rememberSheetDismissal`, which hides the sheet first and only then reports
+     * the dismissal the boolean was waiting on.
+     */
+    @Test
+    fun `programmatic sheet closes hide before they unmount`() {
+        val helper = ui("components/FullHeightSheetState.kt")
+        assertTrue(
+            "the shared hide-then-report dismissal is gone",
+            helper.contains("fun rememberSheetDismissal(") &&
+                helper.contains("sheetState.hide()")
+        )
+
+        val dashboard = ui("screens/dashboard/DashboardScreen.kt")
+        assertTrue(
+            "the dashboard filter sheet no longer funnels its close through the hide",
+            dashboard.contains("rememberSheetDismissal(sheetState, onDismiss)") &&
+                dashboard.contains("onDismiss = dismissSheet")
+        )
+
+        val library = ui("screens/library/NovaLibraryScreen.kt")
+        assertTrue(
+            "the library filter sheet's Apply no longer hides through the sheet",
+            library.contains("rememberSheetDismissal(filterSheetState) { filterOpen = false }") &&
+                library.contains("closeFilterSheet()")
+        )
+        assertFalse(
+            "Apply flipping the boolean directly unmounts the sheet mid-air",
+            library.contains("onDismiss = { filterOpen = false }")
+        )
+
+        val nextUp = ui("screens/nextup/NovaNextUpScreen.kt")
+        assertTrue(
+            "the next-up filter sheet's Apply no longer hides through the sheet",
+            nextUp.contains("rememberSheetDismissal(filterSheetState) { showFilters = false }") &&
+                nextUp.contains("closeFilterSheet()")
+        )
+        assertFalse(
+            "Apply flipping the boolean directly unmounts the sheet mid-air",
+            nextUp.contains("onDismiss = { showFilters = false }")
+        )
+
+        val person = ui("components/detail/PersonProfileSheet.kt")
+        assertTrue(
+            "Back on the person sheet reports the dismissal without hiding first",
+            person.contains("BackHandler { dismissSheet() }") &&
+                person.contains("sheetState = sheetState")
+        )
+
+        val composer = ui("screens/profile/ActivityComposerSheet.kt")
+        assertTrue(
+            "a successful post still unmounts the composer on the store's null",
+            composer.contains("sheetState.hide()") && composer.contains("shown = null")
+        )
+    }
+
+    /**
+     * The demo button kept accepting taps while its own transition ran.
+     *
+     * `onStartDemo` was a raw `navigate`, the one plain hop in the app not routed
+     * through `navigateSingle`. A second tap inside the travel pushed a second
+     * demo dashboard, and Back then walked through copies of the same page that
+     * looked like the button had done nothing. `launchSingleTop` is the whole
+     * guard every other hop already has.
+     */
+    @Test
+    fun `the demo dashboard cannot be pushed twice`() {
+        val code = ui("navigation/AuthNavGraph.kt")
+
+        assertTrue(
+            "the demo hop lost its single-top guard",
+            code.contains("navigateSingle(AppRoutes.DASHBOARD_DEMO)")
+        )
+        assertFalse(
+            "a raw navigate here pushes one demo dashboard per tap",
+            code.contains("navigate(AppRoutes.DASHBOARD_DEMO)")
+        )
+    }
+
+    /**
+     * The notification entrance stagger argued with the instant setting.
+     *
+     * Each row delayed its entrance by `index * 26L` unconditionally, so a
+     * reader who had asked for no motion anywhere still watched the inbox
+     * cascade in a quarter of a second at a time. `MotionStyle.INSTANT` is the
+     * app-wide promise the setting exists to keep - the same gate the joke
+     * typewriter and the icon carousel already honour - and a stagger is
+     * decoration, so it stands down with the rest.
+     */
+    @Test
+    fun `the notification stagger stands down under instant motion`() {
+        val code = ui("screens/notifications/NotificationRow.kt")
+
+        assertTrue(
+            "the stagger lost its instant-motion gate",
+            code.contains("ExpressiveMotion.speed == MotionStyle.INSTANT") &&
+                code.contains("if (!instant && index < 10) delay(index * 26L)")
+        )
+    }
+
+    /**
+     * Round two of the sheet funnel: the remaining programmatic closes.
+     *
+     * The first pass covered the filter sheets, the person sheet and the
+     * composer. The same cut was still reachable from the comment composer's
+     * Cancel, the message sheet's close glyph, a tier pick (the host closed
+     * the search sheet and opened the place sheet in one write, flashing the
+     * board between them), a tier choice or removal, and the export sheet's
+     * return from a share. Each now hides through the sheet and reports after,
+     * for the reason `rememberSheetDismissal` documents.
+     */
+    @Test
+    fun `every remaining programmatic sheet close hides before it reports`() {
+        val composer = ui("components/detail/comments/DantotsuCommentComposerSheet.kt")
+        assertTrue(
+            "the comment composer's Cancel unmounts the sheet on the tap",
+            composer.contains("rememberSheetDismissal(sheetState, onDismiss)") &&
+                composer.contains("onDismiss = dismissSheet")
+        )
+
+        val message = ui("screens/profile/MessageDetailSheet.kt")
+        assertTrue(
+            "the message sheet's close glyph unmounts the sheet on the tap",
+            message.contains("rememberSheetDismissal(sheetState, onDismiss)") &&
+                message.contains("onDismiss = dismissSheet")
+        )
+
+        val search = ui("screens/tier/TierSearchSheet.kt")
+        assertTrue(
+            "a tier pick closes search and opens place in the same write again",
+            search.contains("pendingPick?.let(onPick)") &&
+                search.contains("onPick = pickThenDismiss")
+        )
+
+        val place = ui("screens/tier/TierPlacementSheets.kt")
+        assertTrue(
+            "a tier choice cuts the place sheet away on the tap again",
+            place.contains("val sheetState = rememberFullHeightSheetState()") &&
+                place.contains("pendingAction?.invoke()") &&
+                place.contains("dismissAfterAction()")
+        )
+
+        val export = ui("screens/tier/TierBoardExportSheet.kt")
+        assertTrue(
+            "the export sheet cuts away on the return from a share again",
+            export.contains("TierExportSession(context, scope, request) { dismissSheet() }") &&
+                export.contains("onDismissRequest = { if (!session.busy) dismissSheet() }")
+        )
+    }
+
     private fun codeOnly(text: String): String =
         text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
 

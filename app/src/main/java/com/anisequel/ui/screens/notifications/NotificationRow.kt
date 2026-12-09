@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.anisequel.data.repository.MotionStyle
 import com.anisequel.domain.notifications.NotificationGroup
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import java.time.Instant
@@ -81,7 +82,13 @@ internal fun NotificationEntrance(
     val liftPx = with(LocalDensity.current) { 12.dp.toPx() }
     val entrance = remember(group.key) { Animatable(if (shown) 1f else 0f) }
     LaunchedEffect(group.key) {
-        if (index < 10) delay(index * 26L)
+        // The stagger is motion, so Instant skips the wait as well as the spring:
+        // `SettleSpatial` is `snap()` under Instant, but the delay in front of it
+        // still held each row invisible for up to 234ms after the screen it
+        // belonged to had already arrived - the one style whose name is a lie.
+        // The section stagger in `InfoMotion` gates the same way.
+        val instant = ExpressiveMotion.speed == MotionStyle.INSTANT
+        if (!instant && index < 10) delay(index * 26L)
         // Recorded before the animation so a row scrolled away mid-entrance comes
         // back settled instead of replaying it - the same reason this is saved.
         shown = true
