@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.data.repository.ThemeMode
-import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.card.MediaCardStyle

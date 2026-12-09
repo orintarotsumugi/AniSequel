@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.anisequel.domain.poster.PosterAlignment
 import com.anisequel.domain.poster.PosterElement
-import com.anisequel.domain.poster.PosterFact
 import com.anisequel.domain.poster.PosterSynopsisLength
 import com.anisequel.domain.poster.PosterTheme
 import kotlin.math.min

@@ -9,11 +9,13 @@ import com.anisequel.data.model.MediaRelationEdge
 import com.anisequel.data.model.MediaTitle
 import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.data.model.alternativeTitleRows
+import com.anisequel.data.model.compactCount
 import com.anisequel.data.model.countryLabel
 import com.anisequel.data.model.detailFor
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.hasProgressCard
 import com.anisequel.data.model.hasRankings
+import com.anisequel.data.model.meanScoreLabel
 import com.anisequel.data.model.metaLabel
 import com.anisequel.data.model.progressCountLabel
 import com.anisequel.data.model.scoreLabel
@@ -600,6 +602,37 @@ class MediaNodeDisplayTest {
     @Test
     fun `a rated title prints its score`() {
         assertEquals("76%", node(score = 76).scoreLabel)
+    }
+
+    @Test
+    fun `an unscored title has no mean score label either`() {
+        // meanScoreLabel missed the zero guard scoreLabel got, and printed
+        // "0%" on the missed-sequel card for exactly the unscored titles
+        // the guard exists for.
+        assertNull(MediaNode(id = 1, meanScore = 0).meanScoreLabel)
+        assertNull(MediaNode(id = 1, meanScore = null).meanScoreLabel)
+        assertEquals("76%", MediaNode(id = 1, meanScore = 76).meanScoreLabel)
+    }
+
+    @Test
+    fun `compact counts never round across a unit boundary into the wrong unit`() {
+        // 99_999 at one decimal is "100.0K" - the spelling the dropped
+        // decimal above 100K exists to prevent - and 999_999 whole-K is
+        // "1000K" for a count that is one vote from a million.
+        assertEquals("100K", compactCount(99_999))
+        assertEquals("1.0M", compactCount(999_999))
+        assertEquals("14.4K", compactCount(14_370))
+        assertEquals("150K", compactCount(150_000))
+        assertEquals("1.2M", compactCount(1_200_000))
+    }
+
+    @Test
+    fun `a fuzzy date never prints an impossible day`() {
+        // The month component was range-guarded and the day was not, so a
+        // 0 or out-of-range day printed raw: "Apr 0, 2024".
+        assertEquals("Apr 2024", FuzzyDate(2024, 4, 0).formatted)
+        assertEquals("Apr 2024", FuzzyDate(2024, 4, 32).formatted)
+        assertEquals("Apr 5, 2024", FuzzyDate(2024, 4, 5).formatted)
     }
 
     @Test

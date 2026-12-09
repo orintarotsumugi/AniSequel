@@ -500,7 +500,9 @@ class GifukaiGifs(
         /** Named in the refusal above, so the reader has something to type. */
         private val resolveGifukaiHint = listOf("hug", "pat", "kiss", "cry", "laugh", "sleep")
 
-        private fun wordsOf(query: String): List<String> = query.lowercase()
+        // Locale.ROOT: matched against the ASCII action/alias tables; a
+        // Turkish fold would dotless-I any query word containing i.
+        private fun wordsOf(query: String): List<String> = query.lowercase(java.util.Locale.ROOT)
             .split(Regex("[^a-z]+"))
             .filter { it.isNotBlank() }
 
