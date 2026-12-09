@@ -25,7 +25,7 @@ class TagRankZeroTest {
 
         assertFalse(
             "the tag label prints an unguarded rank again",
-            section.contains("rank?.let { \"$it%\" }")
+            section.contains("rank?.let {")
         )
         assertTrue(
             "the tag label lost its zero guard",
