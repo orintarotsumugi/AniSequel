@@ -34,7 +34,12 @@ internal val SUBTEXT_ITEM = Regex("""^ {0,3}-#[ \t]+(.+)$""")
 internal val MULTILINE_QUOTE = Regex("""^ {0,3}>>>(?:[ \t]+(.*))?$""")
 internal val ORDERED_ITEM = Regex("""^(\s*)(\d{1,9})[.)][ \t]+(.*)$""")
 internal val TASK_ITEM = Regex("""^\[([ xX])\][ \t]+(.*)$""")
-internal val SEPARATOR_CELL = Regex(""":?-{3,}:?""")
+/**
+ * One delimiter cell (`---`, `:--`, `-:`). At least one hyphen: requiring
+ * three, as this used to, read `|-|` tables - a shape authors write by
+ * hand - as a paragraph of pipes.
+ */
+internal val SEPARATOR_CELL = Regex(""":?-+:?""")
 
 internal const val TILDE_CENTER = "~~~"
 
