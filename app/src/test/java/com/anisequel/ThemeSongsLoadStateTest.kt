@@ -10,6 +10,8 @@ import com.anisequel.data.repository.ThemeSongsRepository
 import com.anisequel.data.repository.themeSongsEligible
 import com.anisequel.ui.components.detail.info.ThemeSongsState
 import com.anisequel.ui.components.detail.info.hasThemeRail
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -125,11 +127,11 @@ class ThemeSongsLoadStateTest {
         val api = FakeApi(answer = { listOf(aTheme) }, delayMillis = 250L)
         val repo = repository(api) { 0L }
 
-        val results = kotlinx.coroutines.coroutineScope {
+        val results = coroutineScope {
             listOf(
-                kotlinx.coroutines.async { repo.load(1, "ANIME") },
-                kotlinx.coroutines.async { repo.load(1, "ANIME") },
-                kotlinx.coroutines.async { repo.load(1, "ANIME") }
+                async { repo.load(1, "ANIME") },
+                async { repo.load(1, "ANIME") },
+                async { repo.load(1, "ANIME") }
             ).map { it.await() }
         }
 
