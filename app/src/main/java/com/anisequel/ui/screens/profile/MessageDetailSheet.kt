@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,11 +41,18 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.FollowUser
 import com.anisequel.data.model.MessageNode
+import com.anisequel.data.network.gifSearchApiFor
+import com.anisequel.data.repository.CommentMediaSettings
+import com.anisequel.data.repository.MediaPreferences
+import com.anisequel.domain.gif.GifProvider
+import com.anisequel.domain.usecase.ContentLimits
+import com.anisequel.domain.usecase.MediaAttachment
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.EngagementAction
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -53,6 +61,7 @@ import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.openExternalUrl
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.rememberSheetDismissal
+import com.anisequel.ui.viewmodel.GifSearchStore
 import com.anisequel.ui.viewmodel.UserMessagesViewModel
 import com.anisequel.ui.viewmodel.conversationMessages
 
@@ -150,7 +159,18 @@ fun MessageDetailSheet(
     onRetryThread: () -> Unit = {},
     viewerId: Int? = null,
     hasEarlier: Boolean = false,
-    onLoadEarlier: () -> Unit = {}
+    onLoadEarlier: () -> Unit = {},
+    /**
+     * The GIF index the reply composer's picker searches, resolved by the host
+     * from the reader's preference - the same four values the comment sheet takes,
+     * so a message and a comment search GIFs in the same place. Defaulted so a
+     * caller that wires none of them still gets the keyless default index rather
+     * than no picker.
+     */
+    gifProvider: GifProvider = GifProvider.DEFAULT,
+    tenorApiKey: String? = null,
+    klipyApiKey: String? = null,
+    giphyApiKey: String? = null
 ) {
     val sheetState = rememberFullHeightSheetState()
     // The header's close glyph goes through the sheet's own exit: reporting the
@@ -160,6 +180,14 @@ fun MessageDetailSheet(
     // `rememberSheetDismissal`.
     val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
     val message = detail.message
+
+    val scope = rememberCoroutineScope()
+    val gifApi = remember(gifProvider, tenorApiKey, klipyApiKey, giphyApiKey) {
+        gifSearchApiFor(gifProvider, tenorApiKey, klipyApiKey, giphyApiKey)
+    }
+    val gifStore = remember(scope, gifApi) {
+        GifSearchStore(scope = scope, provider = gifApi)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -257,6 +285,9 @@ fun MessageDetailSheet(
                     // a Public/Private switch there promised a choice the API does
                     // not have. A brand-new conversation still chooses.
                     threadPrivate = message?.isPrivate,
+                    gifPane = { onUse ->
+                        GifBrowser(store = gifStore, provider = gifProvider, onUse = onUse)
+                    },
                     onSend = onSend,
                     onClearReply = onClearReply
                 )
@@ -526,6 +557,16 @@ internal fun MessagesDetailSheetHost(
     val open = detail ?: return
     val reply by messagesViewModel.reply.collectAsStateWithLifecycle()
 
+    // The reply composer's GIF index, read at the host for the same reason the
+    // comment sheet's host reads it: this sheet uploads files and searches GIFs,
+    // so it carries the reader's provider choice rather than the graph threading
+    // it down.
+    val context = LocalContext.current
+    val mediaPreferences = remember { MediaPreferences(context.applicationContext) }
+    val mediaSettings by mediaPreferences.settings.collectAsStateWithLifecycle(
+        initialValue = CommentMediaSettings()
+    )
+
     val inbox by messagesViewModel.state.collectAsStateWithLifecycle()
     val conversation = remember(open, inbox) {
         conversationMessages(inbox, open.counterpart?.id, inbox.viewerId)
@@ -552,7 +593,11 @@ internal fun MessagesDetailSheetHost(
         onRetryThread = messagesViewModel::retryThread,
         viewerId = inbox.viewerId,
         hasEarlier = inbox.received.hasMore || inbox.sent.hasMore,
-        onLoadEarlier = { messagesViewModel.loadMoreConversation() }
+        onLoadEarlier = { messagesViewModel.loadMoreConversation() },
+        gifProvider = mediaSettings.resolvedGifProvider,
+        tenorApiKey = mediaSettings.tenorApiKey,
+        klipyApiKey = mediaSettings.klipyApiKey,
+        giphyApiKey = mediaSettings.giphyApiKey
     )
 }
 
@@ -582,18 +627,68 @@ private fun MessageReplyComposer(
      */
     threadPrivate: Boolean? = null,
     reply: UserMessagesViewModel.ReplyState,
+    /**
+     * The GIF pane, built by the sheet that owns the GIF store - the same
+     * division the comment composer makes, so a message searches GIFs through the
+     * one search the app already has rather than a second one.
+     */
+    gifPane: @Composable ColumnScope.((String) -> Unit) -> Unit,
     onSend: (text: String, isPrivate: Boolean) -> Unit,
     onClearReply: () -> Unit
 ) {
     // Keyed on the message: opening a second message must not carry the draft of
-    // the first, and a rotation must not lose the one being typed.
-    var draft by rememberSaveable(messageId) { mutableStateOf("") }
+    // the first, and a rotation must not lose the one being typed. The value is
+    // the shared composer's TextFieldValue, so the caret and selection survive a
+    // rotation with the text.
+    var draft by rememberSaveable(messageId, saver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(""))
+    }
     var isPrivate by rememberSaveable(messageId) { mutableStateOf(true) }
+    // Cancel collapses the editor to a "Write a message" button rather than
+    // closing the sheet: the conversation is the thing being read, and the draft
+    // stays in the field above while it is collapsed.
+    var expanded by rememberSaveable(messageId) { mutableStateOf(true) }
 
     // A send that lands clears the box; the confirmation stays until the next
     // keystroke clears it, so the reader can see which account received it.
     LaunchedEffect(reply.sentTo) {
-        if (reply.sentTo != null) draft = ""
+        if (reply.sentTo != null) draft = TextFieldValue("")
+    }
+
+    // The attached photo's size and framing, saveable for the same reason the
+    // comment sheet's are: a rotation must not reset the choice mid-attachment.
+    var photoWidth by rememberSaveable(messageId) { mutableStateOf("") }
+    var photoFramingName by rememberSaveable(messageId) {
+        mutableStateOf(MediaAttachment.EmbedFraming.Plain.name)
+    }
+    val photoFraming = MediaAttachment.EmbedFraming.entries
+        .firstOrNull { it.name == photoFramingName } ?: MediaAttachment.EmbedFraming.Plain
+    val photoStyle = EmbedStyle(photoWidth, photoFraming)
+
+    fun onFieldChange(next: TextFieldValue) {
+        draft = next.withDraftEdit(
+            DraftEdit(next.text, next.selection.start, next.selection.end),
+            ContentLimits.MESSAGE_MAX
+        )
+        if (reply.sentTo != null || reply.error != null) onClearReply()
+    }
+
+    // The same device-photo upload the comment composer uses: the file goes to an
+    // image host and its URL comes back as markup in the draft. A direct message
+    // renders through the same NovaMarkdown as a comment (see MessageConversation),
+    // so the embed - image, GIF or video URL alike - shows for the recipient.
+    val photo = rememberPhotoAttachment { url ->
+        onFieldChange(
+            draft.withDraftEdit(
+                insertBlock(
+                    draft.text,
+                    draft.selection.start,
+                    draft.selection.end,
+                    MediaAttachment.embedMarkdown(url, photoStyle.width, photoStyle.framing)
+                ),
+                ContentLimits.MESSAGE_MAX
+            )
+        )
     }
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -601,7 +696,7 @@ private fun MessageReplyComposer(
         Text(
             text = recipientName?.let { "Reply to $it" } ?: "Reply",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -626,56 +721,71 @@ private fun MessageReplyComposer(
 
             Spacer(modifier = Modifier.height(10.dp))
         }
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { next ->
-                draft = next.take(MAX_REPLY_LENGTH)
-                if (reply.sentTo != null || reply.error != null) onClearReply()
+
+        // The audience, stated before anything is sent - for an inherited thread
+        // it is the inherited audience, and for a new conversation it is the
+        // choice above, with Private the default the reader must actively leave.
+        Text(
+            text = when {
+                threadPrivate == true -> "Private - only the two of you will see this reply."
+                threadPrivate == false -> "Public - this reply is visible on AniList."
+                isPrivate -> "Private - only the two of you will see it."
+                else -> "Public - it also appears on your profile stream."
             },
-            placeholder = { Text("Write a message…") },
-            minLines = 2,
-            maxLines = 4,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("message_reply_field")
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth()
         )
-
         Spacer(modifier = Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = when {
-                    threadPrivate == true -> "Private - only the two of you will see this reply."
-                    threadPrivate == false -> "Public - this reply is visible on AniList."
-                    isPrivate -> "Private - only the two of you will see it."
-                    else -> "Public - it also appears on your profile stream."
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
+
+        if (!expanded) {
             FilledTonalButton(
-                onClick = { onSend(draft, threadPrivate ?: isPrivate) },
-                enabled = draft.isNotBlank() && !reply.isSending,
-                modifier = Modifier.testTag("message_reply_send")
+                onClick = { expanded = true },
+                modifier = Modifier.testTag("message_reply_open")
             ) {
-                Text(if (reply.isSending) "Sending…" else "Send")
+                Text("Write a message…")
             }
+        } else {
+            // The shared rich composer, bounded: this sheet is one scrolling
+            // column, so the field carries its own height window instead of a
+            // share of a fixed one (see CommentComposer's fillHeight). Its window
+            // is SaveActivityMessage's, not a comment's - the counter and the Send
+            // button read MESSAGE_MIN/MAX, and the refusal sentence says "message".
+            CommentComposer(
+                draft = draft,
+                onDraftChange = ::onFieldChange,
+                replyToName = null,
+                onClearReplyTo = {},
+                isPosting = reply.isSending,
+                postError = reply.error,
+                photo = photo,
+                photoStyle = photoStyle,
+                onPhotoStyleChange = { next ->
+                    photoWidth = next.width
+                    photoFramingName = next.framing.name
+                },
+                gifPane = gifPane,
+                title = recipientName?.let { "Message $it" } ?: "New Message",
+                submitLabel = "Send",
+                busyLabel = "Sending…",
+                minLength = ContentLimits.MESSAGE_MIN,
+                maxLength = ContentLimits.MESSAGE_MAX,
+                subjectNoun = "message",
+                placeholder = "Write a message…",
+                fillHeight = false,
+                tagPrefix = "message_reply",
+                onCancel = { expanded = false },
+                onSubmit = { onSend(draft.text.trim(), threadPrivate ?: isPrivate) }
+            )
         }
 
-        reply.error?.let { message ->
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
         reply.sentTo?.let { name ->
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "Sent to $name.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("message_reply_sent")
             )
         }
     }
@@ -738,5 +848,3 @@ private fun ReplyPrivacyChoice(
     }
 }
 
-/** AniList's message cap; the field stops the reader before the server can. */
-private const val MAX_REPLY_LENGTH = 2_000

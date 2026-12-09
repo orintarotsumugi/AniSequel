@@ -251,6 +251,10 @@ object GraphQLQueries {
             # schema in the 2026-11-23 privacy overhaul; a block behaves as private.
             privacy
             isBlocked
+            # The viewer's relationship to this person, for the follow action.
+            # Null for a signed-out viewer; the header shows no follow control then.
+            isFollowing
+            isFollower
             mediaListOptions { scoreFormat }
             statistics {
               anime {
@@ -2277,6 +2281,26 @@ object GraphQLQueries {
             replyCount
             isLiked
             siteUrl
+          }
+        }
+    """.trimIndent()
+
+    /**
+     * Follows or unfollows a user - AniList's one toggle for both directions.
+     *
+     * `ToggleFollow(userId)` flips the viewer's relationship to that account and
+     * answers with the user it flipped, relationship fields included, so the
+     * header can adopt the server's answer rather than trusting its own optimism:
+     * the toggle is idempotent in AniList's implementation only in the sense that
+     * a second call flips back, which is exactly why the caller must not fire it
+     * twice and why the response - not the tap - is the authority.
+     */
+    val TOGGLE_FOLLOW = """
+        mutation ToggleFollow(${'$'}userId: Int) {
+          ToggleFollow(userId: ${'$'}userId) {
+            id
+            isFollowing
+            isFollower
           }
         }
     """.trimIndent()

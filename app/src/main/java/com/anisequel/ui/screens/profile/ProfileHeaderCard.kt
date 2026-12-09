@@ -118,7 +118,17 @@ fun ProfileHeaderCard(
      * motion is invisible until the page is actually scrolled. See [collapse] and
      * the banner's `PARALLAX_*` constants for what the number does.
      */
-    scrollOffset: () -> Float = { 0f }
+    scrollOffset: () -> Float = { 0f },
+    /**
+     * The social action row (follow, message, contextual plus), drawn under the
+     * identity meta row.
+     *
+     * A slot rather than fields because the row's contents need the follow store
+     * and the message callback, neither of which belongs to a header whose other
+     * jobs are the banner and the statistics; null on a profile with nobody to
+     * act on (own profile, signed out, demo), which draws nothing.
+     */
+    socialActions: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     // The header's own height, in pixels, measured rather than assumed: the banner
@@ -275,6 +285,11 @@ fun ProfileHeaderCard(
         Spacer(modifier = Modifier.height(6.dp))
 
         IdentityMetaRow(state = state)
+
+        if (socialActions != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            socialActions()
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 

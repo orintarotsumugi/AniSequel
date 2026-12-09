@@ -754,6 +754,20 @@ fun UserProfileScreen(
     // `ProfileActivityPage` - so this host reads that ViewModel and nothing else.
     ActivityComposerSheetHost(activityViewModel = activityViewModel)
 
+    // The + button's creation hub, on the same sibling terms. The recipient list
+    // is the viewer's following as the Social tab already fetched it for this
+    // profile (the hub only opens on the viewer's own Activity tab, where this
+    // profile is the viewer's), and picking a person hands off to the inbox's own
+    // conversation opening - existing thread if there is one, a fresh private
+    // composer if there is not.
+    CreationHubSheetHost(
+        activityViewModel = activityViewModel,
+        following = (socialState as?
+            com.anisequel.ui.viewmodel.UserSocialViewModel.SocialState.Success)
+            ?.following.orEmpty(),
+        onPickRecipient = { messagesViewModel.openConversation(it) }
+    )
+
     // The friends feed's own sheets, from its own ViewModel. They exist as a
     // second call rather than a shared one because the two feeds page and fail
     // independently and each ViewModel owns one open thread - sharing the sheet

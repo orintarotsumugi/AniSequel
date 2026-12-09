@@ -226,8 +226,12 @@ fun ProfileActivityPage(
             // and `canCompose` is the half that also refuses a session-less or demo
             // route. A post written from a friend's page would file the reader's words
             // under that page's heading.
+            // The + opens the creation hub, not the composer directly: creating
+            // and messaging are the two things a reader means by it, and sending
+            // them to a text-activity field when they wanted a person would post
+            // to their stream by mistake.
             onCompose = if (showViewerSegments && activityViewModel.canCompose) {
-                { activityViewModel.openComposer() }
+                { activityViewModel.openCreationHub() }
             } else {
                 null
             }
