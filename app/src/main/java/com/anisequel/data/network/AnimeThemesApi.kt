@@ -1,61 +1,82 @@
 package com.anisequel.data.network
 
-import com.anisequel.data.model.ThemeSong
+import com.anisequel.data.model.AnimeTheme
+import com.anisequel.data.model.ThemeArtistCredit
+import com.anisequel.data.model.ThemeAudioSource
+import com.anisequel.data.model.ThemeKind
+import com.anisequel.data.model.ThemeSongCredit
+import com.anisequel.data.model.ThemeVersion
+import com.anisequel.data.model.ThemeVideoSource
+import com.anisequel.data.model.sortedForDisplay
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * AnimeThemes.moe public GraphQL API, read for one title's openings and endings.
+ * AnimeThemes.moe's public GraphQL API, read for one title's themes.
  *
- * Open so a test can subclass [themes] and count the requests a title makes: the
- * question "was a failed request cached as no themes" is about calls, and the only
- * honest way to ask it is with an API that answers on cue instead of a network.
+ * Open so a test can subclass [themes] and count the requests a title makes:
+ * the question "was a failed request cached as no themes" is about calls, and
+ * the only honest way to ask it is with an API that answers on cue instead of
+ * a network.
  *
  * ## Why AniSequel talks to a second service at all
  *
- * It does so for exactly one section. AniList GraphQL has **no theme-song data** -
- * there is no openings field, no themes field, nothing on Media and nothing a
- * relation could reach - so a page that shows OP/ED entries cannot get them from
- * the API the rest of the app is built on. AnimeThemes is the community database
- * for that data and its API is public, key-free and matched to AniList ids.
+ * It does so for exactly one section. AniList GraphQL has **no theme-song
+ * data** — there is no openings field, no themes field, nothing on Media and
+ * nothing a relation could reach — so a page that shows OP/ED/IN entries
+ * cannot get them from the API the rest of the app is built on. AnimeThemes
+ * is the community database for that data and its API is public, key-free
+ * and matched to AniList ids.
  *
  * ## Why GraphQL and not the JSON:API
  *
- * The JSON:API is deprecated and documents its own removal. It also returned one
- * nullable sequence and one list of videos per theme, while the data the page now
- * needs - a performer, an audio track and the external-resource mapping that
- * proves the anime is the right one - is spread across nested includes. The
- * GraphQL document asks for exactly those fields in one POST, so the section
- * parses the shape the service documents as current.
+ * The JSON:API (`api.animethemes.moe`) is deprecated and documents its own
+ * removal. It also returned the nested relationships this feature now keeps
+ * — versions, per-video creditless/resolution/overlap state, per-video
+ * audio — spread across includes, while the GraphQL document asks for
+ * exactly those fields in one POST. That was the finding when this client
+ * was first built; it stands, and this rebuild keeps the endpoint while
+ * fixing what the first mapper threw away (see the model in ThemeSong.kt).
+ *
+ * ## Errors are not empty answers
+ *
+ * GraphQL reports failure two ways: an HTTP error, and a 200 whose body
+ * carries an `errors` array and null data (a rejected query, a renamed
+ * field, a rate limiter answering in-band). The first client read only
+ * `data`, so a rejected query became an empty list — a *successful* empty
+ * answer the repository then cached, hiding the rail for the whole window
+ * and indistinguishable from "AnimeThemes has none here". [themesFromGraphQl]
+ * now throws when the service answered with errors and no matching anime,
+ * and HTTP failures throw too ([themes] retries the transient ones first).
+ * Only a parsed answer with no matching candidate is a genuine empty.
  *
  * ## What it is not allowed to do
  *
- * - **Never send the AniList token.** This is a third party. The client below is
- *   its own OkHttpClient with no interceptors, for the same reason WidgetCover
- *   and UpdateManager build theirs.
- * - **Never block the page.** The request has short timeouts, runs on
- *   Dispatchers.IO, and a failure is thrown to the repository that asked. A title
- *   page that waited on a third party would trade a section for the whole screen.
- *   The exception is deliberate: an empty list is a real answer - the service has
- *   no themes for this id - and returning it for a timeout too made a dead request
- *   indistinguishable from a settled one, including to the cache in
- *   [com.anisequel.data.repository.ThemeSongsRepository].
- * - **Never invent a match.** findAnimeByExternalSite is asked for the AniList
- *   id, and the answer is still checked for an ANILIST resource carrying that id
- *   before a song is returned. A service-side mapping change then loses the
- *   section rather than printing another show's themes under this one.
+ * - **Never send the AniList token.** This is a third party. The client below
+ *   is its own OkHttpClient with no interceptors, for the same reason
+ *   WidgetCover and UpdateManager build theirs.
+ * - **Never block the page.** Short timeouts, Dispatchers.IO, failures thrown
+ *   to the repository. Retries are bounded (see [MAX_ATTEMPTS]) and honour
+ *   `Retry-After` when the service sends it, capped so a hostile or broken
+ *   header cannot park a title page for a minute.
+ * - **Never invent a match.** `findAnimeByExternalSite` is asked for the
+ *   AniList id, and the answer is still checked for an ANILIST resource
+ *   carrying that id before a theme is returned.
+ * - **Never scrape or rehost.** Only the direct file links the API returns
+ *   are handed to the player and the platform downloader.
  */
-/** The documented GraphQL endpoint. Not the retired JSON:API host. */
+/** The documented GraphQL endpoint. Not the deprecated JSON:API host. */
 internal const val ANIME_THEMES_GRAPHQL_URL = "https://graphql.animethemes.moe/"
 
 open class AnimeThemesApi(
@@ -67,15 +88,21 @@ open class AnimeThemesApi(
     private val requestAdapter = moshi.adapter(AnimeThemesGraphQlRequest::class.java)
 
     /**
-     * The themes for [anilistId], with [artworkUrl] used as each card's art.
+     * The themes for [anilistId], with every version and source preserved.
      *
-     * The API video entries carry no thumbnail, and its only images are the
-     * anime covers - a row of six cards all showing the same poster would be
-     * noise. The page hands in the title's own banner/cover instead, which at
-     * least matches the page the cards sit on; the artwork is decorative and
-     * the badge and song title carry the meaning.
+     * Retries transient failures (connection errors, HTTP 429 and 5xx) up to
+     * [MAX_ATTEMPTS] total attempts, waiting `Retry-After` when the service
+     * sends it (capped at [MAX_RETRY_AFTER_MILLIS]) and a short doubling
+     * backoff otherwise. A 4xx other than 429 is not retried: the request
+     * itself is wrong and asking again buys the same answer. Cancellation
+     * always propagates — leaving the title page is not a failure to retry.
+     *
+     * @throws IOException on a persistent HTTP failure, an unreadable body,
+     *   or a GraphQL `errors` answer with no matching anime. Never returns
+     *   an empty list for those: empty means the service answered and has
+     *   no themes under this AniList id.
      */
-    open suspend fun themes(anilistId: Int, artworkUrl: String?): List<ThemeSong> =
+    open suspend fun themes(anilistId: Int): List<AnimeTheme> =
         withContext(Dispatchers.IO) {
             val body = requestAdapter.toJson(
                 AnimeThemesGraphQlRequest(
@@ -83,50 +110,92 @@ open class AnimeThemesApi(
                     variables = AnimeThemesVariables(id = listOf(anilistId))
                 )
             )
-            val request = Request.Builder()
-                .url(ANIME_THEMES_GRAPHQL_URL)
-                .header("Accept", "application/json")
-                .header("Content-Type", "application/json")
-                .post(body.toRequestBody(JSON_MEDIA_TYPE))
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IOException("AnimeThemes answered HTTP ${response.code}")
+            var attempt = 0
+            while (true) {
+                attempt++
+                var retryAfterMillis: Long? = null
+                try {
+                    val request = Request.Builder()
+                        .url(ANIME_THEMES_GRAPHQL_URL)
+                        .header("Accept", "application/json")
+                        .header("Content-Type", "application/json")
+                        .post(body.toRequestBody(JSON_MEDIA_TYPE))
+                        .build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            val retryable = response.code == 429 || response.code >= 500
+                            if (retryable && attempt < MAX_ATTEMPTS) {
+                                retryAfterMillis = response.retryAfterMillis()
+                            } else {
+                                throw IOException("AnimeThemes answered HTTP ${response.code}")
+                            }
+                        } else {
+                            val payload = response.body?.string()
+                                ?: throw IOException("AnimeThemes answered with no body")
+                            val parsed = responseAdapter.fromJson(payload)
+                                ?: throw IOException("AnimeThemes answered with no JSON object")
+                            return@withContext themesFromGraphQl(parsed, anilistId)
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: IOException) {
+                    if (attempt >= MAX_ATTEMPTS) throw failure
+                    delayRetry(attempt, null)
+                    continue
                 }
-                val payload = response.body?.string()
-                    ?: throw IOException("AnimeThemes answered with no body")
-                val parsed = responseAdapter.fromJson(payload)
-                    ?: throw IOException("AnimeThemes answered with no JSON object")
-                // A candidate whose resource mapping does not carry this
-                // exact AniList id is not this title, however similar its
-                // name looks. The section is optional, so no match is the
-                // only honest answer, and it is a *successful* empty answer:
-                // the repository may cache it and the rail may say so.
-                parsed.data?.anime.orEmpty()
-                    .firstOrNull { it.hasAniListResource(anilistId) }
-                    ?.animethemes.orEmpty()
-                    .map { it.toDto() }
-                    .toThemeSongs(artworkUrl)
+                // Reached only when a retryable HTTP answer set the pause:
+                // the success path returned above and failures threw or
+                // continued. The pause honours Retry-After when sent.
+                delayRetry(attempt, retryAfterMillis)
             }
+            // Unreachable: the loop above only leaves through the
+            // `return@withContext` on a parsed answer or a throw. It is
+            // here because a `while (true)` block has type Unit, so without
+            // a final expression this lambda reads as returning Unit (the
+            // compile error that shipped once, not a style preference).
+            throw IOException("AnimeThemes retry loop ended without an answer")
         }
+
+    /**
+     * One retry pause: the service's `Retry-After` when it sent a usable one
+     * (capped), else 500ms doubling per attempt. Suspends so a cancelled
+     * caller stops between attempts instead of after them.
+     */
+    private suspend fun delayRetry(attempt: Int, retryAfterMillis: Long?) {
+        val wait = retryAfterMillis?.coerceIn(0, MAX_RETRY_AFTER_MILLIS)
+            ?: (RETRY_BASE_MILLIS shl attempt - 1).coerceAtMost(MAX_RETRY_AFTER_MILLIS)
+        if (wait > 0) delay(wait)
+    }
 
     private companion object {
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
+        /** Total attempts including the first: one try, two retries. */
+        const val MAX_ATTEMPTS = 3
+
+        /** First backoff; each later attempt doubles it (500ms, 1000ms). */
+        const val RETRY_BASE_MILLIS = 500L
+
+        /** No single pause waits longer than this, whatever the header says. */
+        const val MAX_RETRY_AFTER_MILLIS = 5_000L
+
         /**
-         * The document the section needs, and nothing else.
+         * The document the feature needs, and nothing else.
          *
-         * resources is not decoration: it is the AniList-to-AnimeThemes mapping
-         * that makes the match safe, and the mapper refuses an answer without it.
-         * animethemeentries.videos.audio is the optional audio track - most
-         * themes have one, some do not, and the card has to be able to tell those
-         * apart rather than play a guessed file.
+         * `resources` is not decoration: it is the AniList-to-AnimeThemes
+         * mapping that makes the match safe, and the mapper refuses an
+         * answer without it. The video flags (creditless/nc, overlap,
+         * resolution, size, bluray, subbed, lyrics, uncen) are the documented
+         * video attributes the preferred-source rule is built from; every
+         * version and every video is kept, which is the whole point of the
+         * rebuild. `audio` hangs off its video, as the service models it.
          */
         const val THEMES_QUERY = """
             query AniSequelAnimeThemes(${'$'}id: [Int!]) {
               findAnimeByExternalSite(site: ANILIST, id: ${'$'}id) {
                 id
+                slug
                 resources {
                   nodes {
                     site
@@ -157,15 +226,26 @@ open class AnimeThemesApi(
                     spoiler
                     nsfw
                     episodes
+                    notes
                     videos {
                       nodes {
                         id
                         link
                         mimetype
+                        size
+                        resolution
+                        overlap
+                        creditless
+                        nc
+                        bluray
+                        subbed
+                        lyrics
+                        uncen
                         audio {
                           id
                           link
                           mimetype
+                          size
                         }
                       }
                     }
@@ -182,117 +262,128 @@ open class AnimeThemesApi(
             .retryOnConnectionFailure(true)
             .build()
     }
+
+    /** `Retry-After` in the delta-seconds form, or null when absent/unparsable. */
+    private fun okhttp3.Response.retryAfterMillis(): Long? =
+        header("Retry-After")?.trim()?.toLongOrNull()?.times(1_000L)
 }
 
 /**
- * One AnimeThemes anime, converted to the row model.
+ * Parses one GraphQL answer into themes for [anilistId].
  *
+ * Pure and separate from the request, because this is the part with edge
+ * cases a JVM test can pin without a network: a rejected query (errors, no
+ * data), a candidate whose AniList resource does not match, missing
+ * relationships, and the full theme → version → video hierarchy.
+ *
+ * @throws IOException when the answer carries GraphQL errors and no
+ *   candidate matches [anilistId]. An answer with errors *and* a matching
+ *   candidate still parses — partial data beats none — but a bare error
+ *   body must never read as "this anime has no themes".
+ */
+internal fun themesFromGraphQl(
+    parsed: AnimeThemesGraphQlResponse,
+    anilistId: Int
+): List<AnimeTheme> {
+    val candidate = parsed.data?.anime.orEmpty()
+        .firstOrNull { it.hasAniListResource(anilistId) }
+    if (candidate == null) {
+        val errors = parsed.errors.orEmpty()
+            .mapNotNull { it.message?.takeIf(String::isNotBlank) }
+        if (errors.isNotEmpty()) {
+            throw IOException(
+                "AnimeThemes GraphQL errors: ${errors.joinToString("; ").take(240)}"
+            )
+        }
+        return emptyList()
+    }
+    return candidate.toAnimeThemes()
+}
+
+/**
+ * One matching AnimeThemes anime, converted to the domain hierarchy.
+ *
+ * - A theme whose type is not OP/ED/IN is dropped: the service's vocabulary
+ *   is those three, and an unrecognized value is a schema change to notice,
+ *   not a kind to guess at.
+ * - Every version and every video is kept, in service order. Choosing among
+ *   them is [com.anisequel.data.model.preferredThemeVideo]'s job, applied at
+ *   playback time — the mapper must not discard a source the reader might
+ *   pick, which is what flattened OP1 v1-over-v2 into wrongness before.
+ * - Performers are de-duplicated by name (the service lists a group and its
+ *   members separately); the first spelling wins.
+ * - Episodes stay the service's raw text on the version; parsing is
+ *   [com.anisequel.domain.usecase.parseEpisodeRanges]' job.
+ */
+internal fun AnimeThemesGraphQlAnimeDto.toAnimeThemes(): List<AnimeTheme> =
+    animethemes.orEmpty().mapNotNull { theme ->
+        val kind = ThemeKind.fromApiType(theme.type) ?: return@mapNotNull null
+        val artists = theme.song?.performances.orEmpty()
+            .mapNotNull { performance ->
+                performance.artist?.name?.main?.takeIf { it.isNotBlank() }
+            }
+            .distinct()
+            .map { ThemeArtistCredit(name = it) }
+        AnimeTheme(
+            id = theme.id,
+            type = kind,
+            sequence = theme.sequence,
+            slug = theme.slug,
+            song = ThemeSongCredit(
+                title = theme.song?.title?.romaji?.takeIf { it.isNotBlank() }
+                    ?: theme.song?.title?.native?.takeIf { it.isNotBlank() },
+                artists = artists
+            ),
+            versions = theme.animethemeentries.orEmpty().map { entry ->
+                ThemeVersion(
+                    id = entry.id,
+                    version = entry.version,
+                    episodes = entry.episodes?.takeIf { it.isNotBlank() },
+                    notes = entry.notes?.takeIf { it.isNotBlank() },
+                    spoiler = entry.spoiler,
+                    nsfw = entry.nsfw,
+                    videos = entry.videos?.nodes.orEmpty().map { video ->
+                        ThemeVideoSource(
+                            id = video.id,
+                            link = video.link?.takeIf { it.isNotBlank() },
+                            mimetype = video.mimetype,
+                            resolution = video.resolution,
+                            sizeBytes = video.size,
+                            creditless = video.creditless,
+                            noCredits = video.nc,
+                            overlap = video.overlap,
+                            bluray = video.bluray,
+                            subbed = video.subbed,
+                            lyrics = video.lyrics,
+                            uncen = video.uncen,
+                            audio = video.audio?.let { audio ->
+                                ThemeAudioSource(
+                                    id = audio.id,
+                                    link = audio.link?.takeIf { it.isNotBlank() },
+                                    mimetype = audio.mimetype,
+                                    sizeBytes = audio.size
+                                )
+                            }
+                        )
+                    }
+                )
+            },
+            sourceSlug = slug
+        )
+    }.sortedForDisplay()
+
+/**
  * The **resource mapping is the match**, not the title. AniList ids are not
- * globally unique - anime/7 and manga/7 are different titles - and a title
- * string is localized, romanised and re-spelled by every contributor. The
- * service's own mapping from an AniList id is the only identifier here that cannot
- * mean two shows, so an answer without it is discarded before any card is drawn.
+ * globally unique — anime/7 and manga/7 are different titles — and a title
+ * string is localized and re-spelled by every contributor. The service's own
+ * mapping from an AniList id is the only identifier here that cannot mean
+ * two shows, so an answer without it is discarded before any card is drawn.
  */
 internal fun AnimeThemesGraphQlAnimeDto.hasAniListResource(anilistId: Int): Boolean =
     resources?.nodes.orEmpty().any { resource ->
         resource.site.equals("ANILIST", ignoreCase = true) &&
             resource.externalId == anilistId
     }
-
-/**
- * Pure, and separate from the request, because this is the part with edge cases:
- * a theme with no song, a version with no video, a theme with several broadcast
- * versions, and a performer list that may be empty. A JVM test can pin all of
- * them without a network.
- */
-internal fun AnimeThemeGraphQlDto.toDto(): AnimeThemeDto = AnimeThemeDto(
-    type = type,
-    sequence = sequence,
-    slug = slug,
-    song = AnimeThemeSongDto(
-        title = song?.title?.romaji?.takeIf { it.isNotBlank() }
-            ?: song?.title?.native?.takeIf { it.isNotBlank() },
-        artist = song?.performances.orEmpty()
-            .mapNotNull { it.artist?.name?.main?.takeIf { name -> name.isNotBlank() } }
-            .distinct()
-            .joinToString(", ")
-            .takeIf { it.isNotBlank() }
-    ),
-    animethemeentries = animethemeentries.orEmpty().map { entry ->
-        AnimeThemeEntryDto(
-            videos = entry.videos?.nodes.orEmpty().map { video ->
-                AnimeThemeVideoDto(
-                    link = video.link,
-                    audioUrl = video.audio?.link?.takeIf { it.isNotBlank() }
-                )
-            },
-            episodes = entry.episodes,
-            spoiler = entry.spoiler
-        )
-    }
-)
-
-/**
- * The themes of one AnimeThemes anime, ordered the way the row reads.
- *
- * - The **slug** is preferred for the badge: sequence is documented as
- *   nullable and the fetched examples include a theme whose slug is ED1 while
- *   its sequence is null.
- * - A theme with no playable video is still listed. The song is information;
- *   the card play control simply does nothing without a URL.
- * - Openings sort before endings, then by their own label, so the row reads
- *   OP1, OP2, ED1 rather than in whatever order the service answered.
- * - **One card per label**: an OP with several broadcast versions is several
- *   entries under one slug, and three copies of OP1 is not three themes. The
- *   first playable video wins; audio is kept alongside it.
- */
-internal fun List<AnimeThemeDto>.toThemeSongs(fallbackArt: String?): List<ThemeSong> =
-    mapNotNull { theme ->
-        val type = theme.type?.uppercase(Locale.ROOT)?.takeIf { it == "OP" || it == "ED" }
-            ?: return@mapNotNull null
-        val label = theme.slug?.takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT)
-            ?: theme.sequence?.let { type + it }
-            ?: type
-        val entries = theme.animethemeentries.orEmpty()
-        val video = entries
-            .asSequence()
-            .flatMap { entry -> entry.videos.orEmpty().asSequence() }
-            .mapNotNull { it.link?.takeIf(String::isNotBlank) }
-            .firstOrNull()
-        val audio = entries
-            .asSequence()
-            .flatMap { entry -> entry.videos.orEmpty().asSequence() }
-            .mapNotNull { it.audioUrl?.takeIf(String::isNotBlank) }
-            .firstOrNull()
-        ThemeSong(
-            label = label,
-            type = type,
-            title = theme.song?.title?.takeIf { it.isNotBlank() },
-            artist = theme.song?.artist?.takeIf { it.isNotBlank() },
-            videoUrl = video,
-            audioUrl = audio,
-            artworkUrl = fallbackArt,
-            episodes = entries.mapNotNull { it.episodes?.takeIf(String::isNotBlank) }
-                .distinct()
-                .joinToString(", ")
-                .takeIf { it.isNotBlank() },
-            spoiler = entries.any { it.spoiler }
-        )
-    }
-        // One card per theme: an OP with several broadcast versions is several
-        // entries under one slug, and three copies of OP1 is not three themes.
-        .distinctBy { it.label }
-        .sortedWith(
-            compareBy(
-                { if (it.isOpening) 0 else 1 },
-                { it.sequenceNumber() },
-                { it.label }
-            )
-        )
-
-/** OP2 sorts by 2, not by the string "OP2", so OP10 stays after OP2. */
-private fun ThemeSong.sequenceNumber(): Int =
-    label.takeLastWhile(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE
 
 @JsonClass(generateAdapter = true)
 internal data class AnimeThemesGraphQlRequest(
@@ -305,7 +396,13 @@ internal data class AnimeThemesVariables(val id: List<Int>)
 
 @JsonClass(generateAdapter = true)
 internal data class AnimeThemesGraphQlResponse(
-    val data: AnimeThemesGraphQlDataDto? = null
+    val data: AnimeThemesGraphQlDataDto? = null,
+    val errors: List<AnimeThemesGraphQlErrorDto>? = null
+)
+
+@JsonClass(generateAdapter = true)
+internal data class AnimeThemesGraphQlErrorDto(
+    val message: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -317,6 +414,7 @@ internal data class AnimeThemesGraphQlDataDto(
 @JsonClass(generateAdapter = true)
 internal data class AnimeThemesGraphQlAnimeDto(
     val id: Int? = null,
+    val slug: String? = null,
     val resources: AnimeThemesResourceConnectionDto? = null,
     val animethemes: List<AnimeThemeGraphQlDto>? = null
 )
@@ -376,6 +474,7 @@ internal data class AnimeThemeEntryGraphQlDto(
     val spoiler: Boolean = false,
     val nsfw: Boolean = false,
     val episodes: String? = null,
+    val notes: String? = null,
     val videos: AnimeThemeVideoConnectionDto? = null
 )
 
@@ -389,6 +488,15 @@ internal data class AnimeThemeVideoGraphQlDto(
     val id: Int? = null,
     val link: String? = null,
     val mimetype: String? = null,
+    val size: Long? = null,
+    val resolution: Int? = null,
+    val overlap: Boolean = false,
+    val creditless: Boolean = false,
+    val nc: Boolean = false,
+    val bluray: Boolean = false,
+    val subbed: Boolean = false,
+    val lyrics: Boolean = false,
+    val uncen: Boolean = false,
     val audio: AnimeThemeAudioDto? = null
 )
 
@@ -396,48 +504,6 @@ internal data class AnimeThemeVideoGraphQlDto(
 internal data class AnimeThemeAudioDto(
     val id: Int? = null,
     val link: String? = null,
-    val mimetype: String? = null
-)
-
-/**
- * The JSON:API shapes, kept because the mapper above is their model and the
- * round-trip tests build them directly. The request no longer reads this host.
- */
-@JsonClass(generateAdapter = true)
-internal data class AnimeThemesResponse(
-    val anime: List<AnimeThemesAnimeDto>? = null
-)
-
-@JsonClass(generateAdapter = true)
-internal data class AnimeThemesAnimeDto(
-    val name: String? = null,
-    val animethemes: List<AnimeThemeDto>? = null
-)
-
-@JsonClass(generateAdapter = true)
-internal data class AnimeThemeDto(
-    val type: String? = null,
-    val sequence: Int? = null,
-    val slug: String? = null,
-    val song: AnimeThemeSongDto? = null,
-    @Json(name = "animethemeentries") val animethemeentries: List<AnimeThemeEntryDto>? = null
-)
-
-@JsonClass(generateAdapter = true)
-internal data class AnimeThemeSongDto(
-    val title: String? = null,
-    val artist: String? = null
-)
-
-@JsonClass(generateAdapter = true)
-internal data class AnimeThemeEntryDto(
-    val videos: List<AnimeThemeVideoDto>? = null,
-    val episodes: String? = null,
-    val spoiler: Boolean = false
-)
-
-@JsonClass(generateAdapter = true)
-internal data class AnimeThemeVideoDto(
-    val link: String? = null,
-    val audioUrl: String? = null
+    val mimetype: String? = null,
+    val size: Long? = null
 )

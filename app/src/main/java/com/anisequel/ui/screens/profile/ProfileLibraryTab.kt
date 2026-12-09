@@ -36,7 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.anisequel.ui.components.refresh.AniSequelPullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -714,7 +714,7 @@ fun ProfileLibraryTab(
     // pulling does not move the posters the reader is looking at - the same rule
     // the dashboard follows. `modifier` moves to the wrapper; the grid keeps its
     // own fill so the two cannot disagree about the available height.
-    PullToRefreshBox(
+    AniSequelPullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = { refreshVisibleHalves(type, onRefresh, onRefreshManga) },
         modifier = modifier.fillMaxSize()

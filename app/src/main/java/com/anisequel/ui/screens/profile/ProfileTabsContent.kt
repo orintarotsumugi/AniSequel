@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,8 +39,9 @@ import com.anisequel.data.repository.CommentMediaSettings
 import com.anisequel.data.repository.MediaPreferences
 import com.anisequel.domain.usecase.canBrowseProfileLibrary
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.refresh.RefreshAnimationRenderer
+import com.anisequel.ui.theme.LocalRefreshAnimationStyle
 import com.anisequel.ui.components.expressive.ExpressiveNavigationBar
 import com.anisequel.ui.components.expressive.NavigationDestination
 import androidx.compose.runtime.remember
@@ -607,9 +607,17 @@ private fun ProfileRefreshBar() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(modifier = Modifier.height(6.dp))
-        ExpressiveLoadingIndicator(
-            modifier = Modifier.size(20.dp),
-            color = MaterialTheme.colorScheme.primary
+        // The reader's chosen refresh figure, at rest-full progress with the
+        // refreshing clock running: this bar is the profile's background
+        // refresh made visible, so it draws the same figure a pull would -
+        // one personalization, every refresh surface. Progress is pinned at
+        // the threshold because there is no finger here; the phase still
+        // turns, rocks or bobs exactly as it does inside the pill.
+        RefreshAnimationRenderer(
+            style = LocalRefreshAnimationStyle.current,
+            progress = { 1f },
+            refreshing = { true },
+            modifier = Modifier.size(24.dp)
         )
         Spacer(modifier = Modifier.height(6.dp))
     }

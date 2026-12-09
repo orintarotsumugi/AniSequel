@@ -5676,3 +5676,139 @@ as before, and just cannot stack on itself.
 Not run on a device in this environment; `./gradlew test` is CI's job here. The
 sheet exits, the composer's post-success close and the theme fade are the parts
 that still want a phone.
+
+## 2.9.7: pull to refresh wears the reader's figure
+
+Refresh had exactly one drawing everywhere - Material's stock indicator -
+because all four `PullToRefreshBox` sites drew it themselves. There was
+nowhere for a personalization choice to land that a fifth screen could not
+miss, so the gesture now goes through one wrapper,
+`AniSequelPullToRefreshBox`, and only the drawing inside it is custom. The
+gesture, threshold, nested scrolling and settle are still Material's -
+reimplementing them for a figure would have been a second refresh system
+beside the real one.
+
+The figure itself is `RefreshAnimationRenderer`, a Canvas that reads pull
+progress and the refreshing phase in the draw pass (behind lambdas, the way
+`WavyProgressBar` takes its progress), so a pull costs a redraw of a 36dp
+figure and nothing else. Its spin is two composables chosen at one level -
+animated and static - because an infinite transition cannot be started
+conditionally, and the static branch is again the whole composition while
+the app is backgrounded or the motion style is Instant. The shapes are the
+empty orb's own pair for Morph, and Burst/Cookie4/Flower silhouettes drawn
+through the same `writeSilhouette` the orb uses; the Cat, Dog and Ball are
+original 14-cell pixel grids, so no bitmap asset exists for a density
+bucket to crush and nothing is borrowed from any franchise. The pixel
+figures' happy-eyes blink rides the refreshing phase rather than a second
+clock.
+
+Persistence follows `MotionStyle` exactly: a `RefreshAnimationStyle` in
+`domain/ui`, stored by name in the theme preferences, read into
+`ThemeSettings` and published once at the root as a dynamic
+`LocalRefreshAnimationStyle`. Unknown or absent values fall back to Morph,
+which is the silhouette the loading indicator already speaks. The profile's
+background-refresh bar draws the same figure at pinned progress, so the
+choice covers refreshes that have no finger behind them too. Settings >
+Interface > Pull to refresh previews the chosen figure through the real
+lifecycle (pull, refresh, settle, one-shot and replayable) with the
+renderer itself, so the preview cannot promise a drawing the pill does not
+make.
+
+The icon audit that rode along found the system already centralized -
+vendored Material vectors behind `AppVectorIcons`, no emoji, no drawables -
+and two real inconsistencies: seven bare `CircularProgressIndicator`s
+(inbox thread pages, a markdown image placeholder, the recommendation
+shelf) turning ungated beside the expressive loader everywhere else, now
+converted (with the markdown test updated to pin the gated glyph at the
+same size); and the title hero's back button and actions capsule wearing
+different glass (0.44/0.18/6dp against 0.42/0.16/8dp), now one treatment.
+No icon was replaced for novelty's sake: engagement hearts, the nav bar
+and the vendored set already shared springs, sizes and meanings.
+
+Not run on a device in this environment; `./gradlew test` is CI's job
+here. The pull feel on a real list - how the figures sit at the pill's edge and
+read at 36dp - is the part that still wants a phone.
+
+### Theme songs, rebuilt (same 2.9.7)
+
+The theme-song feature kept a flat card model: the mapper took the first
+playable video any version offered and threw the rest away, so a mid-season
+opening change was invisible and the first cut played forever under the
+theme's name; insert songs were dropped by the type filter; and a GraphQL
+`errors` answer (HTTP 200, null data) parsed as a successful empty list,
+which the cache then stored — a schema break read exactly like "no themes
+listed". The model is now the service's hierarchy — theme, version
+(episode range, notes, spoiler/NSFW), video source (resolution, size,
+creditless/NC, overlap, Blu-ray, subbed, lyrics, uncen), and the audio
+track attached to each video — with the preferred-source rule (creditless,
+then non-overlapping, then resolution, then id) as one pure function the
+tests pin. Insert songs are kept; unknown types are still dropped.
+
+Caching moved from a memory-only LRU to the house disk tier
+(`SnapshotStore`, the store every other snapshot uses) in front of the
+same LRU. The app has no Room database and that absence is a recorded,
+build-guarded decision, so the seven-day window lives in the same JSON
+snapshots as profiles and lists; there is no migration because the old
+cache never reached disk. Empty answers share the seven-day window —
+they were previously re-asked every ten minutes, which is most of the
+traffic a volunteer service receives from this app. Failures are still
+never stored; a failed refresh over a cached answer keeps the answer and
+flags it. Simultaneous loads for one title share one in-flight request,
+HTTP 429/5xx and connection failures retry twice honouring `Retry-After`
+(capped), and GraphQL errors with no matching candidate throw instead of
+reading as empty.
+
+Presentation gained the two depths the rail lacked: a theme detail sheet
+(version picker, parsed episode coverage with open-ended ranges left open,
+source radio list, audio-only switch only when the chosen video has a
+track, explicit Play) and a browsing sheet grouped by kind with
+All/Openings/Endings/Inserts filters. Both are full-height sheets in the
+person-profile pattern rather than NavHost routes, because the title page
+itself is a hosted sheet, not a destination — threading the nav controller
+through the detail host to push a route would fight that architecture.
+The player dialog is unchanged in behaviour; it now takes a
+`ThemePlaybackSelection` (version + source resolved by the detail) instead
+of the flat card, so its codec probe, fallback and transport were not
+rebuilt. Background audio remains what it was — foreground in the player
+dialog, stopped on close: the app has no media-session service, and
+growing one is a separate feature, not a rebuild of this one.
+
+Not run on a device in this environment; `./gradlew test` is CI's job
+here. The detail sheet's version/source switching against live AnimeThemes
+data and the coverage bar on a long-running show are the parts that still
+want a phone.
+
+### Poster studio: episode headline, synopsis length, spacing fine-tune (same 2.9.7)
+
+The episode count moved out of the metadata run into a measured row beside
+the score (`drawPosterScoreRow` in `PosterBlocks.kt`), with its own ink
+choice (`PosterEpisodeAccent`) and a decorative-only effect behind the type
+(`PosterEpisodeEffect`: swatch, outline, glow — always behind fully drawn
+type, so legibility never depends on the effect). The count is excluded
+from the meta run when headlined, and Banner is the deliberate exception:
+it keeps the count in its facts rail, so it draws the score alone
+(`PosterColumn.score`) rather than printing the number twice. Banner moved
+to `PosterBannerLayout.kt`, taking Editorial's old file back under the
+size ceiling.
+
+Three bugs rode along in the first cut of this work and were fixed before
+it shipped anywhere: `PosterColumn.score` had been renamed to `scoreRow`
+while Banner still called it (and `PosterEpisodeEffect` was used without
+an import); the synopsis editor passed `modifier` twice; and the layouts
+read `content.requestLength`, which did not exist — the length choice now
+lives on `PosterContent`, wired from the edits in `resolvePosterContent`.
+
+Length itself is a request the layout answers within its room: Fit clips
+to two-thirds of the layout cap, Show more takes the cap, and Everything
+is allowed past it (the three previously resolved to two distinct counts,
+so the third chip changed nothing). Synopsis drawing also gained a hard
+floor — the measured text is shrunk to the room above the blocks below it
+instead of trusting the line estimate — and the same floor pattern was
+applied where the estimate-only approach had the same failure: Spotlight's
+kicker anchor, Editorial's left column (custom lines now leave the genre
+chips their room), and Banner's rail (fact values are one line, as the rail
+is designed, instead of wrapping into the synopsis).
+
+Spacing's fine-tune slider multiplies the density starting points in
+`PosterFrame.spacing`, the one place margins and gaps are read from, so
+the slider can no longer move one twice as far as the other.

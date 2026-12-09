@@ -1,5 +1,7 @@
 package com.anisequel.data.repository
 
+import com.anisequel.domain.ui.RefreshAnimationStyle
+
 /**
  * One immutable read of the appearance preferences, so the theme can apply them
  * in a single pass.
@@ -18,6 +20,12 @@ data class ThemeSettings(
     val useDynamicColor: Boolean,
     val paletteId: String = "anisequel",
     val motionStyle: MotionStyle = MotionStyle.DEFAULT,
+    /**
+     * The pull-to-refresh figure, app-wide. Defaults to the expressive morph:
+     * it is the silhouette the loading indicator already speaks, so a fresh
+     * install changes how refresh looks without changing its language.
+     */
+    val refreshAnimationStyle: RefreshAnimationStyle = RefreshAnimationStyle.DEFAULT,
     val trueBlack: Boolean = false,
     val customColorHex: String? = null,
     /**

@@ -35,10 +35,10 @@ class ThemeSongPlayerLandscapeTest {
  fun `the player starts portrait and rotates only on request`() {
  val dialog = codeOnly(File(root, DIALOG).readText())
 
- assertTrue("the theatre is the state", dialog.contains("var theater by remember(theme.label)"))
+ assertTrue("the theatre is the state", dialog.contains("var theater by remember(selection.themeLabel)"))
  assertTrue(
  "opening a video theme stays in the portrait sheet",
- dialog.contains("var theater by remember(theme.label) { mutableStateOf(false) }")
+ dialog.contains("var theater by remember(selection.themeLabel) { mutableStateOf(false) }")
  )
  assertTrue(
  "the fullscreen control is the one that asks for landscape",
@@ -49,7 +49,7 @@ class ThemeSongPlayerLandscapeTest {
  dialog.contains("if (theater && video != null)")
  )
 
- val capture = dialog.indexOf("val initialOrientation = remember(activity, theme.label)")
+ val capture = dialog.indexOf("val initialOrientation = remember(activity, selection.themeLabel)")
  val restore = dialog.indexOf("onDispose { activity?.requestedOrientation = initialOrientation }")
  assertTrue("the orientation in force is captured before it is changed", capture in 0 until restore)
  assertTrue("and restored on the way out", restore > 0)
@@ -90,7 +90,7 @@ class ThemeSongPlayerLandscapeTest {
  )
  assertTrue(
  "the download saves the track the reader is listening to",
- dialog.contains("val downloadPlan = theme.downloadPlan(useAudio)")
+ dialog.contains("val downloadPlan = selection.downloadPlan(useAudio)")
  )
  assertTrue(
  "and it is the platform downloader, into a folder the reader can find",

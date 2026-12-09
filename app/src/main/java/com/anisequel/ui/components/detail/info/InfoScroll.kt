@@ -10,12 +10,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import com.anisequel.data.model.AnimeTheme
 import com.anisequel.data.model.MediaNode
-import com.anisequel.data.model.ThemeSong
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.repository.AniThemes
 import com.anisequel.data.repository.ThemeSongsFetch
@@ -33,7 +33,24 @@ import com.anisequel.data.repository.themeSongsEligible
 internal sealed interface ThemeSongsState {
     data object NotApplicable : ThemeSongsState
     data object Loading : ThemeSongsState
-    data class Loaded(val songs: List<ThemeSong>) : ThemeSongsState
+
+    /**
+     * The themes, with how the answer was reached.
+     *
+     * [isStale] is the cached answer past its freshness window (shown while
+     * the refresh runs, kept if it fails); [refreshFailed] says that refresh
+     * was attempted and missed, so the section can say so without swapping
+     * working themes for an error panel. Both ride along because the old
+     * four states could not tell "fresh", "stale but present" and "kept
+     * after a failed refresh" apart, and the rail guessed wrong at all
+     * three.
+     */
+    data class Loaded(
+        val themes: List<AnimeTheme>,
+        val isStale: Boolean = false,
+        val refreshFailed: Boolean = false
+    ) : ThemeSongsState
+
     data object Failed : ThemeSongsState
 }
 
@@ -46,9 +63,9 @@ internal sealed interface ThemeSongsState {
  * no card to draw.
  */
 internal fun ThemeSongsState.hasThemeRail(): Boolean = when (this) {
- ThemeSongsState.NotApplicable -> false
- ThemeSongsState.Loading, ThemeSongsState.Failed -> true
- is ThemeSongsState.Loaded -> songs.isNotEmpty()
+    ThemeSongsState.NotApplicable -> false
+    ThemeSongsState.Loading, ThemeSongsState.Failed -> true
+    is ThemeSongsState.Loaded -> themes.isNotEmpty()
 }
 
 /**
@@ -71,6 +88,8 @@ internal data class ThemeSongsUiState(
      * again - and without the skeleton that a restart showed for the cache hit.
      */
     val artworkUrl: String?,
+    /** AniList's episode total, for drawing episode coverage honestly (an open range ends at the bar's end, never past known episodes). */
+    val episodeCount: Int?,
     val retry: () -> Unit
 )
 
@@ -95,20 +114,47 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
             else ThemeSongsState.NotApplicable
         )
     }
-    val latestArtwork by rememberUpdatedState(artwork)
+    // The application context only derives the snapshot directory inside the
+    // repository; it is never retained by the store.
+    val appContext = LocalContext.current.applicationContext
     LaunchedEffect(media.namespaceKey, media.type, attempt) {
         if (!themeSongsEligible(media.type)) {
             load = ThemeSongsState.NotApplicable
             return@LaunchedEffect
         }
-        load = ThemeSongsState.Loading
-        load = when (val result = AniThemes.repository().load(media.id, media.type, latestArtwork)) {
-            is ThemeSongsFetch.Success -> ThemeSongsState.Loaded(result.songs)
+        val repository = AniThemes.repository(appContext)
+        // Paint from cache before asking: a title opened yesterday renders
+        // its rail on the first frame (fresh, or stale-while-revalidating)
+        // instead of flashing the skeleton at a reader who has seen these
+        // themes before. Only a cold title shows Loading.
+        val cached = repository.cached(media.id, media.type)
+        if (cached != null) {
+            load = ThemeSongsState.Loaded(cached.themes, isStale = cached.isStale)
+        } else if (attempt == 0) {
+            load = ThemeSongsState.Loading
+        }
+        // The artwork no longer travels into the fetch at all — the section
+        // draws the page's live art, so a banner arriving late is a repaint.
+        load = when (val result = repository.load(media.id, media.type, forceRefresh = attempt > 0)) {
+            is ThemeSongsFetch.Success -> ThemeSongsState.Loaded(
+                themes = result.themes,
+                isStale = result.isStale,
+                refreshFailed = result.refreshFailed
+            )
+            // A failed refresh over a cached answer keeps the rail (the
+            // repository already folded that in as Success); Failure here
+            // means there was never anything to show.
             ThemeSongsFetch.Failure -> ThemeSongsState.Failed
         }
     }
-    return remember(load, artwork) {
-        ThemeSongsUiState(state = load, artworkUrl = artwork, retry = { attempt += 1 })
+    val episodeCount = media.episodes
+    return remember(load, artwork, episodeCount) {
+        ThemeSongsUiState(
+            state = load,
+            artworkUrl = artwork,
+            episodeCount = episodeCount,
+            retry = { attempt += 1 }
+        )
     }
 }
 

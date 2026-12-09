@@ -1,253 +1,442 @@
 package com.anisequel
 
-import com.anisequel.data.model.themeSongsShowEndings
+import com.anisequel.data.model.AnimeTheme
+import com.anisequel.data.model.ThemeKind
+import com.anisequel.data.model.ThemeVersion
+import com.anisequel.data.model.ThemeVideoSource
+import com.anisequel.data.model.playbackSelection
+import com.anisequel.data.model.preferredThemeVideo
+import com.anisequel.data.model.resolveThemeKindFilter
+import com.anisequel.data.model.sortedForDisplay
 import com.anisequel.data.model.themeSongsSummary
+import com.anisequel.data.network.ANIME_THEMES_GRAPHQL_URL
 import com.anisequel.data.network.AnimeThemeArtistDto
 import com.anisequel.data.network.AnimeThemeArtistNameDto
 import com.anisequel.data.network.AnimeThemeAudioDto
-import com.anisequel.data.network.AnimeThemeDto
-import com.anisequel.data.network.AnimeThemeEntryDto
 import com.anisequel.data.network.AnimeThemeEntryGraphQlDto
 import com.anisequel.data.network.AnimeThemeGraphQlDto
 import com.anisequel.data.network.AnimeThemePerformanceDto
-import com.anisequel.data.network.AnimeThemeSongDto
 import com.anisequel.data.network.AnimeThemeSongGraphQlDto
 import com.anisequel.data.network.AnimeThemeTitleDto
 import com.anisequel.data.network.AnimeThemeVideoConnectionDto
-import com.anisequel.data.network.AnimeThemeVideoDto
 import com.anisequel.data.network.AnimeThemeVideoGraphQlDto
-import com.anisequel.data.network.ANIME_THEMES_GRAPHQL_URL
 import com.anisequel.data.network.AnimeThemesGraphQlAnimeDto
+import com.anisequel.data.network.AnimeThemesGraphQlDataDto
+import com.anisequel.data.network.AnimeThemesGraphQlErrorDto
+import com.anisequel.data.network.AnimeThemesGraphQlResponse
 import com.anisequel.data.network.AnimeThemesResourceConnectionDto
 import com.anisequel.data.network.AnimeThemesResourceDto
 import com.anisequel.data.network.hasAniListResource
-import com.anisequel.data.network.toDto
-import com.anisequel.data.network.toThemeSongs
+import com.anisequel.data.network.themesFromGraphQl
+import com.anisequel.data.network.toAnimeThemes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 /**
- * The anime title page's opening/ending row, mapped from AnimeThemes' GraphQL.
+ * The theme hierarchy, mapped from AnimeThemes' GraphQL.
  *
- * The section is the only part of the page fed by a service other than AniList,
- * and the response has three shapes that bite in review rather than on a device:
- * a theme whose `sequence` is null while its slug is `OP1`, a theme that carries
- * several broadcast versions under one slug, and a theme whose entries have no
- * video at all. All three are ordinary in the fetched examples, so they are pinned
- * here where a network is not needed.
+ * The rebuild's contract in tests: no version or source is discarded on
+ * the way in (the old mapper kept the first playable video and dropped
+ * the rest, which played OP1 v1's file under OP1's name forever), insert
+ * songs exist, a GraphQL `errors` answer is a failure and never an empty
+ * success an unsuspecting cache could store, and the preferred-source
+ * rule chooses creditless/non-overlap/higher-resolution in that order.
  */
 class ThemeSongsTest {
 
-    private fun theme(
+    private fun anime(
+        vararg themes: AnimeThemeGraphQlDto,
+        externalId: Int = 16498,
+        site: String = "ANILIST"
+    ) = AnimeThemesGraphQlAnimeDto(
+        id = 99,
+        slug = "shingeki-no-kyojin",
+        resources = AnimeThemesResourceConnectionDto(
+            nodes = listOf(AnimeThemesResourceDto(site = site, externalId = externalId))
+        ),
+        animethemes = themes.toList()
+    )
+
+    private fun graphQlTheme(
         type: String?,
         slug: String? = null,
         sequence: Int? = null,
         title: String? = null,
-        videos: List<String?> = listOf("https://v.animethemes.moe/x.webm")
-    ) = AnimeThemeDto(
+        artists: List<String> = emptyList(),
+        entries: List<AnimeThemeEntryGraphQlDto> = listOf(
+            AnimeThemeEntryGraphQlDto(
+                episodes = "1-12",
+                videos = AnimeThemeVideoConnectionDto(
+                    nodes = listOf(AnimeThemeVideoGraphQlDto(link = "https://v/x.webm"))
+                )
+            )
+        )
+    ) = AnimeThemeGraphQlDto(
+        id = 1,
         type = type,
-        slug = slug,
         sequence = sequence,
-        song = title?.let { AnimeThemeSongDto(it) },
-        animethemeentries = videos.map { AnimeThemeEntryDto(listOf(AnimeThemeVideoDto(it))) }
+        slug = slug,
+        song = AnimeThemeSongGraphQlDto(
+            title = title?.let { AnimeThemeTitleDto(romaji = it) },
+            performances = artists.map { name ->
+                AnimeThemePerformanceDto(
+                    AnimeThemeArtistDto(AnimeThemeArtistNameDto(main = name))
+                )
+            }
+        ),
+        animethemeentries = entries
     )
 
     @Test
-    fun `openings sort before endings and keep their own labels`() {
-        val songs = listOf(
-            theme("ED", slug = "ED1"),
-            theme("OP", slug = "OP2"),
-            theme("OP", slug = "OP1")
-        ).toThemeSongs(fallbackArt = "cover")
+    fun `openings endings and inserts sort by kind then sequence`() {
+        val themes = anime(
+            graphQlTheme("ED", slug = "ED1"),
+            graphQlTheme("IN", slug = "IN2"),
+            graphQlTheme("OP", slug = "OP10"),
+            graphQlTheme("OP", slug = "OP2"),
+            graphQlTheme("IN", slug = "IN1")
+        ).toAnimeThemes()
 
-        assertEquals(listOf("OP1", "OP2", "ED1"), songs.map { it.label })
-        assertEquals(listOf(true, true, false), songs.map { it.isOpening })
+        assertEquals(
+            listOf("OP2", "OP10", "ED1", "IN1", "IN2"),
+            themes.map { it.label }
+        )
+        assertEquals(
+            listOf(
+                ThemeKind.OPENING, ThemeKind.OPENING, ThemeKind.ENDING,
+                ThemeKind.INSERT, ThemeKind.INSERT
+            ),
+            themes.map { it.type }
+        )
     }
 
     @Test
     fun `a null sequence falls back to the slug, then to the type`() {
-        // Documented as nullable, and the fetched examples include an ED whose
-        // sequence is null while its slug is ED1.
         assertEquals(
             "ED1",
-            listOf(theme("ED", slug = "ED1", sequence = null))
-                .toThemeSongs(null).single().label
+            anime(graphQlTheme("ED", slug = "ED1", sequence = null))
+                .toAnimeThemes().single().label
         )
         assertEquals(
             "OP2",
-            listOf(theme("OP", sequence = 2))
-                .toThemeSongs(null).single().label
+            anime(graphQlTheme("OP", sequence = 2)).toAnimeThemes().single().label
         )
         assertEquals(
             "OP",
-            listOf(theme("OP"))
-                .toThemeSongs(null).single().label
+            anime(graphQlTheme("OP")).toAnimeThemes().single().label
         )
     }
 
     @Test
-    fun `several versions of one theme are one card`() {
-        val songs = listOf(
-            theme("OP", slug = "OP1", videos = listOf("a.webm", "b.webm")),
-            theme("OP", slug = "OP1", videos = listOf("c.webm"))
-        ).toThemeSongs(null)
+    fun `every version and every source survives the mapping`() {
+        val theme = anime(
+            graphQlTheme(
+                "OP", slug = "OP1",
+                entries = listOf(
+                    AnimeThemeEntryGraphQlDto(
+                        id = 10, version = 1, episodes = "1-12",
+                        videos = AnimeThemeVideoConnectionDto(
+                            nodes = listOf(
+                                AnimeThemeVideoGraphQlDto(
+                                    id = 100, link = "https://v/v1-720.webm",
+                                    resolution = 720,
+                                    audio = AnimeThemeAudioDto(
+                                        id = 200, link = "https://a/v1.ogg", size = 4_000_000L
+                                    )
+                                ),
+                                AnimeThemeVideoGraphQlDto(
+                                    id = 101, link = "https://v/v1-1080nc.webm",
+                                    resolution = 1080, nc = true, size = 25_000_000L
+                                )
+                            )
+                        )
+                    ),
+                    AnimeThemeEntryGraphQlDto(
+                        id = 11, version = 2, episodes = "13-", spoiler = true,
+                        videos = AnimeThemeVideoConnectionDto(
+                            nodes = listOf(
+                                AnimeThemeVideoGraphQlDto(
+                                    id = 102, link = "https://v/v2.webm", creditless = true
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        ).toAnimeThemes().single()
 
-        assertEquals(1, songs.size)
-        // The first playable video wins; the card has room for one.
-        assertEquals("a.webm", songs.single().videoUrl)
+        assertEquals("shingeki-no-kyojin", theme.sourceSlug)
+        assertEquals("https://animethemes.moe/anime/shingeki-no-kyojin", theme.sourceUrl)
+        assertEquals(2, theme.versions.size)
+        assertEquals(listOf(1, 2), theme.versions.map { it.version })
+        assertEquals(listOf("1-12", "13-"), theme.versions.map { it.episodes })
+        assertEquals(2, theme.versions[0].videos.size)
+        assertEquals(720, theme.versions[0].videos[0].resolution)
+        assertEquals("https://a/v1.ogg", theme.versions[0].videos[0].audio?.link)
+        assertTrue(theme.versions[0].videos[1].isCreditless)
+        assertTrue(theme.versions[1].spoiler)
+        assertTrue(theme.hasSpoiler)
     }
 
     @Test
-    fun `a theme without a video is still listed`() {
-        val song = theme("OP", slug = "OP1", title = "Guren no Yumiya", videos = listOf(null))
-            .let { listOf(it).toThemeSongs(null).single() }
+    fun `duplicate performers are credited once`() {
+        val theme = anime(
+            graphQlTheme("ED", slug = "ED1", artists = listOf("LiSA", "LiSA", "  "))
+        ).toAnimeThemes().single()
 
-        assertNull(song.videoUrl)
-        assertEquals("Guren no Yumiya", song.title)
+        assertEquals(listOf("LiSA"), theme.song.artists.map { it.name })
+        assertEquals("LiSA", theme.artistLine)
     }
 
     @Test
-    fun `anything that is not an opening or ending is dropped`() {
+    fun `a theme without a video is still listed and unplayable`() {
+        val theme = anime(
+            graphQlTheme(
+                "OP", slug = "OP1", title = "Guren no Yumiya",
+                entries = listOf(
+                    AnimeThemeEntryGraphQlDto(
+                        videos = AnimeThemeVideoConnectionDto(
+                            nodes = listOf(AnimeThemeVideoGraphQlDto(link = null))
+                        )
+                    )
+                )
+            )
+        ).toAnimeThemes().single()
+
+        assertFalse(theme.isPlayable)
+        assertEquals("Guren no Yumiya", theme.title)
+        assertNull(theme.preferredVideo)
+    }
+
+    @Test
+    fun `unknown and missing theme types are dropped, inserts are not`() {
+        val themes = anime(
+            graphQlTheme("BZ", slug = "BZ1"),
+            graphQlTheme(null, slug = "OP9"),
+            graphQlTheme("IN", slug = "IN1")
+        ).toAnimeThemes()
+
+        assertEquals(listOf("IN1"), themes.map { it.label })
+    }
+
+    @Test
+    fun `missing relationships map to empty, never crash`() {
+        val theme = anime(
+            AnimeThemeGraphQlDto(id = 5, type = "OP", slug = "OP1")
+        ).toAnimeThemes().single()
+
+        assertTrue(theme.versions.isEmpty())
+        assertEquals(emptyList<String>(), theme.song.artists.map { it.name })
+        assertFalse(theme.isPlayable)
+    }
+
+    @Test
+    fun `the header counts openings endings and inserts separately`() {
+        val themes = anime(
+            graphQlTheme("OP", slug = "OP1"),
+            graphQlTheme("OP", slug = "OP2"),
+            graphQlTheme("ED", slug = "ED1"),
+            graphQlTheme("IN", slug = "IN1")
+        ).toAnimeThemes()
+
+        assertEquals("2 openings · 1 ending · 1 insert", themes.themeSongsSummary())
+        assertEquals("1 opening", themes.take(1).themeSongsSummary())
+    }
+
+    @Test
+    fun `the filter follows the themes that survived a refresh`() {
+        val both = anime(graphQlTheme("OP", slug = "OP1"), graphQlTheme("ED", slug = "ED1"))
+            .toAnimeThemes()
+        val openingsOnly = anime(graphQlTheme("OP", slug = "OP1")).toAnimeThemes()
+
+        assertEquals(ThemeKind.ENDING, resolveThemeKindFilter(ThemeKind.ENDING, both))
+        assertNull(resolveThemeKindFilter(null, both))
+        // A refresh can empty the kind the reader had up; the choice
+        // resolves to a kind that still has themes instead of an empty rail.
         assertEquals(
-            emptyList<Any>(),
-            listOf(theme("IN", slug = "IN1"), theme(null, slug = "OP9"))
-                .toThemeSongs(null)
+            ThemeKind.OPENING,
+            resolveThemeKindFilter(ThemeKind.ENDING, openingsOnly)
+        )
+        assertEquals(
+            ThemeKind.OPENING,
+            resolveThemeKindFilter(ThemeKind.INSERT, openingsOnly)
         )
     }
 
     @Test
-    fun `the card art is the title's own, not the service's cover`() {
-        val songs = listOf(theme("OP", slug = "OP1")).toThemeSongs("https://anilist/banner.jpg")
+    fun `the GraphQL endpoint is the documented one`() {
+        assertEquals("https://graphql.animethemes.moe/", ANIME_THEMES_GRAPHQL_URL)
+    }
 
-        assertEquals("https://anilist/banner.jpg", songs.single().artworkUrl)
+    /**
+     * A rejected GraphQL query answers HTTP 200 with `errors` and null
+     * data. Reading that as an empty list — the old behaviour — filed a
+     * schema break under "this anime has no themes" in the cache.
+     */
+    @Test
+    fun `a GraphQL errors answer is a failure, not an empty success`() {
+        val rejected = AnimeThemesGraphQlResponse(
+            data = null,
+            errors = listOf(AnimeThemesGraphQlErrorDto(message = "Field 'slug' doesn't exist"))
+        )
+
+        val failure = assertThrows(IOException::class.java) {
+            themesFromGraphQl(rejected, anilistId = 16498)
+        }
+        assertTrue(failure.message.orEmpty().contains("slug"))
     }
 
     @Test
-    fun `the header counts openings and endings separately`() {
-        val songs = listOf(
-            theme("OP", slug = "OP1"),
-            theme("OP", slug = "OP2"),
-            theme("ED", slug = "ED1"),
-            theme("ED", slug = "ED2")
-        ).toThemeSongs(null)
-
-        assertEquals("2 openings · 2 endings", songs.themeSongsSummary())
-        assertEquals("1 opening", songs.take(1).themeSongsSummary())
-        assertEquals("1 ending", songs.drop(2).take(1).themeSongsSummary())
- }
-
- @Test
- fun `the tab follows the themes that survived a refresh`() {
- val both = listOf(
- theme("OP", slug = "OP1"),
- theme("ED", slug = "ED1")
- ).toThemeSongs(null)
- val openingsOnly = listOf(theme("OP", slug = "OP1")).toThemeSongs(null)
- val endingsOnly = listOf(theme("ED", slug = "ED1")).toThemeSongs(null)
-
- assertFalse(both.themeSongsShowEndings(selectedEndings = false))
- assertTrue(both.themeSongsShowEndings(selectedEndings = true))
- // A refresh can empty the side the reader had up. The flag is a
- // preference, not a promise, so the rail resolves back to the side that
- // still has cards instead of drawing an empty row under an Endings chip.
- assertFalse(openingsOnly.themeSongsShowEndings(selectedEndings = true))
- assertTrue(endingsOnly.themeSongsShowEndings(selectedEndings = false))
- }
-
- @Test
- fun `the GraphQL endpoint is the documented one`() {
- assertEquals("https://graphql.animethemes.moe/", ANIME_THEMES_GRAPHQL_URL)
- }
-
- /**
-  * The GraphQL shape is the one the request now reads. Its performer, audio and
-  * episode fields are what the card and the player draw, and the JSON:API model
-  * never had any of them - so the mapping is pinned here rather than by a
-  * network test.
-  */
- @Test
- fun `the GraphQL mapper keeps the artist, audio and episode range`() {
- val anime = AnimeThemesGraphQlAnimeDto(
- id = 16498,
- resources = AnimeThemesResourceConnectionDto(
- nodes = listOf(AnimeThemesResourceDto(site = "ANILIST", externalId = 16498))
- ),
- animethemes = listOf(
- AnimeThemeGraphQlDto(
- id = 1,
- type = "ED",
- sequence = 1,
- slug = "ED1",
- song = AnimeThemeSongGraphQlDto(
- title = AnimeThemeTitleDto(romaji = "Utsukushiki Zankoku na Sekai"),
- performances = listOf(
- AnimeThemePerformanceDto(
- artist = AnimeThemeArtistDto(
- name = AnimeThemeArtistNameDto(main = "Youko Hikasa")
- )
- )
- )
- ),
- animethemeentries = listOf(
- AnimeThemeEntryGraphQlDto(
- episodes = "1-13",
- spoiler = true,
- videos = AnimeThemeVideoConnectionDto(
- nodes = listOf(
- AnimeThemeVideoGraphQlDto(
- link = "https://v.animethemes.moe/x.webm",
- audio = AnimeThemeAudioDto(link = "https://a.animethemes.moe/x.ogg")
- )
- )
- )
- )
- )
- )
- )
- )
-
- val song = anime.animethemes.orEmpty().map { it.toDto() }.toThemeSongs("cover").single()
-
- assertEquals("Youko Hikasa", song.artist)
- assertEquals("https://a.animethemes.moe/x.ogg", song.audioUrl)
- assertEquals("1-13", song.episodes)
- assertTrue(song.spoiler)
- }
-
- /**
-  * The service can answer with a title of a different namespace under the same
-  * id. The resource mapping is the only field that disproves it, so an answer
-  * without a matching ANILIST resource must never become a card.
-  */
- @Test
- fun `the mapper refuses a candidate whose AniList resource does not match`() {
- val wrongSite = AnimeThemesGraphQlAnimeDto(
- id = 7,
- resources = AnimeThemesResourceConnectionDto(
- nodes = listOf(AnimeThemesResourceDto(site = "MAL", externalId = 7))
- )
- )
- val wrongId = AnimeThemesGraphQlAnimeDto(
- id = 7,
- resources = AnimeThemesResourceConnectionDto(
- nodes = listOf(AnimeThemesResourceDto(site = "ANILIST", externalId = 8))
- )
- )
- val right = AnimeThemesGraphQlAnimeDto(
- id = 7,
- resources = AnimeThemesResourceConnectionDto(
- nodes = listOf(
- AnimeThemesResourceDto(site = "MAL", externalId = 7),
- AnimeThemesResourceDto(site = "ANILIST", externalId = 7)
- )
- )
- )
-
- assertFalse(wrongSite.hasAniListResource(7))
- assertFalse(wrongId.hasAniListResource(7))
- assertTrue(right.hasAniListResource(7))
- }
+    fun `a genuine empty answer stays empty`() {
+        assertEquals(
+            emptyList<AnimeTheme>(),
+            themesFromGraphQl(AnimeThemesGraphQlResponse(data = AnimeThemesGraphQlDataDto()), 1)
+        )
+        assertEquals(
+            emptyList<AnimeTheme>(),
+            themesFromGraphQl(
+                AnimeThemesGraphQlResponse(
+                    data = AnimeThemesGraphQlDataDto(anime = listOf(anime()))
+                ),
+                16498
+            )
+        )
     }
+
+    @Test
+    fun `errors beside a matching candidate still parse the candidate`() {
+        val parsed = AnimeThemesGraphQlResponse(
+            data = AnimeThemesGraphQlDataDto(
+                anime = listOf(anime(graphQlTheme("OP", slug = "OP1")))
+            ),
+            errors = listOf(AnimeThemesGraphQlErrorDto(message = "partial"))
+        )
+
+        assertEquals(listOf("OP1"), themesFromGraphQl(parsed, 16498).map { it.label })
+    }
+
+    /**
+     * The service can answer with a title of a different namespace under
+     * the same id. The resource mapping is the only field that disproves
+     * it, so an answer without a matching ANILIST resource is discarded —
+     * and thanks to the errors rule above, still an honest empty, not a
+     * failure: the mapping simply is not there.
+     */
+    @Test
+    fun `a candidate without the AniList resource never becomes a theme`() {
+        val wrongSite = AnimeThemesGraphQlAnimeDto(
+            id = 7,
+            resources = AnimeThemesResourceConnectionDto(
+                nodes = listOf(AnimeThemesResourceDto(site = "MAL", externalId = 7))
+            ),
+            animethemes = listOf(graphQlTheme("OP", slug = "OP1"))
+        )
+        val wrongId = AnimeThemesGraphQlAnimeDto(
+            id = 7,
+            resources = AnimeThemesResourceConnectionDto(
+                nodes = listOf(AnimeThemesResourceDto(site = "ANILIST", externalId = 8))
+            ),
+            animethemes = listOf(graphQlTheme("OP", slug = "OP1"))
+        )
+
+        assertFalse(wrongSite.hasAniListResource(7))
+        assertFalse(wrongId.hasAniListResource(7))
+        assertTrue(anime().hasAniListResource(16498))
+        assertEquals(
+            emptyList<AnimeTheme>(),
+            themesFromGraphQl(
+                AnimeThemesGraphQlResponse(
+                    data = AnimeThemesGraphQlDataDto(anime = listOf(wrongSite, wrongId))
+                ),
+                7
+            )
+        )
+    }
+
+    @Test
+    fun `the preferred source is creditless, then non-overlapping, then resolution`() {
+        fun video(
+            id: Int, link: String, resolution: Int? = null,
+            creditless: Boolean = false, overlap: Boolean = false, bluray: Boolean = false
+        ) = ThemeVideoSource(
+            id = id, link = link, resolution = resolution,
+            creditless = creditless, overlap = overlap, bluray = bluray
+        )
+
+        // Creditless wins even at lower resolution.
+        assertEquals(
+            "nc",
+            preferredThemeVideo(
+                listOf(video(1, "hd", 1080), video(2, "nc", 720, creditless = true))
+            )?.link
+        )
+        // A normal cut wins over an overlapping one at the same creditless state.
+        assertEquals(
+            "normal",
+            preferredThemeVideo(
+                listOf(video(1, "overlap", 1080, overlap = true), video(2, "normal", 720))
+            )?.link
+        )
+        // Then resolution, then the service id as the stable tie-break.
+        assertEquals(
+            "1080",
+            preferredThemeVideo(listOf(video(1, "720", 720), video(2, "1080", 1080)))?.link
+        )
+        assertEquals(
+            "first",
+            preferredThemeVideo(listOf(video(3, "second"), video(1, "first")))?.link
+        )
+        // Unplayable entries never win.
+        assertNull(preferredThemeVideo(listOf(video(1, ""), video(2, "  "))))
+    }
+
+    @Test
+    fun `a selection carries the chosen version source and its audio`() {
+        val v1 = ThemeVersion(
+            id = 10, version = 1, episodes = "1-12",
+            videos = listOf(
+                ThemeVideoSource(
+                    id = 100, link = "https://v/720.webm", resolution = 720,
+                    audio = com.anisequel.data.model.ThemeAudioSource(
+                        link = "https://a/song.ogg"
+                    )
+                )
+            )
+        )
+        val v2 = ThemeVersion(
+            id = 11, version = 2, episodes = "13-",
+            videos = listOf(ThemeVideoSource(id = 101, link = "https://v/v2.webm"))
+        )
+        val theme = AnimeTheme(
+            type = ThemeKind.OPENING, slug = "OP1",
+            versions = listOf(v1, v2)
+        )
+
+        val second = theme.playbackSelection(v2, artworkUrl = "https://art/x.jpg")
+        assertEquals("https://v/v2.webm", second.videoUrl)
+        assertEquals("13-", second.episodesLabel)
+        assertNull(second.audioUrl)
+        assertEquals("https://art/x.jpg", second.artworkUrl)
+
+        val firstAudio = theme.playbackSelection(v1, audioOnly = true)
+        assertEquals("https://a/song.ogg", firstAudio.audioUrl)
+        assertTrue(firstAudio.audioOnly)
+
+        // Audio-only for a video with no track stays video: no fabricated option.
+        assertFalse(theme.playbackSelection(v2, audioOnly = true).audioOnly)
+    }
+
+    @Test
+    fun `sortedForDisplay is stable across kinds on domain values`() {
+        val themes = listOf(
+            AnimeTheme(type = ThemeKind.INSERT, slug = "IN1"),
+            AnimeTheme(type = ThemeKind.OPENING, slug = "OP1")
+        )
+        assertEquals(listOf("OP1", "IN1"), themes.sortedForDisplay().map { it.label })
+    }
+}
