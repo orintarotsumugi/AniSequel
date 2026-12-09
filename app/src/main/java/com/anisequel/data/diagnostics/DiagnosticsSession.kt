@@ -158,6 +158,9 @@ object DiagnosticsSession {
         running = true
         stats.reset()
         warnings.clear()
+        // The theme-loading counters ride the same switch: measured only
+        // under the consent that arms the frames, cleared with them.
+        AnimeThemesStats.setRecording(true)
         lastFrameNanos = 0L
         flushContext = app
 
@@ -195,6 +198,7 @@ object DiagnosticsSession {
         }
         if (flush) flush(context)
         running = false
+        AnimeThemesStats.setRecording(false)
         val app = context.applicationContext
         runCatching { Choreographer.getInstance().removeFrameCallback(frameCallback) }
         runCatching { app.unregisterComponentCallbacks(trimCallbacks) }
@@ -229,15 +233,28 @@ object DiagnosticsSession {
      * session never ran, which keeps an old-style report byte-identical.
      */
     fun crashSections(): String = runCatching {
-        buildSessionSections(stats.snapshot(), warnings.entries())
+        joinSections(
+            buildSessionSections(stats.snapshot(), warnings.entries()),
+            AnimeThemesStats.section()
+        )
     }.getOrDefault("")
 
     /** The session report as it stands right now, header included. */
-    fun liveReport(context: Context): String = buildSessionReport(
-        header = CrashReports.header(context),
-        stats = stats.snapshot(),
-        warnings = warnings.entries()
+    fun liveReport(context: Context): String = joinSections(
+        buildSessionReport(
+            header = CrashReports.header(context),
+            stats = stats.snapshot(),
+            warnings = warnings.entries()
+        ),
+        AnimeThemesStats.section()
     )
+
+    /** Two report sections under one blank line; either may be empty. */
+    private fun joinSections(first: String, second: String): String = when {
+        first.isBlank() -> second
+        second.isBlank() -> first
+        else -> "$first\n\n$second"
+    }
 
     /** Whether the log holds anything a reader would call a warning. */
     fun hasWarnings(): Boolean = warnings.size() > 0
