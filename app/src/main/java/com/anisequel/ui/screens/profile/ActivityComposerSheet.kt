@@ -191,7 +191,9 @@ internal fun ActivityComposerSheet(
                 maxLength = ContentLimits.STATUS_MAX,
                 subjectNoun = "activity",
                 placeholder = "What are you watching, reading or thinking about?",
-                tagPrefix = "activity_composer"
+                tagPrefix = "activity_composer",
+                onCancel = onDismiss,
+                onSubmit = onSubmit
             )
         }
     }

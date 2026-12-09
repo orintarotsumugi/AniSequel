@@ -640,7 +640,7 @@ private fun MessageReplyComposer(
     // the first, and a rotation must not lose the one being typed. The value is
     // the shared composer's TextFieldValue, so the caret and selection survive a
     // rotation with the text.
-    var draft by rememberSaveable(messageId, saver = TextFieldValue.Saver) {
+    var draft by rememberSaveable(messageId, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
     }
     var isPrivate by rememberSaveable(messageId) { mutableStateOf(true) }
