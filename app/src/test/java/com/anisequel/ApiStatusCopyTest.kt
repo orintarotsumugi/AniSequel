@@ -54,8 +54,8 @@ class ApiStatusCopyTest {
 
         assertTrue(
             "the server-down pool has shrunk to ${server.quips.size} lines; " +
-                "it was deliberately forty-plus",
-            server.quips.size >= 40
+                "it was deliberately a hundred-plus",
+            server.quips.size >= 100
         )
         // Offline is the same pool plus its own lines, because the reader's
         // experience is "no answer" in both cases.
@@ -63,6 +63,26 @@ class ApiStatusCopyTest {
         assertTrue(
             "the line the feature was asked for is gone",
             server.quips.contains("Shhh. Ani-chan is sleeping.")
+        )
+    }
+
+    @Test
+    fun `the missing-thing pool stays large enough to vary by subject`() {
+        // One pool serves every missing credit and empty cast list, seeded per
+        // subject: ten lines meant the same handful of jokes for every missing
+        // thing in the catalogue, which is the loop this pool exists to break.
+        assertTrue(
+            "the missing-thing pool has shrunk to ${MISSING_THING_JOKES.size} lines",
+            MISSING_THING_JOKES.size >= 15
+        )
+        assertEquals(
+            "the missing-thing pool repeats a line",
+            MISSING_THING_JOKES.size,
+            MISSING_THING_JOKES.distinct().size
+        )
+        assertTrue(
+            "the missing-thing pool picked a line for an empty seed",
+            missingThingJoke("").isNotBlank()
         )
     }
 

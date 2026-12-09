@@ -185,7 +185,11 @@ fun AniListErrorKind.friendlyCopy(): ApiErrorCopy = when (this) {
             "The token had a good run.",
             "You are logged out - emotionally and technically.",
             "Ani-chan needs to see some ID.",
-            "The session packed its bags and left a note."
+            "The session packed its bags and left a note.",
+            "The token retired early. It had earned it, reportedly.",
+            "Ani-chan misplaced your name the way it misplaces sequels: permanently.",
+            "Session expired, like a limited-time offer nobody wanted.",
+            "Your login did a vanishing act. The list, heroically, stayed."
         )
     )
 
@@ -261,7 +265,13 @@ fun AniListErrorKind.friendlyCopy(): ApiErrorCopy = when (this) {
             "Some credits are listed under 'mystery guest', and the mystery won.",
             "Ani-chan's filing cabinet has a drawer labelled exactly this. It is empty.",
             "Not hidden. Not deleted. Just never written down.",
-            "Ani-chan asked the credits department. They shrugged in unison."
+            "Ani-chan asked the credits department. They shrugged in unison.",
+            "The username is a ghost story with no narrator left to tell it.",
+            "Ani-chan checked whether they were banned, deleted or fictional. All three remain possible.",
+            "That account's last words were 'great filler arc, actually'. Then silence, forever.",
+            "The profile dissolved the way a villain dissolves at the end of an episode: completely, and mid-monologue.",
+            "AniList keeps a small cemetery for deleted accounts. This one does not even qualify for a grave.",
+            "No user. No list. Just a username-shaped hole in the internet."
         )
     )
 
@@ -280,7 +290,11 @@ fun AniListErrorKind.friendlyCopy(): ApiErrorCopy = when (this) {
             "Some shelves are not for browsing.",
             "This one is between them and AniList.",
             "Ani-chan was told to come back with a warrant.",
-            "The list exists. Your invitation does not."
+            "The list exists. Your invitation does not.",
+            "Behind that door is a watchlist guarded by a dragon with excellent boundaries.",
+            "The list exists. You just are not in the will.",
+            "Private profile: the one cliffhanger AniList refuses to resolve for you.",
+            "Ani-chan pressed its ear to the door. The list pressed back, silently."
         )
     )
 
@@ -295,7 +309,11 @@ fun AniListErrorKind.friendlyCopy(): ApiErrorCopy = when (this) {
             "We asked for a list and got a riddle.",
             "The parser looked at it and went home.",
             "Looks like a list. Smells like a list. Refuses to parse like one.",
-            "Ani-chan sent a haiku instead of a schema."
+            "Ani-chan sent a haiku instead of a schema.",
+            "The reply arrived decoded wrong, like a badly dubbed funeral scene.",
+            "AniList sent a puzzle box with no puzzle. Just the box, and disappointment.",
+            "That JSON had the right family name and none of the fingerprints.",
+            "The schema said goodbye before the data even arrived."
         )
     )
 
@@ -309,7 +327,11 @@ fun AniListErrorKind.friendlyCopy(): ApiErrorCopy = when (this) {
             "That request made sense right up until it did not.",
             "This one is our bug, not yours.",
             "We wrote the question. AniList disagreed with the grammar.",
-            "The request was declined by the server's taste."
+            "The request was declined by the server's taste.",
+            "Our question got rejected faster than a confession in the final episode.",
+            "The request was so wrong even the error message felt second-hand embarrassment.",
+            "AniList read our question and quietly closed the book.",
+            "We asked politely. The server said no, politely, in red."
         )
     )
 
@@ -324,7 +346,11 @@ fun AniListErrorKind.friendlyCopy(): ApiErrorCopy = when (this) {
             "The API blinked first.",
             "Ani-chan is improvising.",
             "This is either a bug or a very fancy feature.",
-            "The server sent a postcard. No return address."
+            "The server sent a postcard. No return address.",
+            "Something broke in a way that has no name yet. Give it a tragic backstory.",
+            "The error arrived without context, like a mysterious masked character.",
+            "Ani-chan is filing this one under 'mystery', next to its missing socks.",
+            "Nobody knows what that was. It knows. It is not saying."
         )
     )
 }
@@ -348,7 +374,10 @@ fun ApiReachability.friendlyCopy(): ApiErrorCopy = when (this) {
             "The server is up. The watchlist is not going to shrink itself.",
             "All clear. Ani-chan even combed its hair for this.",
             "Reachable, responsive, and mildly smug about it.",
-            "No glue required today."
+            "No glue required today.",
+            "Alive, answering, and pretending the outage was a character-development episode.",
+            "The server returned from the dead. It demands snacks, not congratulations.",
+            "Heartbeats present. Nobody tell the on-call engineer it ever stopped."
         )
     )
 
@@ -385,7 +414,17 @@ val MISSING_THING_JOKES = listOf(
     "That face lives only in the opening theme, apparently.",
     "AniList's records end exactly where this one begins.",
     "Ani-chan would open it if Ani-chan could find it. Ani-chan cannot.",
-    "Somewhere between 'cast' and 'crew', this one fell out."
+    "Somewhere between 'cast' and 'crew', this one fell out.",
+    "AniList has no page for that. Some careers are born cancelled.",
+    "That credit died in the spreadsheet before anyone noticed.",
+    "Ani-chan found the gap in the cast list. It is shaped exactly like this person.",
+    "No record, no body, no credits-sequence appearance. A classic cold case.",
+    "AniList never wrote it down, so officially it never happened. Harsh, but binding.",
+    "That one fell out of the database and the database did not look down.",
+    "The cast list has a hole where that name should be, and the hole is doing fine.",
+    "Ani-chan checked. AniList checked. The name is simply not in either universe.",
+    "Somewhere there is a deleted scene with that credit in it. It stays deleted.",
+    "That credit was written in pencil during production, and production was not careful."
 )
 
 /**
@@ -400,7 +439,7 @@ fun missingThingJoke(seed: String): String =
  * The big one: every joke about AniList not being there.
  *
  * Shared by [AniListErrorKind.SERVER] and every "no answer" result, because the
- * reader's experience is identical in all of them. Nearly seventy lines is not
+ * reader's experience is identical in all of them. A pool this size is not
  * excess: the whole point is that a person hammering Retry does not see the same
  * sentence twice before they give up, and that a joke which lands badly for one
  * reader is not the only one on offer.
@@ -496,7 +535,29 @@ private val DOWN_JOKES = listOf(
     "Ani-chan is on a vision quest. It forgot to bring the response.",
     "The socket is open. The answer is not in it.",
     "Ani-chan is doing that thing where it stands on a cliff until sunrise.",
-    "Ani-chan is waiting for the filler arc to end. So are we."
+    "Ani-chan is waiting for the filler arc to end. So are we.",
+    "The server has flatlined. Ani-chan is doing CPR with a strongly worded retry.",
+    "Requests sent here are buried in the same shallow grave as last season's hype.",
+    "Ani-chan has arranged a small funeral for the uptime graph. It was loved.",
+    "Somewhere, a server just became a cautionary tale told at onboarding.",
+    "The response did not die heroically. It died between a cache miss and a timeout.",
+    "Ani-chan is opening a tiny inquest into the server. The verdict so far: it is dead.",
+    "This request's obituary is one line long: 'It tried.'",
+    "The server entered its final arc without announcing it. Bold choice.",
+    "Ani-chan laid flowers on the status page. It keeps coming back as a zombie.",
+    "Every server has an episode where it dies screaming. This is that episode.",
+    "AniList is not answering because the server attended its own funeral early.",
+    "Somewhere, a load balancer just wrote a will leaving everything to nobody.",
+    "The 500 is not an error code. It is the number of times this server has died this week.",
+    "Ani-chan read the logs at the graveside. The logs were mostly goodbye.",
+    "The request walked into the void and the void sent flowers.",
+    "Development hell is real, and the server has a timeshare there.",
+    "Ani-chan is lighting a candle for the connection. Old habits.",
+    "The server did not pass away peacefully. It took the response with it.",
+    "Here lies the uptime: young, brief, and taken too soon by a Friday deploy.",
+    "Ani-chan is wearing black for the backend. It respects the drip.",
+    "The server's last words were a 504 and a regret about deploying on Friday.",
+    "Flags fly at half-mast over the server room. Business as funeral."
 )
 
 /** Offline deserves its own voice: the problem is the reader's side, not Ani-chan's. */
@@ -510,7 +571,15 @@ private val OFFLINE_JOKES = DOWN_JOKES + listOf(
     "Ani-chan is knocking. Nobody is opening the door.",
     "The router blinkenlights are not speaking API.",
     "The data is out there. Somewhere.",
-    "Your packets went out for cigarettes and did not come back."
+    "Your packets went out for cigarettes and did not come back.",
+    "Your internet has ghosted Ani-chan. Joint custody of the watchlist is denied.",
+    "The connection is not dead. It is simply not returning calls, like a rival studio.",
+    "Offline: the final frontier between you and your backlog. It is winning.",
+    "Your router just entered witness protection. No forwarding address.",
+    "Ani-chan sent the request out with a return ticket. It did not come back.",
+    "Somewhere between your phone and AniList lies a tiny graveyard of undelivered packets.",
+    "The Wi-Fi bars are a mirage. So is the mercy of the queue.",
+    "No signal: Ani-chan is a voice crying in a desert of airplane mode."
 )
 
 /** "240 ms" below a second, "3.2 s" above it. */

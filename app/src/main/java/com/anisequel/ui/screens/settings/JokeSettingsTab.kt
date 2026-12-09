@@ -251,11 +251,12 @@ internal fun JokeSettingsTab(
 /**
  * The real toast, drawn where the reader is choosing how it looks.
  *
- * `visible = true` because this is not an arrival: it is the resting pill. The
- * dismiss and favourite actions are no-ops here - the point of the sample is the
- * name, the stamp, the edge and the line effect, and making the heart work in a
- * settings card would be a second copy of a control that lives on the toast
- * itself. The tag is on the wrapper so it cannot be mistaken for the live pill.
+ * `visible = true` because this is not an arrival: it is the resting pill. It is
+ * drawn non-interactive (`interactive = false` in [JokePillPreview]) - the point
+ * of the sample is the name, the stamp, the edge and the line effect, and making
+ * the heart work in a settings card would be a second copy of a control that
+ * lives on the toast itself. The tag is on the wrapper so it cannot be mistaken
+ * for the live pill.
  */
 @Composable
 private fun JokePillSample(settings: JokeSettings) {
@@ -300,7 +301,10 @@ internal fun JokePillPreview(
     ) {
         JokeToastPill(
             joke = sampleLine,
-            golden = settings.goldenJokesEnabled,
+            // The sample line is an ordinary pool line, so it is drawn ordinary:
+            // styling it golden just because the golden switch is on would show a
+            // gold pill saying a line that will never arrive in gold.
+            golden = false,
             visible = true,
             fromBottom = settings.position == JokePosition.BOTTOM,
             dwell = settings.dwell,
@@ -471,10 +475,14 @@ private fun TextEffectCard(
  *
  * The toast used to hard-code "Ani-chan" and a fixed sparkle. Both are the app's
  * voice rather than a law - the line arrives on the reader's own phone - so they
- * are editable here. The fields stay editable while the master switch is off, like
- * the preview button: a reader auditioning the pill should not have to enable a
- * feature they are still deciding about. Writes are debounced, and compared after
- * trimming, so typing a trailing space does not fight the stored value.
+ * are editable here. These fields stay editable while the master switch is off,
+ * like the preview button and the controls the preview draws with (edge, dwell,
+ * tones, line style): a reader auditioning the pill should not have to enable a
+ * feature they are still deciding about. The scheduling controls - pace, scope,
+ * moments, the arrival tick - stay gated on the switch instead, because they
+ * change when a line arrives rather than what the preview would look like.
+ * Writes are debounced, and compared after trimming, so typing a trailing space
+ * does not fight the stored value.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -612,7 +620,12 @@ private fun PaceCard(
                     SettingsChoiceChip(
                         label = frequency.displayName,
                         selected = settings.frequency == frequency,
-                        enabled = settings.enabled,
+                        // Auditionable while the master switch is off, like the
+                        // dwell below: choosing a pace is part of deciding
+                        // whether to turn jokes on, and a disabled chip is a
+                        // decision the preview cannot rehearse. The switch in
+                        // Persona still gates whether any wait is scheduled.
+                        enabled = true,
                         onClick = { scope.launch { preferences.setFrequency(frequency) } },
                         testTag = "joke_frequency_${frequency.storageValue}"
                     )
@@ -631,7 +644,11 @@ private fun PaceCard(
                 SettingsChoiceChip(
                     label = dwell.displayName,
                     selected = settings.dwell == dwell,
-                    enabled = settings.enabled,
+                    // Editable while off for the preview's sake: the preview
+                    // button promises the dwell above applies even with jokes
+                    // off, which is a promise a disabled chip makes unkept -
+                    // the reader could not change the thing being promised.
+                    enabled = true,
                     onClick = { scope.launch { preferences.setDwell(dwell) } },
                     testTag = "joke_dwell_${dwell.storageValue}"
                 )
@@ -749,7 +766,11 @@ private fun TonesCard(
             SettingsChoiceChip(
                 label = "Mixed",
                 selected = settings.isMixed,
-                enabled = settings.enabled && !settings.isMixed,
+                // Editable while off, like the tone switches below: the preview
+                // draws from these tones, so gating them on the master switch
+                // would make the preview describe a pool the reader cannot
+                // rehearse changing.
+                enabled = !settings.isMixed,
                 onClick = {
                     scope.launch { preferences.setTones(JokeTone.entries.toSet()) }
                 },
@@ -780,7 +801,10 @@ private fun TonesCard(
                     // The last tone on cannot be switched off: an empty pool would
                     // make the toast disappear with no explanation. The repository
                     // refuses the same write, because a UI flag is not a guarantee.
-                    enabled = settings.enabled && !(on && active.size == 1),
+                    // That guard is the only gate: while the master switch is off
+                    // the tones stay editable so the preview button previews the
+                    // pool the reader is choosing, not the one they had.
+                    enabled = !(on && active.size == 1),
                     modifier = Modifier.testTag("joke_tone_${tone.storageValue}")
                 )
             }
