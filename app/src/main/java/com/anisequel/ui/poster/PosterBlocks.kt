@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 import com.anisequel.domain.poster.PosterAlignment
 import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterTheme
 import kotlin.math.roundToInt
 
@@ -141,23 +142,124 @@ internal fun DrawScope.drawPosterMeta(
     return layout.size.height.toFloat()
 }
 
-/** The story. [maxLines] is the layout's decision about how much room is left. */
+/**
+ * The story. [maxLines] is the layout's decision about how much room is left.
+ *
+ * [bottom] is the second half of that decision and the one that was missing: the
+ * layouts computed `maxLines` from the room left *above* the blocks underneath, but
+ * the count was an estimate from a nominal line height, and a story set taller than
+ * that estimate ran straight on under the genres and the crew. Nothing clipped it -
+ * it was drawn on top of them.
+ */
 internal fun DrawScope.drawPosterSynopsis(
     frame: PosterFrame,
     x: Float,
     y: Float,
     width: Float,
     maxLines: Int,
-    baseSize: Float = 30f
+    baseSize: Float = 30f,
+    bottom: Float = Float.MAX_VALUE
 ): Float {
     if (!frame.shows(PosterElement.SYNOPSIS) || maxLines <= 0) return 0f
     val synopsis = frame.content.synopsis ?: return 0f
     val style = frame.typography.body(baseSize * frame.unit).copy(
         color = frame.palette.inkMuted
     )
-    val layout = frame.measurePosterText(synopsis, style, width, maxLines = maxLines)
+    val layout = frame.measurePosterText(
+        synopsis,
+        style,
+        width,
+        maxLines = maxLines.coerceAtLeast(0).let { wanted ->
+            if (bottom == Float.MAX_VALUE) {
+                wanted
+            } else {
+                // Estimated one line at a time so the block shrinks to the room it
+                // actually has, rather than trusting the nominal height.
+                (0..wanted).lastOrNull { lines ->
+                    lines == 0 || frame.measurePosterText(
+                        synopsis,
+                        style,
+                        width,
+                        maxLines = lines
+                    ).size.height <= bottom - y
+                } ?: 0
+            }
+        }
+    )
     drawPosterText(layout, frame.alignedX(layout, x, width), y)
     return layout.size.height.toFloat()
+}
+
+/**
+ * The score and the episode count, side by side, as every layout draws them.
+ *
+ * ## Why this is one function and not two calls per layout
+ *
+ * The two blocks sit in the same row on every poster, and the *six* call sites had
+ * drifted: two drew the score and never the count, one left the count in the
+ * metadata run, and each measured the score at a different size, so the same
+ * title's score was 54, 58, 64, 72 and 92 depending on the layout the reader
+ * happened to pick. Sharing the row is what makes "the episode count is beside the
+ * score" a fact about the poster rather than about one layout.
+ *
+ * ## Why the trailing block is measured, not assumed
+ *
+ * The count is placed from the right edge of the column, so the only question is
+ * whether the score reaches it. Measuring the score twice - once to find out, once
+ * to draw - costs nothing (the measurer caches) and is the difference between a
+ * count placed beside a number and a count drawn through it.
+ */
+internal fun DrawScope.drawPosterScoreRow(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float,
+    baseSize: Float = 76f
+): Float {
+    val count = frame.episodeCount
+    if (count == null) return drawPosterScore(frame, x, y, width, baseSize)
+
+    val numberWidth = episodeNumberWidth(frame, count)
+    // Half the gap between the two, and never less than a hair: on a narrow column
+    // the count is the narrower block and it is the score that gives way.
+    val breathing = 18f * frame.unit
+    val scoreWidth = scoreWidth(frame, baseSize, width)
+    val besideScore = scoreWidth <= 0f || scoreWidth + numberWidth + breathing <= width
+
+    if (!besideScore) {
+        // No room for both on one line, so the count takes its own line under the
+        // score rather than being dropped: the number a reader came for is the last
+        // thing that should disappear when a poster gets narrow.
+        val scoreHeight = drawPosterScore(frame, x, y, width, baseSize)
+        val gap = if (scoreHeight > 0f) breathing else 0f
+        return scoreHeight + gap + drawPosterEpisode(frame, x, y + scoreHeight + gap, width)
+    }
+    val scoreHeight = drawPosterScore(frame, x, y, width, baseSize)
+    val episodeHeight = drawPosterEpisode(
+        frame,
+        x,
+        y,
+        width,
+        alignEnd = true
+    )
+    return maxOf(scoreHeight, episodeHeight)
+}
+
+/** How wide the episode number itself is, without its label or its effect. */
+private fun episodeNumberWidth(frame: PosterFrame, count: String): Float {
+    val style = frame.typography.display(46f * frame.unit)
+    return frame.measurePosterText(count, style, frame.width, maxLines = 1).size.width.toFloat()
+}
+
+/** How wide the score column is, or 0 when there is no score. */
+private fun DrawScope.scoreWidth(frame: PosterFrame, baseSize: Float, width: Float): Float {
+    val score = frame.scoreText() ?: return 0f
+    val rank = frame.rankText()
+    val style = frame.typography.display(baseSize * frame.unit)
+    val widest = listOfNotNull(score, rank).maxOf { value ->
+        frame.measurePosterText(value, style, width, maxLines = 1).size.width.toFloat()
+    }
+    return widest
 }
 
 /** A large score and, under it, the ranking when both are available. */
@@ -196,6 +298,145 @@ internal fun DrawScope.drawPosterScore(
         cursor += layout.size.height.toFloat()
     }
     return cursor - y
+}
+
+/**
+ * The episode headline, sized to sit in the score's row.
+ *
+ * ## Why the row is measured, not assumed
+ *
+ * The score and the count are two blocks that have to share a baseline, and the
+ * layouts never knew how wide either was - so whichever came second was simply
+ * drawn beside the first one's *nominal* width, and a long rank line pushed it
+ * out of the frame. Here both are measured and only the narrower one is placed
+ * from the left; the other keeps the row's edge.
+ *
+ * ## Why the effect is drawn behind the number
+ *
+ * A poster is shared to platforms this app cannot see. An effect that *is* the
+ * legibility - a cut-out number, a stroked-only number - would be unreadable
+ * wherever the background is the same colour as the stroke, so every effect here
+ * is decoration under fully drawn type. That is also why [PosterEpisodeEffect]
+ * has no size presets: a bigger number re-flows the row and pushes the story
+ * down on every poster that did not ask for it.
+ */
+internal fun DrawScope.drawPosterEpisode(
+    frame: PosterFrame,
+    x: Float,
+    y: Float,
+    width: Float,
+    baseSize: Float = 46f,
+    alignEnd: Boolean = false
+): Float {
+    val count = frame.episodeCount ?: return 0f
+    val style = frame.typography.display(baseSize * frame.unit).copy(
+        color = frame.episodeInk,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+    )
+    val layout = frame.measurePosterText(count, style, width, maxLines = 1)
+    val labelStyle = frame.typography.label(18f * frame.unit).copy(
+        color = frame.palette.inkMuted
+    )
+    val label = frame.measurePosterText("EPISODES", labelStyle, width, maxLines = 1)
+    val blockWidth = maxOf(layout.size.width, label.size.width).toFloat()
+    val left = if (alignEnd) x + width - blockWidth else frame.alignedX(layout, x, width)
+    val countLeft = left + (blockWidth - layout.size.width) / 2f
+    val labelLeft = left + (blockWidth - label.size.width) / 2f
+
+    val top = y
+    val countTop = top
+    when (frame.design.episodeEffect) {
+        PosterEpisodeEffect.NONE -> Unit
+        PosterEpisodeEffect.SWATCH -> drawPosterEpisodeSwatch(
+            frame,
+            layout.size.width.toFloat() to layout.size.height.toFloat(),
+            countLeft,
+            countTop
+        )
+        PosterEpisodeEffect.OUTLINE -> drawPosterEpisodeOutline(
+            frame,
+            layout.size.width.toFloat() to layout.size.height.toFloat(),
+            countLeft,
+            countTop,
+            style.color
+        )
+        PosterEpisodeEffect.GLOW -> drawPosterEpisodeGlow(
+            frame,
+            layout.size.width.toFloat() to layout.size.height.toFloat(),
+            countLeft,
+            countTop,
+            style.color
+        )
+    }
+    drawPosterText(layout, countLeft, countTop)
+    val labelTop = countTop + layout.size.height.toFloat() + 2f * frame.unit
+    drawPosterText(label, labelLeft, labelTop)
+    return labelTop + label.size.height - top
+}
+
+/** A tinted capsule behind the number: the flattest of the three effects. */
+private fun DrawScope.drawPosterEpisodeSwatch(
+    frame: PosterFrame,
+    size: Pair<Float, Float>,
+    left: Float,
+    top: Float
+) {
+    val padX = 26f * frame.unit
+    val padY = 10f * frame.unit
+    with(frame) {
+        drawRoundRect(
+            color = palette.accent.copy(alpha = 0.22f),
+            topLeft = Offset(left - padX, top - padY),
+            size = Size(size.first + padX * 2f, size.second + padY * 2f),
+            cornerRadius = CornerRadius((size.second + padY * 2f) / 2f)
+        )
+    }
+}
+
+/** The number's own shape, offset: a printer's misregistration, not a box. */
+private fun DrawScope.drawPosterEpisodeOutline(
+    frame: PosterFrame,
+    size: Pair<Float, Float>,
+    left: Float,
+    top: Float,
+    ink: Color
+) {
+    val offset = 4f * frame.unit
+    with(frame) {
+        drawRoundRect(
+            color = ink.copy(alpha = 0.16f),
+            topLeft = Offset(left + offset, top + offset),
+            size = Size(size.first, size.second),
+            cornerRadius = CornerRadius(12f * unit)
+        )
+        drawRoundRect(
+            color = ink.copy(alpha = 0.30f),
+            topLeft = Offset(left + offset, top + offset),
+            size = Size(size.first, size.second),
+            cornerRadius = CornerRadius(12f * unit),
+            style = Stroke(width = 2f * unit)
+        )
+    }
+}
+
+/** Two soft coats of the headline's own colour, so the number sits in a halo. */
+private fun DrawScope.drawPosterEpisodeGlow(
+    frame: PosterFrame,
+    size: Pair<Float, Float>,
+    left: Float,
+    top: Float,
+    ink: Color
+) {
+    with(frame) {
+        listOf(0.18f to 26f, 0.12f to 13f).forEach { (alpha, spread) ->
+            drawRoundRect(
+                color = ink.copy(alpha = alpha),
+                topLeft = Offset(left - spread * unit, top - spread * unit),
+                size = Size(size.first + spread * 2f * unit, size.second + spread * 2f * unit),
+                cornerRadius = CornerRadius(size.second / 2f + spread * unit)
+            )
+        }
+    }
 }
 
 /** Filled or outlined genre chips, wrapped to [width]. */
@@ -511,13 +752,35 @@ internal class PosterColumn(
         if (height > 0f) y += height + gap * 0.45f
     }
 
-    fun score(baseSize: Float = 68f) {
+    /**
+     * The score and the episode count, in one row.
+     *
+     * Named for the row rather than the score because the count moved into it: a
+     * layout that says `score()` reads as if the count is not its business, which
+     * is exactly how three of the five came to drop it.
+     */
+    /**
+     * The score alone, for the one layout that places the count elsewhere.
+     *
+     * Banner keeps the count in its facts rail below the band, so the shared
+     * row would print the same number twice on one poster (once in the band,
+     * once in the rail). Every other layout takes [scoreRow]; this exists so
+     * Banner does not fake it by drawing around the row.
+     */
+    fun score(baseSize: Float = 54f) {
         val height = with(scope) { drawPosterScore(frame, x, y, width, baseSize) }
         if (height > 0f) y += height + gap * 0.45f
     }
 
-    fun synopsis(maxLines: Int, baseSize: Float = 30f) {
-        val height = with(scope) { drawPosterSynopsis(frame, x, y, width, maxLines, baseSize) }
+    fun scoreRow(baseSize: Float = 68f) {
+        val height = with(scope) { drawPosterScoreRow(frame, x, y, width, baseSize) }
+        if (height > 0f) y += height + gap * 0.45f
+    }
+
+    fun synopsis(maxLines: Int, baseSize: Float = 30f, bottom: Float = Float.MAX_VALUE) {
+        val height = with(scope) {
+            drawPosterSynopsis(frame, x, y, width, maxLines, baseSize, bottom)
+        }
         if (height > 0f) y += height + gap * 0.65f
     }
 
@@ -553,7 +816,12 @@ internal class PosterColumn(
      */
     fun trailingBlocks(bottom: Float) {
         if (frame.visibleCustomTexts.isNotEmpty()) {
-            customTexts(maxLines = 2, bottom = bottom)
+            // The floor is the *room left*, not the page edge: the genres and the
+            // crew are drawn after this block and they have their own floor checks,
+            // so a reader's two lines that ran to the very bottom of the image left
+            // nothing for the crew below them.
+            val roomForBelow = frame.unit * 110f
+            customTexts(maxLines = 2, bottom = bottom - roomForBelow)
         }
         if (canDraw(bottom, frame.unit * 40f)) genres()
         if (canDraw(bottom, frame.unit * 50f)) credits()

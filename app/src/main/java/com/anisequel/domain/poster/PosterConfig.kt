@@ -490,14 +490,21 @@ const val MAX_POSTER_PIXELS: Long = 33_554_432L
 const val MIN_TEXT_SCALE: Float = 0.8f
 const val MAX_TEXT_SCALE: Float = 1.25f
 /**
- * The narrowest and widest a headline may be set relative to the body.
+ * The narrowest and widest the spacing slider goes, relative to the shipped spacing.
  *
- * Wider than [textScale]'s band on purpose: this is the one control that has to
- * rescue a five-word title on a portrait poster, and 0.8 was not enough to do it.
+ * Narrower than [PosterDensity]'s own band at the bottom and not much wider at the
+ * top: past these the margins stop reading as margins and start reading as a
+ * different poster, and a slider is not the place to find that out.
  */
 const val MIN_SPACING: Float = 0.7f
 const val MAX_SPACING: Float = 1.3f
 
+/**
+ * The narrowest and widest a headline may be set relative to the body.
+ *
+ * Wider than [TextScale]'s band on purpose: this is the one control that has to
+ * rescue a five-word title on a portrait poster, and 0.8 was not enough to do it.
+ */
 const val MIN_DISPLAY_SCALE: Float = 0.6f
 const val MAX_DISPLAY_SCALE: Float = 1.6f
 const val MAX_CUSTOM_TEXT_LENGTH: Int = 280

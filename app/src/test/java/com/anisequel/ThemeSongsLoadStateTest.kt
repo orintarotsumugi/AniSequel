@@ -125,11 +125,13 @@ class ThemeSongsLoadStateTest {
         val api = FakeApi(answer = { listOf(aTheme) }, delayMillis = 250L)
         val repo = repository(api) { 0L }
 
-        val results = listOf(
-            kotlinx.coroutines.async { repo.load(1, "ANIME") },
-            kotlinx.coroutines.async { repo.load(1, "ANIME") },
-            kotlinx.coroutines.async { repo.load(1, "ANIME") }
-        ).map { it.await() }
+        val results = kotlinx.coroutines.coroutineScope {
+            listOf(
+                kotlinx.coroutines.async { repo.load(1, "ANIME") },
+                kotlinx.coroutines.async { repo.load(1, "ANIME") },
+                kotlinx.coroutines.async { repo.load(1, "ANIME") }
+            ).map { it.await() }
+        }
 
         assertEquals("three surfaces, one title, one request", 1, api.calls.get())
         results.forEach { result ->

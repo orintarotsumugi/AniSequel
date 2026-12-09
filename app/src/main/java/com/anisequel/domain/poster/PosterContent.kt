@@ -71,7 +71,15 @@ data class PosterContent(
     /** The story as AniList wrote it, before the layout's line provider truncates it. */
     val fullSynopsis: String? = synopsis,
     /** What the recogniser lifted off the front and the reader kept switched on. */
-    val synopsisSignals: List<PosterSynopsisSignal> = emptyList()
+    val synopsisSignals: List<PosterSynopsisSignal> = emptyList(),
+    /**
+     * How much of the story the reader asked the poster to show.
+     *
+     * A layout still owns the room it can afford; this is the request it
+     * answers within that room, carried on the content because the layouts
+     * already read everything they draw from here.
+     */
+    val requestLength: PosterSynopsisLength = PosterSynopsisLength.CLIPPED
 ) {
     val elements: Set<PosterElement> = buildSet {
         if (title.isNotBlank() && title != "Unknown Title") add(PosterElement.TITLE)
@@ -159,6 +167,7 @@ fun resolvePosterContent(
         synopsis = storyBody,
         fullSynopsis = storyBody,
         synopsisSignals = visibleSignals,
+        requestLength = normalized.synopsisLength,
         allGenres = allGenres,
         genres = genres,
         facts = posterFacts(media),

@@ -5777,3 +5777,38 @@ Not run on a device in this environment; `./gradlew test` is CI's job
 here. The detail sheet's version/source switching against live AnimeThemes
 data and the coverage bar on a long-running show are the parts that still
 want a phone.
+
+### Poster studio: episode headline, synopsis length, spacing fine-tune (same 2.9.7)
+
+The episode count moved out of the metadata run into a measured row beside
+the score (`drawPosterScoreRow` in `PosterBlocks.kt`), with its own ink
+choice (`PosterEpisodeAccent`) and a decorative-only effect behind the type
+(`PosterEpisodeEffect`: swatch, outline, glow — always behind fully drawn
+type, so legibility never depends on the effect). The count is excluded
+from the meta run when headlined, and Banner is the deliberate exception:
+it keeps the count in its facts rail, so it draws the score alone
+(`PosterColumn.score`) rather than printing the number twice. Banner moved
+to `PosterBannerLayout.kt`, taking Editorial's old file back under the
+size ceiling.
+
+Three bugs rode along in the first cut of this work and were fixed before
+it shipped anywhere: `PosterColumn.score` had been renamed to `scoreRow`
+while Banner still called it (and `PosterEpisodeEffect` was used without
+an import); the synopsis editor passed `modifier` twice; and the layouts
+read `content.requestLength`, which did not exist — the length choice now
+lives on `PosterContent`, wired from the edits in `resolvePosterContent`.
+
+Length itself is a request the layout answers within its room: Fit clips
+to two-thirds of the layout cap, Show more takes the cap, and Everything
+is allowed past it (the three previously resolved to two distinct counts,
+so the third chip changed nothing). Synopsis drawing also gained a hard
+floor — the measured text is shrunk to the room above the blocks below it
+instead of trusting the line estimate — and the same floor pattern was
+applied where the estimate-only approach had the same failure: Spotlight's
+kicker anchor, Editorial's left column (custom lines now leave the genre
+chips their room), and Banner's rail (fact values are one line, as the rail
+is designed, instead of wrapping into the synopsis).
+
+Spacing's fine-tune slider multiplies the density starting points in
+`PosterFrame.spacing`, the one place margins and gaps are read from, so
+the slider can no longer move one twice as far as the other.
