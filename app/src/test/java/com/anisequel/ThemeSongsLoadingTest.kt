@@ -49,6 +49,32 @@ class ThemeSongsLoadingTest {
         )
     }
 
+    /**
+     * The page read the cache once for the instant paint; the revalidation
+     * load takes that snapshot instead of asking the repository to look
+     * again and potentially disagree with the paint across a fill. And a
+     * partial answer - themes arrived with errors that may have swallowed
+     * more - is labelled incomplete in the heading, never dressed as the
+     * complete list.
+     */
+    @Test
+    fun `the page reads the cache once and labels a partial answer`() {
+        val scroll = codeOnly(source(SCROLL))
+        assertTrue(
+            "the revalidation reuses the snapshot painted from",
+            scroll.contains("knownCached = cached")
+        )
+        val section = codeOnly(source(SECTION))
+        assertTrue(
+            "the heading names an incomplete answer as incomplete",
+            section.contains("load.isPartial") && section.contains("Incomplete")
+        )
+        assertTrue(
+            "simultaneous first checks for one stream share one probe",
+            codeOnly(source(PROBE)).contains("coalesce")
+        )
+    }
+
     @Test
     fun `a replay does not check a stream the process already read`() {
         assertTrue(
@@ -84,5 +110,9 @@ class ThemeSongsLoadingTest {
             "app/src/main/java/com/anisequel/ui/components/detail/info/InfoScroll.kt"
         const val DIALOG =
             "app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongPlayerDialog.kt"
+        const val SECTION =
+            "app/src/main/java/com/anisequel/ui/components/detail/info/InfoThemeSongsSection.kt"
+        const val PROBE =
+            "app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongCodecProbe.kt"
     }
 }

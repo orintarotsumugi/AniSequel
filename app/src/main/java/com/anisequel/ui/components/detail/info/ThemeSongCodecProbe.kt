@@ -3,9 +3,11 @@ package com.anisequel.ui.components.detail.info
 import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import com.anisequel.data.network.RequestCoalescer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -29,6 +31,26 @@ import java.util.concurrent.ConcurrentHashMap
  * This is not a general media stack. It reads one URL, asks one question, and releases
  * the extractor on every path, including cancellation.
  *
+ * ## One probe per stream, even at the same moment
+ *
+ * The cache above covers *sequential* replays. Two first-time checks for
+ * the same URL at the same moment - the dialog opening while another
+ * surface asks - used to race past the cache check and read the header
+ * twice: the check and the store were two separate steps with a network
+ * read between them. In-flight probes now share through
+ * [RequestCoalescer], the coalescer the AniList fetches already use, so
+ * the second caller awaits the first's read instead of issuing its own.
+ *
+ * The probe itself is also timed ([PROBE_TIMEOUT_MILLIS]). A CDN that
+ * accepts the connection and never answers the header read otherwise
+ * parks the dialog's checking phase on a blocking `setDataSource` that
+ * coroutine cancellation cannot interrupt - the IO thread is stuck in
+ * native code, and the timeout frees the *caller* even though the thread
+ * finishes (or not) in the background. A timed-out probe answers
+ * optimistically (`true`, the same as every other unread) and is *not*
+ * cached: a slow network is not a codec verdict, and the next open
+ * retries the read instead of remembering an interruption.
+ *
  * ## One read per stream
  *
  * The answer is kept for the life of the process: a URL's video track and this
@@ -44,14 +66,35 @@ internal object ThemeSongCodecProbe {
 
     private val answers = ConcurrentHashMap<String, Boolean>()
 
+    private val inFlight = RequestCoalescer<String>()
+
+    /**
+     * How long one header read may park the checking phase. Generations
+     * longer than a healthy CDN's answer (tens of milliseconds), short
+     * enough that a hung one reads as "checking failed, trying video"
+     * instead of an endless spinner.
+     */
+    private const val PROBE_TIMEOUT_MILLIS = 10_000L
+
     /** The answer already known for [url], or null when this stream has not been read. */
     fun cachedAnswer(url: String): Boolean? = answers[url]
 
     suspend fun canDecodeVideo(url: String): Boolean {
         answers[url]?.let { return it }
-        val answer = withContext(Dispatchers.IO) { probe(url) }
-        answers[url] = answer
-        return answer
+        return inFlight.coalesce(url) {
+            // A follower that waited for a leader whose answer landed in
+            // the cache meanwhile still runs this block only if it became
+            // the leader itself; the recheck covers the gap between the
+            // outer check and claiming the slot.
+            answers[url]?.let { return@coalesce it }
+            val probed = withTimeoutOrNull(PROBE_TIMEOUT_MILLIS) {
+                withContext(Dispatchers.IO) { probe(url) }
+            }
+            // Only a completed probe is a verdict worth keeping. A timeout
+            // answers optimistically for this caller and is forgotten, so
+            // the next open on a recovered network probes properly.
+            probed?.also { answers[url] = it } ?: true
+        }
     }
 
     private fun probe(url: String): Boolean {

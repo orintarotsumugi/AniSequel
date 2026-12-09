@@ -4,8 +4,10 @@ import com.anisequel.data.model.AnimeTheme
 import com.anisequel.data.model.ThemeKind
 import com.anisequel.data.model.ThemeVersion
 import com.anisequel.data.model.ThemeVideoSource
+import com.anisequel.data.network.AnimeThemesAnswer
 import com.anisequel.data.network.AnimeThemesApi
 import com.anisequel.data.repository.SnapshotStore
+import com.anisequel.data.repository.ThemeSongsCacheEntry
 import com.anisequel.data.repository.ThemeSongsFetch
 import com.anisequel.data.repository.ThemeSongsRepository
 import com.squareup.moshi.Moshi
@@ -60,9 +62,9 @@ class ThemeSongsCacheTest {
 
     private class CountingApi(var answer: () -> List<AnimeTheme>) : AnimeThemesApi() {
         val calls = AtomicInteger(0)
-        override suspend fun themes(anilistId: Int): List<AnimeTheme> {
+        override suspend fun themes(anilistId: Int): AnimeThemesAnswer {
             calls.incrementAndGet()
-            return answer()
+            return AnimeThemesAnswer.Complete(answer())
         }
     }
 
@@ -82,6 +84,9 @@ class ThemeSongsCacheTest {
         val writer = repository(CountingApi { listOf(aTheme) }, sharedStore)
         val fetched = writer.load(42, "ANIME") as ThemeSongsFetch.Success
         assertEquals(listOf(aTheme), fetched.themes)
+        // Persistence trails the answer now; the test joins it explicitly
+        // where it needs the file, not the memory, to hold the entry.
+        writer.awaitPendingWrites()
 
         // A new process has a new repository (empty memory) over the same
         // store; the entry must come from its disk tier.
@@ -105,6 +110,7 @@ class ThemeSongsCacheTest {
         val sharedStore = store()
         val repo = repository(CountingApi { listOf(aTheme) }, sharedStore)
         repo.load(42, "ANIME")
+        repo.awaitPendingWrites()
 
         now += ThemeSongsRepository.FRESH_TTL_MILLIS + 60_000
         val relaunched = repository(CountingApi { listOf(aTheme) }, sharedStore)
@@ -124,7 +130,9 @@ class ThemeSongsCacheTest {
             formatTag = "old-flat-model",
             nowMillis = { now }
         )
-        repository(CountingApi { listOf(aTheme) }, oldStore).load(42, "ANIME")
+        val oldRepo = repository(CountingApi { listOf(aTheme) }, oldStore)
+        oldRepo.load(42, "ANIME")
+        oldRepo.awaitPendingWrites()
 
         // The next release's tag over the same directory: SnapshotStore
         // drops the file rather than trusting another release's shape.
@@ -138,10 +146,105 @@ class ThemeSongsCacheTest {
         assertNull(repo.cached(42, "ANIME"))
     }
 
+    /**
+     * The relaunched-repository tests above share one [SnapshotStore]
+     * instance, whose in-memory file map would hide a persist that never
+     * reached disk. This one builds a second store over the same
+     * directory - the actual restart - after joining the writer's
+     * trailing persistence, and finds the entry in the file.
+     */
+    @Test
+    fun `a persisted entry survives a genuinely new store over the same directory`() = runBlocking {
+        val directory = folder.newFolder("snapshots")
+        val writerStore = SnapshotStore(
+            directory = directory, moshi = moshi, formatTag = "cache-test", nowMillis = { now }
+        )
+        val writer = repository(CountingApi { listOf(aTheme) }, writerStore)
+        writer.load(42, "ANIME")
+        writer.awaitPendingWrites()
+
+        val relaunchedStore = SnapshotStore(
+            directory = directory, moshi = moshi, formatTag = "cache-test", nowMillis = { now }
+        )
+        val silent = CountingApi { throw IOException("must not be called") }
+        val relaunched = repository(silent, relaunchedStore)
+        val cached = relaunched.cached(42, "ANIME")
+
+        assertNotNull("the file, not the writer's memory, holds the entry", cached)
+        assertEquals(listOf(aTheme), cached!!.themes)
+        assertEquals(0, silent.calls.get())
+    }
+
+    /**
+     * The disk tier is keyed by the same normalised identity as memory: an
+     * entry filed from a null-typed summary is found by the ANIME-typed
+     * detail after a restart, and vice versa. Before the normalisation
+     * the null spelling filed under `UNSPECIFIED` and the two never met.
+     */
+    @Test
+    fun `a null-type disk entry is found under ANIME and the reverse`() = runBlocking {
+        val sharedStore = store()
+        val writer = repository(CountingApi { listOf(aTheme) }, sharedStore)
+        writer.load(42, null)
+        writer.awaitPendingWrites()
+
+        val relaunched = repository(CountingApi { throw IOException("must not be called") }, sharedStore)
+        assertEquals(listOf(aTheme), relaunched.cached(42, "ANIME")?.themes)
+
+        val otherRepo = repository(CountingApi { listOf(aTheme) }, sharedStore)
+        otherRepo.load(77, "ANIME")
+        otherRepo.awaitPendingWrites()
+        assertEquals(listOf(aTheme), otherRepo.cached(77, null)?.themes)
+    }
+
+    /**
+     * Persistence trailing the answer must never reach backwards and fail
+     * it: a store whose adapter refuses the entry still leaves the
+     * network answer standing, in memory, where the reader can see it.
+     * (The store's own IO failures were already swallowed inside
+     * [SnapshotStore]; this is the repository's half - the write is off
+     * the success path entirely now.)
+     */
+    @Test
+    fun `a failed persistent write does not hide a successful answer`() = runBlocking {
+        val refusingMoshi = Moshi.Builder()
+            .add(object : com.squareup.moshi.JsonAdapter.Factory {
+                override fun create(
+                    type: java.lang.reflect.Type,
+                    annotations: MutableSet<out Annotation>,
+                    moshi: Moshi
+                ): com.squareup.moshi.JsonAdapter<*>? {
+                    if (type == ThemeSongsCacheEntry::class.java) {
+                        throw IllegalStateException("no adapter for the entry")
+                    }
+                    return null
+                }
+            })
+            .build()
+        val brokenStore = SnapshotStore(
+            directory = folder.newFolder("broken"),
+            moshi = refusingMoshi,
+            formatTag = "cache-test",
+            nowMillis = { now }
+        )
+        val repo = repository(CountingApi { listOf(aTheme) }, brokenStore)
+
+        val fetched = repo.load(42, "ANIME") as ThemeSongsFetch.Success
+        assertEquals(listOf(aTheme), fetched.themes)
+        repo.awaitPendingWrites()
+        assertEquals(
+            "the answer is in memory even though the disk refused it",
+            listOf(aTheme),
+            repo.cached(42, "ANIME")?.themes
+        )
+    }
+
     @Test
     fun `an empty answer is cached on disk too`() = runBlocking {
         val sharedStore = store()
-        repository(CountingApi { emptyList() }, sharedStore).load(42, "ANIME")
+        val writer = repository(CountingApi { emptyList() }, sharedStore)
+        writer.load(42, "ANIME")
+        writer.awaitPendingWrites()
 
         val silent = CountingApi { throw IOException("must not be called") }
         val relaunched = repository(silent, sharedStore)
