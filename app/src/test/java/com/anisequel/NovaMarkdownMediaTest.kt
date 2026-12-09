@@ -195,7 +195,6 @@ class NovaMarkdownMediaTest {
         // spelling - optional size, paren, address - becomes one.
         listOf(
             "this image (see the notes) is great",
-            "the ximg220(https://x/a.gif) setting",
             "imaging the scene from img notes"
         ).forEach { prose ->
             val paragraph = NovaMarkdown.parse(prose).single() as NovaBlock.Paragraph
@@ -204,6 +203,14 @@ class NovaMarkdownMediaTest {
                 paragraph.inlines.filterIsInstance<NovaInline.Image>().isEmpty()
             )
         }
+
+        // Mid-word, the sized spelling does not apply: the address inside the
+        // brackets is still a bare image URL, which is a picture with no size
+        // asked for - never one sized by a word that happens to end in "img".
+        val midWord = NovaMarkdown.parse("the ximg220(https://x/a.gif) setting")
+            .single() as NovaBlock.Paragraph
+        val images = midWord.inlines.filterIsInstance<NovaInline.Image>()
+        assertEquals(listOf(null), images.map { it.width })
     }
 
     /**
