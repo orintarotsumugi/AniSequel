@@ -295,8 +295,8 @@ object AppVectorIcons {
     // The profile header's follow action: adding the person, and the state once
     // added. Named for the relationship, not the glyph, so the two states of the
     // one button cannot drift onto different pictures.
-    val FollowPerson = Icons.Default.PersonAdd
-    val FollowingPerson = Icons.Default.Person
+    val FollowPerson = AppExtraVectors.FollowPerson
+    val FollowingPerson = AppExtraVectors.FollowingPerson
 
     // The Social tab's view switch, which shows the mode currently on screen: a
     // grid of faces, or the same people as name rows. Paired with [List], which is
