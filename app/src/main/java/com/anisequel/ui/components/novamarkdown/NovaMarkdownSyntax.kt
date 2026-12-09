@@ -15,8 +15,33 @@ package com.anisequel.ui.components.novamarkdown
 internal val ATX_HEADING = Regex("""^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$""")
 internal val SETEXT_H1 = Regex("""^ {0,3}=+[ \t]*$""")
 internal val SETEXT_H2 = Regex("""^ {0,3}-{2,}[ \t]*$""")
-internal val HORIZONTAL_RULE =
-    Regex("""^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$""")
+/**
+ * Whether [trimmed] is a horizontal rule: three or more of one marker
+ * (`*`, `-` or `_`), spaces and tabs allowed between and around.
+ *
+ * Hand-scanned, not a regex. The pattern this replaced -
+ * `(?:\*[ \t]*){3,}` and its siblings - recursed once per marker in
+ * Java's matcher (a loop group matches by recursion), so a divider of a
+ * few thousand asterisks, exactly the decoration bios are spammed with,
+ * overflowed the stack and took the profile screen with it. One pass,
+ * constant stack, same language: `***`, `* * *`, `---`, `___`.
+ */
+internal fun isNovaHorizontalRule(trimmed: String): Boolean {
+    if (trimmed.length < 3) return false
+    var marker = '\u0000'
+    var count = 0
+    for (char in trimmed) {
+        if (char == ' ' || char == '\t') continue
+        if (char != '*' && char != '-' && char != '_') return false
+        if (marker == '\u0000') {
+            marker = char
+        } else if (char != marker) {
+            return false
+        }
+        count++
+    }
+    return count >= 3
+}
 internal val FENCE = Regex("""^ {0,3}(`{3,})(.*)$""")
 internal val BULLET_ITEM = Regex("""^(\s*)[-*+][ \t]+(.*)$""")
 

@@ -225,4 +225,81 @@ class NovaMarkdownAuditTest {
 
         assertEquals("https://example.com/a", link.url)
     }
+
+    // ---- second re-read: dividers, entities, relative addresses -------------------
+    // A divider made by repeating one marker is the decoration bios are
+    // spammed with. The regex that recognised it recursed once per marker
+    // in Java's matcher, so a few thousand asterisks overflowed the stack
+    // and took the profile screen with it. The hand scanner has no depth.
+
+    @Test
+    fun `divider spellings are rules and mixed markers are not`() {
+        for (source in listOf("***", "* * *", "___", "_ _ _ _", "- - -")) {
+            assertTrue(
+                "$source should be a rule",
+                NovaMarkdown.parse(source).single() is NovaBlock.Rule
+            )
+        }
+        for (source in listOf("*-*", "**", "*a*")) {
+            assertTrue(
+                "$source should not be a rule",
+                NovaMarkdown.parse(source).single() !is NovaBlock.Rule
+            )
+        }
+    }
+
+    @Test
+    fun `a divider of four thousand markers parses without overflowing`() {
+        val blocks = NovaMarkdown.parse("*".repeat(4000))
+
+        assertTrue(blocks.single() is NovaBlock.Rule)
+    }
+
+    @Test
+    fun `an uppercase hex entity decodes`() {
+        assertEquals("AB", NovaMarkdown.parseInlines("A&#X42;").novaPlainText())
+    }
+
+    // A root-relative address resolves against AniList, as on the site.
+    // Left bare it matched no entity (no card) and opened nothing (relative
+    // URL handed to the browser intent).
+
+    @Test
+    fun `a root-relative entity link becomes a card with an absolute url`() {
+        val link = NovaMarkdown.parseInlines("[x](/anime/1)")
+            .filterIsInstance<NovaInline.MediaLink>()
+            .single()
+
+        assertEquals("https://anilist.co/anime/1", link.url)
+    }
+
+    @Test
+    fun `a root-relative user link and image gain the AniList host`() {
+        val user = NovaMarkdown.parseInlines("[x](/user/Rin)")
+            .filterIsInstance<NovaInline.Link>()
+            .single()
+        val image = NovaMarkdown.parseInlines("![a](/x.png)")
+            .filterIsInstance<NovaInline.Image>()
+            .single()
+
+        assertEquals("https://anilist.co/user/Rin", user.url)
+        assertEquals("https://anilist.co/x.png", image.url)
+    }
+
+    @Test
+    fun `an escaped bracket in alt text shows the bracket, not the escape`() {
+        val image = NovaMarkdown.parseInlines("![a \\] b](https://x/i.png)")
+            .filterIsInstance<NovaInline.Image>()
+            .single()
+
+        assertEquals("a ] b", image.alt)
+    }
+
+    @Test
+    fun `an unclosed escape keeps the rest of the run literal`() {
+        val inlines = NovaMarkdown.parseInlines("<escape>raw **not bold?**")
+
+        assertEquals("raw **not bold?**", inlines.novaPlainText())
+        assertTrue(inlines.none { it is NovaInline.Bold })
+    }
 }
