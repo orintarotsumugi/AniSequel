@@ -23,6 +23,7 @@ import com.anisequel.data.network.AnimeThemeVideoGraphQlDto
 import com.anisequel.data.network.AnimeThemesGraphQlAnimeDto
 import com.anisequel.data.network.AnimeThemesGraphQlDataDto
 import com.anisequel.data.network.AnimeThemesGraphQlErrorDto
+import com.anisequel.data.network.AnimeThemesApi
 import com.anisequel.data.network.AnimeThemesGraphQlResponse
 import com.anisequel.data.network.AnimeThemesResourceConnectionDto
 import com.anisequel.data.network.AnimeThemesResourceDto
@@ -36,6 +37,14 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
  * The theme hierarchy, mapped from AnimeThemes' GraphQL.
@@ -161,7 +170,7 @@ class ThemeSongsTest {
                         videos = AnimeThemeVideoConnectionDto(
                             nodes = listOf(
                                 AnimeThemeVideoGraphQlDto(
-                                    id = 102, link = "https://v/v2.webm", creditless = true
+                                    id = 102, link = "https://v/v2.webm", nc = true
                                 )
                             )
                         )
@@ -438,5 +447,106 @@ class ThemeSongsTest {
             AnimeTheme(type = ThemeKind.OPENING, slug = "OP1")
         )
         assertEquals(listOf("OP1", "IN1"), themes.sortedForDisplay().map { it.label })
+    }
+
+    // ---- the service's current schema --------------------------------------
+
+    /**
+     * The drift that hid every theme: the service removed `creditless` and
+     * `bluray` from `Video` and made `overlap` an enum, so the old query
+     * failed validation on every request and the old DTO threw parsing the
+     * enum it expected as a Boolean. These are the spellings it answers
+     * today (verified against the live schema), mapped onto the flags the
+     * preferred-source rule reads.
+     */
+    @Test
+    fun `the overlap enum and the source enum map onto the model flags`() {
+        val theme = anime(
+            AnimeThemeGraphQlDto(
+                id = 1, type = "OP", sequence = 1, slug = "OP1",
+                animethemeentries = listOf(
+                    AnimeThemeEntryGraphQlDto(
+                        id = 10, version = 1,
+                        videos = AnimeThemeVideoConnectionDto(
+                            nodes = listOf(
+                                AnimeThemeVideoGraphQlDto(
+                                    id = 100, link = "https://v/bd.webm",
+                                    overlap = "TRANS", source = "BD"
+                                ),
+                                AnimeThemeVideoGraphQlDto(
+                                    id = 101, link = "https://v/dvd.webm",
+                                    overlap = "NONE", source = "DVD"
+                                ),
+                                AnimeThemeVideoGraphQlDto(
+                                    id = 102, link = "https://v/web.webm",
+                                    overlap = "OVER", source = "WEB"
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        ).toAnimeThemes().single()
+
+        val videos = theme.versions.single().videos
+        assertTrue(videos[0].overlap)
+        assertTrue(videos[0].bluray)
+        assertFalse(videos[1].overlap)
+        assertFalse(videos[1].bluray)
+        assertTrue(videos[2].overlap)
+        assertFalse(videos[2].bluray)
+    }
+
+    // ---- the retry loop, over a fake wire ----------------------------------
+
+    /** A client whose every call is answered by [respond], counting as it goes. */
+    private fun flakyClient(
+        calls: AtomicInteger,
+        respond: (Int) -> Response
+    ): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain -> respond(calls.incrementAndGet()) }
+        .build()
+
+    private fun respond(code: Int, body: String): Response = Response.Builder()
+        .request(Request.Builder().url("https://graphql.animethemes.moe/").build())
+        .protocol(Protocol.HTTP_1_1)
+        .code(code)
+        .message("test")
+        .body(body.toResponseBody("application/json".toMediaType()))
+        .build()
+
+    private val emptyAnswer = """{"data":{"findAnimeByExternalSite":[]}}"""
+
+    @Test
+    fun `a transient 500 is retried until the service answers`() = runBlocking {
+        val calls = AtomicInteger(0)
+        val api = AnimeThemesApi(
+            client = flakyClient(calls) { n ->
+                if (n < 3) respond(500, "boom") else respond(200, emptyAnswer)
+            }
+        )
+
+        assertTrue(api.themes(21).isEmpty())
+        assertEquals(3, calls.get())
+    }
+
+    /**
+     * The retry that never ran: an unreadable body throws Moshi's
+     * `JsonDataException`, a RuntimeException the IOException catch did
+     * not see, so one malformed answer ended the request - and the
+     * reader's Retry button, which re-asks the same way. Wrapped as an
+     * IOException it takes the same retry path as a 500.
+     */
+    @Test
+    fun `unreadable JSON is retried instead of escaping the loop`() = runBlocking {
+        val calls = AtomicInteger(0)
+        val api = AnimeThemesApi(
+            client = flakyClient(calls) { n ->
+                if (n == 1) respond(200, """{"data":42}""") else respond(200, emptyAnswer)
+            }
+        )
+
+        assertTrue(api.themes(21).isEmpty())
+        assertEquals(2, calls.get())
     }
 }

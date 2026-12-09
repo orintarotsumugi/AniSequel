@@ -100,6 +100,13 @@ data class ThemeAudioSource(
  * no text over it), [overlap] (the broadcast cut that bleeds into the
  * scene before or after), [bluray] and [subbed]. [resolution] is vertical
  * pixels as the service reports it (1080, 720…), null when it does not say.
+ *
+ * Two of them are derivations since the service's schema moved: it
+ * removed its `creditless` and `bluray` fields, so the clean cut arrives
+ * only as [noCredits] (`nc`) and [bluray] is read from the source enum
+ * (`BD`) by the mapper. [creditless] stays in the model because the
+ * preferred-source rule and its tests speak it; nothing wires a second
+ * spelling into it today.
  */
 @JsonClass(generateAdapter = true)
 data class ThemeVideoSource(
@@ -119,7 +126,7 @@ data class ThemeVideoSource(
 ) {
     val isPlayable: Boolean get() = !link.isNullOrBlank()
 
-    /** Creditless by either of AnimeThemes' two spellings for the same cut. */
+    /** Creditless by either spelling the model has carried; the service answers only `nc` today. */
     val isCreditless: Boolean get() = creditless || noCredits
 
     /**
