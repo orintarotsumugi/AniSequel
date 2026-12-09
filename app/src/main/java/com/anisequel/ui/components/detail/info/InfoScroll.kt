@@ -136,7 +136,13 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
         val cached = repository.cached(media.id, media.type)
         if (cached != null) {
             load = ThemeSongsState.Loaded(cached.themes, isStale = cached.isStale)
-        } else if (attempt == 0) {
+        } else {
+            // Every attempt with nothing painted shows the waiting rail, retry
+            // included: this effect only reruns on a new title (which resets
+            // `load` to Loading anyway) or on `attempt`, so gating this on the
+            // first attempt left a tapped retry staring at the failure panel -
+            // indistinguishable from a retry that did nothing - until the
+            // network answered, up to the full retry budget later.
             load = ThemeSongsState.Loading
         }
         // The artwork no longer travels into the fetch at all — the section

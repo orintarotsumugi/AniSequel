@@ -1,5 +1,7 @@
 package com.anisequel.ui.components.detail.info
 
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -30,13 +32,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -354,14 +355,23 @@ private fun InfoAppearancePreview(
     // A live radius rather than the enum's value: the three choices are far
     // enough apart that a snap reads as the artwork being replaced, and the
     // spring is the same one the real page uses.
-    val radius by animateDpAsState(
+    // The State, not the delegated value: the radius is read inside the layer
+    // below, in the draw phase, so the preview does not recompose on every frame
+    // of its own spring. Crisp is radius 0: no render effect, so the preview
+    // pays no offscreen layer to blur an image by nothing.
+    val radius = animateDpAsState(
         targetValue = blur.radiusDp.dp,
         animationSpec = ExpressiveMotion.FastSpatialDp,
         label = "info_appearance_preview_blur"
     )
-    // Crisp is radius 0: without this the preview still pays for an offscreen
-    // layer to blur an image by nothing, on the settings page itself.
-    val artworkBlur = if (radius > 0.dp) Modifier.blur(radius) else Modifier
+    val artworkBlur = Modifier.graphicsLayer {
+        val blurRadius = radius.value.coerceAtLeast(0.dp).toPx()
+        renderEffect = if (blurRadius > 0f) {
+            RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
+        } else {
+            null
+        }
+    }
     val surface = MaterialTheme.colorScheme.surface
     val onArtwork = if (artwork != null) Color.White else MaterialTheme.colorScheme.onSurface
     val coverFallback = media.posterColor.toCoverColorOrNull()

@@ -16,6 +16,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.rememberBoundSliderState
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /**
  * The one transport both theme stages draw, over the picture in the theatre and
@@ -69,9 +71,25 @@ internal fun ThemeSongTransportBar(
     modifier: Modifier = Modifier
 ) {
     var scrubSeconds by remember { mutableStateOf<Float?>(null) }
+    // Where the last finished scrub asked the player to go, held until the player
+    // reports arriving. Clearing the draft on release snapped the thumb and the
+    // clock back to the pre-seek position for up to one 400ms tick, then jumped
+    // forward when the seek landed - a seek that looked like it had failed
+    // and then thought better of it. The hold expires on its own: a seek the
+    // player refuses (a slow CDN, a paused view) must not pin the display at a
+    // place playback never reached.
+    var heldSeekSeconds by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(heldSeekSeconds) {
+        if (heldSeekSeconds == null) return@LaunchedEffect
+        delay(THEME_SONG_SEEK_HOLD_MILLIS)
+        heldSeekSeconds = null
+    }
     val end = playback.durationSeconds
     val limit = if (end > 0f) end else 1f
-    val shown = (scrubSeconds ?: playback.positionSeconds).coerceIn(0f, limit)
+    val heldSeek = heldSeekSeconds?.takeIf { target ->
+        kotlin.math.abs(playback.positionSeconds - target) > THEME_SONG_SEEK_SETTLE_SECONDS
+    }
+    val shown = (scrubSeconds ?: heldSeek ?: playback.positionSeconds).coerceIn(0f, limit)
     val enabled = playback.isReady
 
     Column(
@@ -99,7 +117,11 @@ internal fun ThemeSongTransportBar(
                     scrubSeconds = it
                 },
                 onValueChangeFinished = {
-                    scrubSeconds?.let(onSeek)
+                    val target = scrubSeconds
+                    if (target != null) {
+                        onSeek(target)
+                        heldSeekSeconds = target
+                    }
                     scrubSeconds = null
                 },
                 enabled = playback.seekEnabled,
@@ -270,3 +292,20 @@ private fun formatThemeSongTime(seconds: Float): String {
  * restarts it.
  */
 internal const val THEME_SONG_CHROME_TIMEOUT_MILLIS = 3_200L
+
+/**
+ * How long a finished scrub is displayed at its target while the player catches up.
+ *
+ * Longer than the stages' 400ms sync tick, so a landed seek replaces the hold with
+ * the player's own report instead of the timeout; short enough that a refused seek
+ * stops showing a place playback never reached within a breath or two.
+ */
+private const val THEME_SONG_SEEK_HOLD_MILLIS = 1_200L
+
+/**
+ * How close the reported position must be to a held seek before the hold lets go.
+ *
+ * The stages sync every 400ms and a decoder lands where it lands, so the tolerance
+ * is about one tick of travel rather than an exact frame.
+ */
+private const val THEME_SONG_SEEK_SETTLE_SECONDS = 0.5f

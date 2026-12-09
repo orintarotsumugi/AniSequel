@@ -152,7 +152,11 @@ internal fun NovaInfoPage(
  // cardPosterUrl is composable and owns its own remembered lookup, so it is
  // read directly rather than captured by a non-composable remember block.
  val poster = cardPosterUrl(media) ?: media.posterUrl
- val coverSeed = remember(media) {
+ // Keyed on `poster` as well as the media: the seed is read from the poster the
+ // cache can name *now*, and a cover that resolves (or BetterPosters answers)
+ // after the first composition changed that URL under the same media object -
+ // unkeyed, the page kept the first poster's tint for its whole life.
+ val coverSeed = remember(media, poster) {
  CoverColors.color(poster)
  ?: CoverColors.color(media.posterUrl)
  ?: media.posterColor.toCoverColorOrNull()
@@ -161,7 +165,7 @@ internal fun NovaInfoPage(
     // tertiary - and the fixed roles built from it - the cover's own second
     // colour instead of the synthetic +60 rotation Material uses for a wallpaper
     // there is no better information about.
- val coverAccent = remember(media) {
+ val coverAccent = remember(media, poster) {
  CoverColors.accent(poster) ?: CoverColors.accent(media.posterUrl)
  }
     val standingScheme = MaterialTheme.colorScheme
