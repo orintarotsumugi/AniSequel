@@ -63,7 +63,7 @@ class InfoPageAnimationTest {
             )
             assertTrue(
                 "$path applies the blur as a layer render effect",
-                code.contains("RenderEffect.createBlurEffect")
+                code.contains("BlurEffect(blurRadius")
             )
         }
     }
