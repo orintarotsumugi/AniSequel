@@ -342,7 +342,9 @@ private object NovaHtmlConverter {
 
     private fun parseTable(element: Element, align: NovaAlign, depth: Int): List<NovaBlock> {
         val rowElements = element.getElementsByTag("tr")
-        if (rowElements.isEmpty()) return emptyList()
+        // `Elements.first()` is nullable-typed in jsoup's Java signatures;
+        // bind it once here rather than asserting at each call site below.
+        val firstRow = rowElements.firstOrNull() ?: return emptyList()
 
         fun cellsOf(row: Element): List<NovaTableCell> =
             row.childNodes().filterIsInstance<Element>()
@@ -355,13 +357,13 @@ private object NovaHtmlConverter {
                     )
                 }
 
-        val firstRowCells = rowElements.first().childNodes().filterIsInstance<Element>()
+        val firstRowCells = firstRow.childNodes().filterIsInstance<Element>()
             .filter { it.normalName() == "th" || it.normalName() == "td" }
         val hasHeader = firstRowCells.any { it.normalName() == "th" }
         return if (hasHeader) {
             listOf(
                 NovaBlock.Table(
-                    headers = cellsOf(rowElements.first()),
+                    headers = cellsOf(firstRow),
                     rows = rowElements.drop(1).map { cellsOf(it) },
                     align = align
                 )
