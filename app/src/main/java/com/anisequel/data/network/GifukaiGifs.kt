@@ -500,10 +500,13 @@ class GifukaiGifs(
         /** Named in the refusal above, so the reader has something to type. */
         private val resolveGifukaiHint = listOf("hug", "pat", "kiss", "cry", "laugh", "sleep")
 
+        /** Non-letter runs between words, split per search. Hoisted: rebuilt per keystroke otherwise. */
+        private val NON_LETTER_RUN = Regex("[^a-z]+")
+
         // Locale.ROOT: matched against the ASCII action/alias tables; a
         // Turkish fold would dotless-I any query word containing i.
         private fun wordsOf(query: String): List<String> = query.lowercase(java.util.Locale.ROOT)
-            .split(Regex("[^a-z]+"))
+            .split(NON_LETTER_RUN)
             .filter { it.isNotBlank() }
 
         /**

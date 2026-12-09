@@ -146,6 +146,9 @@ data class ThemeVideoSource(
 
 /** "24 MB" / "1.4 GB" for a source row. Bytes that round away stay bytes. */
 fun formatThemeFileSize(bytes: Long): String = when {
+    // Under a kilobyte the integer division below printed "0 KB" - a size
+    // of nothing for a file that demonstrably exists.
+    bytes < 1_000 -> "$bytes B"
     bytes < 1_000_000 -> "${bytes / 1_000} KB"
     bytes < 1_000_000_000 -> "${bytes / 1_000_000} MB"
     else -> String.format(java.util.Locale.ROOT, "%.1f GB", bytes / 1_000_000_000f)
@@ -221,7 +224,9 @@ data class AnimeTheme(
 ) {
     /** OP1, ED2, IN1 — the badge on the card, and the theme's short name. */
     val label: String
-        get() = slug?.takeIf { it.isNotBlank() }?.uppercase()
+        // ROOT: the slug is an identifier being shouted, not prose, and a
+        // Turkish fold turns its I into a dotted capital no other label uses.
+        get() = slug?.takeIf { it.isNotBlank() }?.uppercase(java.util.Locale.ROOT)
             ?: sequence?.let { type.shortLabel + it }
             ?: type.shortLabel
 

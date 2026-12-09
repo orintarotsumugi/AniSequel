@@ -34,6 +34,32 @@ class LibraryTasteProfileTest {
     )
 
     @Test
+    fun `repeating entries weigh the same as current ones on a Turkish-locale device`() {
+        // The status fold ran on the device locale and "REPEATING" gained a
+        // dotted capital İ there, missing the 0.8 branch and falling to the
+        // 0.2 fallthrough - rewatching titles counted a quarter as much.
+        val previous = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"))
+            // One build, two genres: trait weights are normalised against the
+            // strongest, so a REPEATING title folded to the 0.2 fallthrough
+            // would land at a quarter of the CURRENT title's weight.
+            val profile = builder.build(
+                listOf(
+                    signal(1, score = null, status = "REPEATING", genres = listOf("Action")),
+                    signal(2, score = null, status = "CURRENT", genres = listOf("Drama"))
+                ),
+                nowSeconds = 1_800_000_000L
+            )
+            val action = profile.genres.single { it.name == "Action" }.weight
+            val drama = profile.genres.single { it.name == "Drama" }.weight
+            assertEquals(action, drama, 0.0001)
+        } finally {
+            java.util.Locale.setDefault(previous)
+        }
+    }
+
+    @Test
     fun `zero is unscored and does not become a negative rating`() {
         val profile = builder.build(listOf(signal(1, score = 0.0)), nowSeconds = 1_800_000_000L)
 

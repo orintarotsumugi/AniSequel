@@ -355,9 +355,18 @@ class GifSearchStore(
         /** A sheet's worth of searches; each entry is one page of URLs, not images. */
         const val MAX_CACHED_QUERIES = 16
 
-        /** "Holo ", "holo" and "HOLO" are one search on both providers. */
+        private val WHITESPACE_RUN = Regex("\\s+")
+
+        /**
+         * "Holo ", "holo" and "HOLO" are one search on both providers.
+         *
+         * `Locale.ROOT`: the key is compared against itself only, but the
+         * same fold feeds the provider search in some paths, and a Turkish
+         * fold sends "kiss" to a dotless form no index contains. The regex
+         * is hoisted with it - this runs per keystroke, debounced or not.
+         */
         internal fun cacheKey(query: String): String =
-            query.trim().lowercase().replace(Regex("\\s+"), " ")
+            query.trim().lowercase(java.util.Locale.ROOT).replace(WHITESPACE_RUN, " ")
 
         const val BLANK_QUERY_NOTE = "Type to search for a GIF."
 

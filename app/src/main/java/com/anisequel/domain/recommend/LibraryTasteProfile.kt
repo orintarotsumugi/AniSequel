@@ -160,7 +160,10 @@ class LibraryTasteProfileBuilder(
     }
 
     private fun signalWeight(signal: LibrarySignal, nowSeconds: Long): Double {
-        val status = signal.status?.uppercase()
+        // ROOT: compared against AniList's own tokens below, and a Turkish
+        // fold turns REPEATING's I dotted - the 0.8 weight silently became
+        // the 0.2 fallthrough on those devices.
+        val status = signal.status?.uppercase(java.util.Locale.ROOT)
         // Just under the 1.0 exclusion threshold on purpose: one abandoned
         // show is a mood, two are a pattern. At -1.4 a single DROPPED entry
         // excluded every genre it touched, which the threshold's own note says

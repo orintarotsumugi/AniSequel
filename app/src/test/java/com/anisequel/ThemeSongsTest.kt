@@ -4,6 +4,7 @@ import com.anisequel.data.model.AnimeTheme
 import com.anisequel.data.model.ThemeKind
 import com.anisequel.data.model.ThemeVersion
 import com.anisequel.data.model.ThemeVideoSource
+import com.anisequel.data.model.formatThemeFileSize
 import com.anisequel.data.model.playbackSelection
 import com.anisequel.data.model.preferredThemeVideo
 import com.anisequel.data.model.resolveThemeKindFilter
@@ -57,6 +58,15 @@ import okhttp3.ResponseBody.Companion.toResponseBody
  * rule chooses creditless/non-overlap/higher-resolution in that order.
  */
 class ThemeSongsTest {
+
+    @Test
+    fun `a sub-kilobyte file is sized in bytes, not zero kilobytes`() {
+        // Integer division under the KB branch printed "0 KB" for any file
+        // under a kilobyte - a size of nothing for a file that exists.
+        assertEquals("512 B", formatThemeFileSize(512))
+        assertEquals("1 KB", formatThemeFileSize(1_500))
+        assertEquals("24 MB", formatThemeFileSize(24_000_000))
+    }
 
     private fun anime(
         vararg themes: AnimeThemeGraphQlDto,

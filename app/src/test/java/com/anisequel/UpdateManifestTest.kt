@@ -159,6 +159,14 @@ class UpdateManifestTest {
         assertEquals("unknown size", formatBytes(-1))
     }
 
+    @Test
+    fun `a size just under a megabyte is not printed as 1024 KB`() {
+        // %.0f rounds 1023.5 KB up to "1024 KB" - a megabyte wearing the
+        // wrong unit, the same boundary `compactCount` guards.
+        assertEquals("1023 KB", formatBytes(1_048_000))
+        assertEquals("1.0 MB", formatBytes(1_048_500))
+    }
+
     /**
      * The manifest is fetched from a hardcoded URL, so this pins the two things
      * that would silently break it.

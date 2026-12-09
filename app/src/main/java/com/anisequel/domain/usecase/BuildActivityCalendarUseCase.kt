@@ -219,7 +219,10 @@ class BuildActivityCalendarUseCase {
             } else {
                 previous = month
                 ActivityMonthLabel(
-                    label = month.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
+                    // ROOT: month names are identifiers here, and a Turkish
+                    // fold printed "Aprıl" for April.
+                    label = month.name.take(3).lowercase(java.util.Locale.ROOT)
+                        .replaceFirstChar { it.uppercase() },
                     columnIndex = index
                 )
             }
