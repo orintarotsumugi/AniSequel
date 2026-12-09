@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.anisequel.data.diagnostics.CrashReports
+import com.anisequel.data.diagnostics.DiagnosticsSession
 import com.anisequel.data.network.NetworkClient
 import com.anisequel.data.repository.AuthRepository
 import com.anisequel.data.repository.AuthRepositoryImpl
@@ -68,6 +69,11 @@ class AniSequelApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         val preferences = diagnosticsPreferences
         CrashReports.install(this) { preferences.crashReportsEnabled }
+        // The live half of the same switch: frame health, stalls and
+        // warnings, measured only while the reader has it on. Started here
+        // so a session is already running when the first frame draws; the
+        // Settings switch starts and stops it from then on.
+        DiagnosticsSession.start(this, enabled = preferences.crashReportsEnabled)
         // The stored theme, interface settings, app-lock choice, session and
         // first-run answer, plus the disk tier under the dashboard's first
         // paint - all of them read here, concurrently, rather than each one

@@ -36,12 +36,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.BuildConfig
 import com.anisequel.data.diagnostics.CrashReports
 import com.anisequel.data.network.AniListOAuth
+import com.anisequel.data.diagnostics.DiagnosticsSession
+import com.anisequel.data.diagnostics.sessionHeadline
 import com.anisequel.data.repository.DiagnosticsPreferences
 import com.anisequel.data.security.AppSignature
 import com.anisequel.ui.components.AppVectorIcons
@@ -442,15 +445,28 @@ private fun CrashReportCard() {
     var report by remember { mutableStateOf<String?>(null) }
     var showing by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
+    // The session half: frame health and warnings for this run (or the last
+    // flushed one). Read from disk alongside the crash report; the live
+    // monitor's numbers take precedence once it has measured frames.
+    var sessionReport by remember { mutableStateOf<String?>(null) }
+    var shownSession by remember { mutableStateOf<String?>(null) }
+    var sessionCopied by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         report = withContext(Dispatchers.IO) { CrashReports.read(context) }
+        sessionReport = withContext(Dispatchers.IO) { DiagnosticsSession.readStored(context) }
     }
 
     LaunchedEffect(copied) {
         if (!copied) return@LaunchedEffect
         delay(COPY_CONFIRMATION_MILLIS)
         copied = false
+    }
+
+    LaunchedEffect(sessionCopied) {
+        if (!sessionCopied) return@LaunchedEffect
+        delay(COPY_CONFIRMATION_MILLIS)
+        sessionCopied = false
     }
 
     // Read once, then smart-cast: the card, its dialog and the copy button must all
@@ -465,7 +481,7 @@ private fun CrashReportCard() {
         // Once there is a report to look at, the warning is accurate.
         icon = if (enabled && current != null) AppVectorIcons.Warning else AppVectorIcons.Info,
         subtitle = if (enabled) {
-            "The last crash, kept on this device"
+            "Crashes, lag and warnings, kept on this device"
         } else {
             "Crash reports are off"
         }
@@ -473,16 +489,21 @@ private fun CrashReportCard() {
         CrashReportPromise(enabled = enabled)
         Spacer(modifier = Modifier.height(10.dp))
         SwitchRow(
-            title = "Keep the last crash report",
+            title = "Keep crash, lag and warning reports",
             subtitle = "Stored on this device only, and never uploaded",
             checked = enabled,
             onCheckedChange = { next ->
                 enabled = next
                 preferences.crashReportsEnabled = next
+                // The live monitor follows the switch in the same tap: on
+                // starts measuring now, off stops it and (below) deletes
+                // what was kept, crash and session files together.
+                DiagnosticsSession.setEnabled(context, next)
                 if (!next) {
-                    // See the doc above: off means the file goes too.
+                    // See the doc above: off means the files go too.
                     CrashReports.clear(context)
                     report = null
+                    sessionReport = null
                 }
             }
         )
@@ -505,6 +526,40 @@ private fun CrashReportCard() {
                     // same act.
                     CrashReports.clear(context)
                     report = null
+                    sessionReport = null
+                }
+            )
+        }
+
+        // The session half: this run's frame health and warnings. Shown
+        // whenever there is anything measured to show - a live session with
+        // frames, or a flushed file from an earlier one. The live summary
+        // wins once the monitor has frames; before that, the stored file's
+        // own frames line headlines the block.
+        val liveSummary = if (enabled) DiagnosticsSession.summaryLine() else ""
+        val storedSession = sessionReport
+        if (enabled && (current != null || storedSession != null || liveSummary.isNotBlank())) {
+            Spacer(modifier = Modifier.height(12.dp))
+            SessionReportActions(
+                headline = liveSummary.ifBlank {
+                    storedSession?.let(::sessionHeadline).orEmpty()
+                },
+                copied = sessionCopied,
+                onCopy = {
+                    copyToClipboard(
+                        context,
+                        sessionDiagnosticsText(context, storedSession, current),
+                        label = "AniSequel diagnostics report"
+                    )
+                    sessionCopied = true
+                },
+                onShow = {
+                    shownSession = sessionDiagnosticsText(context, storedSession, current)
+                },
+                onDelete = {
+                    CrashReports.clear(context)
+                    report = null
+                    sessionReport = null
                 }
             )
         }
@@ -523,6 +578,19 @@ private fun CrashReportCard() {
             }
         )
     }
+
+    shownSession?.let { text ->
+        CrashReportDialog(
+            report = text,
+            title = "Session diagnostics",
+            onDismiss = { shownSession = null },
+            onCopy = {
+                copyToClipboard(context, text, label = "AniSequel diagnostics report")
+                sessionCopied = true
+                shownSession = null
+            }
+        )
+    }
 }
 
 /**
@@ -538,12 +606,15 @@ private fun CrashReportPromise(enabled: Boolean) {
     CollapsibleText(
         text = if (enabled) {
             "The next time AniSequel closes unexpectedly, the error and your " +
-                "Android version are saved here. Nothing about your account, " +
-                "and nothing is sent anywhere on its own."
+                "Android version are saved here - along with this session's " +
+                "frame drops, stalls and warnings, so a lag report carries the " +
+                "lag with it. Nothing about your account, nothing is sent " +
+                "anywhere on its own, and measuring stops the moment this " +
+                "switch goes off."
         } else {
-            "AniSequel keeps no record of a crash. Turn this on before " +
-                "reproducing a bug you want to report, then come back here to " +
-                "copy it out."
+            "AniSequel keeps no record of a crash, a lag or a warning. Turn " +
+                "this on before reproducing a bug you want to report, then " +
+                "come back here to copy it out."
         },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -619,11 +690,12 @@ private fun CrashReportActions(
 private fun CrashReportDialog(
     report: String,
     onDismiss: () -> Unit,
-    onCopy: () -> Unit
+    onCopy: () -> Unit,
+    title: String = "Last crash report"
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Last crash report") },
+        title = { Text(title) },
         text = {
             SelectionContainer {
                 Text(
@@ -643,6 +715,81 @@ private fun CrashReportDialog(
             TextButton(onClick = onCopy) { Text("Copy") }
         }
     )
+}
+
+/**
+ * The session block: its one-line summary, then copy / show / delete -
+ * the crash block's shape, because a reader who learned one reads the other.
+ *
+ * The copy carries the crash report too when there is one (see
+ * [sessionDiagnosticsText]): a bug report pasted into an issue is one
+ * paste, not two, and the crash is usually why the session was opened.
+ */
+@Composable
+private fun SessionReportActions(
+    headline: String,
+    copied: Boolean,
+    onCopy: () -> Unit,
+    onShow: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().testTag("diagnostics_summary")
+    ) {
+        Text(
+            text = headline,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(12.dp)
+        )
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    SettingsButton(
+        text = if (copied) "Diagnostics copied" else "Copy diagnostics report",
+        onClick = onCopy,
+        icon = if (copied) AppVectorIcons.CheckCircle else AppVectorIcons.CopyLink,
+        variant = SettingsButtonVariant.Filled,
+        fillWidth = true,
+        testTag = "diagnostics_copy"
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    SettingsButton(
+        text = "Show the diagnostics",
+        onClick = onShow,
+        variant = SettingsButtonVariant.Text,
+        fillWidth = true,
+        testTag = "diagnostics_show"
+    )
+    SettingsButton(
+        text = "Delete diagnostics",
+        onClick = onDelete,
+        variant = SettingsButtonVariant.Text,
+        fillWidth = true,
+        testTag = "diagnostics_clear"
+    )
+}
+
+/**
+ * The text the diagnostics buttons copy and show: this session's report
+ * (live when the monitor is running, the stored file otherwise), with the
+ * last crash appended when there is one.
+ */
+private fun sessionDiagnosticsText(
+    context: Context,
+    storedSession: String?,
+    crashReport: String?
+): String {
+    val session = if (DiagnosticsSession.isRunning()) {
+        DiagnosticsSession.liveReport(context)
+    } else {
+        storedSession
+    }
+    return listOfNotNull(session, crashReport).joinToString("\n\n")
 }
 
 /** The platform clipboard, `as?` because a device can in principle not publish one. */
