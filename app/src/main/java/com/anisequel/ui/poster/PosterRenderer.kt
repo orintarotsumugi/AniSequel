@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.IntSize
 import com.anisequel.domain.poster.PosterDensity
 import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterEpisodeAccent
 import com.anisequel.domain.poster.PosterLayout
 import com.anisequel.domain.poster.PosterTheme
 import com.anisequel.domain.poster.PosterContent
@@ -60,11 +61,19 @@ internal class PosterFrame(
     val content: PosterContent get() = model.content
     val palette: PosterPalette = posterPalette(design.theme, content.accentArgb)
     val unit: Float = width / 1080f
+    /**
+     * Air, as a multiplier on the shipped margins and gaps.
+     *
+     * Density and the spacing slider multiply here, in one place, and the layouts
+     * read `margin`/`gutter` rather than reaching for `design.spacing` themselves.
+     * Applying it in both spots is how the same poster ended up with a spacing
+     * slider that moved its margins twice as far as its gaps.
+     */
     val spacing: Float = when (design.density) {
         PosterDensity.COMPACT -> 0.78f
         PosterDensity.BALANCED -> 1f
         PosterDensity.ROOMY -> 1.24f
-    }
+    } * design.spacing
     val margin: Float = width * 0.074f * spacing
     val gutter: Float = width * 0.032f * spacing
     val measurer = typography.measure()
@@ -75,6 +84,21 @@ internal class PosterFrame(
     val isZine = design.theme == PosterTheme.ZINE
     /** The themes that put the title over artwork rather than under it. */
     val artOwnsFrame = design.theme == PosterTheme.CINEMATIC || isNoir
+
+    /** The episode headline, or null when the element is off or the title has none. */
+    val episodeCount: String?
+        get() = content.episodeCount?.takeIf { shows(PosterElement.EPISODES) }
+
+    /** The colour of the episode headline, before any effect is drawn behind it. */
+    val episodeInk: Color
+        get() = when (design.episodeAccent) {
+            PosterEpisodeAccent.INK -> palette.ink
+            PosterEpisodeAccent.ACCENT -> palette.accent
+            // The ink that is legible *on* the accent, so a paper-coloured headline
+            // is a headline on an accent swatch rather than invisible on the poster.
+            PosterEpisodeAccent.PAPER -> palette.ink.takeIf { palette.accent != it } ?: palette.paper
+            PosterEpisodeAccent.SECOND_INK -> palette.accentInk
+        }
 
     /** The art a cover-shaped slot should show, if the element is on and art arrived. */
     val coverImage: ImageBitmap?
@@ -101,6 +125,10 @@ internal class PosterFrame(
             PosterElement.COUNTRY to ""
         )
         return order.mapNotNull { (element, suffix) ->
+            // The count is headlined beside the score, so repeating it here printed
+            // "12 eps" twice on the same poster - and the run is the one place a
+            // reader could not see it.
+            if (element == PosterElement.EPISODES && episodeCount != null) return@mapNotNull null
             if (element in exclude || !shows(element)) return@mapNotNull null
             val value = content.facts.firstOrNull { it.element == element }?.value
                 ?: return@mapNotNull null

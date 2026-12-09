@@ -52,9 +52,13 @@ class MarkdownImagePlaceholderTest {
         val pending = media.substringAfter("private fun NovaImagePending(")
             .substringBefore("\nprivate const")
 
+        // The small indicator, but the app's gated one: the bare stock spinner
+        // this used to name turned forever behind a stopped Activity and
+        // ignored Instant motion, which every other loader in the app already
+        // honours. The requirement is the size and the branch, not the glyph.
         assertTrue(
             "the inline case must still be the small indicator",
-            pending.contains("CircularProgressIndicator(")
+            pending.contains("ExpressiveLoadingIndicator(")
         )
         assertTrue(
             "and it must be the branch the block case does not take",

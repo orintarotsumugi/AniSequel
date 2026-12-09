@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.anisequel.domain.color.ArgbHex
+import com.anisequel.domain.ui.RefreshAnimationStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,6 +66,14 @@ class ThemePreferences(context: Context) {
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val MOTION_STYLE = stringPreferencesKey("motion_style")
+
+        /**
+         * The pull-to-refresh figure. Absent means [RefreshAnimationStyle.DEFAULT]:
+         * it is a garnish on a gesture that already worked with the stock
+         * indicator, so an install that has never opened the picker keeps the
+         * morph rather than a spinner it never asked to lose.
+         */
+        val REFRESH_ANIMATION_STYLE = stringPreferencesKey("refresh_animation_style")
         val TRUE_BLACK = booleanPreferencesKey("true_black")
         val CUSTOM_COLOR_HEX = stringPreferencesKey("custom_color_hex")
         val ANIME_THEME_ENABLED = booleanPreferencesKey("anime_theme_enabled")
@@ -173,6 +182,9 @@ class ThemePreferences(context: Context) {
             useDynamicColor = preferences[Keys.USE_DYNAMIC_COLOR] ?: true,
             paletteId = preferences[Keys.THEME_PALETTE] ?: "anisequel",
             motionStyle = MotionStyle.fromStorage(preferences[Keys.MOTION_STYLE]),
+            refreshAnimationStyle = RefreshAnimationStyle.fromStorage(
+                preferences[Keys.REFRESH_ANIMATION_STYLE]
+            ),
             trueBlack = preferences[Keys.TRUE_BLACK] ?: false,
             // A value written by an older build or a hand-edited file can be a
             // string the theme builder cannot parse. Left as-is, the app quietly
@@ -293,6 +305,19 @@ class ThemePreferences(context: Context) {
     suspend fun setMotionStyle(style: MotionStyle) {
         appContext.themeDataStore.edit { preferences ->
             preferences[Keys.MOTION_STYLE] = style.storageValue
+        }
+    }
+
+    /**
+     * Writes the pull-to-refresh figure. It is read back through
+     * [settings] by `MainActivity` and published as
+     * `LocalRefreshAnimationStyle`, so the pick applies on the next pull
+     * anywhere in the app - there is no restart-shaped gap to fall into,
+     * the same as [setMotionStyle].
+     */
+    suspend fun setRefreshAnimationStyle(style: RefreshAnimationStyle) {
+        appContext.themeDataStore.edit { preferences ->
+            preferences[Keys.REFRESH_ANIMATION_STYLE] = style.storageValue
         }
     }
 
@@ -682,6 +707,7 @@ class ThemePreferences(context: Context) {
             preferences.remove(Keys.USE_DYNAMIC_COLOR)
             preferences.remove(Keys.THEME_PALETTE)
             preferences.remove(Keys.MOTION_STYLE)
+            preferences.remove(Keys.REFRESH_ANIMATION_STYLE)
             preferences.remove(Keys.TRUE_BLACK)
             preferences.remove(Keys.CUSTOM_COLOR_HEX)
             preferences.remove(Keys.ANIME_THEME_ENABLED)

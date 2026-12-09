@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -213,15 +213,15 @@ private fun NovaImageContent(
  * An inline picture is usually a 50dp icon or a logo in a row of them, and the
  * container deliberately paints nothing behind a loaded one (AniList's social
  * art is transparent). A shimmering plate there would draw a box around an icon
- * that is about to become transparent, so the small spinner stays: it says "not
- * yet" without claiming a shape the picture will not have.
+ * that is about to become transparent, so the small gated spinner stays: it says
+ * "not yet" without claiming a shape the picture will not have, and it stops
+ * with the Activity like every other loader in the app.
  */
 @Composable
 private fun NovaImagePending(fillsBox: Boolean) {
     if (!fillsBox) {
-        CircularProgressIndicator(
+        ExpressiveLoadingIndicator(
             modifier = Modifier.size(28.dp),
-            strokeWidth = 2.dp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         )
         return

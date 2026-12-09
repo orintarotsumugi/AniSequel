@@ -41,8 +41,11 @@ class ThemeSongsLoadingTest {
             effect.contains("artwork")
         )
         assertTrue(
-            "the request still reads the artwork in force when it starts",
-            scroll.contains("rememberUpdatedState(artwork)")
+            "the section still receives the live artwork beside the state, " +
+                "so a better banner repaints the cards instead of refetching",
+            scroll.contains("val artworkUrl: String?") &&
+                scroll.contains("ThemeSongsUiState(") &&
+                scroll.contains("artworkUrl = artwork")
         )
     }
 

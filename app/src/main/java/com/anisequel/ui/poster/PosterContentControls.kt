@@ -1,6 +1,8 @@
 package com.anisequel.ui.poster
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,8 +25,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,9 +35,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.synopsis
@@ -43,9 +48,13 @@ import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_ENTRIES
 import com.anisequel.domain.poster.MAX_TAGLINE_OVERRIDE_LENGTH
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterElementGroup
+import com.anisequel.domain.poster.PosterSynopsis
+import com.anisequel.domain.poster.PosterSynopsisLength
+import com.anisequel.domain.poster.PosterSynopsisSignal
 import com.anisequel.domain.poster.alternateSpelling
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.components.expressive.bouncyPress
 
 private val CUSTOM_TEXT_CORNER = RoundedCornerShape(16.dp)
 
@@ -341,37 +350,164 @@ private fun SynopsisEditor(state: PosterExporterUiState, viewModel: PosterExport
     LaunchedEffect(state.edits.synopsisOverride, content.synopsis, focused) {
         if (!focused) draft = state.edits.synopsisOverride ?: content.synopsis.orEmpty()
     }
-    OutlinedTextField(
-        value = draft,
-        onValueChange = {
-            draft = it
-            viewModel.setSynopsisOverride(it)
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused },
-        label = { Text("Synopsis") },
-        minLines = 3,
-        maxLines = 6,
-        trailingIcon = {
-            if (state.edits.synopsisOverride != null) {
-                IconButton(
-                    onClick = {
-                        viewModel.setSynopsisOverride(null)
-                        // Same as the title, from the same place: the stored
-                        // synopsis, not the resolved one that still carries the
-                        // override being cleared.
-                        draft = state.media?.synopsis.orEmpty()
+    // What the recogniser lifted, so the reader can see exactly what is not on the
+    // poster. Read from the *stored* story rather than the resolved one: the resolved
+    // text has already had the notes taken off it, so it could not say what they were.
+    val recognized = remember(state.media?.synopsis, state.edits.synopsisOverride) {
+        PosterSynopsis.recognize(state.edits.synopsisOverride ?: state.media?.synopsis)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = draft,
+            onValueChange = {
+                draft = it
+                viewModel.setSynopsisOverride(it)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { focused = it.isFocused },
+            label = { Text("Synopsis") },
+            // The full story is here to be *edited*, so the box grows rather than
+            // staying at six lines and hiding two thirds of a paragraph behind a
+            // scroll. The poster's own line count is the length control below.
+            minLines = 6,
+            maxLines = 14,
+            trailingIcon = {
+                if (state.edits.synopsisOverride != null) {
+                    IconButton(
+                        onClick = {
+                            viewModel.setSynopsisOverride(null)
+                            // Same as the title, from the same place: the stored
+                            // synopsis, not the resolved one that still carries the
+                            // override being cleared.
+                            draft = state.media?.synopsis.orEmpty()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = AppVectorIcons.Refresh,
+                            contentDescription = "Restore the stored synopsis"
+                        )
                     }
+                }
+            }
+        )
+        if (recognized.lifted.isEmpty()) {
+            Text(
+                text = "No notes found at the start of this synopsis.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                text = "Lifted off the front of the story",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            recognized.lifted.forEach { sentence ->
+                val signals = PosterSynopsisSignal.detect(sentence)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = AppVectorIcons.Refresh,
-                        contentDescription = "Restore the stored synopsis"
+                    signals.forEach { signal ->
+                        SignalChip(
+                            label = signal.label,
+                            warning = signal == PosterSynopsisSignal.CONTENT_WARNING ||
+                                signal == PosterSynopsisSignal.SPOILER,
+                            active = state.edits.hiddenSignals?.let { signal !in it } ?: true,
+                            onClick = {
+                                // `null` means every recognised note is showing, so the
+                                // first toggle has to ask what is showing before it can
+                                // switch one off.
+                                val visible = state.edits.hiddenSignals?.let { signal !in it } ?: true
+                                viewModel.setSynopsisSignalVisible(signal, !visible)
+                            }
+                        )
+                    }
+                    Text(
+                        text = sentence,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
-    )
+        Text(
+            text = "How much of the story the poster shows",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        val length = state.edits.synopsisLength
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PosterSynopsisLength.entries.forEach { option ->
+                ExpressiveStateChip(
+                    label = option.label,
+                    selected = option == length,
+                    onClick = { viewModel.setSynopsisLength(option) },
+                    modifier = Modifier.testTag("poster_synopsis_length_${option.name}"),
+                    minTouchTargetHeight = 44.dp,
+                    role = Role.RadioButton,
+                    onClickLabel = "Show ${option.label.lowercase()} of the story"
+                )
+            }
+        }
+    }
+}
+
+/** One recognised note, as a switch the reader can turn off. */
+@Composable
+private fun SignalChip(
+    label: String,
+    warning: Boolean,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val container = when {
+        !active -> MaterialTheme.colorScheme.surfaceContainerHighest
+        warning -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val contentColor = when {
+        !active -> MaterialTheme.colorScheme.onSurfaceVariant
+        warning -> MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    Surface(
+        shape = RoundedCornerShape(percent = 50),
+        color = container,
+        contentColor = contentColor,
+        // A switch the reader can turn off, announced as one: a bare clickable
+        // chip reported only its label, so TalkBack never said whether the note
+        // was on the poster or off it.
+        modifier = Modifier
+            .bouncyPress(interactionSource = interactionSource)
+            .semantics { this.selected = active }
+            .selectable(
+                selected = active,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Switch,
+                onClick = onClick
+            )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (warning) AppVectorIcons.Warning else AppVectorIcons.Info,
+                contentDescription = null,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall)
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

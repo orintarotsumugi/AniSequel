@@ -53,6 +53,7 @@ import com.anisequel.ui.navigation.RestoringPlaceholder
 import com.anisequel.ui.security.AppLockGate
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.LocalImmersiveMode
+import com.anisequel.ui.theme.LocalRefreshAnimationStyle
 import com.anisequel.ui.theme.applyImmersiveMode
 import com.anisequel.ui.theme.immersiveDisplayInsets
 import com.anisequel.ui.theme.ThemePalette
@@ -497,7 +498,11 @@ class MainActivity : ComponentActivity() {
                 animateColors = themeSettings.isLoaded
             ) {
                 CompositionLocalProvider(
-                    LocalImmersiveMode provides themeSettings.immersive
+                    LocalImmersiveMode provides themeSettings.immersive,
+                    // The pull-to-refresh figure, beside the immersive flag for
+                    // the same reason: both are one stored choice the whole
+                    // app reads, and neither belongs to the theme's paint.
+                    LocalRefreshAnimationStyle provides themeSettings.refreshAnimationStyle
                 ) {
                     // Full-bleed, and the breathing room applied to what is inside
                     // it rather than to the surface itself.

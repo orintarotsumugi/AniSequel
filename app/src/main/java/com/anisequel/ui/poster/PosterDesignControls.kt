@@ -32,11 +32,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.poster.MAX_DISPLAY_SCALE
+import com.anisequel.domain.poster.MAX_SPACING
 import com.anisequel.domain.poster.MAX_TEXT_SCALE
 import com.anisequel.domain.poster.MIN_DISPLAY_SCALE
+import com.anisequel.domain.poster.MIN_SPACING
 import com.anisequel.domain.poster.MIN_TEXT_SCALE
 import com.anisequel.domain.poster.PosterAlignment
 import com.anisequel.domain.poster.PosterDensity
+import com.anisequel.domain.poster.PosterEpisodeAccent
+import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterLayout
 import com.anisequel.domain.poster.PosterTheme
 import com.anisequel.ui.components.rememberBoundSliderState
@@ -102,7 +106,10 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
             }
         )
     }
-    ControlSection(title = "Spacing") {
+    ControlSection(
+        title = "Spacing",
+        hint = "The margins and the gaps, without touching the words."
+    ) {
         ChipRow(
             options = PosterDensity.entries.map { density ->
                 ChipOption(
@@ -113,19 +120,55 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
                 )
             }
         )
+        // Density is the three starting points; this is the rest of the range. They
+        // multiply, so a poster can be roomy and then opened up, and the slider
+        // still reads as a percentage of the shipped spacing the chips describe.
+        PercentSlider(
+            label = "Fine tune",
+            value = state.design.spacing,
+            range = MIN_SPACING..MAX_SPACING,
+            steps = 6,
+            onChange = viewModel::setSpacing
+        )
+    }
+    ControlSection(
+        title = "Episode count",
+        hint = "Set beside the score on every layout, because it is what a reader " +
+            "scanning a poster looks for first."
+    ) {
+        ChipRow(
+            options = PosterEpisodeAccent.entries.map { accent ->
+                ChipOption(
+                    label = accent.label,
+                    selected = state.design.episodeAccent == accent,
+                    onClick = { viewModel.chooseEpisodeAccent(accent) },
+                    onClickLabel = "Colour the episode count in ${accent.label.lowercase()}"
+                )
+            }
+        )
+        ChipRow(
+            options = PosterEpisodeEffect.entries.map { effect ->
+                ChipOption(
+                    label = effect.label,
+                    selected = state.design.episodeEffect == effect,
+                    onClick = { viewModel.chooseEpisodeEffect(effect) },
+                    onClickLabel = "Draw the episode count ${effect.label.lowercase()}"
+                )
+            }
+        )
     }
     ControlSection(
         title = "Text size",
         hint = "All of it, and then the headline on its own."
     ) {
-        TextSizeSlider(
+        PercentSlider(
             label = "All text",
             value = state.design.textScale,
             range = MIN_TEXT_SCALE..MAX_TEXT_SCALE,
             steps = 8,
             onChange = viewModel::setTextScale
         )
-        TextSizeSlider(
+        PercentSlider(
             label = "Headline",
             value = state.design.displayScale,
             range = MIN_DISPLAY_SCALE..MAX_DISPLAY_SCALE,
@@ -205,7 +248,7 @@ private fun ChipRow(options: List<ChipOption>) {
 }
 
 @Composable
-private fun TextSizeSlider(
+private fun PercentSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
