@@ -16,15 +16,15 @@ import org.junit.Test
  * The profile header used to be one fixed height for every banner, which is right
  * only for the pictures that happen to share its ratio - and a banner's ratio is
  * whatever its owner uploaded. The rule that replaced it is a pure function with
- * three named shapes, an adaptive default and two clamps, so it can be pinned
- * exactly: a square banner must be as tall as the page is wide, a portrait one
- * must be taller, and an adaptive panorama must stop at the floor rather than
- * collapsing to a strip the avatar cannot sit on.
+ * three named shapes and an adaptive default, so it can be pinned exactly: a
+ * square banner must be as tall as the page is wide, a portrait one must be
+ * taller, and an adaptive banner must be the picture's own shape at every size.
  *
- * The clamps are requirements rather than preferences. A 4:1 AniList banner asked
- * to be 90dp tall at a phone's width, and a vertical illustration asked for most of
- * the screen; both answers are unusable, which is why [ProfileBannerSizing] does
- * not return the raw ratio.
+ * Adapt used to clamp the ratio and the height, which made it a fixed height
+ * in disguise for the common cases. It now returns the measured ratio and the
+ * exact `width / aspect` height; the tests below pin both ends of that - a 4:1
+ * panorama at its honest 90dp and a 1:4 upload at its honest tower - so the
+ * clamps cannot creep back.
  *
  * ## Why the rest is a source scan
  *
@@ -83,25 +83,43 @@ class ProfileBannerShapeTest {
     }
 
     @Test
-    fun `an adaptive panorama stops at the floor instead of becoming a strip`() {
-        // 4000x1000 is 4:1 - an ordinary AniList banner - and the honest height at
-        // 360dp is 90dp, which fits neither the avatar nor the identity line.
+    fun `an adaptive panorama keeps its own ratio instead of a floor height`() {
+        // 4000x1000 is 4:1 - an ordinary AniList banner. Adapt used to floor
+        // this to 200dp, which is a fixed height for the most common upload
+        // shape there is; the picture's own height at a phone width is 90dp.
         val banner = height(ProfileBannerShape.ADAPT, 360f, 4000f to 1000f)
 
-        assertEquals(ProfileBannerSizing.MIN_HEIGHT_DP, banner, 0.01f)
+        assertEquals(90f, banner, 0.01f)
+        assertEquals(
+            4f,
+            ProfileBannerSizing.aspectFor(ProfileBannerShape.ADAPT, 4000f, 1000f),
+            0.001f
+        )
     }
 
     @Test
-    fun `an adaptive vertical picture stops at the ceiling instead of eating the page`() {
-        // 1:4 at a tablet's 640dp width asks for 2560dp.
+    fun `an adaptive vertical picture gets the height its proportions require`() {
+        // 1:4 at a tablet's 640dp width is a 2560dp tower. The page scrolls;
+        // the banner being tall is the reader's own artwork, not a layout
+        // emergency, and cropping it to a ceiling was Adapt lying.
         val banner = height(ProfileBannerShape.ADAPT, 640f, 1000f to 4000f)
 
-        assertEquals(ProfileBannerSizing.MAX_HEIGHT_DP, banner, 0.01f)
-        assertTrue(
-            "a portrait banner on a phone must still leave the name, the stats and " +
-                "some of the page on screen",
-            height(ProfileBannerShape.ADAPT, 360f, 1000f to 4000f) < 600f
+        assertEquals(2560f, banner, 0.01f)
+        assertEquals(
+            1440f,
+            height(ProfileBannerShape.ADAPT, 360f, 1000f to 4000f),
+            0.01f
         )
+    }
+
+    @Test
+    fun `every shape is exactly as tall as its ratio at every width`() {
+        // The container height is width / aspect with no clamps, so a preset
+        // stays itself on a narrow foldable too: landscape at 320dp is 180dp,
+        // not the old 200dp floor that cropped it to a different rectangle.
+        assertEquals(180f, height(ProfileBannerShape.LANDSCAPE, 320f, 0f to 0f), 0.01f)
+        assertEquals(320f, height(ProfileBannerShape.SQUARE, 320f, 0f to 0f), 0.01f)
+        assertEquals(400f, height(ProfileBannerShape.PORTRAIT, 320f, 0f to 0f), 0.01f)
     }
 
     @Test
@@ -119,7 +137,7 @@ class ProfileBannerShapeTest {
             0.001f
         )
         assertEquals(
-            ProfileBannerSizing.MIN_HEIGHT_DP,
+            ProfileBannerSizing.FALLBACK_HEIGHT_DP,
             ProfileBannerSizing.heightDp(0f, 1f),
             0.01f
         )
