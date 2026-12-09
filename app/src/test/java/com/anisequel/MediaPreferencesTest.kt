@@ -57,11 +57,11 @@ class MediaPreferencesTest {
         assertTrue(settings.pollForNewComments)
         assertNull("no third-party key is stored unless the reader pasted one", settings.tenorApiKey)
         assertEquals(
-            "the default index is keyless and safe by construction, so it answers on nothing",
+            "the default index answers on the app's bundled key, so it asks the reader for nothing",
             GifProvider.DEFAULT,
             settings.gifProvider
         )
-        assertEquals("the default is Gifukai, a reaction index", GifProvider.GIFUKAI, GifProvider.DEFAULT)
+        assertEquals("the default is Klipy, the general catalogue", GifProvider.KLIPY, GifProvider.DEFAULT)
     }
 
     @Test

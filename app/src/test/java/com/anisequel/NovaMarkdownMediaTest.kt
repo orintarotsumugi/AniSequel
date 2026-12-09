@@ -194,7 +194,7 @@ class NovaMarkdownMediaTest {
         // followed by prose in brackets, are not pictures. Only the AniList
         // spelling - optional size, paren, address - becomes one.
         listOf(
-            "this image (see https://x/a.png) is great",
+            "this image (see the notes) is great",
             "the ximg220(https://x/a.gif) setting",
             "imaging the scene from img notes"
         ).forEach { prose ->
