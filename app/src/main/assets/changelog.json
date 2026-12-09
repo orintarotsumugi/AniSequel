@@ -1,6 +1,13 @@
 {
   "versions": [
  {
+ "version": "2.9.8",
+ "entries": [
+ {"title": "One rich editor for posts, comments and messages", "detail": "The activity composer and the direct-message box are the same editor comments already had: Write and Preview, bold, italic, strikethrough, spoilers, code, headings, quotes, lists, centred text, links, image URLs, uploads from your device with progress and failures shown, GIF search, and YouTube and WebM embeds - with the character count and AniList's own limits for each kind of post. The activity + button now asks first: a new public activity, or a message to someone you follow."},
+ {"title": "Follow people from their profile", "detail": "Another person's profile now shows Follow or Following, whether they follow you back, and a Message button beside the contextual + for a private or public conversation. Following and unfollowing both ask first and explain what changes in your following feed, the button shows its progress while AniList answers, and a failed request puts the relationship back the way it was. Replies inside an existing conversation keep that conversation's privacy - only a brand-new message lets you choose, and it starts private."}
+ ]
+ },
+ {
  "version": "2.9.7",
  "entries": [
  {"title": "Pull to refresh wears your figure now", "detail": "Settings > Interface > Pull to refresh picks how every list refreshes - a morphing expressive shape, a turning Sunny burst, a rolling Cookie, a blooming Flower, or an original pixel Cat, Dog or Ball - with a stage that plays the whole pull, refresh and settle before you choose. The pick is stored with your other appearance choices and applies on the next pull, on Home, the Library, your profile lists and the inbox alike, with no restart."},

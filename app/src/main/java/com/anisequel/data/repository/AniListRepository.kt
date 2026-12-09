@@ -569,6 +569,15 @@ interface AniListRepository {
         unsupported("postTextActivity")
 
     /**
+     * Flips the viewer's follow of [userId], returning the relationship AniList
+     * holds afterwards. One call both follows and unfollows - calling it twice
+     * undoes the first, so callers guard against a double submit rather than
+     * treating a retry as harmless. Requires a session.
+     */
+    suspend fun toggleFollow(userId: Int): Result<com.anisequel.data.model.FollowRelationship> =
+        unsupported("toggleFollow")
+
+    /**
      * Sends a direct message to [recipientId].
      *
      * [isPrivate] is the composer's public/private choice: AniList keeps a private

@@ -84,7 +84,21 @@ fun ProfileHomeTab(
      */
     layout: com.anisequel.domain.profile.ProfileLayout =
         com.anisequel.domain.profile.ProfileLayout(),
-    ) {
+    /**
+     * The follow relationship and its callbacks, for another person's profile.
+     *
+     * Null follow state means no action row at all: the viewer's own profile, a
+     * signed-out session and the demo have nobody to follow and nobody to message,
+     * and a row of inert buttons there would be decoration wearing a control's
+     * clothes. Decided by the caller, which owns the viewer id; this tab only
+     * draws what it is handed.
+     */
+    followState: com.anisequel.ui.viewmodel.ProfileFollowStore.FollowState? = null,
+    onRequestFollowToggle: () -> Unit = {},
+    onConfirmFollowToggle: () -> Unit = {},
+    onCancelFollowToggle: () -> Unit = {},
+    onMessageProfileUser: () -> Unit = {}
+) {
     val context = LocalContext.current
 
     val hasAnyFavourites = state.favouriteAnime.isNotEmpty() ||
@@ -124,7 +138,20 @@ fun ProfileHomeTab(
                 // this in the draw phase - see `ProfileHeaderCard.scrollOffset` -
                 // which is what lets the banner lag the page and the identity
                 // block leave sideways without a recomposition per frame.
-                scrollOffset = { listState.firstVisibleItemScrollOffset.toFloat() }
+                scrollOffset = { listState.firstVisibleItemScrollOffset.toFloat() },
+                socialActions = followState?.let { relationship ->
+                    @Composable {
+                        ProfileSocialActions(
+                            username = state.username,
+                            followState = relationship,
+                            isBlocked = state.isBlocked,
+                            onRequestToggle = onRequestFollowToggle,
+                            onConfirmToggle = onConfirmFollowToggle,
+                            onCancelToggle = onCancelFollowToggle,
+                            onMessageClick = onMessageProfileUser
+                        )
+                    }
+                }
             )
         }
 

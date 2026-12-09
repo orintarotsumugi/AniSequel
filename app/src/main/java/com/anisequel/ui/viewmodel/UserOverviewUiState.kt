@@ -39,6 +39,19 @@ sealed interface UserOverviewUiState {
         val updatedAt: Int?,
         /** The scale this person's list scores use; null keeps the plain number. */
         val scoreFormat: String? = null,
+        /**
+         * The viewer's relationship to this person, as the profile query reported
+         * it: whether the viewer follows them, and whether they follow the viewer.
+         *
+         * Both, because the header's follow action has four honest states and a
+         * single flag collapses two of them into a false "mutual". Null in the
+         * model (signed out) reads as false here - there is nobody to follow with
+         * no session, and the screen gates the whole action row on having a viewer.
+         */
+        val isFollowing: Boolean = false,
+        val isFollower: Boolean = false,
+        /** Whether the viewer has blocked this account; blocks hide the action row. */
+        val isBlocked: Boolean = false,
         val favouriteAnime: List<MediaNode>,
         val favouriteManga: List<MediaNode>,
         val favouriteCharacters: List<FavouriteCharacter>,

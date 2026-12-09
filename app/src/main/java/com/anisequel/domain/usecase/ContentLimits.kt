@@ -43,6 +43,24 @@ object ContentLimits {
     /** `SaveTextActivity.text` maximum, in characters. */
     const val STATUS_MAX = 10_000
 
+    /**
+     * `SaveActivityMessage.message` minimum, in characters.
+     *
+     * One: a message needs content, and the DM composer has always refused a blank
+     * draft rather than spending a request on AniList's behalf.
+     */
+    const val MESSAGE_MIN = 1
+
+    /**
+     * `SaveActivityMessage.message` maximum, in characters.
+     *
+     * The 2,000 the direct-message composer has always capped its field at
+     * (`MAX_REPLY_LENGTH` in `MessageDetailSheet`). Kept as the one number both the
+     * field clip and the counter read, so the rich DM editor cannot drift from the
+     * plain one it replaced.
+     */
+    const val MESSAGE_MAX = 2_000
+
     /** Why [checkReply] refused a draft, or [Valid]. */
     enum class ReplyVerdict {
         /** Sendable. */
@@ -65,15 +83,33 @@ object ContentLimits {
      * draft of two spaces and an `a` is one character to AniList, and measuring the
      * untrimmed string would enable a button for a request the server refuses.
      */
-    fun checkReply(text: String): ReplyVerdict {
+    fun checkReply(text: String): ReplyVerdict = checkComposer(text, REPLY_MIN, REPLY_MAX)
+
+    /**
+     * Checks a draft against an arbitrary [minLength]/[maxLength] window.
+     *
+     * The shared rich composer serves replies, text activities and direct messages,
+     * whose three windows differ; this is the one trim-then-measure rule they all
+     * follow, returning [ReplyVerdict] as the composer's generic refusal vocabulary
+     * (its cases mean the same thing in every window).
+     */
+    fun checkComposer(text: String, minLength: Int, maxLength: Int): ReplyVerdict {
         val trimmed = text.trim()
         return when {
             trimmed.isEmpty() -> ReplyVerdict.Blank
-            trimmed.length < REPLY_MIN -> ReplyVerdict.TooShort
-            trimmed.length > REPLY_MAX -> ReplyVerdict.TooLong
+            trimmed.length < minLength -> ReplyVerdict.TooShort
+            trimmed.length > maxLength -> ReplyVerdict.TooLong
             else -> ReplyVerdict.Valid
         }
     }
+
+    /**
+     * [text] cut to at most [ceiling] `Char`s without splitting a character.
+     *
+     * The generic form of [clipReply]/[clipStatus] for a surface whose ceiling is
+     * handed in rather than fixed here.
+     */
+    fun clipTo(text: String, ceiling: Int): String = clipToCeiling(text, ceiling)
 
     /**
      * The draft clipped to the ceiling.

@@ -1,6 +1,6 @@
 {
-  "version": "2.9.7",
-  "version_code": 731,
+  "version": "2.9.8",
+  "version_code": 732,
   "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v2.9.0",
   "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v2.9.0/anisequel-universal.apk",
   "notes": "- Pull to refresh wears your figure now: Settings > Interface > Pull to refresh picks the refresh figure for every list - Morph, Sunny, Cookie or Flower shapes, or an original pixel Cat, Dog or Ball - with a live pull-to-refresh preview. The choice is stored and applies on the next pull, no restart needed.\n- One loader everywhere: the last bare circular spinners (inbox thread pages, a comment image placeholder, the recommendation shelf) now use the gated morphing loader the rest of the app uses.\n- The title page's top controls share one glass: the back button and the actions capsule over the artwork now use the same tint, hairline and shadow."
