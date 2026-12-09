@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import com.anisequel.domain.poster.PosterAlignment
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterFact
+import com.anisequel.domain.poster.PosterSynopsisLength
 import com.anisequel.domain.poster.PosterTheme
 import kotlin.math.min
 
@@ -48,14 +49,17 @@ internal fun DrawScope.drawStackLayout(frame: PosterFrame) {
         column.rule(thickness = if (frame.isMagazine) 2f * frame.unit else frame.unit)
     }
     column.meta()
-    column.score(baseSize = 72f)
+    column.scoreRow(baseSize = 72f)
 
     val reserved = frame.reservedBelow(
         includeCredits = true,
         includeGenres = true,
         includeCustom = true
     )
-    column.synopsis(maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 6))
+    column.synopsis(
+        maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 6),
+        bottom = frame.synopsisFloor(bottom, reserved)
+    )
     column.trailingBlocks(bottom)
 }
 
@@ -152,7 +156,7 @@ internal fun DrawScope.drawSplitLayout(frame: PosterFrame) {
     column.title(baseSize = 77f, maxLines = 5)
     column.subtitle()
     column.meta()
-    column.score(baseSize = 64f)
+    column.scoreRow(baseSize = 64f)
 
     val bottom = frame.height - frame.margin
     val reserved = frame.reservedBelow(
@@ -160,7 +164,10 @@ internal fun DrawScope.drawSplitLayout(frame: PosterFrame) {
         includeGenres = true,
         includeCustom = true
     )
-    column.synopsis(maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 9))
+    column.synopsis(
+        maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 9),
+        bottom = frame.synopsisFloor(bottom, reserved)
+    )
     column.trailingBlocks(bottom)
 }
 
@@ -256,18 +263,28 @@ internal fun DrawScope.drawSpotlightLayout(frame: PosterFrame) {
     }
 
     val kicker = spotlightKicker(frame)
+    val kickerTop = frame.margin
+    var kickerHeight = 0f
     if (kicker.isNotBlank()) {
-        drawPosterKicker(
+        kickerHeight = drawPosterKicker(
             frame = frame,
             x = frame.margin,
-            y = frame.margin,
+            y = kickerTop,
             width = frame.width - frame.margin * 2f,
             text = kicker
         )
     }
 
     val landscape = frame.width > frame.height * 1.25f
-    val start = frame.height * if (landscape) 0.43f else 0.50f
+    // The copy is anchored low on the picture, but never *over* what is above it.
+    // The start was a bare fraction of the height, so a format and status line long
+    // enough to wrap - or a three-line title on a short poster - ran up through the
+    // kicker and the two blocks were drawn on top of each other. This was wrong: the
+    // anchor is a floor now, and the kicker's measured height raises it.
+    val anchor = frame.height * if (landscape) 0.43f else 0.50f
+    val start = anchor.coerceAtLeast(
+        kickerTop + kickerHeight + frame.gutter * 0.9f + frame.unit * 12f
+    )
     val bottom = frame.height - frame.margin
     val column = PosterColumn(
         scope = this,
@@ -279,7 +296,7 @@ internal fun DrawScope.drawSpotlightLayout(frame: PosterFrame) {
     )
     column.title(baseSize = if (landscape) 78f else 100f, maxLines = if (landscape) 2 else 3)
     column.subtitle()
-    column.score(baseSize = if (landscape) 72f else 92f)
+    column.scoreRow(baseSize = if (landscape) 72f else 92f)
     column.meta(
         exclude = setOf(PosterElement.FORMAT, PosterElement.STATUS),
         maxLines = 1
@@ -294,224 +311,10 @@ internal fun DrawScope.drawSpotlightLayout(frame: PosterFrame) {
     )
     column.synopsis(
         maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 6),
-        baseSize = 29f
+        baseSize = 29f,
+        bottom = frame.synopsisFloor(bottom, reserved)
     )
     column.trailingBlocks(bottom)
-}
-
-/**
- * A banded poster: one tall header of key art, and the facts set as a rail under it.
- *
- * The fourth layout's absence was not a gap in style, it was a gap in *use*. Stack,
- * Split, Spotlight and Editorial all lean vertically - art above copy, art beside
- * copy, art behind copy, art in a spread - and a poster that has to survive being
- * cropped to a wide card, a link preview or a TV has none of them. Banner spends
- * its top two-fifths on one picture and then sets a fixed rail of facts across the
- * full width, which is the composition that still reads when the bottom third is
- * cut off.
- *
- * The rail is deliberately not a column of label/value pairs: those stack, and a
- * stack is what gets cropped. Three facts, one line, evenly divided.
- */
-/**
- * The rail's height in design pixels at 1080 wide.
- *
- * Read by both the layout that reserves the room and the rail that fills it, so a
- * taller rail cannot silently start overlapping the synopsis.
- */
-private const val BANNER_RAIL_HEIGHT = 78f
-
-internal fun DrawScope.drawBannerLayout(frame: PosterFrame) {
-    // A wide page spends its extra width on fewer lines: the same headline that
-    // needs three lines on a 1080-wide portrait fits in two at 1500, and every line
-    // it loses is a line the band does not have to grow for.
-    val wide = frame.width > frame.height
-    val titleSize = if (wide) 68f else 84f
-    val titleLines = if (wide) 2 else 3
-    // The band is two-fifths of the page *at least*. A fixed 42% looked right for a
-    // one-line title and put the score's label through the rail for every other
-    // one, because the headline grows upward from the rail and the rail is placed
-    // from the band's bottom edge. So the headline is measured first and the band
-    // takes the room it needs - the rail and the copy below move down with it.
-    val headroom = bannerHeadroom(frame, titleSize, titleLines)
-    // Capped below the page so a wide, short poster still has a band and a copy
-    // area rather than a band that is the whole poster.
-    val header = (frame.height * 0.42f)
-        .coerceAtLeast(headroom)
-        .coerceAtMost(frame.height * 0.62f)
-    val bottom = frame.height - frame.margin
-    val band = if (frame.showsHeroArt) {
-        frame.heroImage?.let { image ->
-            drawPosterArt(image = image, rect = Rect(0f, 0f, frame.width, header), corner = 0f)
-            frame.palette.paper.copy(alpha = when {
-                frame.isCinematic -> 0.55f
-                frame.isNoir -> 0.72f
-                else -> 0.38f
-            })
-        }
-    } else {
-        null
-    }
-    // A wash rather than a gradient: the title has to be legible over any cover,
-    // and a gradient's midpoint is where the worst case sits.
-    if (band != null) {
-        drawRect(color = band, size = Size(frame.width, header))
-    }
-    if (frame.isNoir) {
-        drawNoirBrackets(
-            frame,
-            Rect(frame.margin, frame.margin, frame.width - frame.margin, header - frame.margin)
-        )
-    }
-
-    val column = PosterColumn(
-        scope = this,
-        frame = frame,
-        x = frame.margin,
-        width = frame.width - frame.margin * 2f,
-        gap = frame.gutter * 0.8f,
-        startY = header - frame.margin * 1.4f
-    )
-    // Bottom-anchored inside the band: the headline grows *upward* from the rail, so
-    // a long title eats into the picture rather than pushing the rail down over the
-    // facts. `bannerHeadroom` already reserved the room for it. The title is also
-    // measured here, by drawing and rewinding the cursor, because where the block
-    // *starts* depends on how tall it is: two lines need more than twice the lift of
-    // one, and the last line has to land on the anchor either way.
-    val titleHeight = column.estimate {
-        column.title(baseSize = titleSize, maxLines = titleLines)
-    }
-    if (titleHeight > 0f) column.advance(-(titleHeight - frame.margin * 0.4f))
-    column.title(baseSize = titleSize, maxLines = titleLines)
-    column.subtitle()
-    column.score(baseSize = 54f)
-
-    drawBannerRail(frame = frame, top = header + frame.margin * 0.55f)
-
-    val railRoom = BANNER_RAIL_HEIGHT * frame.unit
-    val reserved = railRoom + frame.reservedBelow(
-        includeCredits = true,
-        includeGenres = true,
-        includeCustom = true
-    )
-    column.moveTo(header + railRoom + frame.gutter * 0.4f)
-    column.synopsis(maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 8))
-    column.trailingBlocks(bottom)
-}
-
-/**
- * How tall Banner's band has to be for the headline not to reach past the rail.
- *
- * Measured by running the same column the layout runs, so the two cannot disagree
- * about a theme's line height, how many lines the title took, or whether the title
- * is on at all. A band fixed at 42% was right for a one-line title and wrong for
- * every other case the studio can produce.
- */
-private fun DrawScope.bannerHeadroom(
-    frame: PosterFrame,
-    titleSize: Float,
-    titleLines: Int
-): Float {
-    val column = PosterColumn(
-        scope = this,
-        frame = frame,
-        x = frame.margin,
-        width = frame.width - frame.margin * 2f,
-        gap = frame.gutter * 0.8f,
-        startY = 0f
-    )
-    val headline = column.estimate {
-        column.title(baseSize = titleSize, maxLines = titleLines)
-        column.subtitle()
-        column.score(baseSize = 54f)
-    }
-    if (headline <= 0f) return 0f
-    return frame.margin * 1.4f +
-        (headline - frame.margin * 0.4f).coerceAtLeast(0f) +
-        frame.margin * 0.55f +
-        BANNER_RAIL_HEIGHT * frame.unit +
-        // Not the margin alone: the rail's own bottom edge is what the synopsis
-        // clears, so anything that fits by less than its line height is a collision.
-        // The last term is slack for `measurePosterText` rounding its constraint
-        // down and for a theme whose line height is set above the 1.06 assumed here -
-        // a collision between the headline and the rail is the one failure that looks
-        // like a bug in the theme rather than in this measurement.
-        frame.gutter * 0.4f +
-        frame.margin * 0.7f +
-        12f * frame.unit
-}
-
-/**
- * Banner's rail: the facts across the full width, divided by the page's hairlines.
- *
- * It reads `metaLine`, so switching a fact off in the Content tab takes it off the
- * rail too. When the reader has switched every fact off the rail is not drawn at
- * all rather than left as an empty box.
- */
-private fun DrawScope.drawBannerRail(frame: PosterFrame, top: Float) {
-    val facts = bannerRail(frame)
-    if (facts.isEmpty()) return
-    val margin = frame.margin
-    val fullWidth = frame.width - margin * 2f
-    val cellWidth = fullWidth / facts.size
-    posterRule(
-        x = margin,
-        y = top,
-        width = fullWidth,
-        color = frame.palette.hairline,
-        thickness = 1.4f * frame.unit
-    )
-    facts.forEachIndexed { index, fact ->
-        val x = margin + cellWidth * index
-        if (index > 0) {
-            drawLine(
-                color = frame.palette.hairline,
-                start = Offset(x, top + 10f * frame.unit),
-                end = Offset(x, top + (BANNER_RAIL_HEIGHT - 12f) * frame.unit),
-                strokeWidth = frame.unit
-            )
-        }
-        val labelStyle = frame.typography.label(16f * frame.unit).copy(
-            color = frame.palette.inkMuted
-        )
-        val valueStyle = frame.typography.body(30f * frame.unit).copy(
-            color = frame.palette.ink
-        )
-        val label = frame.measurePosterText(
-            fact.label.uppercase(),
-            labelStyle,
-            cellWidth - frame.gutter,
-            maxLines = 1
-        )
-        drawPosterText(label, x + frame.gutter * 0.3f, top + 14f * frame.unit)
-        val value = frame.measurePosterText(
-            fact.value,
-            valueStyle,
-            cellWidth - frame.gutter,
-            maxLines = 2
-        )
-        drawPosterText(value, x + frame.gutter * 0.3f, top + 14f * frame.unit + label.size.height)
-    }
-}
-
-/** The three facts Banner divides its rail between, in the order a poster reads. */
-private fun bannerRail(frame: PosterFrame): List<PosterFact> {
-    val order = listOf(
-        PosterElement.EPISODES,
-        PosterElement.CHAPTERS,
-        PosterElement.VOLUMES,
-        PosterElement.FORMAT,
-        PosterElement.RELEASE,
-        PosterElement.STATUS,
-        PosterElement.RANK
-    )
-    return order.mapNotNull { element ->
-        if (!frame.shows(element)) {
-            null
-        } else {
-            frame.content.facts.firstOrNull { it.element == element }
-        }
-    }.take(3)
 }
 
 /**
@@ -687,10 +490,15 @@ private fun DrawScope.drawEditorialLeftColumn(
             top = left.y,
             reserved = customReserve + genreReserve,
             cap = 10
-        )
+        ),
+        bottom = frame.synopsisFloor(bottom, customReserve + genreReserve)
     )
     if (frame.visibleCustomTexts.isNotEmpty()) {
-        left.customTexts(maxLines = 3, bottom = bottom)
+        // The same floor the column layouts give their trailing blocks: the genre
+        // chips are drawn under these lines, so they keep their own room instead
+        // of being squeezed out by a reader's lines that ran to the page edge.
+        val genreRoom = if (frame.shows(PosterElement.GENRES)) 80f * frame.unit else 0f
+        left.customTexts(maxLines = 3, bottom = (bottom - genreRoom).coerceAtLeast(0f))
     }
     if (left.canDraw(bottom, frame.unit * 40f)) left.genres()
 }
@@ -740,12 +548,12 @@ private fun DrawScope.drawEditorialRightColumn(
     // at the same edge on the preview, which is why it looked like nothing.
     // The estimate is the column's own height, and the overflow is taken out here
     // rather than from the title every layout shares.
-    val height = right.estimate { right.score(baseSize = 58f); right.credits() }
+    val height = right.estimate { right.scoreRow(baseSize = 58f); right.credits() }
         .coerceAtLeast(0f)
     val floor = frame.height - frame.margin
     val overflow = (right.y + height - floor).coerceAtLeast(0f)
     if (overflow > 0f) right.advance(-overflow)
-    right.score(baseSize = 58f)
+    right.scoreRow(baseSize = 58f)
     right.credits()
 }
 
@@ -822,9 +630,35 @@ private fun PosterFrame.factValue(element: PosterElement): String? =
  * and when they did it separately the caps had drifted to 4, 6 and 9 with nothing
  * to say why.
  */
+/**
+ * The last y the story may reach: the page edge, less the room the blocks under it
+ * need. Passed to the drawing call as well as used to pick the line count, so a
+ * story that renders taller than the nominal estimate stops at the same place the
+ * estimate assumed it would.
+ */
+private fun PosterFrame.synopsisFloor(bottom: Float, reserved: Float): Float =
+    (bottom - reserved).coerceAtLeast(0f)
+
 private fun PosterFrame.synopsisLines(bottom: Float, top: Float, reserved: Float, cap: Int): Int {
     val lineHeight = 30f * unit * 1.45f
-    return ((bottom - top - reserved) / lineHeight).toInt().coerceIn(0, cap)
+    // The room the page has, and then what the reader asked to spend it on. Both
+    // matter: "everything" on a poster with room for four lines is still four lines,
+    // and "fit the poster" on a long one is not nine.
+    // Uncapped by the layout: "Everything" is allowed past the cap, which is the
+    // whole difference between it and "Show more" - the two requests used to
+    // resolve to the same line count here, so the third chip on the Content tab
+    // changed nothing on the poster.
+    val fits = ((bottom - top - reserved) / lineHeight).toInt().coerceAtLeast(0)
+    // The cap is the layout's own ceiling and the smaller number wins. Clipping is
+    // a fraction of the cap rather than a flat count so a Spotlight, which has
+    // room for six, is not held to Stack's four - the four lines that started this
+    // for a reader were "the four a long story needs", not a number every layout
+    // should share.
+    return when (content.requestLength) {
+        PosterSynopsisLength.CLIPPED -> fits.coerceAtMost(cap * 2 / 3)
+        PosterSynopsisLength.EXTENDED -> fits.coerceAtMost(cap)
+        PosterSynopsisLength.FULL -> fits
+    }
 }
 
 /**
