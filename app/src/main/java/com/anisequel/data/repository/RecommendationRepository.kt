@@ -414,11 +414,16 @@ class RecommendationRepositoryImpl(
         val targetTags = target.tags.distinct()
         val filterGenres = filters.includeGenres.distinct()
         val filterTags = filters.includeTags.distinct()
-        val formats = filters.types.map { it.uppercase() }.distinct()
+        // Locale.ROOT, not the device's: these strings are AniList enum
+        // tokens on the wire, and the default-locale fold turns "winter"
+        // into "WINTER" with a dotted capital I on a Turkish
+        // locale - a value no AniList enum has, so the filter silently
+        // matched nothing (the same trap the username fold documents).
+        val formats = filters.types.map { it.uppercase(java.util.Locale.ROOT) }.distinct()
         val seasonYear = filters.years.singleOrNull()
-        val season = filters.seasons.singleOrNull()?.uppercase()
-        val source = filters.sources.singleOrNull()?.uppercase()
-        val country = filters.countries.singleOrNull()?.uppercase()
+        val season = filters.seasons.singleOrNull()?.uppercase(java.util.Locale.ROOT)
+        val source = filters.sources.singleOrNull()?.uppercase(java.util.Locale.ROOT)
+        val country = filters.countries.singleOrNull()?.uppercase(java.util.Locale.ROOT)
 
         val plans = mutableListOf<RecommendationCandidateRequest>()
         val seen = mutableSetOf<String>()

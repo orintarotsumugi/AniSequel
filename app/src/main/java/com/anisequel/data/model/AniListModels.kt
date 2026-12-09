@@ -752,8 +752,13 @@ data class FuzzyDate(
     val formatted: String
         get() {
             val monthName = month?.takeIf { it in 1..12 }?.let { MONTH_NAMES[it - 1] }
+            // The day gets the month's guard: AniList can carry a 0 or an
+            // out-of-range day component, and printing it made "Apr 0, 2023"
+            // out of a month-precision date - the same lie the month guard
+            // exists to stop, one field over.
+            val usableDay = day?.takeIf { it in 1..31 }
             return when {
-                year != null && monthName != null && day != null -> "$monthName $day, $year"
+                year != null && monthName != null && usableDay != null -> "$monthName $usableDay, $year"
                 year != null && monthName != null -> "$monthName $year"
                 year != null -> "$year"
                 else -> "TBA"

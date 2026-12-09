@@ -540,7 +540,10 @@ class NekosBestGifs(
          * [GifukaiGifs.resolve] is, rather than discovered missing on a device.
          */
         internal fun resolveCategory(query: String): String? {
-            val words = query.lowercase()
+            // Locale.ROOT: the category/alias tables are ASCII, and a
+            // Turkish fold turns "cry" fine but "kiss"/"smile" words with
+            // an I into dotless forms no table contains.
+            val words = query.lowercase(java.util.Locale.ROOT)
                 .split(Regex("[^a-z]+"))
                 .filter { it.isNotBlank() }
             return words.firstOrNull { it in NEKOS_CATEGORIES }

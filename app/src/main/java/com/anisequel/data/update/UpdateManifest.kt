@@ -34,7 +34,7 @@ data class UpdateManifest(
      * lives in the manifest rather than the app because only the
      * publisher knows which release matters. The release workflow writes
      * it - equal to that release's own `version_code` - only when the
-     * newest changelog block carries `"force_update": true`; every
+     * pull request being merged carries the `important` GitHub label; every
      * other release omits the field entirely, so marking one release
      * important cannot leak forward into the next one.
      *
