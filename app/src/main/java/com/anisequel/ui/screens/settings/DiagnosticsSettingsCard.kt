@@ -42,13 +42,13 @@ internal fun CrashReportCard() {
     val context = LocalContext.current
     val preferences = remember(context) { DiagnosticsPreferences(context) }
     var enabled by remember { mutableStateOf(preferences.crashReportsEnabled) }
-    // Read once per entry to the page, off the main thread: the file only changes
+    // Read once per entry to the page, off the main thread: the files only change
     // when the process dies, which is not a thing that happens while this screen is
-    // on top, but `CrashReports.read` is a `File` read and this composable used to
-    // call it straight from composition - a disk access in the frame that draws the
-    // page. Null until the read lands, which is the same thing the card draws when
-    // there is no report, so the only visible difference is that the block appears
-    // a frame later on a page that has one.
+    // on top, but these are `File` reads and this composable used to call one
+    // straight from composition - a disk access in the frame that draws the page.
+    // Null until the read lands, which is the same thing the card draws when there
+    // is no report, so the only visible difference is that a block appears a frame
+    // later on a page that has one.
     var report by remember { mutableStateOf<String?>(null) }
     var showing by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
@@ -63,18 +63,8 @@ internal fun CrashReportCard() {
         report = withContext(Dispatchers.IO) { CrashReports.read(context) }
         sessionReport = withContext(Dispatchers.IO) { DiagnosticsSession.readStored(context) }
     }
-
-    LaunchedEffect(copied) {
-        if (!copied) return@LaunchedEffect
-        delay(COPY_CONFIRMATION_MILLIS)
-        copied = false
-    }
-
-    LaunchedEffect(sessionCopied) {
-        if (!sessionCopied) return@LaunchedEffect
-        delay(COPY_CONFIRMATION_MILLIS)
-        sessionCopied = false
-    }
+    CopyConfirmationReset(copied) { copied = false }
+    CopyConfirmationReset(sessionCopied) { sessionCopied = false }
 
     // Read once, then smart-cast: the card, its dialog and the copy button must all
     // draw the same string, and it only changes here when the reader clears it.
@@ -115,87 +105,159 @@ internal fun CrashReportCard() {
             }
         )
 
-        // The report half. The switch, the promise and the explanation above are the
-        // permanent part; this appears only when there is something to show.
-        if (enabled && current != null) {
-            Spacer(modifier = Modifier.height(12.dp))
-            CrashReportActions(
-                report = current,
-                copied = copied,
-                onCopy = {
-                    copyToClipboard(context, current)
-                    copied = true
-                },
-                onShow = { showing = true },
-                onDelete = {
-                    // The block disappears with the report: `report` is the state
-                    // read above, so clearing it and forgetting the file are the
-                    // same act.
-                    CrashReports.clear(context)
-                    report = null
-                    sessionReport = null
-                }
-            )
-        }
-
-        // The session half: this run's frame health and warnings. Shown
-        // whenever there is anything measured to show - a live session with
-        // frames, or a flushed file from an earlier one. The live summary
-        // wins once the monitor has frames; before that, the stored file's
-        // own frames line headlines the block.
-        val liveSummary = if (enabled) DiagnosticsSession.summaryLine() else ""
-        val storedSession = sessionReport
-        if (enabled && (current != null || storedSession != null || liveSummary.isNotBlank())) {
-            Spacer(modifier = Modifier.height(12.dp))
-            SessionReportActions(
-                headline = liveSummary.ifBlank {
-                    storedSession?.let(::sessionHeadline).orEmpty()
-                },
-                copied = sessionCopied,
-                onCopy = {
-                    copyToClipboard(
-                        context,
-                        sessionDiagnosticsText(context, storedSession, current),
-                        label = "AniSequel diagnostics report"
-                    )
-                    sessionCopied = true
-                },
-                onShow = {
-                    shownSession = sessionDiagnosticsText(context, storedSession, current)
-                },
-                onDelete = {
-                    CrashReports.clear(context)
-                    report = null
-                    sessionReport = null
-                }
-            )
-        }
-    }
-
-    // `current` is the function-scope read above: the dialog and the card draw the
-    // same string, and it only changes here by the reader clearing it.
-    if (showing && current != null) {
-        CrashReportDialog(
+        CrashReportBlock(
+            enabled = enabled,
             report = current,
-            onDismiss = { showing = false },
+            copied = copied,
             onCopy = {
-                copyToClipboard(context, current)
+                copyToClipboard(context, current.orEmpty())
                 copied = true
-                showing = false
+            },
+            onShow = { showing = true },
+            onDelete = {
+                // The block disappears with the report: `report` is the state
+                // read above, so clearing it and forgetting the file are the
+                // same act.
+                CrashReports.clear(context)
+                report = null
+                sessionReport = null
+            }
+        )
+
+        SessionDiagnosticsBlock(
+            enabled = enabled,
+            crashReport = current,
+            storedSession = sessionReport,
+            copied = sessionCopied,
+            onCopied = { sessionCopied = true },
+            onShow = { shownSession = it },
+            onDelete = {
+                CrashReports.clear(context)
+                report = null
+                sessionReport = null
             }
         )
     }
 
+    ReportDialogs(
+        crashReport = current,
+        showingCrash = showing,
+        shownSession = shownSession,
+        onDismissCrash = { showing = false },
+        onCopyCrash = {
+            copyToClipboard(context, current.orEmpty())
+            copied = true
+            showing = false
+        },
+        onDismissSession = { shownSession = null },
+        onCopySession = { text ->
+            copyToClipboard(context, text, label = "AniSequel diagnostics report")
+            sessionCopied = true
+            shownSession = null
+        }
+    )
+}
+
+/** Un-marks a copy confirmation after the shared pause. Its own composable so the two flags cost the card no branches. */
+@Composable
+private fun CopyConfirmationReset(confirmed: Boolean, onReset: () -> Unit) {
+    LaunchedEffect(confirmed) {
+        if (!confirmed) return@LaunchedEffect
+        delay(COPY_CONFIRMATION_MILLIS)
+        onReset()
+    }
+}
+
+/**
+ * The crash half of the card: headline and copy / show / delete, present only
+ * while the switch is on and a report exists.
+ */
+@Composable
+private fun CrashReportBlock(
+    enabled: Boolean,
+    report: String?,
+    copied: Boolean,
+    onCopy: () -> Unit,
+    onShow: () -> Unit,
+    onDelete: () -> Unit
+) {
+    if (enabled && report != null) {
+        Spacer(modifier = Modifier.height(12.dp))
+        CrashReportActions(
+            report = report,
+            copied = copied,
+            onCopy = onCopy,
+            onShow = onShow,
+            onDelete = onDelete
+        )
+    }
+}
+
+/**
+ * The session half: this run's frame health and warnings. Shown whenever
+ * there is anything measured to show - a live session with frames, or a
+ * flushed file from an earlier one. The live summary wins once the monitor
+ * has frames; before that, the stored file's own frames line headlines it.
+ */
+@Composable
+private fun SessionDiagnosticsBlock(
+    enabled: Boolean,
+    crashReport: String?,
+    storedSession: String?,
+    copied: Boolean,
+    onCopied: () -> Unit,
+    onShow: (String) -> Unit,
+    onDelete: () -> Unit
+) {
+    val context = LocalContext.current
+    val liveSummary = if (enabled) DiagnosticsSession.summaryLine() else ""
+    if (enabled && (crashReport != null || storedSession != null || liveSummary.isNotBlank())) {
+        Spacer(modifier = Modifier.height(12.dp))
+        SessionReportActions(
+            headline = liveSummary.ifBlank {
+                storedSession?.let(::sessionHeadline).orEmpty()
+            },
+            copied = copied,
+            onCopy = {
+                copyToClipboard(
+                    context,
+                    sessionDiagnosticsText(context, storedSession, crashReport),
+                    label = "AniSequel diagnostics report"
+                )
+                onCopied()
+            },
+            onShow = {
+                onShow(sessionDiagnosticsText(context, storedSession, crashReport))
+            },
+            onDelete = onDelete
+        )
+    }
+}
+
+/** Both report dialogs. `current` is the function-scope read in the card: dialog and card draw the same string. */
+@Composable
+private fun ReportDialogs(
+    crashReport: String?,
+    showingCrash: Boolean,
+    shownSession: String?,
+    onDismissCrash: () -> Unit,
+    onCopyCrash: () -> Unit,
+    onDismissSession: () -> Unit,
+    onCopySession: (String) -> Unit
+) {
+    if (showingCrash && crashReport != null) {
+        CrashReportDialog(
+            report = crashReport,
+            onDismiss = onDismissCrash,
+            onCopy = onCopyCrash
+        )
+    }
     shownSession?.let { text ->
         CrashReportDialog(
             report = text,
             title = "Session diagnostics",
-            onDismiss = { shownSession = null },
-            onCopy = {
-                copyToClipboard(context, text, label = "AniSequel diagnostics report")
-                sessionCopied = true
-                shownSession = null
-            }
+            onDismiss = onDismissSession,
+            onCopy = { onCopySession(text) }
         )
     }
 }
