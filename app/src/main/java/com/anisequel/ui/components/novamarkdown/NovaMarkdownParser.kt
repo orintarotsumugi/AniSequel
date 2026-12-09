@@ -60,6 +60,9 @@ internal val HTML_STYLE = Regex("""<style\b[\s\S]*?</style\s*>""", RegexOption.I
 internal val HTML_BREAK = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
 internal val HTML_ENTITY = Regex("""&(#x?[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]+);""")
 
+/** Collapses 4+ blank lines to one break, per [normalizeNovaSource]. Hoisted: the parser runs per rendered document, and a compiled pattern was rebuilt on every call. */
+internal val NEWLINE_RUN = Regex("""\n{4,}""")
+
 internal val NAMED_ENTITIES = mapOf(
     "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'",
     "nbsp" to " ", "ensp" to " ", "emsp" to " ", "thinsp" to " ",
@@ -99,7 +102,7 @@ internal fun normalizeNovaSource(source: String): String {
     text = HTML_STYLE.replace(text, "")
     text = HTML_BREAK.replace(text, "\n")
     // Three or more blank lines are one paragraph break; two is already one.
-    text = text.replace(Regex("""\n{4,}"""), "\n\n\n")
+    text = text.replace(NEWLINE_RUN, "\n\n\n")
     return text
 }
 

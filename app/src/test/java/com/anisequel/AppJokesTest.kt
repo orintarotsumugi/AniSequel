@@ -205,6 +205,27 @@ class AppJokesTest {
         assertTrue(ordinary.text in AppJokes.lines)
     }
 
+    @Test
+    fun `the golden pool stays a pool, not a single line`() {
+        // One-in-a-thousand odds mean a reader meets these rarely enough that
+        // a shrunken pool would repeat the same insult for years. The floor is
+        // the requirement the feature was built on: a surprise that is always
+        // the same sentence is not a surprise.
+        assertTrue(
+            "the golden pool has shrunk to ${AppJokes.goldenLines.size} lines",
+            AppJokes.goldenLines.size >= 12
+        )
+        assertEquals(
+            "the golden pool repeats a line",
+            AppJokes.goldenLines.size,
+            AppJokes.goldenLines.distinct().size
+        )
+        assertTrue(
+            "a golden line is blank",
+            AppJokes.goldenLines.all { it.isNotBlank() }
+        )
+    }
+
     private object ZeroRandom : Random() {
         override fun nextBits(bitCount: Int): Int = 0
     }

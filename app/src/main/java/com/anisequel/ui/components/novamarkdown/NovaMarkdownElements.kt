@@ -16,6 +16,26 @@ import java.util.Locale
 // Spoilers
 // ---------------------------------------------------------------------------
 
+/** Whitespace runs in a `class` attribute, split per spoiler element the parser meets. Hoisted for the same reason as the inline parser's patterns. */
+private val CLASS_SPLIT = Regex("""\s+""")
+
+/**
+ * Closing-tag patterns by tag name: [findClosingTag] builds one per element it
+ * closes, and a settings of a dozen tags recurs across every document, so the
+ * compiled pattern is kept. Bounded - an adversarial bio can invent tag names
+ * faster than any cache should grow.
+ */
+private val CLOSING_TAG_PATTERNS = object : LinkedHashMap<String, Regex>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>?): Boolean =
+        size > 32
+}
+
+private fun closingTagPattern(tag: String): Regex = synchronized(CLOSING_TAG_PATTERNS) {
+    CLOSING_TAG_PATTERNS.getOrPut(tag) {
+        Regex("""</?\s*$tag\b[^>]*>""", RegexOption.IGNORE_CASE)
+    }
+}
+
 internal fun isLegacySpoilerStart(trimmed: String): Boolean =
     trimmed.startsWith("~!") && !trimmed.startsWith("~!!") && !trimmed.startsWith("~!~")
 
@@ -102,7 +122,7 @@ internal fun isNovaSpoiler(attrs: String): Boolean {
             match.groupValues[3].ifEmpty { match.groupValues[4] }
         }
     }.orEmpty()
-    if (classes.split(Regex("""\s+""")).any {
+    if (classes.split(CLASS_SPLIT).any {
             it.equals("markdown-spoiler", true) || it.equals("markdown_spoiler", true)
         }
     ) {
@@ -647,7 +667,7 @@ private fun readNovaHtmlAttributeValue(tag: String, start: Int): Pair<String, In
 }
 
 internal fun findClosingTag(source: String, tag: String, from: Int): IntRange? {
-    val pattern = Regex("""</?\s*$tag\b[^>]*>""", RegexOption.IGNORE_CASE)
+    val pattern = closingTagPattern(tag)
     var depth = 1
     var cursor = from
     while (true) {

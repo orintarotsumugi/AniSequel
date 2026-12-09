@@ -24,6 +24,20 @@
     @com.squareup.moshi.ToJson <methods>;
 }
 
+# --- Moshi enum adapters ----------------------------------------------------
+# Moshi's EnumJsonAdapter looks enum constants up by name
+# (`Class.getField("OPENING")`). R8 renames the fields in a minified build
+# but leaves the `name()` strings the compiler baked in, so the lookup
+# throws NoSuchFieldException wrapped in an AssertionError the first time
+# a cached enum is read or written - `ThemeKind` in the theme cache was
+# the shipped instance (2.9.8 crashed on opening a title's themes). Unit
+# tests run unminified, so no test can see this; the keep is the fix, and
+# it covers every app enum because which ones a snapshot model carries
+# changes silently. This is app code, not androidx.compose: AGENTS.md's
+# no-keep rule exists to protect the Compose size work, and enum field
+# names cost nothing measurable.
+-keepclassmembers enum com.anisequel.** { public static *; }
+
 # --- Retrofit ---------------------------------------------------------------
 # Generic signatures are how Retrofit reads GraphQLResponse<T>.
 -keepattributes Signature, InnerClasses, EnclosingMethod, RuntimeVisibleAnnotations, AnnotationDefault

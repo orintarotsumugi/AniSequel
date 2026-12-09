@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.CustomFontStore
 import com.anisequel.data.repository.DEFAULT_TITLE_SCROLL_DP_PER_SECOND
-import com.anisequel.data.repository.InterfacePreferences
 import com.anisequel.data.repository.MAX_FONT_SCALE
 import com.anisequel.data.repository.MAX_TITLE_SCROLL_DP_PER_SECOND
 import com.anisequel.data.repository.MIN_FONT_SCALE
@@ -50,7 +49,6 @@ import com.anisequel.data.repository.MIN_TITLE_SCROLL_DP_PER_SECOND
 import com.anisequel.data.repository.SystemFont
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
-import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.LocalTitleMotion
 import com.anisequel.ui.components.MarqueeText
@@ -61,7 +59,6 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.SegmentedOption
 import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.rememberBoundSliderState
-import com.anisequel.ui.theme.rememberDeviceDensityDpi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt

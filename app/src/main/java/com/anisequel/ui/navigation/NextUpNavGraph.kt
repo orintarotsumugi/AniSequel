@@ -19,12 +19,10 @@ import com.anisequel.data.repository.NextUpStore
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.components.nova.NovaBackdrop
-import com.anisequel.ui.screens.nextup.NextUpHeader
 import com.anisequel.ui.screens.nextup.NextUpMessage
 import com.anisequel.ui.screens.nextup.NextUpViewModel
 import com.anisequel.ui.screens.nextup.NovaNextUpScreen
 import com.anisequel.ui.viewmodel.MediaDetailHost
-import com.anisequel.ui.viewmodel.rememberMediaDetailHost
 
 /**
  * Next Up's destination.

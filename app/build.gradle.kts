@@ -6,8 +6,8 @@
  * from gradle.properties here - they are asserted to match by
  * `VersionBaselineTest`, which is what keeps the two copies honest.
  */
-val BASELINE_VERSION_NAME = "2.9.8"
-val BASELINE_VERSION_CODE = 732
+val BASELINE_VERSION_NAME = "2.9.9"
+val BASELINE_VERSION_CODE = 733
 
 plugins {
   alias(libs.plugins.android.application)
@@ -300,6 +300,7 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)
+  implementation(libs.jsoup)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.retrofit)

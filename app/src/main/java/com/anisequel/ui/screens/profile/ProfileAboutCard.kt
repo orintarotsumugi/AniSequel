@@ -38,7 +38,7 @@ import com.anisequel.data.model.MediaCoverKey
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.bouncyPress
-import com.anisequel.ui.components.novamarkdown.NovaMarkdown
+import com.anisequel.ui.components.novamarkdown.novaDisplayBlocks
 import com.anisequel.ui.components.novamarkdown.NovaMarkdownView
 import com.anisequel.ui.components.novamarkdown.NOVA_MARKDOWN_COLLAPSED_BLOCK_LIMIT
 import com.anisequel.ui.components.novamarkdown.NovaBlock
@@ -105,6 +105,14 @@ internal fun isBioCollapsible(about: String, nodes: List<NovaBlock>): Boolean {
 @Composable
 fun AboutCard(
     about: String,
+    /**
+     * The bio as AniList-published HTML (`about(asHtml: true)`). When
+     * present it is the display source - AniList has already resolved
+     * `~~~` centring, raw-HTML sizing and entity links there - and
+     * [about] (Markdown) is only the fallback when the HTML is absent
+     * or converts to nothing. See `NovaHtmlParser`.
+     */
+    aboutHtml: String? = null,
     modifier: Modifier = Modifier,
     maxWidth: Dp = ProfileMaxContentWidth,
     /**
@@ -128,19 +136,25 @@ fun AboutCard(
      */
     mediaCovers: Map<MediaCoverKey, MediaCover> = emptyMap()
 ) {
-    // `NovaMarkdown.parse` keeps its own LRU of documents, so the ten frames a
+    // The representation actually drawn. Keyed on it (not on [about] alone)
+    // because the HTML and the Markdown of the *same* bio are different
+    // documents with different lengths and different collapse answers.
+    val displaySource = aboutHtml?.takeIf { it.isNotBlank() } ?: about
+    // Both parsers keep their own LRU of documents, so the ten frames a
     // scroll costs this card are map lookups rather than parses - and the copy the
-    // ViewModel parsed for the bio's posters is the copy drawn here.
-    val nodes = remember(about) { NovaMarkdown.parse(about) }
+    // ViewModel parsed for the bio's posters is the copy drawn here. The HTML
+    // converts to nothing only when it is empty or a shape the converter
+    // refused; then the Markdown fallback draws the bio rather than a blank card.
+    val nodes = remember(about, aboutHtml) { novaDisplayBlocks(about, aboutHtml) }
     // Keyed to the bio: the card keeps its composition slot when the screen
     // swaps one profile's overview for another's, so an unkeyed flag opened the
     // next person's bio already expanded (and remembered that across rotation).
-    var expanded by rememberSaveable(about) { mutableStateOf(false) }
+    var expanded by rememberSaveable(displaySource) { mutableStateOf(false) }
     // Asked once. The toggle below needs the same answer, and it used to ask for
     // it a second time - two full walks of the document (including the recursive
     // image search) on every composition, and `animateContentSize` recomposes this
     // card on every frame of the expand, so a long bio paid for both throughout.
-    val collapsible = remember(about, nodes) { isBioCollapsible(about, nodes) }
+    val collapsible = remember(displaySource, nodes) { isBioCollapsible(displaySource, nodes) }
     val isCollapsed = collapsible && !expanded
 
     Card(

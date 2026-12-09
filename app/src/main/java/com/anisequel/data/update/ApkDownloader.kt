@@ -67,6 +67,23 @@ internal data class ResumePlan(
  * server's `Content-Length` plus the base offset; when the server declines to
  * say, the bar is indeterminate rather than a number that is wrong.
  */
+/**
+ * The most bytes a transfer may write for a release declaring [declaredSize].
+ *
+ * Twice the declared size, saturated: the doubling used to be inline
+ * (`declaredSize * 2`), and the manifest is a network file - a declared size
+ * past `Long.MAX_VALUE / 2` overflowed negative, the limit went negative,
+ * and every download then read as oversized and was refused. Saturating at
+ * [Long.MAX_VALUE] keeps the bound for every sane size and makes an absurd
+ * declaration mean "no bound", which the signature check behind this is the
+ * backstop for - not a refusal of every update.
+ */
+internal fun downloadSizeLimit(declaredSize: Long): Long = when {
+    declaredSize <= 0 -> Long.MAX_VALUE
+    declaredSize > Long.MAX_VALUE / 2 -> Long.MAX_VALUE
+    else -> declaredSize * 2
+}
+
 internal fun planResume(requestedFrom: Long, responseCode: Int): ResumePlan = when {
     requestedFrom <= 0 -> ResumePlan(0, append = false, discardPart = false)
     responseCode == HTTP_PARTIAL_CONTENT -> ResumePlan(requestedFrom, append = true, discardPart = false)
@@ -214,9 +231,10 @@ internal class ApkDownloader(private val client: OkHttpClient) {
         // Bounded: the manifest declares a size and it matched in every release
         // so far. A wildly larger body means the URL is not serving an APK, and
         // writing it would fill the user's storage on a download they never
-        // asked for.
-        val sizeLimit = if (declaredSize > 0) declaredSize * 2 else Long.MAX_VALUE
-        if (declaredSize > 0 && bodyLength > declaredSize * 2) {
+        // asked for. Saturated via [downloadSizeLimit]: an absurd declared
+        // size must not overflow the doubling into a negative limit.
+        val sizeLimit = downloadSizeLimit(declaredSize)
+        if (declaredSize > 0 && bodyLength > sizeLimit) {
             return Attempt.Failed(OVERSIZED_MESSAGE, keepPartial = false)
         }
 

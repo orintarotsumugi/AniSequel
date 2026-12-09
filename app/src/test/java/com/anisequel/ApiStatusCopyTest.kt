@@ -2,6 +2,8 @@ package com.anisequel
 
 import com.anisequel.data.network.AniListErrorKind
 import com.anisequel.data.network.ApiReachability
+import com.anisequel.data.network.MISSING_THING_JOKES
+import com.anisequel.data.network.missingThingJoke
 import com.anisequel.data.network.friendlyCopy
 import com.anisequel.data.network.isConnectionTrouble
 import com.anisequel.data.network.isWorthProbing
@@ -52,8 +54,8 @@ class ApiStatusCopyTest {
 
         assertTrue(
             "the server-down pool has shrunk to ${server.quips.size} lines; " +
-                "it was deliberately forty-plus",
-            server.quips.size >= 40
+                "it was deliberately a hundred-plus",
+            server.quips.size >= 100
         )
         // Offline is the same pool plus its own lines, because the reader's
         // experience is "no answer" in both cases.
@@ -61,6 +63,26 @@ class ApiStatusCopyTest {
         assertTrue(
             "the line the feature was asked for is gone",
             server.quips.contains("Shhh. Ani-chan is sleeping.")
+        )
+    }
+
+    @Test
+    fun `the missing-thing pool stays large enough to vary by subject`() {
+        // One pool serves every missing credit and empty cast list, seeded per
+        // subject: ten lines meant the same handful of jokes for every missing
+        // thing in the catalogue, which is the loop this pool exists to break.
+        assertTrue(
+            "the missing-thing pool has shrunk to ${MISSING_THING_JOKES.size} lines",
+            MISSING_THING_JOKES.size >= 15
+        )
+        assertEquals(
+            "the missing-thing pool repeats a line",
+            MISSING_THING_JOKES.size,
+            MISSING_THING_JOKES.distinct().size
+        )
+        assertTrue(
+            "the missing-thing pool picked a line for an empty seed",
+            missingThingJoke("").isNotBlank()
         )
     }
 
@@ -150,6 +172,40 @@ class ApiStatusCopyTest {
 
         assertTrue(ApiReachability.ONLINE.detail(240).contains("240 ms"))
         assertTrue(ApiReachability.SLOW.detail(3_200).contains("3.2 s"))
+    }
+
+    @Test
+    fun `the missing-thing pool says AniList does not have it, several ways`() {
+        // The person page's empty-credits block and the reused joke toast
+        // both draw from this pool when AniList answered fine and the thing
+        // simply is not there. It needs the same properties as the failure
+        // pools: more than one line, none repeated, none blank - and the
+        // plain sentence the feature was asked for must stay in it.
+        assertTrue(
+            "the missing-thing pool has shrunk to ${MISSING_THING_JOKES.size} lines",
+            MISSING_THING_JOKES.size >= 8
+        )
+        assertEquals(
+            "the missing-thing pool repeats a line",
+            MISSING_THING_JOKES.size,
+            MISSING_THING_JOKES.distinct().size
+        )
+        assertTrue(
+            "the plain missing-thing sentence is gone",
+            MISSING_THING_JOKES.contains("AniList doesn't have that one.")
+        )
+        MISSING_THING_JOKES.forEach { joke ->
+            assertTrue("blank missing-thing joke", joke.isNotBlank())
+        }
+
+        val negativeSeed = generateSequence("missing") { it + "s" }
+            .take(100)
+            .first { it.hashCode() < 0 }
+        listOf("", "character:Spike", "person_empty:STAFF:42", negativeSeed).forEach { seed ->
+            val first = missingThingJoke(seed)
+            assertEquals("the same missing thing must not reshuffle", first, missingThingJoke(seed))
+            assertTrue("missingThingJoke returned a line not in the pool", first in MISSING_THING_JOKES)
+        }
     }
 
     @Test

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.anisequel.BuildConfig
 import com.anisequel.data.update.UpdateCheckResult
 import com.anisequel.data.update.UpdateDownloadResult
 import com.anisequel.data.update.UpdateManager
@@ -90,6 +91,14 @@ class UpdateController(
             state is UpdateUiState.ReadyToInstall ||
             state is UpdateUiState.NeedsInstallPermission
         ) return
+        // Nor over a required update already being offered. A re-check
+        // from the Settings row that fails (offline, GitHub down) would
+        // land in Failed - a state the prompt host draws nothing for -
+        // and hand a build that may not keep running straight back to
+        // its owner until some later launch happens to check again.
+        // The required prompt is a result, like a ready install: it is
+        // only ever replaced by the flow it is forcing, never re-asked.
+        if ((state as? UpdateUiState.Available)?.required == true) return
         state = UpdateUiState.Checking
 
         scope.launch {
@@ -111,11 +120,21 @@ class UpdateController(
                 // expression would lose the branch and then overwrite whatever
                 // it had set.
                 is UpdateCheckResult.Available -> {
+                    // The floor is judged once, here, against the build that
+                    // is actually running. Every state downstream inherits
+                    // the verdict, so the prompt cannot quietly become
+                    // optional halfway through the flow it is forcing.
+                    val required = result.manifest.isRequiredUpdateFor(
+                        BuildConfig.VERSION_CODE.toLong()
+                    )
                     val onDisk = updateManager.downloadedApkFor(result.manifest)
                     if (onDisk != null) {
-                        settleDownloaded(onDisk, result.manifest, sentToSettings = false)
+                        settleDownloaded(
+                            onDisk, result.manifest,
+                            sentToSettings = false, required = required
+                        )
                     } else {
-                        state = UpdateUiState.Available(result.manifest)
+                        state = UpdateUiState.Available(result.manifest, required = required)
                     }
                 }
 
@@ -148,11 +167,13 @@ class UpdateController(
         // returns. Without that, two taps would put two transfers on one
         // `.part` file and the result would be an APK made of two interleaved
         // downloads.
-        val manifest = (state as? UpdateUiState.Available)?.manifest ?: return
+        val available = state as? UpdateUiState.Available ?: return
+        val manifest = available.manifest
+        val required = available.required
 
         val alreadyOnDisk = updateManager.downloadedApkFor(manifest)
         if (alreadyOnDisk != null) {
-            settleDownloaded(alreadyOnDisk, manifest, sentToSettings = false)
+            settleDownloaded(alreadyOnDisk, manifest, sentToSettings = false, required = required)
             return
         }
 
@@ -160,7 +181,8 @@ class UpdateController(
         state = UpdateUiState.Downloading(
             manifest,
             bytesRead = 0,
-            totalBytes = manifest.sizeBytes ?: 0
+            totalBytes = manifest.sizeBytes ?: 0,
+            required = required
         )
 
         scope.launch {
@@ -172,7 +194,8 @@ class UpdateController(
                     manifest,
                     read,
                     total,
-                    bytesPerSecond = rate.sample(read, SystemClock.elapsedRealtime())
+                    bytesPerSecond = rate.sample(read, SystemClock.elapsedRealtime()),
+                    required = required
                 )
             }) {
                 is UpdateDownloadResult.Success -> {
@@ -182,11 +205,34 @@ class UpdateController(
                     // with nothing at all - having thrown away a previous
                     // release's APK that was perfectly installable.
                     updateManager.clearDownloadedApk(keep = result.file)
-                    settleDownloaded(result.file, result.manifest, sentToSettings = false)
+                    settleDownloaded(
+                        result.file, result.manifest,
+                        sentToSettings = false, required = required
+                    )
                 }
 
+                // A required update that fails to download goes back to
+                // Available with the reason, not to Failed. Failed carries
+                // no manifest, so the prompt host draws nothing for it -
+                // which here would hand a build that may not keep running
+                // straight back to its owner because the network hiccuped,
+                // and the next launch's check is the only thing that would
+                // ever bring the prompt back. Staying on Available keeps
+                // the block up and puts the retry one tap away. An
+                // optional update keeps the old Failed behaviour: the
+                // user asked for it, it failed, that is the answer.
                 is UpdateDownloadResult.Failed ->
-                    state = UpdateUiState.Failed(result.reason)
+                    state = if (required) {
+                        UpdateUiState.Available(
+                            manifest,
+                            required = true,
+                            notice = "The download did not finish. Check your " +
+                                "connection and try again - this update is required " +
+                                "to keep using AniSequel."
+                        )
+                    } else {
+                        UpdateUiState.Failed(result.reason)
+                    }
             }
         }
     }
@@ -195,12 +241,17 @@ class UpdateController(
     private fun settleDownloaded(
         file: File,
         manifest: UpdateManifest,
-        sentToSettings: Boolean
+        sentToSettings: Boolean,
+        required: Boolean = false
     ) {
         state = if (installation.canInstallPackages()) {
-            UpdateUiState.ReadyToInstall(file, manifest)
+            UpdateUiState.ReadyToInstall(file, manifest, required = required)
         } else {
-            UpdateUiState.NeedsInstallPermission(file, manifest, sentToSettings)
+            UpdateUiState.NeedsInstallPermission(
+                file, manifest,
+                sentToSettings = sentToSettings,
+                required = required
+            )
         }
     }
 
@@ -306,7 +357,11 @@ class UpdateController(
         val waiting = state as? UpdateUiState.NeedsInstallPermission ?: return
         if (!installation.canInstallPackages()) return
 
-        settleDownloaded(waiting.file, waiting.manifest, sentToSettings = waiting.sentToSettings)
+        settleDownloaded(
+            waiting.file, waiting.manifest,
+            sentToSettings = waiting.sentToSettings,
+            required = waiting.required
+        )
         install()
     }
 

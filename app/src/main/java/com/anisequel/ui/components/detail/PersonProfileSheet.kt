@@ -45,6 +45,9 @@ import com.anisequel.data.model.PersonProfileState
 import com.anisequel.data.model.ProfileAppearance
 import com.anisequel.data.model.VoiceActorCredit
 import com.anisequel.data.model.VoicedCharacter
+import com.anisequel.data.network.AniListErrorKind
+import com.anisequel.data.network.friendlyCopy
+import com.anisequel.data.network.missingThingJoke
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.rememberFullHeightSheetState
@@ -212,6 +215,19 @@ fun PersonProfileSheet(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    // Every other failure surface in the app carries a joke
+                    // under its message; this one was the exception, so a
+                    // profile AniList cannot find read as a dead end instead
+                    // of a missing thing. Seeded per subject, like
+                    // `ApiFailureBody`, so a retry keeps the same line while
+                    // a different person gets a different one.
+                    Text(
+                        text = AniListErrorKind.NOT_FOUND.friendlyCopy()
+                            .quipFor("person:${state.kind}:${state.id}:${state.message}"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     TextButton(onClick = onRetry) { Text("Try again") }
                 }
@@ -347,6 +363,35 @@ private fun LoadedPersonProfile(
 
             if (state.kind != PersonKind.STAFF) {
                 ProfileBiography(description = state.description)
+            }
+
+            // Loaded, but AniList has no credits for this person at all. Each
+            // section above simply does not draw when its list is empty, so
+            // without this the page ends at the biography and the reader is
+            // left guessing whether the rest is still loading. Say it plainly
+            // - AniList doesn't have that - and let the missing-thing joke
+            // carry the tone, the same one the toast uses for a credit with
+            // no id to open.
+            if (state.appearances.isEmpty() &&
+                state.voiceActors.isEmpty() &&
+                state.voicedCharacters.isEmpty()
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "AniList doesn't list any titles or credits for this one yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = missingThingJoke("person_empty:${state.kind}:${state.id}"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                    )
+                }
             }
 
             // The escape hatch every in-app page carries. The sheet answers what AniList

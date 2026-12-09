@@ -72,7 +72,9 @@ object MangaDiscoveryAdapter : DiscoveryAdapter {
             )
 
     override fun releaseStatusLabel(status: String?): String =
-        when (status?.uppercase()) {
+        // Locale.ROOT, as in the anime adapter: a Turkish-locale fold made
+        // "RELEASING" unmatchable and printed the raw token instead.
+        when (status?.uppercase(java.util.Locale.ROOT)) {
             "FINISHED" -> "Finished"
             // "Airing" on a book is the exact copy defect this method exists to
             // prevent; RELEASING is one AniList token and two English verbs.

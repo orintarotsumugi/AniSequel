@@ -237,7 +237,13 @@ object GraphQLQueries {
           User(id: ${'$'}userId, name: ${'$'}userName) {
             id
             name
-            about(asHtml: false)
+            # Both representations, under aliases (verified against the live
+            # API): the HTML is what the profile displays - AniList has
+            # already resolved `~~~` centring, raw-HTML sizing and entity
+            # links there - and the Markdown stays the editing source and
+            # the fallback when the HTML is absent. See NovaHtmlParser.
+            aboutMarkdown: about(asHtml: false)
+            aboutHtml: about(asHtml: true)
             siteUrl
             avatar {
               medium

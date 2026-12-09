@@ -57,7 +57,10 @@ object PickedImageReader {
         withContext(Dispatchers.IO) {
             val resolver = context.contentResolver
             val declaredName = displayName(resolver, uri)
-            val declaredType = runCatching { resolver.getType(uri) }.getOrNull()?.lowercase()
+            // ROOT: matched against the lowercase mime table below, and a
+            // Turkish fold dotless-I's the I in IMAGE.
+            val declaredType = runCatching { resolver.getType(uri) }.getOrNull()
+                ?.lowercase(java.util.Locale.ROOT)
 
             val raw = readBytes(resolver, uri).getOrElse { return@withContext Result.failure(it) }
             if (raw.isEmpty()) {
