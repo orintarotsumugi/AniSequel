@@ -1,6 +1,12 @@
 {
   "versions": [
  {
+ "version": "2.9.9",
+ "entries": [
+ {"title": "Crash fix for the release build", "detail": "2.9.8 could crash the moment a title's theme songs were read from cache. Moshi looks enum values up by field name, and the release build's minifier renames those fields while leaving the names behind, so building the cache adapter for a theme's kind threw instead of loading. The release rules now keep app enum names - the failure was invisible to tests, which run unminified. Nothing about themes changes; they just stop taking the app down with them."}
+ ]
+ },
+ {
  "version": "2.9.8",
  "entries": [
  {"title": "One rich editor for posts, comments and messages", "detail": "The activity composer and the direct-message box are the same editor comments already had: Write and Preview, bold, italic, strikethrough, spoilers, code, headings, quotes, lists, centred text, links, image URLs, uploads from your device with progress and failures shown, GIF search, and YouTube and WebM embeds - with the character count and AniList's own limits for each kind of post. The activity + button now asks first: a new public activity, or a message to someone you follow."},
