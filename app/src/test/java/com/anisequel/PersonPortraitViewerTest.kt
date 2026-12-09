@@ -67,7 +67,10 @@ class PersonPortraitViewerTest {
         )
         assertTrue(
             "the recommendation preview never draws the person sheet its callbacks open",
-            preview.contains("profiles.Sheet { appearance -> currentId = appearance.id }")
+            // The appearance hop also carries the media type now (a manga id
+            // fetched as ANIME was the dead-tap bug); the requirement is
+            // that the sheet is drawn and routes by the appearance's id.
+            preview.contains("profiles.Sheet") && preview.contains("currentId = appearance.id")
         )
         // The studio credit: the preview used to leave the sheet's no-op
         // default in place, drawing a live chip over a tap that did nothing.
