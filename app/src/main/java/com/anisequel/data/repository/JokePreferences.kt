@@ -226,8 +226,8 @@ class JokePreferences(private val context: Context) {
     }
 
     /**
-     * Back to the shipped defaults, keeping the reader signed in and keeping
-     * [favourites]. The saved lines are not a setting; deleting them would be the
+     * Back to the shipped defaults, keeping [favourites]. The saved lines are
+     * not a setting; deleting them would be the
      * one reset nobody expects.
      */
     suspend fun reset() {
