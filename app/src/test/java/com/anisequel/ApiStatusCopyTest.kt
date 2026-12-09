@@ -2,6 +2,8 @@ package com.anisequel
 
 import com.anisequel.data.network.AniListErrorKind
 import com.anisequel.data.network.ApiReachability
+import com.anisequel.data.network.MISSING_THING_JOKES
+import com.anisequel.data.network.missingThingJoke
 import com.anisequel.data.network.friendlyCopy
 import com.anisequel.data.network.isConnectionTrouble
 import com.anisequel.data.network.isWorthProbing
@@ -150,6 +152,40 @@ class ApiStatusCopyTest {
 
         assertTrue(ApiReachability.ONLINE.detail(240).contains("240 ms"))
         assertTrue(ApiReachability.SLOW.detail(3_200).contains("3.2 s"))
+    }
+
+    @Test
+    fun `the missing-thing pool says AniList does not have it, several ways`() {
+        // The person page's empty-credits block and the reused joke toast
+        // both draw from this pool when AniList answered fine and the thing
+        // simply is not there. It needs the same properties as the failure
+        // pools: more than one line, none repeated, none blank - and the
+        // plain sentence the feature was asked for must stay in it.
+        assertTrue(
+            "the missing-thing pool has shrunk to ${MISSING_THING_JOKES.size} lines",
+            MISSING_THING_JOKES.size >= 8
+        )
+        assertEquals(
+            "the missing-thing pool repeats a line",
+            MISSING_THING_JOKES.size,
+            MISSING_THING_JOKES.distinct().size
+        )
+        assertTrue(
+            "the plain missing-thing sentence is gone",
+            MISSING_THING_JOKES.contains("AniList doesn't have that one.")
+        )
+        MISSING_THING_JOKES.forEach { joke ->
+            assertTrue("blank missing-thing joke", joke.isNotBlank())
+        }
+
+        val negativeSeed = generateSequence("missing") { it + "s" }
+            .take(100)
+            .first { it.hashCode() < 0 }
+        listOf("", "character:Spike", "person_empty:STAFF:42", negativeSeed).forEach { seed ->
+            val first = missingThingJoke(seed)
+            assertEquals("the same missing thing must not reshuffle", first, missingThingJoke(seed))
+            assertTrue("missingThingJoke returned a line not in the pool", first in MISSING_THING_JOKES)
+        }
     }
 
     @Test

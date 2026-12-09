@@ -254,7 +254,14 @@ fun AniListErrorKind.friendlyCopy(): ApiErrorCopy = when (this) {
             "Somebody deleted their whole personality and took the watch history with it.",
             "The profile was last seen arguing about filler and then the signal cut out.",
             "No such user. The internet has finally granted them privacy.",
-            "Ani-chan checked the blocked list. That is where hope goes to die."
+            "Ani-chan checked the blocked list. That is where hope goes to die.",
+            "AniList doesn't have that one. Ani-chan checked the attic twice.",
+            "That face is not in Ani-chan's photo album. Never was.",
+            "Ani-chan flipped through the whole cast list. Nope, still no.",
+            "Some credits are listed under 'mystery guest', and the mystery won.",
+            "Ani-chan's filing cabinet has a drawer labelled exactly this. It is empty.",
+            "Not hidden. Not deleted. Just never written down.",
+            "Ani-chan asked the credits department. They shrugged in unison."
         )
     )
 
@@ -357,6 +364,37 @@ fun ApiReachability.friendlyCopy(): ApiErrorCopy = when (this) {
         quips = DOWN_JOKES
     )
 }
+
+/**
+ * Jokes for the other kind of nothing: AniList answered fine, and the thing
+ * simply is not in there.
+ *
+ * Shared by the two places that say so - the empty-credits block on a person
+ * page that loaded with nothing to show, and the reused joke toast fired when
+ * a reader taps a credit AniList never gave an id to. One pool, seeded per
+ * subject, so the same missing credit says the same line twice but a
+ * different missing credit says something else.
+ */
+val MISSING_THING_JOKES = listOf(
+    "AniList doesn't have that one.",
+    "Ani-chan looked that up. It looked back. Nothing.",
+    "That credit is playing hide and seek, and it is winning.",
+    "Ani-chan checked the cast list. The name was not invited.",
+    "No page for that one. AniList never got the memo.",
+    "Ani-chan searched the credits. It found a snack instead.",
+    "That face lives only in the opening theme, apparently.",
+    "AniList's records end exactly where this one begins.",
+    "Ani-chan would open it if Ani-chan could find it. Ani-chan cannot.",
+    "Somewhere between 'cast' and 'crew', this one fell out."
+)
+
+/**
+ * The [MISSING_THING_JOKES] line for [seed], chosen the same way
+ * [ApiErrorCopy.quipFor] chooses: deterministically, so recomposition cannot
+ * reshuffle the joke, and in range for negative hashes.
+ */
+fun missingThingJoke(seed: String): String =
+    MISSING_THING_JOKES[seed.hashCode().mod(MISSING_THING_JOKES.size)]
 
 /**
  * The big one: every joke about AniList not being there.

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.network.missingThingJoke
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.EntryEditor
@@ -66,6 +67,14 @@ internal fun RecommendationMediaSheet(
     // app where a face in the cast row cannot be tapped.
     val profiles = rememberPersonProfileHost(repository)
     var currentId by remember(mediaId) { mutableIntStateOf(mediaId) }
+    // The id's namespace, carried with it. A credit tap can land on a manga
+    // (a creator's works, a source novel in the relations), and an id alone
+    // resolves against whichever namespace AniList prefers - the fetch then
+    // opens the wrong title or none at all, which is the "tapping a manga
+    // credit does nothing" report. The root recommendation is anime (the
+    // dataset is), so ANIME is only the starting value; every hop replaces it
+    // with the node it came from, and a hop with no type keeps the current.
+    var currentType by remember(mediaId) { mutableStateOf("ANIME") }
     // Keyed on the root id, not on the current one: a relation must not clear the
     // page that is already open. The sheet owns the history of replaced titles,
     // and it cannot keep that history if this host removes it for the length of
@@ -76,10 +85,10 @@ internal fun RecommendationMediaSheet(
     var attempt by remember(currentId) { mutableIntStateOf(0) }
     var loading by remember(mediaId) { mutableStateOf(true) }
 
-    LaunchedEffect(currentId, attempt) {
+    LaunchedEffect(currentId, currentType, attempt) {
         error = null
         loading = true
-        repository.getMediaDetail(currentId, "ANIME")
+        repository.getMediaDetail(currentId, currentType)
             .onSuccess { media = it }
             .onFailure { error = it.message ?: "Couldn't open that title." }
         loading = false
@@ -103,7 +112,10 @@ internal fun RecommendationMediaSheet(
             isDetailLoading = loading,
             canWriteToAniList = entryEditor != null,
             entryEditor = entryEditor,
-            onOpenMedia = { node -> currentId = node.id },
+            onOpenMedia = { node ->
+                currentId = node.id
+                currentType = node.type ?: currentType
+            },
             onOpenStudio = onOpenStudio,
             onOpenCharacter = profiles.onOpenCharacter,
             onOpenStaff = profiles.onOpenStaff,
@@ -113,7 +125,10 @@ internal fun RecommendationMediaSheet(
         )
         // The person page, over this preview. An appearance tap swaps the
         // preview's title for the appearance's, the way its own relations do.
-        profiles.Sheet { appearance -> currentId = appearance.id }
+        profiles.Sheet { appearance ->
+            currentId = appearance.id
+            currentType = appearance.type ?: currentType
+        }
         return
     }
 
@@ -151,6 +166,14 @@ internal fun RecommendationMediaSheet(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                // The failure joke every other empty state in the app carries:
+                // a title that will not open is a thing AniList could not find,
+                // and saying so with a straight face was the whole complaint.
+                Text(
+                    text = missingThingJoke("recommendation:$currentId:$currentType:$attempt"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                 )
                 TextButton(onClick = { attempt++ }) { Text("Try again") }
                 TextButton(onClick = onDismiss) { Text("Back to recommendations") }
