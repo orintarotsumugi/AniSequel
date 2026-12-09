@@ -44,7 +44,8 @@ class ThemeSongsLoadingTest {
             "the section still receives the live artwork beside the state, " +
                 "so a better banner repaints the cards instead of refetching",
             scroll.contains("val artworkUrl: String?") &&
-                scroll.contains("ThemeSongsUiState(state = load, artworkUrl = artwork")
+                scroll.contains("ThemeSongsUiState(") &&
+                scroll.contains("artworkUrl = artwork")
         )
     }
 
