@@ -165,14 +165,25 @@ class BioImageLoadingTest {
     }
 
     @Test
-    fun `a percentage width gets a decode budget but a size-less image does not`() {
+    fun `every image gets a decode budget from the container it is drawn in`() {
         // A 100% banner used to be decoded at the source resolution because only
-        // plain-number widths were passed to Coil. The screen is an upper bound.
+        // plain-number widths were passed to Coil, and then at the *screen's*
+        // width - so the same picture inside a sheet or a spoiler decoded for a
+        // column wider than the one it was drawn in. The budget is now the
+        // measured container, for percentages and size-less images too: Coil
+        // downsamples to it but never upscales past the source, so a small
+        // file still arrives at its own size while a huge one is decoded once,
+        // at drawing width. The third argument is that measured width.
         assertEquals(360 to null, novaImageDecodeDp("100%", null, 360))
         assertEquals(90 to 60, novaImageDecodeDp("25%", "60", 360))
         assertEquals(220 to 60, novaImageDecodeDp("220", "60", 360))
         assertEquals(360 to null, novaImageDecodeDp("2300", null, 360))
-        assertEquals(null to null, novaImageDecodeDp(null, null, 360))
+        assertEquals(360 to null, novaImageDecodeDp(null, null, 360))
+        // A narrow container narrows every budget with it.
+        assertEquals(200 to null, novaImageDecodeDp("100%", null, 200))
+        assertEquals(50 to null, novaImageDecodeDp("25%", null, 200))
+        assertEquals(200 to null, novaImageDecodeDp("220", null, 200))
+        assertEquals(200 to null, novaImageDecodeDp(null, null, 200))
     }
 
     @Test

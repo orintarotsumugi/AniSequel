@@ -145,6 +145,113 @@ class NovaMarkdownMediaTest {
         assertEquals("220", image.width)
     }
 
+    /**
+     * AniList's sized-image spelling mid-sentence. The whole-line form was a
+     * block image, but the same words between two others printed as literal
+     * markup - and a GIF the author sized inline is the commonest case in a
+     * comment, not an exotic one.
+     */
+    @Test
+    fun `a sized anilist image between two words is an image with its size`() {
+        val paragraph = NovaMarkdown.parse("look at img220(https://x/a.gif) here")
+            .single() as NovaBlock.Paragraph
+        val image = paragraph.inlines.filterIsInstance<NovaInline.Image>().single()
+
+        assertEquals("https://x/a.gif", image.url)
+        assertEquals("220", image.width)
+        assertEquals("look at  here", paragraph.inlines.novaPlainText())
+    }
+
+    @Test
+    fun `a percent sized image inline keeps its percent and a bare img keeps none`() {
+        val percent = NovaMarkdown.parse("a img50%(https://x/a.gif) b")
+            .single() as NovaBlock.Paragraph
+        assertEquals(
+            "50%",
+            percent.inlines.filterIsInstance<NovaInline.Image>().single().width
+        )
+
+        val bare = NovaMarkdown.parse("a img(https://x/a.gif) b")
+            .single() as NovaBlock.Paragraph
+        assertNull(bare.inlines.filterIsInstance<NovaInline.Image>().single().width)
+    }
+
+    @Test
+    fun `a linked sized image inline keeps the picture size and the target`() {
+        val link = NovaMarkdown
+            .parseInlines("[img220(https://x/a.png)](https://example.com/target)")
+            .single() as NovaInline.Link
+        val image = link.children.single() as NovaInline.Image
+
+        assertEquals("https://x/a.png", image.url)
+        assertEquals("220", image.width)
+        assertEquals("https://example.com/target", link.url)
+    }
+
+    @Test
+    fun `prose that merely contains img is still prose`() {
+        // The boundary: a word carrying "img" inside it, and the word itself
+        // followed by prose in brackets, are not pictures. Only the AniList
+        // spelling - optional size, paren, address - becomes one.
+        listOf(
+            "this image (see https://x/a.png) is great",
+            "the ximg220(https://x/a.gif) setting",
+            "imaging the scene from img notes"
+        ).forEach { prose ->
+            val paragraph = NovaMarkdown.parse(prose).single() as NovaBlock.Paragraph
+            assertTrue(
+                "'$prose' must not sprout a picture",
+                paragraph.inlines.filterIsInstance<NovaInline.Image>().isEmpty()
+            )
+        }
+    }
+
+    /**
+     * The sizing repair, pinned at the source because there is no Compose test
+     * runtime in this source set: the container is measured, the decode budget
+     * comes from that measurement, a size-less block image is capped instead of
+     * stretched to the column, and the two full-width cards consume alignment
+     * instead of dropping it.
+     */
+    @Test
+    fun `image sizing is measured from the container, capped not stretched`() {
+        val root = findProjectRoot()
+        val media = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownMedia.kt"
+        ).readText()
+        val blocks = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownBlocks.kt"
+        ).readText()
+
+        assertTrue(
+            "the available width must be measured where the picture is drawn",
+            media.contains("BoxWithConstraints")
+        )
+        assertTrue(
+            "rendered size and decode budget must come from one measured width",
+            media.contains("novaImageDecodeDp(width, height, availableWidthDp)") &&
+                media.contains("novaImageSizeModifier(width, height, block, availableWidthDp)")
+        )
+        assertTrue(
+            "a size-less block image keeps its own size, capped at the container",
+            media.contains("widthIn(max = availableWidthDp.dp)")
+        )
+        assertFalse(
+            "the screen width must not size a decode again",
+            media.contains("novaImageDecodeDp(width, height, screenWidthDp)")
+        )
+        assertTrue(
+            "a centered video embed consumes its alignment",
+            media.contains("video.align.toContentAlignment()")
+        )
+        assertTrue(
+            "a centered preview card consumes its alignment",
+            blocks.contains("preview.align.toContentAlignment()")
+        )
+    }
+
     @Test
     fun `an image inside a link label stays an image`() {
         val link = NovaMarkdown

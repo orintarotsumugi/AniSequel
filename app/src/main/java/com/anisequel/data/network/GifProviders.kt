@@ -611,8 +611,8 @@ fun gifSearchApiFor(
         GifProvider.NEKOS_BEST -> NekosBestGifs()
         // Gifukai answers reaction words; a name or a sentence is handed to Klipy
         // on the same key rule as choosing Klipy directly - the reader's saved key
-        // wins, the bundled one answers when there is none - so the default
-        // provider searches anime and character names without a trip to Settings.
+        // wins, the bundled one answers when there is none - so choosing Gifukai
+        // still searches anime and character names without a trip to Settings.
         // The answer carries a note saying Klipy gave it (see GifukaiGifs.searchNames).
         GifProvider.GIFUKAI -> GifukaiGifs(
             nameSearch = KlipyGifs(klipyKey?.takeIf { it.isNotBlank() } ?: BUNDLED_KLIPY_KEY)

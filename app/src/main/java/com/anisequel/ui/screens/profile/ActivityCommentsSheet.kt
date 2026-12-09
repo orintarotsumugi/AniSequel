@@ -303,9 +303,9 @@ fun ActivityCommentsSheet(
 
     val scope = rememberCoroutineScope()
     // The resolved provider the reader chose. Resolution itself lives in
-    // [CommentMediaSettings.resolvedGifProvider]; Gifukai, the default, answers on
-    // nothing and nekos.best on a User-Agent, so a missing *reader* credential only
-    // matters to GIPHY and Tenor, whose fallback is decided in `gifSearchApiFor`
+    // [CommentMediaSettings.resolvedGifProvider]; Klipy, the default, answers on
+    // the app's bundled key and nekos.best on a User-Agent, so a missing *reader*
+    // credential only matters to GIPHY and Tenor, whose fallback is decided in `gifSearchApiFor`
     // and stated in the substitution note the picker shows. The provider travels
     // to the picker too: its suggestion chips are the vocabulary the answered
     // index understands, not a generic list.
