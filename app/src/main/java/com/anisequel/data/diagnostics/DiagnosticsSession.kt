@@ -1,5 +1,6 @@
 package com.anisequel.data.diagnostics
 
+import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
@@ -98,7 +99,7 @@ object DiagnosticsSession {
             warnings.add(System.currentTimeMillis(), "Memory pressure: onLowMemory")
         }
 
-        override fun onConfigurationChanged(newConfig: Configuration?) = Unit
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
     }
 
     /**
@@ -161,7 +162,12 @@ object DiagnosticsSession {
         flushContext = app
 
         runCatching { app.registerComponentCallbacks(trimCallbacks) }
-        runCatching { app.registerActivityLifecycleCallbacks(lifecycleCallbacks) }
+        // Lifecycle registration is an Application method; the context
+        // handed in is one (from the Application and the Settings switch
+        // alike), and the cast is the honest way to say so.
+        runCatching {
+            (app as? Application)?.registerActivityLifecycleCallbacks(lifecycleCallbacks)
+        }
         runCatching {
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy.Builder()
@@ -192,7 +198,9 @@ object DiagnosticsSession {
         val app = context.applicationContext
         runCatching { Choreographer.getInstance().removeFrameCallback(frameCallback) }
         runCatching { app.unregisterComponentCallbacks(trimCallbacks) }
-        runCatching { app.unregisterActivityLifecycleCallbacks(lifecycleCallbacks) }
+        runCatching {
+            (app as? Application)?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
+        }
         runCatching { StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.LAX) }
         flushContext = null
     }
