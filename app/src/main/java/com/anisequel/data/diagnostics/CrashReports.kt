@@ -64,6 +64,15 @@ object CrashReports {
     private const val FILE_NAME = "last-crash.txt"
 
     /**
+     * The session-diagnostics file, written by [DiagnosticsSession].
+     *
+     * Same directory, same lifetime rules as the crash report: one file,
+     * overwritten, cleared with it - the two are read together on the
+     * Diagnostics card and deleted together by its Delete button.
+     */
+    internal const val SESSION_FILE_NAME = "session-diagnostics.txt"
+
+    /**
      * How much of a trace is kept.
      *
      * The head of a stack trace is the part that identifies the crash - the
@@ -128,16 +137,35 @@ object CrashReports {
      */
     fun read(context: Context): String? = readFrom(directory(context))
 
-    /** Deletes the stored report. Returns true when there is nothing left. */
-    fun clear(context: Context): Boolean = clearIn(directory(context))
+    /**
+     * Deletes the stored reports - crash and session together, because the
+     * card's Delete button promises both and a reader clearing "the
+     * diagnostics" who kept the session file would be right to feel misled.
+     * Returns true when there is nothing left.
+     */
+    fun clear(context: Context): Boolean {
+        val dir = directory(context)
+        val crashed = clearIn(dir)
+        val session = runCatching { File(dir, SESSION_FILE_NAME).delete() }.getOrDefault(false)
+        // A missing session file answers false from `delete`, which would
+        // read as failure for a state that is already clear.
+        val sessionClear = session || !File(dir, SESSION_FILE_NAME).exists()
+        return crashed && sessionClear
+    }
 
-    private fun directory(context: Context) = File(context.filesDir, DIRECTORY)
+    internal fun directory(context: Context) = File(context.filesDir, DIRECTORY)
 
     private fun record(context: Context, threadName: String, throwable: Throwable) {
         val report = buildReport(
             header = header(context),
             threadName = threadName,
-            throwable = throwable
+            throwable = throwable,
+            // What the session felt like before it died: the jank and
+            // warnings that preceded the crash are often the crash. Silent
+            // and empty when the session never ran (the switch was off),
+            // which keeps the old format byte-identical.
+            trailingSections = runCatching { DiagnosticsSession.crashSections() }
+                .getOrDefault("")
         )
         recordIn(directory(context), report)
     }
@@ -150,7 +178,7 @@ object CrashReports {
      * avoid. `BuildConfig.DEBUG` is included because a debug build has a different
      * R8 story and a different set of reachable code paths.
      */
-    private fun header(context: Context): String {
+    internal fun header(context: Context): String {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         val build = if (BuildConfig.DEBUG) "debug" else "release"
         return buildString {
@@ -170,7 +198,12 @@ object CrashReports {
      * function: the format is the part worth pinning in a test, and a test that
      * has to stand up Robolectric to check string layout is a test nobody runs.
      */
-    internal fun buildReport(header: String, threadName: String, throwable: Throwable): String {
+    internal fun buildReport(
+        header: String,
+        threadName: String,
+        throwable: Throwable,
+        trailingSections: String = ""
+    ): String {
         val stack = StringWriter().also { writer ->
             PrintWriter(writer).use { throwable.printStackTrace(it) }
         }.toString()
@@ -180,6 +213,13 @@ object CrashReports {
             appendLine("Thread: $threadName")
             appendLine()
             append(stack)
+            // After the stack, never before it: [headline] finds the
+            // exception as the first line after the header blank, and any
+            // section placed there would be read as the crash instead.
+            if (trailingSections.isNotBlank()) {
+                appendLine()
+                append(trailingSections)
+            }
         }
         return if (report.length <= MAX_REPORT_CHARS) {
             report
