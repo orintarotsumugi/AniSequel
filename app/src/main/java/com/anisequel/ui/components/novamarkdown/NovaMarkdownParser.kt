@@ -58,7 +58,9 @@ internal val HTML_COMMENT = Regex("""<!--[\s\S]*?-->""")
 internal val HTML_SCRIPT = Regex("""<script\b[\s\S]*?</script\s*>""", RegexOption.IGNORE_CASE)
 internal val HTML_STYLE = Regex("""<style\b[\s\S]*?</style\s*>""", RegexOption.IGNORE_CASE)
 internal val HTML_BREAK = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
-internal val HTML_ENTITY = Regex("""&(#x?[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]+);""")
+// `#[xX]?`: the hexadecimal marker is case-insensitive in HTML, and the
+// lowercase-only spelling left `&#X42;` undecoded as literal text.
+internal val HTML_ENTITY = Regex("""&(#[xX]?[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]+);""")
 
 /** Collapses 4+ blank lines to one break, per [normalizeNovaSource]. Hoisted: the parser runs per rendered document, and a compiled pattern was rebuilt on every call. */
 internal val NEWLINE_RUN = Regex("""\n{4,}""")
@@ -219,7 +221,7 @@ private fun continuesNovaAnchor(trimmed: String): Boolean =
 private fun startsNovaTextBlock(raw: String, trimmed: String): Boolean =
     FENCE.matches(trimmed) ||
         ATX_HEADING.matches(trimmed) ||
-        HORIZONTAL_RULE.matches(trimmed) ||
+        isNovaHorizontalRule(trimmed) ||
         HTML_HR.matches(trimmed) ||
         trimmed.startsWith(">") ||
         SUBTEXT_ITEM.matches(trimmed) ||
@@ -378,7 +380,7 @@ private fun parseNovaHeadingBlock(
         ) to start + 1
     }
 
-    if (HORIZONTAL_RULE.matches(trimmed) || HTML_HR.matches(trimmed)) {
+    if (isNovaHorizontalRule(trimmed) || HTML_HR.matches(trimmed)) {
         return listOf(NovaBlock.Rule) to start + 1
     }
     return null
@@ -443,7 +445,7 @@ private fun readNovaSetextBlock(
     align: NovaAlign
 ): Pair<List<NovaBlock>, Int>? {
     val underlined = lines.getOrNull(start + 1)?.trim() ?: return null
-    val isTitleLine = !startsNovaBlock(lines, start) && !HORIZONTAL_RULE.matches(trimmed)
+    val isTitleLine = !startsNovaBlock(lines, start) && !isNovaHorizontalRule(trimmed)
     if (!isTitleLine) return null
     if (SETEXT_H1.matches(underlined)) {
         return listOf(

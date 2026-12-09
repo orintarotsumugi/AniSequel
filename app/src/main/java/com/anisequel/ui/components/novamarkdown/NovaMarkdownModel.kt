@@ -258,14 +258,24 @@ internal fun novaImageDecodeDp(
 internal fun novaImageTapUrl(image: NovaBlock.Image): String =
     image.targetUrl ?: image.url
 
-/** `//host/file.svg` is protocol-relative; Coil and the WebView need a scheme. */
-internal fun novaAbsoluteUrl(url: String): String =
-    if (url.startsWith("//")) "https:$url" else url
+/**
+ * `//host/file.svg` is protocol-relative, and `/path` is site-relative;
+ * Coil, the WebView and the browser intent all need a scheme, and on
+ * AniList a root-relative address resolves against anilist.co. Leaving
+ * `/anime/1` bare handed the tap a relative URL nothing could open -
+ * and kept it from being recognised as an entity card at all.
+ */
+internal fun novaAbsoluteUrl(url: String): String = when {
+    url.startsWith("//") -> "https:$url"
+    url.startsWith("/") -> "https://anilist.co$url"
+    else -> url
+}
 
 /** An entity address may be written bare (`anilist.co/anime/1`); a tap needs https. */
 internal fun novaEntityAbsoluteUrl(url: String): String = when {
     url.startsWith("http", ignoreCase = true) -> url
     url.startsWith("//") -> "https:$url"
+    url.startsWith("/") -> "https://anilist.co$url"
     else -> "https://$url"
 }
 

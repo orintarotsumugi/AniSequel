@@ -310,8 +310,30 @@ private fun readNovaInlineImage(text: String, start: Int): Pair<NovaInline.Image
     val destination = readNovaDestination(text, closeBracket + 1) ?: return null
     val url = novaAbsoluteUrl(destination.first)
     if (url.isBlank()) return null
-    val alt = text.substring(start + 2, closeBracket).trim().takeIf { it.isNotEmpty() }
+    val alt = unescapeNovaAltText(text.substring(start + 2, closeBracket)).trim()
+        .takeIf { it.isNotEmpty() }
     return NovaInline.Image(url, alt) to destination.second
+}
+
+/**
+ * The escapes a bracket scan honours (`\]`, `\[`) are spelling, not
+ * content: the alt text shows the character, not the backslash used to
+ * smuggle it past the bracket matcher.
+ */
+private fun unescapeNovaAltText(raw: String): String {
+    if (!raw.contains('\\')) return raw
+    val out = StringBuilder(raw.length)
+    var i = 0
+    while (i < raw.length) {
+        if (raw[i] == '\\' && i + 1 < raw.length) {
+            out.append(raw[i + 1])
+            i += 2
+        } else {
+            out.append(raw[i])
+            i++
+        }
+    }
+    return out.toString()
 }
 
 private fun readNovaInlineLink(
@@ -543,7 +565,12 @@ private fun readNovaAngleEscape(text: String, close: Int): Pair<NovaInline?, Int
     // Search for the whole closing tag. `indexOf("</escape")` also matches
     // `</escaped>`, and a later `>` may belong to an unrelated tag; either can
     // truncate the literal run.
-    val end = ESCAPE_CLOSE.find(text, close + 1) ?: return null to close + 1
+    //
+    // Unclosed, the rest of the run is literal too - the block reader
+    // already treats end-of-document as the close, and inline doing
+    // otherwise formatted everything after a stray `<escape>` opener.
+    val end = ESCAPE_CLOSE.find(text, close + 1)
+        ?: return NovaInline.Text(text.substring(close + 1)) to text.length
     return NovaInline.Text(text.substring(close + 1, end.range.first)) to end.range.last + 1
 }
 
@@ -560,7 +587,10 @@ private fun readNovaAngleAnchor(
         depth + 1,
         spoilerDepth
     )
-    val href = novaHtmlAttribute(attrs, "href")?.trim()
+    // Root-relative hrefs (`/anime/1`, `/user/Name`) resolve against
+    // AniList, as on the site; left bare they matched no entity and
+    // opened nothing.
+    val href = novaHtmlAttribute(attrs, "href")?.trim()?.let(::novaAbsoluteUrl)
     val token: NovaInline = if (href.isNullOrBlank()) {
         // `<a>text</a>` with no href is AniList's coloured text, not a link.
         // Drawing it as a link would make tapping it do nothing.
