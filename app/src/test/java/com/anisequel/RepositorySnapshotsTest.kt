@@ -37,6 +37,7 @@ import com.anisequel.data.model.PageInfo
 import com.anisequel.data.model.DeleteActivityReplyData
 import com.anisequel.data.model.SaveActivityReplyData
 import com.anisequel.data.model.SaveTextActivityData
+import com.anisequel.data.model.ToggleFollowData
 import com.anisequel.data.model.SaveMediaListEntryData
 import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.data.model.StaffProfileData
@@ -688,6 +689,9 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
     override suspend fun saveTextActivity(
         request: GraphQLRequest
     ): GraphQLResponse<SaveTextActivityData> = notServed("saveTextActivity")
+    override suspend fun toggleFollow(
+        request: GraphQLRequest
+    ): GraphQLResponse<ToggleFollowData> = notServed("toggleFollow")
 
     override suspend fun deleteActivityReply(
         request: GraphQLRequest
