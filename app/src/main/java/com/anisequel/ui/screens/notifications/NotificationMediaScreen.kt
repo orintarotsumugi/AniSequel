@@ -36,6 +36,8 @@ import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.RepositoryEntryEditor
 import com.anisequel.ui.components.detail.SequelDetailSheet
 import com.anisequel.ui.viewmodel.MediaDetailHost
+import com.anisequel.ui.viewmodel.rememberPersonProfileHost
+import com.anisequel.ui.viewmodel.toMediaNode
 
 /**
  * A notification's media target, opened as the real title sheet inside the app.
@@ -82,6 +84,14 @@ internal fun NotificationMediaScreen(
         studioHandoff = false
         onPauseOrDispose { }
     }
+
+    // The cast and crew rows' person. This host passed no callbacks before, so
+    // the detail sheet drew those cards as captions and a tap on a face did
+    // nothing - the one title page in the app where reading about a character
+    // or a creator stopped at the row. The sheet is drawn as a sibling below,
+    // for the reason every host draws it there: a sheet opened from inside
+    // the detail sheet would cover it.
+    val profiles = rememberPersonProfileHost(repository)
 
     val details by detailHost.details.collectAsStateWithLifecycle()
     val friendRows by detailHost.friends.collectAsStateWithLifecycle()
@@ -136,7 +146,9 @@ internal fun NotificationMediaScreen(
                 // until this screen is disposed.
                 studioHandoff = true
                 onOpenStudio(id, name)
-            }
+            },
+            onOpenCharacter = profiles.onOpenCharacter,
+            onOpenStaff = profiles.onOpenStaff
         )
 
         // The studio route is on top; this screen only has to stop drawing a
@@ -157,6 +169,13 @@ internal fun NotificationMediaScreen(
             ExpressiveLoadingIndicator(modifier = Modifier.size(36.dp))
         }
     }
+
+    // The person page, over this title. Drawn after the `when` rather than
+    // inside its branch - a statement there ends the branch, and the branches
+    // after it stop parsing as branches. An appearance tap replaces the
+    // title with the appearance's, through the same `navigated` the detail
+    // sheet's own relations use.
+    profiles.Sheet { appearance -> navigated = appearance.toMediaNode() }
 }
 
 @Composable

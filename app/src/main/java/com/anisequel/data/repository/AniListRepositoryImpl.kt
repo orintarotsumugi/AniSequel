@@ -11,6 +11,7 @@ import com.anisequel.data.model.EntityPreview
 import com.anisequel.data.model.EntityPreviewKey
 import com.anisequel.data.model.ActivityReply
 import com.anisequel.data.model.ActivityReplyWindow
+import com.anisequel.data.model.FollowRelationship
 import com.anisequel.data.model.FollowUser
 import com.anisequel.data.model.GraphQLRequest
 import com.anisequel.data.model.GraphQLResponse
@@ -2762,6 +2763,32 @@ class AniListRepositoryImpl(
                 activityCache.clear()
                 globalActivityCache.clear()
             }
+
+    override suspend fun toggleFollow(userId: Int): Result<FollowRelationship> =
+        execute(
+            GraphQLRequest(
+                query = GraphQLQueries.TOGGLE_FOLLOW,
+                variables = mapOf("userId" to userId)
+            ),
+            apiService::toggleFollow
+        ).mapRequire { data ->
+            val user = data.user.require("No response from the follow mutation")
+            user.copy(
+                isFollowing = user.isFollowing ?: false,
+                isFollower = user.isFollower ?: false
+            )
+        }.onSuccess {
+            // Everything that answers from the old relationship is now stale: the
+            // following feed (which lists this person's activity only while the
+            // follow holds), the follower/following lists on their profile, and
+            // the cached overview carrying the old flags. Dropping all four is
+            // cheaper than patching each, and is what stops a re-entry showing a
+            // follow the reader just removed.
+            followingActivityCache.clear()
+            followersCache.clear()
+            followingCache.clear()
+            overviewCache.clear()
+        }
 
     override suspend fun sendMessage(
         recipientId: Int,

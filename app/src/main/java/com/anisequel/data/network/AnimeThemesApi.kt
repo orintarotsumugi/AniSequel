@@ -10,6 +10,7 @@ import com.anisequel.data.model.ThemeVideoSource
 import com.anisequel.data.model.sortedForDisplay
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
+import com.squareup.moshi.JsonDataException
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +44,7 @@ import java.util.concurrent.TimeUnit
  *
  * The JSON:API (`api.animethemes.moe`) is deprecated and documents its own
  * removal. It also returned the nested relationships this feature now keeps
- * — versions, per-video creditless/resolution/overlap state, per-video
+ * — versions, per-video nc/resolution/overlap/source state, per-video
  * audio — spread across includes, while the GraphQL document asks for
  * exactly those fields in one POST. That was the finding when this client
  * was first built; it stands, and this rebuild keeps the endpoint while
@@ -132,8 +133,25 @@ open class AnimeThemesApi(
                         } else {
                             val payload = response.body?.string()
                                 ?: throw IOException("AnimeThemes answered with no body")
-                            val parsed = responseAdapter.fromJson(payload)
-                                ?: throw IOException("AnimeThemes answered with no JSON object")
+                            val parsed = try {
+                                responseAdapter.fromJson(payload)
+                            } catch (unreadable: JsonDataException) {
+                                // A body Moshi cannot read: truncated by a
+                                // flaky link, or a field whose type drifted
+                                // (the service's `overlap` became an enum
+                                // string this client first expected as a
+                                // Boolean). JsonDataException is a
+                                // RuntimeException, so unwrapped it escaped
+                                // the IOException catch below and the retry
+                                // loop never ran - the failure the reader
+                                // saw as "Retry does nothing". Wrapped, a
+                                // transient unreadable answer is retried
+                                // like any other transient failure.
+                                throw IOException(
+                                    "AnimeThemes answered with unreadable JSON",
+                                    unreadable
+                                )
+                            } ?: throw IOException("AnimeThemes answered with no JSON object")
                             return@withContext themesFromGraphQl(parsed, anilistId)
                         }
                     }
@@ -185,11 +203,26 @@ open class AnimeThemesApi(
          *
          * `resources` is not decoration: it is the AniList-to-AnimeThemes
          * mapping that makes the match safe, and the mapper refuses an
-         * answer without it. The video flags (creditless/nc, overlap,
-         * resolution, size, bluray, subbed, lyrics, uncen) are the documented
-         * video attributes the preferred-source rule is built from; every
-         * version and every video is kept, which is the whole point of the
-         * rebuild. `audio` hangs off its video, as the service models it.
+         * answer without it. The video flags (nc, the `overlap` and
+         * `source` enums, resolution, size, subbed, lyrics, uncen) are
+         * the documented video attributes the preferred-source rule is
+         * built from; every version and every video is kept, which is
+         * the whole point of the rebuild. `audio` hangs off its video,
+         * as the service models it.
+         *
+         * The enums are the current schema, verified by introspection
+         * after the service removed the fields this document used to
+         * ask for: there is no `creditless` or `bluray` on `Video` any
+         * more (`nc` is the clean-cut spelling now, and Blu-ray is
+         * `source: BD`), and `overlap` is a `VideoOverlap` enum
+         * (`NONE`/`TRANS`/`OVER`), not a Boolean. The old document
+         * failed GraphQL validation on *every* request - two
+         * "Cannot query field" errors, null data, an [IOException]
+         * after three attempts - so no title ever loaded its themes
+         * and the rail's Retry re-asked the same rejected question. A
+         * schema this client does not track breaks the feature exactly
+         * this way; when the rail fails everywhere at once, suspect
+         * the document before the service.
          */
         const val THEMES_QUERY = """
             query AniSequelAnimeThemes(${'$'}id: [Int!]) {
@@ -235,9 +268,8 @@ open class AnimeThemesApi(
                         size
                         resolution
                         overlap
-                        creditless
                         nc
-                        bluray
+                        source
                         subbed
                         lyrics
                         uncen
@@ -349,10 +381,12 @@ internal fun AnimeThemesGraphQlAnimeDto.toAnimeThemes(): List<AnimeTheme> =
                             mimetype = video.mimetype,
                             resolution = video.resolution,
                             sizeBytes = video.size,
-                            creditless = video.creditless,
+                            // `creditless` on the model stays false: the
+                            // service spells that cut only `nc` now, and
+                            // `isCreditless` reads either spelling.
                             noCredits = video.nc,
-                            overlap = video.overlap,
-                            bluray = video.bluray,
+                            overlap = video.overlap.isOverlap(),
+                            bluray = video.source.equals("BD", ignoreCase = true),
                             subbed = video.subbed,
                             lyrics = video.lyrics,
                             uncen = video.uncen,
@@ -371,6 +405,15 @@ internal fun AnimeThemesGraphQlAnimeDto.toAnimeThemes(): List<AnimeTheme> =
             sourceSlug = slug
         )
     }.sortedForDisplay()
+
+/**
+ * Whether the service's overlap enum means this cut bleeds into its
+ * neighbours. `NONE` is the only value that does not; `TRANS` crossfades
+ * into the scene and `OVER` runs over it - both are the broadcast cut
+ * the preferred-source rule ranks below a clean one.
+ */
+private fun String?.isOverlap(): Boolean =
+    this != null && !equals("NONE", ignoreCase = true)
 
 /**
  * The **resource mapping is the match**, not the title. AniList ids are not
@@ -490,10 +533,15 @@ internal data class AnimeThemeVideoGraphQlDto(
     val mimetype: String? = null,
     val size: Long? = null,
     val resolution: Int? = null,
-    val overlap: Boolean = false,
-    val creditless: Boolean = false,
+    /**
+     * The service's overlap enum (`NONE`/`TRANS`/`OVER`), not a Boolean:
+     * modelling it as one made Moshi throw on every answer that carried
+     * a video. [isOverlap] is the only reader.
+     */
+    val overlap: String? = null,
     val nc: Boolean = false,
-    val bluray: Boolean = false,
+    /** The service's source enum (`BD`, `DVD`, `WEB`, ...); Blu-ray is `BD`. */
+    val source: String? = null,
     val subbed: Boolean = false,
     val lyrics: Boolean = false,
     val uncen: Boolean = false,

@@ -292,6 +292,11 @@ object AppVectorIcons {
     val MessageReceived = Icons.Default.Inbox
     // The main bar's Profile tab falls back to this while the viewer's avatar is unknown.
     val ProfilePerson = Icons.Default.AccountCircle
+    // The profile header's follow action: adding the person, and the state once
+    // added. Named for the relationship, not the glyph, so the two states of the
+    // one button cannot drift onto different pictures.
+    val FollowPerson = AppExtraVectors.FollowPerson
+    val FollowingPerson = AppExtraVectors.FollowingPerson
 
     // The Social tab's view switch, which shows the mode currently on screen: a
     // grid of faces, or the same people as name rows. Paired with [List], which is

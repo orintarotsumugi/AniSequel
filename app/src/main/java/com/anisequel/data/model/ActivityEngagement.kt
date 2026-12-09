@@ -182,6 +182,26 @@ data class SaveTextActivityData(
     @Json(name = "SaveTextActivity") val activity: ProfileActivity? = null
 )
 
+/**
+ * The viewer-to-user relationship `ToggleFollow` answers with.
+ *
+ * Both directions, because mutuality is the pair, not either flag alone: a header
+ * that reads only [isFollowing] cannot tell "they follow you" from "you follow
+ * them", and called the first a friendship.
+ */
+@JsonClass(generateAdapter = true)
+data class FollowRelationship(
+    val id: Int? = null,
+    val isFollowing: Boolean? = null,
+    val isFollower: Boolean? = null
+)
+
+/** Payload of the follow toggle. */
+@JsonClass(generateAdapter = true)
+data class ToggleFollowData(
+    @Json(name = "ToggleFollow") val user: FollowRelationship? = null
+)
+
 /** Payload of the reply mutation. */
 @JsonClass(generateAdapter = true)
 data class SaveActivityReplyData(

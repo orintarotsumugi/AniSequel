@@ -434,6 +434,25 @@ internal fun ProfileTabsContent(
         }
     }
 
+    // The follow relationship, seeded from each profile answer the overview
+    // publishes: the server's flags are the authority on load and refresh, and
+    // the store's own toggle answers between them. Seeding is keyed on the flags
+    // themselves, so a refresh that reports the same relationship is a no-op and
+    // a refresh after following elsewhere adopts the new one.
+    val followState by overviewViewModel.followStore.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.userId, state.isFollowing, state.isFollower) {
+        overviewViewModel.followStore.seed(
+            userId = state.userId,
+            isFollowing = state.isFollowing,
+            isFollower = state.isFollower
+        )
+    }
+    // The action row exists only where following and messaging mean something:
+    // another person's profile, a signed-in viewer, not the demo, and never the
+    // viewer themselves (the store refuses that too, but the row is not drawn).
+    val showSocialActions = !isOwnProfile && viewerId != null && !state.isDemoMode &&
+        overviewViewModel.followStore.canToggle(state.userId)
+
     Column(modifier = Modifier.fillMaxSize()) {
         // The tab capsule, at the top of the page.
         //
@@ -590,7 +609,29 @@ internal fun ProfileTabsContent(
                         onOpenStaff = onOpenStaff,
                         listState = homeListState,
                         mediaCovers = mediaCovers,
-                        layout = profileLayout
+                        layout = profileLayout,
+                        followState = followState.takeIf { showSocialActions },
+                        onRequestFollowToggle = {
+                            overviewViewModel.followStore.setConfirming(true)
+                        },
+                        onConfirmFollowToggle = {
+                            overviewViewModel.followStore.confirmToggle()
+                        },
+                        onCancelFollowToggle = {
+                            overviewViewModel.followStore.setConfirming(false)
+                        },
+                        onMessageProfileUser = {
+                            messagesViewModel.openConversation(
+                                FollowUser(
+                                    id = state.userId,
+                                    name = state.username,
+                                    avatar = com.anisequel.data.model.UserAvatar(
+                                        medium = state.avatarUrl,
+                                        large = state.avatarUrl
+                                    )
+                                )
+                            )
+                        }
                     )
                 }
             }

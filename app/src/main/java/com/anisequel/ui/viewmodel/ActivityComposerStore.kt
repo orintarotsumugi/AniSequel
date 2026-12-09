@@ -60,10 +60,21 @@ class ActivityComposerStore(
     private val _state = MutableStateFlow<ComposerState?>(null)
     val state: StateFlow<ComposerState?> = _state.asStateFlow()
 
-    /** Opens the composer with an empty draft, if this feed may post at all. */
+    /**
+     * The draft as it was when the sheet was last dismissed, kept across a reopen.
+     *
+     * Cancelling a half-written post used to throw the text away with the sheet:
+     * `open()` always started empty, so a reader who dismissed by habit - or to go
+     * and check something - came back to a blank field. The dismissal now hands its
+     * text here and the next open restores it; a successful post clears it, because
+     * that text is published and offering it again would post it twice.
+     */
+    private var retainedDraft: String = ""
+
+    /** Opens the composer on the retained draft, if this feed may post at all. */
     fun open() {
         if (!enabled) return
-        _state.value = ComposerState()
+        _state.value = ComposerState(text = retainedDraft)
     }
 
     /** Rewrites the draft, clipped to `SaveTextActivity`'s ceiling. */
@@ -81,7 +92,9 @@ class ActivityComposerStore(
      * reader needs to see. This is the scrim tap and the back gesture.
      */
     fun dismiss() {
-        if (_state.value?.isPosting == true) return
+        val current = _state.value ?: return
+        if (current.isPosting) return
+        retainedDraft = current.text
         _state.value = null
     }
 
@@ -102,6 +115,7 @@ class ActivityComposerStore(
         scope.launch {
             repositoryResult { repository.postTextActivity(text) }.fold(
                 onSuccess = { post ->
+                    retainedDraft = ""
                     _state.value = null
                     onPosted(post)
                 },

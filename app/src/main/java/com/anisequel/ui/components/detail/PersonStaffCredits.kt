@@ -129,7 +129,7 @@ private fun AppearanceCard(appearance: ProfileAppearance, onOpen: (ProfileAppear
                 // opens a title.
                 .detailCoverPressOrigin(coverUrl)
                 // A cover, not a capsule. This was `ExpressiveShapes.pill`, which on a
-                // 112x158 box is an ellipse: every poster on the row had its corners
+                // 120x168 box is an ellipse: every poster on the row had its corners
                 // rounded away and read as a placeholder. The corner is now
                 // `extraSmall` (10dp) rather than `medium` (20dp): on artwork this
                 // narrow, 20dp rounds away nearly a fifth of the width and the poster
@@ -166,7 +166,7 @@ private fun AppearanceCard(appearance: ProfileAppearance, onOpen: (ProfileAppear
         // format because it is what this page is about: `TV` says what the title is
         // on anybody's page, `Director` says why this person is on this one. One
         // line with an ellipsis, because "ADR Script (English)" is a real value and
-        // 112dp is not wide enough for it.
+        // 120dp is not wide enough for it.
         appearance.staffRole?.takeIf { it.isNotBlank() }?.let { role ->
             Text(
                 text = role,
@@ -299,8 +299,8 @@ private fun AppearanceYearRow(
                 // with nothing to start from.
                 .detailCoverPressOrigin(coverUrl)
                 // The same cover corner as every other poster in the app - and at
-                // 54dp wide it is the one that shows `medium` at its worst: 20dp of
-                // radius on a 54dp poster is a lozenge, not a cover. See the note on
+                // 66dp wide it is the one that shows `medium` at its worst: 20dp of
+                // radius on a 66dp poster is a lozenge, not a cover. See the note on
                 // the horizontal card above.
                 .clip(MaterialTheme.shapes.extraSmall)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
@@ -508,15 +508,21 @@ private fun VoicedCharacterCard(
     }
 }
 
-private val APPEARANCE_CARD_WIDTH = 112.dp
-private val APPEARANCE_POSTER_HEIGHT = 158.dp
+// 120x168, up from 112x158: this row is scanned by face, and eight dp of
+// poster is the difference between recognising a key visual and squinting
+// at one. The hero cover above the row is the same 112dp width family.
+private val APPEARANCE_CARD_WIDTH = 120.dp
+private val APPEARANCE_POSTER_HEIGHT = 168.dp
 
 /**
  * The by-year row's poster.
  *
  * Smaller than the horizontal card's: a vertical list has no width to spend, and
  * the year heading above it is what identifies the entry, so the poster is a
- * reminder of which title this is rather than the thing being scanned.
+ * reminder of which title this is rather than the thing being scanned. 66dp
+ * wide, up from 54: at the old size the poster was a colour chip with a title
+ * beside it, and the key art a creator's page exists to show was the one
+ * thing in the row too small to recognise.
  */
-private val YEAR_ROW_POSTER_WIDTH = 54.dp
-private val YEAR_ROW_POSTER_HEIGHT = 76.dp
+private val YEAR_ROW_POSTER_WIDTH = 66.dp
+private val YEAR_ROW_POSTER_HEIGHT = 92.dp

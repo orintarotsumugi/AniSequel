@@ -109,6 +109,14 @@ internal fun ComposerBottomBar(
      */
     maxLength: Int = ContentLimits.REPLY_MAX,
     minLength: Int = ContentLimits.REPLY_MIN,
+    /**
+     * What is being written, for the refusal sentence: "A comment needs at least…".
+     *
+     * The same bar now serves activities and messages, and a two-character activity
+     * refused with "A comment needs at least 5 characters" reads like a bug, which
+     * it would be.
+     */
+    subjectNoun: String = "comment",
     /** Test-tag namespace: the two hosts are different screens. */
     tagPrefix: String = "activity_comment",
     onSubmit: () -> Unit
@@ -121,9 +129,9 @@ internal fun ComposerBottomBar(
     ) {
         val reason = when {
             verdict == ContentLimits.ReplyVerdict.TooShort && draft.text.isNotEmpty() ->
-                "A comment needs at least $minLength characters."
+                "A $subjectNoun needs at least $minLength characters."
             verdict == ContentLimits.ReplyVerdict.TooLong ->
-                "A comment can be at most $maxLength characters."
+                "A $subjectNoun can be at most $maxLength characters."
             else -> null
         }
         // The three notes grow into place and collapse again. They are one-line

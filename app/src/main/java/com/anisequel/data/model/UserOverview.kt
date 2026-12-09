@@ -59,6 +59,18 @@ data class UserOverview(
     /** Whether a block is in force, which since 2026-11-23 behaves as private. */
     val isBlocked: Boolean? = null,
     /**
+     * Whether the *viewer* follows this person - the follow action's own state.
+     *
+     * Nullable because it answers only for a signed-in viewer: signed out, AniList
+     * returns null, and there is no relationship to show. Together with
+     * [isFollower] it distinguishes the four states the profile header draws
+     * (none, following, followed-by, mutual) - collapsing them into one boolean
+     * is how a one-way follow got shown as a mutual friendship.
+     */
+    val isFollowing: Boolean? = null,
+    /** Whether this person follows the viewer. See [isFollowing]. */
+    val isFollower: Boolean? = null,
+    /**
      * The scale this person's scores use.
      *
      * The list query normalises every entry's score to POINT_100, so a borrowed

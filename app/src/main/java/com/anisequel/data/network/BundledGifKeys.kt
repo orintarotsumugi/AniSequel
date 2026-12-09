@@ -3,11 +3,11 @@ package com.anisequel.data.network
 /**
  * The Klipy key AniSequel ships with.
  *
- * Klipy is no longer the default - that seat belongs to Gifukai, which is keyless
- * by construction (see [GifProvider.DEFAULT]) - but it is the general catalogue
- * the default sends readers to when they type a sentence, and it still answers on
- * this key without asking the reader to register (see the factory in
- * [gifSearchApiFor]). Carrying one key rather than asking every reader to register
+ * Klipy is the default (see [GifProvider.DEFAULT]): the general catalogue, and
+ * it answers on this key without asking the reader to register (see the factory
+ * in [gifSearchApiFor]). It is also the index Gifukai - the keyless reaction
+ * index readers can choose instead - sends readers to when they type a name or
+ * a sentence. Carrying one key rather than asking every reader to register
  * at partner.klipy.com is what makes that hand-off seamless; [GifProvider.KLIPY]'s
  * own `needsKey` is false for exactly this reason.
  *

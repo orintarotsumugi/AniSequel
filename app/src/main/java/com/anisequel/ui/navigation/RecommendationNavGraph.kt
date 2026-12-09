@@ -67,7 +67,12 @@ fun NavGraphBuilder.recommendationDestination(
             viewModel = viewModel,
             repository = aniListRepository,
             entryEditor = entryEditor,
-            onBack = { navController.popBackStack() }
+            onBack = { navController.popBackStack() },
+            // The studio a previewed title credits, as a destination above
+            // this one - the same route every other host navigates to.
+            onOpenStudio = { id, name ->
+                navController.navigateSingle(StudioRoutes.studio(id, name))
+            }
         )
     }
 }

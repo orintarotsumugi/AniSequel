@@ -168,9 +168,11 @@ private fun studioTitleMeta(media: MediaNode): String = buildList {
 /**
  * The card's width, and the poster's shape.
  *
- * 132dp is three cards and a gutter on a 360dp phone, which is what makes a shelf
- * read as a shelf rather than as a list. The 2:3 ratio is AniList's own cover
- * shape; anything squarer crops the faces off the posters.
+ * 144dp, up from 132: two full cards and a third beginning on a 360dp phone is
+ * what makes a shelf read as a shelf rather than as a list, and the extra
+ * twelve dp is the difference between recognising key art in the shelf and
+ * squinting at thumbnails. The 2:3 ratio is AniList's own cover shape;
+ * anything squarer crops the faces off the posters.
  */
-private val STUDIO_CARD_WIDTH = 132.dp
+private val STUDIO_CARD_WIDTH = 144.dp
 private val STUDIO_POSTER_RATIO = 2f / 3f

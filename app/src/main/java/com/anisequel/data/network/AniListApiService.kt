@@ -28,6 +28,7 @@ import com.anisequel.data.model.CharacterProfileData
 import com.anisequel.data.model.ReceivedMessagesData
 import com.anisequel.data.model.SaveActivityReplyData
 import com.anisequel.data.model.SaveTextActivityData
+import com.anisequel.data.model.ToggleFollowData
 import com.anisequel.data.model.SendActivityMessageData
 import com.anisequel.data.model.SaveMediaListEntryData
 import com.anisequel.data.model.SentMessagesData
@@ -385,6 +386,13 @@ interface AniListApiService {
     suspend fun saveTextActivity(
         @Body request: GraphQLRequest
     ): GraphQLResponse<SaveTextActivityData>
+
+    /** Follows or unfollows a user. Requires a session. Toggling twice flips twice. */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun toggleFollow(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<ToggleFollowData>
 
     /**
      * Deletes one of the viewer's own comments. Requires a session.

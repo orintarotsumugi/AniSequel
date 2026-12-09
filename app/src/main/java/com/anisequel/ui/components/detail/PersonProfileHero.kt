@@ -17,6 +17,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,12 +70,30 @@ internal fun ProfileHero(state: PersonProfileState.Loaded) {
     // `surfaceContainerLow` - see the `ModalBottomSheet` call in `PersonProfileSheet`.
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
     val context = LocalContext.current
+    // The portrait on its own screen. Keyed on whose page this is, like the
+    // sheet's own body: a viewer left open across a person swap would show the
+    // previous person's face over the new person's name.
+    var showPortrait by remember(state.kind, state.id) { mutableStateOf(false) }
+    if (showPortrait) {
+        state.portraitUrl?.let { url ->
+            PersonPortraitViewer(url = url, name = state.name) { showPortrait = false }
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(HERO_HEIGHT)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            // Tapping the artwork opens it full screen. The whole header is the
+            // target rather than the cover alone: the cover is what the reader
+            // is looking at, and a 112dp target inside a 258dp header punishes
+            // exactly the reader who came to look closer. The AniList button
+            // below keeps its own tap - a child control consumes its press
+            // before the header ever sees it.
+            .clickable(onClickLabel = "View portrait") {
+                if (state.portraitUrl != null) showPortrait = true
+            }
             .testTag("profile_hero")
     ) {
         if (state.portraitUrl != null) {
@@ -156,6 +178,28 @@ internal fun ProfileHero(state: PersonProfileState.Loaded) {
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize()
                 )
+                // The affordance for the header's tap. Small and in the corner:
+                // the portrait itself is the invitation, and a chip in the
+                // middle of a face would be the one element on the page a
+                // reader resents.
+                if (state.portraitUrl != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = AppVectorIcons.FullscreenExpand,
+                            contentDescription = "View portrait",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.width(16.dp))
@@ -238,8 +282,16 @@ private fun heroSubtitle(state: PersonProfileState.Loaded): String = when {
 }
 
 /** Tall enough for the artwork to be the header, short enough to leave the page below. */
-private val HERO_HEIGHT = 236.dp
+private val HERO_HEIGHT = 258.dp
 
-/** The cover on the hero: poster proportions, drawn over the artwork it repeats. */
-private val PORTRAIT_WIDTH = 92.dp
-private val PORTRAIT_HEIGHT = 128.dp
+/**
+ * The cover on the hero: poster proportions, drawn over the artwork it repeats.
+ *
+ * 112x156 - the appearance posters' own size on this page, so the cover a
+ * reader taps through from and the posters they land on are one family. It
+ * grew from 92x128 with the full-screen portrait viewer: the cover is now
+ * also the page's one invitation to look closer, and at the old size the
+ * face it promised to enlarge was smaller than the posters below it.
+ */
+private val PORTRAIT_WIDTH = 112.dp
+private val PORTRAIT_HEIGHT = 156.dp

@@ -32,9 +32,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,6 +144,20 @@ private fun NovaHeading(heading: NovaBlock.Heading) {
         3 -> MaterialTheme.typography.titleSmall
         else -> MaterialTheme.typography.bodyLarge
     }.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+    // A bitmap cannot live in an AnnotatedString, so a heading that carries
+    // one - a banner GIF for a hall of fame is AniList's commonest heading
+    // shape - flows like a paragraph does, in the heading's own style. The
+    // annotated path would print the alt text and lose the picture entirely.
+    if (heading.inlines.containsNovaImage()) {
+        NovaFlowingInlines(
+            inlines = heading.inlines,
+            align = heading.align,
+            italic = LocalNovaItalic.current,
+            style = style,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        return
+    }
     val context = LocalContext.current
     Text(
         text = buildNovaAnnotatedString(
@@ -165,6 +181,17 @@ private fun NovaHeading(heading: NovaBlock.Heading) {
  */
 @Composable
 private fun NovaSubtext(subtext: NovaBlock.Subtext) {
+    // As in [NovaHeading]: a subtext line carrying a picture flows instead
+    // of printing its alt text.
+    if (subtext.inlines.containsNovaImage()) {
+        NovaFlowingInlines(
+            inlines = subtext.inlines,
+            align = subtext.align,
+            italic = LocalNovaItalic.current,
+            style = MaterialTheme.typography.labelLarge
+        )
+        return
+    }
     val context = LocalContext.current
     Text(
         text = buildNovaAnnotatedString(
@@ -237,13 +264,22 @@ private fun NovaParagraph(paragraph: NovaBlock.Paragraph) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NovaFlowingInlines(
+internal fun NovaFlowingInlines(
     inlines: List<NovaInline>,
     align: NovaAlign,
-    italic: Boolean
+    italic: Boolean,
+    style: TextStyle? = null,
+    color: Color? = null
 ) {
     val context = LocalContext.current
     val textAlign = align.toTextAlign()
+    // Null style/colour mean paragraph prose - the defaults every existing
+    // caller gets. A heading, table cell or struck-through list item passes
+    // its own, so the pictures it holds flow in that block's voice instead
+    // of being dropped to alt text by the annotated-string path.
+    val runStyle = style ?: MaterialTheme.typography.bodyMedium
+        .withLeadingFactor(SYNOPSIS_LEADING_FACTOR)
+    val runColor = color ?: MaterialTheme.colorScheme.onSurfaceVariant
     val arrangement = when (align) {
         NovaAlign.Center -> Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
         NovaAlign.End -> Arrangement.spacedBy(6.dp, Alignment.End)
@@ -264,9 +300,8 @@ private fun NovaFlowingInlines(
                             onLinkClick = { openExternalUrlOrCopy(context, it) },
                             italic = italic
                         ),
-                        style = MaterialTheme.typography.bodyMedium
-                            .withLeadingFactor(SYNOPSIS_LEADING_FACTOR),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = runStyle,
+                        color = runColor,
                         textAlign = textAlign
                     )
                 }

@@ -5,7 +5,13 @@ package com.anisequel.domain.gif
  *
  * ## Why more than one
  *
- * The default is Gifukai: it is keyless, safe by construction (every GIF is
+ * The default is Klipy, the general catalogue: reaction GIFs, spoken-word
+ * phrases, whatever a reader types - and the app carries a key for it, so it
+ * answers out of the box without asking the reader to register (see
+ * `data/network/BundledGifKeys.kt` for why a shared key ships and what it
+ * costs). A reader's own Klipy key, when saved, replaces the bundled one.
+ *
+ * Gifukai is the keyless reaction index, safe by construction (every GIF is
  * hand-picked, anime-only, near-16:9), and shaped like the reactions an anime
  * comment actually makes - one endpoint per reaction (`hug`, `pat`, `cry`, ...),
  * each answering a random hand-picked scene that carries its anime's name. A
@@ -13,12 +19,8 @@ package com.anisequel.domain.gif
  * API cannot do is search names, so a query that names no reaction - an anime
  * title, a character - is handed to Klipy, which answers on the app's bundled
  * key, and the answer says which index gave it. See `data/network/GifukaiGifs`.
- *
- * Klipy is the general catalogue: reaction GIFs, spoken-word phrases, whatever a
- * reader types - and the app carries a key for it, so it answers out of the box
- * too (see `data/network/BundledGifKeys.kt` for why a shared key ships and what
- * it costs). Before Gifukai it was the default; before that, the unkeyed default
- * would have been Tenor, whose public API is gone.
+ * Before Klipy returned to the seat it was the default; before that, the
+ * unkeyed default would have been Tenor, whose public API is gone.
  *
  * Safebooru is the fallback tag index: it answers `holo crying` and nothing a
  * reader typed as a sentence, and it is the last resort of the substitution
@@ -119,18 +121,21 @@ enum class GifProvider(
 
     companion object {
         /**
-         * Gifukai is the default: keyless, safe by construction, and shaped like
-         * the reactions an anime comment makes - the one index whose answer set
-         * matched where the picker is actually opened from. Its free-text hole is
-         * covered by a hand-off, not a registration: names go to Klipy on the
-         * app's own key and the answer says so. Klipy, the previous default,
-         * remains the general catalogue behind it; Safebooru is the
-         * tag index and the substitution ladder's last resort in
-         * [com.anisequel.data.network.gifSearchApiFor]. The line every default
-         * has had to hold since a retired Tenor: one that answers without asking
-         * the reader for anything first.
+         * Klipy is the default: the general catalogue, and the one index whose
+         * free-text search answers whatever a reader actually types - a
+         * reaction word, a spoken phrase, an anime or a character's name. It
+         * holds the line every default has had to hold since a retired Tenor:
+         * it answers without asking the reader for anything first, because the
+         * app carries a bundled key (see `data/network/BundledGifKeys.kt`) and
+         * [KLIPY]'s `needsKey` is false for exactly that reason. A reader key,
+         * when saved, replaces the bundled one. Gifukai, the previous default,
+         * remains selectable beside it: keyless, safe by construction, and
+         * shaped like the reactions an anime comment makes, with names handed
+         * to Klipy and the answer saying so. Safebooru is the tag index and
+         * the substitution ladder's last resort in
+         * [com.anisequel.data.network.gifSearchApiFor].
          */
-        val DEFAULT = GIFUKAI
+        val DEFAULT = KLIPY
 
         /** The providers offered on the Settings page, keyless ones first. */
         val selectable: List<GifProvider> = entries.sortedBy { it.needsKey }

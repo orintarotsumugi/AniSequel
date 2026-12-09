@@ -28,6 +28,7 @@ import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.components.detail.SequelDetailSheet
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
 
 /**
@@ -49,8 +50,21 @@ internal fun RecommendationMediaSheet(
     mediaId: Int,
     repository: AniListRepository,
     entryEditor: EntryEditor?,
+    /**
+     * Opens a studio's page from the credits on this title.
+     *
+     * Required, not defaulted to a no-op: this preview used to pass nothing,
+     * so the detail sheet's default swallowed the tap and the studio credit
+     * drew as a live control that did nothing - from the one screen whose
+     * whole purpose is "who made things like this".
+     */
+    onOpenStudio: (Int, String?) -> Unit,
     onDismiss: () -> Unit
 ) {
+    // The cast and crew rows' person, on the same terms as the notification
+    // route: without it the title this preview opens is the one place in the
+    // app where a face in the cast row cannot be tapped.
+    val profiles = rememberPersonProfileHost(repository)
     var currentId by remember(mediaId) { mutableIntStateOf(mediaId) }
     // Keyed on the root id, not on the current one: a relation must not clear the
     // page that is already open. The sheet owns the history of replaced titles,
@@ -90,10 +104,16 @@ internal fun RecommendationMediaSheet(
             canWriteToAniList = entryEditor != null,
             entryEditor = entryEditor,
             onOpenMedia = { node -> currentId = node.id },
+            onOpenStudio = onOpenStudio,
+            onOpenCharacter = profiles.onOpenCharacter,
+            onOpenStaff = profiles.onOpenStaff,
             quickAddStatuses = planningStatuses,
             onAddMediaToPlanning = planning.onAddToPlanning,
             onAddMediaToWatching = planning.onAddToWatching
         )
+        // The person page, over this preview. An appearance tap swaps the
+        // preview's title for the appearance's, the way its own relations do.
+        profiles.Sheet { appearance -> currentId = appearance.id }
         return
     }
 

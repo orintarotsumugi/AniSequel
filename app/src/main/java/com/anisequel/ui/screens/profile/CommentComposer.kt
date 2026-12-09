@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -136,6 +138,32 @@ internal fun CommentComposer(
     title: String? = null,
     /** The send button's idle label; null keeps "Post Comment" / "Post Reply". */
     submitLabel: String? = null,
+    /**
+     * The length window this editor answers to.
+     *
+     * Defaults keep the comment window (`SaveActivityReply`, 2..8000) the composer
+     * was built for. The text-activity sheet passes `SaveTextActivity`'s
+     * `STATUS_MIN`/`STATUS_MAX` and the direct-message composer passes
+     * `MESSAGE_MIN`/`MESSAGE_MAX`: one editor, three API windows, and a counter
+     * that must agree with the button in all of them.
+     */
+    minLength: Int = com.anisequel.domain.usecase.ContentLimits.REPLY_MIN,
+    maxLength: Int = com.anisequel.domain.usecase.ContentLimits.REPLY_MAX,
+    /** What is being written, for the refusal sentence. See the bottom bar's. */
+    subjectNoun: String = "comment",
+    /** The field's placeholder; null keeps the comment/reply wording. */
+    placeholder: String? = null,
+    /**
+     * Whether the write/preview body takes the height its host column offers.
+     *
+     * True in a sheet, where the body is the remaining height. False inside a
+     * scrolling column (the message detail sheet), where a weighted child has no
+     * bounded height to share: the field then carries its own height window and
+     * the GIF pane a fixed one, so the same editor composes in both hosts.
+     */
+    fillHeight: Boolean = true,
+    /** Test-tag namespace for the field and preview panes. */
+    tagPrefix: String = "activity_comment",
     /** The send button's label while a request is out. */
     busyLabel: String = "Posting...",
     modifier: Modifier = Modifier
@@ -158,10 +186,10 @@ internal fun CommentComposer(
     var pendingInsert by remember { mutableStateOf<InsertKind?>(null) }
     val showingGifs = pane == PANE_GIFS
 
-    val verdict = ContentLimits.checkReply(draft.text)
+    val verdict = ContentLimits.checkComposer(draft.text, minLength, maxLength)
     val canSend = verdict == ContentLimits.ReplyVerdict.Valid && !isPosting && !photo.isUploading
 
-    fun apply(edit: DraftEdit) = onDraftChange(draft.withDraftEdit(edit))
+    fun apply(edit: DraftEdit) = onDraftChange(draft.withDraftEdit(edit, maxLength))
 
     fun insertBlockAt(block: String) {
         apply(insertBlock(draft.text, draft.selection.start, draft.selection.end, block))
@@ -223,18 +251,32 @@ internal fun CommentComposer(
 
         when {
             showingGifs -> {
-                AttachmentEmbedRows(
-                    style = EmbedStyle(gifWidth, gifFraming),
-                    onStyleChange = { next ->
-                        gifWidth = next.width
-                        gifFramingName = next.framing.name
-                    },
-                    caption = "Insert this GIF",
-                    tagPrefix = "comment_gif_embed"
-                )
-                gifPane { url ->
+                val onGifChosen: (String) -> Unit = { url ->
                     insertBlockAt(MediaAttachment.embedMarkdown(url, gifWidth, gifFraming))
                     pane = PANE_WRITE
+                }
+                val embedRows: @Composable () -> Unit = {
+                    AttachmentEmbedRows(
+                        style = EmbedStyle(gifWidth, gifFraming),
+                        onStyleChange = { next ->
+                            gifWidth = next.width
+                            gifFramingName = next.framing.name
+                        },
+                        caption = "Insert this GIF",
+                        tagPrefix = "comment_gif_embed"
+                    )
+                }
+                if (fillHeight) {
+                    embedRows()
+                    gifPane(onGifChosen)
+                } else {
+                    // A scrolling host offers no bounded height for the GIF grid's
+                    // weighted rows to share, so the pane carries its own: a fixed
+                    // window inside the scroll, with the grid weighted within it.
+                    Column(modifier = Modifier.fillMaxWidth().height(400.dp)) {
+                        embedRows()
+                        gifPane(onGifChosen)
+                    }
                 }
             }
 
@@ -242,7 +284,9 @@ internal fun CommentComposer(
                 draft = draft,
                 replyToName = replyToName,
                 onClearReplyTo = onClearReplyTo,
-                previewing = true
+                previewing = true,
+                fillHeight = fillHeight,
+                tagPrefix = tagPrefix
             )
 
             else -> DraftBody(
@@ -252,7 +296,10 @@ internal fun CommentComposer(
                 onDraftChange = onDraftChange,
                 onClearReplyTo = onClearReplyTo,
                 previewing = false,
-                focusRequester = focusRequester
+                focusRequester = focusRequester,
+                fillHeight = fillHeight,
+                placeholder = placeholder,
+                tagPrefix = tagPrefix
             )
         }
 
@@ -292,6 +339,10 @@ internal fun CommentComposer(
             onToggleGifs = { pane = if (showingGifs) PANE_WRITE else PANE_GIFS },
             submitLabel = submitLabel,
             busyLabel = busyLabel,
+            maxLength = maxLength,
+            minLength = minLength,
+            subjectNoun = subjectNoun,
+            tagPrefix = tagPrefix,
             onSubmit = onSubmit
         )
     }
@@ -446,7 +497,10 @@ private fun ColumnScope.DraftBody(
     previewing: Boolean,
     isPosting: Boolean = false,
     onDraftChange: (TextFieldValue) -> Unit = {},
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    fillHeight: Boolean = true,
+    placeholder: String? = null,
+    tagPrefix: String = "activity_comment"
 ) {
     if (replyToName != null) {
         ReplyTargetChip(name = replyToName, onClear = onClearReplyTo)
@@ -455,10 +509,10 @@ private fun ColumnScope.DraftBody(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .then(if (fillHeight) Modifier.weight(1f) else Modifier.heightIn(max = 300.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
-                .testTag("activity_comment_preview")
+                .testTag("${tagPrefix}_preview")
         ) {
             if (draft.text.isBlank()) {
                 Text(
@@ -480,12 +534,15 @@ private fun ColumnScope.DraftBody(
             onValueChange = onDraftChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .then(
+                    if (fillHeight) Modifier.weight(1f)
+                    else Modifier.heightIn(min = 120.dp, max = 200.dp)
+                )
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
-                .testTag("activity_comment_field"),
+                .testTag("${tagPrefix}_field"),
             placeholder = {
-                Text(if (replyToName != null) "Write a reply..." else "Add a comment")
+                Text(placeholder ?: if (replyToName != null) "Write a reply..." else "Add a comment")
             },
             textStyle = MaterialTheme.typography.bodyLarge,
             shape = MaterialTheme.shapes.large,
@@ -505,8 +562,11 @@ private fun ColumnScope.DraftBody(
  * Reply. A programmatic edit drops the IME's composing range, which no longer
  * describes anything after the text changed.
  */
-internal fun TextFieldValue.withDraftEdit(edit: DraftEdit): TextFieldValue {
-    val text = ContentLimits.clipReply(edit.text)
+internal fun TextFieldValue.withDraftEdit(
+    edit: DraftEdit,
+    ceiling: Int = ContentLimits.REPLY_MAX
+): TextFieldValue {
+    val text = ContentLimits.clipTo(edit.text, ceiling)
     val start = edit.selectionStart.coerceIn(0, text.length)
     val end = edit.selectionEnd.coerceIn(start, text.length)
     return TextFieldValue(text = text, selection = TextRange(start, end))

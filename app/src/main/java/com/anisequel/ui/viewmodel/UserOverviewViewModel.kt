@@ -108,6 +108,18 @@ class UserOverviewViewModel(
      * parameters here: tests and the factory keep injecting them, and the mapper
      * is built from them once.
      */
+    /**
+     * The follow relationship and its toggle - its own store, for the reasons
+     * [ProfileFollowStore] records. Exposed whole (like the messages ViewModel's
+     * comment store) rather than mirrored method by method.
+     */
+    val followStore = ProfileFollowStore(
+        repository = aniListRepository,
+        scope = viewModelScope,
+        viewerId = userId,
+        isDemo = isDemo
+    )
+
     private val stateMapper = UserOverviewStateMapper(
         isDemo = isDemo,
         buildActivityCalendar = buildActivityCalendar,
