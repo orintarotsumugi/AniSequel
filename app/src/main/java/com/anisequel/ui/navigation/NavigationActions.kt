@@ -17,8 +17,10 @@ import androidx.navigation.NavHostController
  *
  * `launchSingleTop` is the whole fix: if the destination is already on top, the
  * call is a no-op instead of a push. Destinations that need a *different* stack
- * shape (the demo dashboard, sign-in) pass their own `popUpTo` and are left alone -
- * this helper is for the plain "open a screen" cases.
+ * shape (sign-in after sign-out, which pops the whole graph) pass their own
+ * `popUpTo` and are left alone - this helper is for the plain "open a screen"
+ * cases, the demo dashboard included: it stacks on login exactly as it always
+ * did, it just must not stack on itself.
  *
  * A double tap that arrived *while* the first transition is running is the same
  * bug one frame later, so callers must not route around this with a raw

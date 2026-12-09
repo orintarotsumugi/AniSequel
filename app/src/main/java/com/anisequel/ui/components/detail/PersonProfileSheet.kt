@@ -47,7 +47,9 @@ import com.anisequel.data.model.VoiceActorCredit
 import com.anisequel.data.model.VoicedCharacter
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.rememberPersonReadingScroll
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.novamarkdown.NovaMarkdown
 import com.anisequel.ui.components.novamarkdown.NovaMarkdownWithCovers
@@ -155,10 +157,20 @@ fun PersonProfileSheet(
     // over. Registered while the sheet is composed, this callback is the newest one on
     // the dispatcher, so it answers first; the second press then leaves the title page,
     // which is the order the appearance editor and My Entry already unwind in.
-    BackHandler { onDismiss() }
+    // The sheet needs its own state here, which it did not have before, because
+    // the Back press is a programmatic close: it arrives through this handler,
+    // not through Material's swipe, so nothing had animated the sheet to Hidden
+    // by the time `onDismiss` unmounted it and the exit was a cut. Hiding first
+    // and reporting after gives Back the same exit as a swipe - see
+    // `rememberSheetDismissal`. `onDismissRequest` below stays the raw callback:
+    // by the time Material fires it, the sheet is already hidden.
+    val sheetState = rememberFullHeightSheetState()
+    val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
+    BackHandler { dismissSheet() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
