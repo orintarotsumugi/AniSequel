@@ -101,6 +101,7 @@ private fun readNovaMarkupToken(
     ) {
         return readNovaDiscordSpoilerToken(text, start, depth, spoilerDepth)
     }
+    if (char == 'i' || char == 'I') return readNovaSizedImage(text, start)
     return null
 }
 
@@ -252,6 +253,37 @@ private fun findClosingBracket(text: String, open: Int): Int {
         }
     }
     return -1
+}
+
+/**
+ * AniList's sized image, inline: `img220(url)`, `img50%(url)`, plain `img(url)`.
+ *
+ * The whole-line form was already a block image, but the same spelling
+ * mid-sentence fell through as literal text - "look at img220(…) here" printed
+ * the markup. The scan is manual, not the line regex, because this runs per
+ * `i` in the text: three letters, digits, an optional `%`, then `(` - anything
+ * else is ordinary prose and costs one failed prefix check. The URL rules
+ * mirror [ANILIST_IMAGE_LINE]: no whitespace, first `)` ends it.
+ */
+private fun readNovaSizedImage(text: String, start: Int): Pair<NovaInline, Int>? {
+    // A word that merely contains "img" (`ximg220(url)`) is prose, not a
+    // picture - the same boundary the mention reader keeps.
+    if (start > 0 && (text[start - 1].isLetterOrDigit() || text[start - 1] == '_')) return null
+    if (!text.regionMatches(start, "img", 0, 3, ignoreCase = true)) return null
+    var i = start + 3
+    val sizeStart = i
+    while (i < text.length && text[i].isDigit()) i++
+    if (i < text.length && text[i] == '%') i++
+    if (i >= text.length || text[i] != '(') return null
+    val size = text.substring(sizeStart, i)
+    i = skipNovaWhitespace(text, i + 1)
+    val urlStart = i
+    while (i < text.length && !text[i].isWhitespace() && text[i] != ')') i++
+    val url = novaAbsoluteUrl(text.substring(urlStart, i).trim())
+    if (url.isBlank()) return null
+    i = skipNovaWhitespace(text, i)
+    if (i >= text.length || text[i] != ')') return null
+    return NovaInline.Image(url, width = normalizeNovaImageWidth(size)) to i + 1
 }
 
 private fun readNovaInlineImage(text: String, start: Int): Pair<NovaInline.Image, Int>? {

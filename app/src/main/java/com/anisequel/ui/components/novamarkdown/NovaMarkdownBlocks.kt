@@ -391,6 +391,20 @@ internal fun NovaSpoiler(spoiler: NovaBlock.Spoiler) {
  */
 @Composable
 internal fun NovaPreview(preview: NovaBlock.Preview) {
+    // As with [NovaVideo]: the card is intentionally full width, and the
+    // alignment is consumed here rather than dropped, so a preview lifted
+    // out of a centered paragraph ([paragraphBlocks]) stays in the justified
+    // column it was written in.
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = preview.align.toContentAlignment()
+    ) {
+        NovaPreviewCard(preview)
+    }
+}
+
+@Composable
+private fun NovaPreviewCard(preview: NovaBlock.Preview) {
     val scope = LocalNovaRenderScope.current
     val context = LocalContext.current
     val cover = preview.mediaCoverKeyOrNull()?.let { scope.mediaCovers[it] }

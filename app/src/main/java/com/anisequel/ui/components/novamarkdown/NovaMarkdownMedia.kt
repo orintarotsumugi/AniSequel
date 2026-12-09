@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
@@ -45,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
@@ -70,7 +73,7 @@ internal fun NovaImageBlock(image: NovaBlock.Image) {
             targetUrl = image.targetUrl,
             width = image.width,
             height = image.height,
-            fillWidth = true
+            block = true
         )
     }
 }
@@ -94,7 +97,7 @@ internal fun NovaInlinePicture(
         targetUrl = targetUrl,
         width = image.width,
         height = image.height,
-        fillWidth = false
+        block = false
     )
 }
 
@@ -117,27 +120,76 @@ private fun NovaImageContent(
     targetUrl: String?,
     width: String?,
     height: String?,
-    fillWidth: Boolean
+    block: Boolean
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    // Only a fallback for a container that reports no width at all (a
+    // horizontally scrolling parent). The measured width below is the rule:
+    // the rendered size and the decode budget are both derived from it, so
+    // they cannot disagree, and neither is the device's screen width by
+    // accident - a bio inside a sheet or a spoiler is narrower than the phone.
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val interactionSource = remember { MutableInteractionSource() }
     val tapUrl = targetUrl ?: url
+    val isSvg = isNovaSvgUrl(url)
+    BoxWithConstraints {
+        val availableWidthDp = if (maxWidth != Dp.Infinity) {
+            maxWidth.value.toInt().coerceAtLeast(1)
+        } else {
+            screenWidthDp
+        }
+        NovaImageContentMeasured(
+            url = url,
+            alt = alt,
+            width = width,
+            height = height,
+            tapUrl = tapUrl,
+            isSvg = isSvg,
+            block = block,
+            availableWidthDp = availableWidthDp,
+            density = density,
+            context = context,
+            interactionSource = interactionSource
+        )
+    }
+}
+
+@Composable
+private fun NovaImageContentMeasured(
+    url: String,
+    alt: String?,
+    width: String?,
+    height: String?,
+    tapUrl: String,
+    isSvg: Boolean,
+    block: Boolean,
+    availableWidthDp: Int,
+    density: Density,
+    context: android.content.Context,
+    interactionSource: MutableInteractionSource
+) {
     // No background behind the picture. AniList's social links are transparent
     // PNGs, and painting a container behind every image drew a dark rounded card
     // around each icon - five boxes where the author uploaded five logos.
-    val mediaModifier = novaImageSizeModifier(width, height, fillWidth)
+    val mediaModifier = novaImageSizeModifier(width, height, block, availableWidthDp)
         .clip(MaterialTheme.shapes.medium)
 
     // A declared size is also a decode budget. Without this, five 50dp icons are
     // decoded at whatever the source file happens to be - the social art on the
     // profiles that exposed this bug is several times the 50x60 it is drawn at.
-    // SVGs go through the WebView below, so there is no Coil request to size.
-    val model = remember(context, url, width, height, density, screenWidthDp) {
-        if (isNovaSvgUrl(url)) return@remember url
+    // The budget comes from the measured container width - the same number the
+    // size modifier lays the picture out against - so a percentage or a
+    // size-less image is decoded at the width it will actually be drawn at, in
+    // this sheet, card or spoiler, not at the width of the phone. Coil
+    // downsamples to the request but never upscales past the source, so
+    // budgeting the available width cannot enlarge a small file: it only stops
+    // a huge one being decoded at full resolution. SVGs go through the WebView
+    // below, so there is no Coil request to size.
+    val model = remember(context, url, width, height, density, availableWidthDp) {
+        if (isSvg) return@remember url
 
-        val (decodeWidthDp, decodeHeightDp) = novaImageDecodeDp(width, height, screenWidthDp)
+        val (decodeWidthDp, decodeHeightDp) = novaImageDecodeDp(width, height, availableWidthDp)
         ImageRequest.Builder(context)
             .data(url)
             // A slow CDN should fade the artwork in rather than pop it over the
@@ -156,8 +208,12 @@ private fun NovaImageContent(
             .build()
     }
 
-    val fillsBox = fillWidth || novaImageWidthPercent(width) != null
-    val contentModifier = if (fillsBox) Modifier.fillMaxWidth() else Modifier
+    val fillsBox = block || novaImageWidthPercent(width) != null
+    // Raster artwork is measured at its decoded size, which the decode budget
+    // above already tied to the box it will sit in; filling again would undo
+    // the intrinsic sizing of a size-less block image. An SVG has no decoded
+    // bitmap to measure, so its slot fills the box the size modifier reserved.
+    val contentModifier = if (isSvg) Modifier.fillMaxWidth() else Modifier
 
     Box(
         modifier = mediaModifier
@@ -172,7 +228,7 @@ private fun NovaImageContent(
             },
         contentAlignment = Alignment.Center
     ) {
-        if (isNovaSvgUrl(url)) {
+        if (isSvg) {
             NovaDynamicSvg(
                 url = url,
                 contentDescription = alt,
@@ -314,14 +370,23 @@ private fun Int?.toDecodeDimension(density: Density): Dimension =
 /**
  * The box an image occupies, before its own content is drawn.
  *
- * A block image defaults to the column width. An inline one defaults to the
- * file's intrinsic size, which is what lets an icon row measure several pictures
- * on one line; a declared width or height still wins in both cases.
+ * A declared percentage takes that share of the measured container; a
+ * declared width takes that many dp, still coerced by the parent's
+ * constraints. With no declared width the picture keeps the file's own size
+ * in both cases - a block image is capped at the container width but not
+ * enlarged to it, and an inline one keeps the intrinsic size that lets an
+ * icon row measure several pictures on one line. This used to fill the
+ * column for every block image, so a 200px strip in a 400dp column was drawn
+ * 400dp wide and upscaled; Dartotsu's renderer and Dantotsu's `max-width:
+ * 100%` both cap instead of stretch, which is what this now does.
+ * [availableWidthDp] is that measured container width - the same number the
+ * decode budget in [novaImageDecodeDp] is derived from.
  */
 private fun novaImageSizeModifier(
     width: String?,
     height: String?,
-    fillWidth: Boolean
+    block: Boolean,
+    availableWidthDp: Int
 ): Modifier {
     var modifier = Modifier.heightIn(max = NOVA_MAX_IMAGE_HEIGHT_DP.dp)
     val fraction = novaImageWidthPercent(width)
@@ -329,7 +394,7 @@ private fun novaImageSizeModifier(
     when {
         fraction != null -> modifier = modifier.fillMaxWidth(fraction)
         widthDp != null -> modifier = modifier.width(widthDp.dp)
-        fillWidth -> modifier = modifier.fillMaxWidth()
+        block -> modifier = modifier.widthIn(max = availableWidthDp.dp)
     }
     novaImageHeightDp(height)?.let { modifier = modifier.height(it.dp) }
     return modifier
@@ -358,6 +423,20 @@ private fun novaImageSizeModifier(
  */
 @Composable
 internal fun NovaVideo(video: NovaBlock.Video) {
+    // The card is intentionally full width - a centered 16:9 player is still
+    // 16:9 at column width - but the alignment is consumed here rather than
+    // dropped, so a centered or right-aligned embed follows the same rule as
+    // every other block instead of silently ignoring its `~~~`.
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = video.align.toContentAlignment()
+    ) {
+        NovaVideoCard(video)
+    }
+}
+
+@Composable
+private fun NovaVideoCard(video: NovaBlock.Video) {
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
     val thumbnail = novaYouTubeThumbnail(video.url)
