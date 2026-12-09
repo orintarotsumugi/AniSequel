@@ -376,49 +376,6 @@ private fun AppAuthenticityCard() {
 }
 
 /**
- * Crash reports, and the last one if there is one.
- *
- * ## Why this is in the app at all
- *
- * The app has no crash backend - that is deliberate, and the Privacy card below
- * promises it. But a crash with no trace is a bug nobody can fix, and the comment
- * sheet proved it: the report was "it closes when loading the comments", which is
- * true and unfixable, because reading the source can only rule a line out and never
- * confirm it. This card is the smallest thing that closes that gap: the trace is
- * captured on the device, stays on the device, and is one tap from the clipboard
- * when the reader is willing to send it.
- *
- * ## Why it is off until the reader turns it on
- *
- * An app whose About page says there is no telemetry does not get to start writing
- * its own failures to disk because the code found it useful. The switch is the
- * permission, and it is the first thing on the card so nobody has to look for it.
- * The cost is honest: a reader who never opens this page sends no report, so the
- * comment sheet's crash has to be reproduced after the switch is flipped. That is
- * why the copy above the switch says so in as many words.
- *
- * ## Why the card is present even with nothing to show
- *
- * It has to be, now that it holds the switch: a card that only appears after a
- * crash is a card whose setting cannot be found before one. The *report* half is
- * what appears conditionally - the switch, the promise and the explanation are the
- * permanent part, and they are three lines rather than a section.
- *
- * ## Why turning it off deletes what is stored
- *
- * "Stop keeping this" and "keep the one you already have" are different requests,
- * and the second one is not what the switch says. Turning it off clears the file
- * so the setting means what a reader would assume it means; the Delete button stays
- * for the reader who has copied it and wants the file gone without changing the
- * setting.
- *
- * ## Why "Copy" confirms in the button rather than a toast
- *
- * Android only draws its own "Copied" toast from API 33, and this app's floor is 31
- * - the same reason the title page's copy row confirms in place. See `CopyLinkRow`.
- */
-@Composable
-/**
  * The privacy promise, as three separate sentences.
  *
  * It was a wall of body text under the version rows, which is where a promise
