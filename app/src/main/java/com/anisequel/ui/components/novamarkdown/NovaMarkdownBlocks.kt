@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,10 +70,13 @@ internal fun NovaQuote(quote: NovaBlock.Quote) {
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
             .padding(10.dp)
     ) {
+        // The bar spans the quote it introduces. It was a fixed 20dp stub,
+        // which on a three-line quote read as a stray dash beside the first
+        // line rather than the margin of the whole block.
         Box(
             modifier = Modifier
                 .width(3.dp)
-                .height(20.dp)
+                .fillMaxHeight()
                 .clip(ExpressiveShapes.pill)
                 .background(MaterialTheme.colorScheme.primary)
         )
@@ -161,7 +165,25 @@ internal fun NovaList(list: NovaBlock.BulletList) {
                 ) {
                     item.blocks.forEachIndexed { blockIndex, block ->
                         val paragraph = block as? NovaBlock.Paragraph
-                        if (item.checked == true && blockIndex == 0 && paragraph != null) {
+                        if (item.checked == true && blockIndex == 0 && paragraph != null &&
+                            paragraph.inlines.containsNovaImage()
+                        ) {
+                            // The struck-through Text below cannot hold a bitmap -
+                            // it would print the alt text - so a picture in a done
+                            // item flows instead, keeping the strike in its style.
+                            // The picture matters more than the decoration: losing
+                            // it is losing content, losing the strike is losing
+                            // emphasis.
+                            NovaFlowingInlines(
+                                inlines = paragraph.inlines,
+                                align = paragraph.align,
+                                italic = LocalNovaItalic.current,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    textDecoration = TextDecoration.LineThrough
+                                ),
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        } else if (item.checked == true && blockIndex == 0 && paragraph != null) {
                             Text(
                                 text = buildNovaAnnotatedString(
                                     paragraph.inlines,
@@ -213,16 +235,30 @@ internal fun NovaTable(table: NovaBlock.Table) {
                             .widthIn(min = 96.dp)
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Text(
-                            text = buildNovaAnnotatedString(
-                                cell.inlines,
-                                onLinkClick = { openExternalUrlOrCopy(context, it) }
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = cell.align.toTextAlign()
-                        )
+                        // A cell holding a bitmap flows like a paragraph does;
+                        // the annotated Text would print its alt text instead.
+                        if (cell.inlines.containsNovaImage()) {
+                            NovaFlowingInlines(
+                                inlines = cell.inlines,
+                                align = cell.align,
+                                italic = false,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        } else {
+                            Text(
+                                text = buildNovaAnnotatedString(
+                                    cell.inlines,
+                                    onLinkClick = { openExternalUrlOrCopy(context, it) }
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = cell.align.toTextAlign()
+                            )
+                        }
                     }
                 }
             }
@@ -245,15 +281,24 @@ internal fun NovaTable(table: NovaBlock.Table) {
                                 .widthIn(min = 96.dp)
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text(
-                                text = buildNovaAnnotatedString(
-                                    cell.inlines,
-                                    onLinkClick = { openExternalUrlOrCopy(context, it) }
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = cell.align.toTextAlign()
-                            )
+                            if (cell.inlines.containsNovaImage()) {
+                                NovaFlowingInlines(
+                                    inlines = cell.inlines,
+                                    align = cell.align,
+                                    italic = false,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            } else {
+                                Text(
+                                    text = buildNovaAnnotatedString(
+                                        cell.inlines,
+                                        onLinkClick = { openExternalUrlOrCopy(context, it) }
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = cell.align.toTextAlign()
+                                )
+                            }
                         }
                     }
                 }
@@ -391,6 +436,20 @@ internal fun NovaSpoiler(spoiler: NovaBlock.Spoiler) {
  */
 @Composable
 internal fun NovaPreview(preview: NovaBlock.Preview) {
+    // As with [NovaVideo]: the card is intentionally full width, and the
+    // alignment is consumed here rather than dropped, so a preview lifted
+    // out of a centered paragraph ([paragraphBlocks]) stays in the justified
+    // column it was written in.
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = preview.align.toContentAlignment()
+    ) {
+        NovaPreviewCard(preview)
+    }
+}
+
+@Composable
+private fun NovaPreviewCard(preview: NovaBlock.Preview) {
     val scope = LocalNovaRenderScope.current
     val context = LocalContext.current
     val cover = preview.mediaCoverKeyOrNull()?.let { scope.mediaCovers[it] }

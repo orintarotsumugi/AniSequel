@@ -224,20 +224,32 @@ internal fun novaImageWidthPercent(width: String?): Float? {
 }
 
 /**
- * The dp decode budget for a declared image size, as (width, height).
+ * The dp decode budget for an image, as (width, height).
  *
- * A percentage has no column to resolve against here, so the screen is the
- * upper bound: a `100%` banner never decodes wider than the device. A size-less
- * image gets no budget at all and lets Coil measure the view instead.
+ * [availableWidthDp] is the measured width of the container the image will be
+ * drawn in - the same number [novaImageSizeModifier] lays the picture out
+ * against - so the request can never decode wider than the box it will fill.
+ * This used to be the device's screen width, which over-decoded every image
+ * inside a sheet, a spoiler or a card on a tablet, and left a size-less image
+ * with no budget at all, decoded at whatever Coil measured the view to be.
+ *
+ * A size-less image budgets the available width as a *cap*, not a target:
+ * Coil downsamples to a requested size but never upscales past the source, so
+ * a small file still arrives at its own size while a huge banner is decoded
+ * once, at the width it will be drawn at, instead of at its file resolution.
  */
 internal fun novaImageDecodeDp(
     width: String?,
     height: String?,
-    screenWidthDp: Int
+    availableWidthDp: Int
 ): Pair<Int?, Int?> {
+    val available = availableWidthDp.takeIf { it > 0 }
     val widthDp = (novaImageWidthDp(width)
-        ?: novaImageWidthPercent(width)?.let { (screenWidthDp * it).toInt().coerceAtLeast(1) })
-        ?.coerceAtMost(screenWidthDp)
+        ?: novaImageWidthPercent(width)?.let { fraction ->
+            available?.let { (it * fraction).toInt().coerceAtLeast(1) }
+        }
+        ?: available)
+        ?.let { budget -> available?.let { budget.coerceAtMost(it) } ?: budget }
     val heightDp = novaImageHeightDp(height)
     return widthDp to heightDp
 }

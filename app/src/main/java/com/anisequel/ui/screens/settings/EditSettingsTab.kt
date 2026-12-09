@@ -399,16 +399,18 @@ private fun CommentMediaCard(context: android.content.Context) {
                 "there looks fine in this app and shows as a broken image on the site. " +
                 "All three are public: anybody with the link can view the file, and " +
                 "none can delete it without an account. GIF search runs against the " +
-                "index chosen below. Gifukai is the default: it needs no key and " +
-                "carries hand-picked anime reactions, a grid of scenes per search, " +
-                "reads plurals and phrases like \"holding hands\", and can narrow a " +
-                "reaction to a pairing (\"two girls hug\", \"boy and girl hug\"). A " +
-                "name that is not a reaction word is answered by Klipy, with a note " +
-                "saying which index answered. Safebooru and " +
-                "nekos.best need no key either and ask for safe anime GIFs only; " +
-                "Klipy is the general catalogue and the app carries a key for it, " +
-                "so it answers without one from you (paste a key of your own to use " +
-                "your own quota instead of the shared one). GIPHY and Tenor take a " +
+                "index chosen below. Klipy is the default: the general " +
+                "catalogue - reactions, spoken-word phrases, anime and character " +
+                "names - and the app carries a key for it, so it answers without " +
+                "one from you (paste a key of your own to use your own quota " +
+                "instead of the shared one). Gifukai needs no key either and " +
+                "carries hand-picked anime reactions: a grid of scenes per " +
+                "search, reads plurals and phrases like \"holding hands\", and " +
+                "can narrow a reaction to a pairing (\"two girls hug\", \"boy and " +
+                "girl hug\"); a name that is not a reaction word is answered by " +
+                "Klipy, with a note saying which index answered. Safebooru and " +
+                "nekos.best need no key either and ask for safe anime GIFs only. " +
+                "GIPHY and Tenor take a " +
                 "key you supply, and each key is stored on this device under its " +
                 "own encrypted entry.",
             style = MaterialTheme.typography.bodySmall,

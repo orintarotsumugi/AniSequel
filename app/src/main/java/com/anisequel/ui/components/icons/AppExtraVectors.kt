@@ -761,6 +761,77 @@ object AppExtraVectors {
      * the core subset, and a notification centre whose entry point is an envelope
      * reads as mail rather than as the app activity inbox it opens.
      */
+    /**
+     * A person, for the profile header's following state.
+     *
+     * Hand-drawn because the bundled icon set has no person glyph at all (`Person`
+     * is an extended-set icon this app does not ship): a head circle over a
+     * shoulder arc, the same two-shape construction the bell above uses for its
+     * clapper.
+     */
+    val FollowingPerson: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "FollowingPerson",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.White), pathFillType = PathFillType.NonZero) {
+                moveTo(15.5f, 8f)
+                arcTo(3.5f, 3.5f, 0f, false, true, 8.5f, 8f)
+                arcTo(3.5f, 3.5f, 0f, false, true, 15.5f, 8f)
+                close()
+                moveTo(4f, 20f)
+                curveTo(4f, 16f, 6.5f, 13.5f, 12f, 13.5f)
+                curveTo(17.5f, 13.5f, 20f, 16f, 20f, 20f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * A person with a plus at their shoulder, for the follow action itself.
+     *
+     * The following person's glyph with the plus set into its lower right, so the
+     * button's two states differ by exactly the addition the tap makes - and by
+     * nothing else a reader could mistake for a different action.
+     */
+    val FollowPerson: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "FollowPerson",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.White), pathFillType = PathFillType.NonZero) {
+                moveTo(13.2f, 8f)
+                arcTo(3.2f, 3.2f, 0f, false, true, 6.8f, 8f)
+                arcTo(3.2f, 3.2f, 0f, false, true, 13.2f, 8f)
+                close()
+                moveTo(3f, 19f)
+                curveTo(3f, 15.8f, 5.2f, 13.8f, 10f, 13.8f)
+                curveTo(12f, 13.8f, 13.6f, 14.3f, 14.8f, 15.2f)
+                lineTo(13.2f, 17.6f)
+                curveTo(11.8f, 17f, 10.9f, 16.9f, 10f, 16.9f)
+                curveTo(7.2f, 16.9f, 6f, 17.7f, 6f, 19f)
+                close()
+                // The plus, bottom right: a vertical and a horizontal bar.
+                moveTo(18.4f, 13.6f)
+                lineTo(20.6f, 13.6f)
+                lineTo(20.6f, 19.4f)
+                lineTo(18.4f, 19.4f)
+                close()
+                moveTo(16.6f, 15.4f)
+                lineTo(22.4f, 15.4f)
+                lineTo(22.4f, 17.6f)
+                lineTo(16.6f, 17.6f)
+                close()
+            }
+        }.build()
+    }
+
     val NotificationBell: ImageVector by lazy {
         ImageVector.Builder(
             name = "NotificationBell",

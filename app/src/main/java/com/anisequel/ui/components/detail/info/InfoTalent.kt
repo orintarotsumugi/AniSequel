@@ -186,6 +186,11 @@ private fun CharacterCard(
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 78x124, up from 62x100: the portrait is the reason the card is
+            // tapped, and at the old size it was the smallest face on the page
+            // that opens from it - the cast row promised a person and showed a
+            // thumbnail. The card's 128dp floor grows to meet it; every card
+            // still shares one height because they all carry this portrait.
             AsyncImage(
                 model = character?.image?.bestUrl,
                 // The name is a `Text` a few dp below; describing the portrait
@@ -193,8 +198,8 @@ private fun CharacterCard(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .width(62.dp)
-                    .height(100.dp)
+                    .width(78.dp)
+                    .height(124.dp)
                     .clip(MaterialTheme.shapes.medium)
                     .background(placeholder)
             )
@@ -300,7 +305,7 @@ private fun CharacterCard(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(52.dp)
                             .clip(CircleShape)
                             .background(placeholder)
                     )

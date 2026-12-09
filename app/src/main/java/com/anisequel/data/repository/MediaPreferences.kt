@@ -92,9 +92,10 @@ data class CommentMediaSettings(
      * A keyed provider with no key is a search that can only fail, so it falls back
      * to the shipped default rather than showing an error under the search field
      * before the reader has typed anything. [GifProvider.DEFAULT] has always been
-     * an index that answers on nothing (Gifukai now, the bundled-key Klipy before
-     * it), so the fallback is itself a search that answers. The stored choice is
-     * kept, so pasting the key later resumes the provider the reader picked.
+     * an index that answers on nothing (the bundled-key Klipy now, keyless
+     * Gifukai before it), so the fallback is itself a search that answers. The
+     * stored choice is kept, so pasting the key later resumes the provider the
+     * reader picked.
      */
     val resolvedGifProvider: GifProvider
         get() = if (gifProvider.needsKey && activeGifKey.isNullOrBlank()) {

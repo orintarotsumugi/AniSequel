@@ -4,6 +4,7 @@ import com.anisequel.ui.components.novamarkdown.NovaAlign
 import com.anisequel.ui.components.novamarkdown.NovaBlock
 import com.anisequel.ui.components.novamarkdown.NovaInline
 import com.anisequel.ui.components.novamarkdown.NovaMarkdown
+import com.anisequel.ui.components.novamarkdown.containsNovaImage
 import com.anisequel.ui.components.novamarkdown.novaPlainText
 import com.anisequel.ui.components.novamarkdown.novaYouTubeId
 import com.anisequel.ui.components.novamarkdown.novaYouTubeThumbnail
@@ -143,6 +144,120 @@ class NovaMarkdownMediaTest {
 
         assertEquals("https://x/a.png", image.url)
         assertEquals("220", image.width)
+    }
+
+    /**
+     * AniList's sized-image spelling mid-sentence. The whole-line form was a
+     * block image, but the same words between two others printed as literal
+     * markup - and a GIF the author sized inline is the commonest case in a
+     * comment, not an exotic one.
+     */
+    @Test
+    fun `a sized anilist image between two words is an image with its size`() {
+        val paragraph = NovaMarkdown.parse("look at img220(https://x/a.gif) here")
+            .single() as NovaBlock.Paragraph
+        val image = paragraph.inlines.filterIsInstance<NovaInline.Image>().single()
+
+        assertEquals("https://x/a.gif", image.url)
+        assertEquals("220", image.width)
+        assertEquals("look at  here", paragraph.inlines.novaPlainText())
+    }
+
+    @Test
+    fun `a percent sized image inline keeps its percent and a bare img keeps none`() {
+        val percent = NovaMarkdown.parse("a img50%(https://x/a.gif) b")
+            .single() as NovaBlock.Paragraph
+        assertEquals(
+            "50%",
+            percent.inlines.filterIsInstance<NovaInline.Image>().single().width
+        )
+
+        val bare = NovaMarkdown.parse("a img(https://x/a.gif) b")
+            .single() as NovaBlock.Paragraph
+        assertNull(bare.inlines.filterIsInstance<NovaInline.Image>().single().width)
+    }
+
+    @Test
+    fun `a linked sized image inline keeps the picture size and the target`() {
+        val link = NovaMarkdown
+            .parseInlines("[img220(https://x/a.png)](https://example.com/target)")
+            .single() as NovaInline.Link
+        val image = link.children.single() as NovaInline.Image
+
+        assertEquals("https://x/a.png", image.url)
+        assertEquals("220", image.width)
+        assertEquals("https://example.com/target", link.url)
+    }
+
+    @Test
+    fun `prose that merely contains img is still prose`() {
+        // The boundary: a word carrying "img" inside it, and the word itself
+        // followed by prose in brackets, are not pictures. Only the AniList
+        // spelling - optional size, paren, address - becomes one.
+        listOf(
+            "this image (see the notes) is great",
+            "imaging the scene from img notes"
+        ).forEach { prose ->
+            val paragraph = NovaMarkdown.parse(prose).single() as NovaBlock.Paragraph
+            assertTrue(
+                "'$prose' must not sprout a picture",
+                paragraph.inlines.filterIsInstance<NovaInline.Image>().isEmpty()
+            )
+        }
+
+        // Mid-word, the sized spelling does not apply: the address inside the
+        // brackets is still a bare image URL, which is a picture with no size
+        // asked for - never one sized by a word that happens to end in "img".
+        val midWord = NovaMarkdown.parse("the ximg220(https://x/a.gif) setting")
+            .single() as NovaBlock.Paragraph
+        val images = midWord.inlines.filterIsInstance<NovaInline.Image>()
+        assertEquals(listOf(null), images.map { it.width })
+    }
+
+    /**
+     * The sizing repair, pinned at the source because there is no Compose test
+     * runtime in this source set: the container is measured, the decode budget
+     * comes from that measurement, a size-less block image is capped instead of
+     * stretched to the column, and the two full-width cards consume alignment
+     * instead of dropping it.
+     */
+    @Test
+    fun `image sizing is measured from the container, capped not stretched`() {
+        val root = findProjectRoot()
+        val media = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownMedia.kt"
+        ).readText()
+        val blocks = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownBlocks.kt"
+        ).readText()
+
+        assertTrue(
+            "the available width must be measured where the picture is drawn",
+            media.contains("BoxWithConstraints")
+        )
+        assertTrue(
+            "rendered size and decode budget must come from one measured width",
+            media.contains("novaImageDecodeDp(width, height, availableWidthDp)") &&
+                media.contains("novaImageSizeModifier(width, height, block, availableWidthDp)")
+        )
+        assertTrue(
+            "a size-less block image keeps its own size, capped at the container",
+            media.contains("widthIn(max = availableWidthDp.dp)")
+        )
+        assertFalse(
+            "the screen width must not size a decode again",
+            media.contains("novaImageDecodeDp(width, height, screenWidthDp)")
+        )
+        assertTrue(
+            "a centered video embed consumes its alignment",
+            media.contains("video.align.toContentAlignment()")
+        )
+        assertTrue(
+            "a centered preview card consumes its alignment",
+            blocks.contains("preview.align.toContentAlignment()")
+        )
     }
 
     @Test
@@ -329,6 +444,52 @@ class NovaMarkdownMediaTest {
 
         assertTrue(paragraph.inlines.any { it is NovaInline.Spoiler })
         assertTrue(paragraph.inlines.none { it is NovaInline.MediaLink })
+    }
+
+    /**
+     * The AST half of the renderer fix: a heading, a subtext line and a table
+     * cell can each carry a picture inline. The renderer half is pinned by
+     * source below, because there is no Compose runtime in this source set -
+     * what must not regress is that these blocks route their pictures through
+     * the segment flow instead of the annotated string, which prints alt text.
+     */
+    @Test
+    fun `a heading and a table cell can carry a picture`() {
+        val heading = NovaMarkdown.parse("# ![banner](https://x/a.gif)")
+            .single() as NovaBlock.Heading
+        assertTrue(heading.inlines.containsNovaImage())
+
+        val table = NovaMarkdown.parse(
+            "| a | b |\n|---|---|\n| ![shot](https://x/a.png) | text |"
+        ).single() as NovaBlock.Table
+        assertTrue(table.rows[0][0].inlines.containsNovaImage())
+    }
+
+    @Test
+    fun `headings subtext cells and done items route pictures through the flow`() {
+        val root = findProjectRoot()
+        val view = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownView.kt"
+        ).readText()
+        val blocks = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownBlocks.kt"
+        ).readText()
+
+        assertTrue(
+            "a heading carrying a bitmap must flow, not print its alt text",
+            view.contains("heading.inlines.containsNovaImage()")
+        )
+        assertTrue(view.contains("subtext.inlines.containsNovaImage()"))
+        assertTrue(
+            "table cells carrying bitmaps must flow, header and body alike",
+            blocks.split("cell.inlines.containsNovaImage()").size >= 3
+        )
+        assertTrue(
+            "a done list item carrying a bitmap must flow, strike preserved",
+            blocks.contains("paragraph.inlines.containsNovaImage()")
+        )
     }
 
     private fun findProjectRoot(): File {

@@ -73,6 +73,11 @@ fun RecommendationScreen(
     repository: AniListRepository?,
     entryEditor: EntryEditor?,
     onBack: () -> Unit,
+    /**
+     * Opens a studio's page from a previewed title's credits. Threaded to
+     * [RecommendationMediaSheet], which used to leave the credit a dead tap.
+     */
+    onOpenStudio: (Int, String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -204,6 +209,7 @@ fun RecommendationScreen(
             mediaId = mediaId,
             repository = repository,
             entryEditor = entryEditor,
+            onOpenStudio = onOpenStudio,
             onDismiss = { openMediaId = null }
         )
     }

@@ -161,11 +161,17 @@ class GifProviderParseTest {
         assertTrue(GifProvider.selectable.first().needsKey.not())
         // The default must be an index that answers on its own and asks the reader
         // for nothing: a shipped choice that refused until registration is the trap
-        // a retired Tenor set. Gifukai is keyless and safe by construction; Klipy
-        // (bundled key, general catalogue) is still a keyless-feeling answer and
-        // still selectable beside it.
-        assertEquals(GifProvider.GIFUKAI, GifProvider.DEFAULT)
+        // a retired Tenor set. Klipy, the general catalogue, holds that line on
+        // the app's bundled key; Gifukai (keyless, safe by construction) remains
+        // selectable beside it.
+        assertEquals(GifProvider.KLIPY, GifProvider.DEFAULT)
         assertFalse(GifProvider.GIFUKAI.needsKey)
+        // And the default must actually build a working search with no key saved:
+        // the bundled key is what makes Klipy's default seat honest.
+        assertEquals(
+            "Klipy",
+            gifSearchApiFor(GifProvider.DEFAULT, null, null, null).providerName
+        )
         assertFalse("a reader key is optional while the app carries one", GifProvider.KLIPY.needsKey)
         assertEquals(GifProvider.GIFUKAI, GifProvider.fromStorage("gifukai"))
         assertEquals(GifProvider.KLIPY, GifProvider.fromStorage("klipy"))

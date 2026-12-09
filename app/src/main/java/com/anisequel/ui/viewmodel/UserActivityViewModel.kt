@@ -431,6 +431,26 @@ class UserActivityViewModel(
     fun submitTextActivity() = composerStore.post()
 
     /**
+     * Whether the creation hub - the + button's choice between a new activity and
+     * a message - is open.
+     *
+     * Held here rather than in the tab because the hub sheet is a sibling of the
+     * tab content, like the composer sheet it hands off to: a tab-local boolean
+     * would tear the sheet down with the tab's `AnimatedContent` transition.
+     * Opened only where [canCompose] holds, the same gate as the composer itself.
+     */
+    private val _creationHubOpen = MutableStateFlow(false)
+    val creationHubOpen: StateFlow<Boolean> = _creationHubOpen.asStateFlow()
+
+    fun openCreationHub() {
+        if (canCompose) _creationHubOpen.value = true
+    }
+
+    fun dismissCreationHub() {
+        _creationHubOpen.value = false
+    }
+
+    /**
      * Puts a just-posted activity at the top of the feed.
      *
      * A feed that has never loaded still shows the post - it is the one row the
