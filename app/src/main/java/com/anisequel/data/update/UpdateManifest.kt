@@ -26,7 +26,30 @@ data class UpdateManifest(
     @Json(name = "download_url") val downloadUrl: String? = null,
     @Json(name = "size_bytes") val sizeBytes: Long? = null,
     @Json(name = "published_at") val publishedAt: String? = null,
-    @Json(name = "notes") val notes: String? = null
+    @Json(name = "notes") val notes: String? = null,
+    /**
+     * The oldest build still allowed to keep running, as a version code.
+     *
+     * This is the maintainer's "this release is important" knob, and it
+     * lives in the manifest rather than the app because only the
+     * publisher knows which release matters. The release workflow writes
+     * it - equal to that release's own `version_code` - only when the
+     * newest changelog block carries `"force_update": true`; every
+     * other release omits the field entirely, so marking one release
+     * important cannot leak forward into the next one.
+     *
+     * A version code rather than a boolean, deliberately. `true` on a
+     * release would have to mean "force everyone to at least this",
+     * and the moment a newer release published, the boolean would
+     * either vanish (ending the force while stragglers are still below
+     * it) or be copied forward by habit (forcing updates nobody asked
+     * for). The floor needs no such decision: anyone below it is
+     * forced straight to whatever is latest, and anyone who has taken
+     * this update - or anything past it - is at or above the floor and
+     * is never troubled by it again, whether or not the field is ever
+     * written again.
+     */
+    @Json(name = "min_version_code") val minVersionCode: Long? = null
 ) {
     /**
      * Whether this manifest is complete enough to act on.
@@ -52,6 +75,21 @@ data class UpdateManifest(
     fun isNewerThan(installedVersionCode: Long): Boolean {
         val remote = versionCode ?: return false
         return remote > installedVersionCode
+    }
+
+    /**
+     * Whether taking this update is compulsory for the installed build.
+     *
+     * True only when a floor is published, the installed build is below
+     * it, and this manifest actually offers something newer to move to.
+     * The last clause matters: a junk floor above the release's own
+     * version code must not trap a user on a build that can never
+     * satisfy it, staring at an update that does not exist.
+     */
+    fun isRequiredUpdateFor(installedVersionCode: Long): Boolean {
+        val floor = minVersionCode ?: return false
+        if (installedVersionCode >= floor) return false
+        return isNewerThan(installedVersionCode)
     }
 }
 

@@ -27,7 +27,16 @@ data class UserOverview(
     /**
      * The bio, as Markdown - the query asks for `about(asHtml: false)`.
      *
-     * Kept as raw text, and parsed by `NovaMarkdown` at render time.
+     * This is the *editing* source and the display fallback. Display
+     * prefers [aboutHtml]: AniList has already resolved its centring
+     * (`~~~` becomes `<center>`), its raw-HTML image sizing and its
+     * entity links there, all of which the Markdown parser would have
+     * to guess at again - and guessing wrong is how a centred title
+     * came out struck through with its tildes showing. Kept as raw
+     * text, and parsed by `NovaMarkdown` at render time.
+     *
+     * (The `@Json` name is the GraphQL alias; the property keeps the
+     * name every caller already uses.)
      *
      * This comment used to say the opposite - that the bio was "rendered as plain
      * text with the syntax stripped", because there was no Markdown renderer in
@@ -40,7 +49,15 @@ data class UserOverview(
      * The API's `ParsedMarkdown` is still not the path: it answers with a GFM AST
      * rather than anything renderable.
      */
+    @Json(name = "aboutMarkdown")
     val about: String? = null,
+    /**
+     * The same bio as the HTML AniList publishes (`about(asHtml: true)`),
+     * for display. Null on cached overviews written before the alias
+     * existed, which is one reason the Markdown fallback stays.
+     */
+    @Json(name = "aboutHtml")
+    val aboutHtml: String? = null,
     val siteUrl: String? = null,
     val avatar: UserAvatar? = null,
     val bannerImage: String? = null,

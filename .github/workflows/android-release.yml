@@ -1125,12 +1125,38 @@ jobs:
           Build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::8}."
           fi
 
+          # An "important" release, forced on everyone below it.
+          #
+          # The `important` label on the pull request being merged is the
+          # maintainer's switch, read here rather than stored in the repo:
+          # it is applied on GitHub, at the moment the decision is made,
+          # and it cannot be copied forward by a later release the way a
+          # committed flag can. When the merged PR carries it, this
+          # manifest gains `min_version_code` equal to this release's own
+          # version code, which is what makes the app show its
+          # non-dismissible update prompt to every older build (see
+          # UpdateManifest.isRequiredUpdateFor). A release whose PR has no
+          # such label - the normal case - omits the field, so forcing
+          # ends with the release it was set on.
+          #
+          # Read through the commits/pulls association for this push's
+          # merge commit. A push with no PR (a direct commit) answers an
+          # empty list and is simply not important. `|| echo false` so a
+          # GitHub API hiccup degrades to an optional release rather than
+          # failing the publish - the wrong outcome there is announcing
+          # an optional update, never losing the release over it.
+          FORCE_UPDATE=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
+            --jq '[.[].labels[].name | ascii_downcase] | index("important") != null' \
+            2>/dev/null || echo "false")
+          echo "Important (forced) release: ${FORCE_UPDATE}"
+
           # Built with jq rather than a heredoc. The notes contain quotes and newlines;
           # a heredoc interpolation of them produces malformed JSON, and the app
           # treats a manifest it cannot parse as a failed update check.
           jq -n \
             --arg version "${VERSION_NAME}" \
             --argjson version_code "${GITHUB_RUN_NUMBER}" \
+            --argjson force_update "${FORCE_UPDATE}" \
             --arg release_url "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" \
             --arg download_url "${ASSET_URL}" \
             --argjson size_bytes "${SIZE}" \
@@ -1144,7 +1170,7 @@ jobs:
               size_bytes: $size_bytes,
               published_at: $published_at,
               notes: $notes
-            }' > update.json
+            } + (if $force_update then {min_version_code: $version_code} else {} end)' > update.json
 
           # Bring the baseline forward in the same commit, so the version a local
           # build reports can never trail the published one by more than a single
