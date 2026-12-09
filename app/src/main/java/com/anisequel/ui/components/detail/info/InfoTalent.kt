@@ -305,24 +305,13 @@ private fun CharacterCard(
                     // the character. The inner clickable claims taps on the
                     // actor line and portrait; the rest of the card still
                     // opens the character, which is the pair the row promises.
-                    // No id + a host that can open people gets the same
-                    // missing-thing toast as a card with no id.
-                    val actorId = actor.id
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = if (onOpenActor != null) {
-                            Modifier.clickable(
-                                role = Role.Button,
-                                onClickLabel = "Open voice actor"
-                            ) {
-                                if (actorId != null) onOpenActor(actorId)
-                                else JokePreviewBus.requestPreview(
-                                    missingThingJoke("voice_actor:${actor.name?.full ?: "unknown"}")
-                                )
-                            }
-                        } else {
-                            Modifier
-                        }
+                        modifier = Modifier.actorOpenModifier(
+                            onOpenActor = onOpenActor,
+                            actorId = actor.id,
+                            actorName = actor.name?.full
+                        )
                     ) {
                         Icon(
                             imageVector = AppVectorIcons.Mic,
@@ -354,7 +343,6 @@ private fun CharacterCard(
                     // Same tap target as the actor's name line: the portrait
                     // is the obvious thing to aim at, and it used to be dead
                     // art inside a card opening a different person.
-                    val actorId = actor.id
                     AsyncImage(
                         model = actor.image.bestUrl,
                         contentDescription = null,
@@ -363,20 +351,10 @@ private fun CharacterCard(
                             .size(52.dp)
                             .clip(CircleShape)
                             .background(placeholder)
-                            .then(
-                                if (onOpenActor != null) {
-                                    Modifier.clickable(
-                                        role = Role.Button,
-                                        onClickLabel = "Open voice actor"
-                                    ) {
-                                        if (actorId != null) onOpenActor(actorId)
-                                        else JokePreviewBus.requestPreview(
-                                            missingThingJoke("voice_actor:${actor.name?.full ?: "unknown"}")
-                                        )
-                                    }
-                                } else {
-                                    Modifier
-                                }
+                            .actorOpenModifier(
+                                onOpenActor = onOpenActor,
+                                actorId = actor.id,
+                                actorName = actor.name?.full
                             )
                     )
                 }
@@ -678,6 +656,31 @@ private val RELATION_CARD_WIDTH = 144.dp
 
 /** The 2:3 shape every AniList cover is authored in. */
 private val RELATION_POSTER_ASPECT = 2f / 3f
+
+/**
+ * The cast card actor line's tap target: the actor's own page, by id.
+ *
+ * Extracted because the character card already branches on its own opener
+ * and several optional lines; inlining the actor's three-way answer (no
+ * host opener, opener with an id, opener without one) twice - portrait and
+ * name - is what pushed the card past the complexity gate, and two copies
+ * of the missing-credit toast would drift. No id + a host that can open
+ * people gets the reused joke toast: AniList doesn't have that one.
+ */
+private fun Modifier.actorOpenModifier(
+    onOpenActor: ((Int) -> Unit)?,
+    actorId: Int?,
+    actorName: String?
+): Modifier {
+    val opener = onOpenActor ?: return this
+    return if (actorId != null) {
+        clickable(role = Role.Button, onClickLabel = "Open voice actor") { opener(actorId) }
+    } else {
+        clickable(role = Role.Button, onClickLabel = "Voice actor unavailable") {
+            JokePreviewBus.requestPreview(missingThingJoke("voice_actor:${actorName ?: "unknown"}"))
+        }
+    }
+}
 
 /** A capsule label laid over artwork - a cast role, a crew position, a relation. */
 @Composable
