@@ -55,7 +55,9 @@ import com.anisequel.data.model.relatedMedia
 import com.anisequel.data.model.roleLabel
 import com.anisequel.data.model.staffList
 import com.anisequel.data.model.typeLabelFor
+import com.anisequel.data.network.missingThingJoke
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.JokePreviewBus
 import com.anisequel.ui.components.cards.ScoreBadge
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
@@ -83,6 +85,13 @@ import com.anisequel.ui.components.expressive.bouncyPress
 fun InfoCharactersSection(
     media: MediaNode,
     onOpenCharacter: ((Int) -> Unit)? = null,
+    /**
+     * Opens the voice actor's own page from the card's actor line. Null draws
+     * the actor as a caption, the same rule as [onOpenCharacter]: the actor's
+     * face used to sit inside a card that opened the *character*, so tapping
+     * the person actually being asked about opened somebody else's page.
+     */
+    onOpenVoiceActor: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val cast = media.characterList
@@ -115,7 +124,7 @@ fun InfoCharactersSection(
                 // routinely fifty entries long.
                 contentType = { _, _ -> "cast_card" }
             ) { _, edge ->
-                CharacterCard(edge = edge, onOpen = onOpenCharacter)
+                CharacterCard(edge = edge, onOpen = onOpenCharacter, onOpenActor = onOpenVoiceActor)
             }
         }
     }
@@ -128,7 +137,9 @@ fun InfoCharactersSection(
 private fun CharacterCard(
     edge: MediaCharacterEdge,
     /** Opens this character's profile sheet, by AniList id. Null draws a caption. */
-    onOpen: ((Int) -> Unit)?
+    onOpen: ((Int) -> Unit)?,
+    /** Opens the voice actor's profile sheet, by AniList id. Null draws the actor as a caption. */
+    onOpenActor: ((Int) -> Unit)?
 ) {
     val character = edge.node
     val actor = edge.voiceActors?.firstOrNull()
@@ -175,6 +186,24 @@ private fun CharacterCard(
                             indication = LocalIndication.current,
                             role = Role.Button
                         ) { onOpen(id) }
+                } else if (onOpen != null) {
+                    // The host can open a person but AniList gave this
+                    // character no id to open one with. A card that looks
+                    // live and says nothing is the dead tap this section
+                    // exists to end, so the tap answers on the reused joke
+                    // toast: AniList doesn't have that one.
+                    Modifier
+                        .bouncyPress(pressedScale = 0.98f, interactionSource = pressSource)
+                        .clickable(
+                            interactionSource = pressSource,
+                            indication = LocalIndication.current,
+                            role = Role.Button,
+                            onClickLabel = "Character unavailable"
+                        ) {
+                            JokePreviewBus.requestPreview(
+                                missingThingJoke("character:${character?.name?.full ?: "unknown"}")
+                            )
+                        }
                 } else {
                     Modifier
                 }
@@ -272,7 +301,29 @@ private fun CharacterCard(
                 // edge. Nested inside it, the card grew with the text and the
                 // fixed height simply cut the line off.
                 if (actor?.name?.full != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // The actor's own tap target, inside the card that opens
+                    // the character. The inner clickable claims taps on the
+                    // actor line and portrait; the rest of the card still
+                    // opens the character, which is the pair the row promises.
+                    // No id + a host that can open people gets the same
+                    // missing-thing toast as a card with no id.
+                    val actorId = actor.id
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = if (onOpenActor != null) {
+                            Modifier.clickable(
+                                role = Role.Button,
+                                onClickLabel = "Open voice actor"
+                            ) {
+                                if (actorId != null) onOpenActor(actorId)
+                                else JokePreviewBus.requestPreview(
+                                    missingThingJoke("voice_actor:${actor.name?.full ?: "unknown"}")
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                    ) {
                         Icon(
                             imageVector = AppVectorIcons.Mic,
                             contentDescription = "Voiced by",
@@ -300,6 +351,10 @@ private fun CharacterCard(
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 if (actor?.image?.bestUrl != null) {
+                    // Same tap target as the actor's name line: the portrait
+                    // is the obvious thing to aim at, and it used to be dead
+                    // art inside a card opening a different person.
+                    val actorId = actor.id
                     AsyncImage(
                         model = actor.image.bestUrl,
                         contentDescription = null,
@@ -308,6 +363,21 @@ private fun CharacterCard(
                             .size(52.dp)
                             .clip(CircleShape)
                             .background(placeholder)
+                            .then(
+                                if (onOpenActor != null) {
+                                    Modifier.clickable(
+                                        role = Role.Button,
+                                        onClickLabel = "Open voice actor"
+                                    ) {
+                                        if (actorId != null) onOpenActor(actorId)
+                                        else JokePreviewBus.requestPreview(
+                                            missingThingJoke("voice_actor:${actor.name?.full ?: "unknown"}")
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
                     )
                 }
                 // How many AniList users have this character in their favourites.
@@ -400,6 +470,16 @@ private fun StaffCard(edge: MediaStaffEdge, onOpen: ((Int) -> Unit)?) {
                     Modifier
                         .bouncyPress(pressedScale = 0.97f)
                         .clickable(role = Role.Button) { onOpen(id) }
+                } else if (onOpen != null) {
+                    // Host can open people, AniList gave this credit no id:
+                    // answer on the reused joke toast instead of a dead tap.
+                    Modifier
+                        .bouncyPress(pressedScale = 0.97f)
+                        .clickable(role = Role.Button, onClickLabel = "Staff unavailable") {
+                            JokePreviewBus.requestPreview(
+                                missingThingJoke("staff:${edge.node?.name?.full ?: "unknown"}")
+                            )
+                        }
                 } else {
                     Modifier
                 }
