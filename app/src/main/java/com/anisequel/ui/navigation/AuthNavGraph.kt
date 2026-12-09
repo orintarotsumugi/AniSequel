@@ -22,8 +22,15 @@ fun NavGraphBuilder.authDestinations(
         LoginScreen(
             authViewModel = authViewModel,
             authState = authState,
+            // `navigateSingle`, not a raw `navigate`: this button keeps accepting
+            // taps while the dashboard is still travelling in, and a raw navigate
+            // pushed a second copy of it per tap - Back then walked through
+            // identical demo dashboards that looked like the button had done
+            // nothing. No `popUpTo`, deliberately: Back from the demo still
+            // returns to sign-in, which is the behaviour this route has always
+            // had; only the duplicate push was wrong.
             onStartDemo = {
-                navController.navigate(AppRoutes.DASHBOARD_DEMO)
+                navController.navigateSingle(AppRoutes.DASHBOARD_DEMO)
             },
             onScanUsername = { username ->
                 navController.navigateSingle(AppRoutes.userDashboard(username))

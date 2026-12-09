@@ -2,7 +2,7 @@ package com.anisequel.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.anisequel.domain.color.EmphasisPalette
 
@@ -104,7 +104,22 @@ private fun Color.toSrgbInt(): Int = (value shr 32).toInt()
  * A default rather than a thrown error for the same reason `LocalStatusColors`
  * has one - a preview or a test that composes a control without the theme should
  * draw a legible colour, not crash.
+ *
+ * A *dynamic* local, and it has to be. `AniSequelTheme` provides this from
+ * `remember(animatedColorScheme)`, so its value changes on every frame of a
+ * theme cross-fade - and a `staticCompositionLocalOf` recomposes the provider's
+ * entire content whenever its value changes. That made one light -> dark switch,
+ * one anime-colour layer opening, or one dynamic-colour change recompose the
+ * whole app - the bar, every screen, every card - once per frame for the length
+ * of the spring, and re-run the contrast solve in `toEmphasisColors()` each time.
+ * The same trap `LocalMainBarLift` and `LocalHomeSequelStyle` already record in
+ * `LayoutLocals.kt`. A dynamic local invalidates only the composables that read
+ * an emphasis role.
+ *
+ * Providing the *settled* scheme here instead would snap every caption and
+ * hairline to the destination palette while the surfaces around them were still
+ * easing, which is the contrast mismatch this file exists to prevent.
  */
-internal val LocalEmphasisColors = staticCompositionLocalOf {
+internal val LocalEmphasisColors = compositionLocalOf {
     LightColorScheme.toEmphasisColors()
 }

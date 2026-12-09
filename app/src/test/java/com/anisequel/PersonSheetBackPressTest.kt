@@ -31,10 +31,20 @@ class PersonSheetBackPressTest {
     fun `the person sheet answers back itself`() {
         val source = source(sheet)
 
+        // The handler dismisses through `rememberSheetDismissal`, not the raw
+        // callback: a raw `onDismiss()` here unmounted the sheet on the press
+        // frame and cut the exit a swipe gets for free. The claim on the press
+        // is the same one this test has always pinned - the handler is in the
+        // sheet - only the dismissal it asks for learned to hide first.
         assertTrue(
             "the sheet registers no back handler, so a press goes past it to the " +
                 "screen behind and closes the title page as well",
-            source.contains("BackHandler { onDismiss() }")
+            source.contains("BackHandler { dismissSheet() }")
+        )
+        assertTrue(
+            "the sheet has no state of its own to hide, so its back exit is a cut",
+            source.contains("val sheetState = rememberFullHeightSheetState()") &&
+                source.contains("sheetState = sheetState")
         )
         assertTrue(
             "the sheet's back handler must dismiss the sheet, not the page under it",

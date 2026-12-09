@@ -47,6 +47,7 @@ import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.SequelDetailSheet
 import com.anisequel.ui.components.detail.toDetailMedia
 import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.navigation.MainBarClearance
 import com.anisequel.ui.components.nova.NovaTopBar
 import com.anisequel.ui.navigation.mainBarClearance
@@ -598,6 +599,10 @@ private fun DashboardFilterSheetHost(
     dashboardViewModel: DashboardViewModel,
     onDismiss: () -> Unit
 ) {
+    // The sheet's close glyph flips `visible` in the caller; unmounting on that
+    // flip cut the exit animation the swipe path gets for free. Hide first, then
+    // flip - see `rememberSheetDismissal`.
+    val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
     if (!visible) return
 
     FilterSortSheet(
@@ -620,7 +625,7 @@ private fun DashboardFilterSheetHost(
         hiddenSequels = hiddenSequels,
         onRestoreHidden = { dashboardViewModel.restoreHiddenSequel(it) },
         onRestoreAllHidden = { dashboardViewModel.restoreAllHiddenSequels() },
-        onDismiss = onDismiss
+        onDismiss = dismissSheet
     )
 }
 

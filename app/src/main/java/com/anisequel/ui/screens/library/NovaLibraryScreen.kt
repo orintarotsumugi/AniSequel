@@ -37,6 +37,7 @@ import com.anisequel.domain.library.libraryReleaseYears
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.screens.nova.NovaEmptyNote
 import com.anisequel.ui.screens.profile.LibraryFilter
@@ -106,6 +107,10 @@ fun NovaLibraryScreen(
     var filterOpen by rememberSaveable { mutableStateOf(false) }
     var advancedFilters by remember { mutableStateOf(LibraryAdvancedFilters()) }
     val filterSheetState = rememberFullHeightSheetState()
+    // Apply and dismissal both leave through the sheet's own exit: flipping
+    // `filterOpen` directly unmounted the sheet on that frame and cut the
+    // animation a swipe gets for free - see `rememberSheetDismissal`.
+    val closeFilterSheet = rememberSheetDismissal(filterSheetState) { filterOpen = false }
 
     // A remembered choice arriving after the page is already up. Once this page
     // has written a choice, later emissions are echoes of its own writes and
@@ -280,9 +285,9 @@ fun NovaLibraryScreen(
             onApply = { nextFilters, nextSort, nextAscending ->
                 advancedFilters = nextFilters
                 chooseSort(nextSort, nextAscending)
-                filterOpen = false
+                closeFilterSheet()
             },
-            onDismiss = { filterOpen = false }
+            onDismiss = closeFilterSheet
         )
     }
 }

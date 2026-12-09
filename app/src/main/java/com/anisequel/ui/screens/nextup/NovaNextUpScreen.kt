@@ -61,6 +61,7 @@ import com.anisequel.ui.components.nova.NovaBackdrop
 import com.anisequel.ui.components.nova.NovaSectionHeading
 import com.anisequel.ui.components.nova.NovaSurface
 import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.viewmodel.MediaDetailHost
 
 /**
@@ -87,6 +88,10 @@ fun NovaNextUpScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val filterSheetState = rememberFullHeightSheetState()
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    // Apply and dismissal both leave through the sheet's own exit: flipping
+    // `showFilters` directly unmounted the sheet on that frame and cut the
+    // animation a swipe gets for free - see `rememberSheetDismissal`.
+    val closeFilterSheet = rememberSheetDismissal(filterSheetState) { showFilters = false }
     var detailMedia by remember { mutableStateOf<MediaNode?>(null) }
 
     val leaveSection = {
@@ -218,9 +223,9 @@ fun NovaNextUpScreen(
                     sheetState = filterSheetState,
                     onApply = {
                         viewModel.applyFilters(it)
-                        showFilters = false
+                        closeFilterSheet()
                     },
-                    onDismiss = { showFilters = false }
+                    onDismiss = closeFilterSheet
                 )
             }
         }
@@ -493,9 +498,16 @@ private fun HeroCard(
 
 /**
  * The hero's three numbers are the page's answer to "how much is left?", so they
- * sit on one centred rail and count up with the same spring the deck uses. The
- * old row was start-aligned and packed into tiny pills, which made the most
- * important numbers on the page read like metadata.
+ * sit on one centred rail and count up. The old row was start-aligned and packed
+ * into tiny pills, which made the most important numbers on the page read like
+ * metadata.
+ *
+ * The count moves on [ExpressiveMotion.FastEffectsInt], not the spatial token it
+ * "counted up with" before. A spring on an `Int` interpolates the number itself,
+ * and [ExpressiveMotion.FastSpatialInt] bounces on Chill, Floaty and Dreamy - so
+ * the three answers at the top of the page ticked past their real value and back
+ * (a Plan of 12 drawing 14 and then 12 again). No frame of that overshoot is
+ * true, and this is the page's whole answer. See [ExpressiveMotion.FastEffectsInt].
  */
 @Composable
 private fun StatBlock(
@@ -506,7 +518,7 @@ private fun StatBlock(
 ) {
     val animated by animateIntAsState(
         targetValue = value,
-        animationSpec = ExpressiveMotion.FastSpatialInt,
+        animationSpec = ExpressiveMotion.FastEffectsInt,
         label = "next up $label"
     )
     Column(
