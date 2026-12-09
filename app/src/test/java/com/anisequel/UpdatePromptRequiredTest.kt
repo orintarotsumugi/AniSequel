@@ -86,6 +86,7 @@ class UpdatePromptRequiredTest {
         // may not keep running because a re-check found no network.
         assertTrue(
             controller.contains("(state as? UpdateUiState.Available)?.required == true) return")
+        )
     }
 
     private fun findProjectRoot(): File {
