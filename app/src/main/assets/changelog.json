@@ -1,6 +1,13 @@
 {
   "versions": [
  {
+ "version": "2.9.7",
+ "entries": [
+ {"title": "Pull to refresh wears your figure now", "detail": "Settings > Interface > Pull to refresh picks how every list refreshes - a morphing expressive shape, a turning Sunny burst, a rolling Cookie, a blooming Flower, or an original pixel Cat, Dog or Ball - with a stage that plays the whole pull, refresh and settle before you choose. The pick is stored with your other appearance choices and applies on the next pull, on Home, the Library, your profile lists and the inbox alike, with no restart."},
+ {"title": "One loader, drawn the same everywhere", "detail": "A few screens still drew the stock circular spinner while the rest of the app used the gated morphing loader. Those last bare spinners - in the inbox thread pages, a comment image placeholder and the recommendation shelf - now draw the same expressive indicator, which also stops with the Activity and respects Instant motion instead of turning forever in the background."},
+ {"title": "The title page's top controls share one glass", "detail": "The back button and the search/actions capsule over a title's artwork wore different tints, hairlines and shadows, so they read as two unrelated materials over bright banners. They now share one glass treatment, and the actions capsule matches the back button's strength over any artwork."}
+ ]},
+ {
  "version": "2.9.6",
  "entries": [
  {"title": "Sheets leave through their own animation now", "detail": "Closing a filter sheet with Apply, a sheet's close button, Back on a character or staff page, posting an activity, cancelling a comment, closing a message, and coming back from a tier-board share all removed the sheet from the screen on that frame, while swiping it away animated out. Every one of those closes now runs the sheet's exit first and unmounts it only when the exit has finished, so there is one way out of a sheet instead of two."},

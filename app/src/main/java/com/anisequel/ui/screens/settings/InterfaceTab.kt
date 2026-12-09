@@ -249,6 +249,12 @@ internal enum class InterfaceSection(
         icon = AppVectorIcons.SectionMotion,
         testTag = "interface_row_motion"
     ),
+    PULL_TO_REFRESH(
+        title = "Pull to refresh",
+        subtitle = "The figure your lists refresh with, with a preview",
+        icon = AppVectorIcons.Refresh,
+        testTag = "interface_row_pull_to_refresh"
+    ),
     GESTURES(
         title = "Quick add gestures",
         subtitle = "Hold or swipe to add to Currently Watching",
@@ -302,6 +308,7 @@ private fun InterfaceHub(
             label = "Behaviour",
             sections = listOf(
                 InterfaceSection.MOTION,
+                InterfaceSection.PULL_TO_REFRESH,
                 InterfaceSection.GESTURES
             ),
             onOpen = onOpen
@@ -315,8 +322,9 @@ private fun InterfaceHub(
  * The body of one part.
  *
  * The dispatch lives here rather than in `InterfaceSections.kt` so this file names
- * every part of the page: the two bodies that are other files' cards (motion and the
- * quick-add gestures) would otherwise be reachable only by following an import.
+ * every part of the page: the bodies that are other files' cards (motion, pull to
+ * refresh and the quick-add gestures) would otherwise be reachable only by
+ * following an import.
  */
 @Composable
 private fun InterfaceSectionBody(
@@ -362,6 +370,14 @@ private fun InterfaceSectionBody(
         )
         InterfaceSection.MOTION -> SettingsScrollColumn {
             MotionSection(
+                themePreferences = themePreferences,
+                settings = themeSettings,
+                scope = scope
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+        InterfaceSection.PULL_TO_REFRESH -> SettingsScrollColumn {
+            RefreshAnimationSection(
                 themePreferences = themePreferences,
                 settings = themeSettings,
                 scope = scope

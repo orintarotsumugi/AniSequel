@@ -1,0 +1,75 @@
+package com.anisequel.domain.ui
+
+/**
+ * How a pull-to-refresh is drawn, app-wide.
+ *
+ * One choice rather than a per-screen one: a list that rolls a cookie into
+ * place and the next list that spins an arrow would read as two apps sharing
+ * a launcher, and the reader chose a feel for the app, not for a page. The
+ * four expressive shapes are drawn from the same Material shape library the
+ * empty-state orb morphs between; the three pixel characters are original
+ * grids drawn on a Canvas (see `RefreshAnimationRenderer`) - no franchise
+ * artwork, no bundled bitmaps a density bucket could crush.
+ *
+ * Stored by [storageValue] rather than ordinal, for the same reason every
+ * other interface enum is: reordering the entries must not silently change
+ * an install's indicator, and a value written by a newer build (or a
+ * hand-edited preferences file) falls back to [DEFAULT] instead of
+ * crashing - the same rule `ProgressBarStyle.fromStorage` documents.
+ */
+enum class RefreshAnimationStyle(
+    val storageValue: String,
+    val displayName: String,
+    val blurb: String
+) {
+    MORPH(
+        storageValue = "morph",
+        displayName = "Morph",
+        blurb = "The shape melts from one expressive silhouette into the next " +
+            "as you pull, and settles back when the refresh lands."
+    ),
+    SUNNY(
+        storageValue = "sunny",
+        displayName = "Sunny",
+        blurb = "A soft burst turns with your finger and keeps turning while " +
+            "the page refreshes."
+    ),
+    COOKIE(
+        storageValue = "cookie",
+        displayName = "Cookie",
+        blurb = "A four-sided cookie rolls in with the pull and rocks to rest " +
+            "when the refresh finishes."
+    ),
+    FLOWER(
+        storageValue = "flower",
+        displayName = "Flower",
+        blurb = "Petals open as the pull grows - the harder you pull, the " +
+            "fuller the bloom."
+    ),
+    PIXEL_CAT(
+        storageValue = "pixel_cat",
+        displayName = "Pixel Cat",
+        blurb = "An original pixel cat watches the pull and blinks happily " +
+            "while your lists refresh."
+    ),
+    PIXEL_DOG(
+        storageValue = "pixel_dog",
+        displayName = "Pixel Dog",
+        blurb = "An original pixel pup trots in with the pull, ears bouncing " +
+            "until the refresh lands."
+    ),
+    PIXEL_BALL(
+        storageValue = "pixel_ball",
+        displayName = "Pixel Ball",
+        blurb = "A hand-drawn collectible ball with its own colours - an " +
+            "original design, not borrowed artwork."
+    );
+
+    companion object {
+        /** The shipped indicator's replacement: the morph the loader already uses. */
+        val DEFAULT = MORPH
+
+        fun fromStorage(value: String?): RefreshAnimationStyle =
+            entries.firstOrNull { it.storageValue == value } ?: DEFAULT
+    }
+}

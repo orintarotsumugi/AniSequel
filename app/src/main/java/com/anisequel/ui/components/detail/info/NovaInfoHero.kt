@@ -377,11 +377,17 @@ private fun BoxScope.HeroTopControls(
             .immersiveDisplayInsets(immersive)
             .padding(12.dp)
     ) {
+        // The same glass as the back control across the top: one alpha, one
+        // hairline, one elevation. The two containers wore near-identical but
+        // different values (0.42/0.16/8dp against 0.44/0.18/6dp), which read
+        // as two unrelated materials sharing a hero rather than one set of
+        // controls over the artwork - and over a bright banner the lighter
+        // pill was also the harder of the two to read.
         Surface(
             shape = ExpressiveShapes.pill,
-            color = Color.Black.copy(alpha = 0.42f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-            shadowElevation = 8.dp,
+            color = Color.Black.copy(alpha = 0.44f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+            shadowElevation = 6.dp,
             modifier = Modifier.testTag("nova_detail_hero_actions")
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

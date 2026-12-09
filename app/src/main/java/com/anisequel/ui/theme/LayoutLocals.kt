@@ -8,6 +8,7 @@ import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.domain.ui.NavBarLift
 import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.domain.ui.ProgressBarStyle
+import com.anisequel.domain.ui.RefreshAnimationStyle
 
 /**
  * How the Info page's progress card is drawn.
@@ -180,4 +181,20 @@ val LocalAppDarkTheme = staticCompositionLocalOf { false }
 
 /** Whether Nova backdrop accent blur is enabled; off by default for performance. */
 val LocalNovaBackdropBlur = staticCompositionLocalOf { false }
+
+/**
+ * How the pull-to-refresh gesture is drawn, on every refreshable page.
+ *
+ * Provided once at the app root from `ThemePreferences` (see
+ * [com.anisequel.data.repository.ThemeSettings.refreshAnimationStyle]) and
+ * read only by the one pull-to-refresh wrapper and the profile's refresh
+ * bar, so a pick in Settings repaints the indicator on the next pull
+ * without threading a parameter through four screens' navigation graphs.
+ *
+ * Dynamic rather than static for the reason [LocalHomeSequelStyle] records:
+ * a static local recomposes the provider's whole content when it changes,
+ * and the provider here is the app root. Only the composables that read the
+ * style should pay for a style switch.
+ */
+val LocalRefreshAnimationStyle = compositionLocalOf { RefreshAnimationStyle.DEFAULT }
 

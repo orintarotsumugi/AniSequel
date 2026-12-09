@@ -5676,3 +5676,55 @@ as before, and just cannot stack on itself.
 Not run on a device in this environment; `./gradlew test` is CI's job here. The
 sheet exits, the composer's post-success close and the theme fade are the parts
 that still want a phone.
+
+## 2.9.7: pull to refresh wears the reader's figure
+
+Refresh had exactly one drawing everywhere - Material's stock indicator -
+because all four `PullToRefreshBox` sites drew it themselves. There was
+nowhere for a personalization choice to land that a fifth screen could not
+miss, so the gesture now goes through one wrapper,
+`AniSequelPullToRefreshBox`, and only the drawing inside it is custom. The
+gesture, threshold, nested scrolling and settle are still Material's -
+reimplementing them for a figure would have been a second refresh system
+beside the real one.
+
+The figure itself is `RefreshAnimationRenderer`, a Canvas that reads pull
+progress and the refreshing phase in the draw pass (behind lambdas, the way
+`WavyProgressBar` takes its progress), so a pull costs a redraw of a 36dp
+figure and nothing else. Its spin is two composables chosen at one level -
+animated and static - because an infinite transition cannot be started
+conditionally, and the static branch is again the whole composition while
+the app is backgrounded or the motion style is Instant. The shapes are the
+empty orb's own pair for Morph, and Burst/Cookie4/Flower silhouettes drawn
+through the same `writeSilhouette` the orb uses; the Cat, Dog and Ball are
+original 14-cell pixel grids, so no bitmap asset exists for a density
+bucket to crush and nothing is borrowed from any franchise. The pixel
+figures' happy-eyes blink rides the refreshing phase rather than a second
+clock.
+
+Persistence follows `MotionStyle` exactly: a `RefreshAnimationStyle` in
+`domain/ui`, stored by name in the theme preferences, read into
+`ThemeSettings` and published once at the root as a dynamic
+`LocalRefreshAnimationStyle`. Unknown or absent values fall back to Morph,
+which is the silhouette the loading indicator already speaks. The profile's
+background-refresh bar draws the same figure at pinned progress, so the
+choice covers refreshes that have no finger behind them too. Settings >
+Interface > Pull to refresh previews the chosen figure through the real
+lifecycle (pull, refresh, settle, one-shot and replayable) with the
+renderer itself, so the preview cannot promise a drawing the pill does not
+make.
+
+The icon audit that rode along found the system already centralized -
+vendored Material vectors behind `AppVectorIcons`, no emoji, no drawables -
+and two real inconsistencies: seven bare `CircularProgressIndicator`s
+(inbox thread pages, a markdown image placeholder, the recommendation
+shelf) turning ungated beside the expressive loader everywhere else, now
+converted (with the markdown test updated to pin the gated glyph at the
+same size); and the title hero's back button and actions capsule wearing
+different glass (0.44/0.18/6dp against 0.42/0.16/8dp), now one treatment.
+No icon was replaced for novelty's sake: engagement hearts, the nav bar
+and the vendored set already shared springs, sizes and meanings.
+
+Not run on a device in this environment; `./gradlew test` is CI's job
+here. The pull feel on a real list - how the figures sit at the pill's edge and
+read at 36dp - is the part that still wants a phone.
