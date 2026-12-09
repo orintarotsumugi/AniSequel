@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
-import com.anisequel.data.model.ThemeSong
+import com.anisequel.data.model.ThemePlaybackSelection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -139,32 +139,32 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun ThemeSongPlayerDialog(
-    theme: ThemeSong,
+    selection: ThemePlaybackSelection,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val video = theme.videoUrl?.takeIf { it.isNotBlank() }
-    val audio = theme.audioUrl?.takeIf { it.isNotBlank() }
+    val video = selection.videoUrl?.takeIf { it.isNotBlank() }
+    val audio = selection.audioUrl?.takeIf { it.isNotBlank() }
     // A replay already knows its answer: the probe keeps one per stream, so the
     // dialog can open without a "Checking..." frame at all. Null means this stream
     // has not been read yet, and only then is the check worth showing.
-    val knownVideoSupport = remember(theme.label, video) {
+    val knownVideoSupport = remember(selection.themeLabel, video) {
         video?.takeIf { audio != null }?.let(ThemeSongCodecProbe::cachedAnswer)
     }
-    var useAudio by remember(theme.label) {
-        mutableStateOf(video == null || knownVideoSupport == false)
+    var useAudio by remember(selection.themeLabel) {
+        mutableStateOf(video == null || selection.audioOnly || knownVideoSupport == false)
     }
-    var videoFailed by remember(theme.label) { mutableStateOf(false) }
-    var audioFailed by remember(theme.label) { mutableStateOf(false) }
+    var videoFailed by remember(selection.themeLabel) { mutableStateOf(false) }
+    var audioFailed by remember(selection.themeLabel) { mutableStateOf(false) }
     // The stage stays off the video track until the device has answered whether it
     // can decode that track. Starting video first and waiting for onError is the
     // reactive fallback this check exists to remove; it stays as the safety net for
     // a stream the probe could not read.
-    var checkingVideo by remember(theme.label) {
-        mutableStateOf(video != null && audio != null && knownVideoSupport == null)
+    var checkingVideo by remember(selection.themeLabel) {
+        mutableStateOf(video != null && audio != null && !selection.audioOnly && knownVideoSupport == null)
     }
-    LaunchedEffect(theme.label, video, audio) {
-        if (video != null && audio != null) {
+    LaunchedEffect(selection.themeLabel, video, audio) {
+        if (video != null && audio != null && !selection.audioOnly) {
             if (!ThemeSongCodecProbe.canDecodeVideo(video)) useAudio = true
             checkingVideo = false
         }
@@ -181,11 +181,11 @@ internal fun ThemeSongPlayerDialog(
     // that can ask for one, and it hands the previous value back when it closes: the
     // reader's own rotation lock must survive the player.
     val activity = remember(context) { context.findActivity() }
-    val initialOrientation = remember(activity, theme.label) {
+    val initialOrientation = remember(activity, selection.themeLabel) {
         activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
-    var theater by remember(theme.label) { mutableStateOf(false) }
-    LaunchedEffect(activity, theme.label, theater, video) {
+    var theater by remember(selection.themeLabel) { mutableStateOf(false) }
+    LaunchedEffect(activity, selection.themeLabel, theater, video) {
         if (activity != null) {
             activity.requestedOrientation = if (theater && video != null) {
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -200,9 +200,9 @@ internal fun ThemeSongPlayerDialog(
     // strip below it. The epoch is the restart signal: every tap and every transport
     // control bumps it, so the countdown begins at the last thing the reader did
     // rather than at the moment the chrome appeared.
-    var chromeVisible by remember(theme.label, theater) { mutableStateOf(true) }
-    var chromeEpoch by remember(theme.label) { mutableStateOf(0) }
-    var playing by remember(theme.label) { mutableStateOf(false) }
+    var chromeVisible by remember(selection.themeLabel, theater) { mutableStateOf(true) }
+    var chromeEpoch by remember(selection.themeLabel) { mutableStateOf(0) }
+    var playing by remember(selection.themeLabel) { mutableStateOf(false) }
     val toggleChrome: () -> Unit = {
         chromeVisible = !chromeVisible
         chromeEpoch++
@@ -218,7 +218,7 @@ internal fun ThemeSongPlayerDialog(
         delay(THEME_SONG_CHROME_TIMEOUT_MILLIS)
         chromeVisible = false
     }
-    DisposableEffect(activity, theme.label) {
+    DisposableEffect(activity, selection.themeLabel) {
         onDispose { activity?.requestedOrientation = initialOrientation }
     }
     // A dialog is not a destination, so the platform never stops it: the theme used
@@ -229,18 +229,18 @@ internal fun ThemeSongPlayerDialog(
     // pressed play once, and a track that resumes by itself is not something they
     // asked for.
     val resumed = rememberIsResumed()
-    var allowPlayback by remember(theme.label) { mutableStateOf(true) }
-    var lastResumed by remember(theme.label) { mutableStateOf<Boolean?>(null) }
+    var allowPlayback by remember(selection.themeLabel) { mutableStateOf(true) }
+    var lastResumed by remember(selection.themeLabel) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(resumed) {
         val previous = lastResumed
         lastResumed = resumed
         if (previous == null) return@LaunchedEffect
         allowPlayback = resumed
     }
-    val downloadPlan = theme.downloadPlan(useAudio)
+    val downloadPlan = selection.downloadPlan(useAudio)
     ThemeSongPlayerWindow(
  state = ThemeSongPlayerWindowState(
- theme = theme,
+ selection = selection,
  context = context,
  video = video,
  audio = audio,
@@ -284,7 +284,7 @@ private fun ThemeSongPlayerWindow(
  onPlayingChange: (Boolean) -> Unit,
  onDismiss: () -> Unit
 ) {
- val theme = state.theme
+ val selection = state.selection
  val context = state.context
  val video = state.video
  val audio = state.audio
@@ -347,8 +347,8 @@ private fun ThemeSongPlayerWindow(
                         // The badge's OP1/ED2 is jargon on the card it came from;
                         // the player has the room to say which half of the show this
                         // is.
-                        themeLabel = theme.kindLabel,
-                        themeTitle = theme.title,
+                        themeLabel = selection.kindLabel,
+                        themeTitle = selection.title,
                         canDownload = downloadPlan != null,
                         theater = theater,
                         onDownload = startDownload,
@@ -372,10 +372,10 @@ private fun ThemeSongPlayerWindow(
                     checkingVideo = checkingVideo,
                     videoFailed = videoFailed,
                     audioFailed = audioFailed,
-                    artworkUrl = theme.artworkUrl,
-                    title = theme.title,
-                    artist = theme.artist,
-                    kind = theme.kindLabel,
+                    artworkUrl = selection.artworkUrl,
+                    title = selection.title,
+                    artist = selection.artistLine,
+                    kind = selection.kindLabel,
                     external = external,
                     fullscreen = theater,
                     paused = paused,
@@ -409,7 +409,7 @@ private fun ThemeSongPlayerWindow(
                 )
  if (!theater) {
  ThemeSongPlayerDetails(
- theme = theme,
+ selection = selection,
  video = video,
  audio = audio,
  useAudio = useAudio,
@@ -435,7 +435,7 @@ private fun ThemeSongPlayerWindow(
  * the stage and the facts read.
  */
 private data class ThemeSongPlayerWindowState(
- val theme: ThemeSong,
+ val selection: ThemePlaybackSelection,
  val context: Context,
  val video: String?,
  val audio: String?,
@@ -457,7 +457,7 @@ private data class ThemeSongPlayerWindowState(
  */
 @Composable
 private fun ThemeSongPlayerDetails(
- theme: ThemeSong,
+ selection: ThemePlaybackSelection,
  video: String?,
  audio: String?,
  useAudio: Boolean,
@@ -478,10 +478,10 @@ private fun ThemeSongPlayerDetails(
                         onUseAudio = onUseAudio
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        ThemeFact("Song", theme.title ?: "Not listed")
-                        theme.artist?.let { ThemeFact("Artist", it) }
-                        theme.episodes?.let { ThemeFact("Episodes", it) }
-                        if (theme.spoiler) {
+                        ThemeFact("Song", selection.title ?: "Not listed")
+                        selection.artistLine?.let { ThemeFact("Artist", it) }
+                        selection.episodesLabel?.let { ThemeFact("Episodes", it) }
+                        if (selection.spoiler) {
                             Text(
                                 text = "Marked as a spoiler on AnimeThemes",
                                 style = MaterialTheme.typography.labelSmall,

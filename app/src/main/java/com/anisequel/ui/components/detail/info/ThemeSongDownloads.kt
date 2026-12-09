@@ -5,11 +5,11 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.widget.Toast
-import com.anisequel.data.model.ThemeSong
+import com.anisequel.data.model.ThemePlaybackSelection
 import java.util.Locale
 
 /**
- * What one download of [ThemeSong] is going to ask the platform for.
+ * What one download of the playing selection is going to ask the platform for.
  *
  * Separate from the enqueue so the deciding can be tested without a device: a
  * missing track, a query string on the CDN link, a title with a slash in it and a
@@ -31,7 +31,7 @@ internal data class ThemeSongDownloadPlan(
  * be written to disk under a name that says WebM. The link's extension is only a
  * hint, so the fallback follows the track the reader chose.
  */
-internal fun ThemeSong.downloadPlan(useAudio: Boolean): ThemeSongDownloadPlan? {
+internal fun ThemePlaybackSelection.downloadPlan(useAudio: Boolean): ThemeSongDownloadPlan? {
  val link = (if (useAudio) audioUrl else videoUrl)
  ?.trim()
  ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
@@ -54,8 +54,8 @@ internal fun ThemeSong.downloadPlan(useAudio: Boolean): ThemeSongDownloadPlan? {
  * thing the reader has to find the download by later, so every part that means
  * something is kept until the cap is reached.
  */
-private fun ThemeSong.downloadFileName(extension: String): String {
- val stem = listOfNotNull("AniSequel", label, title, artist)
+private fun ThemePlaybackSelection.downloadFileName(extension: String): String {
+ val stem = listOfNotNull("AniSequel", themeLabel, title, artistLine)
  .map(::downloadSegment)
  .filter { it.isNotEmpty() }
  .joinToString(" - ")

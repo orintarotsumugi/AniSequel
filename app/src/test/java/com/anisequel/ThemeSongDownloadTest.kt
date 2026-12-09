@@ -1,6 +1,6 @@
 package com.anisequel
 
-import com.anisequel.data.model.ThemeSong
+import com.anisequel.data.model.ThemePlaybackSelection
 import com.anisequel.ui.components.detail.info.downloadPlan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,11 +82,14 @@ class ThemeSongDownloadTest {
  audioUrl: String? = "https://a.animethemes.moe/audio.ogg",
  title: String = "Guren no Yumiya",
  artist: String? = "Linked Horizon"
- ) = ThemeSong(
- label = "OP1",
- type = "OP",
+ ) = ThemePlaybackSelection(
+ themeLabel = "OP1",
+ kindLabel = "Opening 1",
  title = title,
- artist = artist,
+ artistLine = artist,
+ episodesLabel = null,
+ spoiler = false,
+ artworkUrl = null,
  videoUrl = videoUrl,
  audioUrl = audioUrl
  )

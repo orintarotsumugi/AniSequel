@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -39,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,8 +58,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.anisequel.data.model.ThemeSong
-import com.anisequel.data.model.themeSongsShowEndings
+import com.anisequel.data.model.AnimeTheme
+import com.anisequel.data.model.ThemeKind
+import com.anisequel.data.model.ThemePlaybackSelection
+import com.anisequel.data.model.ofKind
+import com.anisequel.data.model.playbackSelection
+import com.anisequel.data.model.resolveThemeKindFilter
 import com.anisequel.data.model.themeSongsSummary
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.openExternalUrlOrCopy
@@ -68,35 +72,30 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 
 /**
- * "Anime Themes": the one row on the title page fed by a second service.
+ * "Theme Songs": the one row on the title page fed by a second service.
  *
- * The data comes from AnimeThemes (see
- * [com.anisequel.data.network.AnimeThemesApi]); everything about its absence is
- * handled above this composable, which draws only a non-empty list. That split is
- * deliberate: a section that renders its own spinner would need the page to give
- * it a LazyColumn slot before it knows whether it has anything to show, and an
- * empty slot still costs the page 14dp gap.
+ * The data comes from AnimeThemes (see AnimeThemesApi); everything about
+ * its absence is handled above this composable, which draws only a
+ * non-empty list. That split is deliberate: a section that renders its own
+ * spinner would need the page to give it a LazyColumn slot before it knows
+ * whether it has anything to show, and an empty slot still costs the page
+ * 14dp gap. A settled empty answer draws nothing at all — a title with no
+ * listed themes keeps a clean page, not a heading over a hole.
  *
- * Openings and endings are counted separately rather than treated as one list.
- * A show with four openings and one ending is not five equivalent cards: the
- * reader looking for the ending should not scroll past the openings to find it.
- * One tab is selected by default and the row stays a horizontal rail, so the
- * section costs the same height whichever tab is up.
+ * ## Rail, detail, browser — three depths, one tap each
  *
- * ## Why the cards play in-app now
+ * The rail previews: cards carry the badge, the song, and a play glyph
+ * that plays the suggested source immediately (the habit this section has
+ * always had). Tapping the card body opens the theme detail — versions,
+ * sources, episode coverage — where the choice can be changed before
+ * anything plays. "See all" opens the browsing sheet. Quick play and
+ * detail are different gestures because they are different intents:
+ * hearing the opening now, versus inspecting which opening there is.
  *
- * The previous version handed a .webm URL to the system browser and could never
- * tell a dead CDN link from a codec the device refuses. [ThemeSongPlayerDialog]
- * owns the plays the user asks for, falls back to the audio track, and stops
- * when it closes. It is still not a general player: no queue, no PiP, no
- * background playback. Nothing is fetched until the card is tapped.
- *
- * ## Why the card art is the title's own
- *
- * AnimeThemes video entries carry no thumbnail and its images are the anime
- * covers, so six cards would all show the same poster. The page passes the title
- * banner (falling back to its cover), which reads as one row of this title rather
- * than a gallery of its DVD case.
+ * Cards are themes, not versions: OP1 with two broadcast runs is one card
+ * saying so ("2 versions"), and the runs themselves live in the detail.
+ * The previous model collapsed them into one card with the first run's
+ * file, which is how the wrong version got played under the right name.
  */
 @Composable
 internal fun InfoThemeSongsSection(
@@ -105,25 +104,21 @@ internal fun InfoThemeSongsSection(
 ) {
     val load = state.state
     if (load is ThemeSongsState.NotApplicable) return
-    val themes = if (load is ThemeSongsState.Loaded) load.songs else emptyList()
-    // A settled empty answer is not a rail. The page's own gate already drops the
-    // slot, and this guard keeps a caller that ignores the gate from drawing the
-    // heading alone.
+    val themes = if (load is ThemeSongsState.Loaded) load.themes else emptyList()
+    // A settled empty answer is not a rail. The page's own gate already drops
+    // the slot, and this guard keeps a caller that ignores the gate from
+    // drawing the heading alone.
     if (load is ThemeSongsState.Loaded && themes.isEmpty()) return
 
-    val openings = remember(themes) { themes.filter { it.isOpening } }
-    val endings = remember(themes) { themes.filter { it.isEnding } }
-    val hasBoth = openings.isNotEmpty() && endings.isNotEmpty()
-    var showEndings by rememberSaveable(themes) {
-        mutableStateOf(openings.isEmpty() && endings.isNotEmpty())
-    }
-    // The saved choice is a preference, not a promise that the side it names is
-    // still in the list. A refresh can drop every ending under a reader who had
-    // Endings up, and the old code kept the flag and drew an empty rail with the
-    // openings one chip away. [themeSongsShowEndings] resolves the choice against
-    // the list the page actually has.
-    val showingEndings = themes.themeSongsShowEndings(showEndings)
     val context = LocalContext.current
+    var filter by rememberSaveable(themes) { mutableStateOf<ThemeKind?>(null) }
+    // The saved choice is a preference, not a promise that the kind it names
+    // is still in the list. [resolveThemeKindFilter] resolves it against
+    // what the page actually has.
+    val resolvedFilter = resolveThemeKindFilter(filter, themes)
+    var detailTheme by remember(themes) { mutableStateOf<AnimeTheme?>(null) }
+    var showBrowser by remember(themes) { mutableStateOf(false) }
+    var playingSelection by remember(themes) { mutableStateOf<ThemePlaybackSelection?>(null) }
 
     Column(
         modifier = modifier
@@ -131,19 +126,40 @@ internal fun InfoThemeSongsSection(
             .testTag("info_theme_songs_section"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // No trailing chevron. It used to draw `SequelArrow` - the "go to the
-        // next thing" glyph from the relations row - over a row that only
-        // scrolls sideways, so it promised a destination that does not exist.
         InfoAccentHeading(
-            title = "Anime Themes",
-            // The subtitle is the only line that has an answer while the request is
-            // still out or has failed. A blank or a zero count would read as a
-            // settled empty row, which is the state this distinction exists to
-            // keep apart.
+            title = "Theme Songs",
+            // The subtitle is the only line that has an answer while the
+            // request is still out or has failed. A stale-but-present answer
+            // says it is updating (or that the update missed) next to the
+            // real counts, so the reader is never choosing between a
+            // skeleton and a lie.
             subtitle = when (load) {
-                ThemeSongsState.Loading -> "Finding this title's openings and endings..."
-                ThemeSongsState.Failed -> "Openings and endings did not load"
-                else -> themes.themeSongsSummary()
+                ThemeSongsState.Loading -> "Finding this title's songs..."
+                ThemeSongsState.Failed -> "Theme songs did not load"
+                is ThemeSongsState.Loaded -> buildString {
+                    append(load.themes.themeSongsSummary())
+                    if (load.refreshFailed) {
+                        append(" · Couldn't update")
+                    } else if (load.isStale) {
+                        append(" · Updating")
+                    }
+                }
+                ThemeSongsState.NotApplicable -> ""
+            },
+            trailing = {
+                if (load is ThemeSongsState.Loaded && themes.size > 1) {
+                    TextButton(
+                        onClick = { showBrowser = true },
+                        modifier = Modifier.testTag("theme_songs_see_all")
+                    ) {
+                        Text("See all")
+                        Icon(
+                            imageVector = AppVectorIcons.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         )
 
@@ -151,37 +167,46 @@ internal fun InfoThemeSongsSection(
             ThemeSongsState.Loading -> ThemeSongsLoading()
             ThemeSongsState.Failed -> ThemeSongsFailure(onRetry = state.retry)
             is ThemeSongsState.Loaded -> {
-                if (hasBoth) {
+                val kindsPresent = ThemeKind.entries.filter { kind ->
+                    themes.any { it.type == kind }
+                }
+                if (kindsPresent.size > 1 || resolvedFilter != null) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
-                            .fillMaxWidth()
                             .padding(horizontal = PAGE_INSET)
+                            .selectableGroup()
+                            .testTag("theme_filter_row")
                     ) {
                         ThemeFilterChip(
-                            label = "Openings",
-                            count = openings.size,
-                            selected = !showingEndings,
-                            testTag = "theme_filter_openings",
-                            onClick = { showEndings = false }
+                            label = "All",
+                            count = themes.size,
+                            selected = resolvedFilter == null,
+                            testTag = "theme_filter_all",
+                            onClick = { filter = null }
                         )
-                        ThemeFilterChip(
-                            label = "Endings",
-                            count = endings.size,
-                            selected = showingEndings,
-                            testTag = "theme_filter_endings",
-                            onClick = { showEndings = true }
-                        )
+                        kindsPresent.forEach { kind ->
+                            ThemeFilterChip(
+                                label = kindSectionLabel(kind),
+                                count = themes.count { it.type == kind },
+                                selected = resolvedFilter == kind,
+                                testTag = "theme_filter_" + kind.apiType.lowercase(),
+                                onClick = { filter = kind }
+                            )
+                        }
                     }
                 }
 
                 AnimatedContent(
-                    targetState = showingEndings,
+                    targetState = resolvedFilter,
                     transitionSpec = {
-                        // A third of the rail keeps the motion legible; a full-width slide
-                        // would put the incoming cards under the reader's thumb before they
-                        // settle. Enter and exit mirror, so the swap reads as one movement.
-                        val direction = if (targetState) 1 else -1
+                        // A third of the rail keeps the motion legible; a
+                        // full-width slide would put the incoming cards under
+                        // the reader's thumb before they settle. Enter and
+                        // exit mirror, so the swap reads as one movement.
+                        val fromOrdinal = initialState?.ordinal ?: -1
+                        val toOrdinal = targetState?.ordinal ?: -1
+                        val direction = if (toOrdinal >= fromOrdinal) 1 else -1
                         (
                             slideInHorizontally(
                                 animationSpec = ExpressiveMotion.FastSpatialOffset
@@ -194,30 +219,40 @@ internal fun InfoThemeSongsSection(
                             fadeOut(animationSpec = ExpressiveMotion.FastEffects)
                         ).using(SizeTransform(clip = false))
                     },
-                    label = "theme_song_tab",
+                    label = "theme_song_filter",
                     modifier = Modifier.fillMaxWidth()
-                ) { endingsTab ->
-                    val visible = if (endingsTab) endings else openings
+                ) { activeFilter ->
+                    val visible = themes.ofKind(activeFilter)
                     LazyRow(
-                        // Edge-to-edge, like the cast and relations rows: the artwork is the
-                        // point, and a card row clipped at the page 20dp inset reads as a
-                        // grid that failed to fill.
+                        // Edge-to-edge, like the cast and relations rows: the
+                        // artwork is the point, and a card row clipped at the
+                        // page inset reads as a grid that failed to fill.
                         contentPadding = PaddingValues(horizontal = PAGE_INSET),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // The label is the card identity unless the service answers two
-                        // themes with the same one - an OP whose slug is shared, or two
-                        // entries with no slug and no sequence, both of which fall back to
-                        // OP. A repeated key is not a doubled row: Compose throws
-                        // Key "..." was already used, and the sheet that was opening the
-                        // title closes the app instead. The position disambiguates without
-                        // affecting anything visible, and the row is static per title.
+                        // The label is the card identity unless the service
+                        // answers two themes with the same one. A repeated
+                        // key is not a doubled row: Compose throws, and the
+                        // sheet that was opening the title closes the app
+                        // instead. The position disambiguates.
                         itemsIndexed(
                             items = visible,
                             key = { index, theme -> "theme_${theme.label}#$index" }
                         ) { _, theme ->
-                            ThemeSongCard(theme = theme, artworkUrl = state.artworkUrl)
+                            ThemeSongCard(
+                                theme = theme,
+                                artworkUrl = state.artworkUrl,
+                                onOpen = { detailTheme = theme },
+                                onPlay = {
+                                    theme.preferredVersion?.let { version ->
+                                        playingSelection = theme.playbackSelection(
+                                            version = version,
+                                            artworkUrl = state.artworkUrl
+                                        )
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -236,14 +271,46 @@ internal fun InfoThemeSongsSection(
             ThemeSongsState.NotApplicable -> Unit
         }
     }
+
+    detailTheme?.let { theme ->
+        ThemeSongDetailSheet(
+            theme = theme,
+            artworkUrl = state.artworkUrl,
+            episodeCount = state.episodeCount,
+            onPlay = { playingSelection = it },
+            onDismiss = { detailTheme = null }
+        )
+    }
+    if (showBrowser) {
+        ThemeSongsBrowserSheet(
+            themes = themes,
+            artworkUrl = state.artworkUrl,
+            episodeCount = state.episodeCount,
+            onPlay = { playingSelection = it },
+            onDismiss = { showBrowser = false }
+        )
+    }
+    playingSelection?.let { selection ->
+        ThemeSongPlayerDialog(
+            selection = selection,
+            onDismiss = { playingSelection = null }
+        )
+    }
 }
+
+private fun kindSectionLabel(kind: ThemeKind): String = when (kind) {
+    ThemeKind.OPENING -> "Openings"
+    ThemeKind.ENDING -> "Endings"
+    ThemeKind.INSERT -> "Inserts"
+}
+
 /**
  * The rail's loading slot, at the cards' own height.
  *
- * Not a spinner and not a wavy ring: those animate indefinitely and would claim a
- * request is still moving after the answer arrived. Three static card-shaped blocks
- * hold the rail's height, and the subtitle carries the only live fact - that the
- * request is still out.
+ * Not a spinner and not a wavy ring: those animate indefinitely and would
+ * claim a request is still moving after the answer arrived. Three static
+ * card-shaped blocks hold the rail's height, and the subtitle carries the
+ * only live fact — that the request is still out.
  */
 @Composable
 private fun ThemeSongsLoading() {
@@ -304,9 +371,10 @@ private fun ThemeSongsLoading() {
 /**
  * A failed request, with the one action a failure allows.
  *
- * A timeout is not a refusal: the same request can answer on the next tap. The
- * card stays close to the rail's height instead of a full-size error panel, so a
- * drop in the third-party service costs the page a retry line, not a screen.
+ * A timeout is not a refusal: the same request can answer on the next tap.
+ * The card stays close to the rail's height instead of a full-size error
+ * panel, so a drop in the third-party service costs the page a retry line,
+ * not a screen.
  */
 @Composable
 private fun ThemeSongsFailure(onRetry: () -> Unit) {
@@ -343,11 +411,12 @@ private fun ThemeSongsFailure(onRetry: () -> Unit) {
 /**
  * The selected chip's dot, in a fixed 6dp gutter.
  *
- * It is its own composable because a top-level [AnimatedVisibility] is shadowed by
- * the `RowScope` overload inside the chip's row, and an unqualified call there
- * cannot pick the one that is not an extension. The gutter stays measured whether
- * the dot is up or not, so selecting a tab cannot widen its chip and shove the
- * neighbour while the colour is still animating.
+ * It is its own composable because a top-level [AnimatedVisibility] is
+ * shadowed by the `RowScope` overload inside the chip's row, and an
+ * unqualified call there cannot pick the one that is not an extension. The
+ * gutter stays measured whether the dot is up or not, so selecting a tab
+ * cannot widen its chip and shove the neighbour while the colour is still
+ * animating.
  */
 @Composable
 private fun ThemeChipDot(visible: Boolean, color: Color) {
@@ -374,8 +443,12 @@ private fun ThemeChipDot(visible: Boolean, color: Color) {
     }
 }
 
+/**
+ * Shared by the rail and the browsing sheet so the two filter rows are the
+ * same control drawn twice, not two controls that drift.
+ */
 @Composable
-private fun ThemeFilterChip(
+internal fun ThemeFilterChip(
     label: String,
     count: Int,
     selected: Boolean,
@@ -457,25 +530,25 @@ private fun ThemeFilterChip(
 }
 
 /**
- * One theme: its artwork, its role, and the controls that play it.
+ * One theme card on the rail: artwork, badge, song — tap for the detail,
+ * play glyph for the suggested source.
  */
 @Composable
-private fun ThemeSongCard(theme: ThemeSong, artworkUrl: String?) {
-    val playable = !theme.videoUrl.isNullOrBlank() || !theme.audioUrl.isNullOrBlank()
+private fun ThemeSongCard(
+    theme: AnimeTheme,
+    artworkUrl: String?,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit
+) {
+    val playable = theme.isPlayable
     val interactionSource = remember { MutableInteractionSource() }
-    // Not saved: a dialog that outlived process death would open and start
-    // a stream on a page the reader never tapped again.
-    var playing by remember(theme.label) { mutableStateOf(false) }
+    val playInteraction = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    // The corner opens up under the finger. It is a draw-time shape change, not a
-    // size change: the card keeps its 212x124 slot while the corner grows, so the
-    // rail cannot reflow around a tap.
+    // The corner opens up under the finger. It is a draw-time shape change,
+    // not a size change: the card keeps its 212x124 slot while the corner
+    // grows, so the rail cannot reflow around a tap.
     val cornerRadius by animateDpAsState(
-        targetValue = if (pressed && playable) {
-            ExpressiveShapes.LargeCorner
-        } else {
-            ExpressiveShapes.MediumCorner
-        },
+        targetValue = if (pressed) ExpressiveShapes.LargeCorner else ExpressiveShapes.MediumCorner,
         animationSpec = ExpressiveMotion.FastSpatialDp,
         label = "theme_card_corner"
     )
@@ -486,30 +559,24 @@ private fun ThemeSongCard(theme: ThemeSong, artworkUrl: String?) {
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
         modifier = Modifier
             .size(width = 212.dp, height = 124.dp)
-            .then(
-                if (playable) {
-                    Modifier
-                        .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            role = Role.Button,
-                            onClickLabel = "Play theme",
-                            onClick = { playing = true }
-                        )
-                } else {
-                    Modifier
-                }
+            .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = "Open ${theme.kindLabel} details",
+                onClick = onOpen
             )
-            // One stop per card: without this, a card that cannot be played is
-            // read as two separate nodes - the OP1 badge and the song title.
-            .semantics(mergeDescendants = true) {}
+            // One stop per card: without this, a card that cannot be played
+            // is read as two separate nodes — the OP1 badge and the song
+            // title. The play glyph keeps its own stop below.
+            .semantics(mergeDescendants = false) {}
             .testTag("theme_song_" + theme.label)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // The live page art wins over the copy baked into the song when the
-            // fetch ran: a banner that arrives after the request is a repaint.
-            (artworkUrl ?: theme.artworkUrl)?.let { art ->
+            // The live page art wins: a banner that arrives after the fetch
+            // is a repaint, and cards from the cache carry no baked-in art.
+            artworkUrl?.let { art ->
                 AsyncImage(
                     model = art,
                     contentDescription = null,
@@ -517,11 +584,9 @@ private fun ThemeSongCard(theme: ThemeSong, artworkUrl: String?) {
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            // A cinematic scrim rather than a flat 48% wash: the top keeps the
-            // role badge legible, the centre keeps the play mark and the art, and
-            // the bottom darkens enough for two lines of white text. Black because
-            // the artwork underneath is arbitrary and has to darken under every
-            // palette.
+            // A cinematic scrim rather than a flat wash: the top keeps the
+            // role badge legible, the centre keeps the play mark and the
+            // art, and the bottom darkens enough for two lines of text.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -551,9 +616,39 @@ private fun ThemeSongCard(theme: ThemeSong, artworkUrl: String?) {
                 )
             }
 
-            // Only when there is something to play. A play glyph at 40% opacity
-            // over a theme with no media is still a play button to a reader - it
-            // was the one control on the page that looked live and did nothing.
+            if (theme.hasSpoiler) {
+                Surface(
+                    shape = ExpressiveShapes.pill,
+                    color = Color.Black.copy(alpha = 0.58f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppVectorIcons.TextSpoiler,
+                            contentDescription = "Spoiler",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Spoiler",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+
+            // Only when there is something to play. A play glyph over a
+            // theme with no media is still a play button to a reader — it
+            // was the one control on the page that looked live and did
+            // nothing. This glyph plays the suggested source now; the card
+            // body opens the detail where the source can be changed.
             if (playable) {
                 Surface(
                     shape = CircleShape,
@@ -561,12 +656,19 @@ private fun ThemeSongCard(theme: ThemeSong, artworkUrl: String?) {
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(38.dp)
+                        .bouncyPress(pressedScale = 0.92f, interactionSource = playInteraction)
+                        .clickable(
+                            interactionSource = playInteraction,
+                            indication = null,
+                            role = Role.Button,
+                            onClickLabel = "Play ${theme.kindLabel}",
+                            onClick = onPlay
+                        )
+                        .testTag("theme_song_play_" + theme.label)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = AppVectorIcons.Play,
-                            // The card label and title are both Texts below;
-                            // a description here announced the song twice.
                             contentDescription = null,
                             tint = Color.Black.copy(alpha = 0.85f),
                             modifier = Modifier.size(22.dp)
@@ -602,20 +704,14 @@ private fun ThemeSongCard(theme: ThemeSong, artworkUrl: String?) {
             }
         }
     }
-
-    if (playing) {
-        ThemeSongPlayerDialog(
-            theme = theme,
-            onDismiss = { playing = false }
-        )
-    }
 }
 
-/** The one metadata line a 212dp card has room for: artist first, then episodes. */
-private fun ThemeSong.metadataLine(): String? =
+/** The one metadata line a 212dp card has room for: artist, episodes, version count. */
+private fun AnimeTheme.metadataLine(): String? =
     listOfNotNull(
-        artist?.takeIf { it.isNotBlank() },
-        episodes?.takeIf { it.isNotBlank() }
+        artistLine,
+        preferredVersion?.episodes?.takeIf { it.isNotBlank() } ?: episodesSummary,
+        if (versions.size > 1) "${versions.size} versions" else null
     )
         .joinToString(" · ")
         .takeIf { it.isNotBlank() }

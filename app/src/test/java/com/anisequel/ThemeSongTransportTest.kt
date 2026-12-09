@@ -178,7 +178,7 @@ class ThemeSongTransportTest {
         assertTrue(dialog.contains("paused = paused"))
         assertTrue(
             "the player spells out which half of the show is playing",
-            dialog.contains("themeLabel = theme.kindLabel")
+            dialog.contains("themeLabel = selection.kindLabel")
         )
     }
 

@@ -5728,3 +5728,52 @@ and the vendored set already shared springs, sizes and meanings.
 Not run on a device in this environment; `./gradlew test` is CI's job
 here. The pull feel on a real list - how the figures sit at the pill's edge and
 read at 36dp - is the part that still wants a phone.
+
+### Theme songs, rebuilt (same 2.9.7)
+
+The theme-song feature kept a flat card model: the mapper took the first
+playable video any version offered and threw the rest away, so a mid-season
+opening change was invisible and the first cut played forever under the
+theme's name; insert songs were dropped by the type filter; and a GraphQL
+`errors` answer (HTTP 200, null data) parsed as a successful empty list,
+which the cache then stored — a schema break read exactly like "no themes
+listed". The model is now the service's hierarchy — theme, version
+(episode range, notes, spoiler/NSFW), video source (resolution, size,
+creditless/NC, overlap, Blu-ray, subbed, lyrics, uncen), and the audio
+track attached to each video — with the preferred-source rule (creditless,
+then non-overlapping, then resolution, then id) as one pure function the
+tests pin. Insert songs are kept; unknown types are still dropped.
+
+Caching moved from a memory-only LRU to the house disk tier
+(`SnapshotStore`, the store every other snapshot uses) in front of the
+same LRU. The app has no Room database and that absence is a recorded,
+build-guarded decision, so the seven-day window lives in the same JSON
+snapshots as profiles and lists; there is no migration because the old
+cache never reached disk. Empty answers share the seven-day window —
+they were previously re-asked every ten minutes, which is most of the
+traffic a volunteer service receives from this app. Failures are still
+never stored; a failed refresh over a cached answer keeps the answer and
+flags it. Simultaneous loads for one title share one in-flight request,
+HTTP 429/5xx and connection failures retry twice honouring `Retry-After`
+(capped), and GraphQL errors with no matching candidate throw instead of
+reading as empty.
+
+Presentation gained the two depths the rail lacked: a theme detail sheet
+(version picker, parsed episode coverage with open-ended ranges left open,
+source radio list, audio-only switch only when the chosen video has a
+track, explicit Play) and a browsing sheet grouped by kind with
+All/Openings/Endings/Inserts filters. Both are full-height sheets in the
+person-profile pattern rather than NavHost routes, because the title page
+itself is a hosted sheet, not a destination — threading the nav controller
+through the detail host to push a route would fight that architecture.
+The player dialog is unchanged in behaviour; it now takes a
+`ThemePlaybackSelection` (version + source resolved by the detail) instead
+of the flat card, so its codec probe, fallback and transport were not
+rebuilt. Background audio remains what it was — foreground in the player
+dialog, stopped on close: the app has no media-session service, and
+growing one is a separate feature, not a rebuild of this one.
+
+Not run on a device in this environment; `./gradlew test` is CI's job
+here. The detail sheet's version/source switching against live AnimeThemes
+data and the coverage bar on a long-running show are the parts that still
+want a phone.
