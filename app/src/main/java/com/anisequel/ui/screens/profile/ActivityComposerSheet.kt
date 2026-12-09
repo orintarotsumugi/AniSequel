@@ -22,13 +22,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,11 +84,11 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun ActivityComposerSheet(
     state: ActivityComposerStore.ComposerState,
+    sheetState: SheetState,
     onDraftChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit
 ) {
-    val sheetState = rememberFullHeightSheetState()
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -288,13 +292,43 @@ private fun supportingLine(verdict: ContentLimits.StatusVerdict): String = when 
  * the tab `AnimatedContent` disposes is torn down with the tab - a half-written
  * post included.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ActivityComposerSheetHost(activityViewModel: UserActivityViewModel) {
     val composer by activityViewModel.composer.collectAsStateWithLifecycle()
-    val state = composer ?: return
+    val sheetState = rememberFullHeightSheetState()
+
+    // The sheet is mounted by `shown`, not by the store flow directly.
+    //
+    // Success clears the store (`composer` becomes null) as part of posting, and
+    // the old host returned on that null - unmounting the sheet on the same frame
+    // and cutting the exit the swipe path gets for free, which read as the posted
+    // composer teleporting away the instant the button was tapped. Keeping the
+    // last state mounted until the hide has run gives a successful post the same
+    // exit as a dismissal. A swipe dismissal arrives here already hidden (Material
+    // hid it before firing `onDismissRequest`, which is what nulled the store), so
+    // the hide below is skipped and the sheet unmounts as before.
+    //
+    // The sync write is the previous-value pattern, converged before draw: the
+    // equality check makes the second pass a no-op, so the field the reader is
+    // typing into never draws a frame behind the draft.
+    var shown by remember { mutableStateOf<ActivityComposerStore.ComposerState?>(null) }
+    if (composer != null && shown != composer) {
+        shown = composer
+    }
+    LaunchedEffect(composer) {
+        if (composer == null && shown != null) {
+            if (sheetState.currentValue != SheetValue.Hidden) {
+                sheetState.hide()
+            }
+            shown = null
+        }
+    }
+    val state = shown ?: return
 
     ActivityComposerSheet(
         state = state,
+        sheetState = sheetState,
         onDraftChange = activityViewModel::updateComposerDraft,
         onDismiss = activityViewModel::dismissComposer,
         onSubmit = activityViewModel::submitTextActivity
