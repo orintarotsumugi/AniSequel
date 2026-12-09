@@ -61,7 +61,7 @@ class UserOverviewJsonTest {
             "User": {
               "id": 2,
               "name": "matchai",
-              "about": "I play [visual novels](https://vndb.org/u57774) instead of watching anime these days.",
+              "aboutMarkdown": "I play [visual novels](https://vndb.org/u57774) instead of watching anime these days.",
               "siteUrl": "https://anilist.co/user/2",
               "avatar": {
                 "medium": "https://s4.anilist.co/avatar/medium/b2.png",

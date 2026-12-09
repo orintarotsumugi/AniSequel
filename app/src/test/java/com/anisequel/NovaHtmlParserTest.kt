@@ -159,10 +159,20 @@ class NovaHtmlParserTest {
 
     @Test
     fun `an entity anchor becomes a media link`() {
-        val blocks = NovaHtml.parse(
+        // Alone in its paragraph it lifts to a preview card block - the
+        // hall-of-fame card a bio centres - so the id lives on the block.
+        val lone = NovaHtml.parse(
             """<p><a href="https://anilist.co/anime/16498/Frieren/">Frieren</a></p>"""
         )
-        val media = allInlines(blocks).filterIsInstance<NovaInline.MediaLink>()
+        val preview = lone.filterIsInstance<NovaBlock.Preview>().single()
+        assertEquals("16498", preview.id)
+        assertEquals("ANIME", preview.type)
+
+        // Inside a sentence it stays a media link inline.
+        val inline = NovaHtml.parse(
+            """<p>Watch <a href="https://anilist.co/anime/16498/Frieren/">Frieren</a> now.</p>"""
+        )
+        val media = allInlines(inline).filterIsInstance<NovaInline.MediaLink>()
         assertEquals(1, media.size)
         assertEquals("16498", media.single().id)
     }
