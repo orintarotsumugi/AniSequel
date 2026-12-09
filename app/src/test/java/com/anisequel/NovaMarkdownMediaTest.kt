@@ -4,6 +4,7 @@ import com.anisequel.ui.components.novamarkdown.NovaAlign
 import com.anisequel.ui.components.novamarkdown.NovaBlock
 import com.anisequel.ui.components.novamarkdown.NovaInline
 import com.anisequel.ui.components.novamarkdown.NovaMarkdown
+import com.anisequel.ui.components.novamarkdown.containsNovaImage
 import com.anisequel.ui.components.novamarkdown.novaPlainText
 import com.anisequel.ui.components.novamarkdown.novaYouTubeId
 import com.anisequel.ui.components.novamarkdown.novaYouTubeThumbnail
@@ -443,6 +444,52 @@ class NovaMarkdownMediaTest {
 
         assertTrue(paragraph.inlines.any { it is NovaInline.Spoiler })
         assertTrue(paragraph.inlines.none { it is NovaInline.MediaLink })
+    }
+
+    /**
+     * The AST half of the renderer fix: a heading, a subtext line and a table
+     * cell can each carry a picture inline. The renderer half is pinned by
+     * source below, because there is no Compose runtime in this source set -
+     * what must not regress is that these blocks route their pictures through
+     * the segment flow instead of the annotated string, which prints alt text.
+     */
+    @Test
+    fun `a heading and a table cell can carry a picture`() {
+        val heading = NovaMarkdown.parse("# ![banner](https://x/a.gif)")
+            .single() as NovaBlock.Heading
+        assertTrue(heading.inlines.containsNovaImage())
+
+        val table = NovaMarkdown.parse(
+            "| a | b |\n|---|---|\n| ![shot](https://x/a.png) | text |"
+        ).single() as NovaBlock.Table
+        assertTrue(table.rows[0][0].inlines.containsNovaImage())
+    }
+
+    @Test
+    fun `headings subtext cells and done items route pictures through the flow`() {
+        val root = findProjectRoot()
+        val view = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownView.kt"
+        ).readText()
+        val blocks = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownBlocks.kt"
+        ).readText()
+
+        assertTrue(
+            "a heading carrying a bitmap must flow, not print its alt text",
+            view.contains("heading.inlines.containsNovaImage()")
+        )
+        assertTrue(view.contains("subtext.inlines.containsNovaImage()"))
+        assertTrue(
+            "table cells carrying bitmaps must flow, header and body alike",
+            blocks.split("cell.inlines.containsNovaImage()").size >= 3
+        )
+        assertTrue(
+            "a done list item carrying a bitmap must flow, strike preserved",
+            blocks.contains("paragraph.inlines.containsNovaImage()")
+        )
     }
 
     private fun findProjectRoot(): File {
