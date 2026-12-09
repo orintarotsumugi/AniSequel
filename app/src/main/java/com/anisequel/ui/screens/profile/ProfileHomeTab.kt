@@ -19,6 +19,8 @@ import com.anisequel.ui.components.openExternalUrl
 import com.anisequel.data.model.MediaCover
 import com.anisequel.data.model.MediaCoverKey
 import com.anisequel.data.model.MediaNode
+import com.anisequel.domain.profile.ProfileRelationship
+import com.anisequel.domain.profile.profileRelationship
 import com.anisequel.ui.viewmodel.UserOverviewUiState
 
 /**
@@ -133,6 +135,19 @@ fun ProfileHomeTab(
                 bannerShape = layout.bannerShape,
                 bannerAnchor = layout.bannerAnchor,
                 bannerDrift = layout.bannerDrift,
+                // The live relationship, from the follow store rather than the
+                // snapshot that opened the page: a toggle updates the store
+                // first, so the badge follows the button through its
+                // optimistic flip and the server's correction instead of
+                // waiting for the next overview refresh. No follow state
+                // (own profile, signed out, demo) means no badge.
+                relationship = followState?.let { live ->
+                    profileRelationship(
+                        isFollowing = live.isFollowing,
+                        isFollower = live.isFollower,
+                        followRequested = live.followRequested
+                    )
+                } ?: ProfileRelationship.NONE,
                 // The header is this list's first item, so its scroll offset is
                 // the distance the header itself has travelled. The header reads
                 // this in the draw phase - see `ProfileHeaderCard.scrollOffset` -

@@ -119,6 +119,51 @@ class ProfileFollowTest {
     }
 
     @Test
+    fun `a follow the server does not set is a pending request, and tapping again withdraws it`() =
+        runTest {
+            // An approval-required account: ToggleFollow files a request and
+            // answers isFollowing=false. The fake starts "following" so its
+            // flip lands on false - the private-account answer.
+            val repository = FollowRepository(following = true)
+            val store = followStore(repository)
+            store.seed(userId = 2, isFollowing = false, isFollower = false)
+
+            store.setConfirming(true)
+            store.confirmToggle()
+            advanceUntilIdle()
+
+            var state = store.state.value
+            assertFalse(
+                "a pending request must not report following - the badge would " +
+                    "claim a follow AniList never granted",
+                state.isFollowing
+            )
+            assertTrue(
+                "the server not setting the flag after a follow tap is the " +
+                    "request being filed",
+                state.followRequested
+            )
+
+            // A refresh still reporting not-following keeps the request:
+            // the flags alone would downgrade it to no relationship.
+            store.seed(userId = 2, isFollowing = false, isFollower = true)
+            state = store.state.value
+            assertTrue(state.followRequested)
+            assertTrue(state.isFollower)
+
+            // Tapping again withdraws the request (the same ToggleFollow).
+            store.setConfirming(true)
+            store.confirmToggle()
+            advanceUntilIdle()
+
+            state = store.state.value
+            assertFalse(
+                "the withdrawal tap must clear the request, not re-file it",
+                state.followRequested
+            )
+        }
+
+    @Test
     fun `a failed toggle restores the previous relationship`() = runTest {
         val repository = FollowRepository().apply {
             failure = IllegalStateException("the socket closed")
