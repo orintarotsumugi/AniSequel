@@ -13,6 +13,8 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -192,13 +194,14 @@ object AppBackupManager {
                             "That backup contains an unsafe path."
                         }
                         canonical.parentFile?.mkdirs()
+                        // The cap is enforced while copying, not after: the
+                        // check used to run once the entry was fully written,
+                        // so one huge entry filled the cache partition before
+                        // anything refused it.
                         val copied = FileOutputStream(canonical).use { output ->
-                            zip.copyTo(output)
+                            copyStreamBounded(zip, output, MAX_RESTORE_BYTES - totalBytes)
                         }
                         totalBytes += copied
-                        require(totalBytes <= MAX_RESTORE_BYTES) {
-                            "That backup is too large to restore."
-                        }
                         extracted += name to canonical
                         zip.closeEntry()
                     }
@@ -380,4 +383,25 @@ object AppBackupManager {
         }
         return output.toByteArray()
     }
+}
+
+/**
+ * Copies [input] to [output], refusing the chunk that would take the total
+ * past [maxBytes] - before it is written, so the destination never holds
+ * more than the cap. Restore's zip-bomb bound: the previous form copied the
+ * whole entry and checked afterwards, by when the bytes were already on disk.
+ */
+internal fun copyStreamBounded(input: InputStream, output: OutputStream, maxBytes: Long): Long {
+    val buffer = ByteArray(8 * 1024)
+    var total = 0L
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        if (total + read > maxBytes) {
+            throw IOException("That backup is too large to restore.")
+        }
+        output.write(buffer, 0, read)
+        total += read
+    }
+    return total
 }

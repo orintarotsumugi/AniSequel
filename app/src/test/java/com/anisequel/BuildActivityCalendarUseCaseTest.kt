@@ -41,6 +41,24 @@ class BuildActivityCalendarUseCaseTest {
     )
 
     @Test
+    fun `month labels keep their spelling on a Turkish-locale device`() {
+        // The label is the month's enum name folded and title-cased; a device-
+        // locale fold turned April into "Aprıl" (dotless ı) on tr devices.
+        val previous = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"))
+            val labels = useCase(null, weeks = 12, today = today).monthLabels
+            assertTrue("April should label a column", labels.any { it.label == "Apr" })
+            assertTrue(
+                "a label carries a dotless ı: ${labels.map { it.label }}",
+                labels.none { it.label.contains('ı') }
+            )
+        } finally {
+            java.util.Locale.setDefault(previous)
+        }
+    }
+
+    @Test
     fun `the grid has one column per week and seven rows per column`() {
         val calendar = useCase(null, weeks = 12, today = today)
 

@@ -21,6 +21,7 @@ import com.anisequel.data.model.progressCountLabel
 import com.anisequel.data.model.scoreLabel
 import com.anisequel.data.model.streamingLinks
 import com.anisequel.data.model.watchFraction
+import com.anisequel.data.model.watchFractionLabel
 import com.anisequel.ui.components.cards.scoreBadgeLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -624,6 +625,32 @@ class MediaNodeDisplayTest {
         assertEquals("14.4K", compactCount(14_370))
         assertEquals("150K", compactCount(150_000))
         assertEquals("1.2M", compactCount(1_200_000))
+    }
+
+    @Test
+    fun `a fuzzy date with a zero year is undated, not year zero`() {
+        // The year got the day's guard late: AniList's absent component is 0,
+        // and printing it verbatim read "0" where a date belonged.
+        assertEquals("TBA", FuzzyDate(0, 4, 5).formatted)
+        assertEquals("TBA", FuzzyDate(0, 0, 0).formatted)
+        assertEquals("2024", FuzzyDate(2024, 0, 0).formatted)
+    }
+
+    @Test
+    fun `hong kong is named rather than left as its code`() {
+        assertEquals("Hong Kong", node(country = "HK").countryLabel)
+        assertEquals("Japan", node(country = "JP").countryLabel)
+    }
+
+    @Test
+    fun `progress labels never claim more watched than the total`() {
+        // The bar clamps (`watchFraction` coerces to 1f) but the labels beside
+        // it did not, so a title whose episode count shrank under the reader
+        // showed a full bar captioned "14 / 12".
+        val node = node(episodes = 12, watched = 14)
+        assertEquals("12 / 12", node.progressCountLabel)
+        assertEquals("12 / 12 eps", node.watchFractionLabel())
+        assertEquals("6 / 12 eps", node(episodes = 12, watched = 6).watchFractionLabel())
     }
 
     @Test

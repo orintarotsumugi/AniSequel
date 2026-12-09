@@ -187,9 +187,14 @@ class SafebooruGifs(
  */
 internal fun booruTags(query: String): String =
     query.trim().lowercase(java.util.Locale.ROOT)
-        .split(Regex("""\s+"""))
-        .filterNot { it.lowercase(java.util.Locale.ROOT) in DROP_WORDS }
+        .split(WHITESPACE_RUN)
+        // The words are already ROOT-lowered by the chain above, so the
+        // second fold this filter used to run per word was pure waste.
+        .filterNot { it in DROP_WORDS }
         .joinToString(" ") { word -> word.ifBlank { return@joinToString "" }.replace(' ', '_') }
+
+/** Whitespace runs between typed tags. Hoisted: split per search otherwise. */
+private val WHITESPACE_RUN = Regex("""\s+""")
 
 private val DROP_WORDS = setOf("a", "an", "and", "of", "the", "with", "in", "on")
 
@@ -202,7 +207,7 @@ private val DROP_WORDS = setOf("a", "an", "and", "of", "the", "with", "in", "on"
  * `spice_and_wolf` answers the series.
  */
 internal fun booruPhraseTag(query: String): String? {
-    val words = query.trim().lowercase(java.util.Locale.ROOT).split(Regex("""\s+""")).filter { it.isNotBlank() }
+    val words = query.trim().lowercase(java.util.Locale.ROOT).split(WHITESPACE_RUN).filter { it.isNotBlank() }
     return if (words.size < 2) null else words.joinToString("_")
 }
 
@@ -307,7 +312,7 @@ internal fun booruCursor(cursor: String?): Pair<Int, Int> {
  * `animated_gif rating:safe kaguya*` answers the series' GIFs.
  */
 internal fun booruPrefixTag(query: String): String? {
-    val words = query.trim().lowercase(java.util.Locale.ROOT).split(Regex("""\s+""")).filter { it.isNotBlank() }
+    val words = query.trim().lowercase(java.util.Locale.ROOT).split(WHITESPACE_RUN).filter { it.isNotBlank() }
     if (words.size < 2) return null
     val first = words.first().trim('_', '.', ':')
     // Two-letter prefixes (`pu* el`) match an unusable slice of the index; three is

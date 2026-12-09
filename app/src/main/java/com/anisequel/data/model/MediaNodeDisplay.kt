@@ -341,6 +341,7 @@ fun countryName(code: String): String = when (code.uppercase(Locale.ROOT)) {
     "KR" -> "South Korea"
     "CN" -> "China"
     "TW" -> "Taiwan"
+    "HK" -> "Hong Kong"
     "US" -> "United States"
     else -> code.uppercase(Locale.ROOT)
 }
@@ -663,7 +664,9 @@ val MediaNode.progressCountLabel: String?
     get() {
         val watched = watchedEpisodeCount ?: return null
         val total = if (isManga) chapters else episodes
-        return total?.takeIf { it > 0 }?.let { "$watched / $it" }
+        // Clamped to the total, like `watchFraction`'s bar: the two are read
+        // together, and "14 / 12" beside a full bar contradicted itself.
+        return total?.takeIf { it > 0 }?.let { "${watched.coerceAtMost(it)} / $it" }
     }
 
 val MediaNode.isUpcoming: Boolean get() = status == "NOT_YET_RELEASED"

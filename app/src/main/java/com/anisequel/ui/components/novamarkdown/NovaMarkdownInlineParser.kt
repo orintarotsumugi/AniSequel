@@ -15,6 +15,10 @@ import java.util.Locale
 // Inline parser
 // ---------------------------------------------------------------------------
 
+/** AniList's `imgNN%(...)` image-call label, tested per link the scanner meets. Hoisted with [TAG_NAME_PATTERN]: both were recompiled on every call in the hottest loop in the markdown renderer. */
+private val IMG_LABEL_PATTERN = Regex("""^img\d*%?\(""", RegexOption.IGNORE_CASE)
+private val TAG_NAME_PATTERN = Regex("""^([A-Za-z][A-Za-z0-9]*)\b(.*)$""", RegexOption.DOT_MATCHES_ALL)
+
 internal fun parseNovaInlineLine(source: String): List<NovaInline> =
     mergeNovaText(parseNovaInlinesAt(normalizeNovaSource(source), 0, 0))
 
@@ -316,7 +320,7 @@ private fun readNovaInlineLink(
     val children = parseNovaInlinesAt(labelSource, depth + 1, spoilerDepth)
     val labelIsImage = labelSource.trimStart().let {
         it.startsWith("![") ||
-            Regex("""^img\d*%?\(""", RegexOption.IGNORE_CASE).containsMatchIn(it)
+            IMG_LABEL_PATTERN.containsMatchIn(it)
     }
 
     val entity = parseNovaEntityUrl(url)
@@ -457,8 +461,7 @@ private fun readNovaAngle(
     if (autoLink != null) return autoLink to close + 1
     if (raw.startsWith("/")) return null to close + 1
 
-    val nameMatch = Regex("""^([A-Za-z][A-Za-z0-9]*)\b(.*)$""", RegexOption.DOT_MATCHES_ALL)
-        .matchEntire(raw) ?: return null to close + 1
+    val nameMatch = TAG_NAME_PATTERN.matchEntire(raw) ?: return null to close + 1
     val name = nameMatch.groupValues[1].lowercase(Locale.ROOT)
     val attrs = nameMatch.groupValues[2]
 

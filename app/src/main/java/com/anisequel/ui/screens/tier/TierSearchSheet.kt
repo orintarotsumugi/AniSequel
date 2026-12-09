@@ -98,7 +98,7 @@ internal fun TierSearchSheet(
     val results = remember(query, candidates) {
         val tokens = query.trim()
             .lowercase(java.util.Locale.ROOT)
-            .split(Regex("\\s+"))
+            .split(QUERY_WHITESPACE)
             .filter { it.isNotEmpty() }
         if (tokens.isEmpty()) {
             candidates
@@ -361,5 +361,8 @@ private fun SearchPoster(candidate: TierCandidate, onPick: (TierCandidate) -> Un
 }
 
 /** Nine cells fit a 360dp phone with the sheet's 20dp gutters and 8dp gaps. */
+/** Whitespace between search tokens, split per keystroke. Hoisted. */
+private val QUERY_WHITESPACE = Regex("\\s+")
+
 private val SEARCH_CELL_WIDTH = 92.dp
 private const val SEARCH_PAGE_SIZE = 9

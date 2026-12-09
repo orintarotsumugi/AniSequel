@@ -233,7 +233,9 @@ class BuildListInsightsUseCase {
         "MANGA" -> "Manga"
         "NOVEL" -> "Novel"
         "ONE_SHOT" -> "One Shot"
-        else -> lowercase().replaceFirstChar { it.uppercase() }
+        // ROOT: a format name with an I (a future MUSIC_VIDEO) must not
+        // gain a dotless ı on a Turkish device.
+        else -> lowercase(java.util.Locale.ROOT).replaceFirstChar { it.uppercase() }
     }
 
     private fun buckets(

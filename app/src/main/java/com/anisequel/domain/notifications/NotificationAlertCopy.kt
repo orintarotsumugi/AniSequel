@@ -212,11 +212,14 @@ private fun NotificationGroup.subject(): String {
     }
 }
 
+/** Whitespace runs collapsed by [preview]. Hoisted: a preview is built per notification group, and the pattern was recompiled for each. */
+private val WHITESPACE_RUN = Regex("\\s+")
+
 /** Collapses AniList markup whitespace and trims a preview to a tray-sized line. */
 internal fun preview(value: String?, limit: Int = 140): String? {
     val text = value
         ?.replace("\r\n", "\n")
-        ?.replace(Regex("\\s+"), " ")
+        ?.replace(WHITESPACE_RUN, " ")
         ?.trim()
         ?.takeIf(String::isNotBlank)
         ?: return null

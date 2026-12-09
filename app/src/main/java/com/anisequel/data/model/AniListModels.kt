@@ -757,10 +757,13 @@ data class FuzzyDate(
             // out of a month-precision date - the same lie the month guard
             // exists to stop, one field over.
             val usableDay = day?.takeIf { it in 1..31 }
+            // The year gets the same guard for the same reason: a 0 year is
+            // AniList's absent component, and printing it verbatim read "0".
+            val usableYear = year?.takeIf { it > 0 }
             return when {
-                year != null && monthName != null && usableDay != null -> "$monthName $usableDay, $year"
-                year != null && monthName != null -> "$monthName $year"
-                year != null -> "$year"
+                usableYear != null && monthName != null && usableDay != null -> "$monthName $usableDay, $usableYear"
+                usableYear != null && monthName != null -> "$monthName $usableYear"
+                usableYear != null -> "$usableYear"
                 else -> "TBA"
             }
         }

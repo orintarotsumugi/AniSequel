@@ -157,12 +157,12 @@ fun MediaNode.watchFractionLabel(): String? {
         if (total <= 0) return null
         val read = watchedEpisodeCount ?: return null
         if (read <= 0) return null
-        return "$read / $total chs read"
+        return "${read.coerceAtMost(total)} / $total chs read"
     }
     val total = episodes ?: return null
     if (total <= 0) return null
     val watched = watchedEpisodeCount ?: return null
     if (watched <= 0) return null
-    return "$watched / $total eps"
+    return "${watched.coerceAtMost(total)} / $total eps"
 }
 
