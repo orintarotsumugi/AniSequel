@@ -1,5 +1,7 @@
 package com.anisequel.ui.components.detail.info
 
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -7,11 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -121,16 +121,15 @@ internal fun InfoPageBackdrop(
     // not a position, and a bouncy spring towards a *smaller* radius overshoots
     // below zero, where Compose has no radius to draw. The coerce is the hard
     // floor for the same reason, and both keep the motion style reachable.
-    val radius by animateDpAsState(
+    // The State, not the delegated value: the radius is read inside the artwork's
+    // `graphicsLayer` below, in the draw phase. Reading it here recomposed the
+    // whole backdrop - Crossfade, image request and all - on every frame of the
+    // spring, to change one render effect.
+    val radius = animateDpAsState(
         targetValue = blur.radiusDp.dp,
         animationSpec = ExpressiveMotion.SettleSpatialDp,
         label = "info_backdrop_blur"
     )
-    val resolvedRadius = radius.coerceAtLeast(0.dp)
-    // Crisp is radius 0, and `Modifier.blur(0.dp)` still asks Compose for an
-    // offscreen render layer. Skipping the modifier is what makes "off" actually
-    // cost nothing; the same rule the new Home's backdrop follows.
-    val artworkBlur = if (resolvedRadius > 0.dp) Modifier.blur(resolvedRadius) else Modifier
 
     // How wide the backdrop is allowed to decode - see [backdropDecodeWidthPx].
     //
@@ -188,8 +187,22 @@ internal fun InfoPageBackdrop(
                             translationY = scroll * BACKDROP_PARALLAX.toPx()
                             scaleX = BACKDROP_SCALE
                             scaleY = BACKDROP_SCALE
+                            // Crisp is radius 0: no render effect, so "off" costs
+                            // no offscreen layer - the same rule `Modifier.blur`
+                            // needed a branch for, kept here by leaving the effect
+                            // unset. The coerce is the floor the spring can
+                            // overshoot through on its way to a smaller radius.
+                            val blurRadius = radius.value.coerceAtLeast(0.dp).toPx()
+                            renderEffect = if (blurRadius > 0f) {
+                                RenderEffect.createBlurEffect(
+                                    blurRadius,
+                                    blurRadius,
+                                    Shader.TileMode.CLAMP
+                                )
+                            } else {
+                                null
+                            }
                         }
-                        .then(artworkBlur)
                         .unseamedCover()
                 )
             }

@@ -147,7 +147,12 @@ internal fun ThemeSongVideoStage(
         frame.firstFrame = true
     }
 
-    LaunchedEffect(url) {
+    // Keyed on `hasEnded` as well as the URL: a finished track has nothing left
+    // to report, so the poll stops instead of waking every tick until the dialog
+    // closes - and replaying flips `hasEnded` back and restarts it. The effect
+    // key reads snapshot state, so the flip is what restarts this, not a re-poll.
+    LaunchedEffect(url, playback.hasEnded) {
+        if (playback.hasEnded) return@LaunchedEffect
         while (true) {
             holder.view?.let { view -> syncThemeSongVideo(view, playback) }
             delay(THEME_SONG_PLAYBACK_TICK_MILLIS)
@@ -548,7 +553,10 @@ internal fun ThemeSongAudioStage(
         }
     }
 
-    LaunchedEffect(url) {
+    // Stops at the end of the track for the video stage's reason: `hasEnded` in
+    // the key, an early return while it holds, and a replay restarts the poll.
+    LaunchedEffect(url, playback.hasEnded) {
+        if (playback.hasEnded) return@LaunchedEffect
         while (true) {
             player.value?.let(::syncFrom)
             delay(THEME_SONG_PLAYBACK_TICK_MILLIS)
