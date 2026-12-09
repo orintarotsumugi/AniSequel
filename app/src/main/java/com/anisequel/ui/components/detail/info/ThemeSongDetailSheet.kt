@@ -627,7 +627,7 @@ private fun ThemeSourceList(
             modifier = Modifier.selectableGroup()
         ) {
             sources.forEach { source ->
-                val isSelected = videoKey(source) == (selected?.let { videoKey(it) })
+                val isSelected = videoKey(source) == selected?.let { videoKey(it) }
                 val isPreferred = preferred != null && videoKey(source) == videoKey(preferred)
                 val interactionSource = remember { MutableInteractionSource() }
                 Surface(

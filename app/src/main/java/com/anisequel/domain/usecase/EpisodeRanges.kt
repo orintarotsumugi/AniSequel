@@ -131,7 +131,7 @@ fun List<EpisodeSegment>.episodeCoverageFractions(totalEpisodes: Int?): List<Pai
     if (bound <= 0) return emptyList()
     return map { segment ->
         val from = (segment.start - 1).coerceIn(0, bound) / bound.toFloat()
-        val to = ((segment.endInclusive ?: bound).coerceIn(1, bound)) / bound.toFloat()
+        val to = (segment.endInclusive ?: bound).coerceIn(1, bound) / bound.toFloat()
         from to maxOf(to, from)
     }
 }
