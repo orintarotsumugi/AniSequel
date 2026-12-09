@@ -52,6 +52,7 @@ import com.anisequel.ui.components.cards.SequelInfoChip
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.openExternalUrl
 import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.viewmodel.UserMessagesViewModel
 import com.anisequel.ui.viewmodel.conversationMessages
 
@@ -152,6 +153,12 @@ fun MessageDetailSheet(
     onLoadEarlier: () -> Unit = {}
 ) {
     val sheetState = rememberFullHeightSheetState()
+    // The header's close glyph goes through the sheet's own exit: reporting the
+    // dismissal straight from the button unmounted the sheet on that frame,
+    // while a swipe away animated. `onDismissRequest` below stays raw - by the
+    // time Material fires it the sheet is already hidden. See
+    // `rememberSheetDismissal`.
+    val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
     val message = detail.message
 
     ModalBottomSheet(
@@ -177,7 +184,7 @@ fun MessageDetailSheet(
         ) {
             MessageDetailHeader(
                 detail = detail,
-                onDismiss = onDismiss,
+                onDismiss = dismissSheet,
                 onOpenUser = onOpenUser
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
