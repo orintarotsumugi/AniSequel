@@ -5634,6 +5634,19 @@ composer state mounted (`shown`) until the hide has run, then unmounts. The sync
 write that keeps `shown` current is the previous-value pattern and converges
 before draw, so the field being typed into never draws a frame behind the draft.
 
+A second pass over the rest of the sheet catalogue found the same cut in five
+more places, and they all funnel the same way now: the comment composer's
+Cancel, the message sheet's close glyph, and the tier export sheet's return
+from a share or a save. The two tier hand-offs were worse than a cut. Picking
+a title in the search sheet closed search and opened the place sheet in the
+same state write, so the board flashed for a frame with neither sheet on it;
+a tier choice (or a removal) applied the move and cleared the placing id
+together, so the place sheet vanished on the tap instead of settling. Both
+now hide first and report after, with the pending pick/action held in the
+sheet until the exit lands. The place sheet also gained its own
+`rememberFullHeightSheetState()` — it had relied on the default state, which
+was enough while only swipes closed it, because swipes animate themselves.
+
 Two smaller findings from the same audit, both one-liners with tests:
 
 - `LocalEmphasisColors` was a `staticCompositionLocalOf` provided from
@@ -5647,6 +5660,13 @@ Two smaller findings from the same audit, both one-liners with tests:
   that were never true (14 on the way to 12) and came back. They use
   `FastEffectsInt` now, the token the shared counter already uses for exactly
   this reason.
+
+The inbox rows carried the last unconditional entrance stagger in the app:
+`delay(index * 26L)` per row, with no regard for the motion style. A reader on
+Instant — the setting that promises no decorative movement anywhere — still
+watched the list cascade in. The stagger now stands down under Instant,
+joining the joke typewriter, the icon carousel and the empty-state orb behind
+the same gate.
 
 And the sign-in page's demo button was the one plain hop in the app still using a
 raw `navigate`: a second tap while the demo dashboard travelled in pushed a

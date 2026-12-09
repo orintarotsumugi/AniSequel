@@ -31,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +46,8 @@ import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierDisplay
+import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.export.saveExportImage
@@ -143,11 +144,18 @@ internal fun TierExportSheet(
             title = titleOptions
         )
     }
-    // Kept current rather than captured: the session is remembered for as long as
-    // the request is, and the host hands in a fresh lambda on every recomposition.
-    val dismiss = rememberUpdatedState(onDismiss)
+    // The session's own dismissal (after a share or a save) leaves through the
+    // sheet's exit: it used to report straight to the host, which unmounted the
+    // sheet on that frame and cut it away the moment the reader came back from
+    // the share sheet. The funnel is the remembered lambda `rememberSheetDismissal`
+    // returns, which is stable for this sheet's lifetime - the session is
+    // remembered on the request and captures it once, and the helper reads the
+    // host's latest callback through its own updated state. See
+    // `rememberSheetDismissal`.
+    val sheetState = rememberFullHeightSheetState()
+    val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
     val session = remember(request) {
-        TierExportSession(context, scope, request) { dismiss.value() }
+        TierExportSession(context, scope, request) { dismissSheet() }
     }
     // Placements whose title is no longer in the library are still in the
     // assignment so the board can keep the slot, but the exporter drops them -
@@ -185,7 +193,8 @@ internal fun TierExportSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = { if (!session.busy) onDismiss() },
+        onDismissRequest = { if (!session.busy) dismissSheet() },
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(

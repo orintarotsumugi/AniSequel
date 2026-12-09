@@ -391,6 +391,77 @@ class AnimationDisciplineTest {
         )
     }
 
+    /**
+     * The notification entrance stagger argued with the instant setting.
+     *
+     * Each row delayed its entrance by `index * 26L` unconditionally, so a
+     * reader who had asked for no motion anywhere still watched the inbox
+     * cascade in a quarter of a second at a time. `MotionStyle.INSTANT` is the
+     * app-wide promise the setting exists to keep - the same gate the joke
+     * typewriter and the icon carousel already honour - and a stagger is
+     * decoration, so it stands down with the rest.
+     */
+    @Test
+    fun `the notification stagger stands down under instant motion`() {
+        val code = ui("screens/notifications/NotificationRow.kt")
+
+        assertTrue(
+            "the stagger lost its instant-motion gate",
+            code.contains("ExpressiveMotion.speed == MotionStyle.INSTANT") &&
+                code.contains("if (!instant && index < 10) delay(index * 26L)")
+        )
+    }
+
+    /**
+     * Round two of the sheet funnel: the remaining programmatic closes.
+     *
+     * The first pass covered the filter sheets, the person sheet and the
+     * composer. The same cut was still reachable from the comment composer's
+     * Cancel, the message sheet's close glyph, a tier pick (the host closed
+     * the search sheet and opened the place sheet in one write, flashing the
+     * board between them), a tier choice or removal, and the export sheet's
+     * return from a share. Each now hides through the sheet and reports after,
+     * for the reason `rememberSheetDismissal` documents.
+     */
+    @Test
+    fun `every remaining programmatic sheet close hides before it reports`() {
+        val composer = ui("components/detail/comments/DantotsuCommentComposerSheet.kt")
+        assertTrue(
+            "the comment composer's Cancel unmounts the sheet on the tap",
+            composer.contains("rememberSheetDismissal(sheetState, onDismiss)") &&
+                composer.contains("onDismiss = dismissSheet")
+        )
+
+        val message = ui("screens/profile/MessageDetailSheet.kt")
+        assertTrue(
+            "the message sheet's close glyph unmounts the sheet on the tap",
+            message.contains("rememberSheetDismissal(sheetState, onDismiss)") &&
+                message.contains("onDismiss = dismissSheet")
+        )
+
+        val search = ui("screens/tier/TierSearchSheet.kt")
+        assertTrue(
+            "a tier pick closes search and opens place in the same write again",
+            search.contains("pendingPick?.let(onPick)") &&
+                search.contains("onPick = pickThenDismiss")
+        )
+
+        val place = ui("screens/tier/TierPlacementSheets.kt")
+        assertTrue(
+            "a tier choice cuts the place sheet away on the tap again",
+            place.contains("val sheetState = rememberFullHeightSheetState()") &&
+                place.contains("pendingAction?.invoke()") &&
+                place.contains("dismissAfterAction()")
+        )
+
+        val export = ui("screens/tier/TierBoardExportSheet.kt")
+        assertTrue(
+            "the export sheet cuts away on the return from a share again",
+            export.contains("TierExportSession(context, scope, request) { dismissSheet() }") &&
+                export.contains("onDismissRequest = { if (!session.busy) dismissSheet() }")
+        )
+    }
+
     private fun codeOnly(text: String): String =
         text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
 
