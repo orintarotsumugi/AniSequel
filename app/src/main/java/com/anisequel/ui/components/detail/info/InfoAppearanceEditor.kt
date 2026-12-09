@@ -1,7 +1,5 @@
 package com.anisequel.ui.components.detail.info
 
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -36,7 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -367,7 +367,7 @@ private fun InfoAppearancePreview(
     val artworkBlur = Modifier.graphicsLayer {
         val blurRadius = radius.value.coerceAtLeast(0.dp).toPx()
         renderEffect = if (blurRadius > 0f) {
-            RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
+            BlurEffect(blurRadius, blurRadius, TileMode.Clamp)
         } else {
             null
         }
