@@ -50,6 +50,9 @@ internal val interfaceSectionKeywords = mapOf(
         "unique seasons rating genre trend",
     InterfaceSection.MOTION to "animation motion display system bars " +
         "fullscreen immersive edge swipe",
+    InterfaceSection.PULL_TO_REFRESH to "pull to refresh refresh animation " +
+        "indicator spinner morph sunny cookie flower pixel cat dog ball " +
+        "swipe down reload lists",
     InterfaceSection.GESTURES to "quick add hold swipe confirm planning button"
 )
 

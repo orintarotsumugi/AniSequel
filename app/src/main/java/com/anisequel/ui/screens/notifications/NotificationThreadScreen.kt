@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -115,7 +115,7 @@ internal fun NotificationThreadScreen(
                         modifier = Modifier.fillMaxWidth().padding(top = 80.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(36.dp))
+                        ExpressiveLoadingIndicator(modifier = Modifier.size(36.dp))
                     }
                 }
 
@@ -228,7 +228,7 @@ internal fun NotificationThreadScreen(
                                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                ExpressiveLoadingIndicator(modifier = Modifier.size(24.dp))
                             }
                         }
                     } else if (state.hasMore) {

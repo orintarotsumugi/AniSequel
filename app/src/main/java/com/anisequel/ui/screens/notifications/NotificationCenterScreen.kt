@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,7 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.anisequel.ui.components.refresh.AniSequelPullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -372,7 +372,7 @@ private fun InboxContent(
         // than each card keeps the section headings and the pull indicator on
         // the same edge as the rows they belong to.
         val sidePadding = ((maxWidth - NotificationCardMaxWidth) / 2).coerceAtLeast(20.dp)
-        PullToRefreshBox(
+        AniSequelPullToRefreshBox(
             isRefreshing = state.refreshing,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize()
@@ -520,7 +520,7 @@ private fun LazyListScope.inboxSections(
     if (loadingMore) {
         item(key = "loading_more") {
             Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                ExpressiveLoadingIndicator(modifier = Modifier.size(24.dp))
             }
         }
     }
@@ -741,7 +741,7 @@ private fun EmptyStateOlder(
     }
     TextButton(onClick = onLoadMore, enabled = !loadingMore) {
         if (loadingMore) {
-            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            ExpressiveLoadingIndicator(modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text(if (loadMoreError == null) "Loading older notifications" else "Retrying")
         } else {
