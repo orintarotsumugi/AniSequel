@@ -44,13 +44,17 @@ internal fun readLegacySpoiler(
     start: Int,
     align: NovaAlign,
     depth: Int
-): Pair<NovaBlock.Spoiler, Int> {
+): Pair<List<NovaBlock>, Int> {
     val first = lines[start].trim().removePrefix("~!")
     val sameLine = first.indexOf("!~")
     val content: String
+    var suffix = ""
     val next: Int
     if (sameLine >= 0) {
         content = first.substring(0, sameLine)
+        // Prose after the close on the same line is outside the lid.
+        // Dropping it made `~!secret!~ and more` end at the spoiler.
+        suffix = first.substring(sameLine + 2)
         next = start + 1
     } else {
         val body = mutableListOf(first)
@@ -60,6 +64,7 @@ internal fun readLegacySpoiler(
             val at = lines[i].indexOf("!~")
             if (at >= 0) {
                 body += lines[i].substring(0, at)
+                suffix = lines[i].substring(at + 2)
                 closed = true
                 i++
                 break
@@ -70,11 +75,12 @@ internal fun readLegacySpoiler(
         content = body.joinToString("\n")
         next = if (closed) i else lines.size
     }
-    return NovaBlock.Spoiler(
+    val spoiler = NovaBlock.Spoiler(
         label = null,
         blocks = parseNovaBlocks(content.trim().lines(), align, depth + 1),
         align = align
-    ) to next
+    )
+    return listOf(spoiler) + novaSuffixBlocks(suffix, align, depth + 1) to next
 }
 
 internal fun readHtmlSpoiler(
@@ -82,7 +88,7 @@ internal fun readHtmlSpoiler(
     start: Int,
     align: NovaAlign,
     depth: Int
-): Pair<NovaBlock.Spoiler, Int>? {
+): Pair<List<NovaBlock>, Int>? {
     val line = lines[start].trim()
     val open = SPOILER_OPEN.find(line) ?: return null
     if (open.range.first != 0) return null
@@ -100,20 +106,23 @@ internal fun readHtmlSpoiler(
 
     val label = novaSpoilerLabel(attrs)
     if (inlineClose >= 0) {
-        return NovaBlock.Spoiler(
+        val spoiler = NovaBlock.Spoiler(
             label = label,
             blocks = parseNovaBlocks(rest.substring(0, inlineClose).lines(), align, depth + 1),
             align = align
-        ) to start + 1
+        )
+        val suffix = rest.substring(inlineClose + close.length)
+        return listOf(spoiler) + novaSuffixBlocks(suffix, align, depth + 1) to start + 1
     }
 
-    val (body, next) = collectUntilToken(lines, start + 1, close)
+    val (body, suffix, next) = collectUntilToken(lines, start + 1, close)
     val content = (listOf(rest).filter { it.isNotBlank() } + body.lines()).joinToString("\n")
-    return NovaBlock.Spoiler(
+    val spoiler = NovaBlock.Spoiler(
         label = label,
         blocks = parseNovaBlocks(content.trim().lines(), align, depth + 1),
         align = align
-    ) to next
+    )
+    return listOf(spoiler) + novaSuffixBlocks(suffix, align, depth + 1) to next
 }
 
 internal fun isNovaSpoiler(attrs: String): Boolean {

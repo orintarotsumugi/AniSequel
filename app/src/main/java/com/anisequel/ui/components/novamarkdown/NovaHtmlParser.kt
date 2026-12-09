@@ -606,7 +606,12 @@ private object NovaHtmlConverter {
             }
         }
         val entity = parseNovaEntityUrl(absolute)
-        if (entity != null) {
+        // An anchor whose only payload is a picture is a linked image, not
+        // a card: the media-link label would be empty and the wrapped
+        // picture would vanish. Kept as a plain link, [liftRun] still
+        // lifts a lone one to an image block carrying this target.
+        val onlyImage = children.trimmedInlines().singleOrNull()
+        if (entity != null && onlyImage !is NovaInline.Image) {
             val label = flattenInlines(children).trim()
                 .takeIf { it.isNotEmpty() }
                 ?: novaTitleFromSlug(entity.second, entity.first, entity.third)

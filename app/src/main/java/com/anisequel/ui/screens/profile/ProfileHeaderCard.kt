@@ -1,5 +1,9 @@
 package com.anisequel.ui.screens.profile
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.animateDpAsState
@@ -59,6 +63,7 @@ import com.anisequel.ui.components.SavedCopyPill
 import com.anisequel.domain.profile.ProfileBannerAnchor
 import com.anisequel.domain.profile.ProfileBannerShape
 import com.anisequel.domain.profile.ProfileBannerSizing
+import com.anisequel.domain.profile.ProfileRelationship
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.viewmodel.UserOverviewUiState
@@ -104,6 +109,18 @@ fun ProfileHeaderCard(
     bannerAnchor: ProfileBannerAnchor = ProfileBannerAnchor.DEFAULT,
     /** Sweep the banner slowly sideways instead of holding one crop. */
     bannerDrift: Boolean = false,
+    /**
+     * How the viewer is connected to this person, for the badge beside the
+     * identity chips.
+     *
+     * Passed in rather than read from [state] because the live relationship
+     * during a follow toggle lives in the follow store: the snapshot that
+     * opened the page would keep saying "Following" while the button had
+     * already come back, which is the stale label this feature exists to
+     * avoid. [ProfileRelationship.NONE] - own profile, signed out, demo -
+     * draws nothing.
+     */
+    relationship: ProfileRelationship = ProfileRelationship.NONE,
     /**
      * How far the list under this header has scrolled, in pixels.
      *
@@ -284,7 +301,7 @@ fun ProfileHeaderCard(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        IdentityMetaRow(state = state)
+        IdentityMetaRow(state = state, relationship = relationship)
 
         if (socialActions != null) {
             Spacer(modifier = Modifier.height(12.dp))
@@ -413,7 +430,8 @@ private fun SummaryDivider() {
  * uploaded - a 16:9 key visual, a 4:1 panorama, a vertical illustration - and a
  * fixed box crops the first two to their middle band and the third to a slice. The
  * banner now asks [ProfileBannerSizing] how tall to be, and the answer is the
- * picture's own ratio within the two clamps documented there.
+ * picture's own ratio exactly - no floor, no ceiling (see the sizing object's
+ * KDoc for why the old clamps made Adapt a fixed height in disguise).
  *
  * The measurement comes from [PannableBackdrop] (`onImageSize`), because that is
  * the component holding the decoded painter. Until it arrives - and for the
@@ -619,7 +637,10 @@ private fun BannerFallback() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun IdentityMetaRow(state: UserOverviewUiState.Success) {
+private fun IdentityMetaRow(
+    state: UserOverviewUiState.Success,
+    relationship: ProfileRelationship
+) {
     // The profile's minute tick, the same one the cards below use: read from the
     // wall clock inside the chip, "Updated 4m ago" froze for as long as the header
     // stayed composed and moved only on an unrelated recomposition.
@@ -629,6 +650,13 @@ private fun IdentityMetaRow(state: UserOverviewUiState.Success) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // The relationship leads the row: it is the one chip that answers a
+        // question about *this viewer*, where the membership chip below
+        // answers one about the account itself. In the FlowRow it wraps with
+        // the rest instead of pushing a long username off the line.
+        if (relationship.isShown) {
+            RelationshipBadge(relationship = relationship)
+        }
         MetaChip(
             icon = AppVectorIcons.Star,
             text = if (state.isDemoMode) "AniSequel Demo Profile" else "AniList Member",
@@ -692,6 +720,52 @@ private fun MetaChip(
             color = content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * One relationship state as a capsule, in the MetaChip's visual language.
+ *
+ * Mutual is emphasised like the membership chip - it is the strongest thing
+ * the header can say about the viewer - while the one-way states sit at the
+ * row's resting tint, so the badge informs without outranking the username.
+ * The label crossfades on change: a follow tap repainting the chip instantly
+ * reads as a different control, while a fade reads as the same fact updating.
+ */
+@Composable
+private fun RelationshipBadge(relationship: ProfileRelationship) {
+    AnimatedContent(
+        targetState = relationship,
+        transitionSpec = {
+            fadeIn(animationSpec = ExpressiveMotion.FastEffects) togetherWith
+                fadeOut(animationSpec = ExpressiveMotion.FastEffects)
+        },
+        label = "profile_relationship_badge",
+        modifier = Modifier.testTag("profile_relationship_badge")
+    ) { current ->
+        // Colours follow the state being drawn, not the target: during the
+        // crossfade the outgoing chip keeps its own tint instead of flashing
+        // the incoming one's behind a half-faded label.
+        val container = when (current) {
+            ProfileRelationship.MUTUAL -> MaterialTheme.colorScheme.primaryContainer
+            ProfileRelationship.FOLLOWING -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+        val content = when (current) {
+            ProfileRelationship.MUTUAL -> MaterialTheme.colorScheme.onPrimaryContainer
+            ProfileRelationship.FOLLOWING -> MaterialTheme.colorScheme.onSecondaryContainer
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Text(
+            text = current.displayName,
+            style = MaterialTheme.typography.labelMedium,
+            color = content,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(ExpressiveShapes.pill)
+                .background(container)
+                .padding(horizontal = 12.dp, vertical = 7.dp)
         )
     }
 }
