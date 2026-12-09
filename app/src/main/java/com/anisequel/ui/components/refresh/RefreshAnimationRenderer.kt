@@ -176,6 +176,13 @@ private fun morphFor(style: RefreshAnimationStyle): Morph? = when (style) {
  * The one drawing routine, read entirely in the draw pass: [pull] is the
  * finger's share of the threshold (0 at rest, 1 at the trigger, past 1 on an
  * eager pull), [phaseDegrees] the refreshing spin's angle.
+ *
+ * Split three ways on purpose: the style choice (pixel figure or silhouette)
+ * stays here, while the per-style motion (how each figure reads the pull and
+ * the spin) and the per-style face detail are their own functions. One
+ * 190-line routine made every figure's tweak a complexity budget the others
+ * paid for (CodeFactor COMPLEXITY 18), and the same number is what kept the
+ * next figure from being added beside the existing ones.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun DrawScope.drawRefreshFigure(
@@ -199,75 +206,15 @@ private fun DrawScope.drawRefreshFigure(
     val eased = 1f - (1f - pull01) * (1f - pull01)
     val phaseRad = (phaseDegrees * PI / 180f).toFloat()
 
-    if (style == RefreshAnimationStyle.PIXEL_CAT ||
-        style == RefreshAnimationStyle.PIXEL_DOG ||
-        style == RefreshAnimationStyle.PIXEL_BALL
-    ) {
-        val bob = if (refreshing) sin(phaseRad * 2f) * size.minDimension * 0.045f else 0f
-        val tilt = when {
-            refreshing -> sin(phaseRad) * 5f
-            style == RefreshAnimationStyle.PIXEL_BALL -> pull01 * 40f
-            else -> 0f
-        }
-        val scale = 0.68f + 0.32f * eased
-        withTransform({
-            translate(0f, bob)
-            rotate(tilt, centre)
-            scale(scale, scale, centre)
-        }) {
-            drawPixelFigure(style, refreshing, phaseDegrees)
-        }
+    if (drawPixelRefreshFigure(style, refreshing, pull01, eased, phaseRad, phaseDegrees, centre)) {
         return
     }
 
     val activeMorph = morph ?: return
-    val rotation: Float
-    val scale: Float
-    val morphProgress: Float
-    when (style) {
-        RefreshAnimationStyle.MORPH -> {
-            // 90 + a full turn per loop: the refreshing leg starts exactly
-            // where the pull left the figure (no jump at the trigger) and
-            // wraps seamlessly, because 360 degrees of rotation is the
-            // figure itself again.
-            rotation = if (refreshing) 90f + phaseDegrees else pull01 * 90f
-            scale = 0.66f + 0.3f * eased
-            // While refreshing, travel back and forth along the same pair the
-            // pull rides, so the figure keeps changing shape rather than
-            // spinning a frozen frame of it.
-            morphProgress = if (refreshing) {
-                0.5f - 0.5f * cos(phaseRad)
-            } else {
-                pull01
-            }
-        }
-        RefreshAnimationStyle.SUNNY -> {
-            rotation = pull01 * 270f + if (refreshing) phaseDegrees else 0f
-            scale = 0.7f + 0.28f * eased
-            morphProgress = 0f
-        }
-        RefreshAnimationStyle.COOKIE -> {
-            // Rolling in with the pull; while refreshing it rocks on the spot
-            // (a full turn would need the eye to track a square-ish cookie
-            // past the pill's edge), and the chips drawn below stay readable.
-            rotation = pull01 * 160f + if (refreshing) sin(phaseRad) * 14f else 0f
-            scale = 0.72f + 0.26f * eased
-            morphProgress = 0f
-        }
-        RefreshAnimationStyle.FLOWER -> {
-            rotation = pull01 * 45f + if (refreshing) sin(phaseRad) * 8f else 0f
-            // The bloom: already open past resting size at the threshold,
-            // with a breath of overshoot mid-pull so the flower visibly
-            // unfurls rather than zooming. Never past the pill - the 0.94
-            // silhouette fraction leaves the margin.
-            scale = (0.58f + 0.42f * pull01) * (1f + 0.08f * sin(pull01 * PI).toFloat())
-            morphProgress = 0f
-        }
-        else -> return
-    }
+    val motion = figureMotion(style, refreshing, pull01, eased, phaseRad, phaseDegrees) ?: return
 
     activeMorph.writeSilhouette(
-        progress = morphProgress.coerceIn(0f, 1f),
+        progress = motion.morphProgress.coerceIn(0f, 1f),
         size = size,
         target = path,
         matrix = matrix,
@@ -275,57 +222,166 @@ private fun DrawScope.drawRefreshFigure(
         scaleFraction = 0.94f
     )
     withTransform({
-        rotate(rotation, centre)
-        scale(scale, scale, centre)
+        rotate(motion.rotation, centre)
+        scale(motion.scale, motion.scale, centre)
     }) {
         drawPath(path, accent)
-        val radius = size.minDimension
-        when (style) {
-            RefreshAnimationStyle.SUNNY -> {
-                // The sun's pupil: a calm dot that makes the rotation legible
-                // (a rotating burst alone reads as a wobbling blob).
-                drawCircle(detail, radius = radius * 0.13f, center = centre)
-            }
-            RefreshAnimationStyle.COOKIE -> {
-                // The chips. Three dots on the rotating frame, so the roll is
-                // visible even though the cookie's silhouette nearly repeats
-                // every quarter turn.
-                val chip = radius * 0.075f
+        drawFigureDetail(style, refreshing, pull01, phaseRad, detail, centre, size.minDimension)
+    }
+}
+
+/**
+ * The pixel styles' own motion: a bob and tilt on the refresh clock, a roll
+ * for the ball while it is still being pulled. Returns false for the
+ * silhouette styles so the caller falls through to them.
+ */
+private fun DrawScope.drawPixelRefreshFigure(
+    style: RefreshAnimationStyle,
+    refreshing: Boolean,
+    pull01: Float,
+    eased: Float,
+    phaseRad: Float,
+    phaseDegrees: Float,
+    centre: Offset
+): Boolean {
+    if (style != RefreshAnimationStyle.PIXEL_CAT &&
+        style != RefreshAnimationStyle.PIXEL_DOG &&
+        style != RefreshAnimationStyle.PIXEL_BALL
+    ) {
+        return false
+    }
+    val bob = if (refreshing) sin(phaseRad * 2f) * size.minDimension * 0.045f else 0f
+    val tilt = when {
+        refreshing -> sin(phaseRad) * 5f
+        style == RefreshAnimationStyle.PIXEL_BALL -> pull01 * 40f
+        else -> 0f
+    }
+    val scale = 0.68f + 0.32f * eased
+    withTransform({
+        translate(0f, bob)
+        rotate(tilt, centre)
+        scale(scale, scale, centre)
+    }) {
+        drawPixelFigure(style, refreshing, phaseDegrees)
+    }
+    return true
+}
+
+/** One silhouette figure's reading of the pull and the spin. */
+private data class RefreshFigureMotion(
+    val rotation: Float,
+    val scale: Float,
+    val morphProgress: Float
+)
+
+/**
+ * How each silhouette figure turns, grows and (for Morph) reshapes.
+ * Returns null for the pixel styles, which never reach the silhouette.
+ */
+private fun figureMotion(
+    style: RefreshAnimationStyle,
+    refreshing: Boolean,
+    pull01: Float,
+    eased: Float,
+    phaseRad: Float,
+    phaseDegrees: Float
+): RefreshFigureMotion? = when (style) {
+    RefreshAnimationStyle.MORPH -> {
+        // 90 + a full turn per loop: the refreshing leg starts exactly
+        // where the pull left the figure (no jump at the trigger) and
+        // wraps seamlessly, because 360 degrees of rotation is the
+        // figure itself again.
+        val rotation = if (refreshing) 90f + phaseDegrees else pull01 * 90f
+        // While refreshing, travel back and forth along the same pair the
+        // pull rides, so the figure keeps changing shape rather than
+        // spinning a frozen frame of it.
+        val morphProgress = if (refreshing) 0.5f - 0.5f * cos(phaseRad) else pull01
+        RefreshFigureMotion(rotation, 0.66f + 0.3f * eased, morphProgress)
+    }
+    RefreshAnimationStyle.SUNNY -> RefreshFigureMotion(
+        rotation = pull01 * 270f + if (refreshing) phaseDegrees else 0f,
+        scale = 0.7f + 0.28f * eased,
+        morphProgress = 0f
+    )
+    RefreshAnimationStyle.COOKIE -> RefreshFigureMotion(
+        // Rolling in with the pull; while refreshing it rocks on the spot
+        // (a full turn would need the eye to track a square-ish cookie
+        // past the pill's edge), and the chips drawn below stay readable.
+        rotation = pull01 * 160f + if (refreshing) sin(phaseRad) * 14f else 0f,
+        scale = 0.72f + 0.26f * eased,
+        morphProgress = 0f
+    )
+    RefreshAnimationStyle.FLOWER -> RefreshFigureMotion(
+        rotation = pull01 * 45f + if (refreshing) sin(phaseRad) * 8f else 0f,
+        // The bloom: already open past resting size at the threshold,
+        // with a breath of overshoot mid-pull so the flower visibly
+        // unfurls rather than zooming. Never past the pill - the 0.94
+        // silhouette fraction leaves the margin.
+        scale = (0.58f + 0.42f * pull01) * (1f + 0.08f * sin(pull01 * PI).toFloat()),
+        morphProgress = 0f
+    )
+    else -> null
+}
+
+/**
+ * The mark inside each silhouette figure, drawn on the rotating frame so
+ * the turn stays legible: a pupil for the sun, chips for the roll, a heart
+ * that grows with the bloom, a breathing centre for the morph.
+ */
+private fun DrawScope.drawFigureDetail(
+    style: RefreshAnimationStyle,
+    refreshing: Boolean,
+    pull01: Float,
+    phaseRad: Float,
+    detail: Color,
+    centre: Offset,
+    radius: Float
+) {
+    when (style) {
+        // The sun's pupil: a calm dot that makes the rotation legible
+        // (a rotating burst alone reads as a wobbling blob).
+        RefreshAnimationStyle.SUNNY -> {
+            drawCircle(detail, radius = radius * 0.13f, center = centre)
+        }
+        RefreshAnimationStyle.COOKIE -> {
+            // The chips. Three dots on the rotating frame, so the roll is
+            // visible even though the cookie's silhouette nearly repeats
+            // every quarter turn.
+            val chip = radius * 0.075f
+            drawCircle(
+                detail,
+                radius = chip,
+                center = Offset(centre.x - radius * 0.17f, centre.y - radius * 0.1f)
+            )
+            drawCircle(
+                detail,
+                radius = chip,
+                center = Offset(centre.x + radius * 0.14f, centre.y - radius * 0.18f)
+            )
+            drawCircle(
+                detail,
+                radius = chip * 0.8f,
+                center = Offset(centre.x + radius * 0.05f, centre.y + radius * 0.17f)
+            )
+        }
+        RefreshAnimationStyle.FLOWER -> {
+            // The heart of the flower, growing with the bloom.
+            drawCircle(
+                detail,
+                radius = radius * (0.05f + 0.09f * pull01),
+                center = centre
+            )
+        }
+        RefreshAnimationStyle.MORPH -> {
+            if (refreshing) {
                 drawCircle(
                     detail,
-                    radius = chip,
-                    center = Offset(centre.x - radius * 0.17f, centre.y - radius * 0.1f)
-                )
-                drawCircle(
-                    detail,
-                    radius = chip,
-                    center = Offset(centre.x + radius * 0.14f, centre.y - radius * 0.18f)
-                )
-                drawCircle(
-                    detail,
-                    radius = chip * 0.8f,
-                    center = Offset(centre.x + radius * 0.05f, centre.y + radius * 0.17f)
-                )
-            }
-            RefreshAnimationStyle.FLOWER -> {
-                // The heart of the flower, growing with the bloom.
-                drawCircle(
-                    detail,
-                    radius = radius * (0.05f + 0.09f * pull01),
+                    radius = radius * 0.1f * (0.8f + 0.2f * sin(phaseRad * 2f)),
                     center = centre
                 )
             }
-            RefreshAnimationStyle.MORPH -> {
-                if (refreshing) {
-                    drawCircle(
-                        detail,
-                        radius = radius * 0.1f * (0.8f + 0.2f * sin(phaseRad * 2f)),
-                        center = centre
-                    )
-                }
-            }
-            else -> Unit
         }
+        else -> Unit
     }
 }
 
@@ -466,7 +522,7 @@ private fun DrawScope.drawPixelFigure(
     // the first half of each turn and open them for the second - a blink
     // tied to the refresh's own clock, so there is no second loop to gate.
     val happy = refreshing && style != RefreshAnimationStyle.PIXEL_BALL &&
-        (phaseDegrees % 360f) < 180f
+        phaseDegrees % 360f < 180f
 
     rows.forEachIndexed { row, line ->
         line.forEachIndexed { col, cellChar ->

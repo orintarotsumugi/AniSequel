@@ -110,7 +110,6 @@ internal fun InfoThemeSongsSection(
     // drawing the heading alone.
     if (load is ThemeSongsState.Loaded && themes.isEmpty()) return
 
-    val context = LocalContext.current
     var filter by rememberSaveable(themes) { mutableStateOf<ThemeKind?>(null) }
     // The saved choice is a preference, not a promise that the kind it names
     // is still in the list. [resolveThemeKindFilter] resolves it against
@@ -128,24 +127,7 @@ internal fun InfoThemeSongsSection(
     ) {
         InfoAccentHeading(
             title = "Theme Songs",
-            // The subtitle is the only line that has an answer while the
-            // request is still out or has failed. A stale-but-present answer
-            // says it is updating (or that the update missed) next to the
-            // real counts, so the reader is never choosing between a
-            // skeleton and a lie.
-            subtitle = when (load) {
-                ThemeSongsState.Loading -> "Finding this title's songs..."
-                ThemeSongsState.Failed -> "Theme songs did not load"
-                is ThemeSongsState.Loaded -> buildString {
-                    append(load.themes.themeSongsSummary())
-                    if (load.refreshFailed) {
-                        append(" · Couldn't update")
-                    } else if (load.isStale) {
-                        append(" · Updating")
-                    }
-                }
-                ThemeSongsState.NotApplicable -> ""
-            },
+            subtitle = themeSongsSubtitle(load),
             trailing = {
                 if (load is ThemeSongsState.Loaded && themes.size > 1) {
                     TextButton(
@@ -166,108 +148,14 @@ internal fun InfoThemeSongsSection(
         when (load) {
             ThemeSongsState.Loading -> ThemeSongsLoading()
             ThemeSongsState.Failed -> ThemeSongsFailure(onRetry = state.retry)
-            is ThemeSongsState.Loaded -> {
-                val kindsPresent = ThemeKind.entries.filter { kind ->
-                    themes.any { it.type == kind }
-                }
-                if (kindsPresent.size > 1 || resolvedFilter != null) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .padding(horizontal = PAGE_INSET)
-                            .selectableGroup()
-                            .testTag("theme_filter_row")
-                    ) {
-                        ThemeFilterChip(
-                            label = "All",
-                            count = themes.size,
-                            selected = resolvedFilter == null,
-                            testTag = "theme_filter_all",
-                            onClick = { filter = null }
-                        )
-                        kindsPresent.forEach { kind ->
-                            ThemeFilterChip(
-                                label = kindSectionLabel(kind),
-                                count = themes.count { it.type == kind },
-                                selected = resolvedFilter == kind,
-                                testTag = "theme_filter_" + kind.apiType.lowercase(),
-                                onClick = { filter = kind }
-                            )
-                        }
-                    }
-                }
-
-                AnimatedContent(
-                    targetState = resolvedFilter,
-                    transitionSpec = {
-                        // A third of the rail keeps the motion legible; a
-                        // full-width slide would put the incoming cards under
-                        // the reader's thumb before they settle. Enter and
-                        // exit mirror, so the swap reads as one movement.
-                        val fromOrdinal = initialState?.ordinal ?: -1
-                        val toOrdinal = targetState?.ordinal ?: -1
-                        val direction = if (toOrdinal >= fromOrdinal) 1 else -1
-                        (
-                            slideInHorizontally(
-                                animationSpec = ExpressiveMotion.FastSpatialOffset
-                            ) { width -> direction * width / 3 } +
-                            fadeIn(animationSpec = ExpressiveMotion.FastEffects)
-                        ).togetherWith(
-                            slideOutHorizontally(
-                                animationSpec = ExpressiveMotion.FastSpatialOffset
-                            ) { width -> -direction * width / 3 } +
-                            fadeOut(animationSpec = ExpressiveMotion.FastEffects)
-                        ).using(SizeTransform(clip = false))
-                    },
-                    label = "theme_song_filter",
-                    modifier = Modifier.fillMaxWidth()
-                ) { activeFilter ->
-                    val visible = themes.ofKind(activeFilter)
-                    LazyRow(
-                        // Edge-to-edge, like the cast and relations rows: the
-                        // artwork is the point, and a card row clipped at the
-                        // page inset reads as a grid that failed to fill.
-                        contentPadding = PaddingValues(horizontal = PAGE_INSET),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        // The label is the card identity unless the service
-                        // answers two themes with the same one. A repeated
-                        // key is not a doubled row: Compose throws, and the
-                        // sheet that was opening the title closes the app
-                        // instead. The position disambiguates.
-                        itemsIndexed(
-                            items = visible,
-                            key = { index, theme -> "theme_${theme.label}#$index" }
-                        ) { _, theme ->
-                            ThemeSongCard(
-                                theme = theme,
-                                artworkUrl = state.artworkUrl,
-                                onOpen = { detailTheme = theme },
-                                onPlay = {
-                                    theme.preferredVersion?.let { version ->
-                                        playingSelection = theme.playbackSelection(
-                                            version = version,
-                                            artworkUrl = state.artworkUrl
-                                        )
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = "Themes from AnimeThemes.moe",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                    modifier = Modifier
-                        .padding(horizontal = PAGE_INSET)
-                        .clickable {
-                            openExternalUrlOrCopy(context, "https://animethemes.moe/")
-                        }
-                        .testTag("theme_songs_attribution")
-                )
-            }
+            is ThemeSongsState.Loaded -> ThemeSongsRail(
+                state = state,
+                themes = themes,
+                resolvedFilter = resolvedFilter,
+                onFilterChange = { filter = it },
+                onOpen = { detailTheme = it },
+                onPlay = { playingSelection = it }
+            )
             ThemeSongsState.NotApplicable -> Unit
         }
     }
@@ -295,6 +183,163 @@ internal fun InfoThemeSongsSection(
             selection = selection,
             onDismiss = { playingSelection = null }
         )
+    }
+}
+
+/**
+ * The heading's subtitle is the only line that has an answer while the
+ * request is still out or has failed. A stale-but-present answer says it is
+ * updating (or that the update missed) next to the real counts, so the
+ * reader is never choosing between a skeleton and a lie.
+ */
+private fun themeSongsSubtitle(load: ThemeSongsState): String = when (load) {
+    ThemeSongsState.Loading -> "Finding this title's songs..."
+    ThemeSongsState.Failed -> "Theme songs did not load"
+    is ThemeSongsState.Loaded -> buildString {
+        append(load.themes.themeSongsSummary())
+        if (load.refreshFailed) {
+            append(" \u00b7 Couldn't update")
+        } else if (load.isStale) {
+            append(" \u00b7 Updating")
+        }
+    }
+    ThemeSongsState.NotApplicable -> ""
+}
+
+/**
+ * Everything below the heading for a settled answer: the kind filter (only
+ * when there is more than one kind to choose between, or a saved choice is
+ * narrowing the rail), the card rail itself, and the attribution. Split out
+ * of the section so the section reads as states and destinations, and this
+ * reads as one list.
+ */
+@Composable
+private fun ThemeSongsRail(
+    state: ThemeSongsUiState,
+    themes: List<AnimeTheme>,
+    resolvedFilter: ThemeKind?,
+    onFilterChange: (ThemeKind?) -> Unit,
+    onOpen: (AnimeTheme) -> Unit,
+    onPlay: (ThemePlaybackSelection) -> Unit
+) {
+    val context = LocalContext.current
+    val kindsPresent = ThemeKind.entries.filter { kind ->
+        themes.any { it.type == kind }
+    }
+    if (kindsPresent.size > 1 || resolvedFilter != null) {
+        ThemeSongsFilterRow(
+            kindsPresent = kindsPresent,
+            themes = themes,
+            resolvedFilter = resolvedFilter,
+            onFilterChange = onFilterChange
+        )
+    }
+
+    AnimatedContent(
+        targetState = resolvedFilter,
+        transitionSpec = {
+            // A third of the rail keeps the motion legible; a
+            // full-width slide would put the incoming cards under
+            // the reader's thumb before they settle. Enter and
+            // exit mirror, so the swap reads as one movement.
+            val fromOrdinal = initialState?.ordinal ?: -1
+            val toOrdinal = targetState?.ordinal ?: -1
+            val direction = if (toOrdinal >= fromOrdinal) 1 else -1
+            (
+                slideInHorizontally(
+                    animationSpec = ExpressiveMotion.FastSpatialOffset
+                ) { width -> direction * width / 3 } +
+                fadeIn(animationSpec = ExpressiveMotion.FastEffects)
+            ).togetherWith(
+                slideOutHorizontally(
+                    animationSpec = ExpressiveMotion.FastSpatialOffset
+                ) { width -> -direction * width / 3 } +
+                fadeOut(animationSpec = ExpressiveMotion.FastEffects)
+            ).using(SizeTransform(clip = false))
+        },
+        label = "theme_song_filter",
+        modifier = Modifier.fillMaxWidth()
+    ) { activeFilter ->
+        val visible = themes.ofKind(activeFilter)
+        LazyRow(
+            // Edge-to-edge, like the cast and relations rows: the
+            // artwork is the point, and a card row clipped at the
+            // page inset reads as a grid that failed to fill.
+            contentPadding = PaddingValues(horizontal = PAGE_INSET),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            // The label is the card identity unless the service
+            // answers two themes with the same one. A repeated
+            // key is not a doubled row: Compose throws, and the
+            // sheet that was opening the title closes the app
+            // instead. The position disambiguates.
+            itemsIndexed(
+                items = visible,
+                key = { index, theme -> "theme_${theme.label}#$index" }
+            ) { _, theme ->
+                ThemeSongCard(
+                    theme = theme,
+                    artworkUrl = state.artworkUrl,
+                    onOpen = { onOpen(theme) },
+                    onPlay = {
+                        theme.preferredVersion?.let { version ->
+                            onPlay(
+                                theme.playbackSelection(
+                                    version = version,
+                                    artworkUrl = state.artworkUrl
+                                )
+                            )
+                        }
+                    }
+                )
+            }
+        }
+    }
+    Text(
+        text = "Themes from AnimeThemes.moe",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+        modifier = Modifier
+            .padding(horizontal = PAGE_INSET)
+            .clickable {
+                openExternalUrlOrCopy(context, "https://animethemes.moe/")
+            }
+            .testTag("theme_songs_attribution")
+    )
+}
+
+/** All / Openings / Endings / Inserts, each with its live count. */
+@Composable
+private fun ThemeSongsFilterRow(
+    kindsPresent: List<ThemeKind>,
+    themes: List<AnimeTheme>,
+    resolvedFilter: ThemeKind?,
+    onFilterChange: (ThemeKind?) -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .padding(horizontal = PAGE_INSET)
+            .selectableGroup()
+            .testTag("theme_filter_row")
+    ) {
+        ThemeFilterChip(
+            label = "All",
+            count = themes.size,
+            selected = resolvedFilter == null,
+            testTag = "theme_filter_all",
+            onClick = { onFilterChange(null) }
+        )
+        kindsPresent.forEach { kind ->
+            ThemeFilterChip(
+                label = kindSectionLabel(kind),
+                count = themes.count { it.type == kind },
+                selected = resolvedFilter == kind,
+                testTag = "theme_filter_" + kind.apiType.lowercase(),
+                onClick = { onFilterChange(kind) }
+            )
+        }
     }
 }
 

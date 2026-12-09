@@ -149,6 +149,12 @@ open class AnimeThemesApi(
                 // continued. The pause honours Retry-After when sent.
                 delayRetry(attempt, retryAfterMillis)
             }
+            // Unreachable: the loop above only leaves through the
+            // `return@withContext` on a parsed answer or a throw. It is
+            // here because a `while (true)` block has type Unit, so without
+            // a final expression this lambda reads as returning Unit (the
+            // compile error that shipped once, not a style preference).
+            throw IOException("AnimeThemes retry loop ended without an answer")
         }
 
     /**
@@ -158,7 +164,7 @@ open class AnimeThemesApi(
      */
     private suspend fun delayRetry(attempt: Int, retryAfterMillis: Long?) {
         val wait = retryAfterMillis?.coerceIn(0, MAX_RETRY_AFTER_MILLIS)
-            ?: (RETRY_BASE_MILLIS shl (attempt - 1)).coerceAtMost(MAX_RETRY_AFTER_MILLIS)
+            ?: (RETRY_BASE_MILLIS shl attempt - 1).coerceAtMost(MAX_RETRY_AFTER_MILLIS)
         if (wait > 0) delay(wait)
     }
 
