@@ -78,8 +78,10 @@ class InfoBackdropWiringTest {
                 file.contains("InfoBackdropSource.OFF")
         )
         assertTrue(
-            "the blur choice never becomes a blur radius",
-            file.contains(".blur(resolvedRadius)")
+            "the blur choice becomes a draw-phase render effect, applied from " +
+                "the animated radius inside the artwork layer - reading it in " +
+                "composition recomposed the whole backdrop every spring frame",
+            file.contains("BlurEffect(blurRadius") && file.contains("radius.value")
         )
         assertTrue(
             "the wash behind the cards uses a hard-coded colour rather than the " +
