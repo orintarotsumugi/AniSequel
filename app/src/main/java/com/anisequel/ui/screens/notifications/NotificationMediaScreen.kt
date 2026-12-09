@@ -151,11 +151,6 @@ internal fun NotificationMediaScreen(
             onOpenStaff = profiles.onOpenStaff
         )
 
-        // The person page, over this title. An appearance tap replaces the
-        // title with the appearance's, through the same `navigated` the
-        // detail sheet's own relations use.
-        profiles.Sheet { appearance -> navigated = appearance.toMediaNode() }
-
         // The studio route is on top; this screen only has to stop drawing a
         // spinner while it waits to come back.
         loaded != null -> Box(modifier = modifier.fillMaxSize())
@@ -174,6 +169,13 @@ internal fun NotificationMediaScreen(
             ExpressiveLoadingIndicator(modifier = Modifier.size(36.dp))
         }
     }
+
+    // The person page, over this title. Drawn after the `when` rather than
+    // inside its branch - a statement there ends the branch, and the branches
+    // after it stop parsing as branches. An appearance tap replaces the
+    // title with the appearance's, through the same `navigated` the detail
+    // sheet's own relations use.
+    profiles.Sheet { appearance -> navigated = appearance.toMediaNode() }
 }
 
 @Composable
