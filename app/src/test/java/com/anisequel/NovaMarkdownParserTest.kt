@@ -511,10 +511,18 @@ class NovaMarkdownParserTest {
     }
 
     @Test
-    fun `encoded script tags are stripped after decoding`() {
+    fun `encoded markup is inert text, not a tag and not deleted words`() {
+        // `&lt;script&gt;` used to be decoded and then stripped in a second
+        // pass, deleting the author's text. Decoded angle brackets now
+        // arrive escaped (`\<`), so the inline scanner reads them as the
+        // literal characters: visible, exactly as AniList shows them, and
+        // incapable of becoming markup in a native renderer.
         val blocks = NovaMarkdown.parse("&lt;script&gt;alert(1)&lt;/script&gt;Hello")
 
-        assertEquals("Hello", (blocks.single() as NovaBlock.Paragraph).inlines.novaPlainText())
+        assertEquals(
+            "<script>alert(1)</script>Hello",
+            (blocks.single() as NovaBlock.Paragraph).inlines.novaPlainText()
+        )
     }
 
     @Test

@@ -58,7 +58,9 @@ internal val HTML_COMMENT = Regex("""<!--[\s\S]*?-->""")
 internal val HTML_SCRIPT = Regex("""<script\b[\s\S]*?</script\s*>""", RegexOption.IGNORE_CASE)
 internal val HTML_STYLE = Regex("""<style\b[\s\S]*?</style\s*>""", RegexOption.IGNORE_CASE)
 internal val HTML_BREAK = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
-internal val HTML_ENTITY = Regex("""&(#x?[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]+);""")
+// `#[xX]?`: the hexadecimal marker is case-insensitive in HTML, and the
+// lowercase-only spelling left `&#X42;` undecoded as literal text.
+internal val HTML_ENTITY = Regex("""&(#[xX]?[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]+);""")
 
 /** Collapses 4+ blank lines to one break, per [normalizeNovaSource]. Hoisted: the parser runs per rendered document, and a compiled pattern was rebuilt on every call. */
 internal val NEWLINE_RUN = Regex("""\n{4,}""")
@@ -94,12 +96,13 @@ internal fun normalizeNovaSource(source: String): String {
     text = HTML_SCRIPT.replace(text, "")
     text = HTML_STYLE.replace(text, "")
     text = decodeNovaEntities(text)
-    // Decoding has to happen before the second pass: `&lt;script&gt;` is still
-    // script once the browser-shaped text is decoded, and stripping only the
-    // literal tag leaves the payload for the inline scanner to read as prose.
-    text = HTML_COMMENT.replace(text, "")
-    text = HTML_SCRIPT.replace(text, "")
-    text = HTML_STYLE.replace(text, "")
+    // No second strip after decoding. A decoded `<`/`>` arrives as `\<`/`\>`
+    // (see [decodeNovaEntities]), which no tag pattern matches and which the
+    // inline scanner reads as the literal character - so `&lt;script&gt;` is
+    // inert text the author can see, exactly as AniList shows it, instead
+    // of markup. The old second pass deleted that text outright, which
+    // protected against a payload this renderer could never execute while
+    // silently discarding the author's words.
     text = HTML_BREAK.replace(text, "\n")
     // Three or more blank lines are one paragraph break; two is already one.
     text = text.replace(NEWLINE_RUN, "\n\n\n")
@@ -110,7 +113,7 @@ private fun decodeNovaEntities(text: String): String {
     if (!text.contains('&')) return text
     return HTML_ENTITY.replace(text) { match ->
         val body = match.groupValues[1]
-        if (body.startsWith("#")) {
+        val decoded = if (body.startsWith("#")) {
             val code = if (body.startsWith("#x") || body.startsWith("#X")) {
                 body.drop(2).toIntOrNull(16)
             } else {
@@ -124,7 +127,49 @@ private fun decodeNovaEntities(text: String): String {
         } else {
             NAMED_ENTITIES[body.lowercase(Locale.ROOT)] ?: match.value
         }
+        // Decoded text stays inert: a `<` an entity produced is prose, not
+        // the start of a tag, so it is escaped with the same backslash the
+        // inline scanner already honours (`\<` reads as a literal `<`).
+        // Without this, `&lt;b&gt;bold&lt;/b&gt;` rendered bold - markup the
+        // author wrote as text, which AniList shows as text. A decoded
+        // backslash is escaped for the same reason: `&#92;*` must not turn
+        // the following `*` into an escape sequence. Code blocks restore
+        // these via [unescapeNovaCodeSentinels].
+        when (decoded) {
+            "<" -> "\\<"
+            ">" -> "\\>"
+            "\\" -> "\\\\"
+            else -> decoded
+        }
     }
+}
+
+/**
+ * Restores the characters [decodeNovaEntities] escaped, for code content.
+ *
+ * A fence is literal text, so `&lt;b&gt;` in one must display as `<b>`, not
+ * as `\<b\>`. An authored `\<` inside a fence is indistinguishable from a
+ * decoded one after normalisation and also loses its backslash; that is
+ * the one place the sentinel costs fidelity, and it only ever shows a
+ * decoded character where the author typed an escape for the same one.
+ */
+private fun unescapeNovaCodeSentinels(text: String): String {
+    if (!text.contains('\\')) return text
+    val out = StringBuilder(text.length)
+    var i = 0
+    while (i < text.length) {
+        val char = text[i]
+        if (char == '\\' && i + 1 < text.length &&
+            (text[i + 1] == '<' || text[i + 1] == '>' || text[i + 1] == '\\')
+        ) {
+            out.append(text[i + 1])
+            i += 2
+        } else {
+            out.append(char)
+            i++
+        }
+    }
+    return out.toString()
 }
 
 // ---------------------------------------------------------------------------
@@ -176,7 +221,7 @@ private fun continuesNovaAnchor(trimmed: String): Boolean =
 private fun startsNovaTextBlock(raw: String, trimmed: String): Boolean =
     FENCE.matches(trimmed) ||
         ATX_HEADING.matches(trimmed) ||
-        HORIZONTAL_RULE.matches(trimmed) ||
+        isNovaHorizontalRule(trimmed) ||
         HTML_HR.matches(trimmed) ||
         trimmed.startsWith(">") ||
         SUBTEXT_ITEM.matches(trimmed) ||
@@ -306,8 +351,9 @@ private fun parseNovaHeadingBlock(
     val trimmed = line.trim()
 
     if (trimmed.equals(TILDE_CENTER, true) || trimmed.equals("~~~center", true)) {
-        val (body, next) = collectUntilToken(lines, start + 1, TILDE_CENTER)
-        return parseAligned(body, NovaAlign.Center, depth + 1) to next
+        val (body, suffix, next) = collectUntilToken(lines, start + 1, TILDE_CENTER)
+        return parseAligned(body, NovaAlign.Center, depth + 1) +
+            novaSuffixBlocks(suffix, align, depth + 1) to next
     }
 
     val singleTilde = SINGLE_TILDE_CENTER.matchEntire(trimmed)
@@ -319,7 +365,7 @@ private fun parseNovaHeadingBlock(
         ) to start + 1
     }
 
-    val center = readNovaCenterBlock(lines, start, trimmed, depth)
+    val center = readNovaCenterBlock(lines, start, trimmed, align, depth)
     if (center != null) return center
     val fence = readNovaFenceBlock(lines, start, line, align)
     if (fence != null) return fence
@@ -330,11 +376,11 @@ private fun parseNovaHeadingBlock(
     if (atx != null) {
         val level = atx.groupValues[1].length.coerceAtMost(6)
         return listOf(
-            NovaBlock.Heading(level, parseNovaInlineLine(atx.groupValues[2]), align)
+            NovaBlock.Heading(level, parseNovaInlinesNormalized(atx.groupValues[2]), align)
         ) to start + 1
     }
 
-    if (HORIZONTAL_RULE.matches(trimmed) || HTML_HR.matches(trimmed)) {
+    if (isNovaHorizontalRule(trimmed) || HTML_HR.matches(trimmed)) {
         return listOf(NovaBlock.Rule) to start + 1
     }
     return null
@@ -344,6 +390,7 @@ private fun readNovaCenterBlock(
     lines: List<String>,
     start: Int,
     trimmed: String,
+    align: NovaAlign,
     depth: Int
 ): Pair<List<NovaBlock>, Int>? {
     val centerOpen = CENTER_OPEN.matchEntire(trimmed) ?: return null
@@ -357,13 +404,15 @@ private fun readNovaCenterBlock(
         ).toMutableList()
         val after = first.substring(inlineClose + CENTER_CLOSE.length).trim()
         if (after.isNotEmpty()) {
-            blocks += parseAligned(after, NovaAlign.Center, depth + 1)
+            // Outside the centre again: the inherited alignment, not Center.
+            blocks += parseNovaBlocks(after.lines(), align, depth + 1)
         }
         return blocks to start + 1
     }
-    val (body, next) = collectUntilToken(lines, start + 1, CENTER_CLOSE)
+    val (body, suffix, next) = collectUntilToken(lines, start + 1, CENTER_CLOSE)
     val content = listOf(first).filter { it.isNotBlank() } + body.lines()
-    return parseAligned(content.joinToString("\n"), NovaAlign.Center, depth + 1) to next
+    return parseAligned(content.joinToString("\n"), NovaAlign.Center, depth + 1) +
+        novaSuffixBlocks(suffix, align, depth + 1) to next
 }
 
 private fun readNovaFenceBlock(
@@ -382,7 +431,11 @@ private fun readNovaFenceBlock(
         j++
     }
     val next = if (j < lines.size) j + 1 else j
-    return listOf(NovaBlock.Code(language, code.joinToString("\n"), align)) to next
+    // A fence is literal: entities decoded during normalisation show as
+    // the characters they mean, not as their `\<` escape sentinels.
+    return listOf(
+        NovaBlock.Code(language, unescapeNovaCodeSentinels(code.joinToString("\n")), align)
+    ) to next
 }
 
 private fun readNovaSetextBlock(
@@ -392,16 +445,16 @@ private fun readNovaSetextBlock(
     align: NovaAlign
 ): Pair<List<NovaBlock>, Int>? {
     val underlined = lines.getOrNull(start + 1)?.trim() ?: return null
-    val isTitleLine = !startsNovaBlock(lines, start) && !HORIZONTAL_RULE.matches(trimmed)
+    val isTitleLine = !startsNovaBlock(lines, start) && !isNovaHorizontalRule(trimmed)
     if (!isTitleLine) return null
     if (SETEXT_H1.matches(underlined)) {
         return listOf(
-            NovaBlock.Heading(1, parseNovaInlineLine(trimmed), align)
+            NovaBlock.Heading(1, parseNovaInlinesNormalized(trimmed), align)
         ) to start + 2
     }
     if (SETEXT_H2.matches(underlined)) {
         return listOf(
-            NovaBlock.Heading(2, parseNovaInlineLine(trimmed), align)
+            NovaBlock.Heading(2, parseNovaInlinesNormalized(trimmed), align)
         ) to start + 2
     }
     return null
@@ -418,12 +471,11 @@ private fun parseNovaHtmlBlock(
 
     val htmlSpoiler = readHtmlSpoiler(lines, start, align, depth)
     if (htmlSpoiler != null) {
-        return listOf(htmlSpoiler.first) to htmlSpoiler.second
+        return htmlSpoiler
     }
 
     if (isLegacySpoilerStart(trimmed)) {
-        val legacy = readLegacySpoiler(lines, start, align, depth)
-        return listOf(legacy.first) to legacy.second
+        return readLegacySpoiler(lines, start, align, depth)
     }
 
     // `<escape>` is a block here, not just an inline span. A bare AniList URL or
@@ -460,22 +512,25 @@ private fun readNovaQuoteBlock(
 ): Pair<List<NovaBlock>, Int>? {
     val quote = HTML_QUOTE.matchEntire(first) ?: return null
     val inner = quote.groupValues[1]
-    if (inner.contains("</blockquote", ignoreCase = true)) {
+    val inlineClose = inner.indexOf("</blockquote", ignoreCase = true)
+    if (inlineClose >= 0) {
+        val tagEnd = inner.indexOf('>', inlineClose)
+        val suffix = if (tagEnd >= 0) inner.substring(tagEnd + 1) else ""
         return listOf(
             NovaBlock.Quote(
-                parseNovaBlocks(inner.substringBefore("</blockquote", "").lines(), align, depth + 1),
+                parseNovaBlocks(inner.substring(0, inlineClose).lines(), align, depth + 1),
                 align
             )
-        ) to start + 1
+        ) + novaSuffixBlocks(suffix, align, depth + 1) to start + 1
     }
-    val (body, next) = collectUntilToken(lines, start + 1, "</blockquote>")
+    val (body, suffix, next) = collectUntilToken(lines, start + 1, "</blockquote>")
     val content = listOf(inner).filter { it.isNotBlank() } + body.lines()
     return listOf(
         NovaBlock.Quote(
             parseNovaBlocks(content.joinToString("\n").lines(), align, depth + 1),
             align
         )
-    ) to next
+    ) + novaSuffixBlocks(suffix, align, depth + 1) to next
 }
 
 /** `<pre>` as a plain code block, with the tags stripped from its body. */
@@ -487,14 +542,21 @@ private fun readNovaPreBlock(
 ): Pair<List<NovaBlock>, Int>? {
     val pre = HTML_PRE.matchEntire(first) ?: return null
     val inner = pre.groupValues[1]
-    if (inner.contains("</pre", ignoreCase = true)) {
-        return listOf(
-            NovaBlock.Code(null, HTML_TAG.replace(inner.substringBefore("</pre"), ""), align)
-        ) to start + 1
+    val inlineClose = inner.indexOf("</pre", ignoreCase = true)
+    if (inlineClose >= 0) {
+        val tagEnd = inner.indexOf('>', inlineClose)
+        val suffix = if (tagEnd >= 0) inner.substring(tagEnd + 1) else ""
+        val code = unescapeNovaCodeSentinels(
+            HTML_TAG.replace(inner.substring(0, inlineClose), "")
+        )
+        return listOf(NovaBlock.Code(null, code, align)) +
+            novaSuffixBlocks(suffix, align, 0) to start + 1
     }
-    val (body, next) = collectUntilToken(lines, start + 1, "</pre>")
+    val (body, suffix, next) = collectUntilToken(lines, start + 1, "</pre>")
     val content = (listOf(inner) + body.lines()).joinToString("\n")
-    return listOf(NovaBlock.Code(null, HTML_TAG.replace(content, ""), align)) to next
+    val code = unescapeNovaCodeSentinels(HTML_TAG.replace(content, ""))
+    return listOf(NovaBlock.Code(null, code, align)) +
+        novaSuffixBlocks(suffix, align, 0) to next
 }
 
 /** `<ul>`/`<ol>` as a bullet list. */
@@ -507,18 +569,20 @@ private fun readNovaHtmlListBlock(
     val list = HTML_LIST.matchEntire(first) ?: return null
     val ordered = list.groupValues[1].equals("ol", ignoreCase = true)
     val closeToken = if (ordered) "</ol>" else "</ul>"
-    val (body, next) = if (first.contains(closeToken, ignoreCase = true)) {
-        "" to start + 1
+    val (body, suffix, next) = if (first.contains(closeToken, ignoreCase = true)) {
+        val at = first.indexOf(closeToken, ignoreCase = true)
+        Triple("", first.substring(at + closeToken.length), start + 1)
     } else {
         collectUntilToken(lines, start + 1, closeToken)
     }
     val source = (listOf(first) + body.lines()).joinToString("\n")
     val items = HTML_LI.findAll(source).map { item ->
         NovaListItem(
-            listOf(NovaBlock.Paragraph(parseNovaInlineLine(item.groupValues[1].trim())))
+            listOf(NovaBlock.Paragraph(parseNovaInlinesNormalized(item.groupValues[1].trim())))
         )
     }.toList()
-    return listOf(NovaBlock.BulletList(ordered, 1, items, align)) to next
+    return listOf(NovaBlock.BulletList(ordered, 1, items, align)) +
+        novaSuffixBlocks(suffix, align, 0) to next
 }
 
 /** `<p>`/`<div>` with an alignment attribute, parsed as a sub-document. */
@@ -536,11 +600,13 @@ private fun readNovaAlignBlock(
     val close = "</$tag>"
     val inlineClose = inner.indexOf(close, ignoreCase = true)
     if (inlineClose >= 0) {
-        return parseAligned(inner.substring(0, inlineClose), innerAlign, depth + 1) to start + 1
+        return parseAligned(inner.substring(0, inlineClose), innerAlign, depth + 1) +
+            novaSuffixBlocks(inner.substring(inlineClose + close.length), align, depth + 1) to start + 1
     }
-    val (body, next) = collectUntilToken(lines, start + 1, close)
+    val (body, suffix, next) = collectUntilToken(lines, start + 1, close)
     val content = listOf(inner).filter { it.isNotBlank() } + body.lines()
-    return parseAligned(content.joinToString("\n"), innerAlign, depth + 1) to next
+    return parseAligned(content.joinToString("\n"), innerAlign, depth + 1) +
+        novaSuffixBlocks(suffix, align, depth + 1) to next
 }
 
 /** Reads `<escape>…</escape>` as one literal paragraph. */
@@ -577,7 +643,7 @@ private fun readNovaEscapeBlock(
     val inlines = mutableListOf<NovaInline>(NovaInline.Text(literal.toString().trim('\n')))
     // Keep the leading space of text after `</escape>`: trimming it glues the
     // two halves into one word ("literaland more").
-    if (rest.isNotBlank()) inlines += parseNovaInlineLine(rest.trimEnd())
+    if (rest.isNotBlank()) inlines += parseNovaInlinesNormalized(rest.trimEnd())
     return listOf(NovaBlock.Paragraph(inlines, align)) to next
 }
 
@@ -608,7 +674,7 @@ private fun parseNovaStructuredBlock(
     val subtext = SUBTEXT_ITEM.matchEntire(trimmed)
     if (subtext != null) {
         return listOf(
-            NovaBlock.Subtext(parseNovaInlineLine(subtext.groupValues[1]), align)
+            NovaBlock.Subtext(parseNovaInlinesNormalized(subtext.groupValues[1]), align)
         ) to start + 1
     }
 
@@ -650,7 +716,7 @@ private fun parseNovaStructuredBlock(
         return listOf(list) to next
     }
 
-    val table = parseNovaTable(lines, start) { parseNovaInlineLine(it) }
+    val table = parseNovaTable(lines, start) { parseNovaInlinesNormalized(it) }
     if (table != null) {
         return listOf(table.first.copy(align = align)) to table.second
     }
@@ -685,7 +751,19 @@ private fun parseNovaStructuredBlock(
 private fun parseAligned(source: String, align: NovaAlign, depth: Int): List<NovaBlock> =
     parseNovaBlocks(source.lines(), align, depth).map { it.novaAligned(align) }
 
-private fun NovaBlock.novaAligned(align: NovaAlign): NovaBlock = when (this) {
+private fun NovaBlock.novaAligned(align: NovaAlign): NovaBlock {
+    // Nearest declaration wins: a block that already carries a non-default
+    // alignment got it from its own `align=` inside this container, and
+    // stamping the parent's over it made `<p align="right">` inside a
+    // `<center>` centred - the child explicitly overriding the parent is
+    // the whole point of nesting alignments. An explicit `left` reads the
+    // same as the default here (Start), so that one case still inherits;
+    // the HTML converter keeps it, because it stamps at conversion time.
+    if (this.align != NovaAlign.Start) return this
+    return novaAlignedCopy(align)
+}
+
+private fun NovaBlock.novaAlignedCopy(align: NovaAlign): NovaBlock = when (this) {
     is NovaBlock.Heading -> copy(align = align)
     is NovaBlock.Paragraph -> copy(align = align)
     is NovaBlock.Subtext -> copy(align = align)
@@ -709,7 +787,7 @@ private fun NovaBlock.novaAligned(align: NovaAlign): NovaBlock = when (this) {
  */
 private fun paragraphBlocks(text: String, align: NovaAlign): List<NovaBlock> {
     if (text.isBlank()) return emptyList()
-    val (kept, links) = splitNovaMediaLinks(parseNovaInlineLine(text))
+    val (kept, links) = splitNovaMediaLinks(parseNovaInlinesNormalized(text))
     val blocks = mutableListOf<NovaBlock>()
     if (kept.isNotEmpty()) {
         blocks += NovaBlock.Paragraph(kept, align)
@@ -720,12 +798,20 @@ private fun paragraphBlocks(text: String, align: NovaAlign): List<NovaBlock> {
     return blocks
 }
 
-/** The lines of a container up to [token], and the index just past it. */
+/**
+ * The lines of a container up to [token], what follows the token on its
+ * line, and the index just past that line.
+ *
+ * The suffix matters: `</center> and a tail` carries prose after the close,
+ * and dropping it because the container reader only wanted the body is how
+ * a line of a bio disappears. Every container reader appends the suffix as
+ * blocks in its own alignment (see [novaSuffixBlocks]).
+ */
 internal fun collectUntilToken(
     lines: List<String>,
     start: Int,
     token: String
-): Pair<String, Int> {
+): Triple<String, String, Int> {
     val body = mutableListOf<String>()
     var i = start
     while (i < lines.size) {
@@ -733,13 +819,30 @@ internal fun collectUntilToken(
         val at = line.indexOf(token, ignoreCase = true)
         if (at >= 0) {
             if (at > 0) body += line.substring(0, at)
-            return body.joinToString("\n") to i + 1
+            return Triple(body.joinToString("\n"), line.substring(at + token.length), i + 1)
         }
         body += line
         i++
     }
-    return body.joinToString("\n") to i
+    return Triple(body.joinToString("\n"), "", i)
 }
+
+/**
+ * Blocks written after a container's close token, in the alignment that
+ * was in force *outside* the container.
+ *
+ * The suffix of `<center>x</center> tail` is not centred: the centre ended
+ * at its close tag. Parsing it as part of the centred body left-aligned it
+ * against its neighbours in the very way the alignment suffix exists to
+ * avoid, and dropping it (the older behaviour) lost the words entirely.
+ */
+internal fun novaSuffixBlocks(
+    suffix: String,
+    align: NovaAlign,
+    depth: Int
+): List<NovaBlock> =
+    if (suffix.isBlank()) emptyList()
+    else parseNovaBlocks(suffix.lines(), align, depth)
 
 private fun novaAlignFrom(attrs: String): NovaAlign? {
     val value = ALIGN_ATTR.find(attrs)?.groupValues?.get(1)

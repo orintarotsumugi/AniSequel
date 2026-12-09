@@ -91,29 +91,20 @@ internal fun ProfileSocialActions(
     var plusOpen by rememberSaveable(username) { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // The second direction, stated in words: "Follows you" is not "Mutual",
-        // and neither is visible from the follow button alone - the button says
-        // what the viewer does, this line says what they do back.
-        if (followState.isFollower) {
-            Text(
-                text = if (followState.isMutual) {
-                    "You follow each other"
-                } else {
-                    "Follows you"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("profile_relationship")
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
+        // The second direction is stated by the relationship badge in the
+        // header's identity row, not repeated here: the button says what the
+        // viewer does, the badge says what they do back, and two copies of
+        // that sentence on one screen would argue over which is stale.
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (followState.isFollowing) {
+            if (followState.isFollowing || followState.followRequested) {
+                // Requested shares the Following face: the viewer has done the
+                // asking either way, and a filled button for a request still
+                // waiting on approval would claim the follow already exists.
                 FilledTonalButton(
                     onClick = onRequestToggle,
                     enabled = !followState.isPending,
@@ -123,7 +114,8 @@ internal fun ProfileSocialActions(
                         .testTag("profile_follow_button")
                 ) {
                     FollowButtonContent(
-                        following = true,
+                        following = followState.isFollowing,
+                        requested = followState.followRequested && !followState.isFollowing,
                         pending = followState.isPending
                     )
                 }
@@ -185,17 +177,30 @@ internal fun ProfileSocialActions(
 
     if (followState.confirming) {
         val following = followState.isFollowing
+        // A pending request toggles the same AniList way - tapping again
+        // withdraws it - so the dialog has to say that, not the unfollow
+        // story: nothing is in the feed yet to remove.
+        val requested = followState.followRequested && !following
         AlertDialog(
             onDismissRequest = onCancelToggle,
             title = {
-                Text(if (following) "Unfollow $username?" else "Follow $username?")
+                Text(
+                    when {
+                        requested -> "Cancel follow request?"
+                        following -> "Unfollow $username?"
+                        else -> "Follow $username?"
+                    }
+                )
             },
             text = {
                 Text(
-                    if (following) {
-                        "Their activity will no longer appear in your following feed."
-                    } else {
-                        "Their activity will appear in your following feed."
+                    when {
+                        requested ->
+                            "$username has not accepted yet. Cancelling withdraws the request."
+                        following ->
+                            "Their activity will no longer appear in your following feed."
+                        else ->
+                            "Their activity will appear in your following feed."
                     }
                 )
             },
@@ -204,7 +209,13 @@ internal fun ProfileSocialActions(
                     onClick = onConfirmToggle,
                     modifier = Modifier.testTag("profile_follow_confirm")
                 ) {
-                    Text(if (following) "Remove" else "Follow")
+                    Text(
+                        when {
+                            requested -> "Cancel request"
+                            following -> "Remove"
+                            else -> "Follow"
+                        }
+                    )
                 }
             },
             dismissButton = {
@@ -237,7 +248,11 @@ internal fun ProfileSocialActions(
 
 /** The follow button's face: its glyph, its pending spinner and its word. */
 @Composable
-private fun FollowButtonContent(following: Boolean, pending: Boolean) {
+private fun FollowButtonContent(
+    following: Boolean,
+    requested: Boolean = false,
+    pending: Boolean
+) {
     if (pending) {
         ExpressiveLoadingIndicator(
             modifier = Modifier
@@ -257,7 +272,13 @@ private fun FollowButtonContent(following: Boolean, pending: Boolean) {
         )
         Spacer(modifier = Modifier.width(8.dp))
     }
-    Text(if (following) "Following" else "Follow")
+    Text(
+        when {
+            requested -> "Requested"
+            following -> "Following"
+            else -> "Follow"
+        }
+    )
 }
 
 /**
