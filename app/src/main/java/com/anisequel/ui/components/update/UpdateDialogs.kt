@@ -5,18 +5,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.anisequel.ui.components.icons.Icons
 import com.anisequel.ui.components.icons.outlined.NewReleases
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.anisequel.data.update.UpdateManifest
 import com.anisequel.data.update.formatBytes
 import com.anisequel.data.update.formatRate
 import com.anisequel.data.update.parseReleaseNotes
@@ -43,6 +50,17 @@ import com.anisequel.ui.components.ReleaseNotes
  * It deliberately offers *Later* as the equal-weight negative. An app that can
  * nag about updates on every launch is an app people stop opening, and this one
  * is a sideloaded APK the user updates when they choose.
+ *
+ * The one exception is a release the publisher marked important (the
+ * manifest's `min_version_code` floor, above this build): it takes the
+ * whole screen instead of a dialog ([RequiredUpdateScreen]) - no
+ * *Later*, no outside tap, no Back - and the same block holds through
+ * downloading, the permission detour and install. That is the
+ * whole of what "required" means here - the app cannot install anything
+ * itself, so the one honest enforcement available is that this prompt
+ * does not go away. A build that cannot reach the network still cannot
+ * be forced, and is not claimed to be: it simply finds this prompt again
+ * on the next launch that can check.
  */
 @Composable
 fun UpdatePromptHost(controller: UpdateController) {
@@ -64,7 +82,23 @@ fun UpdatePromptHost(controller: UpdateController) {
     } ?: return
 
     val downloading = state is UpdateUiState.Downloading
+    val required = when (state) {
+        is UpdateUiState.Available -> state.required
+        is UpdateUiState.Downloading -> state.required
+        is UpdateUiState.ReadyToInstall -> state.required
+        is UpdateUiState.NeedsInstallPermission -> state.required
+        else -> false
+    }
 
+    if (required) {
+        RequiredUpdateScreen(
+            state = state,
+            manifest = manifest,
+            controller = controller,
+            downloading = downloading,
+            onNeedsPermission = { showPermissionGuide = true }
+        )
+    } else {
     AlertDialog(
         // A download in flight cannot be dismissed by tapping outside.
         //
@@ -94,6 +128,66 @@ fun UpdatePromptHost(controller: UpdateController) {
                     style = MaterialTheme.typography.bodyMedium
                 )
 
+                UpdatePromptBody(state, manifest, controller)
+
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    performUpdateAction(state, controller, onNeedsPermission = { showPermissionGuide = true })
+                },
+                enabled = !downloading,
+                modifier = Modifier.testTag("update_prompt_confirm")
+            ) {
+                Text(updateConfirmLabel(state))
+            }
+        },
+        // No counterpart on the required screen below: a greyed-out
+        // *Later* that does nothing is a control lying about being a
+        // control, and that screen's copy already said the update is
+        // required - the button would only contradict it.
+        dismissButton = {
+            // Disabled for the same reason `onDismissRequest` is: there is no way
+            // to cancel the transfer, so offering this would be offering
+            // something other than what it says.
+            TextButton(
+                onClick = { controller.reset() },
+                enabled = !downloading,
+                modifier = Modifier.testTag("update_prompt_dismiss")
+            ) { Text("Later") }
+        }
+    )
+    }
+
+    if (showPermissionGuide) {
+        InstallPermissionGuideDialog(
+            manufacturer = Build.MANUFACTURER,
+            onOpenSettings = {
+                showPermissionGuide = false
+                controller.requestInstallPermission()
+            },
+            onDismiss = { showPermissionGuide = false }
+        )
+    }
+}
+
+/**
+ * Everything under the prompt's first sentence: size, the real release
+ * notes, download progress, the permission hint, the last failure's
+ * notice and the release-page link.
+ *
+ * Extracted because the required-update screen below draws the same
+ * document full-screen - two copies of the notes block would drift the
+ * first time one of them changed, and the reader deciding whether to
+ * update must see the same sentences in both shapes.
+ */
+@Composable
+private fun UpdatePromptBody(
+    state: UpdateUiState,
+    manifest: UpdateManifest,
+    controller: UpdateController
+) {
                 if (manifest.sizeBytes != null) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
@@ -187,66 +281,130 @@ fun UpdatePromptHost(controller: UpdateController) {
                         modifier = Modifier.testTag("update_prompt_release_page")
                     ) { Text("Open the release page") }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    when (state) {
-                        is UpdateUiState.Available -> controller.download()
-                        is UpdateUiState.ReadyToInstall -> controller.install()
-                        // The steps, not the jump: this is the one place in the app
-                        // that sends the user into another app's screens, and those
-                        // screens are named differently on every manufacturer's build.
-                        // Landing them in Settings with no idea what to tap is how an
-                        // update becomes "this app can't install".
-                        is UpdateUiState.NeedsInstallPermission -> showPermissionGuide = true
-                        else -> Unit
-                    }
-                },
-                enabled = !downloading,
-                modifier = Modifier.testTag("update_prompt_confirm")
-            ) {
-                Text(
-                    when (state) {
-                        is UpdateUiState.ReadyToInstall -> "Install"
-                        // Once the hand-off has been offered, the button says so: the
-                        // reader has been to that screen already, and what they need is
-                        // the way back to it.
-                        is UpdateUiState.NeedsInstallPermission ->
-                            if (state.sentToSettings) "Open settings again" else "Open settings"
+}
 
-                        // Asking for a download that is already running reads as
-                        // though the tap did nothing, which it did.
-                        is UpdateUiState.Downloading -> "Downloading…"
 
-                        else -> "Download & install"
-                    }
-                )
-            }
-        },
-        dismissButton = {
-            // Disabled for the same reason `onDismissRequest` is: there is no way
-            // to cancel the transfer, so offering this would be offering
-            // something other than what it says.
-            TextButton(
-                onClick = { controller.reset() },
-                enabled = !downloading,
-                modifier = Modifier.testTag("update_prompt_dismiss")
-            ) { Text("Later") }
-        }
-    )
-
-    if (showPermissionGuide) {
-        InstallPermissionGuideDialog(
-            manufacturer = Build.MANUFACTURER,
-            onOpenSettings = {
-                showPermissionGuide = false
-                controller.requestInstallPermission()
-            },
-            onDismiss = { showPermissionGuide = false }
+/**
+ * The important-release prompt: the whole screen, until the update is taken.
+ *
+ * Full-screen rather than a bigger dialog, because a dialog a user must
+ * repeatedly dismiss is a suggestion with better marketing. The
+ * publisher marked this release important - the manifest's
+ * `min_version_code` floor is above the installed build - and the screen
+ * says so in its title before it says anything else. There is
+ * deliberately no dismiss affordance of any kind: no *Later*, Back and
+ * outside touches are refused by the dialog properties themselves (not
+ * merely by an ignored callback, so there is no window in which the
+ * prompt has gone but the state has not), and the one button continues
+ * the same flow the dialog's confirm button drives - including staying
+ * blocked, with its failure notice, if the download fails (see
+ * `UpdateController.download`).
+ *
+ * What this cannot do is install anything, or reach a phone that cannot
+ * reach GitHub. Android asks the user to confirm every install anyway;
+ * the screen's job is only to still be here, full-screen, on every
+ * launch until they have.
+ */
+@Composable
+private fun RequiredUpdateScreen(
+    state: UpdateUiState,
+    manifest: UpdateManifest,
+    controller: UpdateController,
+    downloading: Boolean,
+    onNeedsPermission: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = { /* Refused: no dismiss affordance exists to honour. */ },
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
         )
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize().testTag("update_prompt_required"),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 40.dp, bottom = 16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.NewReleases,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(40.dp)
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Text(
+                        text = "Important update required",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("update_prompt_required_title")
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "AniSequel ${manifest.version} is an important " +
+                            "update and is required to keep using AniSequel. " +
+                            "Please download and install it to continue.",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    UpdatePromptBody(state, manifest, controller)
+                }
+                Button(
+                    onClick = { performUpdateAction(state, controller, onNeedsPermission) },
+                    enabled = !downloading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 32.dp)
+                        .testTag("update_prompt_confirm")
+                ) {
+                    Text(updateConfirmLabel(state))
+                }
+            }
+        }
     }
+}
+
+/** What the prompt's one button does in each state. */
+private fun performUpdateAction(
+    state: UpdateUiState,
+    controller: UpdateController,
+    onNeedsPermission: () -> Unit
+) {
+    when (state) {
+        is UpdateUiState.Available -> controller.download()
+        is UpdateUiState.ReadyToInstall -> controller.install()
+        // The steps, not the jump: this is the one place in the app
+        // that sends the user into another app's screens, and those
+        // screens are named differently on every manufacturer's build.
+        // Landing them in Settings with no idea what to tap is how an
+        // update becomes "this app can't install".
+        is UpdateUiState.NeedsInstallPermission -> onNeedsPermission()
+        else -> Unit
+    }
+}
+
+/** The prompt button's label in each state. */
+private fun updateConfirmLabel(state: UpdateUiState): String = when (state) {
+    is UpdateUiState.ReadyToInstall -> "Install"
+    // Once the hand-off has been offered, the button says so: the
+    // reader has been to that screen already, and what they need is
+    // the way back to it.
+    is UpdateUiState.NeedsInstallPermission ->
+        if (state.sentToSettings) "Open settings again" else "Open settings"
+
+    // Asking for a download that is already running reads as
+    // though the tap did nothing, which it did.
+    is UpdateUiState.Downloading -> "Downloading…"
+
+    else -> "Download & install"
 }
 
 /**
@@ -339,6 +497,7 @@ private const val APP_NAME = "AniSequel"
  * [UpdateUiState.ReadyToInstall.notice].
  */
 private fun UpdateUiState.installNotice(): String? = when (this) {
+    is UpdateUiState.Available -> notice
     is UpdateUiState.ReadyToInstall -> notice
     is UpdateUiState.NeedsInstallPermission -> notice
     else -> null

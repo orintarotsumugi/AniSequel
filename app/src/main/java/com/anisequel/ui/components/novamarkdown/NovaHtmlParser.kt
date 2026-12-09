@@ -1,0 +1,768 @@
+package com.anisequel.ui.components.novamarkdown
+
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
+
+/**
+ * AniList's published HTML (`about(asHtml: true)`) as a [NovaBlock] document.
+ *
+ * ## Why the profile displays HTML and edits Markdown
+ *
+ * The two representations are not two spellings of one parse. In the HTML,
+ * AniList has already resolved the things a Markdown reader has to guess
+ * at: `~~~…~~~` is a `<center>`, a sized image is `<img width="17">`, an
+ * entity link is an anchor to a canonical URL, and `[card](url)` crushing
+ * its label is the server's flattened text rather than our slug
+ * reconstruction. Guessing at those from Markdown is how a centred title
+ * came out struck through with its tildes showing: `~~~` the centring
+ * fence and `~~` the strikethrough marker are one character apart, and a
+ * reader that hesitates between them gets the screenshot wrong.
+ *
+ * So the display pipeline is explicit about which format it holds:
+ * [com.anisequel.data.model.UserOverview.aboutHtml] is parsed here,
+ * [com.anisequel.data.model.UserOverview.about] (Markdown) remains the
+ * editing source and the fallback when the HTML is absent or yields
+ * nothing - and never the other way round. HTML never reaches the
+ * Markdown parser, and Markdown never reaches this one.
+ *
+ * ## The converter
+ *
+ * The document is parsed into a real DOM (jsoup) and walked recursively -
+ * blocks and inlines separately, the shape Dartotsu's `AniHtml` proved -
+ * into the same [NovaBlock]/[NovaInline] model the Markdown parser emits,
+ * so one renderer draws both and the cover collector works on either.
+ * Alignment is *inherited down the tree* at parse time (`<center>`,
+ * `align=""`, `text-align:`), nearest ancestor winning, and stamped onto
+ * every block it produces: centring then positions whole blocks - images
+ * and preview cards included - because each block renderer already
+ * honours its own [NovaBlock.align].
+ *
+ * The input is untrusted public content. Only the documented safe subset
+ * is converted; scripts and styles are dropped with their subtrees,
+ * unsafe URL schemes are unwrapped or refused, unknown tags are
+ * transparent (AniList bios carry invented tags like `<b4>`), and
+ * recursion is depth-bounded so a nesting bomb flattens to text instead
+ * of hanging the profile screen. AniList's own sanitiser runs first;
+ * this is defence in depth, not the only line.
+ */
+object NovaHtml {
+
+    private const val CACHE_ENTRIES = 32
+
+    private val cache = NovaParseCache(CACHE_ENTRIES)
+
+    /**
+     * Parses AniList-published HTML into renderable blocks.
+     *
+     * A document that yields nothing - malformed beyond conversion, or a
+     * converter failure on some shape nobody has met yet - answers an
+     * empty list rather than throwing: the caller falls back to the
+     * Markdown representation, and a bio must never be able to crash the
+     * profile screen it decorates.
+     */
+    @Synchronized
+    fun parse(source: String): List<NovaBlock> {
+        if (source.isBlank()) return emptyList()
+        cache[source]?.let { return it }
+        val parsed = try {
+            NovaHtmlConverter.convert(source)
+        } catch (failure: RuntimeException) {
+            emptyList()
+        }
+        cache[source] = parsed
+        return parsed
+    }
+}
+
+/**
+ * The blocks a bio should be drawn from, when AniList sent both
+ * representations.
+ *
+ * The HTML is preferred - it is the resolved form - with one measured
+ * exception: AniList's converter does not always convert. A bio written
+ * as one long `~~~` span of block Markdown comes back from
+ * `asHtml: true` as `<center>` wrapped around the untouched Markdown
+ * (verified live: Kaero's bio), while an inline-only span like
+ * DarKCroX's comes back fully converted. Drawing the first shape
+ * through the HTML converter would print literal `#` headings and
+ * `[label](url)` links as text, so a document whose converted text
+ * still carries Markdown syntax is drawn from the Markdown instead -
+ * which renders that same bio correctly through its `~~~` fence.
+ *
+ * This is the one place the choice is made. The profile card and the
+ * ViewModel's cover collector both ask here, so the posters fetched are
+ * the ones the drawn document's cards need; choosing in two places is
+ * how a card ends up on its placeholder.
+ */
+internal fun novaDisplayBlocks(markdown: String?, html: String?): List<NovaBlock> {
+    val htmlSource = html?.takeIf { it.isNotBlank() }
+    if (htmlSource != null) {
+        val parsed = NovaHtml.parse(htmlSource)
+        if (parsed.isNotEmpty() && !parsed.hasUnconvertedMarkdownResidue()) {
+            return parsed
+        }
+    }
+    return NovaMarkdown.parse(markdown.orEmpty())
+}
+
+/**
+ * Does this document's text still speak Markdown?
+ *
+ * The tells are unambiguous in running text and vanishingly rare in prose
+ * that was actually converted: an ATX heading marker at a line start, a
+ * `[label](https://…)` link, or a paired `__`. Code blocks are exempt -
+ * Markdown inside a fence is content, not residue.
+ */
+private fun List<NovaBlock>.hasUnconvertedMarkdownResidue(): Boolean {
+    val texts = mutableListOf<String>()
+    fun collectInlineText(inlines: List<NovaInline>, into: StringBuilder) {
+        for (inline in inlines) {
+            when (inline) {
+                is NovaInline.Text -> into.append(inline.text)
+                is NovaInline.Code -> into.append(inline.code)
+                is NovaInline.Bold -> collectInlineText(inline.children, into)
+                is NovaInline.Italic -> collectInlineText(inline.children, into)
+                is NovaInline.BoldItalic -> collectInlineText(inline.children, into)
+                is NovaInline.Underline -> collectInlineText(inline.children, into)
+                is NovaInline.Strike -> collectInlineText(inline.children, into)
+                is NovaInline.Mono -> collectInlineText(inline.children, into)
+                is NovaInline.Accent -> collectInlineText(inline.children, into)
+                is NovaInline.Link -> collectInlineText(inline.children, into)
+                is NovaInline.Spoiler -> collectInlineText(inline.children, into)
+                is NovaInline.MediaLink -> into.append(inline.label)
+                is NovaInline.Mention -> into.append(inline.username)
+                is NovaInline.Image -> into.append(inline.alt.orEmpty())
+            }
+        }
+    }
+
+    fun collect(blocks: List<NovaBlock>) {
+        for (block in blocks) {
+            when (block) {
+                is NovaBlock.Paragraph -> texts += buildString { collectInlineText(block.inlines, this) }
+                is NovaBlock.Heading -> texts += buildString { collectInlineText(block.inlines, this) }
+                is NovaBlock.BulletList -> block.items.forEach { collect(it.blocks) }
+                is NovaBlock.Quote -> collect(block.blocks)
+                is NovaBlock.Spoiler -> collect(block.blocks)
+                is NovaBlock.Table -> {
+                    (block.headers + block.rows.flatten()).forEach { cell ->
+                        texts += buildString { collectInlineText(cell.inlines, this) }
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+    collect(this)
+    return texts.any { text ->
+        RESIDUE_HEADING.containsMatchIn(text) ||
+            RESIDUE_LINK.containsMatchIn(text) ||
+            RESIDUE_BOLD.containsMatchIn(text)
+    }
+}
+
+private val RESIDUE_HEADING = Regex("(?m)^\\s{0,3}#{1,6}\\s")
+private val RESIDUE_LINK = Regex("\\]\\(https?://", RegexOption.IGNORE_CASE)
+private val RESIDUE_BOLD = Regex("__[^_\\n]+__")
+
+private object NovaHtmlConverter {
+
+    /** Beyond this the tree flattens to text: no real bio nests this deep. */
+    private const val MAX_DEPTH = 24
+
+    /** Relative hrefs (`/user/358/`) resolve against AniList, as on the site. */
+    private const val BASE_URI = "https://anilist.co/"
+
+    private val whitespaceRun = Regex("""\s+""")
+
+    fun convert(source: String): List<NovaBlock> {
+        val document = Jsoup.parseBodyFragment(source, BASE_URI)
+        return convertBlocks(document.body().childNodes(), NovaAlign.Start, depth = 0)
+    }
+
+    // -- blocks ---------------------------------------------------------------
+
+    /**
+     * Converts a node list into blocks. Inline runs between block elements
+     * become paragraphs; a run that is a lone image or entity link becomes
+     * that block outright, which is what makes a centred banner or preview
+     * card a *block* a container can centre rather than text in a line.
+     */
+    private fun convertBlocks(
+        nodes: List<Node>,
+        align: NovaAlign,
+        depth: Int
+    ): List<NovaBlock> {
+        if (depth > MAX_DEPTH) {
+            val text = flattenText(nodes).trim()
+            return if (text.isEmpty()) emptyList()
+            else listOf(NovaBlock.Paragraph(listOf(NovaInline.Text(text)), align))
+        }
+        val blocks = mutableListOf<NovaBlock>()
+        val run = mutableListOf<NovaInline>()
+
+        fun flushRun() {
+            val lifted = liftRun(run, align)
+            run.clear()
+            if (lifted != null) blocks += lifted
+        }
+
+        for (node in nodes) {
+            when (node) {
+                is TextNode -> run += novaText(node.wholeText)
+                is Element -> {
+                    val tag = node.normalName()
+                    if (isBlockTag(tag)) {
+                        flushRun()
+                        blocks += convertBlockElement(node, tag, align, depth)
+                    } else {
+                        run += convertInlineElement(node, align, depth)
+                    }
+                }
+                else -> Unit
+            }
+        }
+        flushRun()
+        return blocks
+    }
+
+    private fun isBlockTag(tag: String): Boolean = tag in BLOCK_TAGS
+
+    private fun convertBlockElement(
+        element: Element,
+        tag: String,
+        inherited: NovaAlign,
+        depth: Int
+    ): List<NovaBlock> {
+        val align = alignOf(element, inherited)
+        return when (tag) {
+            "script", "style", "noscript", "template", "head", "title" -> emptyList()
+
+            "center" -> convertBlocks(element.childNodes(), NovaAlign.Center, depth + 1)
+
+            "h1", "h2", "h3", "h4", "h5", "h6" -> listOf(
+                NovaBlock.Heading(
+                    level = tag[1].digitToInt(),
+                    inlines = convertInlines(element.childNodes(), align, depth + 1),
+                    align = align
+                )
+            )
+
+            "ul", "ol" -> {
+                val items = element.childNodes().filterIsInstance<Element>()
+                    .filter { it.normalName() == "li" }
+                    .map { item ->
+                        NovaListItem(
+                            blocks = convertBlocks(item.childNodes(), align, depth + 1)
+                        )
+                    }
+                if (items.isEmpty()) emptyList()
+                else listOf(
+                    NovaBlock.BulletList(
+                        ordered = tag == "ol",
+                        start = element.attr("start").toIntOrNull() ?: 1,
+                        items = items,
+                        align = align
+                    )
+                )
+            }
+
+            "blockquote" -> listOf(
+                NovaBlock.Quote(
+                    blocks = convertBlocks(element.childNodes(), align, depth + 1),
+                    align = align
+                )
+            )
+
+            "pre" -> listOf(
+                NovaBlock.Code(
+                    language = null,
+                    code = element.wholeText().trimEnd('\n'),
+                    align = align
+                )
+            )
+
+            "hr" -> listOf(NovaBlock.Rule)
+
+            "table" -> parseTable(element, align, depth)
+
+            "details" -> {
+                val summary = element.childNodes().filterIsInstance<Element>()
+                    .firstOrNull { it.normalName() == "summary" }
+                val rest = element.childNodes().filter { it !== summary }
+                listOf(
+                    NovaBlock.Spoiler(
+                        label = summary?.let { flattenText(it.childNodes()).trim() }
+                            ?.takeIf { it.isNotEmpty() },
+                        blocks = convertBlocks(rest, align, depth + 1),
+                        align = align
+                    )
+                )
+            }
+
+            "div" -> when {
+                isSpoiler(element) -> listOf(
+                    NovaBlock.Spoiler(
+                        label = null,
+                        blocks = convertBlocks(element.childNodes(), align, depth + 1),
+                        align = align
+                    )
+                )
+
+                element.hasClass("youtube") -> youtubeBlock(element, align)
+
+                else -> convertBlocks(element.childNodes(), align, depth + 1)
+            }
+
+            "video" -> {
+                val src = videoSrc(element) ?: return emptyList()
+                if (isSafeMediaUrl(src)) {
+                    listOf(NovaBlock.Video(url = src, youtube = false, align = align))
+                } else {
+                    emptyList()
+                }
+            }
+
+            "iframe" -> {
+                val src = element.absUrl("src")
+                if (src.isNotEmpty() && isYouTubeUrl(src)) {
+                    listOf(NovaBlock.Video(url = src, youtube = true, align = align))
+                } else {
+                    emptyList()
+                }
+            }
+
+            // Containers and every other block-level tag are transparent:
+            // their children become this level's blocks, in this alignment.
+            else -> convertBlocks(element.childNodes(), align, depth + 1)
+        }
+    }
+
+    private fun parseTable(element: Element, align: NovaAlign, depth: Int): List<NovaBlock> {
+        val rowElements = element.getElementsByTag("tr")
+        if (rowElements.isEmpty()) return emptyList()
+
+        fun cellsOf(row: Element): List<NovaTableCell> =
+            row.childNodes().filterIsInstance<Element>()
+                .filter { it.normalName() == "th" || it.normalName() == "td" }
+                .map { cell ->
+                    val cellAlign = alignOf(cell, NovaAlign.Start)
+                    NovaTableCell(
+                        inlines = convertInlines(cell.childNodes(), cellAlign, depth + 1),
+                        align = cellAlign
+                    )
+                }
+
+        val firstRowCells = rowElements.first().childNodes().filterIsInstance<Element>()
+            .filter { it.normalName() == "th" || it.normalName() == "td" }
+        val hasHeader = firstRowCells.any { it.normalName() == "th" }
+        return if (hasHeader) {
+            listOf(
+                NovaBlock.Table(
+                    headers = cellsOf(rowElements.first()),
+                    rows = rowElements.drop(1).map { cellsOf(it) },
+                    align = align
+                )
+            )
+        } else {
+            listOf(
+                NovaBlock.Table(
+                    headers = emptyList(),
+                    rows = rowElements.map { cellsOf(it) },
+                    align = align
+                )
+            )
+        }
+    }
+
+    private fun youtubeBlock(element: Element, align: NovaAlign): List<NovaBlock> {
+        val videoId = element.attr("data-video-id").takeIf { it.isNotBlank() }
+            ?: element.getElementsByTag("iframe").firstOrNull()?.absUrl("src")
+                ?.substringAfterLast('/')
+                ?.substringBefore('?')
+                ?.takeIf { it.isNotBlank() }
+            ?: return emptyList()
+        return listOf(
+            NovaBlock.Video(
+                url = "https://www.youtube.com/watch?v=$videoId",
+                youtube = true,
+                align = align
+            )
+        )
+    }
+
+    private fun videoSrc(element: Element): String? {
+        val own = element.absUrl("src").takeIf { it.isNotEmpty() }
+        if (own != null) return own
+        return element.getElementsByTag("source").firstOrNull()?.absUrl("src")
+            ?.takeIf { it.isNotEmpty() }
+    }
+
+    // -- inline runs ------------------------------------------------------------
+
+    /**
+     * Lifts a finished inline run into the block it really is, when it is
+     * one thing: a lone image (linked or not) is an image block, a lone
+     * entity link is a preview card. Anything else is a paragraph. This
+     * is the step that lets `<center><img width="660"></center>` and a
+     * centred hall-of-fame card centre as blocks, not as text.
+     */
+    private fun liftRun(run: List<NovaInline>, align: NovaAlign): NovaBlock? {
+        val meaningful = run.trimmedInlines()
+        if (meaningful.isEmpty()) return null
+        if (meaningful.size == 1) {
+            val single = meaningful.single()
+            when (single) {
+                is NovaInline.MediaLink -> return NovaBlock.Preview(
+                    url = single.url,
+                    type = single.type,
+                    id = single.id,
+                    title = single.label,
+                    align = align
+                )
+
+                is NovaInline.Image -> return single.toBlockImage(targetUrl = null, align = align)
+
+                is NovaInline.Link -> {
+                    val inner = single.children.trimmedInlines()
+                    if (inner.size == 1 && inner.single() is NovaInline.Image) {
+                        return (inner.single() as NovaInline.Image)
+                            .toBlockImage(targetUrl = single.url, align = align)
+                    }
+                }
+
+                else -> Unit
+            }
+        }
+        return NovaBlock.Paragraph(meaningful, align)
+    }
+
+    private fun NovaInline.Image.toBlockImage(targetUrl: String?, align: NovaAlign): NovaBlock.Image =
+        NovaBlock.Image(
+            url = url,
+            alt = alt,
+            targetUrl = targetUrl,
+            width = width,
+            height = height,
+            align = align
+        )
+
+    /** Leading/trailing whitespace-only text is layout noise between blocks. */
+    private fun List<NovaInline>.trimmedInlines(): List<NovaInline> {
+        var list = this
+        while (list.isNotEmpty()) {
+            val first = list.first()
+            if (first is NovaInline.Text && first.text.isBlank()) {
+                list = list.drop(1)
+            } else break
+        }
+        while (list.isNotEmpty()) {
+            val last = list.last()
+            if (last is NovaInline.Text && last.text.isBlank()) {
+                list = list.dropLast(1)
+            } else break
+        }
+        // Edge text keeps its inner spaces trimmed: a paragraph's first
+        // word does not carry the indentation the HTML source had.
+        if (list.isNotEmpty()) {
+            val mutable = list.toMutableList()
+            (mutable.firstOrNull() as? NovaInline.Text)?.let {
+                mutable[0] = NovaInline.Text(it.text.trimStart())
+            }
+            (mutable.lastOrNull() as? NovaInline.Text)?.let {
+                mutable[mutable.lastIndex] = NovaInline.Text(it.text.trimEnd())
+            }
+            list = mutable.filterNot { it is NovaInline.Text && it.text.isEmpty() }
+        }
+        return list
+    }
+
+    // -- inlines ----------------------------------------------------------------
+
+    private fun convertInlines(nodes: List<Node>, align: NovaAlign, depth: Int): List<NovaInline> {
+        if (depth > MAX_DEPTH) {
+            val text = flattenText(nodes)
+            return if (text.isBlank()) emptyList() else listOf(NovaInline.Text(text))
+        }
+        val out = mutableListOf<NovaInline>()
+        for (node in nodes) {
+            when (node) {
+                is TextNode -> out += novaText(node.wholeText)
+                is Element -> out += convertInlineElement(node, align, depth)
+                else -> Unit
+            }
+        }
+        return out
+    }
+
+    private fun convertInlineElement(element: Element, align: NovaAlign, depth: Int): List<NovaInline> {
+        val tag = element.normalName()
+        return when (tag) {
+            "script", "style", "noscript", "template" -> emptyList()
+
+            "br" -> listOf(NovaInline.Text("\n"))
+
+            "strong", "b" -> wrapInline(element, align, depth) { children ->
+                bold(children)
+            }
+
+            "em", "i" -> wrapInline(element, align, depth) { children ->
+                italic(children)
+            }
+
+            "u" -> wrapInline(element, align, depth) { NovaInline.Underline(it) }
+            "s", "strike", "del" -> wrapInline(element, align, depth) { NovaInline.Strike(it) }
+            "code" -> wrapInline(element, align, depth) { NovaInline.Mono(it) }
+
+            "a" -> listOfNotNull(anchorInline(element, align, depth))
+
+            "img" -> {
+                val image = inlineImage(element)
+                if (image != null) listOf(image)
+                else {
+                    val alt = element.attr("alt").trim()
+                    if (alt.isEmpty()) emptyList() else listOf(NovaInline.Text(alt))
+                }
+            }
+
+            "span" -> {
+                val children = convertInlines(element.childNodes(), align, depth + 1)
+                if (isSpoiler(element) && children.isNotEmpty()) {
+                    listOf(
+                        NovaInline.Spoiler(
+                            text = flattenInlines(children),
+                            children = children
+                        )
+                    )
+                } else {
+                    children
+                }
+            }
+
+            // Anything else (font, small, sup, invented tags like <b4>) is
+            // transparent inline: keep the children, drop the wrapper.
+            else -> convertInlines(element.childNodes(), align, depth + 1)
+        }
+    }
+
+    private fun wrapInline(
+        element: Element,
+        align: NovaAlign,
+        depth: Int,
+        wrap: (List<NovaInline>) -> NovaInline
+    ): List<NovaInline> {
+        val children = convertInlines(element.childNodes(), align, depth + 1)
+        if (children.isEmpty()) return emptyList()
+        return listOf(wrap(children))
+    }
+
+    /** `<strong>` inside `<em>` (or the reverse) is the model's BoldItalic. */
+    private fun bold(children: List<NovaInline>): NovaInline {
+        val single = children.singleOrNull()
+        if (single is NovaInline.Italic && single.children.isNotEmpty()) {
+            return NovaInline.BoldItalic(single.children)
+        }
+        return NovaInline.Bold(children)
+    }
+
+    private fun italic(children: List<NovaInline>): NovaInline {
+        val single = children.singleOrNull()
+        if (single is NovaInline.Bold && single.children.isNotEmpty()) {
+            return NovaInline.BoldItalic(single.children)
+        }
+        return NovaInline.Italic(children)
+    }
+
+    /**
+     * An anchor, in AniList's three dialects:
+     *
+     * - no usable href (`<a>text</a>`, `<a href="#">`) is the coloured-text
+     *   trick, [NovaInline.Accent] - half the hallmarks of a fancy bio
+     *   are labels written exactly this way and must not become dead links;
+     * - an AniList entity URL is a [NovaInline.MediaLink], drawn as a card;
+     * - anything else with a safe scheme is a plain [NovaInline.Link],
+     *   and an unsafe scheme unwraps to its children as text.
+     */
+    private fun anchorInline(element: Element, align: NovaAlign, depth: Int): NovaInline? {
+        val children = convertInlines(element.childNodes(), align, depth + 1)
+        val href = element.attr("href").trim()
+        if (href.isEmpty() || href == "#") {
+            return if (children.isEmpty()) null else NovaInline.Accent(children)
+        }
+        val absolute = element.absUrl("href")
+        if (!isSafeLinkUrl(absolute)) {
+            // An unsafe scheme unwraps to its text: the words stay, the
+            // handler goes. Accent keeps formatted children readable -
+            // AniList has already sanitised the bio, so this is a belt
+            // on braces that should never need to hold anything.
+            return when {
+                children.isEmpty() -> null
+                children.size == 1 -> children.single()
+                else -> NovaInline.Accent(children)
+            }
+        }
+        val entity = parseNovaEntityUrl(absolute)
+        if (entity != null) {
+            val label = flattenInlines(children).trim()
+                .takeIf { it.isNotEmpty() }
+                ?: novaTitleFromSlug(entity.second, entity.first, entity.third)
+            return NovaInline.MediaLink(
+                label = label,
+                url = absolute,
+                type = entity.first,
+                id = entity.third
+            )
+        }
+        if (children.isEmpty()) return NovaInline.Link(absolute, listOf(NovaInline.Text(absolute)))
+        return NovaInline.Link(absolute, children)
+    }
+
+    private fun inlineImage(element: Element): NovaInline.Image? {
+        val src = element.absUrl("src").takeIf { it.isNotEmpty() } ?: return null
+        if (!isSafeMediaUrl(src)) return null
+        return NovaInline.Image(
+            url = src,
+            alt = element.attr("alt").trim().takeIf { it.isNotEmpty() },
+            width = imageDimension(element, "width"),
+            height = imageDimension(element, "height")
+        )
+    }
+
+    /**
+     * The size an image asked for, attribute first, then its inline style -
+     * normalised into NovaMarkdown's spelling (`"220"`, `"50%"`) so the
+     * one sizing pipeline (`novaImageSizeModifier`, decode budgets) reads
+     * both representations identically. `max-width` is honoured when no
+     * width was declared; the renderer already never exceeds its column.
+     */
+    private fun imageDimension(element: Element, attribute: String): String? {
+        val attrValue = element.attr(attribute)
+        val normalized = if (attribute == "width") {
+            normalizeNovaImageWidth(attrValue)
+        } else {
+            normalizeNovaImageHeight(attrValue)
+        }
+        if (normalized != null) return normalized
+        val style = element.attr("style")
+        if (style.isBlank()) return null
+        val property = if (attribute == "width") {
+            styleDimension(style, "width") ?: styleDimension(style, "max-width")
+        } else {
+            styleDimension(style, "height")
+        }
+        return if (attribute == "width") {
+            normalizeNovaImageWidth(property)
+        } else {
+            normalizeNovaImageHeight(property)
+        }
+    }
+
+    private fun styleDimension(style: String, property: String): String? =
+        style.split(';').firstNotNullOfOrNull { declaration ->
+            val parts = declaration.split(':', limit = 2)
+            if (parts.size == 2 && parts[0].trim().equals(property, ignoreCase = true)) {
+                parts[1].trim().substringBefore('!').trim()
+            } else {
+                null
+            }
+        }
+
+    // -- alignment ----------------------------------------------------------------
+
+    /**
+     * The alignment an element declares, else the one it inherited.
+     * Nearest declaration wins, which is what `align="right"` on one
+     * paragraph inside a centred section means.
+     */
+    private fun alignOf(element: Element, inherited: NovaAlign): NovaAlign {
+        if (element.normalName() == "center") return NovaAlign.Center
+        when (element.attr("align").trim().lowercase()) {
+            "center" -> return NovaAlign.Center
+            "right", "end" -> return NovaAlign.End
+            "justify" -> return NovaAlign.Justify
+            "left", "start" -> return NovaAlign.Start
+        }
+        val style = element.attr("style").lowercase()
+        if ("text-align" in style) {
+            return when {
+                TEXT_ALIGN_CENTER.containsMatchIn(style) -> NovaAlign.Center
+                TEXT_ALIGN_RIGHT.containsMatchIn(style) -> NovaAlign.End
+                TEXT_ALIGN_JUSTIFY.containsMatchIn(style) -> NovaAlign.Justify
+                TEXT_ALIGN_LEFT.containsMatchIn(style) -> NovaAlign.Start
+                else -> inherited
+            }
+        }
+        return inherited
+    }
+
+    // -- misc ---------------------------------------------------------------------
+
+    private fun isSpoiler(element: Element): Boolean =
+        element.attr("rel").split(' ').any { it.equals("spoiler", ignoreCase = true) }
+
+    private fun novaText(raw: String): NovaInline =
+        NovaInline.Text(raw.replace(whitespaceRun, " "))
+
+    private fun isSafeLinkUrl(url: String): Boolean =
+        url.startsWith("https://", ignoreCase = true) ||
+            url.startsWith("http://", ignoreCase = true)
+
+    private fun isSafeMediaUrl(url: String): Boolean =
+        isSafeLinkUrl(url) || url.startsWith("data:image/", ignoreCase = true)
+
+    private fun isYouTubeUrl(url: String): Boolean =
+        "youtube.com" in url || "youtube-nocookie.com" in url || "youtu.be" in url
+
+    private fun flattenText(nodes: List<Node>): String = buildString {
+        for (node in nodes) {
+            when (node) {
+                is TextNode -> append(node.wholeText)
+                is Element -> {
+                    if (node.normalName() == "br") append(' ')
+                    else append(flattenText(node.childNodes()))
+                }
+                else -> Unit
+            }
+        }
+    }.replace(whitespaceRun, " ")
+
+    private fun flattenInlines(inlines: List<NovaInline>): String = buildString {
+        for (inline in inlines) {
+            when (inline) {
+                is NovaInline.Text -> append(inline.text)
+                is NovaInline.Code -> append(inline.code)
+                is NovaInline.Bold -> append(flattenInlines(inline.children))
+                is NovaInline.Italic -> append(flattenInlines(inline.children))
+                is NovaInline.BoldItalic -> append(flattenInlines(inline.children))
+                is NovaInline.Underline -> append(flattenInlines(inline.children))
+                is NovaInline.Strike -> append(flattenInlines(inline.children))
+                is NovaInline.Mono -> append(flattenInlines(inline.children))
+                is NovaInline.Accent -> append(flattenInlines(inline.children))
+                is NovaInline.Link -> append(flattenInlines(inline.children))
+                is NovaInline.Spoiler -> append(flattenInlines(inline.children))
+                is NovaInline.MediaLink -> append(inline.label)
+                is NovaInline.Mention -> append(inline.username)
+                is NovaInline.Image -> append(inline.alt.orEmpty())
+            }
+        }
+    }
+
+    private val BLOCK_TAGS = setOf(
+        "p", "div", "center", "section", "article", "header", "footer",
+        "figure", "figcaption", "main", "address",
+        "h1", "h2", "h3", "h4", "h5", "h6",
+        "ul", "ol", "li", "dl", "dt", "dd",
+        "blockquote", "pre", "hr", "table", "fieldset",
+        "details", "summary", "video", "iframe", "picture"
+        // Not "img": a sized decoration sits *inside* running text
+        // (`<img width="17">` between two words). Stays inline here;
+        // a lone image is lifted to a block by liftRun.
+    )
+
+    private val TEXT_ALIGN_CENTER = Regex("""text-align\s*:\s*center""")
+    private val TEXT_ALIGN_RIGHT = Regex("""text-align\s*:\s*(right|end)""")
+    private val TEXT_ALIGN_JUSTIFY = Regex("""text-align\s*:\s*justify""")
+    private val TEXT_ALIGN_LEFT = Regex("""text-align\s*:\s*(left|start)""")
+}

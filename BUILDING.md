@@ -299,6 +299,23 @@ same change — [AGENTS.md §6](AGENTS.md) makes it mandatory, and
 [NOTES § Release notes](NOTES.md#release-notes) explains why the card reads the
 newest block rather than the one matching `BuildConfig`.
 
+### Marking a release important (forced update)
+
+Label the pull request `important` **before merging it**. When that PR
+merges, the release workflow reads the label off the merged PR and
+publishes the update manifest with `min_version_code` set to that
+release's own version code. Every older install then gets the
+full-screen, non-dismissible "Important update required" prompt on
+launch and must take that update (or a later one) to keep using the
+app.
+
+It applies to that release only: the next release's manifest omits the
+field, and anyone who has taken the important update is at or above
+the floor anyway, so they are never prompted again. Reserve it for
+releases older builds cannot safely stay on - a crashing build, a
+broken API - because there is deliberately no way for a user to wave
+it away, and no way to undo it for a release once it has merged.
+
 ## Continuous integration
 
 One workflow, `.github/workflows/android-release.yml`, on push to `main`, on

@@ -18,7 +18,7 @@ import com.anisequel.domain.usecase.fetchProfileListEagerly
 import com.anisequel.domain.usecase.mangaLibraryProblem
 import com.anisequel.domain.usecase.profileIdentityFromRoute
 import com.anisequel.domain.usecase.shouldFetchProfileList
-import com.anisequel.ui.components.novamarkdown.NovaMarkdown
+import com.anisequel.ui.components.novamarkdown.novaDisplayBlocks
 import com.anisequel.ui.components.novamarkdown.novaMediaCoverKeysIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -222,8 +222,14 @@ class UserOverviewViewModel(
      * see [coversBio]: there, the published map *is* the answer, and clearing it
      * was the blink.
      */
-    private fun loadMediaCovers(about: String?) {
-        val bio = about?.takeIf { it.isNotBlank() }
+    private fun loadMediaCovers(overview: UserOverview) {
+        // The covers are collected from exactly the document the card will
+        // draw: the HTML representation when AniList sent one (it is the
+        // display source - see NovaHtmlParser), the Markdown otherwise.
+        // Collecting from Markdown while the card rendered HTML silently
+        // left every entity card in the bio on its placeholder.
+        val html = overview.aboutHtml?.takeIf { it.isNotBlank() }
+        val bio = html ?: overview.about?.takeIf { it.isNotBlank() }
         if (bio == coversBio) return
 
         coversBio = bio
@@ -231,10 +237,13 @@ class UserOverviewViewModel(
         _mediaCovers.value = emptyMap()
         if (bio == null) return
 
-        // `NovaMarkdown.parse` memoises the document, so the card that draws this
-        // same bio is handed the blocks this pass produced rather than parsing it
-        // again.
-        val keys = novaMediaCoverKeysIn(NovaMarkdown.parse(bio))
+        // Both parsers memoise, so the card that draws this same bio is
+        // handed the blocks this pass produced rather than parsing again.
+        // `novaDisplayBlocks` makes the one HTML-vs-Markdown choice (see
+        // its KDoc for the unconverted-HTML exception), so the covers
+        // fetched here are for the document the card actually draws.
+        val blocks = novaDisplayBlocks(overview.about, overview.aboutHtml)
+        val keys = novaMediaCoverKeysIn(blocks)
         if (keys.isEmpty()) return
 
         coverJob = viewModelScope.launch {
@@ -660,7 +669,7 @@ class UserOverviewViewModel(
             // queued behind the length of it. See [loadMediaCovers]: a card that
             // shows its placeholder for the whole download and then fills in is
             // the bug this position avoids.
-            loadMediaCovers(overview.about)
+            loadMediaCovers(overview)
 
             // A list fetch that was refused or throttled still builds the page
             // with null list data rather than failing the whole screen when the
@@ -720,7 +729,7 @@ class UserOverviewViewModel(
             isLibraryLoading = paintedList == null,
             isCached = true
         )
-        loadMediaCovers(saved.about)
+        loadMediaCovers(saved)
         return paintedList
     }
 

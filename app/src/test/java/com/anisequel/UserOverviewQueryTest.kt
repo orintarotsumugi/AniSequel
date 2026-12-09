@@ -118,6 +118,17 @@ class UserOverviewQueryTest {
     }
 
     @Test
+    fun `asks for both bio representations, aliased`() {
+        // The profile displays the HTML (AniList has resolved `~~~`
+        // centring, raw-HTML sizing and entity links there) and keeps
+        // the Markdown as the editing source and fallback. The two must
+        // stay aliased apart: one field name cannot carry both, and
+        // Moshi binds them by alias (see UserOverview's @Json names).
+        assertTrue(overview.contains("aboutMarkdown: about(asHtml: false)"))
+        assertTrue(overview.contains("aboutHtml: about(asHtml: true)"))
+    }
+
+    @Test
     fun `pinned media carries its type, because the tap opens a namespaced page`() {
         // The favourites block is the one media source in the app that used to omit
         // `type`. It is not a display field: the detail sheet fetches and merges by

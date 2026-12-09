@@ -297,4 +297,65 @@ class UpdateManifestPublicationTest {
             workflow.contains("DRIFT=") && workflow.contains("index(\$baseline)")
         )
     }
+
+    // ---- the important-release floor -------------------------------------------
+
+    private fun manifestWithFloor(versionCode: Long, floor: Long?) = UpdateManifest(
+        version = "2.9.9",
+        versionCode = versionCode,
+        downloadUrl = "https://example.com/app.apk",
+        minVersionCode = floor
+    )
+
+    @Test
+    fun `a floor above the installed build makes the update required`() {
+        val manifest = manifestWithFloor(versionCode = 733, floor = 733)
+        assertTrue(manifest.isRequiredUpdateFor(installedVersionCode = 732))
+        assertTrue(manifest.isRequiredUpdateFor(installedVersionCode = 1))
+    }
+
+    @Test
+    fun `taking the forced update ends the force, permanently`() {
+        val manifest = manifestWithFloor(versionCode = 733, floor = 733)
+        // At the floor: satisfied, by this release or any later one.
+        assertFalse(manifest.isRequiredUpdateFor(installedVersionCode = 733))
+        assertFalse(manifest.isRequiredUpdateFor(installedVersionCode = 900))
+    }
+
+    @Test
+    fun `no floor means no force, however old the installed build is`() {
+        // Every normal release: the field is absent and updates stay optional.
+        val manifest = manifestWithFloor(versionCode = 733, floor = null)
+        assertFalse(manifest.isRequiredUpdateFor(installedVersionCode = 1))
+    }
+
+    @Test
+    fun `a floor this manifest cannot satisfy never traps the reader`() {
+        // A mistyped floor above the release's own code: a build already
+        // past this release cannot be forced by it, because there is
+        // nothing newer here to move to.
+        val manifest = manifestWithFloor(versionCode = 733, floor = 900)
+        assertFalse(manifest.isRequiredUpdateFor(installedVersionCode = 800))
+    }
+
+    @Test
+    fun `the workflow reads the important label and writes the floor`() {
+        // The label is the maintainer's switch and the manifest field is
+        // the app's; the workflow is the only thing joining them, and it
+        // runs only on a release push - a source pin is the only failure
+        // that surfaces before someone relies on it. Removing the lookup
+        // would silently turn an important release optional.
+        assertTrue(
+            "the manifest step must look up the merged PR's labels",
+            workflow.contains("commits/\${GITHUB_SHA}/pulls")
+        )
+        assertTrue(
+            "the important label must be the one that sets the floor",
+            workflow.contains("index(\"important\") != null")
+        )
+        assertTrue(
+            "an important release must publish min_version_code",
+            workflow.contains("{min_version_code: \$version_code}")
+        )
+    }
 }

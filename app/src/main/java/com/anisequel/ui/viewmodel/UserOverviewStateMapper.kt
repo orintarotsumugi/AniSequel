@@ -51,6 +51,7 @@ internal class UserOverviewStateMapper(
             userId = overview.id,
             username = overview.name,
             about = overview.about?.takeIf { it.isNotBlank() },
+            aboutHtml = overview.aboutHtml?.takeIf { it.isNotBlank() },
             siteUrl = overview.siteUrl,
             avatarUrl = overview.avatar?.large ?: overview.avatar?.medium,
             bannerUrl = overview.bannerImage,
