@@ -539,9 +539,15 @@ class NekosBestGifs(
          * the companion so the word forms are pinned by a JVM test the way
          * [GifukaiGifs.resolve] is, rather than discovered missing on a device.
          */
+        /** Non-letter runs between words, split per search. Hoisted: rebuilt per keystroke otherwise. */
+        private val NON_LETTER_RUN = Regex("[^a-z]+")
+
         internal fun resolveCategory(query: String): String? {
-            val words = query.lowercase()
-                .split(Regex("[^a-z]+"))
+            // Locale.ROOT: the category/alias tables are ASCII, and a
+            // Turkish fold turns "cry" fine but "kiss"/"smile" words with
+            // an I into dotless forms no table contains.
+            val words = query.lowercase(java.util.Locale.ROOT)
+                .split(NON_LETTER_RUN)
                 .filter { it.isNotBlank() }
             return words.firstOrNull { it in NEKOS_CATEGORIES }
                 ?: words.firstNotNullOfOrNull { NEKOS_ALIASES[it] }

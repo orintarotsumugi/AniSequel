@@ -435,7 +435,9 @@ private fun PreviewListShape(
             LibraryListRow(
                 entry = entry,
                 detailed = mode == LibraryViewMode.TABLE,
-                onClick = {}
+                // A preview is an illustration of the row, not a control:
+                // null draws it without press feedback or a spoken "Open".
+                onClick = null
             )
         }
         if (shown.size < entries.size) {

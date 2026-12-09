@@ -12,7 +12,24 @@ sealed interface UpdateUiState {
 
     data class UpToDate(val installedVersion: String) : UpdateUiState
 
-    data class Available(val manifest: UpdateManifest) : UpdateUiState
+    /**
+     * [required] is the manifest's floor (`min_version_code`) judged
+     * against the installed build, settled by the controller when the
+     * state is created: from here down, every state that offers the
+     * download carries it, because the prompt has to stay blocking
+     * through the whole flow - a forced update that becomes dismissible
+     * the moment the download starts is optional with extra steps.
+     *
+     * [notice] exists for the required flow's failed download, which
+     * returns here instead of [Failed]: a build that may not keep
+     * running cannot be dropped back into the app by a network error,
+     * so the prompt stays and the reason rides along for the retry.
+     */
+    data class Available(
+        val manifest: UpdateManifest,
+        val required: Boolean = false,
+        val notice: String? = null
+    ) : UpdateUiState
 
     data class Downloading(
         val manifest: UpdateManifest,
@@ -26,7 +43,8 @@ sealed interface UpdateUiState {
          * things to show somebody waiting on a download, and the first one is
          * true for the first second of every transfer.
          */
-        val bytesPerSecond: Long? = null
+        val bytesPerSecond: Long? = null,
+        val required: Boolean = false
     ) : UpdateUiState {
         /** 0f..1f, or null while the total is still unknown. */
         val progress: Float?
@@ -52,7 +70,8 @@ sealed interface UpdateUiState {
          * state entirely, so the UI had nothing left to retry with - the error
          * had thrown away the thing the user had already waited for.
          */
-        val notice: String? = null
+        val notice: String? = null,
+        val required: Boolean = false
     ) : UpdateUiState
 
     data class Failed(val message: String) : UpdateUiState
@@ -75,6 +94,7 @@ sealed interface UpdateUiState {
         val file: File,
         val manifest: UpdateManifest,
         val sentToSettings: Boolean = false,
-        val notice: String? = null
+        val notice: String? = null,
+        val required: Boolean = false
     ) : UpdateUiState
 }

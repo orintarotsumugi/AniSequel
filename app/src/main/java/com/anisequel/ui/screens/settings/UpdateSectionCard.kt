@@ -84,7 +84,13 @@ fun UpdateSectionCard(modifier: Modifier = Modifier) {
                             "You're on v${state.installedVersion}, the latest release."
 
                         is UpdateUiState.Available ->
-                            "AniSequel v${state.manifest.version} is available."
+                            if (state.required) {
+                                "AniSequel v${state.manifest.version} is an important " +
+                                    "update and is required. Please update to keep " +
+                                    "using AniSequel."
+                            } else {
+                                "AniSequel v${state.manifest.version} is available."
+                            }
 
                         is UpdateUiState.ReadyToInstall ->
                             "Downloaded. Ready to install."
@@ -124,19 +130,25 @@ fun UpdateSectionCard(modifier: Modifier = Modifier) {
             is UpdateUiState.Available -> {
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    SettingsButton(
-                        text = "Not now",
-                        onClick = { controller.reset() },
+                    // Absent on a required update for the same reason the
+                    // prompt has no *Later*: reset() here would silently
+                    // un-block a build the publisher said must move, and
+                    // this row is the one place that reset is reachable
+                    // without the dialog.
+                    if (!state.required) {
+                        SettingsButton(
+                            text = "Not now",
+                            onClick = { controller.reset() },
                         // Equal halves. These two were laid out at their labels'
                         // natural widths, so "Not now" came out visibly narrower
                         // than "Download" and the pair looked like a ragged edge
                         // rather than a decision.
-                        modifier = Modifier.weight(1f),
-                        variant = SettingsButtonVariant.Outlined,
-                        testTag = "dismiss_update_button"
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
+                            modifier = Modifier.weight(1f),
+                            variant = SettingsButtonVariant.Outlined,
+                            testTag = "dismiss_update_button"
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
 
                     SettingsButton(
                         text = "Download",

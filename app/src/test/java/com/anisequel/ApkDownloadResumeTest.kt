@@ -1,5 +1,6 @@
 package com.anisequel
 
+import com.anisequel.data.update.downloadSizeLimit
 import com.anisequel.data.update.planResume
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +31,18 @@ import org.junit.Test
  * The transfer this drives lives in `com.anisequel.data.update.ApkDownloader`.
  */
 class ApkDownloadResumeTest {
+
+    @Test
+    fun `the size limit doubles a sane declaration and saturates an absurd one`() {
+        // The doubling was inline arithmetic on a network-supplied number:
+        // past Long.MAX_VALUE / 2 it overflowed negative, and the negative
+        // limit then refused every download as oversized.
+        assertEquals(10L, downloadSizeLimit(5L))
+        assertEquals(Long.MAX_VALUE, downloadSizeLimit(0L))
+        assertEquals(Long.MAX_VALUE, downloadSizeLimit(-1L))
+        assertEquals(Long.MAX_VALUE, downloadSizeLimit(Long.MAX_VALUE))
+        assertEquals(Long.MAX_VALUE, downloadSizeLimit(Long.MAX_VALUE / 2 + 1))
+    }
 
     @Test
     fun `a partial response continues from the bytes already on disk`() {

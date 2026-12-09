@@ -24,7 +24,6 @@ import coil.request.ImageRequest
 import coil.size.Dimension
 import coil.size.Size as CoilSize
 import com.anisequel.data.model.MediaNode
-import com.anisequel.data.model.posterUrl
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource

@@ -361,4 +361,7 @@ private const val TAGS_COLLAPSED = 6
  * is why it reads as a share rather than out of ten.
  */
 private fun MediaTag.tagLabel(): String =
-    listOfNotNull(name, rank?.let { "$it%" }).joinToString(" ")
+    // Rank 0 is AniList's "nobody tagged this" answer, not a 0% share: the
+    // same zero guard `scoreLabel` carries, for the same reason - a verdict
+    // of zero on a tag nobody applied.
+    listOfNotNull(name, rank?.takeIf { it > 0 }?.let { "$it%" }).joinToString(" ")

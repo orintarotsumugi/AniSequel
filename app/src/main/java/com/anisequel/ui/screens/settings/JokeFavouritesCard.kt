@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.format.counted
 import com.anisequel.ui.components.expressive.bouncyPress
 
 /**
@@ -36,9 +37,9 @@ import com.anisequel.ui.components.expressive.bouncyPress
  *
  * Saving a line from the toast is only useful if there is somewhere to find it
  * again, and "somewhere" has to be a place the line can be replayed. Each row is
- * therefore both a reminder and a button: tapping it asks the real host to show
- * that exact line at the chosen edge, the same way the section's Preview button
- * asks for a random one.
+ * therefore both a reminder and a pair of actions: its play button asks the real
+ * host to show that exact line at the chosen edge, the same way the section's
+ * Preview button asks for a random one.
  *
  * The list is deliberately not paginated or truncated. The pool is hundreds of
  * lines and the card sits in a scrolling column, so the worst case is a long page
@@ -66,7 +67,7 @@ internal fun JokeFavouritesCard(
             )
         } else {
             Text(
-                text = "${lines.size} saved. Tap a line to see it again at the edge above.",
+                text = "${counted(lines.size, "line")} saved. Tap a line to see it again at the edge above.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

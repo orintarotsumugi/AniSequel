@@ -186,7 +186,11 @@ val MediaNode.chaptersLabel: String?
  */
 val MediaNode.scoreLabel: String get() =
     averageScore?.takeIf { it > 0 }?.let { "$it%" } ?: "N/A"
-val MediaNode.meanScoreLabel: String? get() = meanScore?.let { "$it%" }
+// Same zero rule as [scoreLabel] above, and for the same reason: AniList
+// writes meanScore 0 for a title nobody has scored, and this copy was missed
+// when scoreLabel got its guard - it printed "0%" on the missed-sequel card
+// for exactly the unscored titles the guard exists for.
+val MediaNode.meanScoreLabel: String? get() = meanScore?.takeIf { it > 0 }?.let { "$it%" }
 val MediaNode.releaseLabel: String get() = startDate?.formatted ?: "TBA"
 
 /**
@@ -208,8 +212,12 @@ val MediaNode.releaseLabel: String get() = startDate?.formatted ?: "TBA"
  */
 fun compactCount(value: Int): String = when {
     value < 1_000 -> value.toString()
-    value < 100_000 -> String.format(Locale.ROOT, "%.1fK", value / 1_000.0)
-    value < 1_000_000 -> String.format(Locale.ROOT, "%.0fK", value / 1_000.0)
+    // The thresholds sit half a step below the round numbers, not on them:
+    // at 100_000 the %.1f branch already rounded 99_999 up to "100.0K" - the
+    // exact spelling the KDoc above says the dropped decimal prevents -
+    // and %.0fK did the same at the million boundary ("1000K").
+    value < 99_950 -> String.format(Locale.ROOT, "%.1fK", value / 1_000.0)
+    value < 999_500 -> String.format(Locale.ROOT, "%.0fK", value / 1_000.0)
     else -> String.format(Locale.ROOT, "%.1fM", value / 1_000_000.0)
 }
 
@@ -333,6 +341,7 @@ fun countryName(code: String): String = when (code.uppercase(Locale.ROOT)) {
     "KR" -> "South Korea"
     "CN" -> "China"
     "TW" -> "Taiwan"
+    "HK" -> "Hong Kong"
     "US" -> "United States"
     else -> code.uppercase(Locale.ROOT)
 }
@@ -655,7 +664,9 @@ val MediaNode.progressCountLabel: String?
     get() {
         val watched = watchedEpisodeCount ?: return null
         val total = if (isManga) chapters else episodes
-        return total?.takeIf { it > 0 }?.let { "$watched / $it" }
+        // Clamped to the total, like `watchFraction`'s bar: the two are read
+        // together, and "14 / 12" beside a full bar contradicted itself.
+        return total?.takeIf { it > 0 }?.let { "${watched.coerceAtMost(it)} / $it" }
     }
 
 val MediaNode.isUpcoming: Boolean get() = status == "NOT_YET_RELEASED"

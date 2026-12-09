@@ -22,20 +22,6 @@ object NovaMarkdown {
 
     private const val CACHE_ENTRIES = 48
 
-    /**
-     * A tiny access-ordered LRU.
-     *
-     * Deliberately not `android.util.LruCache`: the parser tests are plain JVM
-     * tests, and a cache that is only available under Robolectric would push
-     * every parser test onto an Android runner for no reason.
-     */
-    private class NovaParseCache(private val max: Int) :
-        LinkedHashMap<String, List<NovaBlock>>(max, 0.75f, true) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<String, List<NovaBlock>>?
-        ): Boolean = size > max
-    }
-
     private val cache = NovaParseCache(CACHE_ENTRIES)
 
     /** Parses a raw AniList Markdown document. */
@@ -50,4 +36,20 @@ object NovaMarkdown {
 
     /** Parses one inline expression, for a preview or a test. */
     fun parseInlines(source: String): List<NovaInline> = parseNovaInlineLine(source)
+}
+
+/**
+ * A tiny access-ordered LRU shared by the Markdown and HTML parsers.
+ *
+ * Deliberately not `android.util.LruCache`: the parser tests are plain JVM
+ * tests, and a cache that is only available under Robolectric would push
+ * every parser test onto an Android runner for no reason. File-private to
+ * this package's parsers (`NovaMarkdown`, `NovaHtml`) so a document is
+ * parsed once whichever representation arrived.
+ */
+internal class NovaParseCache(private val max: Int) :
+    LinkedHashMap<String, List<NovaBlock>>(max, 0.75f, true) {
+    override fun removeEldestEntry(
+        eldest: MutableMap.MutableEntry<String, List<NovaBlock>>?
+    ): Boolean = size > max
 }

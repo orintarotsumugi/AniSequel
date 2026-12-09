@@ -67,6 +67,29 @@ class CrashReportsTest {
     }
 
     @Test
+    fun `session sections follow the stack without stealing the headline`() {
+        // The sections go after the trace, never before it: the card's
+        // headline is the first line after the header blank, and a section
+        // placed there would be shown as the crash that happened.
+        val report = CrashReports.buildReport(
+            header = header,
+            threadName = "main",
+            throwable = IllegalStateException("boom"),
+            trailingSections = "Session frame health\n  Frames measured: 42"
+        )
+
+        assertEquals(
+            "java.lang.IllegalStateException: boom",
+            CrashReports.headline(report)
+        )
+        assertTrue("Session frame health" in report)
+        assertTrue(
+            "the sections come after the trace",
+            report.indexOf("Session frame health") > report.indexOf("IllegalStateException: boom")
+        )
+    }
+
+    @Test
     fun `the headline falls back to the first line when there is no blank`() {
         assertEquals(
             "A hand-edited or older file must still render something rather than an empty box.",

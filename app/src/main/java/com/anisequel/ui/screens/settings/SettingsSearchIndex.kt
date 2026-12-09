@@ -2,7 +2,6 @@ package com.anisequel.ui.screens.settings
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.anisequel.ui.components.AppVectorIcons
-import java.text.Normalizer
 import java.util.Locale
 
 /**

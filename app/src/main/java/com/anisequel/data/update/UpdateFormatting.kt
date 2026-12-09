@@ -33,7 +33,10 @@ fun formatBytes(bytes: Long?): String {
     if (bytes == null || bytes < 0) return "unknown size"
     if (bytes < 1024) return "$bytes B"
     val kb = bytes / 1024.0
-    if (kb < 1024) return String.format(Locale.ROOT, "%.0f KB", kb)
+    // Half a step under the unit line, like `compactCount`: at 1023.5 KB the
+    // %.0f rounding prints "1024 KB" for a size that is a megabyte, and the
+    // unit stops meaning anything.
+    if (kb < 1023.5) return String.format(Locale.ROOT, "%.0f KB", kb)
     return String.format(Locale.ROOT, "%.1f MB", kb / 1024.0)
 }
 

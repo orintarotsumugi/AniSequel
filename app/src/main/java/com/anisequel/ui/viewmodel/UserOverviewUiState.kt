@@ -32,6 +32,12 @@ sealed interface UserOverviewUiState {
         val userId: Int,
         val username: String,
         val about: String?,
+        /**
+         * The bio as AniList-published HTML, for display; [about] (Markdown)
+         * is the editing source and fallback. See `NovaHtmlParser` for why
+         * the profile renders the HTML representation.
+         */
+        val aboutHtml: String? = null,
         val siteUrl: String?,
         val avatarUrl: String?,
         val bannerUrl: String?,

@@ -193,6 +193,11 @@ internal fun NovaList(list: NovaBlock.BulletList) {
                                     textDecoration = TextDecoration.LineThrough
                                 ),
                                 color = MaterialTheme.colorScheme.outline,
+                                // The flowing branch above passes the paragraph's
+                                // alignment; this one dropped it, so a centred
+                                // task item struck through left-aligned while its
+                                // picture sibling stayed centred.
+                                textAlign = paragraph.align.toTextAlign(),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         } else {

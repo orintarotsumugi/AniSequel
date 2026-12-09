@@ -89,7 +89,9 @@ object MediaAttachment {
      */
     fun verdictFor(mimeType: String?, sizeBytes: Long): Verdict {
         if (sizeBytes <= 0L) return Verdict.Empty
-        val normalised = mimeType?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        // Locale.ROOT: matched against literal mime strings below, and a
+        // Turkish fold turns "IMAGE/PNG"'s I dotless, refusing a good image.
+        val normalised = mimeType?.trim()?.lowercase(java.util.Locale.ROOT)?.takeIf { it.isNotEmpty() }
             ?: return Verdict.UnsupportedType
         // A type this app re-encodes before uploading is judged by the size it
         // arrives at, not by whether the host would accept it as it is. HEIC is
@@ -277,7 +279,7 @@ object MediaAttachment {
     }
 
     /** The extension the host should serve [mimeType] under. */
-    fun extensionFor(mimeType: String?): String = when (mimeType?.trim()?.lowercase()) {
+    fun extensionFor(mimeType: String?): String = when (mimeType?.trim()?.lowercase(java.util.Locale.ROOT)) {
         "image/png" -> "png"
         "image/webp" -> "webp"
         "image/gif" -> "gif"
@@ -335,5 +337,5 @@ object MediaAttachment {
 
     /** Whether [mimeType] is a format that has to be re-encoded first. */
     fun needsRecode(mimeType: String?): Boolean =
-        mimeType?.trim()?.lowercase() in RECODE_REQUIRED_TYPES
+        mimeType?.trim()?.lowercase(java.util.Locale.ROOT) in RECODE_REQUIRED_TYPES
 }

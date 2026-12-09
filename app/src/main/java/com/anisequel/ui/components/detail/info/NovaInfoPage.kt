@@ -582,7 +582,17 @@ private fun LazyListScope.novaPageItems(
         index = 15,
         entranceKey = revealKey,
         visible = sections.hasCast
-    ) { InfoCharactersSection(media = media, onOpenCharacter = onOpenCharacter, modifier = it) }
+    ) {
+        // The cast row's actor line opens the actor with the same staff
+        // opener the crew row uses: a voice actor is a staff member on
+        // AniList, and the card they sit in opens the character around them.
+        InfoCharactersSection(
+            media = media,
+            onOpenCharacter = onOpenCharacter,
+            onOpenVoiceActor = onOpenStaff,
+            modifier = it
+        )
+    }
 
     rowItem(
         key = "nova_relations",

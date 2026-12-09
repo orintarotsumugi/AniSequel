@@ -81,8 +81,14 @@ object AnimeDiscoveryAdapter : DiscoveryAdapter {
                         items.any { it.anime?.season.equals(season, ignoreCase = true) }
                     }
                 },
-                valuesOf = { listOfNotNull(it.anime?.season?.uppercase()).toSet() },
-                display = { it.lowercase().replaceFirstChar(Char::uppercase) }
+                // Locale.ROOT on both folds: the values are AniList tokens
+                // matched against `seasonOrder`'s literals, and a Turkish
+                // device folded "winter" to "WINTER" with a dotted I that
+                // matched nothing (and read "Wınter" in the chip).
+                valuesOf = {
+                    listOfNotNull(it.anime?.season?.uppercase(java.util.Locale.ROOT)).toSet()
+                },
+                display = { it.lowercase(java.util.Locale.ROOT).replaceFirstChar(Char::uppercase) }
             ) +
             audienceFilters() +
             RangeFilterSpec(
@@ -103,7 +109,10 @@ object AnimeDiscoveryAdapter : DiscoveryAdapter {
             )
 
     override fun releaseStatusLabel(status: String?): String =
-        when (status?.uppercase()) {
+        // Locale.ROOT: on a Turkish device "releasing" uppercased to a
+        // dotted-I token that matched no branch, and the raw enum printed
+        // as its own label.
+        when (status?.uppercase(java.util.Locale.ROOT)) {
             "FINISHED" -> "Finished"
             "RELEASING" -> "Airing"
             "NOT_YET_RELEASED" -> "Upcoming"

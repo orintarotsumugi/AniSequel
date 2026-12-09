@@ -100,7 +100,13 @@ internal fun libraryColumns(mode: LibraryViewMode, width: Dp): Int {
 @Composable
 internal fun LibraryListRow(
     entry: MediaListEntryItem,
-    onClick: () -> Unit,
+    /**
+     * Null when the row is an illustration, not a control - the settings
+     * card-design preview passes null, and a preview row that pressed,
+     * rippled and announced "Open …" while doing nothing was a fake
+     * control wearing a real row's affordances.
+     */
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     /**
      * Table adds the score and the format line. List does not: the mode is for
@@ -126,15 +132,27 @@ internal fun LibraryListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
+            .then(
+                if (onClick != null) {
+                    Modifier.bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
+                } else {
+                    Modifier
+                }
+            )
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClickLabel = "Open ${media.displayName}",
-                onClick = onClick
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = "Open ${media.displayName}",
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
             )
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .testTag(if (detailed) "library_table_row" else "library_list_row"),

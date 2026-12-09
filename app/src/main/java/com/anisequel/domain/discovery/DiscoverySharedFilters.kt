@@ -113,7 +113,9 @@ internal fun releaseStatusFilter(
             items.any { it.releaseStatus.equals(status, ignoreCase = true) }
         }
     },
-    valuesOf = { listOfNotNull(it.releaseStatus?.uppercase()).toSet() },
+    // Locale.ROOT: these tokens are matched against literals below, and a
+    // Turkish fold ("RELEASING" with a dotted I) matched none of them.
+    valuesOf = { listOfNotNull(it.releaseStatus?.uppercase(java.util.Locale.ROOT)).toSet() },
     display = display
 )
 
