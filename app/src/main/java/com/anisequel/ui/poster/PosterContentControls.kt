@@ -1,6 +1,7 @@
 package com.anisequel.ui.poster
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +54,7 @@ import com.anisequel.domain.poster.PosterSynopsisSignal
 import com.anisequel.domain.poster.alternateSpelling
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.components.expressive.bouncyPress
 
 private val CUSTOM_TEXT_CORNER = RoundedCornerShape(16.dp)
 
@@ -410,11 +413,6 @@ private fun SynopsisEditor(state: PosterExporterUiState, viewModel: PosterExport
                     signals.forEach { signal ->
                         SignalChip(
                             label = signal.label,
-                            onClickLabel = if (state.edits.hiddenSignals?.let { signal !in it } ?: true) {
-                                "Hide the ${signal.label.lowercase()} note"
-                            } else {
-                                "Show the ${signal.label.lowercase()} note"
-                            },
                             warning = signal == PosterSynopsisSignal.CONTENT_WARNING ||
                                 signal == PosterSynopsisSignal.SPOILER,
                             active = state.edits.hiddenSignals?.let { signal !in it } ?: true,
@@ -466,9 +464,9 @@ private fun SignalChip(
     label: String,
     warning: Boolean,
     active: Boolean,
-    onClickLabel: String,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     val container = when {
         !active -> MaterialTheme.colorScheme.surfaceContainerHighest
         warning -> MaterialTheme.colorScheme.errorContainer
@@ -486,12 +484,16 @@ private fun SignalChip(
         // A switch the reader can turn off, announced as one: a bare clickable
         // chip reported only its label, so TalkBack never said whether the note
         // was on the poster or off it.
-        modifier = Modifier.selectable(
-            selected = active,
-            role = Role.Switch,
-            onClickLabel = onClickLabel,
-            onClick = onClick
-        )
+        modifier = Modifier
+            .bouncyPress(interactionSource = interactionSource)
+            .semantics { this.selected = active }
+            .selectable(
+                selected = active,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Switch,
+                onClick = onClick
+            )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),

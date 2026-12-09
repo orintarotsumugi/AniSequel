@@ -323,7 +323,7 @@ internal fun DrawScope.drawSpotlightLayout(frame: PosterFrame) {
  * Shared by Stack and Banner because the theme frames a picture the same way
  * wherever it finds one; a second copy of the loop is how the two would drift.
  */
-private fun DrawScope.drawNoirBrackets(frame: PosterFrame, rect: Rect) {
+internal fun DrawScope.drawNoirBrackets(frame: PosterFrame, rect: Rect) {
     val arm = 30f * frame.unit
     val inset = 14f * frame.unit
     val stroke = 2f * frame.unit
@@ -636,10 +636,10 @@ private fun PosterFrame.factValue(element: PosterElement): String? =
  * story that renders taller than the nominal estimate stops at the same place the
  * estimate assumed it would.
  */
-private fun PosterFrame.synopsisFloor(bottom: Float, reserved: Float): Float =
+internal fun PosterFrame.synopsisFloor(bottom: Float, reserved: Float): Float =
     (bottom - reserved).coerceAtLeast(0f)
 
-private fun PosterFrame.synopsisLines(bottom: Float, top: Float, reserved: Float, cap: Int): Int {
+internal fun PosterFrame.synopsisLines(bottom: Float, top: Float, reserved: Float, cap: Int): Int {
     val lineHeight = 30f * unit * 1.45f
     // The room the page has, and then what the reader asked to spend it on. Both
     // matter: "everything" on a poster with room for four lines is still four lines,
@@ -688,7 +688,7 @@ private fun DrawScope.drawPosterOffsetBlock(
  * synopsis could have the last pixel would replace a legible two-line gap with a
  * layout pass over every string on the poster.
  */
-private fun PosterFrame.reservedBelow(
+internal fun PosterFrame.reservedBelow(
     includeCredits: Boolean,
     includeGenres: Boolean,
     includeCustom: Boolean
