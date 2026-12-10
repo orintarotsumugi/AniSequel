@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -621,10 +622,13 @@ private fun TierTrayEdgeAutoScroll(
         var lastFrameNanos = 0L
         while (isActive) {
             val frameNanos = withFrameNanos { it }
-            val elapsedMs = if (lastFrameNanos == 0L) {
-                0f
+            // Nanoseconds, as `tierAutoScrollDeltaPx` takes them: converting to
+            // milliseconds here was a type error CI caught and the local syntax
+            // scan could not (it has no classpath to type-check against).
+            val elapsedNanos = if (lastFrameNanos == 0L) {
+                0L
             } else {
-                (frameNanos - lastFrameNanos) / 1_000_000f
+                frameNanos - lastFrameNanos
             }
             lastFrameNanos = frameNanos
             val widthPx = trayWidthPx()
@@ -639,7 +643,7 @@ private fun TierTrayEdgeAutoScroll(
                     else -> 0f
                 }
                 if (strength > 0f) {
-                    val delta = tierAutoScrollDeltaPx(strength, maxStepPx, elapsedMs)
+                    val delta = tierAutoScrollDeltaPx(strength, maxStepPx, elapsedNanos)
                     if (delta != 0f) listState.scroll { scrollBy(delta) }
                 }
             }
