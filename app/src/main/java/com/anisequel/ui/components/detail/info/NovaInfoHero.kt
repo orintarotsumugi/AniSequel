@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -159,12 +160,18 @@ internal fun NovaInfoHero(
     // relation across the anime/manga boundary reaches a different title that can
     // share this number, and the left-behind confirmation must not follow it.
     var titleCopied by remember(media.namespaceKey) { mutableStateOf(false) }
+    // Keyed on a count, not on the flag: copying again while the confirmation
+    // is still up sets `true` to `true`, which relaunches nothing, so the
+    // second copy's confirmation hid on the first copy's timer. The count
+    // changes on every copy, and its effect re-arms the window each time.
+    var copyCount by remember(media.namespaceKey) { mutableIntStateOf(0) }
     // `expressiveHoldGesture` keeps the first lambda it saw; the sheet can swap
     // the list node for the detail node under a live hero, so read the title
     // through state rather than capturing it.
     val currentTitle = rememberUpdatedState(media.displayName)
-    LaunchedEffect(titleCopied) {
-        if (!titleCopied) return@LaunchedEffect
+    LaunchedEffect(copyCount) {
+        if (copyCount == 0) return@LaunchedEffect
+        titleCopied = true
         delay(COPY_CONFIRMATION_MILLIS)
         titleCopied = false
     }
@@ -230,10 +237,16 @@ internal fun NovaInfoHero(
                     .fillMaxSize()
                     .graphicsLayer {
                         // Read in the draw phase: the hero scrolls at 120Hz and
-                        // nothing here should recompose to follow it.
-                        translationY = collapse() * ART_PARALLAX.toPx()
-                        scaleX = ART_SCALE
-                        scaleY = ART_SCALE
+                        // nothing here should recompose to follow it. The scale
+                        // grows with the shift it must cover - a fixed
+                        // over-cover ran out partway through the collapse and
+                        // opened a flat strip along the top edge; see
+                        // `parallaxCoverScale`.
+                        val shift = collapse() * ART_PARALLAX.toPx()
+                        translationY = shift
+                        val coverScale = parallaxCoverScale(ART_SCALE, shift, size.height)
+                        scaleX = coverScale
+                        scaleY = coverScale
                     }
                     .unseamedCover()
             )
@@ -318,7 +331,7 @@ internal fun NovaInfoHero(
                 onPosterBounds = { posterBounds = it },
                 onCopyTitle = {
                     copyTitle(context, currentTitle.value)
-                    titleCopied = true
+                    copyCount += 1
                 },
                 onOpenStudio = onOpenStudio
             )

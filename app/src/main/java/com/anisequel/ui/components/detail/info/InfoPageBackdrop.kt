@@ -183,10 +183,17 @@ internal fun InfoPageBackdrop(
                             // A gentle drift, not the hero's full travel: this is
                             // already behind the whole page, and moving it as far as
                             // the hero does would expose the surface at its bottom
-                            // edge during a long scroll.
-                            translationY = scroll * BACKDROP_PARALLAX.toPx()
-                            scaleX = BACKDROP_SCALE
-                            scaleY = BACKDROP_SCALE
+                            // edge during a long scroll. The scale grows with the
+                            // shift: at 1.01 the top over-cover of a full-screen
+                            // box is a few pixels against a 38dp shift, so the
+                            // flat surface showed as a band along the top edge
+                            // once the hero had collapsed; see `parallaxCoverScale`.
+                            val shift = scroll * BACKDROP_PARALLAX.toPx()
+                            translationY = shift
+                            val coverScale =
+                                parallaxCoverScale(BACKDROP_SCALE, shift, size.height)
+                            scaleX = coverScale
+                            scaleY = coverScale
                             // Crisp is radius 0: no render effect, so "off" costs
                             // no offscreen layer - the same rule `Modifier.blur`
                             // needed a branch for, kept here by leaving the effect
