@@ -70,10 +70,20 @@ import kotlin.math.roundToInt
  * ## The work lives in [TierExportSession], not in the button
  *
  * Share and save are the same pipeline with a different last step, and both have
- * to survive a recomposition halfway through. Keeping that in one small object -
- * rather than in two nearly identical `scope.launch` blocks inside the layout -
- * is what leaves this composable with nothing in it but what the sheet looks
- * like.
+ * to survive a recomposition halfway through. Keeping that in one small object
+ * rather than in two nearly identical `scope.launch` blocks inside the layout is
+ * what leaves this composable with nothing in it but what the sheet looks like.
+ *
+ * ## The layout is cut into sections on purpose
+ *
+ * This composable used to contain every control, every branch and every action
+ * of the sheet. CodeFactor's detekt pass measured the result as a complex method
+ * (complexity 17 against a ceiling of 15) - and the measurement was right about
+ * the cause: the choices were read in the same body that laid them out, so each
+ * new option added another branch to the function that draws the sheet. The
+ * intro, the name field, the preview and the actions are sections now, each
+ * taking only the values it reads. The choices themselves stay here, because
+ * they belong to one export and to nothing below it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -153,8 +163,7 @@ internal fun TierExportSheet(
     var backgroundIndex by rememberSaveable { mutableIntStateOf(-1) }
     val style = TierExportStyleOptions(
         theme = enumByName(themeName, TierExportTheme.ANISEQUEL_DARK),
-        backgroundArgb = backgroundIndex.takeIf { it >= 0 }
-            ?.let { TierExportBackgrounds.getOrNull(it) },
+        backgroundArgb = TierExportBackgrounds.getOrNull(backgroundIndex),
         rowPreset = enumByName(rowPresetName, TierExportRowPreset.YOURS)
     )
     val request = remember(exportName, tiers, assignment, candidates, display, titleOptions, style) {
@@ -257,49 +266,12 @@ internal fun TierExportSheet(
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .testTag("tier_export_sheet")
         ) {
-            Text(
-                text = "Export tier list",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Every tier and ranked poster in one file, not just what " +
-                    "fits on screen. Filters and board title settings are kept.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "$titleCount ${if (titleCount == 1) "title" else "titles"}",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            TierExportIntro(titleCount)
 
             if (titleCount > 0) {
-                Spacer(modifier = Modifier.height(20.dp))
-                Text(
-                    text = "Name on the image",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = headingText,
-                    onValueChange = { headingText = it },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("tier_export_name_field")
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Shown at the top of the image. Renaming here only " +
-                        "changes this export - your saved list keeps its name.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                TierExportNameField(
+                    headingText = headingText,
+                    onHeadingTextChange = { headingText = it }
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -312,11 +284,7 @@ internal fun TierExportSheet(
                     style = style,
                     onThemeChange = { themeName = it.name },
                     onBackgroundChange = { argb ->
-                        backgroundIndex = if (argb == null) {
-                            -1
-                        } else {
-                            TierExportBackgrounds.indexOf(argb)
-                        }
+                        backgroundIndex = tierExportBackgroundIndex(argb)
                     },
                     onRowPresetChange = { rowPresetName = it.name }
                 )
@@ -349,27 +317,12 @@ internal fun TierExportSheet(
                 // the last thing before Save, not a sample buried between the
                 // style chips it was supposed to judge.
                 Spacer(modifier = Modifier.height(20.dp))
-                Text(
-                    text = "Preview",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                TierExportPreviewSection(
+                    plan = previewPlan,
+                    format = format,
+                    candidates = request.candidates,
+                    titleOptions = request.title
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Your board as it will export" +
-                        if (format == TierExportFormat.PNG) "." else " - same drawing, vector file.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                previewPlan?.let { plan ->
-                    TierExportActualPreview(
-                        plan = plan,
-                        candidates = request.candidates,
-                        titleOptions = request.title
-                    )
-                }
             }
 
             TierExportError(session.error)
@@ -379,53 +332,173 @@ internal fun TierExportSheet(
             // in batches of eight takes long enough to wonder whether it started.
             // The fraction is per poster batch, so it moves while the covers are
             // arriving, which is the whole of the wait.
-            if (session.busy) {
-                TierExportProgress(progress = session.progress)
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
             if (titleCount == 0) {
                 TierExportEmptyHint(
                     ranked = ranked,
                     visibleRanked = assignment.tierIdByMediaId.size,
                     librarySize = librarySize
                 )
-            } else if (format == TierExportFormat.PNG) {
-                // Save is the primary action now: it is the one that keeps the
-                // file on the device, it was the small text button under a
-                // full-width Share, and most exports end there. Share is the
-                // secondary below it, same pipeline, quieter dress.
-                ExpressivePrimaryButton(
-                    text = "Save to Pictures",
-                    icon = AppVectorIcons.Download,
-                    onClick = { session.save(quality.width) },
-                    loading = session.busy,
-                    enabled = !session.busy,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                TierExportShareButton(
-                    text = "Share image",
-                    onClick = { session.share(quality.width) },
-                    enabled = !session.busy
-                )
             } else {
-                ExpressivePrimaryButton(
-                    text = "Save SVG",
-                    icon = AppVectorIcons.Download,
-                    onClick = { session.saveSvg() },
-                    loading = session.busy,
-                    enabled = !session.busy,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                TierExportShareButton(
-                    text = "Share SVG",
-                    onClick = { session.shareSvg() },
-                    enabled = !session.busy
+                TierExportActions(
+                    session = session,
+                    format = format,
+                    quality = quality
                 )
             }
         }
+    }
+}
+
+/** The sheet's opening: what it does, and how many titles the file will hold. */
+@Composable
+private fun TierExportIntro(titleCount: Int) {
+    Text(
+        text = "Export tier list",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = "Every tier and ranked poster in one file, not just what " +
+            "fits on screen. Filters and board title settings are kept.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(12.dp))
+    Text(
+        text = "$titleCount ${if (titleCount == 1) "title" else "titles"}",
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+}
+
+/**
+ * The name written on this export, and the one promise it keeps.
+ *
+ * Renaming here must not read as renaming the list, so the caption says what it
+ * does and the sheet keeps the value as its own.
+ */
+@Composable
+private fun TierExportNameField(
+    headingText: String,
+    onHeadingTextChange: (String) -> Unit
+) {
+    Spacer(modifier = Modifier.height(20.dp))
+    Text(
+        text = "Name on the image",
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedTextField(
+        value = headingText,
+        onValueChange = onHeadingTextChange,
+        singleLine = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("tier_export_name_field")
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    Text(
+        text = "Shown at the top of the image. Renaming here only " +
+            "changes this export - your saved list keeps its name.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+/**
+ * The miniature board, above the actions.
+ *
+ * The word for what the file is changes with the format, and the plan arrives
+ * asynchronously (it is measured off the main thread), so both live here rather
+ * than in the sheet's own body.
+ */
+@Composable
+private fun TierExportPreviewSection(
+    plan: TierExportPlan?,
+    format: TierExportFormat,
+    candidates: List<TierCandidate>,
+    titleOptions: TierExportTitleOptions
+) {
+    Text(
+        text = "Preview",
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = if (format == TierExportFormat.PNG) {
+            "Your board as it will export."
+        } else {
+            "Your board as it will export - same drawing, vector file."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    plan?.let {
+        TierExportActualPreview(
+            plan = it,
+            candidates = candidates,
+            titleOptions = titleOptions
+        )
+    }
+}
+
+/**
+ * Progress while it runs, then the two delivery buttons for this format.
+ *
+ * Save is the primary action now: it is the one that keeps the file on the
+ * device, it was the small text button under a full-width Share, and most
+ * exports end there. Share is the secondary below it, same pipeline, quieter
+ * dress. The PNG and SVG pairs are the same two lines with a different last
+ * step, so the format picks the pair once instead of branching per button.
+ */
+@Composable
+private fun TierExportActions(
+    session: TierExportSession,
+    format: TierExportFormat,
+    quality: TierExportQuality
+) {
+    if (session.busy) {
+        TierExportProgress(progress = session.progress)
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+    if (format == TierExportFormat.PNG) {
+        ExpressivePrimaryButton(
+            text = "Save to Pictures",
+            icon = AppVectorIcons.Download,
+            onClick = { session.save(quality.width) },
+            loading = session.busy,
+            enabled = !session.busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        TierExportShareButton(
+            text = "Share image",
+            onClick = { session.share(quality.width) },
+            enabled = !session.busy
+        )
+    } else {
+        ExpressivePrimaryButton(
+            text = "Save SVG",
+            icon = AppVectorIcons.Download,
+            onClick = { session.saveSvg() },
+            loading = session.busy,
+            enabled = !session.busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        TierExportShareButton(
+            text = "Share SVG",
+            onClick = { session.shareSvg() },
+            enabled = !session.busy
+        )
     }
 }
 
@@ -438,6 +511,16 @@ internal fun TierExportSheet(
  */
 private inline fun <reified T : Enum<T>> enumByName(name: String, fallback: T): T =
     enumValues<T>().firstOrNull { it.name == name } ?: fallback
+
+/**
+ * The picker's index of [argb], or -1 for "the theme's own paper".
+ *
+ * [TierExportBackgrounds.indexOf] answers -1 for a colour the picker does not
+ * offer, which is exactly the "no override" entry the sheet stores - so the
+ * null case is the only one that needs saying out loud.
+ */
+private fun tierExportBackgroundIndex(argb: Long?): Int =
+    if (argb == null) -1 else TierExportBackgrounds.indexOf(argb)
 
 /**
  * The secondary action under Save: share the same file, quieter.
@@ -551,6 +634,7 @@ private fun TierExportEmptyHint(
             "The ranked titles are no longer in your library, so there are no " +
                 "posters to draw. Rank a title you still have."
     }
+    Spacer(modifier = Modifier.height(20.dp))
     Text(
         text = message,
         style = MaterialTheme.typography.bodyMedium,

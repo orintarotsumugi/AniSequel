@@ -96,7 +96,7 @@ internal fun TierExportFormatPicker(
     Spacer(modifier = Modifier.height(8.dp))
     Text(
         text = if (selected == TierExportFormat.PNG) {
-            "A PNG image for sharing anywhere." 
+            "A PNG image for sharing anywhere."
         } else {
             "A vector file with the posters embedded. Sharp at any size; opens in browsers and editors."
         },

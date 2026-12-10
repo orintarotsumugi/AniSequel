@@ -780,13 +780,6 @@ internal class PosterColumn(
     }
 
     /**
-     * The score and the episode count, in one row.
-     *
-     * Named for the row rather than the score because the count moved into it: a
-     * layout that says `score()` reads as if the count is not its business, which
-     * is exactly how three of the five came to drop it.
-     */
-    /**
      * The score alone, for the one layout that places the count elsewhere.
      *
      * Banner keeps the count in its facts rail below the band, so the shared
@@ -799,6 +792,13 @@ internal class PosterColumn(
         if (height > 0f) y += height + gap * 0.45f
     }
 
+    /**
+     * The score and the episode count, in one row.
+     *
+     * Named for the row rather than the score because the count moved into it: a
+     * layout that says `score()` reads as if the count is not its business, which
+     * is exactly how three of the five came to drop it.
+     */
     fun scoreRow(baseSize: Float = 68f) {
         val height = with(scope) { drawPosterScoreRow(frame, x, y, width, baseSize) }
         if (height > 0f) y += height + gap * 0.45f
