@@ -787,7 +787,7 @@ private fun AndroidPermissionCard(
         // One shared slot, split when both actions exist: as intrinsic-width
         // buttons the pair overflowed the card on a narrow phone at a large
         // font scale, which is exactly the reader least able to recover.
-        val actionCount = (if (canRequest) 1 else 0) + (if (allowed) 1 else 0)
+        val actionCount = listOf(canRequest, allowed).count { it }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
