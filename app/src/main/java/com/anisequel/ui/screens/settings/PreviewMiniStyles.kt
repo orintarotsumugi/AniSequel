@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.sp
  * still follow the setting normally, so nothing that has to be *read* shrinks.
  */
 @Composable
-private fun miniSp(base: Float) =
+internal fun miniSp(base: Float) =
     (base / LocalDensity.current.fontScale.coerceAtLeast(0.5f)).sp
 
 @Composable

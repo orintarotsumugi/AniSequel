@@ -48,7 +48,14 @@ import com.anisequel.ui.viewmodel.ApiStatusUi
 fun ApiStatusCard(
     status: ApiStatusUi,
     onCheckAgain: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * Set false where the host already draws a primary button with the same
+     * action: the connection-check dialog's "Try again" *is* this check, and
+     * two buttons doing one thing read as two different things. The checking
+     * spinner still owns the slot either way, so the strip holds its width.
+     */
+    showCheckButton: Boolean = true
 ) {
     val tone = status.reachability.tone()
 
@@ -97,7 +104,7 @@ fun ApiStatusCard(
                         .size(18.dp),
                     color = tone.content
                 )
-            } else {
+            } else if (showCheckButton) {
                 TextButton(
                     onClick = onCheckAgain,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)

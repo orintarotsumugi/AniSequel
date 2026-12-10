@@ -41,6 +41,7 @@ import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.theme.AniSequelTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -165,7 +166,7 @@ internal fun DownloadableFontSection(
         results.forEachIndexed { index, font ->
             if (index > 0) {
                 HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
+                    color = AniSequelTheme.emphasis.divider,
                     modifier = Modifier.padding(vertical = 10.dp)
                 )
             }
@@ -175,9 +176,14 @@ internal fun DownloadableFontSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    // One line, ellipsised - the downloaded row below already
+                    // did this; a long family name here pushed the Download
+                    // button off the row instead.
                     Text(
                         text = font.displayName,
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = font.description,
@@ -277,7 +283,7 @@ private fun DownloadedFontsCard(
         families.forEachIndexed { index, family ->
             if (index > 0) {
                 HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
+                    color = AniSequelTheme.emphasis.divider,
                     modifier = Modifier.padding(vertical = 10.dp)
                 )
             }

@@ -352,6 +352,9 @@ private fun BrokenContent(
             isChecking = isChecking
         ),
         onCheckAgain = { probe.probe() },
+        // The primary below runs the same probe; drawing the strip's own
+        // "Check" as well put two buttons with one job on one screen.
+        showCheckButton = false,
         modifier = Modifier.fillMaxWidth()
     )
     Spacer(modifier = Modifier.height(16.dp))

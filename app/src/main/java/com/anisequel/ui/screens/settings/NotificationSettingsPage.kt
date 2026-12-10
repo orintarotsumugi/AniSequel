@@ -784,31 +784,39 @@ private fun AndroidPermissionCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // One shared slot, split when both actions exist: as intrinsic-width
+        // buttons the pair overflowed the card on a narrow phone at a large
+        // font scale, which is exactly the reader least able to recover.
+        val actionCount = (if (canRequest) 1 else 0) + (if (allowed) 1 else 0)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             if (canRequest) {
-                Button(
+                SettingsButton(
+                    text = "Allow notifications",
                     onClick = onAllow,
-                    modifier = Modifier.testTag("notification_permission_allow")
-                ) {
-                    Text("Allow notifications")
-                }
+                    modifier = if (actionCount > 1) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                    testTag = "notification_permission_allow"
+                )
             }
             if (allowed) {
-                Button(
+                SettingsButton(
+                    text = "Send test",
                     onClick = onTest,
-                    modifier = Modifier.testTag("notification_permission_test")
-                ) {
-                    Text("Send test")
-                }
+                    modifier = if (actionCount > 1) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                    testTag = "notification_permission_test"
+                )
             }
         }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(
+        SettingsButton(
+            text = "Open system settings",
             onClick = onOpenSettings,
-            modifier = Modifier.testTag("notification_permission_settings")
-        ) {
-            Text("Open system settings")
-        }
+            variant = SettingsButtonVariant.Outlined,
+            fillWidth = true,
+            testTag = "notification_permission_settings"
+        )
         Spacer(Modifier.height(6.dp))
         Text(
             text = "The test post exists to prove the permission and channel work. It is not an event alert.",
