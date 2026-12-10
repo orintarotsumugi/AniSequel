@@ -104,7 +104,7 @@ class SettingsAuditFixesTest {
         assertTrue(
             "the permission actions lost their shared-slot layout and are " +
                 "intrinsic-width buttons again, free to overflow the card",
-            page.contains("val actionCount")
+            page.contains("val bothActions = canRequest && allowed")
         )
         assertFalse(
             "the raw Button labels are back in the permission card",
