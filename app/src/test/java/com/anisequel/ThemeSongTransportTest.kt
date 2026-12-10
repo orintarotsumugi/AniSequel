@@ -120,7 +120,15 @@ class ThemeSongTransportTest {
         val video = functionBody(stages, "internal fun ThemeSongVideoStage(")
         val audio = functionBody(stages, "internal fun ThemeSongAudioStage(")
 
-        assertTrue("the picture gets a timeline", video.contains("ThemeSongTransportBar("))
+        // The bar moved into ThemeSongVideoTransportOverlay when the stage was
+        // split for complexity; the requirement - the picture gets a timeline -
+        // did not change, so the pin follows the bar rather than the old body.
+        assertTrue(
+            "the picture gets a timeline",
+            video.contains("ThemeSongVideoTransportOverlay(") &&
+                functionBody(stages, "private fun BoxScope.ThemeSongVideoTransportOverlay(")
+                    .contains("ThemeSongTransportBar(")
+        )
         assertTrue("and so does the sound", audio.contains("ThemeSongTransportBar("))
         assertFalse(
             "the platform controller is the surface this replaces",
