@@ -37,7 +37,7 @@ android {
     getByName("main") {
       val gifFolder = rootProject.file("gif -for pull to refresh customs")
       if (gifFolder.isDirectory) {
-        assets.srcDir(gifFolder)
+        assets.directories.add(gifFolder.absolutePath)
       }
     }
   }
