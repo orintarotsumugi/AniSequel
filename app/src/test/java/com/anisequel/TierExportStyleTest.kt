@@ -154,9 +154,9 @@ class TierExportStyleTest {
             "app/src/main/java/com/anisequel/ui/screens/tier/TierBoardExportStylePicker.kt"
         )
         assertTrue(
-            "a swatch lost its minimum touch target, so the thumb gets a bare " +
+            "a swatch lost its 48dp touch target, so the thumb gets a bare " +
                 "40dp circle - less than every chip in the sheet promises",
-            picker.contains("minimumInteractiveComponentSize()")
+            picker.contains(".size(48.dp)")
         )
         assertTrue(
             "a swatch carries no radio role or selected state, so a screen " +

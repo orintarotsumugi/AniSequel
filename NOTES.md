@@ -6233,9 +6233,8 @@ meaner for compiling, testing green and looking finished:
   render share one plan.
 - **The background swatches were decoration with a click handler.** 40dp
   targets, no role, no selected state, no label - the one control in the
-  sheet under the app's 48dp promise. Radio targets now
-  (`minimumInteractiveComponentSize`, role, selected, a label); the drawing
-  is unchanged.
+  sheet under the app's 48dp promise. Radio targets now (a 48dp target
+  around the same 40dp drawing, role, selected, a label).
 - **`ChipRow` threw on an empty option list** (`chunked(0)`). Every caller
   passes an enum map today; the width is guarded anyway, so a future empty
   section draws nothing instead of crashing the studio.

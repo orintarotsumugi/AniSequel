@@ -272,7 +272,10 @@ internal fun TierBoardScreen(
     // floating card added a gap the sum knew nothing about, and drops started
     // landing in the strip the card covers). Measuring what is drawn cannot
     // drift from what is drawn.
-    var measuredTrayHeightPx by remember(document.id) {
+    // Read outside the remember below: its calculation lambda is not a
+    // composable context, so LocalDensity.current cannot be read inside it.
+    val trayDensity = LocalDensity.current
+    var measuredTrayHeightPx by remember(document.id, trayDensity) {
         // Seeded with the open tray's whole total rather than 0: until the
         // wrapper's first layout reports, an occlusion of nothing would let a
         // drop land in the strip the card covers. The seed overstates a
@@ -280,7 +283,7 @@ internal fun TierBoardScreen(
         // drop under the card - the safe direction - and the first layout
         // replaces it before a finger can be down.
         mutableFloatStateOf(
-            with(LocalDensity.current) { (TIER_TRAY_HEIGHT + TIER_TRAY_FLOAT_GAP).toPx() }
+            with(trayDensity) { (TIER_TRAY_HEIGHT + TIER_TRAY_FLOAT_GAP).toPx() }
         )
     }
     SideEffect {
