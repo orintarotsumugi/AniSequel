@@ -112,7 +112,9 @@ internal fun ProfileLayoutSheet(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Adapt makes the banner as tall as its own picture needs. " +
+                text = "Adapt follows each banner's own picture - tall uploads stay " +
+                    "tall, panoramas stay wide - softened at the extremes so no " +
+                    "banner becomes a sliver or a tower. " +
                     "The other three give every profile the same shape.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

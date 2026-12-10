@@ -191,7 +191,7 @@ private fun LogoLandingColumn(
         SectionCard(
             title = "Your logo",
             icon = AppVectorIcons.PhotoUpload,
-            subtitle = "Used in the app right away. The home-screen button adds a second icon with the same picture."
+            subtitle = "Used everywhere inside AniSequel right away. The home-screen shortcut carries the same picture outside the app."
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 AppLogo(modifier = Modifier.size(128.dp), refreshKey = refreshKey)
@@ -252,9 +252,15 @@ private fun LogoLandingColumn(
         ) {
             Text(
                 text = "Your picture is cropped here and kept only on this device. " +
-                    "The in-app logo changes saved, with no restart. If anything goes wrong " +
-                    "while reading or saving, the previous logo stays — and the default " +
-                    "AniSequel logo is always one tap away above.",
+                    "The logo AniSequel shows inside the app changes saved, with no " +
+                    "restart — here, on the About screen, and anywhere the app " +
+                    "signs its name. One honest limit: Android does not let an " +
+                    "app redraw its own home-screen icon, so the launcher icon " +
+                    "stays the default no matter what you pick. The shortcut " +
+                    "above is how your picture reaches the home screen instead. " +
+                    "If anything goes wrong while reading or saving, the " +
+                    "previous logo stays — and the default AniSequel logo is " +
+                    "always one tap away above.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

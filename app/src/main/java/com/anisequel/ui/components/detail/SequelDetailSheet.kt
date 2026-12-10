@@ -361,7 +361,10 @@ fun SequelDetailSheet(
     // The copy is on stage only while it travels: at rest the page's own poster is
     // authoritative, because it carries the border and shadow the copy does not
     // and it scrolls with the page.
-    val coverFlight = rememberDetailCoverFlight(listOf(posterUrl, media.posterUrl))
+    val coverFlight = rememberDetailCoverFlight(
+        urls = listOf(posterUrl, media.posterUrl),
+        flightKey = shownSubject.media.namespaceKey
+    )
     // The page and the copy leave on the same frame.
     //
     // The copy is decoded before the flight starts, and the page's entrance is
@@ -369,7 +372,10 @@ fun SequelDetailSheet(
     // was still downloading, and the poster popped into it halfway through the
     // open. A page with no flight open - no press behind it, or a cover that will
     // not decode - reads `true` immediately and keeps its own entrance.
-    val entrance = rememberSheetEntrance(released = coverFlight.entranceGate)
+    val entrance = rememberSheetEntrance(
+        released = coverFlight.entranceGate,
+        entranceKey = shownSubject.media.namespaceKey
+    )
     val handleDismiss = rememberSheetClose(
         entrance = entrance,
         onDismissed = finishDismiss,

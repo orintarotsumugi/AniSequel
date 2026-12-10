@@ -87,7 +87,7 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     elements.forEach { element ->
                         val visible = element in state.design.visibleElements
@@ -122,7 +122,7 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
         } else {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 content.genres.forEach { genre ->
                     GenreChip(
@@ -140,7 +140,7 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     state.hiddenGenres.forEach { genre ->
                         ExpressiveStateChip(
@@ -405,33 +405,39 @@ private fun SynopsisEditor(state: PosterExporterUiState, viewModel: PosterExport
             )
             recognized.lifted.forEach { sentence ->
                 val signals = PosterSynopsisSignal.detect(sentence)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    signals.forEach { signal ->
-                        SignalChip(
-                            label = signal.label,
-                            warning = signal == PosterSynopsisSignal.CONTENT_WARNING ||
-                                signal == PosterSynopsisSignal.SPOILER,
-                            active = state.edits.hiddenSignals?.let { signal !in it } ?: true,
-                            onClick = {
-                                // `null` means every recognised note is showing, so the
-                                // first toggle has to ask what is showing before it can
-                                // switch one off.
-                                val visible = state.edits.hiddenSignals?.let { signal !in it } ?: true
-                                viewModel.setSynopsisSignalVisible(signal, !visible)
-                            }
-                        )
+                // Chips above the sentence, never beside it. Side by side, the
+                // chips took the sentence's width down to a narrow column in
+                // which a lifted note wrapped to its three-line cap and
+                // ellipsised - the reader could not read the very sentence they
+                // were being asked to hide. Stacked, the sentence gets the full
+                // panel width and the chips read as its label.
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        signals.forEach { signal ->
+                            SignalChip(
+                                label = signal.label,
+                                warning = signal == PosterSynopsisSignal.CONTENT_WARNING ||
+                                    signal == PosterSynopsisSignal.SPOILER,
+                                active = state.edits.hiddenSignals?.let { signal !in it } ?: true,
+                                onClick = {
+                                    // `null` means every recognised note is showing, so the
+                                    // first toggle has to ask what is showing before it can
+                                    // switch one off.
+                                    val visible = state.edits.hiddenSignals?.let { signal !in it } ?: true
+                                    viewModel.setSynopsisSignalVisible(signal, !visible)
+                                }
+                            )
+                        }
                     }
                     Text(
                         text = sentence,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

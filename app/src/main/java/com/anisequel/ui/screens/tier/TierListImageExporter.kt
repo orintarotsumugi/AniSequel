@@ -25,6 +25,7 @@ import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierDisplay
 import com.anisequel.domain.tier.TierItemBox
 import com.anisequel.domain.tier.TierLayoutOptions
+import com.anisequel.domain.tier.TierListSvg
 import com.anisequel.domain.tier.TierListLayout
 import com.anisequel.domain.tier.TierTitleLength
 import com.anisequel.domain.tier.TierTitlePosition
@@ -99,6 +100,7 @@ internal suspend fun renderTierListImage(
     display: TierDisplay,
     targetWidth: Int = TIER_EXPORT_WIDTH_ULTRA,
     titleOptions: TierExportTitleOptions = TierExportTitleOptions(),
+    style: TierExportStyleOptions = TierExportStyleOptions(),
     onProgress: suspend (Float) -> Unit = {}
 ): Bitmap? = withContext(Dispatchers.Default) {
     onProgress(0f)
@@ -108,7 +110,8 @@ internal suspend fun renderTierListImage(
         assignment = assignment,
         candidates = candidates,
         display = display,
-        titleOptions = titleOptions
+        titleOptions = titleOptions,
+        style = style
     ) ?: return@withContext null
     val layout = plan.layout
     onProgress(EXPORT_PROGRESS_LAYOUT)
@@ -138,11 +141,11 @@ internal suspend fun renderTierListImage(
     // while the sheet was still open.
     try {
         val canvas = Canvas(bitmap)
-        canvas.drawColor(EXPORT_BACKGROUND)
+        canvas.drawColor(plan.palette.background.toInt())
         canvas.scale(scale, scale)
 
-        drawHeading(canvas, layout.title, layout.subtitle, layout.width, titleOptions)
-        drawRows(canvas, layout.rows, layout.items, tiers)
+        drawHeading(canvas, layout.title, layout.subtitle, layout.width, titleOptions, plan.palette)
+        drawRows(canvas, layout.rows, layout.items, plan.tiers)
         drawItems(
             context = context,
             canvas = canvas,
@@ -153,6 +156,7 @@ internal suspend fun renderTierListImage(
             showOnCover = plan.showOnCover,
             titleLength = plan.titleLength,
             captionBandHeight = plan.captionBandHeight,
+            palette = plan.palette,
             onProgress = { fraction ->
                 onProgress(
                     EXPORT_PROGRESS_LAYOUT + fraction * (1f - EXPORT_PROGRESS_LAYOUT)
@@ -199,7 +203,8 @@ internal fun estimateTierExportSize(
     candidates: List<TierCandidate>,
     display: TierDisplay,
     targetWidth: Int,
-    titleOptions: TierExportTitleOptions = TierExportTitleOptions()
+    titleOptions: TierExportTitleOptions = TierExportTitleOptions(),
+    style: TierExportStyleOptions = TierExportStyleOptions()
 ): TierExportSize? {
     val plan = planTierExport(
         listName = listName,
@@ -207,7 +212,8 @@ internal fun estimateTierExportSize(
         assignment = assignment,
         candidates = candidates,
         display = display,
-        titleOptions = titleOptions
+        titleOptions = titleOptions,
+        style = style
     ) ?: return null
     val scale = exportScale(
         width = plan.layout.width,
@@ -221,9 +227,20 @@ internal fun estimateTierExportSize(
     )
 }
 
-/** The arrangement, and the display decisions both the render and the size share. */
-private data class TierExportPlan(
+/**
+ * The arrangement, and the display decisions both the render and the size share.
+ *
+ * Internal rather than private because the SVG exporter
+ * (`TierListSvgExporter.kt`) lays out through the same plan: one arrangement and
+ * one set of dressed tiers for both formats, so PNG and SVG cannot drift into
+ * different documents.
+ */
+internal data class TierExportPlan(
     val layout: TierListLayout,
+    /** The tiers as dressed by the style's row preset; the document's own under YOURS. */
+    val tiers: List<TierDefinition>,
+    /** The resolved palette for the chosen theme and background. */
+    val palette: TierListSvg.Palette,
     val showUnderCover: Boolean,
     val showOnCover: Boolean,
     /** The preference the captions are cut with, shared with the board. */
@@ -242,13 +259,14 @@ private data class TierExportPlan(
  * lie. Those placements are dropped from the geometry here rather than drawn
  * around.
  */
-private fun planTierExport(
+internal fun planTierExport(
     listName: String,
     tiers: List<TierDefinition>,
     assignment: TierAssignment,
     candidates: List<TierCandidate>,
     display: TierDisplay,
-    titleOptions: TierExportTitleOptions
+    titleOptions: TierExportTitleOptions,
+    style: TierExportStyleOptions = TierExportStyleOptions()
 ): TierExportPlan? {
     if (assignment.isEmpty || tiers.isEmpty()) return null
 
@@ -281,8 +299,11 @@ private fun planTierExport(
     // Every placement left has a candidate, so this is the number of titles the
     // image actually contains - the count the subtitle promises.
     val titleCount = drawableAssignment.tierIdByMediaId.size
+    // The tiers as dressed: the layout reads their colours into the row boxes,
+    // so a row preset recolours the geometry both exporters then draw from.
+    val effectiveTiers = style.effectiveTiers(tiers)
     val layout = layoutTierList(
-        tiers = tiers,
+        tiers = effectiveTiers,
         assignment = drawableAssignment,
         candidates = candidates,
         title = listName,
@@ -291,6 +312,8 @@ private fun planTierExport(
     )
     return TierExportPlan(
         layout = layout,
+        tiers = effectiveTiers,
+        palette = style.palette,
         showUnderCover = showUnderCover,
         showOnCover = showOnCover,
         titleLength = display.titleLength,
@@ -367,10 +390,9 @@ private const val MAX_EXPORT_SCALE = 8f
 /** Bitmap's practical dimension ceiling; anything larger throws at allocation. */
 private const val MAX_EXPORT_DIMENSION = 32_000
 
-private const val EXPORT_BACKGROUND = 0xFF14110F.toInt()
-private const val EXPORT_CAPTION = 0xE6FFFFFF.toInt()
-private const val EXPORT_TILE_FILL = 0xFF2A2522.toInt()
-private const val EXPORT_TILE_STROKE = 0x33FFFFFF.toInt()
+// The paper, tile fill/stroke and caption ink used to be constants here; they are
+// the export style's palette now (see TierExportStyleOptions), whose default
+// theme carries these exact values so the default export is unchanged.
 private const val EXPORT_SCORE_SCRIM = 0x99000000.toInt()
 private const val EXPORT_TITLE_SCRIM = 0xC4000000.toInt()
 private const val POSTER_BATCH = 8
@@ -383,7 +405,7 @@ private const val POSTER_BATCH = 8
  * left. Five percent is the honest share, and it keeps the bar moving from the
  * first frame rather than sitting at zero until the first batch of covers lands.
  */
-private const val EXPORT_PROGRESS_LAYOUT = 0.05f
+internal const val EXPORT_PROGRESS_LAYOUT = 0.05f
 
 /** The strip under a poster a caption sits in, in the layout's own units. */
 private const val EXPORT_CAPTION_BAND_HEIGHT = 26f
@@ -405,22 +427,23 @@ private suspend fun drawItems(
     showOnCover: Boolean,
     titleLength: TierTitleLength,
     captionBandHeight: Float,
+    palette: TierListSvg.Palette,
     onProgress: suspend (Float) -> Unit
 ) {
     val candidateById = candidates.associateBy { it.mediaId }
 
-    val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = EXPORT_TILE_FILL }
+    val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.tileFill.toInt() }
     val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         isFilterBitmap = true
         isDither = true
     }
     val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = EXPORT_TILE_STROKE
+        color = palette.tileStroke.toInt()
         style = Paint.Style.STROKE
         strokeWidth = 1f
     }
     val captionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = EXPORT_CAPTION
+        color = palette.captionText.toInt()
         textSize = 11f
         textAlign = Paint.Align.CENTER
     }
@@ -674,7 +697,7 @@ private suspend fun loadPosterBatch(
     }
     val loaded = requests.map { (mediaId, url, size) ->
         async(Dispatchers.IO) {
-            mediaId to loadPoster(context, url, size.first, size.second)
+            mediaId to loadExportPoster(context, url, size.first, size.second)
         }
     }.awaitAll()
     loaded.mapNotNull { (mediaId, bitmap) ->
@@ -691,7 +714,7 @@ private suspend fun loadPosterBatch(
  * the batch had been drawn. With the cache off, the result belongs to this
  * request alone and can be freed as soon as the pixels are on the canvas.
  */
-private suspend fun loadPoster(
+internal suspend fun loadExportPoster(
     context: Context,
     url: String,
     widthPx: Int,
@@ -713,7 +736,7 @@ private suspend fun loadPoster(
     null
 }
 
-private fun Drawable.toExportBitmap(): Bitmap? {
+internal fun Drawable.toExportBitmap(): Bitmap? {
     val source = if (this is BitmapDrawable) {
         bitmap
     } else {

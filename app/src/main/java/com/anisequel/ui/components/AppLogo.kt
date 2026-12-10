@@ -34,7 +34,15 @@ fun AppLogo(
     var loaded by remember(refreshKey) { mutableStateOf(false) }
     val shape = remember(refreshKey) { CustomLogoStore.shape(context) }
 
-    LaunchedEffect(refreshKey) {
+    // Keyed on resumed as well as refreshKey: this composable can sit in
+    // the back stack (the About screen under the logo editor) while the
+    // logo changes on a later page, and a refreshKey-only effect never
+    // re-runs on return — the About screen kept showing the default logo
+    // after a custom one was saved. Reloading on resume is the fix: the
+    // read is one small file, once per return.
+    val resumed = rememberIsResumed()
+    LaunchedEffect(refreshKey, resumed) {
+        if (!resumed) return@LaunchedEffect
         // Deliberately not recycled: on a refreshKey change the previous
         // bitmap can still be the one the Image is uploading this frame,
         // and recycling under a live draw is a native crash. One 512px

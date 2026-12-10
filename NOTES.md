@@ -6029,10 +6029,221 @@ the imported GIF is selectable again after a bundled chip was picked
 and resetting the logo now re-pins the home-screen shortcut to the
 default picture instead of leaving the removed custom one behind.
 
+A later re-read (device in hand) found two more: the About screen kept
+showing the default logo after a custom one was saved, because
+`AppLogo`'s load effect was keyed only on its refresh key and the
+About composition sat retained in the back stack under the editor -
+it now also reloads on resume; and the pull-to-refresh preview's
+one-shot play had already run unseen by the time a reader scrolled to
+it, while tapping the already-selected style was a no-op, so the
+first tap appeared to do nothing - every chip tap now replays the
+stage, the stage's top padding finally exceeds the pill's 28dp parked
+travel (at 14dp the arriving pill drew over the stage edge), and the
+style chips sit grouped on their own tonal surface. The logo screen
+also now says the honest limit out loud: Android gives an app no API
+to redraw its own launcher icon, so the custom picture changes every
+in-app logo and reaches the home screen only via the (kept) shortcut.
+
+### Tier lists export dressed; the tray floats and folds
+
+The tier export used to be one hard-coded dark palette drawn at three
+resolutions, and the sheet around it offered only size and heading. It now
+has the poster studio's choice, in the domain where both exporters read it
+(`TierExportStyle`): six papers whose default is byte-for-byte the old
+palette (an offer, not a restyle), ten background swatches whose inks
+re-derive from the picked paper via `tierLabelInk` rather than inheriting
+the theme's white-on-cream, and row-colour presets applied by position
+(`YOURS` is the identity; the preset lists cycle). One `planTierExport`
+now resolves style, dressed tiers and palette for both renderers, so PNG
+and SVG cannot disagree about what was picked. The sheet previews the
+dress from that same resolved palette - the preview is the export's own
+arithmetic, not a second opinion of it.
+
+SVG was always writable (`TierListSvg` predates its caller) but nothing
+called it, and its posters arrived as `data:` URIs the caller had to
+assemble. `TierListSvgExporter` now does that sequentially - one poster
+at a time, JPEG 82 at twice tile size capped at 512px, bitmap recycled -
+because the assembled strings are the file (tens of megabytes of base64
+for a few hundred titles) and the PNG path's parallel batches beside them
+would hold decoded bitmaps next to strings already kept. Sequential is
+slower and is the point. SVG saves to `Download/AniSequel` (a document,
+not a photograph; gallery providers hide non-raster rows) through the
+text twin of the image saver, pending-row cleanup included, and shares
+through the same `exports/` FileProvider directory. The quality picker
+leaves the sheet for SVG: resolution means nothing to a vector.
+
+The tray was a shelf welded to the bottom edge, its height a constant sum
+three places had to agree on. It is a floating card now - inset 12dp,
+rounded, hairline border, handle pill drawn over the header row, edge
+fades where the row runs under the card - and the height sum the board
+resolves drops against is *measured* from the wrapper (`onGloballyPositioned`
+outside the padding) instead of re-derived: a constant sum is exactly
+what drifted when the float gap arrived (drops landing in the strip the
+card covers). Collapse is the same measurement's other half - the tray
+animates to its header height, the occlusion follows, and the controls'
+lift settles at the collapsed fraction, because the lift, the inset and
+the occlusion all start from the one measured wrapper. The header keeps
+its old job as the browse target when open; the chevron is the fold, and
+collapse hides the browse pill because a collapsed tray's only command is
+to open. Edge auto-scroll while dragging reuses the board's frame-paced
+step (`tierAutoScrollDeltaPx`) and reads the pointer through lambdas -
+motion state read in composition is the layout loop the draw-phase rule
+exists to avoid. The drag finally ticks at slot seams, not just row
+seams (keyed on the whole drop answer), and a committing release answers
+the pickup's `LongPress` with `GestureEnd` from both the tray and the
+board - a drag that begins ticked and ends silent reads as unfinished.
+
+### The poster studio's bottom belongs to the dialog, and its layouts measure before they draw
+
+The minimized studio put its status line and Customize toggle at the foot
+of an edge-to-edge dialog - under a 48dp three-button navigation bar,
+where neither could be read nor tapped. The panel used to own the inset
+(taking it out of its own height), which covered only the panel-open
+state; the minimized state, the one a reader is in while looking at the
+poster, had nothing. The dialog now owns the inset once - a spacer at
+the column's foot, below the panel open and below the status line
+minimized - and hands the panel a budget already net of the inset, the
+fixed chrome (top bar, load line, status line) and the preview's floor.
+The floor is a share of the usable height (22%), not a fixed 160dp: on a
+short window (split screen, a minimized window) a fixed floor plus the
+panel's share cap summed past the window, and the panel's foot and
+scroll area were carried off the bottom. A share degrades by shrinking
+the poster, never by pushing controls off a screen they cannot return
+from. `PosterStudioLayoutTest` re-pins the mechanism where it lives now.
+
+The same re-read found the drawing layouts sizing their picture first
+and letting the copy fall where it fell. Stack took its art band, then
+drew a headline that on a landscape page (608 units) needs more than the
+page: score and credits ran past the bottom edge and were clipped by the
+bitmap. Split's full-height column had no floor at all above the
+synopsis. Spotlight's anchor was a floor for the kicker but no ceiling:
+a two-line landscape title put the score's label through the bottom
+margin. Editorial drew its plate and its score/credits, then shifted the
+whole right column up by the overflow - printing the score *over the
+picture*, the column having no background. Banner capped its band at
+62% of the height, so when the headline needed more, the
+bottom-anchored title was drawn above the top of the poster.
+
+All five now measure first, through one pair of helpers
+(`probeHeight` / `fittingTitleLines` in `PosterLayouts.kt`, built on the
+draw-and-rewind `estimate` Banner and Editorial already used): the
+headline block is probed at each candidate title line count, the title
+gives up lines before anything leaves the page, and the picture takes
+only the height the measured copy leaves - in Editorial's case probed
+from the score row and credits themselves, in Banner's by lowering the
+line count while the headroom exceeds a ceiling derived from what the
+copy area below the band actually needs (a one-line headline may exceed
+it; the synopsis floors to zero lines instead of the title leaving the
+page). The priority is deliberate and stated once: words are the poster,
+the picture is decoration, a one-line title is the floor.
+
+The controls got the matching pass. `ChipRow` wrapped nothing: four
+equal-weight chips squeezed labels like "Cover accent" into wrapped
+ragged chips, so rows of more than three now wrap two to a row (odd rows
+keep their widths with a weighted spacer). The synopsis editor set its
+recognised-note chips and the sentence in one row, squeezing the
+sentence to the leftover width and ellipsising it at three lines - the
+reader could not read the note they were asked to hide; chips now stack
+above the sentence at full width. Theme cards showed three colour dots;
+they now draw a miniature of the poster each theme produces (where the
+accent lands, where the ink goes), because placement, not hex values,
+is the choice being made - and theme/layout card rows are
+intrinsic-height with fill-max-height cards, ending the ragged
+unequal heights their different blurb wraps produced. Chip flows
+(element, genre, shape groups) breathe at 8dp vertically instead of 4dp.
+
+### Profile counts open a list, banners bend, and shelf rows stick
+
+Three profile/settings repairs rode along in 3.0.4.
+
+**The count tiles are doors.** The Anime/Manga tiles in the profile header
+counted lists they could not open - the reader had to know the List tab
+(capsule, last, somebody else's profile only) or the bar's Library page
+(own profile) and tap the right one. The tiles now answer their own tap:
+borrowed profiles switch to the List tab scoped to the tapped half, the
+reader's own profile hops to the bar's Library page scoped by writing the
+type first (the dashboard shortcut's write-then-switch, in
+`AppNavigation.openLibraryAtType`, shared by both profile graphs). The
+type crosses the tab switch in `ProfileTabsContent.forcedListType` -
+hoisted there because the tap composes on Home and the answer on List,
+and anything remembered inside either tab dies in the `AnimatedContent`
+between them. `ProfileLibraryTab` takes it as `forcedType`: honoured in
+the initializer, so a Manga tap never flashes the borrowed ANIME default,
+and in an effect mirroring the stored-type adoption (scroll reset,
+choice made) for the already-composed case. The demo's tiles stay inert -
+no list to open, no tappable-looking tile to lie with. Pinned by
+`ProfileCountTilesTest`.
+
+**Adapt bends instead of breaking.** Banner sizing has now been wrong
+twice: hard ratio/height clamps (the ordinary 4:1 banner floored to 200dp
+everywhere - a fixed height in disguise) and then no clamps at all (90dp
+slivers, 2,560dp towers). `ProfileBannerSizing` now softens twice, in log
+space: the picture's ratio is compressed past the 3:1 and 4:5 knees
+(excess x0.22), and the resulting height is compressed past 0.34x/1.15x of
+the drawn width (excess x0.30). Inside both knees the answer is the
+picture's own height to the dp; outside, order is kept (6:1 still draws
+wider than 4:1) with no cliff at the knee (the compression multiplies only
+the excess, which is zero there). Bounds are fractions of the width, not
+dp: an absolute window made the phone's banner a tower and the tablet's
+a postage stamp. The presets stay exact - a reader who picks Square
+picked a square. `ProfileBannerShapeTest` was re-pinned from the exact
+sliver/tower values to inside-the-knees exactness plus bounded, ordered,
+continuous behaviour outside them.
+
+**Shelf rows are keyed on the shelf.** Dragging a Nova home shelf in
+Settings scrolled the page instead of moving the row. The rows sat in a
+plain `Column` keyed by position, so a swap handed the dragged row's slot
+to a different section - and its `pointerInput(section, ...)` restarted
+mid-gesture, missing the pointer stream it was following. The drag died
+("doesn't stick"), and with no detector consuming, the page's own vertical
+scroll took the finger ("always scrolls the UI"). `key(section.storageValue)`
+makes the composition - detector included - travel with its row, and
+`SettingsScrollColumn` gained the one parameter its KDoc says a parameter
+must earn: `scrollEnabled`, off while a drag is live, so the page cannot
+claim the gesture at all. The lifted row also scales a breath (1.03) in
+the draw phase and ticks on pickup. Pinned by `NovaHomeReorderDragTest`.
+
+### An audit pass over this PR before it ships
+
+Re-reading the whole diff against `main` found a second crop - smaller, and
+meaner for compiling, testing green and looking finished:
+
+- **A spent tap kept spending.** `forcedListType` was set by a header tile
+  and never cleared, so picking the other half with the list's own chips and
+  coming back through the tab capsule snapped the borrowed list back to the
+  tapped half. The capsule now spends it (it names no half); the tile path
+  sets and selects directly, bypassing the capsule.
+- **The poster studio could clip its own top bar.** The panel budget's 48dp
+  floor was honoured by the column pushing past the window on short heights
+  (landscape, split screen) - chrome + preview floor + tab bar + the coerced
+  minimum summed past the usable height, and the column repaid the overflow
+  at the top. The preview floor now gives way for the minimum, capped at
+  what the window leaves after chrome, tab bar and minimum, so the sum
+  fits by construction.
+- **The tray's posters slid out of the card.** The card's height animates
+  and `Surface` does not clip its content to its shape, so while the tray
+  grew the poster row drew past the card's bottom edge onto the board. The
+  surface clips to its shape now. Beside it, the measured tray occlusion
+  seeded at 0 until first layout - a drop in that frame could land under
+  the card; it seeds at the open tray's total instead and lets layout
+  correct it, erring toward refusing a drop under the card.
+- **The size estimate planned a board nobody renders.** The sheet called
+  `estimateTierExportSize` without the request's style, so the caption
+  measured the default dress. It passes `request.style` now; estimate and
+  render share one plan.
+- **The background swatches were decoration with a click handler.** 40dp
+  targets, no role, no selected state, no label - the one control in the
+  sheet under the app's 48dp promise. Radio targets now (a 48dp target
+  around the same 40dp drawing, role, selected, a label).
+- **`ChipRow` threw on an empty option list** (`chunked(0)`). Every caller
+  passes an enum map today; the width is guarded anyway, so a future empty
+  section draws nothing instead of crashing the studio.
+
 ### Version
 
-3.0.3, code 737 - one past 3.0.2/736 by the roll-at-9 rule - written in
-all three places (`gradle.properties`, the `BASELINE_VERSION_*`
-fallbacks, `update.json`, whose notes are regenerated from the 3.0.3
+3.0.4, code 738 - 3.0.3 was bumped before it ever shipped (this PR is
+its only vehicle), one past 3.0.2/736 by the roll-at-9 rule - written
+in all three places (`gradle.properties`, the `BASELINE_VERSION_*`
+fallbacks, `update.json`, whose notes are regenerated from the 3.0.4
 changelog entries) with the matching changelog block at the head of
 `assets/changelog.json`.

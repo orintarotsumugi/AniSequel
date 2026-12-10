@@ -83,7 +83,7 @@ internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterVi
     ) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PosterDimensionPreset.entries.forEach { preset ->
                 ExpressiveStateChip(
