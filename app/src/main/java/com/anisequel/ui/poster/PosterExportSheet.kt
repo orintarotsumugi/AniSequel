@@ -15,6 +15,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +33,7 @@ import com.anisequel.domain.poster.PosterOutputSize
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.export.saveExportImage
 import com.anisequel.ui.export.shareExportImage
 import kotlinx.coroutines.CancellationException
@@ -63,6 +65,7 @@ internal fun PosterExportSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val result = rememberUpdatedState(onResult)
+    val sheetState = rememberFullHeightSheetState()
     val session = remember(model, artwork, outputSize, baseName) {
         PosterExportSession(
             context = context,
@@ -71,12 +74,34 @@ internal fun PosterExportSheet(
             artwork = artwork,
             outputSize = outputSize,
             baseName = baseName
-        ) { message -> result.value(message) }
+        ) { message ->
+            // Hide first, then report. The host unmounts the sheet on the
+            // result (`showExport = false`), so reporting straight away made
+            // the sheet vanish in one frame under its own scrim - the swipe
+            // path slides down and this one blinked. `hide()` on a sheet the
+            // swipe already hid is the same settlement `rememberSheetDismissal`
+            // makes, CancellationException included.
+            scope.launch {
+                try {
+                    if (sheetState.currentValue != SheetValue.Hidden) {
+                        sheetState.hide()
+                    }
+                } catch (_: CancellationException) {
+                    // Disposed mid-hide; the result still has to land.
+                }
+                result.value(message)
+            }
+        }
     }
-    val sheetState = rememberFullHeightSheetState()
+    // The swipe arrives here already hidden, so the helper skips its own hide
+    // and only reports; the busy guard rides along so a render in flight
+    // cannot be dismissed out from under its own progress line.
+    val dismissSheet = rememberSheetDismissal(sheetState) {
+        if (!session.busy) onDismiss()
+    }
 
     ModalBottomSheet(
-        onDismissRequest = { if (!session.busy) onDismiss() },
+        onDismissRequest = dismissSheet,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {

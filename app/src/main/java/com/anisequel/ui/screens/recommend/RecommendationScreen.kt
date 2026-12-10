@@ -47,6 +47,7 @@ import com.anisequel.domain.recommend.RecommendationMode
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.icons.Icons
 import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import com.anisequel.ui.navigation.mainBarClearance
@@ -316,7 +317,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendationResultI
                     } else {
                         null
                     },
-                    modifier = Modifier.padding(horizontal = 20.dp)
+                    // Placement fade for appended pages: without it a load-more
+                    // popped a screenful of new rows in at full strength.
+                    modifier = Modifier
+                        .animateItem(
+                            placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                            fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                            fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                        )
+                        .padding(horizontal = 20.dp)
                 )
             }
 

@@ -153,8 +153,14 @@ fun LoginScreen(
                 AnimatedContent(
                     targetState = selectedTab,
                     transitionSpec = {
-                        fadeIn(ExpressiveMotion.FastEffects) togetherWith
-                            fadeOut(ExpressiveMotion.FastEffects)
+                        // `using null` drops the default size transform: the two
+                        // cards are different heights, and springing the measured
+                        // height between them dragged everything below the swap
+                        // up and down while two live text fields were measured
+                        // twice a frame. Every other in-app tab switch (profile,
+                        // settings) already takes the height snap for this.
+                        (fadeIn(ExpressiveMotion.FastEffects) togetherWith
+                            fadeOut(ExpressiveMotion.FastEffects)) using null
                     },
                     label = "login_tab_content"
                 ) { tab ->

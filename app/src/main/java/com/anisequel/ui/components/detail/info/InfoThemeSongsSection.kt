@@ -701,12 +701,15 @@ private fun ThemeSongCard(
             // nothing. This glyph plays the suggested source now; the card
             // body opens the detail where the source can be changed.
             if (playable) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.92f),
+                // The 38dp circle draws; a 48dp box around it takes the tap.
+                // At 38dp of touch a slightly-off thumb missed the glyph and
+                // fell through to the card body, opening the detail sheet
+                // instead of playing - the one miss on this page that changed
+                // screens. Centered on the artwork either way.
+                Box(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(38.dp)
+                        .size(48.dp)
                         .bouncyPress(pressedScale = 0.92f, interactionSource = playInteraction)
                         .clickable(
                             interactionSource = playInteraction,
@@ -715,15 +718,22 @@ private fun ThemeSongCard(
                             onClickLabel = "Play ${theme.kindLabel}",
                             onClick = onPlay
                         )
-                        .testTag("theme_song_play_" + theme.label)
+                        .testTag("theme_song_play_" + theme.label),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = AppVectorIcons.Play,
-                            contentDescription = null,
-                            tint = Color.Black.copy(alpha = 0.85f),
-                            modifier = Modifier.size(22.dp)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = AppVectorIcons.Play,
+                                contentDescription = null,
+                                tint = Color.Black.copy(alpha = 0.85f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }

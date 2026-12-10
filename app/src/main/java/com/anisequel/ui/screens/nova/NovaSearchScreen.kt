@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -531,19 +532,18 @@ private fun CatalogueSearchBody(
     onOpenMedia: (MediaNode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // A settled search replaces the result set, and the grid kept its scroll
-    // offset across that swap - so a fresh answer could open halfway down a page
-    // the reader had never seen, with the top of it apparently missing. Hoisted
-    // here because the reset belongs to the grid, and keyed on the answer rather
-    // than on every keystroke: typing must not scroll a page that is not changing.
-    val resultGridState = rememberLazyGridState()
-    // Keyed on the answer, not the term. A failed search still sets `searchedTerm`
-    // (it is what the note is about), so keying on it scrolled the reader to the top
-    // of results that had not changed, under a failure that had nothing to do with
-    // where they were reading.
-    LaunchedEffect(results, activeType) {
-        resultGridState.scrollToItem(0)
-    }
+    // A settled search replaces the result set, and the grid must open at its
+    // top: carrying the old offset across the swap opened a fresh answer
+    // halfway down a page the reader had never seen. Keyed on the answer, not
+    // the term - a failed search still sets `searchedTerm`, and keying on that
+    // scrolled the reader under a failure that had nothing to do with where
+    // they were reading. This used to be a `LaunchedEffect` scroll reset, but
+    // an effect runs after the first frame has already drawn at the old
+    // offset, so every new answer flashed one frame of the wrong page first.
+    // Keying the state itself makes the grid's first frame the top one. The
+    // results list is the ViewModel's own instance, so a rotation re-keys to
+    // the same answer and the saved scroll still restores.
+    val resultGridState = key(results, activeType) { rememberLazyGridState() }
     Box(modifier = modifier) {
         when {
             activeType == null -> SearchNote(

@@ -599,13 +599,14 @@ private fun ReplyTargetChip(name: String, onClear: () -> Unit) {
             modifier = Modifier.weight(1f, fill = false)
         )
         Spacer(modifier = Modifier.width(4.dp))
-        // 40dp, not the 28dp box that was sized to the glyph. Clearing the target
-        // is the chip's only action, and it was the smallest target in the
-        // composer - smaller than the format bar's 48dp controls despite deciding
-        // who the comment is addressed to. The glyph inside stays 14dp.
+        // 48dp, not the 28dp box that was sized to the glyph. Clearing the target
+        // is the chip's only action, and at 40dp it was still under the 48dp
+        // floor every other composer control meets - despite deciding who the
+        // comment is addressed to. The glyph inside stays 14dp and the box
+        // draws nothing, so only the target grows.
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onClear)
                 .testTag("activity_reply_target_clear"),

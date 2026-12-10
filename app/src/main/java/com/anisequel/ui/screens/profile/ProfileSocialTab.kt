@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.FollowUser
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.viewmodel.SocialList
 import com.anisequel.ui.viewmodel.UserSocialViewModel
@@ -380,7 +381,16 @@ private fun LazyGridScope.successStateItems(
         ) { person ->
             FollowerCard(
                 person = person,
-                onClick = { onOpenUser(person) }
+                onClick = { onOpenUser(person) },
+                // Placement, so a follow landing or a search narrowing slides
+                // the survivors instead of popping them. The mode-scoped keys
+                // above keep a mode switch from morphing one person into
+                // another - different keys are different items here.
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
     } else {
@@ -396,7 +406,12 @@ private fun LazyGridScope.successStateItems(
         ) { person ->
             FollowerRow(
                 person = person,
-                onClick = { onOpenUser(person) }
+                onClick = { onOpenUser(person) },
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
     }

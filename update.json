@@ -1,6 +1,6 @@
 {
-  "version": "3.0.1",
-  "version_code": 735,
+  "version": "3.0.2",
+  "version_code": 736,
   "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v2.9.0",
   "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v2.9.0/anisequel-universal.apk",
   "notes": "- Theme songs load faster and fail honestly: one cache identity per anime (a title opened before its type arrived and opened again from its detail page no longer fetches twice), successful answers reach the rail immediately instead of waiting for their disk write, retries run inside one 30-second budget and honour the service's Retry-After in full instead of retrying early, permanent failures (a rejected query, a 4xx) are no longer asked three times, and a partial answer that arrives with errors is shown marked Incomplete - never filed as the seven-day cache truth and never overwriting a complete answer. Simultaneous codec checks share one header read, and theme loading now reports its own costs in diagnostics."
