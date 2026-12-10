@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -177,7 +180,33 @@ internal fun PosterExporterDialog(
                 // Read here, not at the use site: inside the `AnimatedVisibility`
                 // lambda the `BoxWithConstraints` scope is not the implicit receiver,
                 // and `maxHeight` refuses to resolve through an outer one.
-                val panelBudget = maxHeight * PANEL_HEIGHT_SHARE
+                //
+                // The navigation-bar inset belongs to the dialog, taken once here:
+                // the panel used to take it out of its own height, which covered the
+                // panel-open state and left the minimized one bare - with the
+                // controls hidden, the status line and its Customize toggle sat at
+                // the very bottom of this edge-to-edge dialog, under a 3-button
+                // navigation bar (48dp of system buttons, against a gesture pill's
+                // sliver), where they could neither be read nor tapped. The spacer
+                // at the column's foot now owns the inset for both states, and the
+                // panel's budget is net of it - plus the fixed chrome and the
+                // preview's floor - so on a short window (split screen, a
+                // minimized window) the column's children cannot add up past the
+                // height there is: that sum overflowing was the panel's bottom,
+                // scroll area and all, carried off the bottom of the screen.
+                val bottomInset =
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val usableHeight = maxHeight - bottomInset
+                // The preview's floor, as a share of what is usable rather than a
+                // fixed 160dp: on a short window a fixed floor is a promise the
+                // column cannot keep alongside the panel, and keeping it pushed
+                // the panel's foot off the screen. A share degrades gracefully -
+                // the poster gets smaller as the window does, and nothing leaves.
+                val previewFloor = minOf(PREVIEW_MIN_HEIGHT, usableHeight * PREVIEW_FLOOR_SHARE)
+                val panelBudget = minOf(
+                    usableHeight * PANEL_HEIGHT_SHARE - PANEL_TAB_BAR_HEIGHT,
+                    usableHeight - previewFloor - POSTER_CHROME_HEIGHT - PANEL_TAB_BAR_HEIGHT
+                ).coerceAtLeast(48.dp)
                 Column(modifier = Modifier.fillMaxSize()) {
                     PosterTopBar(
                         title = media.displayName,
@@ -205,7 +234,7 @@ internal fun PosterExporterDialog(
                         // of the remaining space rather than shrinking further.
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = PREVIEW_MIN_HEIGHT)
+                            .heightIn(min = previewFloor)
                             .fillMaxWidth()
                     )
                     PosterStatusLine(
@@ -247,6 +276,11 @@ internal fun PosterExporterDialog(
                             contentMaxHeight = panelBudget
                         )
                     }
+                    // The navigation bar's strip, owned here so it is below the
+                    // panel when the panel is open and below the status line when
+                    // it is minimized - one inset, both states, never doubled by
+                    // the panel adding its own again.
+                    Spacer(modifier = Modifier.height(bottomInset))
                 }
                 // Above the parked panel, whatever is showing. The panel is a
                 // sibling drawn first, so a docked snackbar would otherwise land on
@@ -407,11 +441,30 @@ private val SNACKBAR_OVER_PANEL = 120.dp
 private val PREVIEW_MIN_HEIGHT = 160.dp
 
 /**
- * The most of the dialog's height the controls panel may take.
+ * The preview floor as a share of the usable height, for windows too short to
+ * honour [PREVIEW_MIN_HEIGHT] alongside the panel (see the budget arithmetic).
+ */
+private const val PREVIEW_FLOOR_SHARE = 0.22f
+
+/**
+ * The fixed chrome the panel budget nets out, in dp: the top bar (a 48dp row under
+ * the status inset, ~86dp all-in), the 4dp load line and the status line with its
+ * 48dp toggle (~52dp). Rounded up, because underestimating it is what puts the
+ * panel's foot off a short screen; overestimating only trims the panel's scroll
+ * area on windows tall enough for the share cap to bind instead.
+ */
+private val POSTER_CHROME_HEIGHT = 150.dp
+
+/** The panel's tab row, divider included - the part of the panel above its scroll area. */
+private val PANEL_TAB_BAR_HEIGHT = 64.dp
+
+/**
+ * The most of the usable height the whole panel (tab row included) may take.
  *
- * The preview keeps its half of the window below this, so the two shares overlap
- * on a short screen and the preview's floor wins: what is left for the panel is
- * whatever the column has not already given away.
+ * One of the two caps on the panel budget in the dialog body; the other is what
+ * the column has left after the preview's floor and the fixed chrome, and on a
+ * short screen that second cap is the one that binds - which is the point: the
+ * panel can never be taller than the room there is.
  */
 private const val PANEL_HEIGHT_SHARE = 0.55f
 

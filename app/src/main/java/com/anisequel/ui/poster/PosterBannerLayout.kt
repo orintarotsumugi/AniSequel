@@ -50,12 +50,42 @@ internal fun DrawScope.drawBannerLayout(frame: PosterFrame) {
     // one, because the headline grows upward from the rail and the rail is placed
     // from the band's bottom edge. So the headline is measured first and the band
     // takes the room it needs - the rail and the copy below move down with it.
-    val headroom = bannerHeadroom(frame, titleSize, titleLines)
-    // Capped below the page so a wide, short poster still has a band and a copy
-    // area rather than a band that is the whole poster.
-    val header = (frame.height * 0.42f)
-        .coerceAtLeast(headroom)
-        .coerceAtMost(frame.height * 0.62f)
+    // The band's ceiling is set by what the copy area below it needs - the rail,
+    // two lines of story and the reserved blocks - not by a share of the height.
+    // A fixed 62% cap failed the other way on a short page: when the headline
+    // needed more than the cap, the band stayed capped and the title was drawn
+    // *above the top of the poster* (the bottom-anchored advance below has
+    // nowhere else to put it), clipped by the bitmap edge. So the title gives up
+    // lines while the band is over its ceiling, and a one-line headline is
+    // allowed the whole room it needs - the synopsis below it floors to zero
+    // lines instead of the title leaving the page.
+    val railRoom = BANNER_RAIL_HEIGHT * frame.unit
+    val synopsisMinimum = if (frame.shows(PosterElement.SYNOPSIS)) {
+        2f * 30f * frame.unit * 1.45f
+    } else {
+        0f
+    }
+    val reservedBelow = frame.reservedBelow(
+        includeCredits = true,
+        includeGenres = true,
+        includeCustom = true
+    )
+    val headerCap = minOf(
+        frame.height * 0.62f,
+        frame.height - frame.margin - railRoom - frame.gutter * 0.4f -
+            synopsisMinimum - reservedBelow
+    ).coerceAtLeast(frame.height * 0.42f)
+    var lines = titleLines
+    var headroom = bannerHeadroom(frame, titleSize, lines)
+    while (lines > 1 && headroom > headerCap) {
+        lines--
+        headroom = bannerHeadroom(frame, titleSize, lines)
+    }
+    val header = if (lines > 1) {
+        (frame.height * 0.42f).coerceAtLeast(headroom).coerceAtMost(headerCap)
+    } else {
+        (frame.height * 0.42f).coerceAtLeast(headroom)
+    }
     val bottom = frame.height - frame.margin
     val band = if (frame.showsHeroArt) {
         frame.heroImage?.let { image ->
@@ -96,10 +126,10 @@ internal fun DrawScope.drawBannerLayout(frame: PosterFrame) {
     // *starts* depends on how tall it is: two lines need more than twice the lift of
     // one, and the last line has to land on the anchor either way.
     val titleHeight = column.estimate {
-        column.title(baseSize = titleSize, maxLines = titleLines)
+        column.title(baseSize = titleSize, maxLines = lines)
     }
     if (titleHeight > 0f) column.advance(-(titleHeight - frame.margin * 0.4f))
-    column.title(baseSize = titleSize, maxLines = titleLines)
+    column.title(baseSize = titleSize, maxLines = lines)
     column.subtitle()
     // The score alone here, and the count in the rail below. Banner's whole point is
     // that the rail still reads when the bottom of the picture is cropped, so the
@@ -109,12 +139,7 @@ internal fun DrawScope.drawBannerLayout(frame: PosterFrame) {
 
     drawBannerRail(frame = frame, top = header + frame.margin * 0.55f)
 
-    val railRoom = BANNER_RAIL_HEIGHT * frame.unit
-    val reserved = railRoom + frame.reservedBelow(
-        includeCredits = true,
-        includeGenres = true,
-        includeCustom = true
-    )
+    val reserved = railRoom + reservedBelow
     column.moveTo(header + railRoom + frame.gutter * 0.4f)
     column.synopsis(
         maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 8),
