@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -46,12 +47,17 @@ import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierDisplay
+import com.anisequel.domain.tier.TierExportBackgrounds
+import com.anisequel.domain.tier.TierExportRowPreset
+import com.anisequel.domain.tier.TierExportTheme
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.export.saveExportImage
+import com.anisequel.ui.export.saveExportText
 import com.anisequel.ui.export.shareExportImage
+import com.anisequel.ui.export.shareExportText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -134,14 +140,38 @@ internal fun TierExportSheet(
         font = TierExportTitleFont.entries.firstOrNull { it.name == titleFontName }
             ?: TierExportTitleFont.SANS
     )
-    val request = remember(listName, tiers, assignment, candidates, display, titleOptions) {
+    // The format and the dress are this export's choice, like the heading above:
+    // saveable for a rotation mid-choice, never stored with the document, because
+    // what reads well in a chat window today is not a standing preference.
+    var formatName by rememberSaveable { mutableStateOf(TierExportFormat.PNG.name) }
+    val format = TierExportFormat.entries.firstOrNull { it.name == formatName }
+        ?: TierExportFormat.PNG
+    var themeName by rememberSaveable { mutableStateOf(TierExportTheme.ANISEQUEL_DARK.name) }
+    var rowPresetName by rememberSaveable {
+        mutableStateOf(TierExportRowPreset.YOURS.name)
+    }
+    // -1 is "the theme's own paper"; otherwise an index into
+    // TierExportBackgrounds. A nullable long does not survive the saveable
+    // saver, and an index does - and it cannot point at a colour the picker
+    // no longer offers, because getOrNull makes a stale index read as "none".
+    var backgroundIndex by rememberSaveable { mutableIntStateOf(-1) }
+    val style = TierExportStyleOptions(
+        theme = TierExportTheme.entries.firstOrNull { it.name == themeName }
+            ?: TierExportTheme.ANISEQUEL_DARK,
+        backgroundArgb = backgroundIndex.takeIf { it >= 0 }
+            ?.let { TierExportBackgrounds.getOrNull(it) },
+        rowPreset = TierExportRowPreset.entries.firstOrNull { it.name == rowPresetName }
+            ?: TierExportRowPreset.YOURS
+    )
+    val request = remember(listName, tiers, assignment, candidates, display, titleOptions, style) {
         TierExportRequest(
             listName = listName,
             tiers = tiers,
             assignment = assignment,
             candidates = candidates,
             display = display,
-            title = titleOptions
+            title = titleOptions,
+            style = style
         )
     }
     // The session's own dismissal (after a share or a save) leaves through the
@@ -186,7 +216,11 @@ internal fun TierExportSheet(
                     candidates = request.candidates,
                     display = request.display,
                     targetWidth = quality.width,
-                    titleOptions = request.title
+                    titleOptions = request.title,
+                    // The same resolved style the render will use: the estimate
+                    // is only honest while it plans with the request's own
+                    // tiers and palette, never with the defaults.
+                    style = request.style
                 )
             }
         }
@@ -215,10 +249,11 @@ internal fun TierExportSheet(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Renders every tier and every ranked poster as one PNG, not " +
+                text = "Renders every tier and every ranked poster as one file, not " +
                     "just what fits on screen. The current filters - including a " +
                     "name search - and the board's title settings are kept; the " +
-                    "heading below is yours to size, face and hide.",
+                    "heading, the paper and row colours, and the format are yours " +
+                    "to choose below.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -232,11 +267,33 @@ internal fun TierExportSheet(
 
             if (titleCount > 0) {
                 Spacer(modifier = Modifier.height(18.dp))
-                TierExportQualityPicker(
-                    selected = quality,
-                    onSelect = { quality = it },
-                    estimate = sizeEstimate
+                TierExportFormatPicker(
+                    selected = format,
+                    onSelect = { formatName = it.name }
                 )
+                Spacer(modifier = Modifier.height(18.dp))
+                TierExportStylePicker(
+                    style = style,
+                    onThemeChange = { themeName = it.name },
+                    onBackgroundChange = { argb ->
+                        backgroundIndex = if (argb == null) {
+                            -1
+                        } else {
+                            TierExportBackgrounds.indexOf(argb)
+                        }
+                    },
+                    onRowPresetChange = { rowPresetName = it.name },
+                    sampleTitle = request.listName,
+                    tiers = tiers
+                )
+                if (format == TierExportFormat.PNG) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    TierExportQualityPicker(
+                        selected = quality,
+                        onSelect = { quality = it },
+                        estimate = sizeEstimate
+                    )
+                }
                 Spacer(modifier = Modifier.height(18.dp))
                 TierExportTitlePicker(
                     showTitle = showTitle,
@@ -267,7 +324,7 @@ internal fun TierExportSheet(
                     visibleRanked = assignment.tierIdByMediaId.size,
                     librarySize = librarySize
                 )
-            } else {
+            } else if (format == TierExportFormat.PNG) {
                 ExpressivePrimaryButton(
                     text = "Share image",
                     onClick = { session.share(quality.width) },
@@ -284,6 +341,24 @@ internal fun TierExportSheet(
                         .defaultMinSize(minHeight = 48.dp)
                 ) {
                     Text("Save to Pictures")
+                }
+            } else {
+                ExpressivePrimaryButton(
+                    text = "Share SVG",
+                    onClick = { session.shareSvg() },
+                    loading = session.busy,
+                    enabled = !session.busy,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(
+                    onClick = { session.saveSvg() },
+                    enabled = !session.busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Save SVG")
                 }
             }
         }
@@ -556,7 +631,8 @@ private data class TierExportRequest(
     val assignment: TierAssignment,
     val candidates: List<TierCandidate>,
     val display: TierDisplay,
-    val title: TierExportTitleOptions = TierExportTitleOptions()
+    val title: TierExportTitleOptions = TierExportTitleOptions(),
+    val style: TierExportStyleOptions = TierExportStyleOptions()
 )
 
 /**
@@ -571,18 +647,26 @@ private enum class TierExportAction(
     val failure: TierExportOutcome
 ) {
     SHARE(TierExportOutcome.Shared, TierExportOutcome.ShareFailed),
-    SAVE(TierExportOutcome.Saved, TierExportOutcome.SaveFailed)
+    SAVE(TierExportOutcome.Saved, TierExportOutcome.SaveFailed),
+    SHARE_SVG(TierExportOutcome.Shared, TierExportOutcome.ShareSvgFailed),
+    SAVE_SVG(TierExportOutcome.SavedSvg, TierExportOutcome.SaveSvgFailed)
 }
 
 private enum class TierExportOutcome(val message: String?) {
     Shared(null),
     Saved(null),
+    SavedSvg(null),
     RenderFailed(
         "The image could not be rendered. Try again with fewer titles or a " +
             "stronger connection."
     ),
     ShareFailed("No app on this device accepted the image."),
-    SaveFailed("The image could not be saved to your gallery.")
+    SaveFailed("The image could not be saved to your gallery."),
+    SvgRenderFailed(
+        "The SVG could not be rendered. Try again once the posters have loaded."
+    ),
+    ShareSvgFailed("No app on this device accepted the SVG."),
+    SaveSvgFailed("The SVG could not be saved to Download/AniSequel.")
 }
 
 /**
@@ -620,6 +704,10 @@ private class TierExportSession(
 
     fun save(targetWidth: Int) = start(TierExportAction.SAVE, targetWidth)
 
+    fun shareSvg() = start(TierExportAction.SHARE_SVG, 0)
+
+    fun saveSvg() = start(TierExportAction.SAVE_SVG, 0)
+
     private fun start(action: TierExportAction, targetWidth: Int) {
         if (busy) return
         busy = true
@@ -645,6 +733,14 @@ private class TierExportSession(
                     ).show()
                     onDismiss()
                 }
+                TierExportOutcome.SavedSvg -> {
+                    Toast.makeText(
+                        context,
+                        "Saved to Download/AniSequel",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    onDismiss()
+                }
                 else -> error = outcome.message
             }
         }
@@ -666,12 +762,18 @@ private suspend fun exportTierListImage(
     targetWidth: Int,
     onProgress: suspend (Float) -> Unit
 ): TierExportOutcome {
+    if (action == TierExportAction.SHARE_SVG || action == TierExportAction.SAVE_SVG) {
+        return exportTierListSvg(action, context, request, onProgress)
+    }
     val bitmap = renderTierListImageSafely(context, request, targetWidth, onProgress)
         ?: return TierExportOutcome.RenderFailed
     return try {
         val delivered = when (action) {
             TierExportAction.SHARE -> shareExportImage(context, bitmap, request.listName, "Share tier list")
             TierExportAction.SAVE -> saveExportImage(context, bitmap, request.listName)
+            // Handled above; the branch exists so the `when` stays exhaustive
+            // over the actions this function can still be called with.
+            TierExportAction.SHARE_SVG, TierExportAction.SAVE_SVG -> false
         }
         if (delivered) action.success else action.failure
     } catch (cancellation: CancellationException) {
@@ -681,6 +783,79 @@ private suspend fun exportTierListImage(
     } finally {
         bitmap.recycle()
     }
+}
+
+/**
+ * The SVG twin of the bitmap path below: render the document, hand it to the
+ * share chooser or to Download, and report the outcome in the sheet's own words.
+ *
+ * The encoded text is the whole document - base64 posters included - so there is
+ * no bitmap to recycle, only the string to let go of, which falling out of scope
+ * does.
+ */
+private suspend fun exportTierListSvg(
+    action: TierExportAction,
+    context: Context,
+    request: TierExportRequest,
+    onProgress: suspend (Float) -> Unit
+): TierExportOutcome {
+    val text = renderTierListSvgSafely(context, request, onProgress)
+        ?: return TierExportOutcome.SvgRenderFailed
+    return try {
+        val delivered = if (action == TierExportAction.SHARE_SVG) {
+            shareExportText(
+                context = context,
+                text = text,
+                baseName = request.listName,
+                mimeType = TIER_EXPORT_SVG_MIME,
+                extension = TIER_EXPORT_SVG_EXTENSION,
+                chooserTitle = "Share tier list SVG"
+            )
+        } else {
+            saveExportText(
+                context = context,
+                text = text,
+                baseName = request.listName,
+                mimeType = TIER_EXPORT_SVG_MIME,
+                extension = TIER_EXPORT_SVG_EXTENSION
+            )
+        }
+        if (delivered) action.success else action.failure
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        action.failure
+    }
+}
+
+private const val TIER_EXPORT_SVG_MIME = "image/svg+xml"
+private const val TIER_EXPORT_SVG_EXTENSION = "svg"
+
+/**
+ * Renders the SVG, turning every ordinary failure into "no document" for the sheet.
+ *
+ * `CancellationException` is rethrown for the same reason the image twin's is.
+ */
+private suspend fun renderTierListSvgSafely(
+    context: Context,
+    request: TierExportRequest,
+    onProgress: suspend (Float) -> Unit
+): String? = try {
+    renderTierListSvg(
+        context = context,
+        listName = request.listName,
+        tiers = request.tiers,
+        assignment = request.assignment,
+        candidates = request.candidates,
+        display = request.display,
+        titleOptions = request.title,
+        style = request.style,
+        onProgress = onProgress
+    )
+} catch (cancellation: CancellationException) {
+    throw cancellation
+} catch (_: Throwable) {
+    null
 }
 
 /**
@@ -704,6 +879,7 @@ private suspend fun renderTierListImageSafely(
         display = request.display,
         targetWidth = targetWidth,
         titleOptions = request.title,
+        style = request.style,
         onProgress = onProgress
     )
 } catch (cancellation: CancellationException) {

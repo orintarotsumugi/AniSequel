@@ -335,6 +335,14 @@ internal fun Modifier.tierDragHandler(
                     density = density,
                     viewport = viewport
                 )
+                if (target.tierId != null) {
+                    // The release that commits: the confirm the pickup's
+                    // LongPress is answered by, so a drag has a beginning tick
+                    // and an end tick instead of beginning ticked and ending
+                    // silent. A release into no row un-files, which is a real
+                    // move too but not a landing, so it stays unticked.
+                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                }
                 onMove(mediaId, target.tierId, target.beforeMediaId)
             }
             drag.reset()

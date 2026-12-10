@@ -88,6 +88,7 @@ import com.anisequel.ui.theme.LocalSearchMangaEnabled
 import com.anisequel.ui.theme.LocalNotificationsTopBarShortcut
 import com.anisequel.ui.theme.LocalSearchTopBarShortcut
 import com.anisequel.ui.theme.LocalTierTopBarShortcut
+import com.anisequel.ui.screens.profile.LibraryType
 import com.anisequel.ui.screens.profile.rememberLibrarySelection
 import com.anisequel.ui.viewmodel.AuthUiState
 import com.anisequel.ui.viewmodel.AuthViewModel
@@ -1047,6 +1048,20 @@ fun AppNavigation(
                         authState = authState
                     )
 
+                    // The profile header's count tiles, on the reader's own
+                    // profile: write the type the tile counts, then switch to
+                    // the Library tab - the same write-then-switch the
+                    // dashboard's list shortcuts below make. One definition
+                    // for both profile graphs, so the two cannot scope the
+                    // Library differently.
+                    val openLibraryAtType: (LibraryType) -> Unit = { type ->
+                        appScope.launch { libraryPreferences.setType(type.name) }
+                        navController.navigateToMainTab(
+                            MainTab.LIBRARY,
+                            signedIn = authenticated != null
+                        )
+                    }
+
                     dashboardDestinations(
                         navController = navController,
                         aniListRepository = aniListRepository,
@@ -1102,7 +1117,8 @@ fun AppNavigation(
                         aniListRepository = aniListRepository,
                         detailHost = detailHost,
                         signedInViewer = signedInViewer,
-                        onSignInAgain = authViewModel::logout
+                        onSignInAgain = authViewModel::logout,
+                        onOpenLibrary = openLibraryAtType
                     )
 
                     tierListDestinations(
@@ -1186,7 +1202,8 @@ fun AppNavigation(
                         entryEditor = sharedEntryEditor,
                         threadSeedStore = notificationThreadSeedStore,
                         detailHost = detailHost,
-                        onSignInAgain = authViewModel::logout
+                        onSignInAgain = authViewModel::logout,
+                        onOpenLibrary = openLibraryAtType
                     )
                 }
 

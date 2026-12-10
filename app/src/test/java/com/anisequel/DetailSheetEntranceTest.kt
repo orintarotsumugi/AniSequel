@@ -110,7 +110,8 @@ class DetailSheetEntranceTest {
         assertTrue(
             "the page starts fading in before the copy has its picture, so the two " +
                 "halves of the open arrive at different times",
-            page.contains("rememberSheetEntrance(released = coverFlight.entranceGate)")
+            page.contains("released = coverFlight.entranceGate") &&
+                page.contains("entranceKey = shownSubject.media.namespaceKey")
         )
         assertTrue(
             "the page still scales and rises under the flying poster, so the " +

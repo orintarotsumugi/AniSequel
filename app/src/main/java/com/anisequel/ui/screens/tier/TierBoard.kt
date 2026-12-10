@@ -311,17 +311,20 @@ private fun TierBoard(
         )
     }
 
-    // A light tick when the carried poster crosses into another row. The
-    // highlight sits under the finger that is covering it, so without this the
-    // only confirmation that the target changed is a colour the hand cannot see.
-    var lastHoveredTierId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(hoveredTierId) {
-        if (hoveredTierId != null && lastHoveredTierId != null &&
-            hoveredTierId != lastHoveredTierId
-        ) {
+    // A light tick when the carried poster crosses a seam - a row boundary, or
+    // a slot boundary inside the row. The highlight sits under the finger that
+    // is covering it, so without this the only confirmation that the target
+    // changed is a colour the hand cannot see; and the tick used to fire only
+    // on a row change, so sliding along a row past the neighbours it would
+    // land between was silent right up to the drop. Keyed on the whole drop
+    // answer (tier and before-id), both seams tick.
+    var lastDropTarget by remember { mutableStateOf<TierDrop?>(null) }
+    LaunchedEffect(activeDrop) {
+        val previous = lastDropTarget
+        if (activeDrop != null && previous != null && activeDrop != previous) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
-        lastHoveredTierId = hoveredTierId
+        lastDropTarget = activeDrop
     }
 
     // The hint lives on the screen above the board, not inside it: the board

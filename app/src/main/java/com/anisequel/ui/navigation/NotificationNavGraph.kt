@@ -13,6 +13,7 @@ import com.anisequel.data.repository.NotificationReadStore
 import com.anisequel.domain.notifications.InboxNotification
 import com.anisequel.domain.notifications.NotificationTarget
 import com.anisequel.ui.components.detail.RepositoryEntryEditor
+import com.anisequel.ui.screens.profile.LibraryType
 import com.anisequel.ui.screens.notifications.NotificationActivityScreen
 import com.anisequel.ui.screens.notifications.NotificationCenterScreen
 import com.anisequel.ui.screens.notifications.NotificationMediaScreen
@@ -48,7 +49,15 @@ fun NavGraphBuilder.notificationDestinations(
     entryEditor: RepositoryEntryEditor?,
     threadSeedStore: NotificationThreadSeedStore,
     detailHost: MediaDetailHost,
-    onSignInAgain: () -> Unit
+    onSignInAgain: () -> Unit,
+    /**
+     * Opens the reader's own Library page scoped to a media type.
+     *
+     * Forwarded to the activity route's profile: that profile is the
+     * reader's own, so its header count tiles want the Library page exactly
+     * as the own profile route's do. Defaulted no-op for hosts with none.
+     */
+    onOpenLibrary: (LibraryType) -> Unit = {}
 ) {
     composable(AppRoutes.NOTIFICATIONS) {
         val viewModel: NotificationViewModel = viewModel(
@@ -127,6 +136,7 @@ fun NavGraphBuilder.notificationDestinations(
                 onSignInAgain = onSignInAgain,
                 isOwnProfile = true,
                 viewerId = viewer.id,
+                onOpenLibrary = onOpenLibrary,
                 initialTab = ProfileRoutes.ACTIVITY_TAB_INDEX,
                 initialActivityId = activityId.takeIf { it > 0 }
             )

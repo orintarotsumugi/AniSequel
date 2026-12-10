@@ -4,10 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,8 +59,12 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
         hint = "Each theme is a different poster, not a different tint."
     ) {
         PosterTheme.entries.chunked(2).forEach { row ->
+            // Equal heights per row: the theme blurbs wrap to different line
+            // counts, and two cards of different heights side by side read as a
+            // mistake rather than a grid. The intrinsic height is the tallest
+            // card's; every card fills it.
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 row.forEach { theme ->
@@ -77,7 +83,7 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
     ControlSection(title = "Layout") {
         PosterLayout.entries.chunked(2).forEach { row ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 row.forEach { layout ->
@@ -229,20 +235,37 @@ private fun ChipRow(options: List<ChipOption>) {
     // A `Row` of its own rather than a `RowScope` extension: `ControlSection` gives
     // its content a `ColumnScope`, so an extension could not be called from there
     // at all - the three call sites are sections, not rows.
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { option ->
-            ExpressiveStateChip(
-                label = option.label,
-                selected = option.selected,
-                onClick = option.onClick,
-                modifier = Modifier.weight(1f),
-                minTouchTargetHeight = 44.dp,
-                role = Role.RadioButton,
-                onClickLabel = option.onClickLabel
-            )
+    // More than three options wrap two to a row. Four equal-weight chips in one
+    // row squeezed the long labels the studio has ("Cover accent" in the accent
+    // section, the effect names) into wrapped, ragged chips; two per row keeps
+    // every label on one line at the cost of one extra row of height, which the
+    // panel's scroll area absorbs.
+    // At least one: chunked(0) throws, and an empty section should draw
+    // nothing rather than crash the studio.
+    val perRow = (if (options.size <= 3) options.size else 2).coerceAtLeast(1)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.chunked(perRow).forEach { rowOptions ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowOptions.forEach { option ->
+                    ExpressiveStateChip(
+                        label = option.label,
+                        selected = option.selected,
+                        onClick = option.onClick,
+                        modifier = Modifier.weight(1f),
+                        minTouchTargetHeight = 44.dp,
+                        role = Role.RadioButton,
+                        onClickLabel = option.onClickLabel
+                    )
+                }
+                // An odd last row keeps the widths the full rows established
+                // instead of stretching its one chip across the panel.
+                if (rowOptions.size < perRow) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -288,7 +311,7 @@ private fun ThemeOption(
     val palette = posterPalette(theme, accent)
     Surface(
         onClick = onClick,
-        modifier = modifier.semantics { this.selected = selected },
+        modifier = modifier.fillMaxHeight().semantics { this.selected = selected },
         shape = OPTION_CORNER,
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
@@ -308,13 +331,12 @@ private fun ThemeOption(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(palette.paper, palette.ink, palette.accent).forEach { color ->
-                    Canvas(Modifier.size(12.dp)) {
-                        drawCircle(color = color, radius = size.minDimension / 2f)
-                    }
-                }
-            }
+            // A miniature of the poster this theme actually draws - paper, where
+            // the accent sits, where the ink goes - rather than three colour
+            // dots. The dots said what the palette was; they could not say that
+            // Cinematic is a letterboxed picture over black or that Zine prints
+            // in two flat inks, which is the choice the reader is making.
+            ThemeSchematic(theme = theme, paper = palette.paper, ink = palette.ink, accent = palette.accent)
             Text(
                 text = theme.label,
                 style = MaterialTheme.typography.labelLarge,
@@ -325,7 +347,10 @@ private fun ThemeOption(
                 text = theme.blurb,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                // Three lines: two cut the Cinematic and Zine blurbs mid-word at
+                // card width, and a truncated explanation of the theme being
+                // chosen is worse than a taller card.
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -344,7 +369,7 @@ private fun LayoutOption(
     val palette = posterPalette(theme, accent)
     Surface(
         onClick = onClick,
-        modifier = modifier.semantics { this.selected = selected },
+        modifier = modifier.fillMaxHeight().semantics { this.selected = selected },
         shape = OPTION_CORNER,
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
@@ -381,9 +406,94 @@ private fun LayoutOption(
                     text = layout.blurb,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+    }
+}
+
+/**
+ * A thumbnail of one theme's poster: its paper, where the cover accent lands and
+ * where the ink lines sit. Each theme puts the accent somewhere different - a
+ * hairline rule, a letterbox bar, a masthead band, a flat side field - and that
+ * placement, not the three hex values, is what choosing a theme means.
+ */
+@Composable
+private fun ThemeSchematic(
+    theme: PosterTheme,
+    paper: Color,
+    ink: Color,
+    accent: Color
+) {
+    Canvas(modifier = Modifier.size(44.dp, 56.dp)) {
+        drawRoundRect(
+            color = paper,
+            cornerRadius = CornerRadius(4.dp.toPx())
+        )
+        drawRoundRect(
+            color = ink.copy(alpha = 0.28f),
+            topLeft = Offset(0f, 0f),
+            size = Size(size.width, size.height),
+            cornerRadius = CornerRadius(4.dp.toPx()),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+        )
+        when (theme) {
+            PosterTheme.MINIMAL -> {
+                schematicLines(startY = size.height * 0.3f, width = size.width * 0.62f, ink)
+                drawRect(
+                    color = accent,
+                    topLeft = Offset(size.width * 0.18f, size.height * 0.62f),
+                    size = Size(size.width * 0.64f, 1.5.dp.toPx())
+                )
+                schematicLines(startY = size.height * 0.72f, width = size.width * 0.4f, ink)
+            }
+            PosterTheme.CINEMATIC -> {
+                drawRect(
+                    color = accent,
+                    topLeft = Offset(0f, 0f),
+                    size = Size(size.width, size.height * 0.1f)
+                )
+                drawRect(
+                    color = accent,
+                    topLeft = Offset(0f, size.height * 0.9f),
+                    size = Size(size.width, size.height * 0.1f)
+                )
+                schematicLines(startY = size.height * 0.68f, width = size.width * 0.66f, ink)
+            }
+            PosterTheme.COLORFUL -> {
+                drawSchematicBlock(0f, 0f, size.width, size.height * 0.5f, accent)
+                schematicLines(startY = size.height * 0.62f, width = size.width * 0.7f, ink)
+            }
+            PosterTheme.MAGAZINE -> {
+                drawSchematicBlock(0f, 0f, size.width, size.height * 0.16f, accent)
+                schematicLines(
+                    startY = size.height * 0.3f, width = size.width * 0.36f, ink,
+                    startX = size.width * 0.1f
+                )
+                schematicLines(
+                    startY = size.height * 0.3f, width = size.width * 0.36f, ink,
+                    startX = size.width * 0.54f
+                )
+            }
+            PosterTheme.NOIR -> {
+                drawSchematicBlock(
+                    size.width * 0.16f, size.height * 0.22f,
+                    size.width * 0.3f, size.height * 0.3f, accent
+                )
+                schematicLines(startY = size.height * 0.62f, width = size.width * 0.66f, ink)
+            }
+            PosterTheme.ZINE -> {
+                drawSchematicBlock(
+                    size.width * 0.62f, 0f,
+                    size.width * 0.38f, size.height, accent
+                )
+                drawSchematicBlock(
+                    size.width * 0.12f, size.height * 0.14f,
+                    size.width * 0.36f, size.height * 0.2f, ink
+                )
+                schematicLines(startY = size.height * 0.48f, width = size.width * 0.38f, ink)
             }
         }
     }

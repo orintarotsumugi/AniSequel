@@ -15,6 +15,55 @@ import com.anisequel.domain.poster.PosterTheme
 import kotlin.math.min
 
 /**
+ * How tall [block] is, measured on a scratch column at the top of the page.
+ *
+ * The layouts that place the picture *before* the copy (Stack's art band, Split's
+ * column, Spotlight's anchor) used to size the picture from the page and then
+ * draw the copy into whatever was left, so on a short page - a landscape shape, a
+ * long title - the copy simply ran past the bottom edge and was clipped by the
+ * bitmap, with the score and the crew drawn over the margin. Measuring the copy
+ * first (the probe draws it once at y=0 and rewinds, the same trick
+ * [PosterColumn.estimate] uses) lets the picture take only the room the words do
+ * not need, which is the right priority: the picture is decoration here, the
+ * words are the poster.
+ */
+internal fun DrawScope.probeHeight(
+    frame: PosterFrame,
+    x: Float,
+    width: Float,
+    gap: Float,
+    block: PosterColumn.() -> Unit
+): Float {
+    val probe = PosterColumn(scope = this, frame = frame, x = x, width = width, gap = gap, startY = 0f)
+    return probe.estimate { probe.block() }.coerceAtLeast(0f)
+}
+
+/**
+ * The largest title line count whose measured block fits [room].
+ *
+ * [measure] runs the title at the given count followed by whatever else shares
+ * the block (subtitle, meta line, score row), so the fit is judged on the whole
+ * headline rather than the title alone - a one-line title over a tall score row
+ * can still overflow, and it is the row that then has to give. Never below one
+ * line: a poster with no title at all is worse than a title that crowds.
+ */
+internal fun DrawScope.fittingTitleLines(
+    frame: PosterFrame,
+    x: Float,
+    width: Float,
+    gap: Float,
+    maxLines: Int,
+    room: Float,
+    measure: PosterColumn.(lines: Int) -> Unit
+): Int {
+    var lines = maxLines
+    while (lines > 1 && probeHeight(frame, x, width, gap) { measure(lines) } > room) {
+        lines--
+    }
+    return lines
+}
+
+/**
  * The four compositions.
  *
  * Each one is a reading order, not a different skin: Stack puts the picture
@@ -32,29 +81,64 @@ import kotlin.math.min
 
 internal fun DrawScope.drawStackLayout(frame: PosterFrame) {
     val bottom = frame.height - frame.margin
-    val art = if (frame.showsCoverArt) drawStackArt(frame) else null
-
-    val column = PosterColumn(
-        scope = this,
-        frame = frame,
-        x = frame.margin,
-        width = frame.width - frame.margin * 2f,
-        gap = frame.gutter * 0.88f,
-        startY = art?.let { it.bottom + frame.gutter } ?: frame.margin
-    )
-    column.title(baseSize = 92f, maxLines = 4)
-    column.subtitle()
-    if (frame.isMagazine || frame.design.theme == PosterTheme.MINIMAL) {
-        column.rule(thickness = if (frame.isMagazine) 2f * frame.unit else frame.unit)
-    }
-    column.meta()
-    column.scoreRow(baseSize = 72f)
-
+    val columnWidth = frame.width - frame.margin * 2f
+    val gap = frame.gutter * 0.88f
     val reserved = frame.reservedBelow(
         includeCredits = true,
         includeGenres = true,
         includeCustom = true
     )
+    // Two lines of story held back before the picture is sized: on a short page
+    // (a landscape shape is 608 units tall against a four-line headline of
+    // roughly 750) the picture used to take its 44% first and the copy ran past
+    // the bottom edge, clipped by the bitmap. The headline is measured first
+    // now, the title gives up lines next, and the picture takes what is left -
+    // in that order, because the words are the poster.
+    val synopsisReserve = if (frame.shows(PosterElement.SYNOPSIS)) {
+        2f * 30f * frame.unit * 1.45f
+    } else {
+        0f
+    }
+    val headlineRoom = bottom - frame.margin - synopsisReserve - reserved
+    // One headline block, run three times (two probes, one draw): written once
+    // so the measurement cannot drift from the drawing, which is the whole
+    // point of measuring first.
+    fun PosterColumn.stackHeadline(count: Int) {
+        title(baseSize = 92f, maxLines = count)
+        subtitle()
+        if (frame.isMagazine || frame.design.theme == PosterTheme.MINIMAL) {
+            rule(thickness = if (frame.isMagazine) 2f * frame.unit else frame.unit)
+        }
+        meta()
+        scoreRow(baseSize = 72f)
+    }
+    val lines = fittingTitleLines(
+        frame = frame, x = frame.margin, width = columnWidth, gap = gap,
+        maxLines = 4, room = headlineRoom
+    ) { count -> stackHeadline(count) }
+    val headlineHeight = probeHeight(frame, frame.margin, columnWidth, gap) {
+        stackHeadline(lines)
+    }
+    val artRoom = (bottom - frame.margin - headlineHeight - frame.gutter -
+        synopsisReserve - reserved).coerceAtLeast(0f)
+    val art = if (frame.showsCoverArt) {
+        drawStackArt(frame, maxHeight = artRoom)
+    } else {
+        null
+    }
+
+    val column = PosterColumn(
+        scope = this,
+        frame = frame,
+        x = frame.margin,
+        width = columnWidth,
+        gap = gap,
+        // A zero-height band (the measured headline took the whole page) starts
+        // the column at the margin, not at the full-bleed band's bottom - which
+        // is the top edge - plus a gutter.
+        startY = art?.takeIf { it.height > 0f }?.let { it.bottom + frame.gutter } ?: frame.margin
+    )
+    column.stackHeadline(lines)
     column.synopsis(
         maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 6),
         bottom = frame.synopsisFloor(bottom, reserved)
@@ -69,18 +153,21 @@ internal fun DrawScope.drawStackLayout(frame: PosterFrame) {
  * the colour block sits behind the picture, the magazine's keyline sits beside it,
  * and Cinema's gradient sits on top of it so the picture fades into the copy.
  */
-private fun DrawScope.drawStackArt(frame: PosterFrame): Rect {
+private fun DrawScope.drawStackArt(frame: PosterFrame, maxHeight: Float): Rect {
     val image = frame.coverImage ?: return Rect.Zero
     val rect = if (frame.artOwnsFrame) {
         // A shallower band than the others: these two themes draw the copy on
         // black underneath, and a half-frame picture left them almost no room.
-        Rect(0f, 0f, frame.width, frame.height * 0.46f)
+        // `maxHeight` is the room the measured headline does not need (see
+        // `drawStackLayout`): the band takes the smaller of the two.
+        Rect(0f, 0f, frame.width, min(frame.height * 0.46f, maxHeight))
     } else {
         val x = frame.margin
         val width = frame.width - frame.margin * 2f
-        val height = min(frame.height * 0.44f, width * 1.18f)
+        val height = min(min(frame.height * 0.44f, width * 1.18f), maxHeight)
         Rect(x, frame.margin, x + width, frame.margin + height)
     }
+    if (rect.height <= 0f) return rect
     if (frame.isColorful) {
         drawPosterOffsetBlock(frame, rect, color = frame.palette.accent, corner = 30f)
     }
@@ -144,6 +231,36 @@ internal fun DrawScope.drawSplitLayout(frame: PosterFrame) {
         width = textWidth,
         text = "ANISEQUEL"
     )
+    val bottom = frame.height - frame.margin
+    val reserved = frame.reservedBelow(
+        includeCredits = true,
+        includeGenres = true,
+        includeCustom = true
+    )
+    // The column is the full height of the page, so a five-line title on a short
+    // (landscape) page ran the score row and the credits past the bottom edge:
+    // the synopsis floor only ever protected the story, never the blocks above
+    // it. The headline is measured against the room the page actually has -
+    // less two lines of story and the reserved blocks - and the title gives up
+    // lines before anything is drawn off the page.
+    val synopsisReserve = if (frame.shows(PosterElement.SYNOPSIS)) {
+        2f * 30f * frame.unit * 1.45f
+    } else {
+        0f
+    }
+    val headlineRoom = bottom -
+        (frame.margin + kickerHeight + frame.gutter * 0.65f) -
+        synopsisReserve - reserved
+    val lines = fittingTitleLines(
+        frame = frame, x = textX, width = textWidth, gap = frame.gutter * 0.82f,
+        maxLines = 5, room = headlineRoom
+    ) { count ->
+        title(baseSize = 77f, maxLines = count)
+        subtitle()
+        meta()
+        scoreRow(baseSize = 64f)
+    }
+
     val column = PosterColumn(
         scope = this,
         frame = frame,
@@ -152,17 +269,10 @@ internal fun DrawScope.drawSplitLayout(frame: PosterFrame) {
         gap = frame.gutter * 0.82f,
         startY = frame.margin + kickerHeight + frame.gutter * 0.65f
     )
-    column.title(baseSize = 77f, maxLines = 5)
+    column.title(baseSize = 77f, maxLines = lines)
     column.subtitle()
     column.meta()
     column.scoreRow(baseSize = 64f)
-
-    val bottom = frame.height - frame.margin
-    val reserved = frame.reservedBelow(
-        includeCredits = true,
-        includeGenres = true,
-        includeCustom = true
-    )
     column.synopsis(
         maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 9),
         bottom = frame.synopsisFloor(bottom, reserved)
@@ -275,27 +385,57 @@ internal fun DrawScope.drawSpotlightLayout(frame: PosterFrame) {
     }
 
     val landscape = frame.width > frame.height * 1.25f
-    // The copy is anchored low on the picture, but never *over* what is above it.
-    // The start was a bare fraction of the height, so a format and status line long
-    // enough to wrap - or a three-line title on a short poster - ran up through the
-    // kicker and the two blocks were drawn on top of each other. This was wrong: the
-    // anchor is a floor now, and the kicker's measured height raises it.
-    val anchor = frame.height * if (landscape) 0.43f else 0.50f
-    val start = anchor.coerceAtLeast(
-        kickerTop + kickerHeight + frame.gutter * 0.9f + frame.unit * 12f
-    )
     val bottom = frame.height - frame.margin
+    val columnWidth = frame.width - frame.margin * 2f
+    val gap = frame.gutter * 0.86f
+    val titleSize = if (landscape) 78f else 100f
+    val scoreSize = if (landscape) 72f else 92f
+    // The copy is anchored low on the picture, but never *over* what is above it
+    // and never *past* the bottom either. The start was a bare fraction of the
+    // height, so a format and status line long enough to wrap - or a three-line
+    // title on a short poster - ran up through the kicker and the two blocks were
+    // drawn on top of each other. The anchor is a floor now, raised by the
+    // kicker's measured height; and it is a ceiling too, lowered by the measured
+    // headline block, because on a landscape poster (43% of 608 units above a
+    // two-line title, a subtitle, a score row and a meta line) the old anchor put
+    // the score's label through the bottom margin. The title gives up lines
+    // before the block is allowed to cross either bound.
+    val kickerFloor = kickerTop + kickerHeight + frame.gutter * 0.9f + frame.unit * 12f
+    val synopsisReserve = if (frame.shows(PosterElement.SYNOPSIS)) {
+        29f * frame.unit * 1.45f
+    } else {
+        0f
+    }
+    val lines = fittingTitleLines(
+        frame = frame, x = frame.margin, width = columnWidth, gap = gap,
+        maxLines = if (landscape) 2 else 3,
+        room = (bottom - synopsisReserve - kickerFloor).coerceAtLeast(0f)
+    ) { count ->
+        title(baseSize = titleSize, maxLines = count)
+        subtitle()
+        scoreRow(baseSize = scoreSize)
+        meta(exclude = setOf(PosterElement.FORMAT, PosterElement.STATUS), maxLines = 1)
+    }
+    val headlineHeight = probeHeight(frame, frame.margin, columnWidth, gap) {
+        title(baseSize = titleSize, maxLines = lines)
+        subtitle()
+        scoreRow(baseSize = scoreSize)
+        meta(exclude = setOf(PosterElement.FORMAT, PosterElement.STATUS), maxLines = 1)
+    }
+    val anchor = frame.height * if (landscape) 0.43f else 0.50f
+    val start = minOf(anchor, bottom - synopsisReserve - headlineHeight)
+        .coerceAtLeast(kickerFloor)
     val column = PosterColumn(
         scope = this,
         frame = frame,
         x = frame.margin,
-        width = frame.width - frame.margin * 2f,
-        gap = frame.gutter * 0.86f,
+        width = columnWidth,
+        gap = gap,
         startY = start
     )
-    column.title(baseSize = if (landscape) 78f else 100f, maxLines = if (landscape) 2 else 3)
+    column.title(baseSize = titleSize, maxLines = lines)
     column.subtitle()
-    column.scoreRow(baseSize = if (landscape) 72f else 92f)
+    column.scoreRow(baseSize = scoreSize)
     column.meta(
         exclude = setOf(PosterElement.FORMAT, PosterElement.STATUS),
         maxLines = 1
@@ -508,11 +648,29 @@ private fun DrawScope.drawEditorialRightColumn(
     spread: EditorialSpread
 ) {
     // The plate is capped so score and crew stay on the page even on a tall poster.
+    // It is capped by measurement now, not by a share of the height: the score
+    // row and the crew are probed first (see `probeHeight`) and the plate takes
+    // only the height they do not need. The old code drew the plate at its share,
+    // drew score and crew under it, and then shifted the column back up by the
+    // overflow when they crossed the page floor - which put the score digits
+    // *over the bottom of the picture*, the column having no background of its
+    // own. Shrinking the plate on a short page keeps every block in its own
+    // space; the picture is the one element that can afford to be smaller.
+    val rightGap = frame.gutter * 0.7f
+    val belowPlateHeight = probeHeight(frame, spread.rightX, spread.rightWidth, rightGap) {
+        scoreRow(baseSize = 58f)
+        credits()
+    }
     var rightTop = spread.top
     if (frame.showsCoverArt) {
         val image = frame.coverImage
         if (image != null) {
-            val artHeight = min(frame.height * 0.34f, spread.rightWidth * 1.28f)
+            val room = (frame.height - frame.margin - rightTop -
+                frame.gutter * 0.8f - belowPlateHeight).coerceAtLeast(0f)
+            val artHeight = min(
+                min(frame.height * 0.34f, spread.rightWidth * 1.28f),
+                room
+            )
             if (frame.isColorful) {
                 drawRect(
                     color = frame.palette.accent,
@@ -538,20 +696,9 @@ private fun DrawScope.drawEditorialRightColumn(
         frame = frame,
         x = spread.rightX,
         width = spread.rightWidth,
-        gap = frame.gutter * 0.7f,
+        gap = rightGap,
         startY = rightTop
     )
-    // Everything the column holds has to be on the page: this used to draw the
-    // score and the crew with no floor at all, so a long title in the full-width
-    // headline pushed the spread down and the credit was clipped by the bitmap -
-    // at the same edge on the preview, which is why it looked like nothing.
-    // The estimate is the column's own height, and the overflow is taken out here
-    // rather than from the title every layout shares.
-    val height = right.estimate { right.scoreRow(baseSize = 58f); right.credits() }
-        .coerceAtLeast(0f)
-    val floor = frame.height - frame.margin
-    val overflow = (right.y + height - floor).coerceAtLeast(0f)
-    if (overflow > 0f) right.advance(-overflow)
     right.scoreRow(baseSize = 58f)
     right.credits()
 }

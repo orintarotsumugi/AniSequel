@@ -568,7 +568,22 @@ fun ProfileLibraryTab(
      * still carries the progress - this only gives the page a way to start it.
      */
     isRefreshing: Boolean = false,
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    /**
+     * A media type asked for from outside this page, or null for none.
+     *
+     * The profile header's Anime/Manga count tiles name the half they count,
+     * and a tap there opens this grid (on somebody else's profile) already
+     * scoped to it - without this, the tap would land on the remembered type,
+     * which for a borrowed list is the ANIME default, and "Manga: 412" would
+     * open the anime list. Only the borrowed tab passes it; the reader's own
+     * Library page asks through [RememberedLibraryView] instead, which is its
+     * adoption effect below. A change here is a switch like the type chip's:
+     * the scroll resets with it (see the chip's own comment on why the reset
+     * rides the callback/effect that changes the type), and the manga half is
+     * fetched by the `LaunchedEffect(type)` under it, as any switch is.
+     */
+    forcedType: LibraryType? = null
 ) {
     val scope = rememberCoroutineScope()
     /**
@@ -597,7 +612,10 @@ fun ProfileLibraryTab(
      * spinner forever.
      */
     var choiceMade by rememberSaveable { mutableStateOf(false) }
-    var type by rememberSaveable { mutableStateOf(remembered.type ?: LibraryType.ALL) }
+    // A forced type beats the remembered one from the first frame: the header
+    // tap that asked for Manga should not flash the borrowed ANIME default
+    // while an effect decides otherwise a frame later.
+    var type by rememberSaveable { mutableStateOf(forcedType ?: remembered.type ?: LibraryType.ALL) }
     var filter by rememberSaveable { mutableStateOf(remembered.filter ?: LibraryFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(remembered.sort ?: LibrarySort.LIST_ORDER) }
@@ -626,6 +644,22 @@ fun ProfileLibraryTab(
             // floor for that impossible pair.
             sortAscending = remembered.sortAscending ?: true
         }
+    }
+
+    // The header-count counterpart of the adoption effect above, for a type
+    // that arrives after this page first composed. Usually the tap that
+    // forces a type is also the tap that switches to this tab, so the first
+    // composition carries it through the initializer instead; this covers
+    // the recomposition where the tab was already alive underneath. Switches
+    // and scrolls back to the top exactly as the stored-type adoption does,
+    // and marks the choice made so a later DataStore echo cannot argue with
+    // an explicit tap.
+    LaunchedEffect(forcedType) {
+        val asked = forcedType ?: return@LaunchedEffect
+        if (asked == type) return@LaunchedEffect
+        gridState.requestScrollToItem(0)
+        type = asked
+        choiceMade = true
     }
 
     // The type scope decides what the counts describe, so it is applied first and

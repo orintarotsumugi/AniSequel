@@ -113,7 +113,15 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
     // effect: the rail briefly flashed its skeleton for a request the repository
     // answered from cache. The latest value is read when the request starts and the
     // section draws the live one, so a better image is a repaint, not a refetch.
-    var attempt by remember(media.namespaceKey, media.type) { mutableIntStateOf(0) }
+    // The state object itself, not a delegated local: the retry lambda below
+    // captures this object, so it always increments the attempt this title's
+    // effect is watching. A lambda capturing the delegated variable captured
+    // the delegate of the composition that created it, and the remembered
+    // ui-state survived a relation hop whenever load, artwork and episode
+    // count happened to match the previous title's - its retry then
+    // incremented a dead state and the button did nothing.
+    val attemptState = remember(media.namespaceKey, media.type) { mutableIntStateOf(0) }
+    val retry = remember(attemptState) { { attemptState.intValue += 1 } }
     var load by remember(media.namespaceKey, media.type) {
         mutableStateOf(
             if (themeSongsEligible(media.type)) ThemeSongsState.Loading
@@ -123,7 +131,7 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
     // The application context only derives the snapshot directory inside the
     // repository; it is never retained by the store.
     val appContext = LocalContext.current.applicationContext
-    LaunchedEffect(media.namespaceKey, media.type, attempt) {
+    LaunchedEffect(media.namespaceKey, media.type, attemptState.intValue) {
         if (!themeSongsEligible(media.type)) {
             load = ThemeSongsState.NotApplicable
             return@LaunchedEffect
@@ -155,7 +163,7 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
             val result = repository.loadAfterCacheRead(
                 mediaId = media.id,
                 mediaType = media.type,
-                forceRefresh = attempt > 0,
+                forceRefresh = attemptState.intValue > 0,
                 knownCached = cached
             )
         ) {
@@ -172,12 +180,12 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
         }
     }
     val episodeCount = media.episodes
-    return remember(load, artwork, episodeCount) {
+    return remember(load, artwork, episodeCount, retry) {
         ThemeSongsUiState(
             state = load,
             artworkUrl = artwork,
             episodeCount = episodeCount,
-            retry = { attempt += 1 }
+            retry = retry
         )
     }
 }

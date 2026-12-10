@@ -8,13 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,9 +46,13 @@ internal fun PosterControlsPanel(
      * The tallest the scrolling tab content may be.
      *
      * Handed down rather than derived here because only the caller knows what the
-     * dialog has left: this panel used to size itself from the whole window and
-     * then add the navigation-bar inset on top, which is how it ran past the bottom
-     * edge on a short screen.
+     * dialog has left, and the caller now nets everything out of it before it
+     * arrives: the navigation-bar inset (owned by the dialog's foot spacer, for
+     * the minimized state as much as this one), the fixed chrome and the preview's
+     * floor. The panel used to take the inset out of its own height, which left
+     * the minimized studio's status line under a 3-button navigation bar, and
+     * either way a panel that adds its own inset on top of a budget already net
+     * of it leaves a dead strip of panel colour above the bar.
      */
     contentMaxHeight: Dp = 240.dp,
     modifier: Modifier = Modifier
@@ -62,12 +63,6 @@ internal fun PosterControlsPanel(
     // frame, and the effect that reset it ran after that frame had drawn - a
     // one-frame jump to wherever the last tab was scrolled. Each page now
     // remembers its own inside the AnimatedContent, starting at the top.
-    // The bar inset is taken out of the caller's budget rather than added to it, so
-    // the last line of the tab content is above the navigation bar and not under
-    // it. That is what makes the panel's bottom row reachable at all.
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val tabMax = (contentMaxHeight - bottomInset).coerceAtLeast(120.dp)
-
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = PANEL_CORNER,
@@ -77,11 +72,10 @@ internal fun PosterControlsPanel(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // The inset is taken out of the panel's own height, not added after
-                // it: the tab content used to be capped at half the *window* and the
-                // bar padding then added on top, so the panel was taller than the
-                // room it had and its last line sat under the navigation bar.
-                .padding(bottom = bottomInset)
+                // No navigation-bar padding here: the dialog's foot spacer owns
+                // that inset (see `contentMaxHeight`), and the keyboard's is the
+                // one inset that belongs to this panel alone, because the fields
+                // it must lift are in it.
                 .imePadding()
                 .testTag("poster_controls")
         ) {
@@ -116,7 +110,7 @@ internal fun PosterControlsPanel(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = tabMax)
+                        .heightIn(max = contentMaxHeight)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)

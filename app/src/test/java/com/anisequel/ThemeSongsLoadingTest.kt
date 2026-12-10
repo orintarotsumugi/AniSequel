@@ -31,8 +31,12 @@ class ThemeSongsLoadingTest {
             "the rail's state has to carry the live artwork for the cards to repaint",
             scroll.contains("val artworkUrl: String?")
         )
+        // The attempt key is the state object's intValue, read inside the keys:
+        // the bare delegate (`attempt`) was captured by the retry lambda and
+        // froze at its first value, so a retry after a relation hop relaunched
+        // the effect the detail sheet had already cancelled - dead retry button.
         val effect = scroll
-            .substringAfter("LaunchedEffect(media.namespaceKey, media.type, attempt)")
+            .substringAfter("LaunchedEffect(media.namespaceKey, media.type, attemptState.intValue)")
             .substringBefore("load = ThemeSongsState.Loading")
 
         assertFalse(

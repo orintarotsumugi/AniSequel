@@ -361,7 +361,19 @@ internal fun ProfileTabsContent(
     /** Forwarded to the Home tab's pinned characters; null opens the AniList page. */
     onOpenCharacter: ((Int) -> Unit)? = null,
     /** The same, for the pinned staff row. */
-    onOpenStaff: ((Int) -> Unit)? = null
+    onOpenStaff: ((Int) -> Unit)? = null,
+    /**
+     * Opens the reader's own Library page scoped to a media type.
+     *
+     * The own-profile half of a header count tap. There is no borrowed List
+     * tab on the reader's own profile (see [profileTabs]), and a fifth tab
+     * drawn only to be tapped from the header would compete with the bar's
+     * Library page - so the tile goes to the page itself, scoped by the type
+     * the tile counts. Owned by the navigation graph, which holds the
+     * preferences write and the tab switch; defaulted to a no-op so a host
+     * with no Library page leaves the tiles inert rather than broken.
+     */
+    onOpenOwnLibrary: (LibraryType) -> Unit = {}
 ) {
     // Hoisted above [AnimatedContent] so each tab keeps its own scroll position.
     //
@@ -401,6 +413,13 @@ internal fun ProfileTabsContent(
     var statsSection by rememberSaveable(profileKey) {
         mutableStateOf(StatsSection.OVERVIEW)
     }
+
+    // The media type a header count tile asked the borrowed List tab for when
+    // it gets there. Held here, above the AnimatedContent that disposes the
+    // tab being left, for the same reason the scroll states are hoisted: the
+    // tap happens on Home and the answer is composed by the incoming tab, so
+    // a value remembered inside either would die in the switch between them.
+    var forcedListType by remember(profileKey) { mutableStateOf<LibraryType?>(null) }
 
     // Per-tab saveable state, so what a tab remembers inside itself survives the
     // `AnimatedContent` disposing it. The hoisted scroll states above are one half
@@ -460,7 +479,15 @@ internal fun ProfileTabsContent(
         ExpressiveNavigationBar(
             destinations = tabs,
             selectedIndex = shownTab,
-            onSelect = onSelectTab
+            // The capsule names no half of the list, so a type a header tile
+            // asked for is spent the moment the reader picks a tab here: left
+            // set, it would override the type they chose with the list's own
+            // chips on every later visit (see forcedListType above). The tile
+            // path sets it and calls onSelectTab directly, bypassing this.
+            onSelect = { index ->
+                forcedListType = null
+                onSelectTab(index)
+            }
         )
 
         // The refresh spinner is ~32dp of height that the tab below has to make room
@@ -592,7 +619,8 @@ internal fun ProfileTabsContent(
                         onOpenDetail = onOpenDetail,
                         onRefresh = { overviewViewModel.refresh() },
                         contentPadding = padding,
-                        gridState = listGridState
+                        gridState = listGridState,
+                        requestedType = forcedListType
                     )
 
                     else -> ProfileHomeTab(
@@ -606,6 +634,20 @@ internal fun ProfileTabsContent(
                         mediaCovers = mediaCovers,
                         layout = profileLayout,
                         followState = followState.takeIf { showSocialActions },
+                        // The count tiles open the list they count. Somebody
+                        // else's profile: switch to their List tab, scoped to
+                        // the tapped half. The reader's own: there is no such
+                        // tab here, so the tap goes to the bar's Library page
+                        // scoped the same way. The demo has neither list to
+                        // open - its tiles stay inert rather than tappable.
+                        onOpenCount = if (state.isDemoMode) null else { type ->
+                            if (isOwnProfile) {
+                                onOpenOwnLibrary(type)
+                            } else {
+                                forcedListType = type
+                                onSelectTab(BORROWED_LIST_TAB)
+                            }
+                        },
                         onRequestFollowToggle = {
                             overviewViewModel.followStore.setConfirming(true)
                         },
