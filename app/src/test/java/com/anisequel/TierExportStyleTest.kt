@@ -13,6 +13,9 @@ import com.anisequel.ui.screens.tier.TIER_TRAY_COLLAPSED_HEIGHT
 import com.anisequel.ui.screens.tier.TIER_TRAY_HEADER_HEIGHT
 import com.anisequel.ui.screens.tier.TIER_TRAY_HEIGHT
 import com.anisequel.ui.screens.tier.TierExportStyleOptions
+import com.anisequel.ui.screens.tier.TierExportTitleFont
+import com.anisequel.ui.screens.tier.TierExportTitleInk
+import com.anisequel.ui.screens.tier.TierExportTitleOptions
 import com.anisequel.ui.screens.tier.TierTrayHeaderAction
 import com.anisequel.ui.screens.tier.trayHeaderAction
 import java.io.File
@@ -146,6 +149,100 @@ class TierExportStyleTest {
     fun `the collapsed tray is exactly its header tall`() {
         assertEquals(TIER_TRAY_HEADER_HEIGHT, TIER_TRAY_COLLAPSED_HEIGHT)
         assertTrue(TIER_TRAY_COLLAPSED_HEIGHT < TIER_TRAY_HEIGHT)
+    }
+
+    @Test
+    fun `the newer papers, presets and backgrounds are offered`() {
+        val themes = TierExportTheme.entries.map { it.name }
+        assertTrue("Ocean paper missing", "OCEAN" in themes)
+        assertTrue("Sunset paper missing", "SUNSET" in themes)
+        assertTrue("Lavender paper missing", "LAVENDER" in themes)
+        TierExportTheme.entries.forEach { theme ->
+            val bg = theme.palette.background
+            assertEquals(
+                "${theme.name} paper must be opaque",
+                0xFF,
+                (bg ushr 24) and 0xFF
+            )
+        }
+        val presets = TierExportRowPreset.entries.map { it.name }
+        assertTrue("Sunset rows missing", "SUNSET" in presets)
+        assertTrue("Ocean rows missing", "OCEAN" in presets)
+        assertTrue("Candy rows missing", "CANDY" in presets)
+        assertTrue(
+            "the preset rows stopped being a full set",
+            TierExportBackgrounds.size >= 14
+        )
+    }
+
+    @Test
+    fun `a pinned title ink carries its subtitle at the palette alpha`() {
+        val palette = TierExportTheme.PAPER.palette
+        val auto = TierExportTitleOptions(ink = TierExportTitleInk.AUTO)
+        assertEquals(palette.headingText, auto.headingColor(palette))
+        assertEquals(palette.subheadingText, auto.subheadingColor(palette))
+
+        val pinned = TierExportTitleOptions(ink = TierExportTitleInk.WHITE)
+        assertEquals(0xFFFFFFFF, pinned.headingColor(palette))
+        val subtitle = pinned.subheadingColor(palette)
+        assertEquals(0xB3, (subtitle ushr 24) and 0xFF)
+        assertEquals(0xFFFFFF, subtitle and 0xFFFFFF)
+    }
+
+    @Test
+    fun `every heading font names a different platform family`() {
+        val families = TierExportTitleFont.entries.map { it.family }
+        assertEquals(families.distinct(), families)
+        assertTrue(TierExportTitleFont.entries.size >= 6)
+    }
+
+    /**
+     * The sheet's promises, pinned where they live: Save is the primary
+     * button, Share the quiet one under it, the name is editable in the
+     * sheet, and the preview above them is the plan the render runs - not
+     * the sampled card it replaced.
+     */
+    @Test
+    fun `save is primary, share secondary, and the preview is the real plan`() {
+        val sheet = source(
+            "app/src/main/java/com/anisequel/ui/screens/tier/TierBoardExportSheet.kt"
+        )
+        val saveAt = sheet.indexOf("Save to Pictures")
+        val shareAt = sheet.indexOf("tier_export_share_button")
+        assertTrue("the sheet lost its Save action", saveAt >= 0)
+        assertTrue(
+            "Save stopped being the primary button above Share",
+            saveAt < shareAt && sheet.contains("AppVectorIcons.Download")
+        )
+        assertTrue(
+            "the export name stopped being editable in the sheet",
+            sheet.contains("tier_export_name_field")
+        )
+        assertTrue(
+            "the sheet stopped previewing from the export plan",
+            sheet.contains("TierExportActualPreview(") &&
+                sheet.contains("planTierExport(")
+        )
+
+        val preview = source(
+            "app/src/main/java/com/anisequel/ui/screens/tier/TierBoardExportPreview.kt"
+        )
+        assertTrue(
+            "the preview stopped drawing the reader's own covers",
+            preview.contains("PosterImage(")
+        )
+        assertTrue(
+            "the preview lost its identity tag",
+            preview.contains("tier_export_preview")
+        )
+
+        val picker = source(
+            "app/src/main/java/com/anisequel/ui/screens/tier/TierBoardExportStylePicker.kt"
+        )
+        assertTrue(
+            "the sampled style preview came back between the chips",
+            !picker.contains("TierExportStylePreview")
+        )
     }
 
     @Test

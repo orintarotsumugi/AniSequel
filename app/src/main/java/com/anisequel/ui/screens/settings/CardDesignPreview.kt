@@ -227,7 +227,12 @@ internal fun CardDesignPreview(
 
 /**
  * The grid every card-shaped mode produces: the mode's own column count, two full
- * rows, and the reader's real covers repeated when their list is shorter.
+ * rows, and the reader's real covers once each - slots past the last cover draw
+ * as empty poster cells, never as a repeat of an earlier title. Settings is
+ * handed three covers, so at five across the old modulo repeat showed the
+ * first title three times in one frame: the doubled cover readers reported
+ * inside the Interface preview. Placeholder cells keep the two-row geometry
+ * the mode promises without claiming a title was drawn twice.
  *
  * Two rows rather than one: a one-row preview cannot show how a caption collides
  * with the next row, which is the thing the card design most often gets wrong. The
@@ -241,9 +246,10 @@ private fun PreviewGridShape(
     entries: List<MediaListEntryItem>
 ) {
     val columns = mode.columns.coerceAtLeast(1)
-    // Exactly two full rows: a half row would read as a layout the grid cannot
-    // produce, and the point of the frame is that it can.
-    val cells = List(columns * 2) { index -> entries[index % entries.size] }
+    // Exactly two full rows of slots: a half row would read as a layout the grid
+    // cannot produce, and the point of the frame is that it can. Slots beyond
+    // the entries available stay in the row as empty cells (see the KDoc).
+    val cells = List(columns * 2) { index -> entries.getOrNull(index) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         cells.chunked(columns).forEach { row ->
@@ -326,7 +332,10 @@ private fun PreviewMosaicShape(
         ) {
             repeat(columns) { index ->
                 PreviewPosterCell(
-                    entry = entries[(index + 1) % entries.size],
+                    // Past the last cover this is an empty cell, not the hero
+                    // again: mosaic's row used to wrap modulo the list, so
+                    // with one cover the same poster was hero and row at once.
+                    entry = entries.getOrNull(index + 1),
                     style = style,
                     showTitle = mode.showsCaption,
                     modifier = Modifier.weight(1f)
@@ -360,7 +369,7 @@ private fun PreviewGroupedCoversShape(
         ) {
             repeat(columns) { index ->
                 PreviewPosterCell(
-                    entry = entries[index % entries.size],
+                    entry = entries.getOrNull(index),
                     style = style,
                     showTitle = mode.showsCaption,
                     modifier = Modifier.weight(1f)
@@ -384,24 +393,28 @@ private fun PreviewGroupedCoversShape(
  */
 @Composable
 private fun PreviewPosterCell(
-    entry: MediaListEntryItem,
+    entry: MediaListEntryItem?,
     style: MediaCardStyle,
     showTitle: Boolean,
     modifier: Modifier = Modifier,
     aspect: Float = POSTER_ASPECT
 ) {
-    val media = entry.media
+    // A null entry is a slot the reader's covers did not reach: the cell
+    // still draws (same aspect, same caption height) with no cover, score
+    // or pill, so the row's geometry survives without repeating a title.
+    // `MediaPosterCell` already draws exactly that for a null URL and score.
+    val media = entry?.media
     MediaPosterCell(
-        coverUrl = cardPosterUrl(media),
-        coverColor = media.posterColor.toCoverColorOrNull(),
-        title = media.displayName,
-        score = libraryRating(entry, ListOwner.MINE),
+        coverUrl = media?.let { cardPosterUrl(it) },
+        coverColor = media?.posterColor?.toCoverColorOrNull(),
+        title = media?.displayName ?: "",
+        score = entry?.let { libraryRating(it, ListOwner.MINE) },
         style = style,
         aspect = aspect,
         titleVisible = showTitle,
         modifier = modifier,
         overlay = {
-            libraryProgressLabel(entry)?.let { progress ->
+            entry?.let { libraryProgressLabel(it) }?.let { progress ->
                 PreviewProgressPill(
                     label = progress,
                     modifier = Modifier.align(metaCornerFor(style).toAlignment())

@@ -333,6 +333,26 @@ class PosterContentTest {
     }
 
     @Test
+    fun `a spelling that only changes case is not the title again`() {
+        // The subtitle slot prints alternateSpelling under the title. The check was
+        // exact, so "BERSERK" under "Berserk" printed the title twice - once as
+        // the headline and once as its own subtitle.
+        val media = MediaNode(
+            id = 33,
+            title = MediaTitle(romaji = "BERSERK", english = "Berserk")
+        )
+        assertNull(media.alternateSpelling("Berserk"))
+
+        // The tagline field shares the slot, so a reader who types the title in
+        // again must fall back to the spelling rather than print it twice.
+        val retitled = resolvePosterContent(
+            media,
+            PosterMediaEdits(taglineOverride = "  berserk ")
+        )
+        assertNull(retitled.subtitle)
+    }
+
+    @Test
     fun `the poster offers every fact it can honestly fill`() {
         // Episode length and country were on the title page and not on the poster,
         // so a reader could not print either of them onto one.

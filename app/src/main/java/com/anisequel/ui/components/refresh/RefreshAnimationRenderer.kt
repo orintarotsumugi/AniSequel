@@ -7,6 +7,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -181,26 +183,51 @@ private fun CustomRefreshGifFigure(
         return
     }
 
-    val request = remember(resolvedFile) {
+    // Keyed by the file's path *and* modification time, with the same pair
+    // as the memory-cache key: re-importing a different GIF overwrites the
+    // same path, and a path-only request served the previous GIF from
+    // Coil's memory cache indefinitely - the pill kept playing the old
+    // figure while Settings insisted the new one was playing.
+    val version = resolvedFile.lastModified()
+    val request = remember(resolvedFile.absolutePath, version) {
         ImageRequest.Builder(context)
             .data(resolvedFile)
+            .memoryCacheKey("refresh-gif:${resolvedFile.absolutePath}:$version")
             .crossfade(false)
             .build()
     }
-    AsyncImage(
-        model = request,
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = modifier.graphicsLayer {
-            val pull = progress().coerceIn(0f, 1f)
-            val eased = 1f - (1f - pull) * (1f - pull)
-            val pullScale = if (refreshing()) 1f else 0.72f + 0.28f * eased
-            val scale = userScale * pullScale
-            scaleX = scale
-            scaleY = scale
-        },
-        onError = { failed = true }
-    )
+    var loaded by remember(resolvedFile.absolutePath, version) { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        // The morph underneath until the GIF's first frame lands. Without
+        // it the slot was empty for the whole decode - up to the preview's
+        // entire refreshing leg for a large import - which read as "the
+        // preview doesn't show my GIF" rather than "still loading". The
+        // underlay drops as soon as the GIF draws, so transparent pixels
+        // in a playing GIF never show the blob through them.
+        if (!loaded) {
+            StaticRefreshFigure(
+                RefreshAnimationStyle.MORPH,
+                progress,
+                refreshing,
+                Modifier.fillMaxSize()
+            )
+        }
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                val pull = progress().coerceIn(0f, 1f)
+                val eased = 1f - (1f - pull) * (1f - pull)
+                val pullScale = if (refreshing()) 1f else 0.72f + 0.28f * eased
+                val scale = userScale * pullScale
+                scaleX = scale
+                scaleY = scale
+            },
+            onSuccess = { loaded = true },
+            onError = { failed = true }
+        )
+    }
 }
 
 /**

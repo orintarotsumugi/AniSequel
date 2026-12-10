@@ -31,12 +31,20 @@ import com.anisequel.domain.poster.PosterFact
  */
 
 /**
- * The rail's height in design pixels at 1080 wide.
+ * The rail's height in design pixels at 1080 wide, for this poster's type scale.
  *
  * Read by both the layout that reserves the room and the rail that fills it, so a
- * taller rail cannot silently start overlapping the synopsis.
+ * taller rail cannot silently start overlapping the synopsis. It was a constant
+ * 78 units while the two type styles under it scale with the reader's text size:
+ * at 125% the label and value together were taller than the reserved strip, and
+ * the value was set through the first line of the story.
  */
-private const val BANNER_RAIL_HEIGHT = 78f
+private fun bannerRailHeight(frame: PosterFrame): Float =
+    // label at 14 units, then the value at 30 units on the same line height the
+    // body style gives it, then the rail's own bottom inset.
+    14f * frame.unit +
+        30f * frame.unit * frame.typography.scale * 1.45f +
+        20f * frame.unit
 
 internal fun DrawScope.drawBannerLayout(frame: PosterFrame) {
     // A wide page spends its extra width on fewer lines: the same headline that
@@ -50,7 +58,7 @@ internal fun DrawScope.drawBannerLayout(frame: PosterFrame) {
     // one, because the headline grows upward from the rail and the rail is placed
     // from the band's bottom edge. So the headline is measured first and the band
     // takes the room it needs - the rail and the copy below move down with it.
-    val railRoom = BANNER_RAIL_HEIGHT * frame.unit
+    val railRoom = bannerRailHeight(frame)
     val reservedBelow = frame.reservedBelow(
         includeCredits = true,
         includeGenres = true,
@@ -94,14 +102,19 @@ internal fun DrawScope.drawBannerLayout(frame: PosterFrame) {
     )
     // Bottom-anchored inside the band: the headline grows *upward* from the rail, so
     // a long title eats into the picture rather than pushing the rail down over the
-    // facts. `bannerHeadroom` already reserved the room for it. The title is also
-    // measured here, by drawing and rewinding the cursor, because where the block
-    // *starts* depends on how tall it is: two lines need more than twice the lift of
-    // one, and the last line has to land on the anchor either way.
-    val titleHeight = column.estimate {
+    // facts. `bannerHeadroom` already reserved the room for it.
+    //
+    // The lift used to subtract the *title's* height alone, while the block also
+    // contains the alternate spelling and the score. Those two are scaled by the
+    // reader's text size and are not part of the title's measured height, so at
+    // 125% the block hung below the band and the score's label was set through
+    // the rail. The whole block is measured now and anchored above the rail.
+    val headlineHeight = column.estimate {
         column.title(baseSize = titleSize, maxLines = lines)
+        column.subtitle()
+        column.score(baseSize = 54f)
     }
-    if (titleHeight > 0f) column.advance(-(titleHeight - frame.margin * 0.4f))
+    column.moveTo((header - frame.margin - headlineHeight).coerceAtLeast(frame.margin))
     column.title(baseSize = titleSize, maxLines = lines)
     column.subtitle()
     // The score alone here, and the count in the rail below. Banner's whole point is
@@ -110,13 +123,18 @@ internal fun DrawScope.drawBannerLayout(frame: PosterFrame) {
     // band as well, twice on one poster.
     column.score(baseSize = 54f)
 
-    drawBannerRail(frame = frame, top = header + frame.margin * 0.55f)
+    // The rail is not at the band's edge: it starts another 0.55 margins down.
+    // The synopsis used to start only `railRoom` below the band, which put the
+    // first line of the story about 44 units *inside* the rail, and then counted
+    // the rail again in the story's reserved height. It now starts below the
+    // rail's actual bottom and reserves only the blocks that follow it.
+    val railTop = header + frame.margin * 0.55f
+    drawBannerRail(frame = frame, top = railTop)
 
-    val reserved = railRoom + reservedBelow
-    column.moveTo(header + railRoom + frame.gutter * 0.4f)
+    column.moveTo(railTop + railRoom + frame.gutter * 0.4f)
     column.synopsis(
-        maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 8),
-        bottom = (bottom - reserved).coerceAtLeast(0f)
+        maxLines = frame.synopsisLines(bottom, column.y, reservedBelow, cap = 8),
+        bottom = (bottom - reservedBelow).coerceAtLeast(0f)
     )
     column.trailingBlocks(bottom)
 }
@@ -147,8 +165,8 @@ private fun DrawScope.bannerHeader(
     }
     val headerCap = minOf(
         frame.height * 0.62f,
-        frame.height - frame.margin - railRoom - frame.gutter * 0.4f -
-            synopsisMinimum - reservedBelow
+        frame.height - frame.margin - frame.margin * 0.55f - railRoom -
+            frame.gutter * 0.4f - synopsisMinimum - reservedBelow
     ).coerceAtLeast(frame.height * 0.42f)
     var lines = titleLines
     var headroom = bannerHeadroom(frame, titleSize, lines)
@@ -197,7 +215,7 @@ private fun DrawScope.bannerHeadroom(
     return frame.margin * 1.4f +
         (headline - frame.margin * 0.4f).coerceAtLeast(0f) +
         frame.margin * 0.55f +
-        BANNER_RAIL_HEIGHT * frame.unit
+        bannerRailHeight(frame)
 }
 
 private fun DrawScope.drawBannerRail(frame: PosterFrame, top: Float) {
@@ -206,6 +224,7 @@ private fun DrawScope.drawBannerRail(frame: PosterFrame, top: Float) {
     val margin = frame.margin
     val fullWidth = frame.width - margin * 2f
     val cellWidth = fullWidth / facts.size
+    val railHeight = bannerRailHeight(frame)
     posterRule(
         x = margin,
         y = top,
@@ -219,7 +238,7 @@ private fun DrawScope.drawBannerRail(frame: PosterFrame, top: Float) {
             drawLine(
                 color = frame.palette.hairline,
                 start = Offset(x, top + 10f * frame.unit),
-                end = Offset(x, top + (BANNER_RAIL_HEIGHT - 12f) * frame.unit),
+                end = Offset(x, top + railHeight - 12f * frame.unit),
                 strokeWidth = frame.unit
             )
         }
@@ -235,17 +254,17 @@ private fun DrawScope.drawBannerRail(frame: PosterFrame, top: Float) {
             cellWidth - frame.gutter,
             maxLines = 1
         )
-        drawPosterText(label, x + frame.gutter * 0.3f, top + 14f * frame.unit)
+        drawPosterText(label, x + frame.gutter * 0.3f, top + 10f * frame.unit)
         // One line, as the rail is designed: a wrapped second line is drawn past
         // the rail's reserved height and into the synopsis that starts under it,
-        // because the reservation is the fixed rail height, not this fact's.
+        // because the reservation is the rail's own height, not this fact's.
         val value = frame.measurePosterText(
             fact.value,
             valueStyle,
             cellWidth - frame.gutter,
             maxLines = 1
         )
-        drawPosterText(value, x + frame.gutter * 0.3f, top + 14f * frame.unit + label.size.height)
+        drawPosterText(value, x + frame.gutter * 0.3f, top + 10f * frame.unit + label.size.height)
     }
 }
 
@@ -254,7 +273,9 @@ private fun DrawScope.drawBannerRail(frame: PosterFrame, top: Float) {
  *
  * The count leads because it is the one thing a banner is scanned for, and it is
  * the same number the headline draws beside the score on the four column layouts -
- * the rail is where Banner puts it instead, not a second place.
+ * the rail is where Banner puts it instead, not a second place. Rank stays out
+ * for the mirror reason: the score block in the band already prints it under the
+ * score, and the rail repeating it put the same rank on the poster twice.
  */
 private fun bannerRail(frame: PosterFrame): List<PosterFact> {
     val order = listOf(
@@ -263,8 +284,7 @@ private fun bannerRail(frame: PosterFrame): List<PosterFact> {
         PosterElement.VOLUMES,
         PosterElement.FORMAT,
         PosterElement.RELEASE,
-        PosterElement.STATUS,
-        PosterElement.RANK
+        PosterElement.STATUS
     )
     return order.mapNotNull { element ->
         if (!frame.shows(element)) {

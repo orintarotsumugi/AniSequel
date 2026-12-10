@@ -310,10 +310,17 @@ internal fun planTierExport(
         subtitle = "$titleCount ${if (titleCount == 1) "title" else "titles"} · AniSequel",
         options = options
     )
+    // The heading inks resolved once, here, so both renderers draw the same
+    // colours: the PNG painter and the SVG writer only ever see the finished
+    // palette, and a title-ink pin cannot reach one format and miss the other.
+    val resolvedPalette = style.palette.copy(
+        headingText = titleOptions.headingColor(style.palette),
+        subheadingText = titleOptions.subheadingColor(style.palette)
+    )
     return TierExportPlan(
         layout = layout,
         tiers = effectiveTiers,
-        palette = style.palette,
+        palette = resolvedPalette,
         showUnderCover = showUnderCover,
         showOnCover = showOnCover,
         titleLength = display.titleLength,

@@ -189,6 +189,11 @@ internal fun RefreshAnimationSection(
             onScaleFinished = {
                 scope.launch { themePreferences.setRefreshGifScale(scaleDraft) }
             },
+            // A GIF pick is a preview event too: adding or tapping a GIF
+            // while the style is already My GIF changed nothing the stage
+            // played (its effect keys on style), so the new figure sat
+            // unseen until the stage happened to be tapped.
+            onPreviewReplay = { previewRun++ },
             themePreferences = themePreferences,
             scope = scope
         )
@@ -203,6 +208,7 @@ private fun RefreshGifControls(
     scaleDraft: Float,
     onScaleDraftChange: (Float) -> Unit,
     onScaleFinished: () -> Unit,
+    onPreviewReplay: () -> Unit,
     themePreferences: ThemePreferences,
     scope: CoroutineScope
 ) {
@@ -232,6 +238,7 @@ private fun RefreshGifControls(
                     themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
                     gifMessage = "Added $name — it plays inside the pill, at the size below."
                     gifMessageIsError = false
+                    onPreviewReplay()
                 },
                 onFailure = { failure ->
                     gifMessage = failure.message ?: "That GIF couldn't be used — nothing was changed."
@@ -285,6 +292,7 @@ private fun RefreshGifControls(
                         }
                         gifMessage = "Your GIF was removed."
                         gifMessageIsError = false
+                        onPreviewReplay()
                     }
                 },
                 modifier = Modifier.testTag("refresh_gif_remove")
@@ -310,6 +318,7 @@ private fun RefreshGifControls(
                 }
                 gifMessage = "Using your GIF · ${importedName ?: "My GIF"}"
                 gifMessageIsError = false
+                onPreviewReplay()
             },
             testTag = "refresh_gif_imported"
         )
@@ -325,6 +334,7 @@ private fun RefreshGifControls(
             }
             gifMessage = "Using bundled GIF · ${bundledGifLabel(name)}"
             gifMessageIsError = false
+            onPreviewReplay()
         }
     )
 

@@ -28,7 +28,7 @@ enum class PosterTheme(val label: String, val blurb: String) {
     ),
     CINEMATIC(
         label = "Cinematic",
-        blurb = "Near-black, full-bleed key art and a gold, letterboxed title."
+        blurb = "Near-black paper, letterbox bars and a title in gold."
     ),
     COLORFUL(
         label = "Colorful",
@@ -36,7 +36,7 @@ enum class PosterTheme(val label: String, val blurb: String) {
     ),
     MAGAZINE(
         label = "Magazine",
-        blurb = "Editorial paper, a masthead and a two-column spread."
+        blurb = "Newsstand paper, a red masthead rule and hard keylines."
     ),
     NOIR(
         label = "Noir",
