@@ -124,14 +124,10 @@ internal fun TierExportSheet(
     }
     val titleOptions = TierExportTitleOptions(
         showTitle = showTitle,
-        size = TierExportTitleSize.entries.firstOrNull { it.name == titleSizeName }
-            ?: TierExportTitleSize.MEDIUM,
-        font = TierExportTitleFont.entries.firstOrNull { it.name == titleFontName }
-            ?: TierExportTitleFont.SANS,
-        ink = TierExportTitleInk.entries.firstOrNull { it.name == titleInkName }
-            ?: TierExportTitleInk.AUTO,
-        align = TierExportTitleAlign.entries.firstOrNull { it.name == titleAlignName }
-            ?: TierExportTitleAlign.LEFT
+        size = enumByName(titleSizeName, TierExportTitleSize.MEDIUM),
+        font = enumByName(titleFontName, TierExportTitleFont.SANS),
+        ink = enumByName(titleInkName, TierExportTitleInk.AUTO),
+        align = enumByName(titleAlignName, TierExportTitleAlign.LEFT)
     )
     // The name written on this export, editable right here. It starts as the
     // list's own name and belongs to the export only: the heading the image
@@ -145,8 +141,7 @@ internal fun TierExportSheet(
     // saveable for a rotation mid-choice, never stored with the document, because
     // what reads well in a chat window today is not a standing preference.
     var formatName by rememberSaveable { mutableStateOf(TierExportFormat.PNG.name) }
-    val format = TierExportFormat.entries.firstOrNull { it.name == formatName }
-        ?: TierExportFormat.PNG
+    val format = enumByName(formatName, TierExportFormat.PNG)
     var themeName by rememberSaveable { mutableStateOf(TierExportTheme.ANISEQUEL_DARK.name) }
     var rowPresetName by rememberSaveable {
         mutableStateOf(TierExportRowPreset.YOURS.name)
@@ -157,12 +152,10 @@ internal fun TierExportSheet(
     // no longer offers, because getOrNull makes a stale index read as "none".
     var backgroundIndex by rememberSaveable { mutableIntStateOf(-1) }
     val style = TierExportStyleOptions(
-        theme = TierExportTheme.entries.firstOrNull { it.name == themeName }
-            ?: TierExportTheme.ANISEQUEL_DARK,
+        theme = enumByName(themeName, TierExportTheme.ANISEQUEL_DARK),
         backgroundArgb = backgroundIndex.takeIf { it >= 0 }
             ?.let { TierExportBackgrounds.getOrNull(it) },
-        rowPreset = TierExportRowPreset.entries.firstOrNull { it.name == rowPresetName }
-            ?: TierExportRowPreset.YOURS
+        rowPreset = enumByName(rowPresetName, TierExportRowPreset.YOURS)
     )
     val request = remember(exportName, tiers, assignment, candidates, display, titleOptions, style) {
         TierExportRequest(
@@ -435,6 +428,16 @@ internal fun TierExportSheet(
         }
     }
 }
+
+/**
+ * A saved enum name, or [fallback] when the stored value is from an older build.
+ *
+ * The sheet keeps its choices as names so they survive `rememberSaveable`; this
+ * is the one place that turns a name back into the enum, rather than seven
+ * copies of `entries.firstOrNull { … } ?: fallback`.
+ */
+private inline fun <reified T : Enum<T>> enumByName(name: String, fallback: T): T =
+    enumValues<T>().firstOrNull { it.name == name } ?: fallback
 
 /**
  * The secondary action under Save: share the same file, quieter.
