@@ -5972,6 +5972,49 @@ sections ride after the stack without stealing the headline (the first
 line after the header blank is how the headline is found), and clearing
 reports removes the session file beside the crash.
 
+### The crash notice, and a warning-free build
+
+`CrashReports.install` writes a file the dying process cannot announce,
+so until 3.0.3 a crash was silent until the reader went looking in
+Settings. The next launch now says what crashed instantly:
+`CrashNoticeDialog` reads the stored report off the main thread at the
+root `Box` (outside the launch gate, on purpose - it answers before any
+restored-settings wait ends) and shows the headline exception line with
+the regulation said plainly underneath - stored on this device only,
+nothing sent anywhere unless the reader copies it themselves, and never
+watched content or account details - with **Copy report** (the same
+`copyToClipboard` the diagnostics card uses) and **Delete report**
+(`CrashReports.clear`, both files) as the only actions. Dismissing any
+other way closes it for that launch only; the file, and the notice's
+return next launch, stay intact.
+
+The same re-read made the build CLI-clean. Every `w:` line and Gradle
+warning is gone: the deprecated `assets.srcDir` became AGP 9.4's
+`assets.directories` set, the deliberately-disabled R8 configuration
+analyzer got AGP's own `android.sync.suppressAgpWarnings` for its one
+sync warning, the deprecated `TRIM_MEMORY_*` constants keep a targeted
+`@Suppress("DEPRECATION")` because their names are the report's
+vocabulary and the system still sends the values, `onLowMemory` is
+marked `@Deprecated` (the compiler's suggestion; `@Suppress` did not
+silence the override diagnostic, and the stubbed android.jar makes the
+member abstract so the override must exist), and the remaining
+unnecessary-safe-call / `!!` warnings were fixed at exactly the flagged
+sites - including one pair of `!!` that looked unnecessary but was
+load-bearing as a smart-cast for the lines below it. Two unused imports
+in the logo page went with them. The final CI log contains zero
+compiler and zero Gradle warnings.
+
+The GIF fallbacks are pinned the same way: the decision is a pure
+`shouldPlayCustomGif(selection, resumed, instantMotion)` in
+`domain/ui` (no selection, backgrounded, and Instant motion each fall
+back to the still morph), matrix-tested in `RefreshGifSelectionTest`
+alongside `bundledGifLabel` and the extracted `hasGifHeader` signature
+check (GIF87a/GIF89a pass; a renamed PNG, a text file and a truncated
+header are refused before any bitmap decode). The repo-root
+drop-zone folder for bundled GIFs is gitignored after two personal
+GIFs were swept into the PR branch by a broad add - local builds still
+bundle whatever is dropped there.
+
 ### Version
 
 3.0.3, code 737 - one past 3.0.2/736 by the roll-at-9 rule - written in
