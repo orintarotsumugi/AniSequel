@@ -56,6 +56,9 @@ class RefreshGifSelectionTest {
     @Test
     fun `bundled GIF labels are the friendly form of the file name`() {
         assertEquals("Cat spin", bundledGifLabel("cat-spin.gif"))
+        // The two bundled figures shipped in pull_refresh_gifs/.
+        assertEquals("Wagri", bundledGifLabel("wagri.gif"))
+        assertEquals("Rintaro", bundledGifLabel("rintaro.gif"))
         assertEquals("My cat", bundledGifLabel("my_cat.gif"))
         assertEquals("Cat", bundledGifLabel("cat"))
         // A name that is only separators still labels the row.

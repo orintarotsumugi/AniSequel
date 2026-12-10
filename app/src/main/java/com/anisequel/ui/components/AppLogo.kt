@@ -35,6 +35,10 @@ fun AppLogo(
     val shape = remember(refreshKey) { CustomLogoStore.shape(context) }
 
     LaunchedEffect(refreshKey) {
+        // Deliberately not recycled: on a refreshKey change the previous
+        // bitmap can still be the one the Image is uploading this frame,
+        // and recycling under a live draw is a native crash. One 512px
+        // bitmap per settings visit left to the GC is the cheaper failure.
         custom = CustomLogoStore.loadCustomBitmap(context)
         loaded = true
     }

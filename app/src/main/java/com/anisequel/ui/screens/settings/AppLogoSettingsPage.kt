@@ -68,7 +68,9 @@ import com.anisequel.domain.logo.LogoCropMath
 import com.anisequel.ui.components.AppLogo
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {
@@ -118,8 +120,15 @@ internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {
                     )
                 },
                 onReset = {
-                    CustomLogoStore.reset(context)
-                    refreshKey++
+                    scope.launch {
+                        withContext(Dispatchers.IO) { CustomLogoStore.reset(context) }
+                        refreshKey++
+                        // The pinned home-screen shortcut holds its own copy
+                        // of the old picture; reset re-pins the default there
+                        // too, or the shortcut keeps showing a logo the app
+                        // no longer has.
+                        refreshShortcutWithSavedLogo(context)
+                    }
                     show("Default logo restored.")
                 },
                 onAddShortcut = {
@@ -272,7 +281,10 @@ private suspend fun addLogoShortcut(context: android.content.Context, show: (Str
 }
 
 private suspend fun refreshShortcutWithSavedLogo(context: android.content.Context) {
-    val bitmap = CustomLogoStore.loadCustomBitmap(context) ?: return
+    // currentLogoBitmap, not loadCustomBitmap: after a reset there is no
+    // custom file, and the shortcut must be re-pinned to the default
+    // picture rather than left showing the removed one.
+    val bitmap = CustomLogoStore.currentLogoBitmap(context) ?: return
     CustomLogoShortcut.refresh(context, bitmap)
     if (!bitmap.isRecycled) bitmap.recycle()
 }

@@ -6015,6 +6015,20 @@ drop-zone folder for bundled GIFs is gitignored after two personal
 GIFs were swept into the PR branch by a broad add - local builds still
 bundle whatever is dropped there.
 
+Two bundled figures ship in the same release: **Wagri** and **Rintaro**
+(512x512 GIFs in `assets/pull_refresh_gifs/`, picked from the Bundled
+GIFs chips; the repo-root drop-zone folder the source set reads is a
+local convenience only and is gitignored). The re-read that added them
+also fixed four real bugs: bundled-asset copies are no longer served
+stale from `cacheDir` forever after an app update replaces the asset
+(they re-copy via a `.part` sibling renamed into place atomically); the
+renderer's failure state is keyed by the resolved file, not only the
+selection, so a replaced file retries instead of morphing forever;
+the imported GIF is selectable again after a bundled chip was picked
+(the **My GIF** chip - without it the saved import was stranded);
+and resetting the logo now re-pins the home-screen shortcut to the
+default picture instead of leaving the removed custom one behind.
+
 ### Version
 
 3.0.3, code 737 - one past 3.0.2/736 by the roll-at-9 rule - written in
