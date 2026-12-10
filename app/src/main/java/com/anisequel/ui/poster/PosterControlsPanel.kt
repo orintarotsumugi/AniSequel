@@ -24,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,8 +57,11 @@ internal fun PosterControlsPanel(
     modifier: Modifier = Modifier
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val scroll = rememberScrollState()
-    LaunchedEffect(tab) { scroll.scrollTo(0) }
+    // No shared scroll state: one `ScrollState` for all three tabs meant the
+    // incoming page composed at the outgoing page's offset for its first
+    // frame, and the effect that reset it ran after that frame had drawn - a
+    // one-frame jump to wherever the last tab was scrolled. Each page now
+    // remembers its own inside the AnimatedContent, starting at the top.
     // The bar inset is taken out of the caller's budget rather than added to it, so
     // the last line of the tab content is above the navigation bar and not under
     // it. That is what makes the panel's bottom row reachable at all.
@@ -115,7 +117,7 @@ internal fun PosterControlsPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = tabMax)
-                        .verticalScroll(scroll)
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {

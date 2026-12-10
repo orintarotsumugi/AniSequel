@@ -24,7 +24,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,8 +41,10 @@ import coil.compose.AsyncImage
 import com.anisequel.data.model.FollowUser
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveEmptyOrb
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.viewmodel.UserActivityViewModel
 
@@ -87,6 +92,23 @@ fun ActivityLikersSheet(
     onOpenUser: ((FollowUser) -> Unit)? = null
 ) {
     val sheetState = rememberFullHeightSheetState()
+
+    // Tapping a face hides the tray first and only then opens the profile.
+    // The hosts used to clear the likers state before navigating, which
+    // unmounted the sheet in the same frame - the tray blinked out instead of
+    // sliding down, and on the notifications host (which never cleared it)
+    // the state survived the round trip, so coming back reopened the tray.
+    // Parking the tapped person here lets one dismissal settlement do both:
+    // hide, clear the state, then walk. A swipe dismissal arrives already
+    // hidden and runs the same settlement with nobody parked.
+    var pendingUser by remember { mutableStateOf<FollowUser?>(null) }
+    val closeThenOpen = rememberSheetDismissal(sheetState) {
+        onDismiss()
+        pendingUser?.let { user ->
+            pendingUser = null
+            onOpenUser?.invoke(user)
+        }
+    }
 
     // Nothing de-duplicates a likes list on the way here: `getActivityLikes` maps
     // `activity.likes` straight through, and AniList's favourites connection has
@@ -171,7 +193,17 @@ fun ActivityLikersSheet(
                 ) { liker ->
                     LikerRow(
                         liker = liker,
-                        onOpen = onOpenUser?.let { open -> { open(liker) } }
+                        onOpen = onOpenUser?.let {
+                            {
+                                pendingUser = liker
+                                closeThenOpen()
+                            }
+                        },
+                        modifier = Modifier.animateItem(
+                            placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                            fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                            fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                        )
                     )
                 }
             }
@@ -229,10 +261,14 @@ private fun LikersHeader(count: Int, isLoading: Boolean) {
 }
 
 @Composable
-private fun LikerRow(liker: FollowUser, onOpen: (() -> Unit)? = null) {
+private fun LikerRow(
+    liker: FollowUser,
+    onOpen: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
     val interactionSource = remember { MutableInteractionSource() }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 3.dp)
             .clip(MaterialTheme.shapes.large)

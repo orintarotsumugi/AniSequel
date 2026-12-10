@@ -40,6 +40,7 @@ import com.anisequel.data.model.FollowUser
 import com.anisequel.data.model.MessageNode
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.viewmodel.MessageFilter
 import com.anisequel.ui.viewmodel.UserMessagesViewModel
@@ -262,6 +263,14 @@ fun ProfileMessagesTab(
                         canLike = state.canLike,
                         onOpenComments = onOpenComments,
                         modifier = Modifier
+                            // Placement, so a hidden message leaves a closing gap
+                            // and a new arrival settles in instead of both
+                            // popping the rows between them one frame.
+                            .animateItem(
+                                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                            )
                             .widthIn(max = ProfileMaxContentWidth)
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)

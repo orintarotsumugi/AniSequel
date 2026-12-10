@@ -53,6 +53,7 @@ import com.anisequel.ui.components.cards.QuickAddPlanningButton
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.detailCoverPressOrigin
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.nova.NovaProgressPill
@@ -101,7 +102,17 @@ fun NovaContinueRail(
                 key = { entry -> entry.media.id },
                 contentType = { "continue_card" }
             ) { entry ->
-                NovaContinueCard(entry = entry, onOpen = { onOpen(entry) })
+                NovaContinueCard(
+                    entry = entry,
+                    onOpen = { onOpen(entry) },
+                    // Placement, so a refresh that reorders the rail by recency
+                    // slides the cards instead of swapping them in a frame.
+                    modifier = Modifier.animateItem(
+                        placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                        fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                        fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                    )
+                )
             }
         }
     }
@@ -110,7 +121,8 @@ fun NovaContinueRail(
 @Composable
 private fun NovaContinueCard(
     entry: MediaListEntryItem,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val media = entry.media
     val isManga = media.isManga
@@ -130,7 +142,7 @@ private fun NovaContinueCard(
     val posterUrl = cardPosterUrl(media)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(118.dp)
             .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
             .clickable(
