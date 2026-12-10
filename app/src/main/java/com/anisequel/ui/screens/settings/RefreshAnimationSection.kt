@@ -256,20 +256,47 @@ private fun RefreshGifControls(
         if (hasImported) {
             TextButton(
                 onClick = {
-                    CustomRefreshGifStore.deleteImported(context)
-                    hasImported = false
-                    importedName = null
-                    if (selection is RefreshGifSelection.Imported) {
-                        scope.launch { themePreferences.setRefreshGifSelection(null) }
+                    // File deletion off the main thread; the state flips
+                    // land when it completes, a beat later.
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            CustomRefreshGifStore.deleteImported(context)
+                        }
+                        hasImported = false
+                        importedName = null
+                        if (selection is RefreshGifSelection.Imported) {
+                            themePreferences.setRefreshGifSelection(null)
+                        }
+                        gifMessage = "Your GIF was removed."
+                        gifMessageIsError = false
                     }
-                    gifMessage = "Your GIF was removed."
-                    gifMessageIsError = false
                 },
                 modifier = Modifier.testTag("refresh_gif_remove")
             ) {
                 Text("Remove")
             }
         }
+    }
+
+    if (hasImported) {
+        // The way back. Picking a bundled chip used to strand the imported
+        // GIF: the file stayed saved, but no control selected it again short
+        // of removing and re-adding. This chip is that control (and what
+        // the status line means by "tap My GIF").
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingsChoiceChip(
+            label = importedName ?: "My GIF",
+            selected = selection is RefreshGifSelection.Imported,
+            onClick = {
+                scope.launch {
+                    themePreferences.setRefreshGifSelection(RefreshGifSelection.Imported)
+                    themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
+                }
+                gifMessage = "Using your GIF · ${importedName ?: "My GIF"}"
+                gifMessageIsError = false
+            },
+            testTag = "refresh_gif_imported"
+        )
     }
 
     BundledGifChips(

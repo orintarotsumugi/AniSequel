@@ -86,18 +86,36 @@ object CustomRefreshGifStore {
         val cacheDirectory = File(context.cacheDir, DIRECTORY_NAME)
             .apply { if (!exists()) mkdirs() }
         val target = File(cacheDirectory, safeName)
-        if (target.length() > 0L) return target
-
+        // Always re-copy, via a .part sibling renamed into place. The early
+        // "already cached" return this replaced served stale bytes forever
+        // after an app update replaced the bundled asset under the same
+        // name (cacheDir survives updates), and writing the target directly
+        // let a second reader decode a half-written file. The copy is a few
+        // hundred KB, once per figure.
+        val part = File(cacheDirectory, "$safeName.part")
         val candidates = listOf("$ASSET_DIRECTORY/$name", name)
         for (candidate in candidates) {
             val copied = runCatching {
                 context.assets.open(candidate).use { input ->
-                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                    FileOutputStream(part).use { output -> input.copyTo(output) }
                 }
-                target.length() > 0L
+                part.length() > 0L && runCatching {
+                    try {
+                        Files.move(
+                            part.toPath(), target.toPath(),
+                            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING
+                        )
+                    } catch (unsupported: AtomicMoveNotSupportedException) {
+                        Files.move(
+                            part.toPath(), target.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING
+                        )
+                    }
+                    true
+                }.getOrDefault(false)
             }.getOrDefault(false)
             if (copied) return target
-            runCatching { target.delete() }
+            runCatching { part.delete() }
         }
         return null
     }
@@ -162,8 +180,15 @@ object CustomRefreshGifStore {
     private fun verifyGif(file: File) {
         val header = ByteArray(6)
         FileInputStream(file).use { input ->
-            val read = input.read(header)
-            if (read < 6) throw IllegalStateException("That file isn't a GIF.")
+            // A single read() may legally return fewer bytes than asked
+            // for; loop until the header is full or the file runs out.
+            var offset = 0
+            while (offset < header.size) {
+                val read = input.read(header, offset, header.size - offset)
+                if (read < 0) break
+                offset += read
+            }
+            if (offset < 6) throw IllegalStateException("That file isn't a GIF.")
         }
         if (!hasGifHeader(header)) {
             throw IllegalStateException("That file isn't a GIF.")

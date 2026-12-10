@@ -164,13 +164,18 @@ private fun CustomRefreshGifFigure(
 ) {
     val context = LocalContext.current
     var file by remember(selection) { mutableStateOf<File?>(null) }
-    var failed by remember(selection) { mutableStateOf(false) }
 
     LaunchedEffect(selection) {
         file = CustomRefreshGifStore.resolveFile(context, selection)
     }
 
     val resolvedFile = file
+    // Keyed by the resolved file's identity, not just the selection: a
+    // selection-keyed failure stuck forever even after the file was
+    // replaced with a good one (re-import, or the re-copied bundled asset).
+    var failed by remember(selection, resolvedFile?.absolutePath, resolvedFile?.lastModified()) {
+        mutableStateOf(false)
+    }
     if (failed || resolvedFile == null) {
         StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
         return
