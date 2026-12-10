@@ -8,6 +8,7 @@ import androidx.navigation.navArgument
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.domain.usecase.profileIdentityFromRoute
+import com.anisequel.ui.screens.profile.LibraryType
 import com.anisequel.ui.screens.profile.SEGMENT_ACTIVITY
 import com.anisequel.ui.viewmodel.MediaDetailHost
 
@@ -23,7 +24,16 @@ fun NavGraphBuilder.profileDestinations(
     aniListRepository: AniListRepository,
     detailHost: MediaDetailHost,
     signedInViewer: ViewerProfile?,
-    onSignInAgain: () -> Unit
+    onSignInAgain: () -> Unit,
+    /**
+     * Opens the reader's own Library page scoped to a media type.
+     *
+     * Forwarded to every profile route: the own route's header tiles are the
+     * ones that answer it (another person's tiles switch tabs in place), but
+     * the graph does not get to decide which route is drawn, so it hands the
+     * same answer to all three rather than re-deriving it per route.
+     */
+    onOpenLibrary: (LibraryType) -> Unit = {}
 ) {
     // The base route and the widget's `profile?tab=activity` are one
     // destination: the query argument is optional, so every way in lands here
@@ -82,6 +92,7 @@ fun NavGraphBuilder.profileDestinations(
             isDemo = signedInViewer == null,
             navController = navController,
             onSignInAgain = onSignInAgain,
+            onOpenLibrary = onOpenLibrary,
             // This is the viewer's own profile, so the tier list - a ranking
             // of their own saved work - belongs on its bar. The scanned and
             // followed routes leave this defaulted off.
@@ -123,7 +134,8 @@ fun NavGraphBuilder.profileDestinations(
             viewerId = signedInViewer?.id,
             isDemo = false,
             navController = navController,
-            onSignInAgain = onSignInAgain
+            onSignInAgain = onSignInAgain,
+            onOpenLibrary = onOpenLibrary
         )
     }
 
@@ -154,7 +166,8 @@ fun NavGraphBuilder.profileDestinations(
             viewerId = signedInViewer?.id,
             isDemo = false,
             navController = navController,
-            onSignInAgain = onSignInAgain
+            onSignInAgain = onSignInAgain,
+            onOpenLibrary = onOpenLibrary
         )
     }
 }

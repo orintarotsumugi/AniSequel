@@ -556,16 +556,24 @@ fun InfoRow(label: String, value: String) {
  * place, and the halves are a shelf of their own now, so every caller wants the
  * same fresh scroll per level and `rememberSaveableStateHolder` is what preserves
  * it. A parameter no call site passes reads as an option and is not.
+ *
+ * [scrollEnabled] is the one exception, and it exists for the Nova home shelf
+ * reorder: while a row is being dragged by its handle, the page must not scroll
+ * with the same finger - the drag and the page's own vertical scroll are two
+ * detectors on one gesture, and whichever the loser is, the reader loses. It
+ * defaults to enabled, so every other page is exactly as it was; the reorder
+ * turns it off for the length of a drag and back on at the drop.
  */
 @Composable
 fun SettingsScrollColumn(
     modifier: Modifier = Modifier,
+    scrollEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState(), enabled = scrollEnabled),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
