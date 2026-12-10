@@ -6203,6 +6203,43 @@ must earn: `scrollEnabled`, off while a drag is live, so the page cannot
 claim the gesture at all. The lifted row also scales a breath (1.03) in
 the draw phase and ticks on pickup. Pinned by `NovaHomeReorderDragTest`.
 
+### An audit pass over this PR before it ships
+
+Re-reading the whole diff against `main` found a second crop - smaller, and
+meaner for compiling, testing green and looking finished:
+
+- **A spent tap kept spending.** `forcedListType` was set by a header tile
+  and never cleared, so picking the other half with the list's own chips and
+  coming back through the tab capsule snapped the borrowed list back to the
+  tapped half. The capsule now spends it (it names no half); the tile path
+  sets and selects directly, bypassing the capsule.
+- **The poster studio could clip its own top bar.** The panel budget's 48dp
+  floor was honoured by the column pushing past the window on short heights
+  (landscape, split screen) - chrome + preview floor + tab bar + the coerced
+  minimum summed past the usable height, and the column repaid the overflow
+  at the top. The preview floor now gives way for the minimum, capped at
+  what the window leaves after chrome, tab bar and minimum, so the sum
+  fits by construction.
+- **The tray's posters slid out of the card.** The card's height animates
+  and `Surface` does not clip its content to its shape, so while the tray
+  grew the poster row drew past the card's bottom edge onto the board. The
+  surface clips to its shape now. Beside it, the measured tray occlusion
+  seeded at 0 until first layout - a drop in that frame could land under
+  the card; it seeds at the open tray's total instead and lets layout
+  correct it, erring toward refusing a drop under the card.
+- **The size estimate planned a board nobody renders.** The sheet called
+  `estimateTierExportSize` without the request's style, so the caption
+  measured the default dress. It passes `request.style` now; estimate and
+  render share one plan.
+- **The background swatches were decoration with a click handler.** 40dp
+  targets, no role, no selected state, no label - the one control in the
+  sheet under the app's 48dp promise. Radio targets now
+  (`minimumInteractiveComponentSize`, role, selected, a label); the drawing
+  is unchanged.
+- **`ChipRow` threw on an empty option list** (`chunked(0)`). Every caller
+  passes an enum map today; the width is guarded anyway, so a future empty
+  section draws nothing instead of crashing the studio.
+
 ### Version
 
 3.0.4, code 738 - 3.0.3 was bumped before it ever shipped (this PR is

@@ -202,11 +202,25 @@ internal fun PosterExporterDialog(
                 // column cannot keep alongside the panel, and keeping it pushed
                 // the panel's foot off the screen. A share degrades gracefully -
                 // the poster gets smaller as the window does, and nothing leaves.
-                val previewFloor = minOf(PREVIEW_MIN_HEIGHT, usableHeight * PREVIEW_FLOOR_SHARE)
+                // The panel's content never drops below one row of controls.
+                // The preview floor has to give way for that minimum: the
+                // coerced budget alone could not be honoured on a short
+                // window (landscape, split screen), and the column repaid the
+                // difference by clipping its top bar off the window instead
+                // of shrinking the poster. With the floor capped as below,
+                // chrome + floor + tab bar + minimum always fit the usable
+                // height, so the budget's own floor can never overflow it.
+                val panelMinimumContent = 48.dp
+                val previewFloor = minOf(
+                    PREVIEW_MIN_HEIGHT,
+                    usableHeight * PREVIEW_FLOOR_SHARE,
+                    (usableHeight - POSTER_CHROME_HEIGHT - PANEL_TAB_BAR_HEIGHT - panelMinimumContent)
+                        .coerceAtLeast(0.dp)
+                )
                 val panelBudget = minOf(
                     usableHeight * PANEL_HEIGHT_SHARE - PANEL_TAB_BAR_HEIGHT,
                     usableHeight - previewFloor - POSTER_CHROME_HEIGHT - PANEL_TAB_BAR_HEIGHT
-                ).coerceAtLeast(48.dp)
+                ).coerceAtLeast(panelMinimumContent)
                 Column(modifier = Modifier.fillMaxSize()) {
                     PosterTopBar(
                         title = media.displayName,

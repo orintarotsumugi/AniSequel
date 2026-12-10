@@ -272,7 +272,17 @@ internal fun TierBoardScreen(
     // floating card added a gap the sum knew nothing about, and drops started
     // landing in the strip the card covers). Measuring what is drawn cannot
     // drift from what is drawn.
-    var measuredTrayHeightPx by remember(document.id) { mutableFloatStateOf(0f) }
+    var measuredTrayHeightPx by remember(document.id) {
+        // Seeded with the open tray's whole total rather than 0: until the
+        // wrapper's first layout reports, an occlusion of nothing would let a
+        // drop land in the strip the card covers. The seed overstates a
+        // collapsed tray for that first frame, which errs toward refusing a
+        // drop under the card - the safe direction - and the first layout
+        // replaces it before a finger can be down.
+        mutableFloatStateOf(
+            with(LocalDensity.current) { (TIER_TRAY_HEIGHT + TIER_TRAY_FLOAT_GAP).toPx() }
+        )
+    }
     SideEffect {
         viewport.bottomOcclusionPx = if (trayVisible) measuredTrayHeightPx else 0f
     }

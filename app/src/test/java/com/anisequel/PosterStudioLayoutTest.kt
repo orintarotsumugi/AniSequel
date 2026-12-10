@@ -178,6 +178,14 @@ class PosterStudioLayoutTest {
                 code.contains("usableHeight - previewFloor - POSTER_CHROME_HEIGHT - PANEL_TAB_BAR_HEIGHT")
         )
         assertTrue(
+            "the preview floor does not give way for the panel's minimum content, " +
+                "so on a short window the coerced budget pushes the column past " +
+                "the window and the top bar clips off it instead of the poster " +
+                "shrinking",
+            code.contains("panelMinimumContent") &&
+                code.contains("POSTER_CHROME_HEIGHT - PANEL_TAB_BAR_HEIGHT - panelMinimumContent")
+        )
+        assertTrue(
             "the controls toggle is conditional again, so hiding the controls moves " +
                 "the way to bring them back",
             code.contains("private fun ControlsToggle(") &&

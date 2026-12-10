@@ -240,7 +240,9 @@ private fun ChipRow(options: List<ChipOption>) {
     // section, the effect names) into wrapped, ragged chips; two per row keeps
     // every label on one line at the cost of one extra row of height, which the
     // panel's scroll area absorbs.
-    val perRow = if (options.size <= 3) options.size else 2
+    // At least one: chunked(0) throws, and an empty section should draw
+    // nothing rather than crash the studio.
+    val perRow = (if (options.size <= 3) options.size else 2).coerceAtLeast(1)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.chunked(perRow).forEach { rowOptions ->
             Row(

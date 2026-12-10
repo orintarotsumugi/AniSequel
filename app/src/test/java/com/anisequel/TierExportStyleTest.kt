@@ -15,6 +15,7 @@ import com.anisequel.ui.screens.tier.TIER_TRAY_HEIGHT
 import com.anisequel.ui.screens.tier.TierExportStyleOptions
 import com.anisequel.ui.screens.tier.TierTrayHeaderAction
 import com.anisequel.ui.screens.tier.trayHeaderAction
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -145,5 +146,40 @@ class TierExportStyleTest {
     fun `the collapsed tray is exactly its header tall`() {
         assertEquals(TIER_TRAY_HEADER_HEIGHT, TIER_TRAY_COLLAPSED_HEIGHT)
         assertTrue(TIER_TRAY_COLLAPSED_HEIGHT < TIER_TRAY_HEIGHT)
+    }
+
+    @Test
+    fun `background swatches are radio targets with a full touch area`() {
+        val picker = source(
+            "app/src/main/java/com/anisequel/ui/screens/tier/TierBoardExportStylePicker.kt"
+        )
+        assertTrue(
+            "a swatch lost its minimum touch target, so the thumb gets a bare " +
+                "40dp circle - less than every chip in the sheet promises",
+            picker.contains("minimumInteractiveComponentSize()")
+        )
+        assertTrue(
+            "a swatch carries no radio role or selected state, so a screen " +
+                "reader hears identical, unlabelled circles with no chosen one",
+            picker.contains("Role.RadioButton") &&
+                picker.contains("selected = isSelected")
+        )
+    }
+
+    private fun source(path: String): String =
+        Regex("""/[*][\s\S]*?[*]/""")
+            .replace(File(findProjectRoot(), path).readText()) { "" }
+            .lines()
+            .filterNot { it.trimStart().startsWith("//") }
+            .joinToString("\n")
+
+    private fun findProjectRoot(): File {
+        val start = File(System.getProperty("user.dir") ?: ".")
+        var candidate: File? = start
+        while (candidate != null) {
+            if (File(candidate, "gradle.properties").isFile) return candidate
+            candidate = candidate.parentFile
+        }
+        error("could not locate gradle.properties from $start")
     }
 }
