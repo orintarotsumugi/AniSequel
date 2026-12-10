@@ -6029,10 +6029,26 @@ the imported GIF is selectable again after a bundled chip was picked
 and resetting the logo now re-pins the home-screen shortcut to the
 default picture instead of leaving the removed custom one behind.
 
+A later re-read (device in hand) found two more: the About screen kept
+showing the default logo after a custom one was saved, because
+`AppLogo`'s load effect was keyed only on its refresh key and the
+About composition sat retained in the back stack under the editor -
+it now also reloads on resume; and the pull-to-refresh preview's
+one-shot play had already run unseen by the time a reader scrolled to
+it, while tapping the already-selected style was a no-op, so the
+first tap appeared to do nothing - every chip tap now replays the
+stage, the stage's top padding finally exceeds the pill's 28dp parked
+travel (at 14dp the arriving pill drew over the stage edge), and the
+style chips sit grouped on their own tonal surface. The logo screen
+also now says the honest limit out loud: Android gives an app no API
+to redraw its own launcher icon, so the custom picture changes every
+in-app logo and reaches the home screen only via the (kept) shortcut.
+
 ### Version
 
-3.0.3, code 737 - one past 3.0.2/736 by the roll-at-9 rule - written in
-all three places (`gradle.properties`, the `BASELINE_VERSION_*`
-fallbacks, `update.json`, whose notes are regenerated from the 3.0.3
+3.0.4, code 738 - 3.0.3 was bumped before it ever shipped (this PR is
+its only vehicle), one past 3.0.2/736 by the roll-at-9 rule - written
+in all three places (`gradle.properties`, the `BASELINE_VERSION_*`
+fallbacks, `update.json`, whose notes are regenerated from the 3.0.4
 changelog entries) with the matching changelog block at the head of
 `assets/changelog.json`.

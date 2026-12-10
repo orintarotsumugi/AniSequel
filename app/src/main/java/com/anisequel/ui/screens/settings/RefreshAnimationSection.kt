@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -42,7 +44,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.CustomRefreshGifStore
 import com.anisequel.data.repository.MotionStyle
@@ -98,6 +99,12 @@ internal fun RefreshAnimationSection(
     var scaleDraft by remember(settings.refreshGifScale) {
         mutableFloatStateOf(RefreshGifScale.clamp(settings.refreshGifScale))
     }
+    // Every chip tap replays the stage — including tapping the style that
+    // is already selected. Tapping the current chip used to be a no-op
+    // (the `style != selected` guard below), so the first tap on a style
+    // whose one-shot preview had already played unseen (the section sat
+    // below the fold when the page opened) showed nothing at all.
+    var previewRun by remember { mutableIntStateOf(0) }
 
     SectionCard(
         title = "Pull to refresh",
@@ -109,20 +116,28 @@ internal fun RefreshAnimationSection(
     ) {
         RefreshAnimationPreview(
             style = selected,
+            run = previewRun,
+            onReplayRequest = { previewRun++ },
             customGifScale = if (selected == RefreshAnimationStyle.CUSTOM_GIF) scaleDraft else null
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // A wrapping row for the reason the motion picker's is: a scrolling
         // row hides styles off the right edge on a phone, and "Pixel Dog was
         // removed" is the bug report that follows. Seven styles at chip
         // width wrap to two or three rows - all of them visible at once.
+        // Grouped on its own tonal surface with breathing room: loose
+        // chips straight against the stage and the blurb read as
+        // overlapping the neighbouring UI, glyphs and all.
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(12.dp)
                 .testTag("refresh_animation_row"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             RefreshAnimationStyle.entries.forEach { style ->
                 SettingsChoiceChip(
@@ -145,6 +160,7 @@ internal fun RefreshAnimationSection(
                         if (style != selected) {
                             scope.launch { themePreferences.setRefreshAnimationStyle(style) }
                         }
+                        previewRun++
                     },
                     testTag = "refresh_style_${style.storageValue}",
                     onClickLabel = "Use the ${style.displayName} pull-to-refresh animation"
@@ -152,7 +168,7 @@ internal fun RefreshAnimationSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Crossfade(
             targetState = selected,
             animationSpec = ExpressiveMotion.FastEffects,
@@ -432,15 +448,16 @@ private const val GIF_SIZE_STEPS = 11
 @Composable
 internal fun RefreshAnimationPreview(
     style: RefreshAnimationStyle,
+    run: Int,
+    onReplayRequest: () -> Unit,
     customGifScale: Float? = null
 ) {
-    var replay by remember(style) { mutableIntStateOf(0) }
     val pull = remember(style) { Animatable(0f) }
     var refreshing by remember(style) { mutableStateOf(false) }
     val resumed = rememberIsResumed()
     val instant = ExpressiveMotion.speed == MotionStyle.INSTANT
 
-    LaunchedEffect(style, replay, resumed, instant) {
+    LaunchedEffect(style, run, resumed, instant) {
         if (!resumed) return@LaunchedEffect
         try {
             refreshing = false
@@ -482,12 +499,15 @@ internal fun RefreshAnimationPreview(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .clickable(role = Role.Button, onClickLabel = "Replay the ${style.displayName} preview") {
-                replay++
+                onReplayRequest()
             }
             .testTag("refresh_animation_preview")
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            // Top padding exceeds the pill's 28dp parked travel: at 14dp
+            // the arriving pill drew over the stage's top edge and read as
+            // overlapping the card title above it.
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 34.dp, bottom = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -537,14 +557,24 @@ internal fun RefreshAnimationPreview(
                     .clip(ExpressiveShapes.pill)
                     .background(skeleton)
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Tap to replay · ${style.displayName}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End,
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
-            )
+            ) {
+                Icon(
+                    imageVector = AppVectorIcons.Refresh,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Tap the stage or a style to watch ${style.displayName} again",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
