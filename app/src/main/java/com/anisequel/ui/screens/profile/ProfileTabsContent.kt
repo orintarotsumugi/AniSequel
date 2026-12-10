@@ -194,16 +194,11 @@ internal fun ActivityEngagementSheets(
             state = likers,
             onDismiss = { activityViewModel.dismissLikers() },
             onRetry = { activityViewModel.retryLikers() },
-            // The tray is closed before the walk: leaving it open would draw the
+            // The tray closes itself before the walk (see ActivityLikersSheet):
+            // clearing the state here first unmounted it in the same frame and
+            // the slide-down never drew. Leaving the state set would draw the
             // previous profile's likers over the page being opened.
-            onOpenUser = if (onOpenUser != null) {
-                { user ->
-                    activityViewModel.dismissLikers()
-                    onOpenUser(user)
-                }
-            } else {
-                null
-            }
+            onOpenUser = onOpenUser
         )
     }
 }

@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,8 +133,12 @@ internal fun ThemeSongDetailSheet(
     var audioOnly by remember(theme.id, theme.label, selectedVideoId) { mutableStateOf(false) }
     // Keyed on the theme, like the header below: the sheet can be handed a second
     // theme without leaving composition, and an unkeyed scroll state would carry
-    // the first theme's offset into the second one's page.
-    val sheetScroll = remember(theme.id, theme.label) { ScrollState(0) }
+    // the first theme's offset into the second one's page. Saved as well as
+    // keyed, so a rotation with the sheet open keeps the reader's place in the
+    // lyrics instead of reopening at the top.
+    val sheetScroll = rememberSaveable(theme.id, theme.label, saver = ScrollState.Saver) {
+        ScrollState(0)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -440,8 +445,13 @@ private fun ThemeVersionPicker(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             // Keyed on the theme for the sheet scroll's reason: a reused sheet
             // must not open the next theme with its version chips already scrolled.
+            // Saved with it, for the same rotation.
             modifier = Modifier
-                .horizontalScroll(remember(theme.id, theme.label) { ScrollState(0) })
+                .horizontalScroll(
+                    rememberSaveable(theme.id, theme.label, saver = ScrollState.Saver) {
+                        ScrollState(0)
+                    }
+                )
                 .selectableGroup()
                 .testTag("theme_detail_versions")
         ) {

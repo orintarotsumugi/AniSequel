@@ -45,18 +45,19 @@ import com.anisequel.ui.components.cards.POSTER_ASPECT
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.cardRatingStyle
 import com.anisequel.ui.components.cards.libraryRating
-import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.cards.toAlignment
+import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.navigation.MainTab
 import com.anisequel.ui.navigation.enabledMainTabs
 import com.anisequel.ui.navigation.mainTabDestinations
 import com.anisequel.ui.screens.library.LibraryGroupHeading
 import com.anisequel.ui.screens.library.LibraryListRow
+import com.anisequel.ui.screens.library.LibraryTableHeader
 import com.anisequel.ui.screens.library.MOSAIC_HERO_ASPECT
 import com.anisequel.ui.screens.library.SPOTLIGHT_ASPECT
-import com.anisequel.ui.screens.library.LibraryTableHeader
 import com.anisequel.ui.screens.profile.libraryProgressLabel
+import com.anisequel.ui.theme.AniSequelTheme
 
 /**
  * A whole Library page, drawn small, from the cards the reader is designing.
@@ -155,7 +156,10 @@ internal fun CardDesignPreview(
                 .widthIn(max = 340.dp)
                 .border(
                     width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant,
+                    // The emphasis divider, not outlineVariant: at ~1.4:1 the
+                    // frame edge vanished against the card behind it, and the
+                    // preview read as loose rows rather than one framed page.
+                    color = AniSequelTheme.emphasis.divider,
                     shape = RoundedCornerShape(24.dp)
                 )
                 .testTag("card_design_preview")

@@ -31,9 +31,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -52,8 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.InfoBackdropBlur
-import com.anisequel.data.repository.InfoBackdropTint
 import com.anisequel.data.repository.InfoBackdropSource
+import com.anisequel.data.repository.InfoBackdropTint
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.data.repository.RetainedTint
 import com.anisequel.data.repository.ThemeMode
@@ -64,6 +64,7 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.expressive.rememberStateColor
+import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.DarkColorScheme
 import com.anisequel.ui.theme.DynamicThemeBuilder
 import com.anisequel.ui.theme.LightColorScheme
@@ -503,32 +504,39 @@ private fun ThemeModeTile(
     // border could not crossfade. The selected colour still does all the talking.
     val borderColor = rememberStateColor(
         active = selected,
-        whenInactive = MaterialTheme.colorScheme.outlineVariant,
+        // The boundary rung: plain outlineVariant at 1.5dp read as no border
+        // at all on the card, so an unselected tile looked borderless.
+        whenInactive = AniSequelTheme.emphasis.boundary,
         whenActive = MaterialTheme.colorScheme.primary,
         animationSpec = ExpressiveMotion.FastEffects,
         label = "theme_mode_border_${mode.name}"
     )
 
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.5.dp, borderColor),
-            modifier = Modifier
-                .fillMaxWidth()
-                .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.RadioButton,
-                    onClickLabel = "Use the ${mode.displayName.lowercase(java.util.Locale.ROOT)} appearance"
-                ) { onClick() }
-                .testTag("theme_mode_${mode.name.lowercase(java.util.Locale.ROOT)}")
+    // The whole tile - window *and* label - is the radio: the clickable used
+    // to sit on the Surface alone, so tapping the label under it did nothing
+    // and a screen reader met the choice and its name as two separate nodes.
+    Column(
+        modifier = modifier
+            .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.RadioButton,
+                onClickLabel = "Use the ${mode.displayName.lowercase(java.util.Locale.ROOT)} appearance"
+            ) { onClick() }
+            .testTag("theme_mode_${mode.name.lowercase(java.util.Locale.ROOT)}")
                 // `Role.RadioButton` alone says "a choice"; it does not say which
                 // one is chosen. Without this the three tiles were announced
                 // identically and the only evidence of the current mode was the
                 // border a screen reader cannot see.
-                .semantics { this.selected = selected }
+                .semantics { this.selected = selected },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.5.dp, borderColor),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
@@ -711,7 +719,7 @@ private fun CanvasChip(
     // must not resize the control it is marking.
     val outline = rememberStateColor(
         active = isSelected,
-        whenInactive = MaterialTheme.colorScheme.outlineVariant,
+        whenInactive = AniSequelTheme.emphasis.boundary,
         whenActive = MaterialTheme.colorScheme.primary,
         animationSpec = ExpressiveMotion.FastEffects,
         label = "canvas_chip_outline"

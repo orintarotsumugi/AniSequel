@@ -48,7 +48,10 @@ internal fun AppStorageCard(modifier: Modifier = Modifier) {
     var snapshot by remember { mutableStateOf<AppStorageSnapshot?>(null) }
     var clearing by remember { mutableStateOf(false) }
     LaunchedEffect(resumed) {
-        snapshot = AppStorageManager.read(context)
+        // Unguarded this read the folders twice on entry (the effect runs for
+        // the initial not-yet-resumed frame, then again on resume) and once
+        // more on every pause, when nothing is looking at the numbers.
+        if (resumed) snapshot = AppStorageManager.read(context)
     }
 
     SectionCard(

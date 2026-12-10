@@ -52,8 +52,8 @@ import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
-import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.StatusColors
 import com.anisequel.ui.theme.ThemePalette
@@ -124,7 +124,9 @@ fun ThemePreviewCard(
         shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        // The boundary rung, not outlineVariant: on surfaceContainerLow the
+        // plain outline sat at ~1.4:1 and the preview card's edge disappeared.
+        border = BorderStroke(1.dp, AniSequelTheme.emphasis.boundary)
     ) {
         Column {
             // Hero band: the scheme's own key colours as a gradient, so the
@@ -501,7 +503,7 @@ private fun RoleSwatchDot(label: String, color: Color) {
                 .size(20.dp)
                 .clip(CircleShape)
                 .background(color)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                .border(1.dp, AniSequelTheme.emphasis.boundary, CircleShape)
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(

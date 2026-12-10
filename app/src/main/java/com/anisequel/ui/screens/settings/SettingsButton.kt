@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
@@ -76,9 +77,16 @@ fun SettingsButton(
      */
     testTag: String? = null
 ) {
-    // Text buttons are links, not controls: giving them the same 48dp block
-    // makes a list of three of them look like a form.
-    val height = if (variant == SettingsButtonVariant.Text) 40.dp else 48.dp
+    // Text buttons are links, not controls, so they grow instead of fixing:
+    // `heightIn(min = 48.dp)` keeps the touch floor at large font scales
+    // without drawing a 48dp block around a one-line link. The old fixed 40dp
+    // undercut the floor outright - and where two text buttons stack (Show /
+    // Delete in Diagnostics) the targets sat 4dp apart.
+    val heightModifier = if (variant == SettingsButtonVariant.Text) {
+        Modifier.heightIn(min = 48.dp)
+    } else {
+        Modifier.height(48.dp)
+    }
     val shape = MaterialTheme.shapes.large
 
     // Shared with `bouncyPress` so the press comes from each button's own
@@ -89,7 +97,7 @@ fun SettingsButton(
     val interactionSource = remember { MutableInteractionSource() }
     val baseModifier = modifier
         .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
-        .height(height)
+        .then(heightModifier)
         .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
         .then(testTag?.let { Modifier.testTag(it) } ?: Modifier)
 

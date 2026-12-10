@@ -414,9 +414,13 @@ private fun JokeFavouriteButton(isFavourite: Boolean, onToggle: () -> Unit) {
     )
     val label = if (isFavourite) "Remove from favourites" else "Save this joke"
 
+    // 48dp of touch under the 18dp glyph: 36dp was the smallest target in
+    // the pill, and a miss on the favourite landed on the pill's own tap to
+    // dismiss instead. The box draws nothing, so the larger target changes
+    // no pixel the reader sees.
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(48.dp)
             .clip(RoundedCornerShape(percent = 50))
             .bouncyPress(pressedScale = 0.86f)
             .clickable(onClickLabel = label, role = Role.Button) {

@@ -661,8 +661,11 @@ private fun DashboardTopBar(
  */
 @Composable
 private fun DashboardRecovery(uiState: DashboardUiState) {
-    var awaitingRecovery by remember { mutableStateOf(false) }
-    var showRecovery by remember { mutableStateOf(false) }
+    // Saved, not remembered: a rotation between the failure landing and the
+    // recovery arriving used to drop both flags, and with them the overlay -
+    // the reader watched the badge clear to nothing because the phone turned.
+    var awaitingRecovery by rememberSaveable { mutableStateOf(false) }
+    var showRecovery by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(uiState) {
         when (val state = uiState) {
             is DashboardUiState.Error ->

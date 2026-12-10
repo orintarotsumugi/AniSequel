@@ -451,11 +451,15 @@ private fun ThemeBrowserRow(
                 }
             }
             if (theme.isPlayable) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
+                // The 40dp circle is the drawing; the 48dp box around it is the
+                // target. Clicking the Surface itself made the smallest control
+                // on the row also the one a thumb most often missed - and a miss
+                // fell through to the card body, opening the detail instead of
+                // playing. The press spring rides on the box so the circle
+                // still squashes exactly as it drew.
+                Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .bouncyPress(pressedScale = 0.92f, interactionSource = playInteraction)
                         .clickable(
                             interactionSource = playInteraction,
@@ -464,15 +468,22 @@ private fun ThemeBrowserRow(
                             onClickLabel = "Play ${theme.kindLabel}",
                             onClick = onPlay
                         )
-                        .testTag("theme_browser_play_" + theme.label)
+                        .testTag("theme_browser_play_" + theme.label),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = AppVectorIcons.Play,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = AppVectorIcons.Play,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }

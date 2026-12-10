@@ -367,7 +367,16 @@ internal fun TierTray(
                     TierTrayTile(
                         candidate = candidate,
                         enabled = enabled,
-                        onTap = { onItemTap(candidate.mediaId) }
+                        onTap = { onItemTap(candidate.mediaId) },
+                        // Placement, so placing or removing a poster slides its
+                        // neighbours into the gap instead of teleporting them.
+                        // A drag in flight changes no list, so this stays out of
+                        // the gesture's way.
+                        modifier = Modifier.animateItem(
+                            placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                            fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                            fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                        )
                     )
                 }
             }
@@ -412,7 +421,12 @@ internal fun trayItemAt(
 
 /** One unranked poster in the tray. */
 @Composable
-private fun TierTrayTile(candidate: TierCandidate, enabled: Boolean, onTap: () -> Unit) {
+private fun TierTrayTile(
+    candidate: TierCandidate,
+    enabled: Boolean,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val interactionSource = remember { MutableInteractionSource() }
     val placeholder = rememberVectorPainter(AppVectorIcons.List)
     val shape = remember {
@@ -420,7 +434,7 @@ private fun TierTrayTile(candidate: TierCandidate, enabled: Boolean, onTap: () -
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(TIER_TRAY_ITEM_WIDTH)
             // One interaction source, shared with the clickable below it. Sharing
             // is what cancels the press spring the moment the gesture becomes a
