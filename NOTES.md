@@ -64,11 +64,37 @@ with the title's AniList id over the documented GraphQL endpoint. The answer is
 still checked for an `ANILIST` resource carrying that same id before a single
 card is built: a similar romanisation, a reused number or a service-side mapping
 change then loses the section instead of printing another show's songs under
-this title. Manga never send the request, and every failure path - offline, 404,
-a CDN link, a body that is no longer JSON - resolves to no section rather than a
-failed page. The section is cached per `(type, id)` because openings change on
-the scale of a broadcast season, but an empty answer expires after ten minutes
-so one dropped request does not hide the row for the session.
+this title. Manga never send the request. A failure is a failure now, not a
+vanished section: the rail reserves its slot, shows its reason and offers the
+same retry the page's other sections have, while a previous complete answer
+stays on screen through a failed refresh. The section is cached per `(type, id)`
+because openings change on the scale of a broadcast season, and a complete
+answer - empty included - is fresh for seven days; failures are never cached,
+so a dropped request costs one retry tap, not a week of no rail.
+
+**AnimeThemes is GraphQL here, re-verified rather than assumed (3.0.1).** The
+one feature fed by a second service had drifted into folklore: the JSON:API is
+"the documented one", the GraphQL schema "broke once, so nobody trusts it".
+Both were checked against the live service before anyone touched the client.
+The app's exact document still validates today and returns the whole hierarchy
+in one request (~1-3s, a few KB); a no-mapping id answers a clean empty list;
+a validation error answers 200 with `errors` and no `path`. The JSON:API host,
+meanwhile, answered plain clients with a Cloudflare challenge and 503s, and
+the project's own docs promote GraphQL as a first-class path. So the protocol
+stays GraphQL and the work went into using it properly, which is where the
+findings were: matching is by AniList external resource, never by name; errors
+beside a matching candidate are *partial* unless their `path` proves they
+touch only a theme's `song` credit subtree, and a partial is shown flagged
+"Incomplete" but never cached and never overwrites a complete answer; retries
+are budgeted as one 30-second envelope (not three fresh timeouts), honour
+`Retry-After` in both its forms in full - and fail rather than retry early
+when the honest pause outlasts the budget - and never retry a permanent
+failure (a non-429 4xx, or a GraphQL errors answer), which the old loop asked
+three times. The OkHttp client remains its own, with no AniList interceptor
+within reach: the token-sharing boundary is unchanged. Wire costs (cache
+source, fetch time, retries, outcome per call) are counted by
+`AnimeThemesStats` under the diagnostics switch, so the next claim about
+this rail's speed has numbers behind it.
 
 **The player is a dialog, not a media stack.** Media3 is the right dependency
 for a player the app owns; this is one six-second `.webm` opened from a card,

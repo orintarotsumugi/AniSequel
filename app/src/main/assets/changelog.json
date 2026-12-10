@@ -1,6 +1,12 @@
 {
   "versions": [
  {
+ "version": "3.0.1",
+ "entries": [
+ {"title": "Theme songs load faster and fail honestly", "detail": "The AnimeThemes rail was audited end to end and re-verified against the live service (the GraphQL document still validates; the older JSON:API host answers plain clients with a bot challenge, so GraphQL stays). Fixes: a title whose media type had not arrived yet and the same title opened from its detail page used to keep two separate answers - now one identity, one fetch. A successful answer no longer waits for its disk write before the rail can draw; the write trails behind, ordered so an older answer can never overwrite a newer one. Retries are bounded by one 30-second budget instead of three fresh timeouts, honour the service's Retry-After in full (seconds and HTTP-date alike) instead of retrying earlier than asked, and no longer re-ask permanent failures (a rejected query, a 4xx) three times. A response that arrives with errors beside usable themes is shown but marked Incomplete and is never filed in the cache as the seven-day truth - and it cannot overwrite a complete answer already on screen. Simultaneous codec checks for one stream share a single header read, and a hung CDN no longer parks the player's checking phase. Theme loading now counts its own costs (cache source, fetch time, retries, outcomes) in the diagnostics report, so the next speed claim has numbers."}
+ ]
+ },
+ {
  "version": "3.0.0",
  "entries": [
  {"title": "Profile banners keep their own shape in Adapt mode", "detail": "Adapt no longer quietly puts every banner in the same box. It used to clamp the picture's ratio and then floor or cap the height, so the most common AniList banner (a wide 4:1 panorama) was drawn at a fixed 200dp on every phone and tall uploads were cropped to a ceiling - Adapt in name, a fixed height in disguise. Now the banner container takes the uploaded picture's decoded proportions exactly: panoramas are short headers, square uploads are square, vertical illustrations are as tall as they are, at any screen width. The Landscape, Square and Portrait presets are unchanged and now hold their exact ratio at narrow widths too. The existing Left/Center/Right banner position still chooses which part of a cropped picture survives in the fixed shapes; in Adapt there is nothing to crop, so the whole picture shows. The header (avatar overlap, name, actions, collapsing motion) already measured itself from the banner, so it follows the new height as it always did."},

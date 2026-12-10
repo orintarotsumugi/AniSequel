@@ -2,10 +2,12 @@ package com.anisequel.ui.components.detail.info
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -22,7 +24,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -129,6 +130,10 @@ internal fun ThemeSongDetailSheet(
     val video = version?.playableVideos?.firstOrNull { videoKey(it) == selectedVideoId }
         ?: version?.preferredVideo()
     var audioOnly by remember(theme.id, theme.label, selectedVideoId) { mutableStateOf(false) }
+    // Keyed on the theme, like the header below: the sheet can be handed a second
+    // theme without leaving composition, and an unkeyed scroll state would carry
+    // the first theme's offset into the second one's page.
+    val sheetScroll = remember(theme.id, theme.label) { ScrollState(0) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -140,7 +145,7 @@ internal fun ThemeSongDetailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(sheetScroll)
                 .padding(bottom = 20.dp)
         ) {
             // Keyed on the theme so a different theme reuses this sheet
@@ -195,15 +200,26 @@ internal fun ThemeSongDetailSheet(
                     AnimatedContent(
                         targetState = versionKey(version ?: theme.versions.first()),
                         transitionSpec = {
-                            fadeIn(ExpressiveMotion.FastEffects) togetherWith
-                                fadeOut(ExpressiveMotion.FastEffects)
+                            (fadeIn(ExpressiveMotion.FastEffects) togetherWith
+                                fadeOut(ExpressiveMotion.FastEffects))
+                                .using(SizeTransform(clip = false))
                         },
                         label = "theme_detail_version"
-                    ) { _ ->
+                    ) { targetKey ->
+                        // The version this layer draws is the transition's target,
+                        // resolved from the key. Reading the settled `version`
+                        // state here instead recomposed the outgoing layer with
+                        // the incoming version's facts and sources, so the fade
+                        // ran between two copies of the new content.
+                        val shownVersion = theme.versions.firstOrNull { versionKey(it) == targetKey }
+                            ?: version
+                        val shownVideo = shownVersion?.playableVideos
+                            ?.firstOrNull { videoKey(it) == selectedVideoId }
+                            ?: shownVersion?.preferredVideo()
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            version?.let { ThemeVersionFacts(it, episodeCount) }
+                            shownVersion?.let { ThemeVersionFacts(it, episodeCount) }
 
-                            val sources = version?.playableVideos.orEmpty()
+                            val sources = shownVersion?.playableVideos.orEmpty()
                             if (sources.isEmpty()) {
                                 Text(
                                     text = "This version has no playable file listed.",
@@ -213,11 +229,11 @@ internal fun ThemeSongDetailSheet(
                             } else {
                                 ThemeSourceList(
                                     sources = sources,
-                                    selected = video,
-                                    preferred = version?.preferredVideo(),
+                                    selected = shownVideo,
+                                    preferred = shownVersion?.preferredVideo(),
                                     onSelect = { selectedVideoId = videoKey(it) }
                                 )
-                                val audio = video?.audio
+                                val audio = shownVideo?.audio
                                 if (audio?.isPlayable == true) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -422,8 +438,10 @@ private fun ThemeVersionPicker(
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Keyed on the theme for the sheet scroll's reason: a reused sheet
+            // must not open the next theme with its version chips already scrolled.
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
+                .horizontalScroll(remember(theme.id, theme.label) { ScrollState(0) })
                 .selectableGroup()
                 .testTag("theme_detail_versions")
         ) {

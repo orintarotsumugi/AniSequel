@@ -197,7 +197,13 @@ private fun themeSongsSubtitle(load: ThemeSongsState): String = when (load) {
     ThemeSongsState.Failed -> "Theme songs did not load"
     is ThemeSongsState.Loaded -> buildString {
         append(load.themes.themeSongsSummary())
-        if (load.refreshFailed) {
+        // A partial answer is neither fresh nor merely stale: it is
+        // incomplete, and the heading says which before it says anything
+        // about updates. It carries isStale = true from the repository,
+        // so this branch must win over the stale one below.
+        if (load.isPartial) {
+            append(" \u00b7 Incomplete")
+        } else if (load.refreshFailed) {
             append(" \u00b7 Couldn't update")
         } else if (load.isStale) {
             append(" \u00b7 Updating")
