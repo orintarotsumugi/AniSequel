@@ -188,7 +188,25 @@ fun StudioScreen(
     // The title the sheet is showing, as the shelf's own node so the sheet has
     // something to draw on the first frame; the fetched detail takes over as soon
     // as it lands.
-    var selectedMedia by remember { mutableStateOf<MediaNode?>(null) }
+    //
+    // The id rides along saveably beside the node: a rotation used to close
+    // the sheet outright (the node is not Bundle-saveable, so it cannot ride
+    // alone), and the reader lost the title page they were reading. After a
+    // turn the node is re-resolved from the shelves the ViewModel kept, which
+    // covers every shelf tap - a relation or appearance opened from inside
+    // the sheet is not on a shelf, so that page still closes on a turn rather
+    // than reopening on a title nobody tapped in this list.
+    var selectedMedia by remember(studioId) { mutableStateOf<MediaNode?>(null) }
+    var selectedMediaId by rememberSaveable(studioId) { mutableStateOf<Int?>(null) }
+    fun selectMedia(media: MediaNode?) {
+        selectedMedia = media
+        selectedMediaId = media?.id
+    }
+    val shownMedia = selectedMedia ?: selectedMediaId?.let { id ->
+        success?.shelves?.firstNotNullOfOrNull { shelf ->
+            shelf.titles.firstOrNull { it.id == id }
+        }
+    }
 
     LaunchedEffect(Unit) { viewModel.loadFirstPage() }
 
@@ -364,7 +382,7 @@ fun StudioScreen(
                                 current.shelves.flatMap { it.titles }.forEach { media ->
                                     StudioTitleCard(
                                         media = media,
-                                        onClick = { selectedMedia = media }
+                                        onClick = { selectMedia(media) }
                                     )
                                 }
                             }
@@ -383,7 +401,7 @@ fun StudioScreen(
                                     items(items = shelf.titles, key = { it.namespaceKey }) { media ->
                                         StudioTitleCard(
                                             media = media,
-                                            onClick = { selectedMedia = media }
+                                            onClick = { selectMedia(media) }
                                         )
                                     }
                                 }
@@ -403,7 +421,7 @@ fun StudioScreen(
         }
     }
 
-    selectedMedia?.let { summary ->
+    shownMedia?.let { summary ->
         // The shelf's node is a list node, so the fetched detail supersedes it and
         // the progress it carried - none, on a studio page - is preserved by the
         // same merge the profile uses.
@@ -412,11 +430,11 @@ fun StudioScreen(
         )
         SequelDetailSheet(
             subject = subject,
-            onDismiss = { selectedMedia = null },
+            onDismiss = { selectMedia(null) },
             // A relation replaces the visible page rather than stacking a sheet;
             // the sheet keeps the page it replaced so Back returns to it. See
             // `InfoRelationsSection`.
-            onOpenMedia = { media -> selectedMedia = media },
+            onOpenMedia = { media -> selectMedia(media) },
             onAddToPlanning = {},
             onAddToWatching = {},
             quickAddStatuses = quickAddStatuses,
@@ -440,7 +458,7 @@ fun StudioScreen(
             // a `ModalBottomSheet` lives in its own window and would otherwise stay
             // drawn over the screen that replaced it.
             onOpenStudio = { id, studioName ->
-                selectedMedia = null
+                selectMedia(null)
                 onOpenStudio(id, studioName)
             },
             onOpenCharacter = profiles.onOpenCharacter,
@@ -451,5 +469,5 @@ fun StudioScreen(
     // A sibling of the detail sheet, not a child. A studio page's filmography is
     // where you walked in from, so a tap on the titles row leaves you one step
     // further along it rather than stacking a third window on top.
-    profiles.Sheet { appearance -> selectedMedia = appearance.toMediaNode() }
+    profiles.Sheet { appearance -> selectMedia(appearance.toMediaNode()) }
 }

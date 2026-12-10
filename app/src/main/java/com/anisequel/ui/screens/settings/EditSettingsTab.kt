@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import com.anisequel.ui.components.icons.Icons
-import com.anisequel.ui.components.icons.filled.CheckCircleOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -23,9 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.anisequel.data.repository.CommentMediaSettings
-import com.anisequel.data.repository.MediaPreferences
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,12 +28,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.repository.AuthRepositoryImpl
+import com.anisequel.data.repository.CommentMediaSettings
+import com.anisequel.data.repository.MediaPreferences
 import com.anisequel.domain.gif.GifProvider
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.RedirectUrlHint
 import com.anisequel.ui.components.StatsBanner
+import com.anisequel.ui.components.icons.Icons
+import com.anisequel.ui.components.icons.filled.CheckCircleOutline
 import com.anisequel.ui.components.openExternalUrl
 import com.anisequel.ui.viewmodel.AuthUiState
 import com.anisequel.ui.viewmodel.AuthViewModel
@@ -300,7 +300,10 @@ private fun ClientIdEditor(
             SettingsButton(
                 text = "Use default",
                 onClick = { editingClientId = AuthRepositoryImpl.DEFAULT_CLIENT_ID },
-                enabled = !isDefault && !isNotNumeric,
+                // Still offered in the error state: "Use default" is the way
+                // out of a mistyped non-numeric ID, and disabling it there
+                // left deleting the field by hand as the only recovery.
+                enabled = !isDefault,
                 variant = SettingsButtonVariant.Outlined,
                 modifier = Modifier.weight(1f),
                 testTag = "reset_client_id_button"
@@ -538,7 +541,11 @@ private fun GifKeyEditor(
                     GifKeyFeedback.SAVED -> "Saved on this device, encrypted."
                     GifKeyFeedback.CLEARED -> "Key removed from this device."
                     null -> when {
-                        currentKey != null -> "A key is stored. Leave this empty and save to clear it."
+                        // The copy used to say "leave empty and save", but Save
+                        // is disabled on an empty field - following the
+                        // instruction did nothing. Clearing is the Clear
+                        // button's job; say so.
+                        currentKey != null -> "A key is stored. Paste a new one to replace it, or Clear to remove it."
                         else -> provider.keyHint
                     }
                 },
@@ -577,7 +584,10 @@ private fun GifKeyEditor(
             },
             icon = if (feedback != null) Icons.Filled.CheckCircleOutline else null,
             enabled = trimmed.isNotBlank(),
-            variant = if (feedback == GifKeyFeedback.SAVED) {
+            // Both confirmations are equally finished states; Cleared fell
+            // through to Filled, so a completed clear looked like a primary
+            // action still waiting to be tapped.
+            variant = if (feedback != null) {
                 SettingsButtonVariant.Tonal
             } else {
                 SettingsButtonVariant.Filled

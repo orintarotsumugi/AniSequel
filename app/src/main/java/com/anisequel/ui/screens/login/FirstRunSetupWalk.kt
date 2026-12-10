@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -203,10 +204,15 @@ internal fun SetupPage(
         label = "onboarding_step"
     ) { index ->
         val page = SETUP_STEPS[index]
+        // Saved per step, not remembered: a rotation halfway down a long
+        // setup page used to restart it at the top, as if the walk had lost
+        // the reader's place in the very first screen they ever saw. Keyed on
+        // the step so each page keeps its own place across turns and steps.
+        val pageScroll = rememberSaveable(index, saver = ScrollState.Saver) { ScrollState(0) }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(pageScroll)
                 .padding(horizontal = 20.dp)
         ) {
             Spacer(modifier = Modifier.height(2.dp))

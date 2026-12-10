@@ -37,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.anisequel.domain.ui.NavBarLift
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.navigation.MainTab
@@ -403,7 +402,10 @@ private fun PhoneNavItem(
             Spacer(modifier = Modifier.width(2.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                // The one absolute sp in the previews: every neighbour goes
+                // through miniSp, so this label alone grew with the reader's
+                // font scale and clipped its pill at 175%.
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = miniSp(8f)),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,

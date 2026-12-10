@@ -32,6 +32,7 @@ import com.anisequel.domain.poster.PosterOutputSize
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.export.saveExportImage
 import com.anisequel.ui.export.shareExportImage
 import kotlinx.coroutines.CancellationException
@@ -63,6 +64,21 @@ internal fun PosterExportSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val result = rememberUpdatedState(onResult)
+    val sheetState = rememberFullHeightSheetState()
+    // A finished render settles the sheet before the host is told: the host
+    // unmounts the sheet on the result (`showExport = false`), so reporting
+    // straight away made the sheet vanish in one frame under its own scrim -
+    // the swipe path slides down and this one blinked. The shared dismissal
+    // helper already knows how to hide-then-report (a sheet the swipe has
+    // already hidden included), so the result parks here and rides it
+    // instead of keeping a second copy of the settlement.
+    var pendingResult by remember { mutableStateOf<String?>(null) }
+    val reportResult = rememberSheetDismissal(sheetState) {
+        pendingResult?.let { message ->
+            pendingResult = null
+            result.value(message)
+        }
+    }
     val session = remember(model, artwork, outputSize, baseName) {
         PosterExportSession(
             context = context,
@@ -71,12 +87,20 @@ internal fun PosterExportSheet(
             artwork = artwork,
             outputSize = outputSize,
             baseName = baseName
-        ) { message -> result.value(message) }
+        ) { message ->
+            pendingResult = message
+            reportResult()
+        }
     }
-    val sheetState = rememberFullHeightSheetState()
+    // The swipe arrives here already hidden, so the helper skips its own hide
+    // and only reports; the busy guard rides along so a render in flight
+    // cannot be dismissed out from under its own progress line.
+    val dismissSheet = rememberSheetDismissal(sheetState) {
+        if (!session.busy) onDismiss()
+    }
 
     ModalBottomSheet(
-        onDismissRequest = { if (!session.busy) onDismiss() },
+        onDismissRequest = dismissSheet,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {

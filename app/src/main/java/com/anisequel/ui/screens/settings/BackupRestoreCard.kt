@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.backup.AppBackupManager
 import com.anisequel.data.backup.BackupManifest
 import com.anisequel.data.backup.BackupSelection
+import com.anisequel.data.storage.AppStorageManager
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.format.counted
@@ -81,8 +83,11 @@ fun BackupRestoreCard(
                 busy = BackupBusy.BACKUP
                 AppBackupManager.backup(context, uri, selection).fold(
                     onSuccess = { result ->
+                        // The storage page's formatter, not a local copy: the
+                        // local one truncated (`bytes / 1024L`), so a 1.9 MB
+                        // backup announced itself as "1 MB".
                         status = "Backed up ${counted(result.fileCount, "file")} (" +
-                            "${formatBytes(result.bytes)})."
+                            "${AppStorageManager.formatBytes(result.bytes)})."
                     },
                     onFailure = { error ->
                         status = error.message ?: "The backup could not be written."
@@ -209,7 +214,10 @@ private fun BackupActions(
         OutlinedButton(
             onClick = onRestore,
             enabled = enabled,
-            modifier = Modifier.weight(1f).testTag("backup_restore_pick")
+            // min-height, not a fix: the primary beside it floors at 48dp, and
+            // a plain OutlinedButton's own floor is the Material default, so
+            // the pair read at two heights on one row.
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("backup_restore_pick")
         ) {
             Text("Restore")
         }
@@ -309,13 +317,6 @@ private fun BackupScopeRow(
         enabled = enabled,
         modifier = Modifier.testTag(tag)
     )
-}
-
-private fun formatBytes(bytes: Long): String = when {
-    bytes < 1024L -> "$bytes B"
-    bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
-    bytes < 1024L * 1024L * 1024L -> "${bytes / (1024L * 1024L)} MB"
-    else -> String.format(Locale.US, "%.1f GB", bytes / (1024.0 * 1024.0 * 1024.0))
 }
 
 private fun formatDate(millis: Long): String =
