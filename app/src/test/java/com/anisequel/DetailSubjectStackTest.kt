@@ -60,6 +60,52 @@ class DetailSubjectStackTest {
     }
 
     @Test
+    fun `a host reselection adopts the tapped page instead of keeping the old one`() {
+        // The person-sheet hop: the host closes the person page and points its
+        // selection at the tapped appearance, which reaches this window as a
+        // subject change. With replace-only adoption the stack kept the title
+        // underneath, so the person page closed and nothing opened.
+        val first = page(1)
+        val tapped = page(2)
+        val stack = DetailSubjectStack(first)
+
+        stack.adoptExternal(tapped)
+
+        assertEquals(tapped, stack.current)
+        assertTrue(stack.canGoBack)
+        assertTrue(stack.pop())
+        assertEquals(first, stack.current)
+    }
+
+    @Test
+    fun `adopting the page already on top refreshes it in place`() {
+        // A summary becoming its fetched detail: same namespace, and it must not
+        // grow a second page for Back to land on.
+        val summary = page(2)
+        val full = page(2, synopsis = "The full page finally arrived")
+        val stack = DetailSubjectStack(page(1))
+
+        stack.adoptExternal(summary)
+        stack.adoptExternal(full)
+
+        assertEquals(full, stack.current)
+        assertTrue(stack.pop())
+        assertEquals(page(1), stack.current)
+    }
+
+    @Test
+    fun `an adopted manga is a separate page from the anime with its id`() {
+        val anime = page(7, type = "ANIME")
+        val manga = page(7, type = "MANGA")
+        val stack = DetailSubjectStack(anime)
+
+        stack.adoptExternal(manga)
+
+        assertEquals(manga, stack.current)
+        assertTrue(stack.canGoBack)
+    }
+
+    @Test
     fun `an anime and a manga with the same id are separate pages`() {
         val anime = page(7, type = "ANIME")
         val manga = page(7, type = "MANGA")

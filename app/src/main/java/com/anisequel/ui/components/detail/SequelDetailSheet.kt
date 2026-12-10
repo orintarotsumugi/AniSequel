@@ -212,11 +212,17 @@ fun SequelDetailSheet(
         onOpenMedia(node)
     }
     // A host's subject is the page it selected, not necessarily the page on top
-    // after Back. Only the page with the same namespace may be refreshed here: a
-    // slow detail response for a title the reader already backed out of must not
-    // push it forward again.
+    // after Back. Same namespace refreshes the page on top in place. A different
+    // namespace is the host deliberately selecting a new title - the person
+    // sheet's appearance tap arrives exactly this way (the host closes the
+    // person sheet, then points its selection at the tapped title) - and it must
+    // push: with the old replace-only adoption the stack kept the previous page,
+    // so the person sheet closed and the tapped anime or manga never opened.
+    // A slow detail response for a backed-out title cannot ride this path: the
+    // pop branch below re-points the host at the page underneath, so its subject
+    // never swings back to the popped one. See `DetailSubjectStack.adoptExternal`.
     LaunchedEffect(subject) {
-        subjectStack.replaceCurrent(subject)
+        subjectStack.adoptExternal(subject)
     }
 
     val context = LocalContext.current

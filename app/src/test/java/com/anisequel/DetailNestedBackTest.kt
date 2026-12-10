@@ -76,6 +76,26 @@ class DetailNestedBackTest {
     }
 
     @Test
+    fun `a host reselection is adopted, not only refreshed in place`() {
+        // The person sheet's appearance tap reaches this window as the host
+        // pointing its subject at a new title. Refresh-only adoption kept the
+        // page underneath, so the person page closed over nothing opening.
+        val adopt = sheet
+            .substringAfter("LaunchedEffect(subject)")
+            .substringBefore("val context")
+
+        assertTrue(
+            "the host subject is only ever refreshed in place, so a title " +
+                "selected from a person page never replaces the page underneath:\n$adopt",
+            adopt.contains("subjectStack.adoptExternal(subject)")
+        )
+        assertFalse(
+            "the refresh-only adoption that swallowed person-page taps is back:\n$adopt",
+            adopt.contains("subjectStack.replaceCurrent(subject)")
+        )
+    }
+
+    @Test
     fun `opening My Entry closes the Comments page underneath it`() {
         val edit = page
             .substringAfter("onEditEntry = {")
