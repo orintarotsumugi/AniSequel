@@ -1,6 +1,7 @@
 package com.anisequel.ui.components.expressive
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -169,7 +170,7 @@ internal fun WavyTrackSlider(
 }
 
 @Composable
-private fun WavePhaseLoop(engaged: Boolean, motionAllowed: Boolean, phase: Animatable<Float>) {
+private fun WavePhaseLoop(engaged: Boolean, motionAllowed: Boolean, phase: Animatable<Float, AnimationVector1D>) {
     LaunchedEffect(engaged, motionAllowed) {
         if (!motionAllowed) return@LaunchedEffect
         // A loop that begins at rest has nothing to finish, and the one below does
@@ -209,7 +210,7 @@ private fun WavePhaseLoop(engaged: Boolean, motionAllowed: Boolean, phase: Anima
 }
 
 private class StopPulse(
-    val pulse: Animatable<Float>,
+    val pulse: Animatable<Float, AnimationVector1D>,
     val onValueChange: (Float) -> Unit
 )
 
@@ -239,7 +240,7 @@ private fun rememberStopPulse(state: SliderState, onValueChange: (Float) -> Unit
 @Composable
 private fun WavySliderThumb(
     thumbScale: Float,
-    pulse: Animatable<Float>,
+    pulse: Animatable<Float, AnimationVector1D>,
     enabled: Boolean,
     activeColor: Color,
     inactiveColor: Color
