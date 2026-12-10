@@ -269,6 +269,11 @@ internal fun TierTray(
     )
 
     val trayShape = RoundedCornerShape(28.dp)
+    // The card's height is animated (fold and unfold) and the poster row is
+    // taller than the card while it is still growing: unclipped, the row draws
+    // straight past the card's bottom edge onto the board for the length of the
+    // animation. Clipping to the card's own shape is what makes the fold read
+    // as the card folding rather than the posters sliding out of it.
     Surface(
         shape = trayShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -277,6 +282,7 @@ internal fun TierTray(
         modifier = modifier
             .fillMaxWidth()
             .height(trayHeight)
+            .clip(trayShape)
             .border(
                 1.dp,
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),

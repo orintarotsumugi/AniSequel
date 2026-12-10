@@ -216,7 +216,11 @@ internal fun TierExportSheet(
                     candidates = request.candidates,
                     display = request.display,
                     targetWidth = quality.width,
-                    titleOptions = request.title
+                    titleOptions = request.title,
+                    // The same resolved style the render will use: the estimate
+                    // is only honest while it plans with the request's own
+                    // tiers and palette, never with the defaults.
+                    style = request.style
                 )
             }
         }

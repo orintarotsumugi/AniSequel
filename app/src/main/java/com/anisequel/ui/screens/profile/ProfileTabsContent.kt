@@ -479,7 +479,15 @@ internal fun ProfileTabsContent(
         ExpressiveNavigationBar(
             destinations = tabs,
             selectedIndex = shownTab,
-            onSelect = onSelectTab
+            // The capsule names no half of the list, so a type a header tile
+            // asked for is spent the moment the reader picks a tab here: left
+            // set, it would override the type they chose with the list's own
+            // chips on every later visit (see forcedListType above). The tile
+            // path sets it and calls onSelectTab directly, bypassing this.
+            onSelect = { index ->
+                forcedListType = null
+                onSelectTab(index)
+            }
         )
 
         // The refresh spinner is ~32dp of height that the tab below has to make room

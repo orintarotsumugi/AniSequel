@@ -95,6 +95,12 @@ class ProfileCountTilesTest {
                 tabs.contains("requestedType = forcedListType")
         )
         assertTrue(
+            "the capsule never spends the tapped half, so it would override the " +
+                "type the reader later picks with the list's own chips on every " +
+                "later visit through the capsule",
+            tabs.contains("forcedListType = null")
+        )
+        assertTrue(
             "the reader's own tiles do not go to their Library page",
             tabs.contains("onOpenOwnLibrary(type)")
         )
