@@ -223,7 +223,7 @@ private fun BuildCard() {
         }
         Spacer(modifier = Modifier.height(14.dp))
         CollapsibleText(
-            text = "AniSequel reads your completed list, follows franchise relations, "
+            text = "AniSequel reads your completed list, follows franchise relations, " +
                 "and finds sequels you haven't started.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
