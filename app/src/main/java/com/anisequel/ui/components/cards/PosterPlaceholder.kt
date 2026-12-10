@@ -7,14 +7,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.anisequel.ui.theme.AniSequelTheme
 import kotlin.math.absoluteValue
 
@@ -85,7 +95,12 @@ fun PosterPlaceholder(
                     )
                 )
         )
-        Text(
+        // A blank title draws the tint alone: the settings previews hand
+        // empty slots to this placeholder, and "?" repeated down a row read
+        // as a row of broken images rather than as cells awaiting covers.
+        // Real titles are never blank, so the initials path is unchanged
+        // for every poster the app draws from data.
+        if (title.isNotBlank()) Text(
             text = posterInitials(title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
@@ -107,6 +122,54 @@ fun PosterPlaceholder(
  * change colour as it moves.
  */
 internal const val POSTER_PLACEHOLDER_SLOTS = 5
+
+/**
+ * A cover, drawn at the size of the slot it lands in.
+ *
+ * The one image path every poster surface shares, because each surface that
+ * grew its own drew the cover differently: the Library's grid passed the raw
+ * URL string with no crossfade, so artwork popped over [PosterPlaceholder]
+ * instead of dissolving into it, and the settings previews built requests
+ * with no size at all, so a 26dp thumbnail decoded the full-resolution cover.
+ *
+ * The size is measured, not guessed: the slot is laid out once with a plain
+ * [Box] (the placeholder behind it is already drawn, so that first pass is
+ * not a blank beat), then the request is built at exactly those pixels.
+ * A fixed target size would underserve a full-width hero on a dense screen
+ * and overserve a grid thumb by the same factor. The request is remembered
+ * on the URL and the measured size together, so neither a new URL nor a
+ * resize can serve a stale decode, and the crossfade dissolves the artwork
+ * over the placeholder the way [PosterPlaceholder] promises.
+ */
+@Composable
+fun PosterImage(
+    url: String,
+    contentDescription: String?,
+    contentScale: ContentScale,
+    modifier: Modifier = Modifier
+) {
+    var sizePx by remember(url) { mutableStateOf(IntSize.Zero) }
+    if (sizePx.width <= 0 || sizePx.height <= 0) {
+        Box(modifier = modifier.onSizeChanged { size ->
+            if (size.width > 0 && size.height > 0) sizePx = size
+        })
+        return
+    }
+    val context = LocalContext.current
+    val request = remember(url, context, sizePx) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .size(sizePx.width, sizePx.height)
+            .crossfade(true)
+            .build()
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        modifier = modifier
+    )
+}
 
 /**
  * Which palette slot a title's placeholder uses. Stable for a given title, forever.

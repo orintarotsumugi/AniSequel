@@ -212,27 +212,15 @@ private fun DrawScope.drawPosterBackground(frame: PosterFrame) {
         }
 
         PosterTheme.CINEMATIC -> {
+            // Paper only. This branch used to also draw the key art again at 28%
+            // across the whole frame under a black gradient, on top of whichever
+            // art the layout itself draws (Stack's band, Split's column,
+            // Spotlight's full frame, Banner's header) - so the same picture sat
+            // twice on one poster and every line of copy was set over a ghost of
+            // it. What the layout draws is the picture; its own fade (Stack's
+            // gradient, Split's `splitFade`, Spotlight's scrim) is the hand-off
+            // into the copy.
             drawRect(palette.paper)
-            if (frame.showsHeroArt) {
-                val hero = frame.heroImage
-                if (hero != null) {
-                    drawPosterArt(
-                        image = hero,
-                        rect = Rect(0f, 0f, width, height),
-                        corner = 0f,
-                        alpha = 0.28f
-                    )
-                }
-            }
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.18f),
-                    0.38f to Color.Black.copy(alpha = 0.52f),
-                    0.72f to Color.Black.copy(alpha = 0.82f),
-                    1f to Color.Black.copy(alpha = 0.94f)
-                ),
-                size = androidx.compose.ui.geometry.Size(width, height)
-            )
         }
 
         PosterTheme.COLORFUL -> {
@@ -289,34 +277,15 @@ private fun DrawScope.drawPosterBackground(frame: PosterFrame) {
         }
 
         PosterTheme.NOIR -> {
+            // Paper only, for the same reason Cinematic is: this branch used to
+            // lay a dimmed copy of the key art across the top 42% and rule a hot
+            // accent line at exactly 42% - a share no layout guarantees. Stack's
+            // band is measured and often shallower, so the rule struck through
+            // the headline; Split and Editorial set copy across the full height,
+            // so it struck through that instead. Noir's picture is the layout's
+            // own art with its corner brackets (Stack, Banner); the theme is
+            // carried by the black paper and the one accent.
             drawRect(palette.paper)
-            // A picture is a texture here, not the composition: a dimmed panel on
-            // black rather than the frame's subject. Cinematic already lets the art
-            // own the poster, so a second theme doing the same thing would be a
-            // recolour of it.
-            val hero = if (frame.showsHeroArt) frame.heroImage else null
-            if (hero != null) {
-                drawPosterArt(
-                    image = hero,
-                    rect = Rect(0f, 0f, width, height * 0.42f),
-                    corner = 0f,
-                    alpha = 0.34f
-                )
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.45f to Color.Transparent,
-                        1f to palette.paper
-                    ),
-                    topLeft = Offset(0f, 0f),
-                    size = androidx.compose.ui.geometry.Size(width, height * 0.42f)
-                )
-            }
-            // One hot rule under the header, which is the only ornament it needs.
-            drawRect(
-                color = palette.accent,
-                topLeft = Offset(0f, height * 0.42f),
-                size = androidx.compose.ui.geometry.Size(width, 3f * frame.unit)
-            )
         }
 
         PosterTheme.ZINE -> {
@@ -383,16 +352,10 @@ private fun DrawScope.drawPosterFrameLines(frame: PosterFrame) {
             )
         }
 
-        PosterTheme.MINIMAL -> {
-            drawRect(
-                color = palette.hairline,
-                topLeft = Offset(frame.margin, frame.margin * 0.7f),
-                size = androidx.compose.ui.geometry.Size(
-                    frame.width - frame.margin * 2f,
-                    frame.unit
-                )
-            )
-        }
+        // Minimal's paper edges are drawn with the paper in the background -
+        // top and bottom. A second line here repeated the top one at a
+        // different width and thickness, so the edge printed twice.
+        PosterTheme.MINIMAL -> Unit
 
         PosterTheme.COLORFUL -> Unit
 
