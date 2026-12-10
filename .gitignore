@@ -35,3 +35,8 @@ release-artifacts/
 # Local code-intelligence caches, not project sources.
 /.ua/
 /.qoder/
+
+# Drop-zone for bundled pull-to-refresh GIFs: local builds bundle whatever
+# is in here (see the guarded source set in app/build.gradle.kts), but the
+# personal GIF files are not committed by accident. Force-add to ship one.
+/gif -for pull to refresh customs/

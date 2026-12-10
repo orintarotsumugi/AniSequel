@@ -44,9 +44,12 @@ class RefreshAnimationStyleTest {
     }
 
     @Test
-    fun `the seven offered figures are the seven the settings page promises`() {
+    fun `the offered figures are the ones the settings page promises`() {
         assertEquals(
-            listOf("morph", "sunny", "cookie", "flower", "pixel_cat", "pixel_dog", "pixel_ball"),
+            listOf(
+                "morph", "sunny", "cookie", "flower", "pixel_cat", "pixel_dog",
+                "pixel_ball", "custom_gif"
+            ),
             RefreshAnimationStyle.entries.map { it.storageValue }
         )
         // The morph is the default because it is the silhouette the loading

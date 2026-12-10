@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkerParameters
 import com.anisequel.AniSequelApplication
+import com.anisequel.data.diagnostics.DiagnosticsSession
 import com.anisequel.data.network.AniListErrorKind
 import com.anisequel.data.network.AniListException
 import com.anisequel.data.network.NetworkClient
@@ -90,6 +91,11 @@ class NotificationCheckWorker(
         val accountId = alertStore.activeAccountId() ?: run {
             val viewer = repository.getViewer().getOrElse { failure ->
                 Log.d(TAG, "viewer lookup failed: ${failure.javaClass.simpleName}")
+                DiagnosticsSession.recordWarning(
+                    "Notifications",
+                    "Viewer lookup failed",
+                    failure
+                )
                 return failure.toWorkerResult()
             }
             alertStore.recordActiveAccount(viewer.id)

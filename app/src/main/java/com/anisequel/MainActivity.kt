@@ -49,10 +49,13 @@ import com.anisequel.ui.components.update.UpdateController
 import com.anisequel.ui.components.update.UpdatePromptHost
 import com.anisequel.ui.components.update.rememberUpdateController
 import com.anisequel.ui.navigation.AppNavigation
+import com.anisequel.ui.screens.settings.CrashNoticeDialog
 import com.anisequel.ui.navigation.RestoringPlaceholder
 import com.anisequel.ui.security.AppLockGate
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.LocalImmersiveMode
+import com.anisequel.ui.theme.CustomRefreshGifConfig
+import com.anisequel.ui.theme.LocalCustomRefreshGif
 import com.anisequel.ui.theme.LocalRefreshAnimationStyle
 import com.anisequel.ui.theme.applyImmersiveMode
 import com.anisequel.ui.theme.immersiveDisplayInsets
@@ -502,7 +505,11 @@ class MainActivity : ComponentActivity() {
                     // The pull-to-refresh figure, beside the immersive flag for
                     // the same reason: both are one stored choice the whole
                     // app reads, and neither belongs to the theme's paint.
-                    LocalRefreshAnimationStyle provides themeSettings.refreshAnimationStyle
+                    LocalRefreshAnimationStyle provides themeSettings.refreshAnimationStyle,
+                    LocalCustomRefreshGif provides CustomRefreshGifConfig(
+                        selection = themeSettings.refreshGifSelection,
+                        scale = themeSettings.refreshGifScale
+                    )
                 ) {
                     // Full-bleed, and the breathing room applied to what is inside
                     // it rather than to the surface itself.
@@ -580,6 +587,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                            // Outside the launch gate on purpose: the notice
+                            // answers "what crashed" the moment the app is
+                            // back, before any restored-settings wait ends.
+                            // The lock gate still covers the app itself — a
+                            // dialog is its own window either way.
+                            CrashNoticeDialog()
                         }
                     }
                 }

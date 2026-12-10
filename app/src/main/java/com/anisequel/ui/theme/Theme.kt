@@ -744,22 +744,24 @@ private fun rememberResolvedColorScheme(
         }
         else -> staticScheme
     }
-    val baseScheme = if (trueBlack && darkTheme) {
-        scheme.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color(0xFF070707),
-            surfaceContainer = Color(0xFF101010),
-            surfaceContainerHigh = Color(0xFF1A1A1A),
-            surfaceContainerHighest = Color(0xFF262626),
-            surfaceDim = Color.Black,
-            surfaceBright = Color(0xFF2E2E2E)
-        )
-    } else {
-        scheme
+    return remember(scheme, trueBlack, darkTheme, background) {
+        val baseScheme = if (trueBlack && darkTheme) {
+            scheme.copy(
+                background = Color.Black,
+                surface = Color.Black,
+                surfaceContainerLowest = Color.Black,
+                surfaceContainerLow = Color(0xFF070707),
+                surfaceContainer = Color(0xFF101010),
+                surfaceContainerHigh = Color(0xFF1A1A1A),
+                surfaceContainerHighest = Color(0xFF262626),
+                surfaceDim = Color.Black,
+                surfaceBright = Color(0xFF2E2E2E)
+            )
+        } else {
+            scheme
+        }
+        applyCanvasColour(baseScheme, background)
     }
-    return applyCanvasColour(baseScheme, background)
 }
 
 /**

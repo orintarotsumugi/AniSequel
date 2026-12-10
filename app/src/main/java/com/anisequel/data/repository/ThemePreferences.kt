@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.anisequel.domain.color.ArgbHex
 import com.anisequel.domain.ui.RefreshAnimationStyle
+import com.anisequel.domain.ui.RefreshGifScale
+import com.anisequel.domain.ui.RefreshGifSelection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,6 +76,8 @@ class ThemePreferences(context: Context) {
          * morph rather than a spinner it never asked to lose.
          */
         val REFRESH_ANIMATION_STYLE = stringPreferencesKey("refresh_animation_style")
+        val REFRESH_GIF_SELECTION = stringPreferencesKey("refresh_gif_selection")
+        val REFRESH_GIF_SCALE = floatPreferencesKey("refresh_gif_scale")
         val TRUE_BLACK = booleanPreferencesKey("true_black")
         val CUSTOM_COLOR_HEX = stringPreferencesKey("custom_color_hex")
         val ANIME_THEME_ENABLED = booleanPreferencesKey("anime_theme_enabled")
@@ -185,6 +189,12 @@ class ThemePreferences(context: Context) {
             refreshAnimationStyle = RefreshAnimationStyle.fromStorage(
                 preferences[Keys.REFRESH_ANIMATION_STYLE]
             ),
+            refreshGifSelection = RefreshGifSelection.decode(
+                preferences[Keys.REFRESH_GIF_SELECTION]
+            ),
+            refreshGifScale = RefreshGifScale.clamp(
+                preferences[Keys.REFRESH_GIF_SCALE] ?: RefreshGifScale.DEFAULT
+            ),
             trueBlack = preferences[Keys.TRUE_BLACK] ?: false,
             // A value written by an older build or a hand-edited file can be a
             // string the theme builder cannot parse. Left as-is, the app quietly
@@ -200,7 +210,7 @@ class ThemePreferences(context: Context) {
                 ?: preferences[Keys.ANIME_THEME_ACTIVE]
                 ?: false,
             animeThemeActive = layer != null,
-            animeThemeColorHex = layer?.colorHex,
+            animeThemeColorHex = layer?.colorHex?.let { ArgbHex.normalize(it) },
             // Normalised like `customColorHex` above: a marker written by an
             // older build (AniList's lowercase `coverColor`) or a hand-edited file
             // must read as the colour it names, not as a second spelling of it -
@@ -214,7 +224,8 @@ class ThemePreferences(context: Context) {
             animeThemeRetainColor = preferences[Keys.ANIME_THEME_RETAIN_COLOR] ?: true,
             retainedTint = RetainedTint.fromStorage(preferences[Keys.ANIME_THEME_RETAINED_TINT]),
             animeThemeRevertDuration = preferences[Keys.ANIME_THEME_REVERT_DURATION] ?: 300,
-            appBackgroundColor = preferences[Keys.APP_BACKGROUND_COLOR],
+            appBackgroundColor = preferences[Keys.APP_BACKGROUND_COLOR]
+                ?.let { ArgbHex.normalize(it) },
             // `?: false`: the bars are the default, and only an explicit true -
             // written by the switch - hides them.
             immersive = preferences[Keys.IMMERSIVE_MODE] ?: false,
@@ -318,6 +329,22 @@ class ThemePreferences(context: Context) {
     suspend fun setRefreshAnimationStyle(style: RefreshAnimationStyle) {
         appContext.themeDataStore.edit { preferences ->
             preferences[Keys.REFRESH_ANIMATION_STYLE] = style.storageValue
+        }
+    }
+
+    suspend fun setRefreshGifSelection(selection: RefreshGifSelection?) {
+        appContext.themeDataStore.edit { preferences ->
+            if (selection != null) {
+                preferences[Keys.REFRESH_GIF_SELECTION] = RefreshGifSelection.encode(selection)
+            } else {
+                preferences.remove(Keys.REFRESH_GIF_SELECTION)
+            }
+        }
+    }
+
+    suspend fun setRefreshGifScale(scale: Float) {
+        appContext.themeDataStore.edit { preferences ->
+            preferences[Keys.REFRESH_GIF_SCALE] = RefreshGifScale.clamp(scale)
         }
     }
 
@@ -529,7 +556,7 @@ class ThemePreferences(context: Context) {
         // One spelling for one colour: `colorHex` can be AniList's lowercase
         // `coverColor`, and a stored lowercase accent would compare as a different
         // colour to the marker this same call writes.
-        val hex = ArgbHex.normalize(colorHex) ?: colorHex
+        val hex = ArgbHex.normalize(colorHex) ?: return
         // A second hue is only a second hue when it parses. A malformed value is
         // dropped here rather than stored and handed to the palette builder, which
         // would fall back to the +60 rotation while Settings claimed otherwise.
@@ -576,10 +603,13 @@ class ThemePreferences(context: Context) {
         if (revertAfterSeconds <= 0) {
             clearAnimeColorLayer()
         } else {
+            val applied = appliedLayer.value
             revertJob?.cancel()
             revertJob = revertScope.launch {
                 delay(revertAfterSeconds * 1000L)
-                appliedLayer.value = null
+                if (appliedLayer.value === applied) {
+                    appliedLayer.value = null
+                }
             }
         }
     }
@@ -675,9 +705,10 @@ class ThemePreferences(context: Context) {
     }
 
     suspend fun setAppBackgroundColor(hex: String?) {
+        val clean = ArgbHex.normalize(hex)
         appContext.themeDataStore.edit { preferences ->
-            if (hex != null) {
-                preferences[Keys.APP_BACKGROUND_COLOR] = hex
+            if (clean != null) {
+                preferences[Keys.APP_BACKGROUND_COLOR] = clean
             } else {
                 preferences.remove(Keys.APP_BACKGROUND_COLOR)
             }
@@ -771,7 +802,7 @@ class ThemePreferences(context: Context) {
          * [cancelPendingRevert].
          */
         val revertScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        var revertJob: Job? = null
+        @Volatile var revertJob: Job? = null
     }
 }
 /**

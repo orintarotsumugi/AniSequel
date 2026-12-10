@@ -95,6 +95,14 @@ object DiagnosticsSession {
             )
         }
 
+        // onLowMemory is deprecated as a callback and abstract in the
+        // stubbed android.jar, so it must be overridden to implement the
+        // interface - and nothing calls it directly. Marked @Deprecated
+        // (the compiler's own suggestion) rather than suppressed: marking
+        // is what silences the override warning, and the message says why
+        // the body is still here. The system still delivers it, and a
+        // low-memory event is exactly what a lag report needs to hear.
+        @Deprecated("Still delivered by the system; kept deliberately.")
         override fun onLowMemory() {
             warnings.add(System.currentTimeMillis(), "Memory pressure: onLowMemory")
         }
@@ -260,6 +268,27 @@ object DiagnosticsSession {
     fun hasWarnings(): Boolean = warnings.size() > 0
 
     /**
+     * Adds one warning from outside this file - a refused network batch, a
+     * failed lookup - to the same log the frame and memory warnings use, so
+     * one report lines them up by time. A no-op while the session is not
+     * running: the switch is the promise, and a warning recorded with it
+     * off would be kept anyway. One line by construction, like the rest of
+     * the log.
+     */
+    fun recordWarning(source: String, message: String, throwable: Throwable? = null) {
+        if (!running) return
+        val detail = throwable?.let { failure ->
+            " (${failure::class.simpleName}: ${failure.message.orEmpty().singleLine()})"
+        }.orEmpty()
+        warnings.add(
+            System.currentTimeMillis(),
+            "$source: $message$detail".singleLine()
+        )
+    }
+
+    private fun String.singleLine(): String = replace('\n', ' ').replace('\r', ' ')
+
+    /**
      * Writes the session file over the previous one. Synchronous and small
      * (a few dozen lines); called from stop/background paths, never from a
      * frame callback.
@@ -280,6 +309,10 @@ object DiagnosticsSession {
             ?.readText()
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
+    // The RUNNING_* / MODERATE / COMPLETE constants are deprecated in the
+    // Java API but are still the values the system sends; their names are
+    // the report's vocabulary, so they stay.
+    @Suppress("DEPRECATION")
     private fun trimLevelName(level: Int): String = when (level) {
         ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> "RUNNING_MODERATE"
         ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> "RUNNING_LOW"

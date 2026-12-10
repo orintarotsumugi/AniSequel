@@ -132,6 +132,23 @@ class CoverColorQuantizerTest {
         )
     }
 
+    @Test
+    fun `a gradient second hue wins over a larger flat speck by neighbourhood`() {
+        val red = Hct.from(0.0, 50.0, 50.0).argb
+        val blueA = Hct.from(210.0, 38.0, 60.0).argb
+        val blueB = Hct.from(225.0, 38.0, 65.0).argb
+        val green = Hct.from(120.0, 28.0, 55.0).argb
+        val histogram = mapOf(red to 300, blueA to 60, blueB to 60, green to 140)
+
+        val accent = CoverColorQuantizer.accent(histogram, seed = red)
+        assertNotNull("a two-bin gradient covering a fifth of the cover is a real second hue", accent)
+        val hue = Hct.fromInt(accent!!).hue
+        assertTrue(
+            "the accent took hue %.1f instead of the blue gradient around 217".format(hue),
+            angularDistance(hue, 217.0) < 25.0
+        )
+    }
+
     private fun solid(argb: Int, count: Int): IntArray = IntArray(count) { argb }
 
     private fun angularDistance(a: Double, b: Double): Double {
