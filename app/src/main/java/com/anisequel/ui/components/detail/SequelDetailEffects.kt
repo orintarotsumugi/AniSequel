@@ -63,6 +63,8 @@ internal fun DetailPaletteEffect(
     LaunchedEffect(
         subject.media.namespaceKey,
         media.posterUrl,
+        media.posterColor,
+        betterPosters,
         posterSource,
         posterOverlays,
         uniqueSeasons,

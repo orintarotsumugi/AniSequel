@@ -1,5 +1,6 @@
 package com.anisequel.ui.screens.settings
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,8 @@ import com.anisequel.data.storage.AppStorageKind
 import com.anisequel.data.storage.AppStorageManager
 import com.anisequel.data.storage.AppStorageSnapshot
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.WavyProgressBar
 import com.anisequel.ui.components.rememberIsResumed
 import kotlinx.coroutines.launch
 
@@ -113,11 +116,14 @@ private fun StorageSummary(snapshot: AppStorageSnapshot) {
         fontWeight = FontWeight.SemiBold
     )
     Spacer(modifier = Modifier.height(6.dp))
-    LinearProgressIndicator(
-        progress = { snapshot.savedFraction },
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(7.dp)
+    val animatedSavedFraction by animateFloatAsState(
+        targetValue = snapshot.savedFraction,
+        animationSpec = ExpressiveMotion.FastSpatial,
+        label = "app_storage_saved_fraction"
+    )
+    WavyProgressBar(
+        progress = { animatedSavedFraction },
+        modifier = Modifier.fillMaxWidth()
     )
     Spacer(modifier = Modifier.height(5.dp))
     Text(
@@ -132,6 +138,16 @@ private fun StorageSummary(snapshot: AppStorageSnapshot) {
 @Composable
 private fun StorageRow(entry: AppStorageEntry, totalBytes: Long) {
     val fraction = if (totalBytes <= 0L) 0f else (entry.bytes.toDouble() / totalBytes).toFloat()
+    val kindColor = when (entry.kind) {
+        AppStorageKind.SAVED -> MaterialTheme.colorScheme.primary
+        AppStorageKind.CACHE -> MaterialTheme.colorScheme.tertiary
+        AppStorageKind.TEMPORARY -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = ExpressiveMotion.FastSpatial,
+        label = "app_storage_entry_fraction"
+    )
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -152,19 +168,14 @@ private fun StorageRow(entry: AppStorageEntry, totalBytes: Long) {
             Text(
                 text = AppStorageManager.formatBytes(entry.bytes),
                 style = MaterialTheme.typography.labelMedium,
-                color = when (entry.kind) {
-                    AppStorageKind.SAVED -> MaterialTheme.colorScheme.primary
-                    AppStorageKind.CACHE -> MaterialTheme.colorScheme.tertiary
-                    AppStorageKind.TEMPORARY -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                color = kindColor
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
-        LinearProgressIndicator(
-            progress = { fraction.coerceIn(0f, 1f) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
+        WavyProgressBar(
+            progress = { animatedFraction },
+            modifier = Modifier.fillMaxWidth(),
+            color = kindColor
         )
     }
 }

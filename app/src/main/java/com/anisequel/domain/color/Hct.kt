@@ -48,8 +48,9 @@ class Hct private constructor(
     companion object {
         /** Converts an ARGB colour to HCT under the default viewing conditions. */
         fun fromInt(argb: Int): Hct {
-            val cam = Cam16.fromInt(argb)
-            return Hct(cam.hue, cam.chroma, ColorMath.lstarFromArgb(argb), argb)
+            val xyz = ColorMath.xyzFromArgb(argb)
+            val cam = Cam16.fromXyz(xyz[0], xyz[1], xyz[2])
+            return Hct(cam.hue, cam.chroma, ColorMath.lstarFromY(xyz[1]), argb)
         }
 
         /**
@@ -479,7 +480,7 @@ internal object HctSolver {
     private fun xyzForTone(hue: Double, chroma: Double, tone: Double): DoubleArray {
         var low = 0.0
         var high = 100.0
-        var xyz = Cam16.xyzForJch(50.0, chroma, hue)
+        var xyz = doubleArrayOf(0.0, 0.0, 0.0)
         repeat(TONE_STEPS) {
             val j = (low + high) / 2.0
             xyz = Cam16.xyzForJch(j, chroma, hue)

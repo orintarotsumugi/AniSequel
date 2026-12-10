@@ -1,6 +1,7 @@
 package com.anisequel.data.repository
 
 import android.util.Log
+import com.anisequel.data.diagnostics.DiagnosticsSession
 import com.anisequel.data.model.ActivityLikeState
 import com.anisequel.data.model.ActivityDetail
 import com.anisequel.data.model.ActivityFeedData
@@ -1960,6 +1961,11 @@ class AniListRepositoryImpl(
                         "AniList refused a cover batch of ${batch.size}",
                         error
                     )
+                    DiagnosticsSession.recordWarning(
+                        "AniList covers",
+                        "Refused a cover batch of ${batch.size}",
+                        error
+                    )
                 }
             )
         }
@@ -2064,6 +2070,11 @@ class AniListRepositoryImpl(
                     Log.w(
                         ENTITY_LOG_TAG,
                         "AniList refused an entity preview batch of ${batch.size}",
+                        error
+                    )
+                    DiagnosticsSession.recordWarning(
+                        "AniList previews",
+                        "Refused an entity preview batch of ${batch.size}",
                         error
                     )
                 }
@@ -2505,6 +2516,11 @@ class AniListRepositoryImpl(
         Log.w(
             INBOX_LOG_TAG,
             "Notification page $page refused: $kind (forceRefresh=$forceRefresh)",
+            failure
+        )
+        DiagnosticsSession.recordWarning(
+            "AniList inbox",
+            "Notification page $page refused: $kind",
             failure
         )
     }

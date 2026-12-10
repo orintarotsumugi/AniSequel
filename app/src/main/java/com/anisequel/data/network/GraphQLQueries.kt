@@ -1427,6 +1427,7 @@ object GraphQLQueries {
           year
           season
           allTime
+          format
         }
         tags {
           id

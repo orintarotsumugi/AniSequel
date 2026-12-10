@@ -38,9 +38,14 @@ object CoverColors {
     fun put(url: String?, argb: Int) {
         if (url.isNullOrBlank()) return
         val hex = ArgbHex.format(argb)
-        if (colors[url] == hex) return
+        if (colors[url] == hex) {
+            insertionOrder.remove(url)
+            insertionOrder.addLast(url)
+            return
+        }
 
         colors[url] = hex
+        accents.remove(url)
         insertionOrder.remove(url)
         insertionOrder.addLast(url)
         while (insertionOrder.size > MAX_ENTRIES) {

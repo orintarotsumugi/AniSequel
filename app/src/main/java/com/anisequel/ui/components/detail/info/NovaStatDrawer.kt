@@ -37,7 +37,8 @@ import com.anisequel.data.model.compactCount
 import com.anisequel.data.model.descriptionBody
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.isManga
-import com.anisequel.data.model.rankingList
+import com.anisequel.data.model.displayRankings
+import com.anisequel.data.model.scopedContext
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -239,10 +240,10 @@ private fun NovaPopularityDetails(media: MediaNode) {
         }
     }
     Text("Catalogue rankings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    if (media.rankingList.isEmpty()) {
+    if (media.displayRankings.isEmpty()) {
         EmptyStatMessage("No catalogue ranking is available for this title.")
     } else {
-        media.rankingList.forEach { ranking ->
+        media.displayRankings.forEach { ranking ->
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -259,7 +260,7 @@ private fun NovaPopularityDetails(media: MediaNode) {
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Text(ranking.context ?: "Catalogue ranking", style = MaterialTheme.typography.bodyMedium)
+                    Text(ranking.scopedContext, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.anisequel.domain.color
 
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * WCAG 2.1 contrast, and the two moves a palette needs to use it.
@@ -83,7 +84,7 @@ object Contrast {
         fun channel(shift: Int): Int {
             val fg = (foreground shr shift) and 0xFF
             val bg = (background shr shift) and 0xFF
-            return (fg * alpha + bg * (1.0 - alpha)).toInt().coerceIn(0, 255)
+            return (fg * alpha + bg * (1.0 - alpha)).roundToInt().coerceIn(0, 255)
         }
         return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
@@ -143,7 +144,7 @@ object Contrast {
         fun channel(shift: Int): Int {
             val a = (from shr shift) and 0xFF
             val b = (to shr shift) and 0xFF
-            return (a + (b - a) * f).toInt().coerceIn(0, 255)
+            return (a + (b - a) * f).roundToInt().coerceIn(0, 255)
         }
         return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }

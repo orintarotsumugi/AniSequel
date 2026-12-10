@@ -260,6 +260,27 @@ object DiagnosticsSession {
     fun hasWarnings(): Boolean = warnings.size() > 0
 
     /**
+     * Adds one warning from outside this file - a refused network batch, a
+     * failed lookup - to the same log the frame and memory warnings use, so
+     * one report lines them up by time. A no-op while the session is not
+     * running: the switch is the promise, and a warning recorded with it
+     * off would be kept anyway. One line by construction, like the rest of
+     * the log.
+     */
+    fun recordWarning(source: String, message: String, throwable: Throwable? = null) {
+        if (!running) return
+        val detail = throwable?.let { failure ->
+            " (${failure::class.simpleName}: ${failure.message.orEmpty().singleLine()})"
+        }.orEmpty()
+        warnings.add(
+            System.currentTimeMillis(),
+            "$source: $message$detail".singleLine()
+        )
+    }
+
+    private fun String.singleLine(): String = replace('\n', ' ').replace('\r', ' ')
+
+    /**
      * Writes the session file over the previous one. Synchronous and small
      * (a few dozen lines); called from stop/background paths, never from a
      * frame callback.

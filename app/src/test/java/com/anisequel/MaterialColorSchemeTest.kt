@@ -360,6 +360,23 @@ class MaterialColorSchemeTest {
         }
     }
 
+    @Test
+    fun `a neon seed cannot push the primary or synthetic tertiary past their caps`() {
+        val neon = Hct.from(0.0, 110.0, 50.0).argb
+        val light = MaterialColorSchemes.tonalSpot(neon, dark = false, tintSurfaces = true)
+
+        val primaryChroma = Hct.fromInt(light.primary).chroma
+        assertTrue(
+            "primary measured chroma %.2f is past the 64 cap".format(primaryChroma),
+            primaryChroma <= 66.0
+        )
+        val tertiaryChroma = Hct.fromInt(light.tertiary).chroma
+        assertTrue(
+            "synthetic tertiary measured chroma %.2f is past the 60 cap".format(tertiaryChroma),
+            tertiaryChroma <= 62.0
+        )
+    }
+
     private fun contrastRatio(a: Int, b: Int): Double {
         val first = relativeLuminance(a)
         val second = relativeLuminance(b)
