@@ -787,7 +787,7 @@ private fun AndroidPermissionCard(
         // One shared slot, split when both actions exist: as intrinsic-width
         // buttons the pair overflowed the card on a narrow phone at a large
         // font scale, which is exactly the reader least able to recover.
-        val actionCount = listOf(canRequest, allowed).count { it }
+        val bothActions = canRequest && allowed
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -796,7 +796,7 @@ private fun AndroidPermissionCard(
                 SettingsButton(
                     text = "Allow notifications",
                     onClick = onAllow,
-                    modifier = if (actionCount > 1) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                    modifier = if (bothActions) Modifier.weight(1f) else Modifier.fillMaxWidth(),
                     testTag = "notification_permission_allow"
                 )
             }
@@ -804,7 +804,7 @@ private fun AndroidPermissionCard(
                 SettingsButton(
                     text = "Send test",
                     onClick = onTest,
-                    modifier = if (actionCount > 1) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                    modifier = if (bothActions) Modifier.weight(1f) else Modifier.fillMaxWidth(),
                     testTag = "notification_permission_test"
                 )
             }

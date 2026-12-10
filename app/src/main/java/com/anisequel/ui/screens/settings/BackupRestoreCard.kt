@@ -83,10 +83,10 @@ fun BackupRestoreCard(
                 busy = BackupBusy.BACKUP
                 AppBackupManager.backup(context, uri, selection).fold(
                     onSuccess = { result ->
+                        // The storage page's formatter, not a local copy: the
+                        // local one truncated (`bytes / 1024L`), so a 1.9 MB
+                        // backup announced itself as "1 MB".
                         status = "Backed up ${counted(result.fileCount, "file")} (" +
-                            // The storage page's formatter, not a local copy: the local
-                            // one truncated (`bytes / 1024L`), so a 1.9 MB backup
-                            // announced itself as "1 MB".
                             "${AppStorageManager.formatBytes(result.bytes)})."
                     },
                     onFailure = { error ->

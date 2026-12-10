@@ -33,13 +33,25 @@ class ScreenTransitionAuditTest {
     @Test
     fun `the export sheet hides before it reports its result`() {
         val sheet = codeOnly(source(POSTER_EXPORT_SHEET))
+        // The hide-then-report settlement lives in the shared helper (that is
+        // where `sheetState.hide()` belongs); this sheet parks its result and
+        // rides the same helper the swipe path uses, instead of keeping a
+        // second copy of the settlement that can drift from the first.
         assertTrue(
-            "the result callback settles the sheet first",
-            sheet.contains("sheetState.hide()")
+            "the result rides the shared dismissal settlement",
+            sheet.contains("val reportResult = rememberSheetDismissal(sheetState)")
         )
         assertTrue(
-            "hide precedes the host being told",
-            sheet.indexOf("sheetState.hide()") < sheet.indexOf("result.value(message)")
+            "the result is parked before the settlement is run",
+            sheet.indexOf("pendingResult = message") < sheet.indexOf("reportResult()")
+        )
+        assertTrue(
+            "the host is told from inside the settlement, after the hide",
+            sheet.indexOf("result.value(message)") > sheet.indexOf("val reportResult")
+        )
+        assertFalse(
+            "no second copy of the hide settlement in this sheet",
+            sheet.contains("sheetState.hide()")
         )
         assertTrue(
             "the swipe path goes through the same settlement",
