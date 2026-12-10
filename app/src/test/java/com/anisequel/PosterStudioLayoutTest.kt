@@ -244,6 +244,145 @@ class PosterStudioLayoutTest {
         )
     }
 
+    /**
+     * The toggle held a Row - "Customize" plus its chevron - inside an
+     * `IconButton`, whose content box is a 48dp square. The row is nearly twice
+     * that wide, so it overflowed the button and the word was clipped, in the
+     * state where it is the only way back to the controls. A text button sizes
+     * to its label; the touch height stays explicit.
+     */
+    @Test
+    fun `the customize toggle sizes to its label`() {
+        val code = source(dialog)
+        val body = code.substringAfter("private fun ControlsToggle(")
+            .substringBefore("\n}")
+        assertTrue(
+            "the toggle is back inside a square icon button, so \"Customize\" is " +
+                "clipped by the button that has to contain it",
+            body.contains("TextButton(") && body.contains("heightIn(min = 48.dp)")
+        )
+        assertFalse(
+            "the toggle's label is back in an IconButton's 48dp content box",
+            body.contains("IconButton(")
+        )
+    }
+
+    /**
+     * Banner lifts the headline by the title's height alone, but the block also
+     * contains the alternate spelling and the score. Both scale with the reader's
+     * text size, so at 125% the block hung below the band and the score's label
+     * was printed through the rail's first line.
+     */
+    @Test
+    fun `banner anchors the whole headline above its rail`() {
+        val banner = source("app/src/main/java/com/anisequel/ui/poster/PosterBannerLayout.kt")
+        assertTrue(
+            "Banner is lifting only the title above the rail again, so the " +
+                "subtitle and score can be drawn through it",
+            banner.contains("val headlineHeight = column.estimate") &&
+                banner.contains(
+                    "column.moveTo((header - frame.margin - headlineHeight)"
+                )
+        )
+        assertFalse(
+            "the title-only lift is back, leaving the rest of the block below the band",
+            banner.contains("column.advance(-(titleHeight")
+        )
+        assertTrue(
+            "the rail's reserved height is a constant again, so scaled-up type " +
+                "is taller than the strip the synopsis starts after",
+            banner.contains("private fun bannerRailHeight(frame: PosterFrame)") &&
+                banner.contains("val railRoom = bannerRailHeight(frame)")
+        )
+        // The rail is drawn 0.55 margins below the band, so starting the story at
+        // the band plus the rail's height set it inside the rail's own cells.
+        assertTrue(
+            "the synopsis starts at the band's edge again instead of below the " +
+                "rail, so its first line runs through the rail's values",
+            banner.contains("column.moveTo(railTop + railRoom + frame.gutter * 0.4f)")
+        )
+        assertFalse(
+            "the story counts the rail twice, once for where it starts and once " +
+                "for how much room it leaves",
+            banner.contains("val reserved = railRoom + reservedBelow")
+        )
+    }
+
+    /**
+     * Editorial's columns used to run to the footline rather than stop above it,
+     * and its right column sized the cover against the page edge instead of the
+     * same floor - so the score or the last credit could be set through the
+     * issue line. The genre row had the same problem one block down.
+     */
+    @Test
+    fun `editorial columns stop above the footline`() {
+        val code = source(layouts)
+        val layout = code.substringAfter("internal fun DrawScope.drawEditorialLayout(")
+            .substringBefore("\n}")
+        assertTrue(
+            "the columns are no longer given a floor above the issue line",
+            layout.contains("drawEditorialLeftColumn(frame, spread, bodyBottom)") &&
+                layout.contains("drawEditorialRightColumn(frame, spread, bodyBottom)")
+        )
+        val right = code.substringAfter("private fun DrawScope.drawEditorialRightColumn(")
+            .substringBefore("\n}")
+        assertFalse(
+            "the right column is sizing its plate against the page edge again, " +
+                "so score and crew can cross the issue line",
+            right.contains("frame.height - frame.margin - rightTop")
+        )
+        assertTrue(
+            "the right column draws every credit it has, whatever room is left",
+            right.contains("right.credits(bottom)")
+        )
+        val blockCode = source(blocks)
+        assertTrue(
+            "genre chips still draw every wrapped row past the floor",
+            blockCode.contains("if (cursor + rowHeight > bottom) break")
+        )
+        assertTrue(
+            "credits still draw every pair past the floor",
+            blockCode.contains("if (cursor + pairHeight > bottom)")
+        )
+    }
+
+    /**
+     * The same fact printed twice, from two owners that never met: Cinematic's
+     * background drew the key art again at 28% under every layout's own art,
+     * Noir ruled a line at a fixed 42% that Stack's measured band often ends
+     * above (through the headline) and that Split and Editorial cross with
+     * copy, Minimal printed its top paper edge in both the background and the
+     * frame pass, and Banner's rail repeated the rank the score block in its
+     * band already prints. One owner per fact, one drawing per picture.
+     */
+    @Test
+    fun `no fact or picture is drawn twice`() {
+        val renderer = source("app/src/main/java/com/anisequel/ui/poster/PosterRenderer.kt")
+        assertFalse(
+            "the cinematic background is drawing the key art over itself again, " +
+                "so the copy sits on a ghost of the layout's own picture",
+            renderer.contains("alpha = 0.28f")
+        )
+        assertFalse(
+            "a noir rule is back at a fixed share of the height, striking through " +
+                "whichever layout's copy happens to cross it",
+            renderer.contains("height * 0.42f")
+        )
+        val frameLines = renderer.substringAfter("private fun DrawScope.drawPosterFrameLines(")
+        assertFalse(
+            "minimal's top paper edge is drawn by the frame pass again, doubling " +
+                "the line the background already drew",
+            frameLines.contains("margin * 0.7f")
+        )
+        val banner = source("app/src/main/java/com/anisequel/ui/poster/PosterBannerLayout.kt")
+        val rail = banner.substringAfter("private fun bannerRail(")
+        assertFalse(
+            "banner's rail carries the rank again, printing it a second time " +
+                "under the score in the band",
+            rail.contains("PosterElement.RANK")
+        )
+    }
+
     private fun findProjectRoot(): File {
         var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (!File(candidate, "gradle.properties").isFile) {

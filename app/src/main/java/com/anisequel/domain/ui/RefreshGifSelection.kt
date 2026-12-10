@@ -1,5 +1,7 @@
 package com.anisequel.domain.ui
 
+import java.util.Locale
+
 sealed interface RefreshGifSelection {
 
     data object Imported : RefreshGifSelection
@@ -11,10 +13,22 @@ sealed interface RefreshGifSelection {
         private const val IMPORTED_VALUE = "imported"
         private const val ASSET_PREFIX = "asset:"
 
+        /**
+         * The bundled figure shipped as `wagri.gif` before its rename.
+         * Selections already stored under that name must keep resolving:
+         * the rename changed the asset, not anybody's pick, and decoding
+         * the old spelling onto the new file is what stops every existing
+         * Waguri pick silently falling back to the morph.
+         */
+        private const val LEGACY_WAGRI_NAME = "wagri.gif"
+        private const val WAGURI_NAME = "waguri.gif"
+
         fun decode(storage: String?): RefreshGifSelection? = when {
             storage == IMPORTED_VALUE -> Imported
             storage?.startsWith(ASSET_PREFIX) == true ->
-                storage.removePrefix(ASSET_PREFIX).takeIf { it.isNotBlank() }?.let { Asset(it) }
+                storage.removePrefix(ASSET_PREFIX).takeIf { it.isNotBlank() }?.let { stored ->
+                    Asset(if (stored.equals(LEGACY_WAGRI_NAME, ignoreCase = true)) WAGURI_NAME else stored)
+                }
             else -> null
         }
 
@@ -47,12 +61,15 @@ internal fun shouldPlayCustomGif(
  * file name rather than an empty row.
  */
 internal fun bundledGifLabel(name: String): String =
-    name.removeSuffix(".gif")
+    (if (name.endsWith(".gif", ignoreCase = true)) name.dropLast(4) else name)
         .replace('_', ' ')
         .replace('-', ' ')
         .trim()
         .ifBlank { name }
-        .replaceFirstChar { it.uppercase() }
+        // Locale.ROOT: the default-locale fold turns a leading "i" into a
+        // dotted capital on a Turkish device, which is how a file named
+        // "iris.gif" used to label its chip "İris".
+        .replaceFirstChar { it.uppercase(Locale.ROOT) }
 
 object RefreshGifScale {
 

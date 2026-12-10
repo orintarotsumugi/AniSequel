@@ -75,7 +75,20 @@ object TierListSvg {
         candidates: List<TierCandidate>,
         embeddedPosters: Map<Int, String> = emptyMap(),
         palette: Palette = Palette(),
-        display: TierDisplay = TierDisplay()
+        display: TierDisplay = TierDisplay(),
+        /**
+         * The heading's own choices, which used to be absent here: the writer
+         * drew the title at a fixed size in a fixed face even when the reader
+         * had hidden it, grown it, or changed its face for the PNG - so the
+         * "lossless" export was the one format that ignored the heading
+         * settings entirely. Every parameter defaults to the writer's
+         * original behaviour, so existing callers keep byte-identical output.
+         */
+        showHeading: Boolean = true,
+        headingFontFamily: String = HEADING_FONT_STACK,
+        headingScale: Float = 1f,
+        headingCentered: Boolean = false,
+        headingHeight: Float = 84f
     ): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n")
         append("<svg xmlns=\"http://www.w3.org/2000/svg\" ")
@@ -97,27 +110,42 @@ object TierListSvg {
         // free of Android imports. A clip is also what a vector document should
         // do - the full title is still in the file for a search or a screen
         // reader, and a viewer that wants to reflow it can.
-        append("  <defs>\n")
-        append("    <clipPath id=\"heading-clip\">\n")
-        append("      <rect x=\"").append(num(PADDING)).append("\" y=\"").append(num(PADDING - 12f))
-            .append("\" width=\"").append(num((layout.width - PADDING * 2f).coerceAtLeast(1f)))
-            .append("\" height=\"84\"/>\n")
-        append("    </clipPath>\n")
-        append("  </defs>\n")
-        append("  <g clip-path=\"url(#heading-clip)\">\n")
+        if (showHeading) {
+            // A centred heading clips to the whole page width; a left one to
+            // the text column between the margins, as before.
+            val clipX = if (headingCentered) 0f else PADDING
+            val clipWidth = if (headingCentered) layout.width else layout.width - PADDING * 2f
+            val headingX = if (headingCentered) layout.width / 2f else PADDING
+            val anchor = if (headingCentered) " text-anchor=\"middle\"" else ""
+            append("  <defs>\n")
+            append("    <clipPath id=\"heading-clip\">\n")
+            append("      <rect x=\"").append(num(clipX)).append("\" y=\"").append(num(PADDING - 12f))
+                .append("\" width=\"").append(num(clipWidth.coerceAtLeast(1f)))
+                .append("\" height=\"").append(num(headingHeight)).append("\"/>\n")
+            append("    </clipPath>\n")
+            append("  </defs>\n")
+            append("  <g clip-path=\"url(#heading-clip)\">\n")
 
-        append("    <text x=\"").append(num(PADDING)).append("\" y=\"").append(num(PADDING + 34f))
-            .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
-            .append("font-size=\"26\" font-weight=\"700\"").color("fill", palette.headingText)
-            .append(" xml:space=\"preserve\">").append(escape(layout.title)).append("</text>\n")
+            // Baselines scale from the writer's original positions (58 and 82
+            // at scale 1), so the default document is unchanged and a grown
+            // heading grows from the same margin the PNG grows from.
+            append("    <text x=\"").append(num(headingX)).append("\" y=\"")
+                .append(num(PADDING + 34f * headingScale))
+                .append("\" font-family=\"").append(escape(headingFontFamily)).append("\" ")
+                .append("font-size=\"").append(num(26f * headingScale)).append("\" font-weight=\"700\"")
+                .append(anchor).color("fill", palette.headingText)
+                .append(" xml:space=\"preserve\">").append(escape(layout.title)).append("</text>\n")
 
-        layout.subtitle?.let { subtitle ->
-            append("    <text x=\"").append(num(PADDING)).append("\" y=\"").append(num(PADDING + 58f))
-                .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
-                .append("font-size=\"14\"").color("fill", palette.subheadingText)
-                .append(">").append(escape(subtitle)).append("</text>\n")
+            layout.subtitle?.let { subtitle ->
+                append("    <text x=\"").append(num(headingX)).append("\" y=\"")
+                    .append(num(PADDING + 58f * headingScale))
+                    .append("\" font-family=\"").append(escape(headingFontFamily)).append("\" ")
+                    .append("font-size=\"").append(num(14f * headingScale)).append("\"")
+                    .append(anchor).color("fill", palette.subheadingText)
+                    .append(">").append(escape(subtitle)).append("</text>\n")
+            }
+            append("  </g>\n")
         }
-        append("  </g>\n")
 
         val tierById = tiers.associateBy { it.id }
         // One map rather than `firstOrNull` per tile: a 300-title board did
@@ -285,6 +313,9 @@ object TierListSvg {
 
         append("</svg>\n")
     }
+
+    /** The heading stack the writer always used; the default heading face. */
+    private const val HEADING_FONT_STACK = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif"
 
     private const val PADDING = 24f
     private const val LABEL_GUTTER = 84f

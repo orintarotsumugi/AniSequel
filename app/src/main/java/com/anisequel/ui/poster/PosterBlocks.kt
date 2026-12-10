@@ -439,25 +439,43 @@ private fun DrawScope.drawPosterEpisodeGlow(
     }
 }
 
-/** Filled or outlined genre chips, wrapped to [width]. */
+/**
+ * Filled or outlined genre chips, wrapped to [width] and stopped at [bottom].
+ *
+ * The chip row is the one block that can grow after it starts: a narrow column
+ * wraps four genres onto two rows, and the old loop drew every row it had. In
+ * Editorial that put the second row through the issue line at the foot of the
+ * page, and in the single-column layouts it pushed the crew off the bitmap. A
+ * row that would cross the floor is skipped whole - half a chip is not a chip.
+ */
 internal fun DrawScope.drawPosterGenres(
     frame: PosterFrame,
     x: Float,
     y: Float,
-    width: Float
+    width: Float,
+    bottom: Float = Float.MAX_VALUE
 ): Float {
     if (!frame.shows(PosterElement.GENRES)) return 0f
     val genres = frame.content.genres
     if (genres.isEmpty()) return 0f
-    return drawPosterChips(frame, genres, x, y, width)
+    return drawPosterChips(frame, genres, x, y, width, bottom)
 }
 
-/** The studio and the two crew credits, as small label/value pairs. */
+/**
+ * The studio and the two crew credits, as small label/value pairs.
+ *
+ * [bottom] is the page floor. A pair is measured before it is drawn and the whole
+ * pair is skipped when it would cross that floor: the old loop drew every credit
+ * it was given, so a scaled-up poster or a short Editorial column set the last
+ * value over the issue line. A pair is kept whole for the same reason a chip row
+ * is - a label with half its value under it is worse than no pair.
+ */
 internal fun DrawScope.drawPosterCredits(
     frame: PosterFrame,
     x: Float,
     y: Float,
-    width: Float
+    width: Float,
+    bottom: Float = Float.MAX_VALUE
 ): Float {
     val credits = frame.credits()
     if (credits.isEmpty()) return 0f
@@ -472,12 +490,16 @@ internal fun DrawScope.drawPosterCredits(
             width,
             maxLines = 1
         )
-        drawPosterText(labelLayout, frame.alignedX(labelLayout, x, width), cursor)
-        cursor += labelLayout.size.height.toFloat() + 2f * frame.unit
         val valueStyle = frame.typography.body(24f * frame.unit).copy(
             color = frame.palette.ink
         )
         val valueLayout = frame.measurePosterText(value, valueStyle, width, maxLines = 1)
+        val pairHeight = labelLayout.size.height.toFloat() +
+            2f * frame.unit +
+            valueLayout.size.height.toFloat()
+        if (cursor + pairHeight > bottom) return (cursor - y).coerceAtLeast(0f)
+        drawPosterText(labelLayout, frame.alignedX(labelLayout, x, width), cursor)
+        cursor += labelLayout.size.height.toFloat() + 2f * frame.unit
         drawPosterText(valueLayout, frame.alignedX(valueLayout, x, width), cursor)
         cursor += valueLayout.size.height.toFloat() + 12f * frame.unit
     }
@@ -641,7 +663,8 @@ private fun DrawScope.drawPosterChips(
     labels: List<String>,
     x: Float,
     y: Float,
-    width: Float
+    width: Float,
+    bottom: Float
 ): Float {
     val unit = frame.unit
     val paddingH = 17f * unit
@@ -680,7 +703,10 @@ private fun DrawScope.drawPosterChips(
     if (current.isNotEmpty()) rows += current
 
     var cursor = y
-    rows.forEach { row ->
+    var drawnRows = 0
+    for (row in rows) {
+        val rowHeight = row.maxOf { it.height }
+        if (cursor + rowHeight > bottom) break
         val rowWidth = row.sumOf { it.width.toDouble() }.toFloat() + gap * (row.size - 1)
         var chipX = when (frame.design.alignment) {
             PosterAlignment.START -> x
@@ -712,9 +738,10 @@ private fun DrawScope.drawPosterChips(
             drawPosterText(chip.layout, textX, textY, color = style.ink)
             chipX += chip.width + gap
         }
-        cursor += row.maxOf { it.height } + rowGap
+        drawnRows++
+        cursor += rowHeight + rowGap
     }
-    return (cursor - y - rowGap).coerceAtLeast(0f)
+    return (cursor - y - if (drawnRows > 0) rowGap else 0f).coerceAtLeast(0f)
 }
 
 /**
@@ -784,13 +811,13 @@ internal class PosterColumn(
         if (height > 0f) y += height + gap * 0.65f
     }
 
-    fun genres() {
-        val height = with(scope) { drawPosterGenres(frame, x, y, width) }
+    fun genres(bottom: Float = Float.MAX_VALUE) {
+        val height = with(scope) { drawPosterGenres(frame, x, y, width, bottom) }
         if (height > 0f) y += height + gap * 0.65f
     }
 
-    fun credits() {
-        val height = with(scope) { drawPosterCredits(frame, x, y, width) }
+    fun credits(bottom: Float = Float.MAX_VALUE) {
+        val height = with(scope) { drawPosterCredits(frame, x, y, width, bottom) }
         if (height > 0f) y += height
     }
 
@@ -823,8 +850,8 @@ internal class PosterColumn(
             val roomForBelow = frame.unit * 110f
             customTexts(maxLines = 2, bottom = bottom - roomForBelow)
         }
-        if (canDraw(bottom, frame.unit * 40f)) genres()
-        if (canDraw(bottom, frame.unit * 50f)) credits()
+        if (canDraw(bottom, frame.unit * 40f)) genres(bottom)
+        if (canDraw(bottom, frame.unit * 50f)) credits(bottom)
     }
 
     fun advance(amount: Float) {

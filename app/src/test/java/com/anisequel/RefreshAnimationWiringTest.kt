@@ -164,6 +164,40 @@ class RefreshAnimationWiringTest {
         assertTrue(prefs.contains("fun setRefreshGifScale"))
     }
 
+    /**
+     * A GIF pick while the style is already My GIF used to change nothing
+     * the preview stage played - its effect keys on style, so the stage sat
+     * at rest and the newly added figure never appeared in it. Every GIF
+     * pick (import, bundled chip, imported chip) now bumps the same replay
+     * counter the style chips bump.
+     */
+    @Test
+    fun `picking a GIF replays the preview stage`() {
+        val section = source("ui/screens/settings/RefreshAnimationSection.kt")
+        assertTrue(
+            "the GIF controls must be handed the preview replay",
+            section.contains("onPreviewReplay = { previewRun++ }")
+        )
+        // Import, bundled pick and imported pick each replay: three call
+        // sites plus the removal confirmation.
+        assertTrue(
+            "every GIF pick must replay the stage",
+            section.split("onPreviewReplay()").size - 1 >= 3
+        )
+    }
+
+    /**
+     * Re-importing overwrites one path; a path-only Coil request kept
+     * serving the previous GIF from the memory cache. The request is keyed
+     * by path and modification time, and the cache key carries both.
+     */
+    @Test
+    fun `the custom gif request is versioned by the file it resolved`() {
+        val renderer = source("ui/components/refresh/RefreshAnimationRenderer.kt")
+        assertTrue(renderer.contains("memoryCacheKey(\"refresh-gif:"))
+        assertTrue(renderer.contains("remember(resolvedFile.absolutePath, version)"))
+    }
+
     private fun findProjectRoot(): File {
         var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (!File(candidate, "gradle.properties").isFile) {
