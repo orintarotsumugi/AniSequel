@@ -68,9 +68,7 @@ import com.anisequel.domain.logo.LogoCropMath
 import com.anisequel.ui.components.AppLogo
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {

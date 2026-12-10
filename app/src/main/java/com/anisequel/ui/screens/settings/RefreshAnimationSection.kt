@@ -49,6 +49,7 @@ import com.anisequel.data.repository.MotionStyle
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.ui.RefreshAnimationStyle
+import com.anisequel.domain.ui.bundledGifLabel
 import com.anisequel.domain.ui.RefreshGifScale
 import com.anisequel.domain.ui.RefreshGifSelection
 import com.anisequel.ui.components.AppVectorIcons
@@ -388,14 +389,6 @@ private fun GifSizeControl(
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
-
-private fun bundledGifLabel(name: String): String =
-    name.removeSuffix(".gif")
-        .replace('_', ' ')
-        .replace('-', ' ')
-        .trim()
-        .ifBlank { name }
-        .replaceFirstChar { it.uppercase() }
 
 private const val GIF_SIZE_STEPS = 11
 

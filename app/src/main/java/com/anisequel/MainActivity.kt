@@ -49,6 +49,7 @@ import com.anisequel.ui.components.update.UpdateController
 import com.anisequel.ui.components.update.UpdatePromptHost
 import com.anisequel.ui.components.update.rememberUpdateController
 import com.anisequel.ui.navigation.AppNavigation
+import com.anisequel.ui.screens.settings.CrashNoticeDialog
 import com.anisequel.ui.navigation.RestoringPlaceholder
 import com.anisequel.ui.security.AppLockGate
 import com.anisequel.ui.theme.AniSequelTheme
@@ -586,6 +587,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                            // Outside the launch gate on purpose: the notice
+                            // answers "what crashed" the moment the app is
+                            // back, before any restored-settings wait ends.
+                            // The lock gate still covers the app itself — a
+                            // dialog is its own window either way.
+                            CrashNoticeDialog()
                         }
                     }
                 }
