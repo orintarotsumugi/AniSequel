@@ -47,9 +47,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
@@ -108,105 +110,24 @@ internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {
     Box(modifier = modifier.testTag("app_logo_page")) {
         val editing = editorBitmap
         if (editing == null) {
-            SettingsScrollColumn {
-                SectionCard(
-                    title = "Your logo",
-                    icon = AppVectorIcons.PhotoUpload,
-                    subtitle = "Used in the app right away. The home-screen button adds a second icon with the same picture."
-                ) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        AppLogo(modifier = Modifier.size(128.dp), refreshKey = refreshKey)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = if (hasCustom) {
-                            "Custom logo · ${if (customShape == LogoShape.CIRCLE) "Circle" else "Square"}"
-                        } else {
-                            "Default AniSequel logo"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
+            LogoLandingColumn(
+                hasCustom = hasCustom,
+                customShape = customShape,
+                refreshKey = refreshKey,
+                onPick = {
+                    picker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = {
-                            picker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("app_logo_pick")
-                    ) {
-                        Icon(
-                            imageVector = AppVectorIcons.PhotoUpload,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (hasCustom) "Choose a different image" else "Choose an image")
-                    }
-                    if (hasCustom) {
-                        Spacer(Modifier.height(8.dp))
-                        FilledTonalButton(
-                            onClick = {
-                                CustomLogoStore.reset(context)
-                                refreshKey++
-                                show("Default logo restored.")
-                            },
-                            modifier = Modifier.fillMaxWidth().testTag("app_logo_reset")
-                        ) {
-                            Text("Use the default logo")
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    FilledTonalButton(
-                        onClick = {
-                            scope.launch {
-                                val bitmap = CustomLogoStore.currentLogoBitmap(context)
-                                if (bitmap == null) {
-                                    show("Couldn't read the current logo, so no shortcut was added. Your logo is unchanged.")
-                                } else {
-                                    val added = CustomLogoShortcut.addToHomeScreen(context, bitmap)
-                                    if (!bitmap.isRecycled) bitmap.recycle()
-                                    show(
-                                        if (added) {
-                                            "Follow the system dialog to place the shortcut."
-                                        } else {
-                                            "This launcher wouldn't add a shortcut. Your in-app logo is unchanged."
-                                        }
-                                    )
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("app_logo_shortcut")
-                    ) {
-                        Text("Add home-screen shortcut")
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Android keeps the original icon as well. The shortcut is a second icon " +
-                            "showing your picture — on some launchers the original can be hidden.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                },
+                onReset = {
+                    CustomLogoStore.reset(context)
+                    refreshKey++
+                    show("Default logo restored.")
+                },
+                onAddShortcut = {
+                    scope.launch { addLogoShortcut(context, ::show) }
                 }
-                Spacer(Modifier.height(24.dp))
-                SectionCard(
-                    title = "How it works",
-                    icon = AppVectorIcons.SectionAbout
-                ) {
-                    Text(
-                        text = "Your picture is cropped here and kept only on this device. " +
-                            "The in-app logo changes saved, with no restart. If anything goes wrong " +
-                            "while reading or saving, the previous logo stays — and the default " +
-                            "AniSequel logo is always one tap away above.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.height(24.dp))
-            }
+            )
         } else {
             LogoCropEditor(
                 bitmap = editing,
@@ -229,13 +150,7 @@ internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {
                             onSuccess = {
                                 editorBitmap = null
                                 refreshKey++
-                                scope.launch {
-                                    val bitmap = CustomLogoStore.loadCustomBitmap(context)
-                                    if (bitmap != null) {
-                                        CustomLogoShortcut.refresh(context, bitmap)
-                                        if (!bitmap.isRecycled) bitmap.recycle()
-                                    }
-                                }
+                                scope.launch { refreshShortcutWithSavedLogo(context) }
                                 show("Logo saved.")
                             },
                             onFailure = {
@@ -254,6 +169,114 @@ internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         )
     }
+}
+
+@Composable
+private fun LogoLandingColumn(
+    hasCustom: Boolean,
+    customShape: LogoShape,
+    refreshKey: Int,
+    onPick: () -> Unit,
+    onReset: () -> Unit,
+    onAddShortcut: () -> Unit
+) {
+    SettingsScrollColumn {
+        SectionCard(
+            title = "Your logo",
+            icon = AppVectorIcons.PhotoUpload,
+            subtitle = "Used in the app right away. The home-screen button adds a second icon with the same picture."
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                AppLogo(modifier = Modifier.size(128.dp), refreshKey = refreshKey)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = if (hasCustom) {
+                    "Custom logo · ${if (customShape == LogoShape.CIRCLE) "Circle" else "Square"}"
+                } else {
+                    "Default AniSequel logo"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = onPick,
+                modifier = Modifier.fillMaxWidth().testTag("app_logo_pick")
+            ) {
+                Icon(
+                    imageVector = AppVectorIcons.PhotoUpload,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(if (hasCustom) "Choose a different image" else "Choose an image")
+            }
+            if (hasCustom) {
+                Spacer(Modifier.height(8.dp))
+                FilledTonalButton(
+                    onClick = onReset,
+                    modifier = Modifier.fillMaxWidth().testTag("app_logo_reset")
+                ) {
+                    Text("Use the default logo")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(
+                onClick = onAddShortcut,
+                modifier = Modifier.fillMaxWidth().testTag("app_logo_shortcut")
+            ) {
+                Text("Add home-screen shortcut")
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Android keeps the original icon as well. The shortcut is a second icon " +
+                    "showing your picture — on some launchers the original can be hidden.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+        SectionCard(
+            title = "How it works",
+            icon = AppVectorIcons.SectionAbout
+        ) {
+            Text(
+                text = "Your picture is cropped here and kept only on this device. " +
+                    "The in-app logo changes saved, with no restart. If anything goes wrong " +
+                    "while reading or saving, the previous logo stays — and the default " +
+                    "AniSequel logo is always one tap away above.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+private suspend fun addLogoShortcut(context: android.content.Context, show: (String) -> Unit) {
+    val bitmap = CustomLogoStore.currentLogoBitmap(context)
+    if (bitmap == null) {
+        show("Couldn't read the current logo, so no shortcut was added. Your logo is unchanged.")
+        return
+    }
+    val added = CustomLogoShortcut.addToHomeScreen(context, bitmap)
+    if (!bitmap.isRecycled) bitmap.recycle()
+    show(
+        if (added) {
+            "Follow the system dialog to place the shortcut."
+        } else {
+            "This launcher wouldn't add a shortcut. Your in-app logo is unchanged."
+        }
+    )
+}
+
+private suspend fun refreshShortcutWithSavedLogo(context: android.content.Context) {
+    val bitmap = CustomLogoStore.loadCustomBitmap(context) ?: return
+    CustomLogoShortcut.refresh(context, bitmap)
+    if (!bitmap.isRecycled) bitmap.recycle()
 }
 
 @Composable
@@ -308,74 +331,38 @@ private fun LogoCropEditor(
         val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
         val ringColor = MaterialTheme.colorScheme.primary
         val scrimColor = Color.Black.copy(alpha = 0.45f)
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .fillMaxWidth()
-                .widthIn(max = 360.dp)
-                .aspectRatio(1f)
-                .clip(if (shape == LogoShape.CIRCLE) CircleShape else MaterialTheme.shapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .onSizeChanged { containerPx = it.width.toFloat() }
-                .pointerInput(bitmap, containerPx, initialised) {
-                    if (!initialised || containerPx <= 0f) return@pointerInput
-                    detectTransformGestures { centroid, pan, zoom, _ ->
-                        val newScale = (scale * zoom).coerceIn(baseScale, baseScale * 4f)
-                        val factor = newScale / scale
-                        var newTx = centroid.x - (centroid.x - tx) * factor + pan.x
-                        var newTy = centroid.y - (centroid.y - ty) * factor + pan.y
-                        val clamped = LogoCropMath.clampTranslation(
-                            newTx, newTy,
-                            bitmap.width * newScale, bitmap.height * newScale,
-                            containerPx
-                        )
-                        newTx = clamped.first
-                        newTy = clamped.second
-                        scale = newScale
-                        tx = newTx
-                        ty = newTy
-                    }
-                }
-                .testTag("app_logo_crop_area")
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                if (initialised) {
-                    withTransform({
-                        translate(tx, ty)
-                        scale(scale, scale, Offset.Zero)
-                    }) {
-                        drawImage(imageBitmap, Offset.Zero)
-                    }
-                    val side = size.minDimension
-                    val strokePx = 3.dp.toPx()
-                    if (shape == LogoShape.CIRCLE) {
-                        val circleRect = Rect(
-                            Offset((size.width - side) / 2f, (size.height - side) / 2f),
-                            Size(side, side)
-                        )
-                        val scrim = Path().apply {
-                            fillType = PathFillType.EvenOdd
-                            addRect(Rect(Offset.Zero, size))
-                            addOval(circleRect)
-                        }
-                        drawPath(scrim, color = scrimColor)
-                        drawCircle(
-                            color = ringColor,
-                            radius = side / 2f - strokePx / 2f,
-                            center = center,
-                            style = Stroke(width = strokePx)
-                        )
-                    } else {
-                        drawRect(
-                            color = ringColor,
-                            topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                            size = Size(size.width - strokePx, size.height - strokePx),
-                            style = Stroke(width = strokePx)
-                        )
-                    }
-                }
+        LogoCropCanvasArea(
+            imageBitmap = imageBitmap,
+            initialised = initialised,
+            shape = shape,
+            scale = scale,
+            tx = tx,
+            ty = ty,
+            ringColor = ringColor,
+            scrimColor = scrimColor,
+            containerPx = containerPx,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            onSizeChanged = { containerPx = it },
+            onTransform = { centroid, pan, zoom ->
+                val next = LogoCropMath.transform(
+                    scale = scale,
+                    baseScale = baseScale,
+                    zoom = zoom,
+                    centroidX = centroid.x,
+                    centroidY = centroid.y,
+                    panX = pan.x,
+                    panY = pan.y,
+                    tx = tx,
+                    ty = ty,
+                    imageWidth = bitmap.width,
+                    imageHeight = bitmap.height,
+                    containerPx = containerPx
+                )
+                scale = next.scale
+                tx = next.tx
+                ty = next.ty
             }
-        }
+        )
 
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -395,33 +382,123 @@ private fun LogoCropEditor(
             )
         }
         Spacer(Modifier.weight(1f))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(
-                onClick = onCancel,
-                enabled = !isSaving,
-                modifier = Modifier.testTag("app_logo_cancel")
-            ) {
-                Text("Cancel")
-            }
-            Spacer(Modifier.weight(1f))
-            Button(
-                onClick = {
-                    if (initialised && containerPx > 0f) {
-                        onSave(scale, tx, ty, containerPx, shape)
-                    }
-                },
-                enabled = initialised && !isSaving,
-                modifier = Modifier.testTag("app_logo_save")
-            ) {
-                if (isSaving) {
-                    ExpressiveLoadingIndicator(modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+        LogoCropActionsRow(
+            initialised = initialised,
+            containerPx = containerPx,
+            isSaving = isSaving,
+            onCancel = onCancel,
+            onSave = { onSave(scale, tx, ty, containerPx, shape) }
+        )
+    }
+}
+
+@Composable
+private fun LogoCropCanvasArea(
+    imageBitmap: ImageBitmap,
+    initialised: Boolean,
+    shape: LogoShape,
+    scale: Float,
+    tx: Float,
+    ty: Float,
+    ringColor: Color,
+    scrimColor: Color,
+    containerPx: Float,
+    onSizeChanged: (Float) -> Unit,
+    onTransform: (centroid: Offset, pan: Offset, zoom: Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 360.dp)
+            .aspectRatio(1f)
+            .clip(if (shape == LogoShape.CIRCLE) CircleShape else MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .onSizeChanged { onSizeChanged(it.width.toFloat()) }
+            .pointerInput(imageBitmap, containerPx, initialised) {
+                if (!initialised || containerPx <= 0f) return@pointerInput
+                detectTransformGestures { centroid, pan, zoom, _ ->
+                    onTransform(centroid, pan, zoom)
                 }
-                Text(if (isSaving) "Saving…" else "Save logo")
             }
+            .testTag("app_logo_crop_area")
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            if (initialised) {
+                withTransform({
+                    translate(tx, ty)
+                    scale(scale, scale, Offset.Zero)
+                }) {
+                    drawImage(imageBitmap, Offset.Zero)
+                }
+                drawCropGuide(shape, ringColor, scrimColor)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawCropGuide(shape: LogoShape, ringColor: Color, scrimColor: Color) {
+    val side = size.minDimension
+    val strokePx = 3.dp.toPx()
+    if (shape == LogoShape.CIRCLE) {
+        val circleRect = Rect(
+            Offset((size.width - side) / 2f, (size.height - side) / 2f),
+            Size(side, side)
+        )
+        val scrim = Path().apply {
+            fillType = PathFillType.EvenOdd
+            addRect(Rect(Offset.Zero, size))
+            addOval(circleRect)
+        }
+        drawPath(scrim, color = scrimColor)
+        drawCircle(
+            color = ringColor,
+            radius = side / 2f - strokePx / 2f,
+            center = center,
+            style = Stroke(width = strokePx)
+        )
+    } else {
+        drawRect(
+            color = ringColor,
+            topLeft = Offset(strokePx / 2f, strokePx / 2f),
+            size = Size(size.width - strokePx, size.height - strokePx),
+            style = Stroke(width = strokePx)
+        )
+    }
+}
+
+@Composable
+private fun LogoCropActionsRow(
+    initialised: Boolean,
+    containerPx: Float,
+    isSaving: Boolean,
+    onCancel: () -> Unit,
+    onSave: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(
+            onClick = onCancel,
+            enabled = !isSaving,
+            modifier = Modifier.testTag("app_logo_cancel")
+        ) {
+            Text("Cancel")
+        }
+        Spacer(Modifier.weight(1f))
+        Button(
+            onClick = {
+                if (initialised && containerPx > 0f) onSave()
+            },
+            enabled = initialised && !isSaving,
+            modifier = Modifier.testTag("app_logo_save")
+        ) {
+            if (isSaving) {
+                ExpressiveLoadingIndicator(modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(if (isSaving) "Saving…" else "Save logo")
         }
     }
 }

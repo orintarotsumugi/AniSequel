@@ -94,42 +94,8 @@ internal fun RefreshAnimationSection(
 ) {
     val selected = settings.refreshAnimationStyle
     val selection = settings.refreshGifSelection
-    val context = LocalContext.current
-    var hasImported by remember { mutableStateOf(CustomRefreshGifStore.hasImported(context)) }
-    var importedName by remember { mutableStateOf(CustomRefreshGifStore.importedName(context)) }
-    var bundled by remember { mutableStateOf<List<String>>(emptyList()) }
-    var gifMessage by remember { mutableStateOf<String?>(null) }
-    var gifMessageIsError by remember { mutableStateOf(false) }
     var scaleDraft by remember(settings.refreshGifScale) {
         mutableFloatStateOf(RefreshGifScale.clamp(settings.refreshGifScale))
-    }
-
-    LaunchedEffect(Unit) {
-        bundled = withContext(Dispatchers.IO) { CustomRefreshGifStore.bundledNames(context) }
-    }
-
-    val gifPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            gifMessage = "Adding your GIF…"
-            gifMessageIsError = false
-            CustomRefreshGifStore.importGif(context, uri).fold(
-                onSuccess = { name ->
-                    hasImported = true
-                    importedName = name
-                    themePreferences.setRefreshGifSelection(RefreshGifSelection.Imported)
-                    themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
-                    gifMessage = "Added $name — it plays inside the pill, at the size below."
-                    gifMessageIsError = false
-                },
-                onFailure = { failure ->
-                    gifMessage = failure.message ?: "That GIF couldn't be used — nothing was changed."
-                    gifMessageIsError = true
-                }
-            )
-        }
     }
 
     SectionCard(
@@ -198,145 +164,229 @@ internal fun RefreshAnimationSection(
             )
         }
 
-        val showGifControls = selected == RefreshAnimationStyle.CUSTOM_GIF ||
-            selection != null || hasImported || bundled.isNotEmpty()
-        if (showGifControls) {
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "My GIF",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+        RefreshGifControls(
+            selected = selected,
+            selection = selection,
+            scaleDraft = scaleDraft,
+            onScaleDraftChange = { scaleDraft = RefreshGifScale.clamp(it) },
+            onScaleFinished = {
+                scope.launch { themePreferences.setRefreshGifScale(scaleDraft) }
+            },
+            themePreferences = themePreferences,
+            scope = scope
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RefreshGifControls(
+    selected: RefreshAnimationStyle,
+    selection: RefreshGifSelection?,
+    scaleDraft: Float,
+    onScaleDraftChange: (Float) -> Unit,
+    onScaleFinished: () -> Unit,
+    themePreferences: ThemePreferences,
+    scope: CoroutineScope
+) {
+    val context = LocalContext.current
+    var hasImported by remember { mutableStateOf(CustomRefreshGifStore.hasImported(context)) }
+    var importedName by remember { mutableStateOf(CustomRefreshGifStore.importedName(context)) }
+    var bundled by remember { mutableStateOf<List<String>>(emptyList()) }
+    var gifMessage by remember { mutableStateOf<String?>(null) }
+    var gifMessageIsError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        bundled = withContext(Dispatchers.IO) { CustomRefreshGifStore.bundledNames(context) }
+    }
+
+    val gifPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            gifMessage = "Adding your GIF…"
+            gifMessageIsError = false
+            CustomRefreshGifStore.importGif(context, uri).fold(
+                onSuccess = { name ->
+                    hasImported = true
+                    importedName = name
+                    themePreferences.setRefreshGifSelection(RefreshGifSelection.Imported)
+                    themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
+                    gifMessage = "Added $name — it plays inside the pill, at the size below."
+                    gifMessageIsError = false
+                },
+                onFailure = { failure ->
+                    gifMessage = failure.message ?: "That GIF couldn't be used — nothing was changed."
+                    gifMessageIsError = true
+                }
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            val statusText = when (val current = selection) {
-                RefreshGifSelection.Imported ->
-                    "Playing your GIF${importedName?.let { " · $it" } ?: ""}"
-                is RefreshGifSelection.Asset ->
-                    "Playing bundled GIF · ${bundledGifLabel(current.name)}"
-                null -> if (hasImported) {
-                    "Your GIF is saved — tap My GIF above to use it."
-                } else {
-                    "No GIF yet — add your own, or pick a bundled one."
-                }
-            }
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        gifPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    modifier = Modifier.testTag("refresh_gif_add")
-                ) {
-                    Text("Add your GIF")
-                }
-                if (hasImported) {
-                    TextButton(
-                        onClick = {
-                            CustomRefreshGifStore.deleteImported(context)
-                            hasImported = false
-                            importedName = null
-                            if (selection is RefreshGifSelection.Imported) {
-                                scope.launch { themePreferences.setRefreshGifSelection(null) }
-                            }
-                            gifMessage = "Your GIF was removed."
-                            gifMessageIsError = false
-                        },
-                        modifier = Modifier.testTag("refresh_gif_remove")
-                    ) {
-                        Text("Remove")
+        }
+    }
+
+    val showGifControls = selected == RefreshAnimationStyle.CUSTOM_GIF ||
+        selection != null || hasImported || bundled.isNotEmpty()
+    if (!showGifControls) return
+
+    Spacer(modifier = Modifier.height(14.dp))
+    Text(
+        text = "My GIF",
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = gifStatusText(selection, importedName, hasImported),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = {
+                gifPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            modifier = Modifier.testTag("refresh_gif_add")
+        ) {
+            Text("Add your GIF")
+        }
+        if (hasImported) {
+            TextButton(
+                onClick = {
+                    CustomRefreshGifStore.deleteImported(context)
+                    hasImported = false
+                    importedName = null
+                    if (selection is RefreshGifSelection.Imported) {
+                        scope.launch { themePreferences.setRefreshGifSelection(null) }
                     }
-                }
-            }
-
-            if (bundled.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                SettingsFieldLabel(text = "Bundled GIFs")
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    bundled.forEach { name ->
-                        SettingsChoiceChip(
-                            label = bundledGifLabel(name),
-                            selected = selection == RefreshGifSelection.Asset(name),
-                            onClick = {
-                                scope.launch {
-                                    themePreferences.setRefreshGifSelection(
-                                        RefreshGifSelection.Asset(name)
-                                    )
-                                    themePreferences.setRefreshAnimationStyle(
-                                        RefreshAnimationStyle.CUSTOM_GIF
-                                    )
-                                }
-                                gifMessage = "Using bundled GIF · ${bundledGifLabel(name)}"
-                                gifMessageIsError = false
-                            },
-                            testTag = "refresh_gif_asset_$name"
-                        )
-                    }
-                }
-            }
-
-            if (selection != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SettingsFieldLabel(text = "GIF size")
-                    Text(
-                        text = "${(scaleDraft * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Slider(
-                    state = rememberBoundSliderState(
-                        value = scaleDraft,
-                        steps = GIF_SIZE_STEPS,
-                        trackRange = RefreshGifScale.MIN..RefreshGifScale.MAX
-                    ),
-                    onValueChange = { scaleDraft = RefreshGifScale.clamp(it) },
-                    onValueChangeFinished = {
-                        scope.launch { themePreferences.setRefreshGifScale(scaleDraft) }
-                    },
-                    modifier = Modifier.testTag("refresh_gif_scale")
-                )
-                CollapsibleText(
-                    text = "The GIF lives inside the same pill as every other figure, " +
-                        "so it can never push a list around — this only chooses how " +
-                        "much of the pill it fills. The stage above plays your size.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            val message = gifMessage
-            if (message != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (gifMessageIsError) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.testTag("refresh_gif_message")
-                )
+                    gifMessage = "Your GIF was removed."
+                    gifMessageIsError = false
+                },
+                modifier = Modifier.testTag("refresh_gif_remove")
+            ) {
+                Text("Remove")
             }
         }
     }
+
+    BundledGifChips(
+        bundled = bundled,
+        selection = selection,
+        onPick = { name ->
+            scope.launch {
+                themePreferences.setRefreshGifSelection(RefreshGifSelection.Asset(name))
+                themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
+            }
+            gifMessage = "Using bundled GIF · ${bundledGifLabel(name)}"
+            gifMessageIsError = false
+        }
+    )
+
+    if (selection != null) {
+        GifSizeControl(
+            scaleDraft = scaleDraft,
+            onScaleDraftChange = onScaleDraftChange,
+            onScaleFinished = onScaleFinished
+        )
+    }
+
+    val message = gifMessage
+    if (message != null) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (gifMessageIsError) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.testTag("refresh_gif_message")
+        )
+    }
+}
+
+private fun gifStatusText(
+    selection: RefreshGifSelection?,
+    importedName: String?,
+    hasImported: Boolean
+): String = when (val current = selection) {
+    RefreshGifSelection.Imported ->
+        "Playing your GIF${importedName?.let { " · $it" } ?: ""}"
+    is RefreshGifSelection.Asset ->
+        "Playing bundled GIF · ${bundledGifLabel(current.name)}"
+    null -> if (hasImported) {
+        "Your GIF is saved — tap My GIF above to use it."
+    } else {
+        "No GIF yet — add your own, or pick a bundled one."
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BundledGifChips(
+    bundled: List<String>,
+    selection: RefreshGifSelection?,
+    onPick: (String) -> Unit
+) {
+    if (bundled.isEmpty()) return
+    Spacer(modifier = Modifier.height(12.dp))
+    SettingsFieldLabel(text = "Bundled GIFs")
+    Spacer(modifier = Modifier.height(6.dp))
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        bundled.forEach { name ->
+            SettingsChoiceChip(
+                label = bundledGifLabel(name),
+                selected = selection == RefreshGifSelection.Asset(name),
+                onClick = { onPick(name) },
+                testTag = "refresh_gif_asset_$name"
+            )
+        }
+    }
+}
+
+@Composable
+private fun GifSizeControl(
+    scaleDraft: Float,
+    onScaleDraftChange: (Float) -> Unit,
+    onScaleFinished: () -> Unit
+) {
+    Spacer(modifier = Modifier.height(12.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsFieldLabel(text = "GIF size")
+        Text(
+            text = "${(scaleDraft * 100).roundToInt()}%",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+    Slider(
+        state = rememberBoundSliderState(
+            value = scaleDraft,
+            steps = GIF_SIZE_STEPS,
+            trackRange = RefreshGifScale.MIN..RefreshGifScale.MAX
+        ),
+        onValueChange = onScaleDraftChange,
+        onValueChangeFinished = onScaleFinished,
+        modifier = Modifier.testTag("refresh_gif_scale")
+    )
+    CollapsibleText(
+        text = "The GIF lives inside the same pill as every other figure, " +
+            "so it can never push a list around — this only chooses how " +
+            "much of the pill it fills. The stage above plays your size.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 private fun bundledGifLabel(name: String): String =

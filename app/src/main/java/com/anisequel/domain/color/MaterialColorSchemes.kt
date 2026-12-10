@@ -256,7 +256,8 @@ object MaterialColorSchemes {
 
     private fun accentRampCached(seedArgb: Int, dark: Boolean): IntArray {
         val opaque = seedArgb or 0xFF000000.toInt()
-        val key = ((opaque.toLong() and 0xFFFFFFFFL) shl 1) or (if (dark) 1L else 0L)
+        val darkBit = if (dark) 1L else 0L
+        val key = ((opaque.toLong() and 0xFFFFFFFFL) shl 1) or darkBit
         synchronized(accentRamps) {
             accentRamps[key]?.let { return it }
             val palette = primaryPalette(Hct.fromInt(opaque))
