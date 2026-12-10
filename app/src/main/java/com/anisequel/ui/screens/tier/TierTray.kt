@@ -2,11 +2,13 @@ package com.anisequel.ui.screens.tier
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,10 +42,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -60,7 +66,9 @@ import com.anisequel.domain.tier.tierTileCornerRadius
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveCountBadge
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
+import kotlinx.coroutines.isActive
 
 // ---------------------------------------------------------------------------
 // The pool, drawn as a shelf under the board.
@@ -152,6 +160,28 @@ internal val TIER_TRAY_BOTTOM_GAP: Dp = 8.dp
 internal val TIER_TRAY_HEIGHT: Dp =
     TIER_TRAY_HEADER_HEIGHT + TIER_TRAY_ITEM_HEIGHT + TIER_TRAY_BOTTOM_GAP
 
+/**
+ * The tray collapsed to its header: the handle and the count, nothing else.
+ *
+ * Exactly the header's own height, because the handle pill is drawn over the
+ * header row's top edge rather than in a band of its own - the row is where a
+ * collapsed tray is grabbed to open again, and it keeps the same target it had
+ * when open.
+ */
+internal val TIER_TRAY_COLLAPSED_HEIGHT: Dp = TIER_TRAY_HEADER_HEIGHT
+
+/**
+ * The air between the floating tray and the bottom of the screen.
+ *
+ * The tray floats inset from the edges now (its own rounded card rather than a
+ * shelf welded to the bottom), so the board's bottom inset and the drop
+ * occlusion are this gap taller than the tray itself: both are measured from
+ * the wrapper the screen lays out, which includes this padding, and the lift
+ * arithmetic in `TierBoardScreen` starts from the same named value so the
+ * controls, the inset and the occlusion cannot drift apart by it.
+ */
+internal val TIER_TRAY_FLOAT_GAP: Dp = 12.dp
+
 private val TRAY_ITEM_GAP = 8.dp
 private val TRAY_PADDING = 12.dp
 
@@ -189,6 +219,8 @@ internal fun TierTray(
     onItemTap: (Int) -> Unit,
     onBrowse: () -> Unit,
     enabled: Boolean = true,
+    collapsed: Boolean = false,
+    onToggleCollapsed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (candidates.isEmpty()) return
@@ -199,6 +231,7 @@ internal fun TierTray(
 
     var trayWindowX by remember { mutableFloatStateOf(0f) }
     var trayWindowY by remember { mutableFloatStateOf(0f) }
+    var trayWidthPx by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(enabled) {
         if (!enabled) drag.mediaId = null
@@ -212,22 +245,51 @@ internal fun TierTray(
         label = "tier_tray_alpha"
     )
 
+    // The tray's own collapse: header-only rather than gone, so the pool stays
+    // one tap away while the board underneath gets its bottom rows back. The
+    // height is animated (and read here, in composition) because it is layout:
+    // the posters below the header clip away as it shrinks instead of the whole
+    // shelf vanishing in a frame. The screen's occlusion follows the wrapper's
+    // measured height, so a collapsed tray honestly occludes less.
+    val trayHeight by animateDpAsState(
+        targetValue = if (collapsed) TIER_TRAY_COLLAPSED_HEIGHT else TIER_TRAY_HEIGHT,
+        animationSpec = ExpressiveMotion.FastSpatialDp,
+        label = "tier_tray_height"
+    )
+    val showPosters = trayHeight > TIER_TRAY_HEADER_HEIGHT + 4.dp
+
+    TierTrayEdgeAutoScroll(
+        mediaId = drag.mediaId,
+        windowX = { drag.windowX },
+        trayLeft = { trayWindowX },
+        trayWidthPx = { trayWidthPx },
+        listState = listState,
+        density = density.density
+    )
+
+    val trayShape = RoundedCornerShape(28.dp)
     Surface(
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = trayShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 3.dp,
-        shadowElevation = 10.dp,
+        tonalElevation = 2.dp,
+        shadowElevation = 8.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(TIER_TRAY_HEIGHT)
+            .height(trayHeight)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                trayShape
+            )
             .testTag("tier_tray")
             .onGloballyPositioned { coordinates ->
                 val window = coordinates.localToWindow(Offset.Zero)
                 trayWindowX = window.x
                 trayWindowY = window.y
+                trayWidthPx = coordinates.size.width.toFloat()
             }
-            .pointerInput(candidates, listState, enabled) {
-                if (!enabled) return@pointerInput
+            .pointerInput(candidates, listState, enabled, collapsed) {
+                if (!enabled || collapsed) return@pointerInput
                 // Read outside the block and closed over by value: inside it the
                 // receiver is the pointer-input scope, which carries no Density.
                 val pxPerDp = density.density
@@ -293,12 +355,18 @@ internal fun TierTray(
                 )
             }
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(TIER_TRAY_HEADER_HEIGHT)
-                    .clickable(enabled = enabled, onClick = onBrowse)
+                    // Collapsed, the whole header is the way back open; open and
+                    // enabled, it is still the browse shortcut it always was.
+                    .clickable(
+                        enabled = collapsed || enabled,
+                        onClick = { if (collapsed) onToggleCollapsed() else onBrowse() }
+                    )
                     .padding(horizontal = TRAY_PADDING)
                     .testTag("tier_tray_browse"),
                 verticalAlignment = Alignment.CenterVertically
@@ -313,52 +381,97 @@ internal fun TierTray(
                 ExpressiveCountBadge(count = candidates.size)
                 Spacer(modifier = Modifier.weight(1f))
                 AnimatedContent(
-                    targetState = enabled,
+                    targetState = trayHeaderAction(enabled, collapsed),
                     transitionSpec = {
                         fadeIn(ExpressiveMotion.FastEffects) togetherWith
                             fadeOut(ExpressiveMotion.FastEffects)
                     },
                     label = "tier_tray_action"
-                ) { editable ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (editable) {
-                            Text(
-                                text = "Browse all",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = AppVectorIcons.SequelArrow,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = AppVectorIcons.Privacy,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "View only",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                ) { action ->
+                    when (action) {
+                        TierTrayHeaderAction.BROWSE -> {
+                            // A tonal pill rather than bare text: browse is the
+                            // tray's one command, and a command should look like
+                            // something pressable at the size of a thumb.
+                            Row(
+                                modifier = Modifier
+                                    .clip(ExpressiveShapes.pill)
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Browse all",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = AppVectorIcons.SequelArrow,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
+                        TierTrayHeaderAction.VIEW_ONLY -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = AppVectorIcons.Privacy,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "View only",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        TierTrayHeaderAction.COLLAPSED -> Unit
                     }
+                }
+                IconButton(
+                    onClick = onToggleCollapsed,
+                    modifier = Modifier.testTag("tier_tray_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (collapsed) {
+                            AppVectorIcons.ExpandMore
+                        } else {
+                            AppVectorIcons.ExpandLess
+                        },
+                        contentDescription = if (collapsed) {
+                            "Expand the unranked tray"
+                        } else {
+                            "Collapse the unranked tray"
+                        },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
+            if (showPosters) {
+            // The posters, with a fade at each end: a sideways row clipped by the
+            // card's edge reads as cut off; dissolving into the card surface read
+            // as continuing. The fades are paint, not layout, and sit after the
+            // row so they draw over its ends without touching its hit test.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(TIER_TRAY_ITEM_HEIGHT)
+            ) {
             LazyRow(
                 state = listState,
                 contentPadding = PaddingValues(horizontal = TRAY_PADDING),
                 horizontalArrangement = Arrangement.spacedBy(TRAY_ITEM_GAP),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(TIER_TRAY_ITEM_HEIGHT)
+                    .fillMaxSize()
                     // Read in the draw phase, so flipping the lock fades the
                     // shelf without re-measuring every poster in it.
                     .graphicsLayer { alpha = posterAlpha }
@@ -380,8 +493,47 @@ internal fun TierTray(
                     )
                 }
             }
+            val fadeColor = MaterialTheme.colorScheme.surfaceContainer
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(20.dp)
+                    .background(
+                        Brush.horizontalGradient(listOf(fadeColor, fadeColor.copy(alpha = 0f)))
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(20.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(fadeColor.copy(alpha = 0f), fadeColor)
+                        )
+                    )
+            )
+            }
+            }
 
             Spacer(modifier = Modifier.height(TIER_TRAY_BOTTOM_GAP))
+        }
+        // The handle: drawn over the header row's top edge, in the empty middle
+        // of it, so the collapsed tray can be grabbed back open at the same
+        // place a sheet's handle sits. It is decoration only - the chevron and
+        // the header itself are the targets.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 4.dp)
+                .size(width = 36.dp, height = 4.dp)
+                .clip(ExpressiveShapes.pill)
+                .background(
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                )
+                .testTag("tier_tray_handle")
+        )
         }
     }
 }
@@ -417,6 +569,82 @@ internal fun trayItemAt(
     if (index < 0 || index >= count) return null
     val left = paddingPx + index * (tileWidthPx + gapPx)
     return if (pointerX >= left && pointerX <= left + tileWidthPx) index else null
+}
+
+/** What the tray header's trailing slot shows, in priority order. */
+internal enum class TierTrayHeaderAction {
+    /** Collapsed: the chevron alone, nothing to read. */
+    COLLAPSED,
+    /** Open and editable: the browse pill. */
+    BROWSE,
+    /** Open and locked: the tray is a shelf to look at, not to take from. */
+    VIEW_ONLY
+}
+
+/**
+ * The header slot for a tray state: collapse hides the command (the chevron is
+ * the command then), an open locked tray says so, an open editable one offers
+ * the browse pill.
+ */
+internal fun trayHeaderAction(enabled: Boolean, collapsed: Boolean): TierTrayHeaderAction =
+    when {
+        collapsed -> TierTrayHeaderAction.COLLAPSED
+        enabled -> TierTrayHeaderAction.BROWSE
+        else -> TierTrayHeaderAction.VIEW_ONLY
+    }
+
+/**
+ * Edge auto-scroll while a poster is dragged: hold it near a tray end and the
+ * row travels under it, paced by the frame clock.
+ *
+ * The strength is the dragged poster's distance into a 56dp edge band, and the
+ * step is [tierAutoScrollDeltaPx]'s rate * strength * frame time - the same
+ * figure the board's own auto-scroll uses, so both surfaces travel at the
+ * speed a finger expects. Running off `drag.mediaId` means the loop exists
+ * only while a drag is alive, and the reads go through lambdas because the
+ * pointer position is motion state: reading it in composition would set up a
+ * layout-reading loop the draw-phase discipline exists to avoid.
+ */
+@Composable
+private fun TierTrayEdgeAutoScroll(
+    mediaId: Int?,
+    windowX: () -> Float,
+    trayLeft: () -> Float,
+    trayWidthPx: () -> Float,
+    listState: LazyListState,
+    density: Float
+) {
+    val edgeBandPx = remember(density) { 56.dp.value * density }
+    LaunchedEffect(mediaId) {
+        if (mediaId == null) return@LaunchedEffect
+        val maxStepPx = 10f * density
+        var lastFrameNanos = 0L
+        while (isActive) {
+            val frameNanos = withFrameNanos { it }
+            val elapsedMs = if (lastFrameNanos == 0L) {
+                0f
+            } else {
+                (frameNanos - lastFrameNanos) / 1_000_000f
+            }
+            lastFrameNanos = frameNanos
+            val widthPx = trayWidthPx()
+            if (widthPx > 0f && edgeBandPx > 0f) {
+                val left = trayLeft()
+                val x = windowX()
+                val strength = when {
+                    x < left + edgeBandPx ->
+                        ((left + edgeBandPx - x) / edgeBandPx).coerceIn(0f, 1f)
+                    x > left + widthPx - edgeBandPx ->
+                        ((x - (left + widthPx - edgeBandPx)) / edgeBandPx).coerceIn(0f, 1f)
+                    else -> 0f
+                }
+                if (strength > 0f) {
+                    val delta = tierAutoScrollDeltaPx(strength, maxStepPx, elapsedMs)
+                    if (delta != 0f) listState.scroll { scrollBy(delta) }
+                }
+            }
+        }
+    }
 }
 
 /** One unranked poster in the tray. */
@@ -459,6 +687,11 @@ private fun TierTrayTile(
                 .width(TIER_TRAY_ITEM_WIDTH)
                 .height(TIER_TRAY_ITEM_HEIGHT)
                 .clip(shape)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    shape
+                )
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentScale = ContentScale.Crop,
             placeholder = placeholder,

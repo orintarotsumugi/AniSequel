@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -260,18 +261,23 @@ internal fun TierBoardScreen(
     // legend is the last thing in the scrolling column, and chrome floating over
     // the one row that explains the gestures is worse than a little empty space.
     val trayVisible = unranked.isNotEmpty()
-    // The tray floats over the bottom of the viewport and the board scrolls
-    // behind it. That strip is drawn but not visible, so it cannot honestly
-    // receive a drop - the board and the tray's own drag both stop at this line
-    // instead of filing a poster into a row trapped under the shelf. Published
-    // through `SideEffect` because the drop resolver in a pointer coroutine reads
-    // it after layout, and composition must not write state its siblings read.
-    val trayHeightPx = with(LocalDensity.current) { TIER_TRAY_HEIGHT.toPx() }
+    // The tray can fold to its header - a person's choice about how much of the
+    // screen the pool takes, so it survives rotation like the lock does. It
+    // does not survive leaving the list: a collapsed tray on return is a tray
+    // somebody forgot, and the pool returning collapsed reads as missing.
+    var trayCollapsed by rememberSaveable(document.id) { mutableStateOf(false) }
+    // The occlusion below is the tray wrapper's *measured* height - the card,
+    // its float gap and its collapse included - rather than a constant sum.
+    // A constant goes stale the moment the tray's dress changes (it did: the
+    // floating card added a gap the sum knew nothing about, and drops started
+    // landing in the strip the card covers). Measuring what is drawn cannot
+    // drift from what is drawn.
+    var measuredTrayHeightPx by remember(document.id) { mutableFloatStateOf(0f) }
     SideEffect {
-        viewport.bottomOcclusionPx = if (trayVisible) trayHeightPx else 0f
+        viewport.bottomOcclusionPx = if (trayVisible) measuredTrayHeightPx else 0f
     }
     val controlsBottom = if (trayVisible) {
-        TIER_TRAY_HEIGHT + TIER_CONTROLS_GAP
+        TIER_TRAY_HEIGHT + TIER_TRAY_FLOAT_GAP + TIER_CONTROLS_GAP
     } else {
         CONTROLS_RESTING_GAP
     }
@@ -284,10 +290,24 @@ internal fun TierBoardScreen(
     // They are laid out in the resting position and lifted in the draw phase by
     // however much of the tray is showing.
     val trayLiftPx = with(LocalDensity.current) {
-        (TIER_TRAY_HEIGHT + TIER_CONTROLS_GAP - CONTROLS_RESTING_GAP).toPx()
+        (TIER_TRAY_HEIGHT + TIER_TRAY_FLOAT_GAP + TIER_CONTROLS_GAP -
+            CONTROLS_RESTING_GAP).toPx()
     }
+    // How far the controls ride up for a collapsed tray, as a fraction of the
+    // full lift: the collapsed card's own total over the open one's, so the
+    // controls settle just above the header strip instead of at the height the
+    // full tray would have put them.
+    val trayCollapsedFraction =
+        (TIER_TRAY_COLLAPSED_HEIGHT + TIER_TRAY_FLOAT_GAP + TIER_CONTROLS_GAP -
+            CONTROLS_RESTING_GAP) /
+            (TIER_TRAY_HEIGHT + TIER_TRAY_FLOAT_GAP + TIER_CONTROLS_GAP -
+                CONTROLS_RESTING_GAP)
     val trayPresence by animateFloatAsState(
-        targetValue = if (trayVisible) 1f else 0f,
+        targetValue = when {
+            !trayVisible -> 0f
+            trayCollapsed -> trayCollapsedFraction
+            else -> 1f
+        },
         // The same physics the tray's own expansion uses, so the buttons and the
         // surface they sit on settle at the same moment rather than one chasing
         // the other.
@@ -533,7 +553,17 @@ internal fun TierBoardScreen(
             // carries "the pool is empty now".
             AnimatedVisibility(
                 visible = trayVisible,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                // The floating card: inset from both edges, lifted by its float
+                // gap, and measured here - outside the padding, so the measured
+                // height the occlusion reads is the whole wrapper's, gap and
+                // card together, at whatever collapse state it is in.
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onGloballyPositioned { coordinates ->
+                        measuredTrayHeightPx = coordinates.size.height.toFloat()
+                    }
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = TIER_TRAY_FLOAT_GAP),
                 enter = expandVertically(
                     animationSpec = ExpressiveMotion.FastSpatialSize,
                     expandFrom = Alignment.Bottom
@@ -547,6 +577,8 @@ internal fun TierBoardScreen(
                     candidates = unranked,
                     drag = trayDrag,
                     enabled = !boardLocked,
+                    collapsed = trayCollapsed,
+                    onToggleCollapsed = { trayCollapsed = !trayCollapsed },
                     // Resolved at the release, with the live pointer, through the
                     // board's own window-space layout - the same answer that drew
                     // the caret. A null tier id is the instruction to un-file, and
@@ -555,6 +587,11 @@ internal fun TierBoardScreen(
                     onDrop = { mediaId, windowX, windowY ->
                         whenEditable {
                             val target = viewport.dropResolver?.invoke(windowX, windowY)
+                            if (target?.tierId != null) {
+                                // The release that commits: the confirm tick the
+                                // board's own drops get, from the tray's side.
+                                haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                            }
                             onMove(mediaId, target?.tierId, target?.beforeMediaId)
                         }
                     },

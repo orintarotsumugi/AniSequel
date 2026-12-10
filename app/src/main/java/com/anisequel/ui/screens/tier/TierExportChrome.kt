@@ -7,8 +7,13 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import com.anisequel.domain.tier.TierDefinition
+import com.anisequel.domain.tier.TierExportRowPreset
+import com.anisequel.domain.tier.TierExportTheme
 import com.anisequel.domain.tier.TierItemBox
+import com.anisequel.domain.tier.TierListSvg
 import com.anisequel.domain.tier.TierRowBox
+import com.anisequel.domain.tier.applyTierExportRowPreset
+import com.anisequel.domain.tier.palette
 import com.anisequel.domain.tier.tierLabelInk
 
 /**
@@ -25,8 +30,32 @@ import com.anisequel.domain.tier.tierLabelInk
 /** White for the score badges drawn over a poster, and any other text on artwork. */
 internal const val EXPORT_LABEL = 0xFFFFFFFF.toInt()
 
-private const val EXPORT_HEADING = 0xFFFFFFFF.toInt()
-private const val EXPORT_SUBHEADING = 0xB3FFFFFF.toInt()
+/**
+ * The export's dress: a paper theme, an optional chosen background colour, and a
+ * row-colour preset - the tier board's equivalent of the poster studio's theme
+ * choice.
+ *
+ * A choice for this export rather than a stored preference, like the heading
+ * options beside it: [TierExportSheet] remembers it for the visit, and the two
+ * exporters (PNG and SVG) both resolve it the same way through [palette] and
+ * [effectiveTiers], so the formats cannot disagree about what the reader picked.
+ *
+ * [backgroundArgb] is null for "the theme's own paper". The sheet stores the
+ * choice as a long with -1 for that case (a saveable state cannot hold a
+ * nullable long), and converts at the boundary.
+ */
+internal data class TierExportStyleOptions(
+    val theme: TierExportTheme = TierExportTheme.ANISEQUEL_DARK,
+    val backgroundArgb: Long? = null,
+    val rowPreset: TierExportRowPreset = TierExportRowPreset.YOURS
+) {
+    /** The colours both exporters draw with. */
+    val palette: TierListSvg.Palette get() = theme.palette(backgroundArgb)
+
+    /** [tiers] recoloured by the preset; the document's own list under YOURS. */
+    fun effectiveTiers(tiers: List<TierDefinition>): List<TierDefinition> =
+        applyTierExportRowPreset(tiers, rowPreset)
+}
 
 /** The heading sizes the export offers, as a multiplier on the drawn text. */
 enum class TierExportTitleSize(val scale: Float, val displayName: String) {
@@ -78,13 +107,14 @@ internal fun drawHeading(
     title: String,
     subtitle: String?,
     width: Float,
-    options: TierExportTitleOptions
+    options: TierExportTitleOptions,
+    palette: TierListSvg.Palette
 ) {
     if (!options.showTitle) return
 
     val scale = options.size.scale
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = EXPORT_HEADING
+        color = palette.headingText.toInt()
         textSize = TitleLineHeight * scale
         typeface = Typeface.create(options.font.family, Typeface.BOLD)
     }
@@ -93,7 +123,7 @@ internal fun drawHeading(
 
     if (subtitle != null) {
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = EXPORT_SUBHEADING
+            color = palette.subheadingText.toInt()
             textSize = 14f * scale
             typeface = Typeface.create(options.font.family, Typeface.NORMAL)
         }

@@ -6044,6 +6044,55 @@ also now says the honest limit out loud: Android gives an app no API
 to redraw its own launcher icon, so the custom picture changes every
 in-app logo and reaches the home screen only via the (kept) shortcut.
 
+### Tier lists export dressed; the tray floats and folds
+
+The tier export used to be one hard-coded dark palette drawn at three
+resolutions, and the sheet around it offered only size and heading. It now
+has the poster studio's choice, in the domain where both exporters read it
+(`TierExportStyle`): six papers whose default is byte-for-byte the old
+palette (an offer, not a restyle), ten background swatches whose inks
+re-derive from the picked paper via `tierLabelInk` rather than inheriting
+the theme's white-on-cream, and row-colour presets applied by position
+(`YOURS` is the identity; the preset lists cycle). One `planTierExport`
+now resolves style, dressed tiers and palette for both renderers, so PNG
+and SVG cannot disagree about what was picked. The sheet previews the
+dress from that same resolved palette - the preview is the export's own
+arithmetic, not a second opinion of it.
+
+SVG was always writable (`TierListSvg` predates its caller) but nothing
+called it, and its posters arrived as `data:` URIs the caller had to
+assemble. `TierListSvgExporter` now does that sequentially - one poster
+at a time, JPEG 82 at twice tile size capped at 512px, bitmap recycled -
+because the assembled strings are the file (tens of megabytes of base64
+for a few hundred titles) and the PNG path's parallel batches beside them
+would hold decoded bitmaps next to strings already kept. Sequential is
+slower and is the point. SVG saves to `Download/AniSequel` (a document,
+not a photograph; gallery providers hide non-raster rows) through the
+text twin of the image saver, pending-row cleanup included, and shares
+through the same `exports/` FileProvider directory. The quality picker
+leaves the sheet for SVG: resolution means nothing to a vector.
+
+The tray was a shelf welded to the bottom edge, its height a constant sum
+three places had to agree on. It is a floating card now - inset 12dp,
+rounded, hairline border, handle pill drawn over the header row, edge
+fades where the row runs under the card - and the height sum the board
+resolves drops against is *measured* from the wrapper (`onGloballyPositioned`
+outside the padding) instead of re-derived: a constant sum is exactly
+what drifted when the float gap arrived (drops landing in the strip the
+card covers). Collapse is the same measurement's other half - the tray
+animates to its header height, the occlusion follows, and the controls'
+lift settles at the collapsed fraction, because the lift, the inset and
+the occlusion all start from the one measured wrapper. The header keeps
+its old job as the browse target when open; the chevron is the fold, and
+collapse hides the browse pill because a collapsed tray's only command is
+to open. Edge auto-scroll while dragging reuses the board's frame-paced
+step (`tierAutoScrollDeltaPx`) and reads the pointer through lambdas -
+motion state read in composition is the layout loop the draw-phase rule
+exists to avoid. The drag finally ticks at slot seams, not just row
+seams (keyed on the whole drop answer), and a committing release answers
+the pickup's `LongPress` with `GestureEnd` from both the tray and the
+board - a drag that begins ticked and ends silent reads as unfinished.
+
 ### Version
 
 3.0.4, code 738 - 3.0.3 was bumped before it ever shipped (this PR is
