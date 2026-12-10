@@ -60,9 +60,15 @@ private const val SCRIM_ALPHA = 0.6f
  */
 @Composable
 internal fun rememberSheetEntrance(
-    released: Boolean = true
+    released: Boolean = true,
+    entranceKey: Any? = null
 ): Animatable<Float, AnimationVector1D> {
-    val entrance = remember { Animatable(0f) }
+    // Keyed on the title: the dialog slot survives a relation hop, and an
+    // unkeyed Animatable kept the previous title's settled 1f, so the next
+    // title's page was visible at full strength while its flight was still
+    // waiting to decode - the gated entrance the flight exists for, undone
+    // from the second title on.
+    val entrance = remember(entranceKey) { Animatable(0f) }
     LaunchedEffect(entrance, released) {
         if (!released) return@LaunchedEffect
         entrance.animateTo(1f, ExpressiveMotion.SettleSpatial)

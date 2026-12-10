@@ -212,3 +212,23 @@ internal fun lockupAlpha(collapse: Float): Float =
 
 /** Past this share of the collapse, the docked bar is the way out of the page. */
 internal const val DOCKED_BAR_AT = 0.55f
+
+/**
+ * The layer scale a parallaxed cover needs so its top edge stays covered.
+ *
+ * Both parallax layers (the hero's artwork, the page backdrop) are scaled about
+ * their centre and translated *down* as the page collapses. A fixed over-cover
+ * scale only covers half its excess on the top side, so once the downward shift
+ * passes that half, a strip of the box's background opens along the top edge:
+ * the hero's 1.06 scale covers 13dp of a 430dp hero against a 34dp shift, and
+ * the backdrop's 1.01 against a 38dp shift on a full-screen box left a flat
+ * surface band growing to roughly 34dp at the top of the page. The scale must
+ * therefore be derived from the shift it has to absorb, per frame, in the draw
+ * phase where both numbers already live: `1 + 2 * shift / height` is the scale
+ * whose top over-cover exactly equals the shift, and [base] remains the floor
+ * for the rounding row `Crop` can land a pixel short at rest.
+ */
+internal fun parallaxCoverScale(base: Float, shiftPx: Float, heightPx: Float): Float {
+    if (heightPx <= 0f) return base
+    return maxOf(base, 1f + 2f * shiftPx / heightPx)
+}

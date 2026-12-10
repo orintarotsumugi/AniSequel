@@ -719,14 +719,26 @@ private suspend fun awaitFlightBudget(millis: Long, ready: () -> Boolean): Boole
  * cover that fails to decode) must not keep the copy off stage forever.
  */
 @Composable
-internal fun rememberDetailCoverFlight(urls: List<String?>): DetailCoverFlightState {
+internal fun rememberDetailCoverFlight(
+    urls: List<String?>,
+    flightKey: Any? = null
+): DetailCoverFlightState {
+    // Keyed on the title, not left unkeyed: the sheet's dialog slot survives a
+    // relation hop (every neighbour state in the sheet is keyed on the shown
+    // title for the same reason), so an unkeyed `remember` kept the first
+    // title's consumed origin and progress for every title after it - the
+    // flight either never ran again or flew from the previous title's press.
+    // The key is the title rather than the urls because the page's own URL
+    // resolves a frame or two later (AniList cover, then the chosen artwork);
+    // keying on the urls would re-take on that resolution and could consume
+    // an unrelated press's origin inside the recent window.
     // Taken in screen space; see `DetailCoverFlightState.anchor` for the conversion.
-    val origin = remember { DetailCoverFlight.take(urls) }
-    val target = remember { DetailCoverTarget() }
+    val origin = remember(flightKey) { DetailCoverFlight.take(urls) }
+    val target = remember(flightKey) { DetailCoverTarget() }
     // 1 is "landed": a page with no origin starts settled, so every reader below
     // sees the poster on its first frame instead of a hidden one.
-    val progress = remember { Animatable(if (origin == null) 1f else 0f) }
-    val state = remember(origin) { DetailCoverFlightState(origin, target, progress) }
+    val progress = remember(flightKey) { Animatable(if (origin == null) 1f else 0f) }
+    val state = remember(flightKey, origin) { DetailCoverFlightState(origin, target, progress) }
     LaunchedEffect(state) {
         if (origin == null) return@LaunchedEffect
         if (!awaitFlightBudget(TARGET_WAIT_MILLIS) { target.filled }) {
