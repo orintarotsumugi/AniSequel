@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -272,8 +272,8 @@ internal fun TierExportStylePreview(
  *
  * The selected circle carries a check in the ink that paper needs, and a ring in
  * the app's primary; the unselected ones are bare colour. Each circle is a
- * 40dp drawing inside a 48dp touch target (`minimumInteractiveComponentSize`)
- * carrying the radio role and its selected state - a bare clickable circle
+ * 40dp drawing inside a 48dp touch target carrying the radio role and its
+ * selected state - a bare clickable circle
  * gave a screen reader nothing to hold and a thumb less than the 48dp every
  * other chip in this sheet promises. The row scrolls sideways rather than
  * wrapping because eleven circles do not fit a phone column, and a wrapped
@@ -321,13 +321,13 @@ internal fun TierExportSwatch(
     } else {
         Modifier.border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape)
     }
+    // The 40dp circle inside a 48dp target: the drawing keeps the size it
+    // always had, the thumb gets the sheet's 48dp promise, and the ripple is
+    // clipped to the target's circle rather than the drawing's.
     Box(
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .then(ring)
-            .background(tierRowColor(argb))
             .semantics {
                 selected = isSelected
                 contentDescription = label
@@ -335,13 +335,22 @@ internal fun TierExportSwatch(
             .clickable(role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        if (isSelected) {
-            Icon(
-                imageVector = AppVectorIcons.CheckCircle,
-                contentDescription = null,
-                tint = tierRowColor(tierLabelInk(argb)),
-                modifier = Modifier.size(18.dp)
-            )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .then(ring)
+                .background(tierRowColor(argb)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isSelected) {
+                Icon(
+                    imageVector = AppVectorIcons.CheckCircle,
+                    contentDescription = null,
+                    tint = tierRowColor(tierLabelInk(argb)),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
