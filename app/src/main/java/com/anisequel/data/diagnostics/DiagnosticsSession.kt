@@ -95,13 +95,10 @@ object DiagnosticsSession {
             )
         }
 
-        // onLowMemory is deprecated as a callback, but it is still delivered
-        // on the devices AniSequel runs on, and a low-memory event is exactly
-        // what a lag report needs to hear about. Kept deliberately.
-        @Suppress("DEPRECATION")
-        override fun onLowMemory() {
-            warnings.add(System.currentTimeMillis(), "Memory pressure: onLowMemory")
-        }
+        // No onLowMemory override: it is deprecated, overriding it is a
+        // compiler warning no suppression silences, and the interface's
+        // default implementation forwards it to onTrimMemory(COMPLETE) -
+        // which is logged above with the same meaning.
 
         override fun onConfigurationChanged(newConfig: Configuration) = Unit
     }
