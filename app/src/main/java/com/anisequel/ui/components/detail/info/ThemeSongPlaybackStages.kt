@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
@@ -134,7 +136,7 @@ internal fun ThemeSongVideoStage(
     // The factory below runs once and keeps the lambda it was handed, so a captured
     // `paused` would be the value from the frame the view was built. The state object
     // is what the dialog writes; the lambda reads it when it is called.
-    val pausedNow by rememberUpdatedState(paused)
+    val pausedNow = rememberUpdatedState(paused)
     // The frame is a black plane until something is drawn on it. Its first-frame flag
     // starts false so the artwork covers that plane from the first composable, and the
     // platform tells us when the picture is actually there.
@@ -212,105 +214,181 @@ internal fun ThemeSongVideoStage(
             (maxHeight - THEME_SONG_TRANSPORT_LANE).coerceAtLeast(0.dp)
         )
 
-        // One call site, one `VideoView`, either size. The theatre hands the frame
-        // the whole stage - a 16:9 stream is letterboxed inside it by the platform,
-        // which is as large as the screen can show - while the sheet keeps the
-        // width-locked rectangle it has always drawn. Branching the composition
-        // instead would move the view to a new group and rebuild the player.
+        ThemeSongVideoSurface(
+            fullscreen = fullscreen,
+            url = url,
+            artworkUrl = artworkUrl,
+            holder = holder,
+            playback = playback,
+            frame = frame,
+            pausedNow = pausedNow,
+            onFailure = onFailure
+        )
+
+        ThemeSongVideoChromeTap(
+            fullscreen = fullscreen,
+            chromeVisible = chromeVisible,
+            chromeTaps = chromeTaps,
+            onToggleChrome = onToggleChrome
+        )
+
+        ThemeSongVideoTransportOverlay(
+            fullscreen = fullscreen,
+            chromeVisible = chromeVisible,
+            sheetTransportTop = sheetTransportTop,
+            playback = playback,
+            toggle = toggle,
+            seek = seek,
+            onChromeInteraction = onChromeInteraction
+        )
+    }
+}
+
+/**
+ * The picture surface: one call site, one `VideoView`, either size.
+ *
+ * The theatre hands the frame the whole stage - a 16:9 stream is letterboxed inside
+ * it by the platform, which is as large as the screen can show - while the sheet
+ * keeps the width-locked rectangle it has always drawn. Branching the composition
+ * instead would move the view to a new group and rebuild the player.
+ *
+ * `pausedNow` arrives as the state object, not its value: the AndroidView factory
+ * keeps the lambda it was handed, so it must read the current pause decision through
+ * the object whenever the platform asks, not the value from the frame it was built.
+ */
+@Composable
+private fun BoxScope.ThemeSongVideoSurface(
+    fullscreen: Boolean,
+    url: String,
+    artworkUrl: String?,
+    holder: ThemeSongVideoHolder,
+    playback: ThemeSongPlaybackState,
+    frame: ThemeSongVideoFrame,
+    pausedNow: State<Boolean>,
+    onFailure: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = if (fullscreen) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .align(Alignment.Center)
+        }
+    ) {
+        AndroidView(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("theme_player_video_surface"),
+            factory = { context ->
+                createThemeSongVideoView(
+                    context = context,
+                    url = url,
+                    holder = holder,
+                    playback = playback,
+                    frame = frame,
+                    paused = { pausedNow.value },
+                    onFailure = onFailure
+                )
+            }
+        )
+        ThemeSongFrameWait(
+            artworkUrl = artworkUrl,
+            frame = frame,
+            paused = pausedNow.value
+        )
+    }
+}
+
+/**
+ * The invisible tap layer over the theatre picture.
+ *
+ * The theatre's chrome hides while the track plays and comes back on a tap, which is
+ * the gesture every video player taught the reader. The layer is under the transport
+ * and under the floating header, so their buttons keep their own taps; it exists
+ * only over the picture, where there is nothing else to press - and only in the
+ * theatre, because the sheet's chrome never hides.
+ */
+@Composable
+private fun BoxScope.ThemeSongVideoChromeTap(
+    fullscreen: Boolean,
+    chromeVisible: Boolean,
+    chromeTaps: MutableInteractionSource,
+    onToggleChrome: () -> Unit
+) {
+    if (fullscreen) {
         Box(
-            contentAlignment = Alignment.Center,
-            modifier = if (fullscreen) {
-                Modifier.fillMaxSize()
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .align(Alignment.Center)
-            }
-        ) {
-            AndroidView(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("theme_player_video_surface"),
-                factory = { context ->
-                    createThemeSongVideoView(
-                        context = context,
-                        url = url,
-                        holder = holder,
-                        playback = playback,
-                        frame = frame,
-                        paused = { pausedNow },
-                        onFailure = onFailure
-                    )
-                }
-            )
-            ThemeSongFrameWait(
-                artworkUrl = artworkUrl,
-                frame = frame,
-                paused = pausedNow
-            )
-        }
+            modifier = Modifier
+                .matchParentSize()
+                .clickable(
+                    interactionSource = chromeTaps,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = if (chromeVisible) {
+                        "Hide the controls"
+                    } else {
+                        "Show the controls"
+                    },
+                    onClick = onToggleChrome
+                )
+                .testTag("theme_player_chrome_toggle")
+        )
+    }
+}
 
-        // The theatre's chrome hides while the track plays and comes back on a tap,
-        // which is the gesture every video player taught the reader. The layer is
-        // under the transport and under the floating header, so their buttons keep
-        // their own taps; it exists only over the picture, where there is nothing
-        // else to press.
-        if (fullscreen) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clickable(
-                        interactionSource = chromeTaps,
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = if (chromeVisible) {
-                            "Hide the controls"
-                        } else {
-                            "Show the controls"
-                        },
-                        onClick = onToggleChrome
+/**
+ * The transport strip, floating over the theatre picture or parked under the sheet's.
+ *
+ * In the theatre it rides the bottom edge, clear of the navigation bar and the
+ * cutout, and leaves with the chrome. In the sheet the chrome never hides, so the
+ * strip sits directly under the picture at the offset the stage measured for it.
+ */
+@Composable
+private fun BoxScope.ThemeSongVideoTransportOverlay(
+    fullscreen: Boolean,
+    chromeVisible: Boolean,
+    sheetTransportTop: Dp,
+    playback: ThemeSongPlaybackState,
+    toggle: () -> Unit,
+    seek: (Float) -> Unit,
+    onChromeInteraction: () -> Unit
+) {
+    AnimatedVisibility(
+        visible = !fullscreen || chromeVisible,
+        enter = fadeIn(ExpressiveMotion.FastEffects),
+        exit = fadeOut(ExpressiveMotion.FastEffects),
+        modifier = if (fullscreen) {
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f))
                     )
-                    .testTag("theme_player_chrome_toggle")
-            )
+                )
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    )
+                )
+        } else {
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(top = sheetTransportTop)
         }
-
-        AnimatedVisibility(
-            visible = !fullscreen || chromeVisible,
-            enter = fadeIn(ExpressiveMotion.FastEffects),
-            exit = fadeOut(ExpressiveMotion.FastEffects),
-            modifier = if (fullscreen) {
-                // Over the picture, clear of the navigation bar and the cutout.
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f))
-                        )
-                    )
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-                        )
-                    )
-            } else {
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(top = sheetTransportTop)
-            }
-        ) {
-            ThemeSongTransportBar(
-                playback = playback,
-                onToggle = toggle,
-                onSeek = seek,
-                onInteraction = onChromeInteraction,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp)
-            )
-        }
+    ) {
+        ThemeSongTransportBar(
+            playback = playback,
+            onToggle = toggle,
+            onSeek = seek,
+            onInteraction = onChromeInteraction,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+        )
     }
 }
 
