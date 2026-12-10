@@ -95,10 +95,17 @@ object DiagnosticsSession {
             )
         }
 
-        // No onLowMemory override: it is deprecated, overriding it is a
-        // compiler warning no suppression silences, and the interface's
-        // default implementation forwards it to onTrimMemory(COMPLETE) -
-        // which is logged above with the same meaning.
+        // onLowMemory is deprecated as a callback and abstract in the
+        // stubbed android.jar, so it must be overridden to implement the
+        // interface - and nothing calls it directly. Marked @Deprecated
+        // (the compiler's own suggestion) rather than suppressed: marking
+        // is what silences the override warning, and the message says why
+        // the body is still here. The system still delivers it, and a
+        // low-memory event is exactly what a lag report needs to hear.
+        @Deprecated("Still delivered by the system; kept deliberately.")
+        override fun onLowMemory() {
+            warnings.add(System.currentTimeMillis(), "Memory pressure: onLowMemory")
+        }
 
         override fun onConfigurationChanged(newConfig: Configuration) = Unit
     }
