@@ -1,6 +1,13 @@
 {
   "versions": [
  {
+ "version": "3.0.4",
+ "entries": [
+ {"title": "The logo changes everywhere it honestly can", "detail": "A saved custom logo now also refreshes the About screen the moment you come back from the logo editor — it used to keep showing the default logo until the app restarted. The logo screen also says plainly what Android allows: an app cannot redraw its own home-screen icon, so the launcher icon stays AniSequel's default, and the home-screen shortcut (kept, and still refreshed whenever your logo changes) is how your picture reaches the home screen instead."},
+ {"title": "Pull to refresh previews when you tap, and stops overlapping", "detail": "Tapping any style button now replays its preview — including the style already selected, whose one-shot preview used to play unseen below the fold and then appear to do nothing. The preview pill no longer draws over the top of its stage, the style buttons sit grouped on their own surface with room around them instead of crowding the neighbouring rows, and the stage caption points at both ways to watch again: tap the stage, or tap a style."}
+ ]
+ },
+ {
  "version": "3.0.3",
  "entries": [
  {"title": "The poster's colour stays richer", "detail": "The retained theme now averages the poster's winning colour region instead of taking one sampled block, so the colour you keep is the artwork's real average rather than whichever block the sampler happened to land on. A gradient's second hue is recognised as the neighbourhood it covers instead of losing to a single bright speck, neon covers are reined in so the primary stays rich instead of garish, and the tinted surfaces finally follow how vivid the poster actually is instead of sitting at one flat strength for every title."},
