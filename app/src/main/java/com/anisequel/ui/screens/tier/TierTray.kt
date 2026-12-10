@@ -358,104 +358,13 @@ internal fun TierTray(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(TIER_TRAY_HEADER_HEIGHT)
-                    // Collapsed, the whole header is the way back open; open and
-                    // enabled, it is still the browse shortcut it always was.
-                    .clickable(
-                        enabled = collapsed || enabled,
-                        onClick = { if (collapsed) onToggleCollapsed() else onBrowse() }
-                    )
-                    .padding(horizontal = TRAY_PADDING)
-                    .testTag("tier_tray_browse"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Unranked",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                ExpressiveCountBadge(count = candidates.size)
-                Spacer(modifier = Modifier.weight(1f))
-                AnimatedContent(
-                    targetState = trayHeaderAction(enabled, collapsed),
-                    transitionSpec = {
-                        fadeIn(ExpressiveMotion.FastEffects) togetherWith
-                            fadeOut(ExpressiveMotion.FastEffects)
-                    },
-                    label = "tier_tray_action"
-                ) { action ->
-                    when (action) {
-                        TierTrayHeaderAction.BROWSE -> {
-                            // A tonal pill rather than bare text: browse is the
-                            // tray's one command, and a command should look like
-                            // something pressable at the size of a thumb.
-                            Row(
-                                modifier = Modifier
-                                    .clip(ExpressiveShapes.pill)
-                                    .background(
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Browse all",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = AppVectorIcons.SequelArrow,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                        TierTrayHeaderAction.VIEW_ONLY -> {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = AppVectorIcons.Privacy,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "View only",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        TierTrayHeaderAction.COLLAPSED -> Unit
-                    }
-                }
-                IconButton(
-                    onClick = onToggleCollapsed,
-                    modifier = Modifier.testTag("tier_tray_toggle")
-                ) {
-                    Icon(
-                        imageVector = if (collapsed) {
-                            AppVectorIcons.ExpandMore
-                        } else {
-                            AppVectorIcons.ExpandLess
-                        },
-                        contentDescription = if (collapsed) {
-                            "Expand the unranked tray"
-                        } else {
-                            "Collapse the unranked tray"
-                        },
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            TierTrayHeader(
+                count = candidates.size,
+                enabled = enabled,
+                collapsed = collapsed,
+                onBrowse = onBrowse,
+                onToggleCollapsed = onToggleCollapsed
+            )
 
             if (showPosters) {
             // The posters, with a fade at each end: a sideways row clipped by the
@@ -537,6 +446,121 @@ internal fun TierTray(
         )
         }
     }
+}
+
+
+/**
+ * The tray's header row: title, count, the one command (browse, view-only note,
+ * or nothing while collapsed) and the fold chevron. Extracted from the tray body
+ * so the drag handling and the poster row - the parts with reasons to change
+ * independently - do not share a function with the header's presentation logic.
+ */
+@Composable
+private fun TierTrayHeader(
+    count: Int,
+    enabled: Boolean,
+    collapsed: Boolean,
+    onBrowse: () -> Unit,
+    onToggleCollapsed: () -> Unit
+) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(TIER_TRAY_HEADER_HEIGHT)
+                // Collapsed, the whole header is the way back open; open and
+                // enabled, it is still the browse shortcut it always was.
+                .clickable(
+                    enabled = collapsed || enabled,
+                    onClick = { if (collapsed) onToggleCollapsed() else onBrowse() }
+                )
+                .padding(horizontal = TRAY_PADDING)
+                .testTag("tier_tray_browse"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Unranked",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            ExpressiveCountBadge(count = count)
+            Spacer(modifier = Modifier.weight(1f))
+            AnimatedContent(
+                targetState = trayHeaderAction(enabled, collapsed),
+                transitionSpec = {
+                    fadeIn(ExpressiveMotion.FastEffects) togetherWith
+                        fadeOut(ExpressiveMotion.FastEffects)
+                },
+                label = "tier_tray_action"
+            ) { action ->
+                when (action) {
+                    TierTrayHeaderAction.BROWSE -> {
+                        // A tonal pill rather than bare text: browse is the
+                        // tray's one command, and a command should look like
+                        // something pressable at the size of a thumb.
+                        Row(
+                            modifier = Modifier
+                                .clip(ExpressiveShapes.pill)
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Browse all",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = AppVectorIcons.SequelArrow,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                    TierTrayHeaderAction.VIEW_ONLY -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = AppVectorIcons.Privacy,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "View only",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    TierTrayHeaderAction.COLLAPSED -> Unit
+                }
+            }
+            IconButton(
+                onClick = onToggleCollapsed,
+                modifier = Modifier.testTag("tier_tray_toggle")
+            ) {
+                Icon(
+                    imageVector = if (collapsed) {
+                        AppVectorIcons.ExpandMore
+                    } else {
+                        AppVectorIcons.ExpandLess
+                    },
+                    contentDescription = if (collapsed) {
+                        "Expand the unranked tray"
+                    } else {
+                        "Collapse the unranked tray"
+                    },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
 }
 
 /**
