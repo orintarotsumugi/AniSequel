@@ -52,4 +52,36 @@ class LogoCropMathTest {
         assertEquals(0f, clamped.first, 0.001f)
         assertEquals(0f, clamped.second, 0.001f)
     }
+
+    @Test
+    fun `zoom is held between cover scale and four times it`() {
+        val zoomedIn = LogoCropMath.transform(
+            scale = 1f, baseScale = 1f, zoom = 10f,
+            centroidX = 50f, centroidY = 50f, panX = 0f, panY = 0f,
+            tx = 0f, ty = 0f, imageWidth = 200, imageHeight = 200, containerPx = 100f
+        )
+        assertEquals(4f, zoomedIn.scale, 0.001f)
+
+        val zoomedOut = LogoCropMath.transform(
+            scale = 1f, baseScale = 1f, zoom = 0.1f,
+            centroidX = 50f, centroidY = 50f, panX = 0f, panY = 0f,
+            tx = 0f, ty = 0f, imageWidth = 200, imageHeight = 200, containerPx = 100f
+        )
+        assertEquals(1f, zoomedOut.scale, 0.001f)
+    }
+
+    @Test
+    fun `pinch keeps the centroid point fixed on the image`() {
+        // Zooming 2x around (50, 50) with the image's origin at (0, 0): the
+        // image point under the centroid must still be under it afterwards,
+        // so tx = 50 - 50 * 2 = -50 (before clamping, which this range passes).
+        val next = LogoCropMath.transform(
+            scale = 1f, baseScale = 0.5f, zoom = 2f,
+            centroidX = 50f, centroidY = 50f, panX = 0f, panY = 0f,
+            tx = 0f, ty = 0f, imageWidth = 200, imageHeight = 200, containerPx = 100f
+        )
+        assertEquals(2f, next.scale, 0.001f)
+        assertEquals(-50f, next.tx, 0.001f)
+        assertEquals(-50f, next.ty, 0.001f)
+    }
 }

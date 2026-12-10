@@ -100,6 +100,76 @@ internal fun WavyTrackSlider(
     // had asked for no travel.
     val motionAllowed = rememberIsResumed() && ExpressiveMotion.speed != MotionStyle.INSTANT
     val phase = remember { Animatable(0f) }
+    WavePhaseLoop(engaged = engaged, motionAllowed = motionAllowed, phase = phase)
+
+    // 0 is the wave's resting height; WaveGeometry puts the floor there. The
+    // animation is what makes the press answer before the thumb crosses a stop.
+    // Read inside the draw lambda rather than here: reading it in composition
+    // would recompose this control on every frame of the spring, and nothing it
+    // composes depends on the value.
+    val presence = animateFloatAsState(
+        targetValue = if (engaged) 1f else 0f,
+        animationSpec = ExpressiveMotion.FastSpatial,
+        label = "wavy_slider_presence"
+    )
+
+    val thumbScale by animateFloatAsState(
+        targetValue = if (engaged) 1.25f else 1f,
+        animationSpec = if (engaged) ExpressiveMotion.BouncySpatial else ExpressiveMotion.FastSpatial,
+        label = "wavy_slider_thumb_scale"
+    )
+    val stopPulse = rememberStopPulse(state, onValueChange)
+
+    Slider(
+        state = state,
+        onValueChange = stopPulse.onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        modifier = modifier,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        colors = SliderDefaults.colors(
+            thumbColor = activeColor,
+            // The wave below is the track. The default track draws a rounded
+            // bar over it, which hides the only part of this control that moves.
+            activeTrackColor = Color.Transparent,
+            inactiveTrackColor = Color.Transparent,
+            activeTickColor = Color.Transparent,
+            inactiveTickColor = Color.Transparent
+        ),
+        thumb = {
+            WavySliderThumb(
+                thumbScale = thumbScale,
+                pulse = stopPulse.pulse,
+                enabled = enabled,
+                activeColor = activeColor,
+                inactiveColor = inactiveColor
+            )
+        },
+        track = { sliderState ->
+            Canvas(
+                // The stroke's round caps overhang the track by half its width;
+                // without this they would paint into the card's padding.
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(trackHeight)
+                    .clipToBounds()
+            ) {
+                drawWavyTrack(
+                    fraction = sliderState.coercedValueAsFraction,
+                    phase = phase.value,
+                    presence = presence.value,
+                    thumbPulse = stopPulse.pulse.value,
+                    isRtl = isRtl,
+                    activeColor = activeColor,
+                    inactiveColor = inactiveColor
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun WavePhaseLoop(engaged: Boolean, motionAllowed: Boolean, phase: Animatable<Float>) {
     LaunchedEffect(engaged, motionAllowed) {
         if (!motionAllowed) return@LaunchedEffect
         // A loop that begins at rest has nothing to finish, and the one below does
@@ -136,23 +206,15 @@ internal fun WavyTrackSlider(
             if (!engaged) break
         }
     }
+}
 
-    // 0 is the wave's resting height; WaveGeometry puts the floor there. The
-    // animation is what makes the press answer before the thumb crosses a stop.
-    // Read inside the draw lambda rather than here: reading it in composition
-    // would recompose this control on every frame of the spring, and nothing it
-    // composes depends on the value.
-    val presence = animateFloatAsState(
-        targetValue = if (engaged) 1f else 0f,
-        animationSpec = ExpressiveMotion.FastSpatial,
-        label = "wavy_slider_presence"
-    )
+private class StopPulse(
+    val pulse: Animatable<Float>,
+    val onValueChange: (Float) -> Unit
+)
 
-    val thumbScale by animateFloatAsState(
-        targetValue = if (engaged) 1.25f else 1f,
-        animationSpec = if (engaged) ExpressiveMotion.BouncySpatial else ExpressiveMotion.FastSpatial,
-        label = "wavy_slider_thumb_scale"
-    )
+@Composable
+private fun rememberStopPulse(state: SliderState, onValueChange: (Float) -> Unit): StopPulse {
     val pulse = remember { Animatable(1f) }
     var pulseJob by remember { mutableStateOf<Job?>(null) }
     var lastStop by remember { mutableStateOf(state.value) }
@@ -160,7 +222,7 @@ internal fun WavyTrackSlider(
         if (state.value.roundToInt() != lastStop.roundToInt()) lastStop = state.value
     }
     val pulseScope = rememberCoroutineScope()
-    val handleValueChange: (Float) -> Unit = { raw ->
+    val handler: (Float) -> Unit = { raw ->
         if (raw.roundToInt() != lastStop.roundToInt()) {
             lastStop = raw
             pulseJob?.cancel()
@@ -171,57 +233,28 @@ internal fun WavyTrackSlider(
         }
         onValueChange(raw)
     }
+    return remember(pulse, handler) { StopPulse(pulse, handler) }
+}
 
-    Slider(
-        state = state,
-        onValueChange = handleValueChange,
-        onValueChangeFinished = onValueChangeFinished,
-        modifier = modifier,
-        enabled = enabled,
-        interactionSource = interactionSource,
-        colors = SliderDefaults.colors(
-            thumbColor = activeColor,
-            // The wave below is the track. The default track draws a rounded
-            // bar over it, which hides the only part of this control that moves.
-            activeTrackColor = Color.Transparent,
-            inactiveTrackColor = Color.Transparent,
-            activeTickColor = Color.Transparent,
-            inactiveTickColor = Color.Transparent
-        ),
-        thumb = {
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        val scale = thumbScale * pulse.value
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .width(6.dp)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(if (enabled) activeColor else inactiveColor)
-            )
-        },
-        track = { sliderState ->
-            Canvas(
-                // The stroke's round caps overhang the track by half its width;
-                // without this they would paint into the card's padding.
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(trackHeight)
-                    .clipToBounds()
-            ) {
-                drawWavyTrack(
-                    fraction = sliderState.coercedValueAsFraction,
-                    phase = phase.value,
-                    presence = presence.value,
-                    thumbPulse = pulse.value,
-                    isRtl = isRtl,
-                    activeColor = activeColor,
-                    inactiveColor = inactiveColor
-                )
+@Composable
+private fun WavySliderThumb(
+    thumbScale: Float,
+    pulse: Animatable<Float>,
+    enabled: Boolean,
+    activeColor: Color,
+    inactiveColor: Color
+) {
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                val scale = thumbScale * pulse.value
+                scaleX = scale
+                scaleY = scale
             }
-        }
+            .width(6.dp)
+            .height(44.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(if (enabled) activeColor else inactiveColor)
     )
 }
 

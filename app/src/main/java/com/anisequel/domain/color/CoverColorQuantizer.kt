@@ -195,8 +195,8 @@ object CoverColorQuantizer {
         if (weight <= 0L) return null
         val half = weight / 2
         return (0xFF shl 24) or
-            ((((red + half) / weight).toInt()) shl 16) or
-            ((((green + half) / weight).toInt()) shl 8) or
+            (((red + half) / weight).toInt() shl 16) or
+            (((green + half) / weight).toInt() shl 8) or
             ((blue + half) / weight).toInt()
     }
 

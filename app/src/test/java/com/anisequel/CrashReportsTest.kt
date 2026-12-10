@@ -157,7 +157,7 @@ class CrashReportsTest {
         CrashReports.recordIn(directory, "report")
         File(directory, CrashReports.SESSION_FILE_NAME).writeText("session")
 
-        assertTrue(CrashReports.clearIn(directory))
+        assertTrue(CrashReports.clearAllIn(directory))
 
         assertFalse(File(directory, "last-crash.txt").exists())
         assertFalse(File(directory, CrashReports.SESSION_FILE_NAME).exists())
