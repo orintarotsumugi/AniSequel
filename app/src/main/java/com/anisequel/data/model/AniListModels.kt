@@ -574,7 +574,8 @@ data class MediaRanking(
     val context: String? = null,
     val year: Int? = null,
     val season: String? = null,
-    val allTime: Boolean? = null
+    val allTime: Boolean? = null,
+    val format: String? = null
 )
 
 @JsonClass(generateAdapter = true)

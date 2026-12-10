@@ -175,8 +175,14 @@ object DynamicThemeBuilder {
         tintStrength: Float,
         accent: Color?
     ): Pair<ColorScheme, ColorScheme> {
-        val accentArgb = accent?.toArgb()
-        val key = PaletteKey(seed.toArgb(), tintSurfaces, tintStrength, accentArgb)
+        val accentArgb = accent?.toArgb()?.or(0xFF000000.toInt())
+        val strength = (if (tintStrength.isFinite()) tintStrength else 1f).coerceIn(0f, 1f)
+        val key = PaletteKey(
+            seed.toArgb().or(0xFF000000.toInt()),
+            tintSurfaces,
+            strength,
+            accentArgb
+        )
         // Synchronized because the access-ordered map is mutated by a read: two
         // threads asking at once could otherwise reorder the eviction order while
         // iterating it. In the app every caller is the main thread.
@@ -184,9 +190,9 @@ object DynamicThemeBuilder {
             palettes[key]?.let { return it }
         }
         val (light, dark) = MaterialColorSchemes.tonalSpotPair(
-            seedArgb = seed.toArgb(),
+            seedArgb = seed.toArgb().or(0xFF000000.toInt()),
             tintSurfaces = tintSurfaces,
-            tintStrength = tintStrength,
+            tintStrength = strength,
             accentArgb = accentArgb
         )
         val generated =

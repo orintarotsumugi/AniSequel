@@ -1,6 +1,7 @@
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -15,7 +16,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +32,7 @@ import com.anisequel.domain.seasonal.SeasonalFrameRate
 import com.anisequel.domain.seasonal.SeasonalQuality
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.WavyProgressBar
 import com.anisequel.ui.components.seasonal.SeasonalScreen
 import kotlin.math.roundToInt
 
@@ -175,15 +177,23 @@ internal fun DeviceCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = {
-                    if (ceiling.bytes <= 0L) 0f
-                    else (usedBytes.toFloat() / ceiling.bytes.toFloat()).coerceIn(0f, 1f)
-                },
+            val cacheFraction = if (ceiling.bytes <= 0L) 0f
+            else (usedBytes.toFloat() / ceiling.bytes.toFloat()).coerceIn(0f, 1f)
+            val animatedCacheFraction by animateFloatAsState(
+                targetValue = cacheFraction,
+                animationSpec = ExpressiveMotion.FastSpatial,
+                label = "device_cache_fraction"
+            )
+            WavyProgressBar(
+                progress = { animatedCacheFraction },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(7.dp)
-                    .testTag("device_cache_progress")
+                    .testTag("device_cache_progress"),
+                color = if (cacheFraction >= 0.999f) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
             )
             Spacer(modifier = Modifier.height(4.dp))
             CollapsibleText(

@@ -191,6 +191,8 @@ object MaterialColorSchemes {
     /** Below this a title's colour stops looking like a theme and starts looking grey. */
     private const val MIN_PRIMARY_CHROMA: Double = 24.0
 
+    private const val MAX_PRIMARY_CHROMA: Double = 64.0
+
     /** The app's neutral blue-grey for untinted surfaces. */
     private const val BRAND_NEUTRAL_CHROMA: Double = 6.0
 
@@ -243,6 +245,31 @@ object MaterialColorSchemes {
     private const val PRIMARY_TONE_LIGHT = 40
     private const val PRIMARY_TONE_DARK = 80
 
+    private const val ACCENT_CACHE_ENTRIES = 64
+
+    private val accentRamps =
+        object : LinkedHashMap<Long, IntArray>(ACCENT_CACHE_ENTRIES, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<Long, IntArray>?
+            ): Boolean = size > ACCENT_CACHE_ENTRIES
+        }
+
+    private fun accentRampCached(seedArgb: Int, dark: Boolean): IntArray {
+        val opaque = seedArgb or 0xFF000000.toInt()
+        val key = ((opaque.toLong() and 0xFFFFFFFFL) shl 1) or (if (dark) 1L else 0L)
+        synchronized(accentRamps) {
+            accentRamps[key]?.let { return it }
+            val palette = primaryPalette(Hct.fromInt(opaque))
+            val ramp = if (dark) {
+                intArrayOf(palette.tone(90), palette.tone(PRIMARY_TONE_DARK), palette.tone(60))
+            } else {
+                intArrayOf(palette.tone(20), palette.tone(PRIMARY_TONE_LIGHT), palette.tone(60))
+            }
+            accentRamps[key] = ramp
+            return ramp
+        }
+    }
+
     /**
      * The colour a cover seed produces as the app's accent.
      *
@@ -257,7 +284,7 @@ object MaterialColorSchemes {
      * the image loaded.
      */
     fun accentFor(seedArgb: Int, dark: Boolean): Int =
-        primaryPalette(Hct.fromInt(seedArgb)).tone(if (dark) PRIMARY_TONE_DARK else PRIMARY_TONE_LIGHT)
+        accentRampCached(seedArgb, dark)[1]
 
     /**
      * The accent as three tones of the seed's own palette, for a gradient.
@@ -274,14 +301,8 @@ object MaterialColorSchemes {
      * through it. Contrast at the ends is not load-bearing - the foreground beside
      * the swatch is drawn on the card, not on the gradient.
      */
-    fun accentRamp(seedArgb: Int, dark: Boolean): IntArray {
-        val palette = primaryPalette(Hct.fromInt(seedArgb))
-        return if (dark) {
-            intArrayOf(palette.tone(90), palette.tone(PRIMARY_TONE_DARK), palette.tone(60))
-        } else {
-            intArrayOf(palette.tone(20), palette.tone(PRIMARY_TONE_LIGHT), palette.tone(60))
-        }
-    }
+    fun accentRamp(seedArgb: Int, dark: Boolean): IntArray =
+        accentRampCached(seedArgb, dark).copyOf()
 
     /**
      * The primary palette for [seed] - the hue and chroma rules in one place, so
@@ -292,7 +313,7 @@ object MaterialColorSchemes {
         if (seed.chroma < MIN_USABLE_CHROMA) {
             return TonalPalette(BRAND_HUE, MIN_PRIMARY_CHROMA)
         }
-        return TonalPalette(seed.hue, maxOf(seed.chroma, MIN_PRIMARY_CHROMA))
+        return TonalPalette(seed.hue, seed.chroma.coerceIn(MIN_PRIMARY_CHROMA, MAX_PRIMARY_CHROMA))
     }
 
     /**
@@ -419,7 +440,7 @@ object MaterialColorSchemes {
         tintStrength: Float,
         accentArgb: Int?
     ): Palettes {
-        val strength = tintStrength.coerceIn(0f, 1f).toDouble()
+        val strength = (if (tintStrength.isFinite()) tintStrength else 1f).coerceIn(0f, 1f).toDouble()
         val seed = Hct.fromInt(seedArgb)
         val primary = primaryPalette(seed)
         val primaryChroma = primary.chroma
@@ -432,7 +453,7 @@ object MaterialColorSchemes {
 
         val tertiary = accentPalette(accentArgb, hue, primaryChroma) ?: TonalPalette(
             ColorMath.sanitizeDegrees(hue + 60.0),
-            primaryChroma
+            primaryChroma.coerceIn(MIN_PRIMARY_CHROMA, MAX_TERTIARY_CHROMA)
         )
         // The error palette is fixed in Material 3 - red means error in every
         // scheme, and deriving it from a red cover would make an error state
@@ -448,7 +469,7 @@ object MaterialColorSchemes {
             // one, so the tint is capped where it stops reading as a backdrop.
             lerpDouble(
                 BRAND_NEUTRAL_CHROMA,
-                (primaryChroma / 8.0).coerceIn(
+                (primaryChroma / 4.0).coerceIn(
                     MIN_TINTED_NEUTRAL_CHROMA,
                     MAX_TINTED_NEUTRAL_CHROMA
                 ),

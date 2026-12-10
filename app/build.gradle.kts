@@ -6,8 +6,8 @@
  * from gradle.properties here - they are asserted to match by
  * `VersionBaselineTest`, which is what keeps the two copies honest.
  */
-val BASELINE_VERSION_NAME = "3.0.2"
-val BASELINE_VERSION_CODE = 736
+val BASELINE_VERSION_NAME = "3.0.3"
+val BASELINE_VERSION_CODE = 737
 
 plugins {
   alias(libs.plugins.android.application)
@@ -32,6 +32,15 @@ android {
   // its runtime behaviour changes are separate decisions, and the second one
   // needs the Android 17 behaviour review that this change does not make.
   compileSdk { version = release(37) }
+
+  sourceSets {
+    getByName("main") {
+      val gifFolder = rootProject.file("gif -for pull to refresh customs")
+      if (gifFolder.isDirectory) {
+        assets.srcDir(gifFolder)
+      }
+    }
+  }
 
   defaultConfig {
     // The identity every installed copy already answers to, and the one the

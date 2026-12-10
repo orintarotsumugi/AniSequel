@@ -11,18 +11,30 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.Stroke
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.anisequel.data.repository.CustomRefreshGifStore
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.domain.ui.RefreshAnimationStyle
+import com.anisequel.domain.ui.RefreshGifSelection
+import com.anisequel.ui.theme.LocalCustomRefreshGif
+import java.io.File
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.writeSilhouette
 import com.anisequel.ui.components.rememberIsResumed
@@ -69,13 +81,30 @@ fun RefreshAnimationRenderer(
     style: RefreshAnimationStyle,
     progress: () -> Float,
     refreshing: () -> Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    customGifScale: Float? = null
 ) {
     // Read unconditionally, before the branch below: `rememberIsResumed`
     // owns remembered state, and a `remember` reached only when the
     // short-circuit lets it through changes the composition shape between
     // refreshes. The gate is a value, never a conditional call.
     val resumed = rememberIsResumed()
+    if (style == RefreshAnimationStyle.CUSTOM_GIF) {
+        val config = LocalCustomRefreshGif.current
+        val selection = config.selection
+        if (selection != null && resumed && ExpressiveMotion.speed != MotionStyle.INSTANT) {
+            CustomRefreshGifFigure(
+                selection = selection,
+                userScale = customGifScale ?: config.scale,
+                progress = progress,
+                refreshing = refreshing,
+                modifier = modifier
+            )
+        } else {
+            StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
+        }
+        return
+    }
     val animated = refreshing() &&
         ExpressiveMotion.speed != MotionStyle.INSTANT &&
         resumed
@@ -114,6 +143,50 @@ private fun AnimatedRefreshFigure(
         label = "refresh_figure_spin"
     )
     RefreshFigureCanvas(style, progress, refreshing, phaseDegrees = { phase }, modifier)
+}
+
+@Composable
+private fun CustomRefreshGifFigure(
+    selection: RefreshGifSelection,
+    userScale: Float,
+    progress: () -> Float,
+    refreshing: () -> Boolean,
+    modifier: Modifier
+) {
+    val context = LocalContext.current
+    var file by remember(selection) { mutableStateOf<File?>(null) }
+    var failed by remember(selection) { mutableStateOf(false) }
+
+    LaunchedEffect(selection) {
+        file = CustomRefreshGifStore.resolveFile(context, selection)
+    }
+
+    val resolvedFile = file
+    if (failed || resolvedFile == null) {
+        StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
+        return
+    }
+
+    val request = remember(resolvedFile) {
+        ImageRequest.Builder(context)
+            .data(resolvedFile)
+            .crossfade(false)
+            .build()
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = modifier.graphicsLayer {
+            val pull = progress().coerceIn(0f, 1f)
+            val eased = 1f - (1f - pull) * (1f - pull)
+            val pullScale = if (refreshing()) 1f else 0.72f + 0.28f * eased
+            val scale = userScale * pullScale
+            scaleX = scale
+            scaleY = scale
+        },
+        onError = { failed = true }
+    )
 }
 
 /**
@@ -169,7 +242,8 @@ private fun morphFor(style: RefreshAnimationStyle): Morph? = when (style) {
     RefreshAnimationStyle.FLOWER -> Morph(MaterialShapes.Flower, MaterialShapes.Flower)
     RefreshAnimationStyle.PIXEL_CAT,
     RefreshAnimationStyle.PIXEL_DOG,
-    RefreshAnimationStyle.PIXEL_BALL -> null
+    RefreshAnimationStyle.PIXEL_BALL,
+    RefreshAnimationStyle.CUSTOM_GIF -> null
 }
 
 /**

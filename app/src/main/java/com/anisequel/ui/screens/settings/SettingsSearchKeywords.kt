@@ -21,6 +21,8 @@ internal val settingsPageKeywords = mapOf(
     SettingsPage.TYPE_AND_DISPLAY to "font text size reading accessibility scale " +
         "title scroll dpi density display size automatic manual ui zoom bigger " +
         "smaller device panel presets exact",
+    SettingsPage.APP_LOGO to "logo icon picture photo image custom app icon " +
+        "home screen shortcut crop circle square avatar",
     SettingsPage.JOKES to "ani chan jokes pill humour humor top bottom edge " +
         "everywhere scope position placement",
     SettingsPage.SEASONAL to "snow petals leaves seasonal sky animation " +

@@ -691,6 +691,46 @@ val MediaNode.rankingList: List<MediaRanking> get() = rankings ?: emptyList()
  */
 val MediaNode.hasRankings: Boolean get() = rankingList.any { it.rank != null }
 
+private val MediaRanking.displayPriority: Int
+    get() {
+        val rated = type.equals("RATED", ignoreCase = true)
+        return when {
+            allTime == true -> if (rated) 0 else 1
+            !season.isNullOrBlank() -> if (rated) 2 else 3
+            year != null -> if (rated) 4 else 5
+            else -> if (rated) 8 else 9
+        }
+    }
+
+val MediaNode.displayRankings: List<MediaRanking>
+    get() = rankingList
+        .filter { it.rank != null }
+        .distinctBy { listOf(it.type, it.year, it.season, it.allTime) }
+        .sortedBy { it.displayPriority }
+
+val MediaRanking.scopedContext: String
+    get() {
+        val base = context?.takeIf { it.isNotBlank() } ?: "Ranked"
+        val suffix = when {
+            allTime == true ->
+                if (base.contains("all time", ignoreCase = true)) null else "all time"
+            !season.isNullOrBlank() -> {
+                val seasonName = season.lowercase(Locale.ROOT)
+                    .replaceFirstChar { it.uppercase(Locale.ROOT) }
+                val scope = listOfNotNull(seasonName, year?.toString()).joinToString(" ")
+                if (base.contains(seasonName, ignoreCase = true) ||
+                    (year != null && base.contains(year.toString()))
+                ) null else scope
+            }
+            year != null -> if (base.contains(year.toString())) null else year.toString()
+            else -> null
+        }
+        return if (suffix == null) base else "$base · $suffix"
+    }
+
+val MediaRanking.rankLabel: String?
+    get() = rank?.let { "#$it $scopedContext" }
+
 /**
  * Whether this title has a progress card worth drawing.
  *
@@ -742,12 +782,7 @@ val MediaNode.alternativeTitleRows: List<Pair<String, String>>
 
 /** AniList's best ranking for this entry, formatted, or null. */
 val MediaNode.topRankingLabel: String?
-    get() {
-        val best = rankingList.firstOrNull { it.rank != null } ?: return null
-        val rank = best.rank ?: return null
-        val context = best.context?.takeIf { it.isNotBlank() } ?: "Ranked"
-        return "#$rank $context"
-    }
+    get() = displayRankings.firstOrNull()?.rankLabel
 
 /** The most relevant thematic tags, highest ranked first. */
 val MediaNode.rankedTags: List<String>

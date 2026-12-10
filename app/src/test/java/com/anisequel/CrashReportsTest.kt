@@ -135,6 +135,35 @@ class CrashReportsTest {
     }
 
     @Test
+    fun `session sections ride after the stack without stealing the headline`() {
+        val report = CrashReports.buildReport(
+            header = header,
+            threadName = "main",
+            throwable = IllegalStateException("boom"),
+            trailingSections = "Session frame health\n  [ERROR] stalled"
+        )
+
+        assertEquals(
+            "java.lang.IllegalStateException: boom",
+            CrashReports.headline(report)
+        )
+        assertTrue(report.indexOf("IllegalStateException") < report.indexOf("Session frame health"))
+        assertTrue("[ERROR] stalled" in report)
+    }
+
+    @Test
+    fun `clearing removes the session file beside the crash`() {
+        val directory = temporaryFolder.newFolder("both-files")
+        CrashReports.recordIn(directory, "report")
+        File(directory, CrashReports.SESSION_FILE_NAME).writeText("session")
+
+        assertTrue(CrashReports.clearIn(directory))
+
+        assertFalse(File(directory, "last-crash.txt").exists())
+        assertFalse(File(directory, CrashReports.SESSION_FILE_NAME).exists())
+    }
+
+    @Test
     fun `a pathological trace is truncated at the head`() {
         // A thousand frames is a few hundred characters more than any real trace and
         // comfortably past the cap, so this exercises the truncation branch rather

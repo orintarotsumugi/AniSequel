@@ -147,6 +147,7 @@ internal fun SettingsPageContent(
             viewer = viewer,
             onOpenInbox = onOpenNotifications
         )
+        SettingsPage.APP_LOGO -> AppLogoSettingsPage()
         SettingsPage.UPDATES -> UpdatesSettingsTab(changelogRepository = changelogRepository)
         SettingsPage.ABOUT -> InfoSettingsTab(
             pageTitle = page.title,

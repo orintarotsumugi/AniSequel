@@ -142,6 +142,28 @@ class RefreshAnimationWiringTest {
         assertTrue(settings.contains("refreshAnimationStyle: RefreshAnimationStyle"))
     }
 
+    @Test
+    fun `the custom gif pick reaches every indicator through the same stores`() {
+        assertTrue(
+            "the renderer must read the published gif config",
+            source("ui/components/refresh/RefreshAnimationRenderer.kt")
+                .contains("LocalCustomRefreshGif")
+        )
+        assertTrue(
+            "MainActivity must publish the stored gif selection",
+            source("MainActivity.kt").contains("LocalCustomRefreshGif provides")
+        )
+        val section = source("ui/screens/settings/RefreshAnimationSection.kt")
+        assertTrue(section.contains("CustomRefreshGifStore.importGif"))
+        assertTrue(section.contains("setRefreshGifSelection"))
+        assertTrue(section.contains("setRefreshGifScale"))
+        assertTrue(section.contains("refresh_gif_scale"))
+
+        val prefs = source("data/repository/ThemePreferences.kt")
+        assertTrue(prefs.contains("fun setRefreshGifSelection"))
+        assertTrue(prefs.contains("fun setRefreshGifScale"))
+    }
+
     private fun findProjectRoot(): File {
         var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (!File(candidate, "gradle.properties").isFile) {
