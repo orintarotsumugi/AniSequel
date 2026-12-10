@@ -14,6 +14,7 @@ import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.Locale
 
 object CustomRefreshGifStore {
 
@@ -63,7 +64,10 @@ object CustomRefreshGifStore {
         return (root + nested)
             .filter { it.endsWith(".gif", ignoreCase = true) }
             .distinct()
-            .sortedBy { it.lowercase() }
+            // Locale.ROOT, for the same reason every token fold in the app
+            // pins it: the default-locale lowercase is the Turkish-"I" bug
+            // this codebase has already shipped and fixed elsewhere.
+            .sortedBy { it.lowercase(Locale.ROOT) }
     }
 
     suspend fun resolveFile(context: Context, selection: RefreshGifSelection): File? =

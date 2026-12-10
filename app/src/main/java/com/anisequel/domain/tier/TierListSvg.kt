@@ -75,7 +75,20 @@ object TierListSvg {
         candidates: List<TierCandidate>,
         embeddedPosters: Map<Int, String> = emptyMap(),
         palette: Palette = Palette(),
-        display: TierDisplay = TierDisplay()
+        display: TierDisplay = TierDisplay(),
+        /**
+         * The heading's own choices, which used to be absent here: the writer
+         * drew the title at a fixed size in a fixed face even when the reader
+         * had hidden it, grown it, or changed its face for the PNG - so the
+         * "lossless" export was the one format that ignored the heading
+         * settings entirely. Every parameter defaults to the writer's
+         * original behaviour, so existing callers keep byte-identical output.
+         */
+        showHeading: Boolean = true,
+        headingFontFamily: String = HEADING_FONT_STACK,
+        headingScale: Float = 1f,
+        headingCentered: Boolean = false,
+        headingHeight: Float = 84f
     ): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n")
         append("<svg xmlns=\"http://www.w3.org/2000/svg\" ")
@@ -86,205 +99,270 @@ object TierListSvg {
 
         append("  <rect width=\"100%\" height=\"100%\"").color("fill", palette.background).append("/>\n")
 
-        // Heading. The title is the one text in the document whose length nobody
-        // chose, so it is clipped to the page rather than allowed to widen it.
-        // The comment here always claimed this; the writer then emitted the raw
-        // string with no clip at all, so a long list name ran off the right edge
-        // and was cut by the viewport instead of by the document.
-        //
-        // A clip rather than an ellipsis because this layer has no text metrics:
-        // measuring a string is an Android API, and this file is deliberately
-        // free of Android imports. A clip is also what a vector document should
-        // do - the full title is still in the file for a search or a screen
-        // reader, and a viewer that wants to reflow it can.
-        append("  <defs>\n")
-        append("    <clipPath id=\"heading-clip\">\n")
-        append("      <rect x=\"").append(num(PADDING)).append("\" y=\"").append(num(PADDING - 12f))
-            .append("\" width=\"").append(num((layout.width - PADDING * 2f).coerceAtLeast(1f)))
-            .append("\" height=\"84\"/>\n")
-        append("    </clipPath>\n")
-        append("  </defs>\n")
-        append("  <g clip-path=\"url(#heading-clip)\">\n")
-
-        append("    <text x=\"").append(num(PADDING)).append("\" y=\"").append(num(PADDING + 34f))
-            .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
-            .append("font-size=\"26\" font-weight=\"700\"").color("fill", palette.headingText)
-            .append(" xml:space=\"preserve\">").append(escape(layout.title)).append("</text>\n")
-
-        layout.subtitle?.let { subtitle ->
-            append("    <text x=\"").append(num(PADDING)).append("\" y=\"").append(num(PADDING + 58f))
-                .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
-                .append("font-size=\"14\"").color("fill", palette.subheadingText)
-                .append(">").append(escape(subtitle)).append("</text>\n")
+        if (showHeading) {
+            appendHeading(
+                layout = layout,
+                palette = palette,
+                fontFamily = headingFontFamily,
+                scale = headingScale,
+                centered = headingCentered,
+                height = headingHeight
+            )
         }
-        append("  </g>\n")
 
-        val tierById = tiers.associateBy { it.id }
         // One map rather than `firstOrNull` per tile: a 300-title board did
         // 300 x 300 comparisons inside the builder, and the layout after it is
         // otherwise linear.
         val candidateById = candidates.associateBy { it.mediaId }
-
+        // A row whose tier has been deleted since the layout was computed is not
+        // drawn at all - drawing it would resurrect a tier the person removed a
+        // second ago - so the caller's own list decides which rows exist.
+        val liveTierIds = tiers.mapTo(HashSet()) { it.id }
         layout.rows.forEachIndexed { index, row ->
-            if (tierById[row.tierId] == null) {
-                // A row whose tier has been deleted since the layout was computed.
-                // Drawing it anyway would resurrect a tier the person removed a
-                // second ago.
-                return@forEachIndexed
-            }
-            append("  <g>\n")
-            append("    <rect x=\"").append(num(row.x)).append("\" y=\"").append(num(row.y))
-                .append("\" width=\"").append(num(row.width)).append("\" height=\"").append(num(row.height))
-                .append("\" rx=\"10\"").color("fill", row.colorArgb, alpha = 0.92f).append("/>\n")
-
-            // The number the row holds, under its label - the same pair the board
-            // and the PNG exporter draw. It was missing here, so the one export
-            // that is supposed to be the lossless copy of the screen was also the
-            // one with no answer to "how many are in S".
-            //
-            // Counted geometrically, from the layout, rather than from the
-            // assignment: the caller may have handed over a filtered assignment,
-            // and the layout is the only thing that knows what is actually in the
-            // document being written - the same rule `drawRows` uses for the PNG.
-            val count = layout.items.count { it.y >= row.y && it.bottom <= row.bottom }
-
-            // The label is clipped to its gutter for the same reason the title is
-            // clipped to the page: a tier can be renamed to 24 characters, which
-            // does not fit an 84-unit gutter at 20pt. The PNG exporter ellipsizes
-            // against the gutter; this renderer cannot measure, so it cuts at the
-            // same edge instead of letting the name spill over the posters.
-            //
-            // Keyed by row position, not by tier id: an id round-tripped from
-            // storage is arbitrary text and need not be a legal XML id, while the
-            // index is unique and always numeric-safe.
-            val labelClip = "row-$index"
-            append("    <clipPath id=\"").append(labelClip).append("\">\n")
-            append("      <rect x=\"").append(num(row.x + LABEL_INSET))
-                .append("\" y=\"").append(num(row.y))
-                .append("\" width=\"").append(num(LABEL_GUTTER - LABEL_INSET * 2f))
-                .append("\" height=\"").append(num(row.height)).append("\"/>\n")
-            append("    </clipPath>\n")
-            append("    <g clip-path=\"url(#").append(labelClip).append(")\">\n")
-
-            // The label sits in the gutter and is vertically centred on the row,
-            // which is what makes a short row and a tall row read as the same
-            // control. With a count under it the pair is centred together; a
-            // single baseline for both cases would leave the label high in an
-            // empty row and the count half outside a full one.
-            //
-            // The two offsets are the PNG exporter's own: `drawRows` puts the
-            // label at `centreY - 2` with a count and `centreY + 7` without, so
-            // the same list exported either way does not shift its letters by a
-            // couple of units when the formats are compared side by side.
-            val centerY = row.y + row.height / 2f
-            val labelY = centerY + if (count > 0) LABEL_WITH_COUNT_SHIFT else LABEL_WITHOUT_COUNT_SHIFT
-            // The same choice the Compose gutter makes, from the same function:
-            // the point of the exporter is that a shared picture and a
-            // screenshot of the board do not disagree about the label.
-            val labelInk = palette.labelText ?: tierLabelInk(row.colorArgb)
-            append("      <text x=\"").append(num(row.x + LABEL_GUTTER / 2f)).append("\" y=\"").append(num(labelY))
-                .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
-                .append("font-size=\"").append(LABEL_FONT_SIZE).append("\" font-weight=\"700\" ")
-                .append("text-anchor=\"middle\"").color("fill", labelInk)
-                .append(">").append(escape(row.label)).append("</text>\n")
-            if (count > 0) {
-                append("      <text x=\"").append(num(row.x + LABEL_GUTTER / 2f))
-                    .append("\" y=\"").append(num(labelY + LABEL_COUNT_LINE_HEIGHT))
-                    .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
-                    .append("font-size=\"11\" text-anchor=\"middle\"")
-                    // Full ink: 0.82 of the chosen ink put violet and indigo back
-                    // under the floor the choice exists to clear.
-                    .color("fill", labelInk)
-                    .append(">").append(count).append("</text>\n")
-            }
-            append("    </g>\n")
-            append("  </g>\n")
+            if (row.tierId !in liveTierIds) return@forEachIndexed
+            appendRow(row, index, layout, palette)
         }
 
         layout.items.forEach { box ->
-            val candidate = candidateById[box.mediaId]
-            // Read from the layout, never re-derived. `box.height` is poster
-            // *plus caption*, so multiplying it by 1.5 inflated every poster by
-            // 86% and dropped the caption baseline inside the artwork.
-            val posterHeightForBox = box.posterHeight
-            // The same fraction the Compose board and the PNG exporter use. A
-            // literal 8 here was a fifth of a 40-unit tile and a twelfth of a
-            // 96-unit one, so the SVG's covers were visibly rounder than the
-            // board's at every size but the default.
-            val corner = tierTileCornerRadius(box.width)
-            // Defined once per tile and used by both the artwork and the
-            // on-cover scrim. The id is prefixed because an XML id cannot start
-            // with a digit.
-            val clipId = "tile-${box.mediaId}"
-
-            append("  <g>\n")
-            append("    <clipPath id=\"").append(clipId).append("\">\n")
-            append("      <rect x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
-                .append("\" width=\"").append(num(box.width)).append("\" height=\"")
-                .append(num(posterHeightForBox)).append("\" rx=\"").append(num(corner)).append("\"/>\n")
-            append("    </clipPath>\n")
-            append("    <rect x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
-                .append("\" width=\"").append(num(box.width)).append("\" height=\"").append(num(posterHeightForBox))
-                .append("\" rx=\"").append(num(corner)).append("\"")
-                .color("fill", palette.tileFill).append("/>\n")
-
-            embeddedPosters[box.mediaId]?.let { dataUri ->
-                // `<image>` has no corner radius, so the artwork used to cover the
-                // rounded rect underneath with square corners - the SVG was the
-                // only renderer whose covers were not rounded at all. Clipping to
-                // the same rect is what makes the three renderers agree.
-                append("    <image x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
-                    .append("\" width=\"").append(num(box.width)).append("\" height=\"").append(num(posterHeightForBox))
-                    .append("\" preserveAspectRatio=\"xMidYMid slice\" ")
-                    .append("clip-path=\"url(#").append(clipId).append(")\" ")
-                    .append("href=\"").append(escape(dataUri)).append("\"/>\n")
-            }
-
-            // A hairline over the artwork edge, drawn after the image exactly as
-            // the PNG exporter draws it. Without it a poster that happens to be
-            // the same value as the tile fill dissolves into the board, and every
-            // cover loses the defined edge the screen gives it.
-            append("    <rect x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
-                .append("\" width=\"").append(num(box.width)).append("\" height=\"").append(num(posterHeightForBox))
-                .append("\" rx=\"").append(num(corner)).append("\" fill=\"none\" stroke-width=\"1\"")
-                .color("stroke", palette.tileStroke).append("/>\n")
-
-            if (display.showTitles && candidate != null) {
-                val caption = escape(tierCaption(candidate.title, display.titleLength))
-                when (display.titlePosition) {
-                    TierTitlePosition.UNDER_COVER -> {
-                        append("    <text x=\"").append(num(box.x + box.width / 2f))
-                            .append("\" y=\"").append(num(box.y + posterHeightForBox + 18f))
-                            .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
-                            .append("font-size=\"11\" text-anchor=\"middle\"")
-                            .color("fill", palette.captionText)
-                            .append(">").append(caption).append("</text>\n")
-                    }
-                    TierTitlePosition.ON_COVER -> {
-                        // A scrim rather than a solid band, matching the board's
-                        // gradient closely enough for a vector file: a flat
-                        // strip across the top of every cover reads as a table.
-                        append("    <rect x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
-                            .append("\" width=\"").append(num(box.width)).append("\" height=\"28\"")
-                            .append(" fill=\"#000000\" fill-opacity=\"0.55\"")
-                            .append(" clip-path=\"url(#").append(clipId).append(")\"/>\n")
-                        append("    <text x=\"").append(num(box.x + box.width / 2f))
-                            .append("\" y=\"").append(num(box.y + 15f))
-                            .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
-                            .append("font-size=\"11\" text-anchor=\"middle\"")
-                            // White, not the gutter's ink: this caption sits on
-                            // the 55%-black scrim above the cover, where the row
-                            // label's choice of ink has nothing to say.
-                            .color("fill", TIER_LABEL_INK_LIGHT)
-                            .append(">").append(caption).append("</text>\n")
-                    }
-                }
-            }
-            append("  </g>\n")
+            appendTile(box, palette, display, candidateById, embeddedPosters)
         }
 
         append("</svg>\n")
     }
+
+    /**
+     * The heading, clipped to the page rather than allowed to widen it.
+     *
+     * The title is the one text in the document whose length nobody chose. The
+     * comment here always claimed this; the writer then emitted the raw string
+     * with no clip at all, so a long list name ran off the right edge and was cut
+     * by the viewport instead of by the document.
+     *
+     * A clip rather than an ellipsis because this layer has no text metrics:
+     * measuring a string is an Android API, and this file is deliberately free of
+     * Android imports. A clip is also what a vector document should do - the full
+     * title is still in the file for a search or a screen reader, and a viewer
+     * that wants to reflow it can.
+     */
+    private fun StringBuilder.appendHeading(
+        layout: TierListLayout,
+        palette: Palette,
+        fontFamily: String,
+        scale: Float,
+        centered: Boolean,
+        height: Float
+    ) {
+        // A centred heading clips to the whole page width; a left one to the
+        // text column between the margins, as before.
+        val clipX = if (centered) 0f else PADDING
+        val clipWidth = if (centered) layout.width else layout.width - PADDING * 2f
+        val headingX = if (centered) layout.width / 2f else PADDING
+        val anchor = if (centered) " text-anchor=\"middle\"" else ""
+        append("  <defs>\n")
+        append("    <clipPath id=\"heading-clip\">\n")
+        append("      <rect x=\"").append(num(clipX)).append("\" y=\"").append(num(PADDING - 12f))
+            .append("\" width=\"").append(num(clipWidth.coerceAtLeast(1f)))
+            .append("\" height=\"").append(num(height)).append("\"/>\n")
+        append("    </clipPath>\n")
+        append("  </defs>\n")
+        append("  <g clip-path=\"url(#heading-clip)\">\n")
+
+        // Baselines scale from the writer's original positions (58 and 82 at
+        // scale 1), so the default document is unchanged and a grown heading
+        // grows from the same margin the PNG grows from.
+        append("    <text x=\"").append(num(headingX)).append("\" y=\"")
+            .append(num(PADDING + 34f * scale))
+            .append("\" font-family=\"").append(escape(fontFamily)).append("\" ")
+            .append("font-size=\"").append(num(26f * scale)).append("\" font-weight=\"700\"")
+            .append(anchor).color("fill", palette.headingText)
+            .append(" xml:space=\"preserve\">").append(escape(layout.title)).append("</text>\n")
+
+        layout.subtitle?.let { subtitle ->
+            append("    <text x=\"").append(num(headingX)).append("\" y=\"")
+                .append(num(PADDING + 58f * scale))
+                .append("\" font-family=\"").append(escape(fontFamily)).append("\" ")
+                .append("font-size=\"").append(num(14f * scale)).append("\"")
+                .append(anchor).color("fill", palette.subheadingText)
+                .append(">").append(escape(subtitle)).append("</text>\n")
+        }
+        append("  </g>\n")
+    }
+
+    /**
+     * One tier row: its colour wash, its label in the gutter and the count under
+     * it.
+     *
+     * Counted geometrically, from the layout, rather than from the assignment:
+     * the caller may have handed over a filtered assignment, and the layout is
+     * the only thing that knows what is actually in the document being written -
+     * the same rule `drawRows` uses for the PNG.
+     */
+    private fun StringBuilder.appendRow(
+        row: TierRowBox,
+        index: Int,
+        layout: TierListLayout,
+        palette: Palette
+    ) {
+        append("  <g>\n")
+        append("    <rect x=\"").append(num(row.x)).append("\" y=\"").append(num(row.y))
+            .append("\" width=\"").append(num(row.width)).append("\" height=\"").append(num(row.height))
+            .append("\" rx=\"10\"").color("fill", row.colorArgb, alpha = 0.92f).append("/>\n")
+
+        // The number the row holds, under its label - the same pair the board
+        // and the PNG exporter draw. It was missing here, so the one export
+        // that is supposed to be the lossless copy of the screen was also the
+        // one with no answer to "how many are in S".
+        //
+        // Counted geometrically, from the layout, rather than from the
+        // assignment: the caller may have handed over a filtered assignment,
+        // and the layout is the only thing that knows what is actually in the
+        // document being written - the same rule `drawRows` uses for the PNG.
+        val count = layout.items.count { it.y >= row.y && it.bottom <= row.bottom }
+
+        // The label is clipped to its gutter for the same reason the title is
+        // clipped to the page: a tier can be renamed to 24 characters, which
+        // does not fit an 84-unit gutter at 20pt. The PNG exporter ellipsizes
+        // against the gutter; this renderer cannot measure, so it cuts at the
+        // same edge instead of letting the name spill over the posters.
+        //
+        // Keyed by row position, not by tier id: an id round-tripped from
+        // storage is arbitrary text and need not be a legal XML id, while the
+        // index is unique and always numeric-safe.
+        val labelClip = "row-$index"
+        append("    <clipPath id=\"").append(labelClip).append("\">\n")
+        append("      <rect x=\"").append(num(row.x + LABEL_INSET))
+            .append("\" y=\"").append(num(row.y))
+            .append("\" width=\"").append(num(LABEL_GUTTER - LABEL_INSET * 2f))
+            .append("\" height=\"").append(num(row.height)).append("\"/>\n")
+        append("    </clipPath>\n")
+        append("    <g clip-path=\"url(#").append(labelClip).append(")\">\n")
+
+        // The label sits in the gutter and is vertically centred on the row,
+        // which is what makes a short row and a tall row read as the same
+        // control. With a count under it the pair is centred together; a
+        // single baseline for both cases would leave the label high in an
+        // empty row and the count half outside a full one.
+        //
+        // The two offsets are the PNG exporter's own: `drawRows` puts the
+        // label at `centreY - 2` with a count and `centreY + 7` without, so
+        // the same list exported either way does not shift its letters by a
+        // couple of units when the formats are compared side by side.
+        val centerY = row.y + row.height / 2f
+        val labelY = centerY + if (count > 0) LABEL_WITH_COUNT_SHIFT else LABEL_WITHOUT_COUNT_SHIFT
+        // The same choice the Compose gutter makes, from the same function:
+        // the point of the exporter is that a shared picture and a
+        // screenshot of the board do not disagree about the label.
+        val labelInk = palette.labelText ?: tierLabelInk(row.colorArgb)
+        append("      <text x=\"").append(num(row.x + LABEL_GUTTER / 2f)).append("\" y=\"").append(num(labelY))
+            .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
+            .append("font-size=\"").append(LABEL_FONT_SIZE).append("\" font-weight=\"700\" ")
+            .append("text-anchor=\"middle\"").color("fill", labelInk)
+            .append(">").append(escape(row.label)).append("</text>\n")
+        if (count > 0) {
+            append("      <text x=\"").append(num(row.x + LABEL_GUTTER / 2f))
+                .append("\" y=\"").append(num(labelY + LABEL_COUNT_LINE_HEIGHT))
+                .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
+                .append("font-size=\"11\" text-anchor=\"middle\"")
+                // Full ink: 0.82 of the chosen ink put violet and indigo back
+                // under the floor the choice exists to clear.
+                .color("fill", labelInk)
+                .append(">").append(count).append("</text>\n")
+        }
+        append("    </g>\n")
+        append("  </g>\n")
+    }
+
+    /** One poster: its clipped artwork, a hairline edge and the caption. */
+    private fun StringBuilder.appendTile(
+        box: TierItemBox,
+        palette: Palette,
+        display: TierDisplay,
+        candidateById: Map<Int, TierCandidate>,
+        embeddedPosters: Map<Int, String>
+    ) {
+        val candidate = candidateById[box.mediaId]
+        // Read from the layout, never re-derived. `box.height` is poster
+        // *plus caption*, so multiplying it by 1.5 inflated every poster by
+        // 86% and dropped the caption baseline inside the artwork.
+        val posterHeightForBox = box.posterHeight
+        // The same fraction the Compose board and the PNG exporter use. A
+        // literal 8 here was a fifth of a 40-unit tile and a twelfth of a
+        // 96-unit one, so the SVG's covers were visibly rounder than the
+        // board's at every size but the default.
+        val corner = tierTileCornerRadius(box.width)
+        // Defined once per tile and used by both the artwork and the
+        // on-cover scrim. The id is prefixed because an XML id cannot start
+        // with a digit.
+        val clipId = "tile-${box.mediaId}"
+
+        append("  <g>\n")
+        append("    <clipPath id=\"").append(clipId).append("\">\n")
+        append("      <rect x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
+            .append("\" width=\"").append(num(box.width)).append("\" height=\"")
+            .append(num(posterHeightForBox)).append("\" rx=\"").append(num(corner)).append("\"/>\n")
+        append("    </clipPath>\n")
+        append("    <rect x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
+            .append("\" width=\"").append(num(box.width)).append("\" height=\"").append(num(posterHeightForBox))
+            .append("\" rx=\"").append(num(corner)).append("\"")
+            .color("fill", palette.tileFill).append("/>\n")
+
+        embeddedPosters[box.mediaId]?.let { dataUri ->
+            // `<image>` has no corner radius, so the artwork used to cover the
+            // rounded rect underneath with square corners - the SVG was the
+            // only renderer whose covers were not rounded at all. Clipping to
+            // the same rect is what makes the three renderers agree.
+            append("    <image x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
+                .append("\" width=\"").append(num(box.width)).append("\" height=\"").append(num(posterHeightForBox))
+                .append("\" preserveAspectRatio=\"xMidYMid slice\" ")
+                .append("clip-path=\"url(#").append(clipId).append(")\" ")
+                .append("href=\"").append(escape(dataUri)).append("\"/>\n")
+        }
+
+        // A hairline over the artwork edge, drawn after the image exactly as
+        // the PNG exporter draws it. Without it a poster that happens to be
+        // the same value as the tile fill dissolves into the board, and every
+        // cover loses the defined edge the screen gives it.
+        append("    <rect x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
+            .append("\" width=\"").append(num(box.width)).append("\" height=\"").append(num(posterHeightForBox))
+            .append("\" rx=\"").append(num(corner)).append("\" fill=\"none\" stroke-width=\"1\"")
+            .color("stroke", palette.tileStroke).append("/>\n")
+
+        if (display.showTitles && candidate != null) {
+            val caption = escape(tierCaption(candidate.title, display.titleLength))
+            when (display.titlePosition) {
+                TierTitlePosition.UNDER_COVER -> {
+                    append("    <text x=\"").append(num(box.x + box.width / 2f))
+                        .append("\" y=\"").append(num(box.y + posterHeightForBox + 18f))
+                        .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
+                        .append("font-size=\"11\" text-anchor=\"middle\"")
+                        .color("fill", palette.captionText)
+                        .append(">").append(caption).append("</text>\n")
+                }
+                TierTitlePosition.ON_COVER -> {
+                    // A scrim rather than a solid band, matching the board's
+                    // gradient closely enough for a vector file: a flat
+                    // strip across the top of every cover reads as a table.
+                    append("    <rect x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
+                        .append("\" width=\"").append(num(box.width)).append("\" height=\"28\"")
+                        .append(" fill=\"#000000\" fill-opacity=\"0.55\"")
+                        .append(" clip-path=\"url(#").append(clipId).append(")\"/>\n")
+                    append("    <text x=\"").append(num(box.x + box.width / 2f))
+                        .append("\" y=\"").append(num(box.y + 15f))
+                        .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
+                        .append("font-size=\"11\" text-anchor=\"middle\"")
+                        // White, not the gutter's ink: this caption sits on
+                        // the 55%-black scrim above the cover, where the row
+                        // label's choice of ink has nothing to say.
+                        .color("fill", TIER_LABEL_INK_LIGHT)
+                        .append(">").append(caption).append("</text>\n")
+                }
+            }
+        }
+        append("  </g>\n")
+    }
+
+    /** The heading stack the writer always used; the default heading face. */
+    private const val HEADING_FONT_STACK = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif"
 
     private const val PADDING = 24f
     private const val LABEL_GUTTER = 84f

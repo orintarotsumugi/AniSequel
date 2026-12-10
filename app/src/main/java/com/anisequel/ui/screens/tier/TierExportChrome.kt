@@ -64,12 +64,44 @@ enum class TierExportTitleSize(val scale: Float, val displayName: String) {
     LARGE(1.3f, "L")
 }
 
-/** The heading faces the export offers. Kept as generic families so the image uses
- * the platform's own faces rather than a font the app cannot embed in a PNG. */
+/**
+ * The heading faces the export offers. Kept as generic platform families so
+ * the image uses faces every device has rather than a font the app cannot
+ * embed in a PNG: `sans-serif-condensed` and `sans-serif-black` are in
+ * Android's own family list, and `cursive` falls back to the platform hand
+ * face where one exists. The SVG writer emits the same family name, so the
+ * two formats name the same face even where a viewer substitutes its own.
+ */
 enum class TierExportTitleFont(val displayName: String, val family: String) {
     SANS("Sans", "sans-serif"),
+    BLACK("Black", "sans-serif-black"),
+    CONDENSED("Condensed", "sans-serif-condensed"),
     SERIF("Serif", "serif"),
-    MONO("Mono", "monospace")
+    MONO("Mono", "monospace"),
+    CURSIVE("Hand", "cursive")
+}
+
+/**
+ * The heading ink the export offers, beside the paper's own.
+ *
+ * [AUTO] is the resolved palette's heading ink (the theme's, or the one
+ * re-derived from a picked paper). The others pin the heading - and its
+ * subtitle, at the palette's own alpha - to one colour whatever the paper:
+ * white on a dark board whose theme heading is dim, black on a pale one whose
+ * heading is grey. The preview draws the same resolved pair, so a pin that
+ * fights the paper fails in the sheet, not in the exported file.
+ */
+enum class TierExportTitleInk(val displayName: String, val argb: Long?) {
+    AUTO("Auto", null),
+    WHITE("White", 0xFFFFFFFF),
+    BLACK("Black", 0xFF14110F),
+    AMBER("Amber", 0xFFFFB020)
+}
+
+/** Where the heading sits on the page: at the margin, or centred over the board. */
+enum class TierExportTitleAlign(val displayName: String) {
+    LEFT("Left"),
+    CENTER("Centre")
 }
 
 /**
@@ -84,8 +116,28 @@ enum class TierExportTitleFont(val displayName: String, val family: String) {
 data class TierExportTitleOptions(
     val showTitle: Boolean = true,
     val size: TierExportTitleSize = TierExportTitleSize.MEDIUM,
-    val font: TierExportTitleFont = TierExportTitleFont.SANS
+    val font: TierExportTitleFont = TierExportTitleFont.SANS,
+    val ink: TierExportTitleInk = TierExportTitleInk.AUTO,
+    val align: TierExportTitleAlign = TierExportTitleAlign.LEFT
 ) {
+    /**
+     * The heading ink for [palette]: the pin when one is chosen, the paper's
+     * own heading ink under [TierExportTitleInk.AUTO].
+     */
+    fun headingColor(palette: TierListSvg.Palette): Long =
+        ink.argb ?: palette.headingText
+
+    /**
+     * The subtitle's ink, following the heading pin at the palette's alphas.
+     *
+     * A pinned white heading over a theme-grey subtitle would draw two
+     * different answers to "what colour is the heading" on consecutive
+     * lines, so the pin carries the subtitle with it - at the same 0xB3 the
+     * themes give their own subheadings.
+     */
+    fun subheadingColor(palette: TierListSvg.Palette): Long =
+        ink.argb?.let { argb -> (argb and 0x00FFFFFFL) or (0xB3L shl 24) }
+            ?: palette.subheadingText
     /** The heading band the layout has to reserve, in layout units. */
     val headerHeight: Float
         get() = if (showTitle) 22f + TitleLineHeight * size.scale * 2f else 24f
@@ -114,12 +166,24 @@ internal fun drawHeading(
 
     val scale = options.size.scale
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // The palette handed in is already resolved by the plan (see
+        // `planTierExport`), so a pinned ink needs no second answer here.
         color = palette.headingText.toInt()
         textSize = TitleLineHeight * scale
         typeface = Typeface.create(options.font.family, Typeface.BOLD)
     }
     val titleY = 22f + TitleLineHeight * scale
-    canvas.drawText(ellipsize(title, paint, width - 48f), 24f, titleY, paint)
+    val heading = ellipsize(title, paint, width - 48f)
+    canvas.drawText(
+        heading,
+        if (options.align == TierExportTitleAlign.CENTER) {
+            ((width - paint.measureText(heading)) / 2f).coerceAtLeast(0f)
+        } else {
+            24f
+        },
+        titleY,
+        paint
+    )
 
     if (subtitle != null) {
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -127,9 +191,14 @@ internal fun drawHeading(
             textSize = 14f * scale
             typeface = Typeface.create(options.font.family, Typeface.NORMAL)
         }
+        val line = ellipsize(subtitle, subtitlePaint, width - 48f)
         canvas.drawText(
-            ellipsize(subtitle, subtitlePaint, width - 48f),
-            24f,
+            line,
+            if (options.align == TierExportTitleAlign.CENTER) {
+                ((width - subtitlePaint.measureText(line)) / 2f).coerceAtLeast(0f)
+            } else {
+                24f
+            },
             titleY + 22f * scale,
             subtitlePaint
         )

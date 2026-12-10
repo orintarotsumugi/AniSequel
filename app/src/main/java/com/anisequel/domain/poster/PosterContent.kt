@@ -116,9 +116,21 @@ data class PosterContent(
  * that guessed at the order would offer a spelling the poster does not use.
  */
 fun MediaNode.alternateSpelling(title: String): String? = listOfNotNull(
-    romajiName?.takeIf { it != title },
-    englishName?.takeIf { it != title }
+    romajiName?.takeIf { !it.isSamePosterTitle(title) },
+    englishName?.takeIf { !it.isSamePosterTitle(title) }
 ).firstOrNull()
+
+/**
+ * Whether this name is [other] again - the same words, differing only in case or
+ * padding.
+ *
+ * The spelling check used to be exact, so a romaji name that differed from the
+ * displayed title only by capitalisation was offered under it as its own
+ * alternate spelling, and the poster printed the title twice in two sizes -
+ * the words a reader would call a duplicate, because they are one.
+ */
+private fun String.isSamePosterTitle(other: String): Boolean =
+    trim().equals(other.trim(), ignoreCase = true)
 
 fun resolvePosterContent(
     media: MediaNode,
@@ -159,8 +171,12 @@ fun resolvePosterContent(
         // The reader's line replaces the alternate spelling in the same slot. A
         // template cannot carry one (it belongs to this title), so the fallback
         // stays: clear the tagline and the romaji name comes back rather than a gap.
-        subtitle = normalized.taglineOverride?.takeIf { it.isNotBlank() } ?: subtitle,
-        nativeTitle = media.nativeName?.takeIf { it != title },
+        // A tagline that is merely the title again is the duplicate the spelling
+        // check already refuses for AniList's own names, so it falls back too.
+        subtitle = normalized.taglineOverride
+            ?.takeIf { it.isNotBlank() && !it.isSamePosterTitle(title) }
+            ?: subtitle,
+        nativeTitle = media.nativeName?.takeIf { !it.isSamePosterTitle(title) },
         // The recogniser already removed what it recognised off the front, so the
         // poster prints the story and not its preamble. Which notes it removed is
         // kept beside it for the Content tab, which is the only place that can say.
