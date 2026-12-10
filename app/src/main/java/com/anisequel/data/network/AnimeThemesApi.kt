@@ -300,7 +300,7 @@ open class AnimeThemesApi(
 
     /** Doubling self-chosen backoff (500ms, 1000ms) plus jitter. */
     private fun backoffMillis(attempt: Int): Long {
-        val base = RETRY_BASE_MILLIS shl (attempt - 1)
+        val base = RETRY_BASE_MILLIS shl attempt - 1
         return base + backoffJitterMillis().coerceAtLeast(0L)
     }
 
