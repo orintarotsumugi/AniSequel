@@ -2,6 +2,7 @@ package com.anisequel.ui.components.detail.info
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -37,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -104,7 +106,6 @@ internal fun ThemeSongsBrowserSheet(
     var filter by rememberSaveable(themes) { mutableStateOf<ThemeKind?>(null) }
     val resolvedFilter = resolveThemeKindFilter(filter, themes)
     var detailTheme by remember(themes) { mutableStateOf<AnimeTheme?>(null) }
-    val listState = rememberLazyListState()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -158,12 +159,18 @@ internal fun ThemeSongsBrowserSheet(
             AnimatedContent(
                 targetState = resolvedFilter,
                 transitionSpec = {
-                    fadeIn(ExpressiveMotion.FastEffects) togetherWith
-                        fadeOut(ExpressiveMotion.FastEffects)
+                    (fadeIn(ExpressiveMotion.FastEffects) togetherWith
+                        fadeOut(ExpressiveMotion.FastEffects))
+                        .using(SizeTransform(clip = false))
                 },
                 label = "theme_browser_filter"
             ) { activeFilter ->
                 val visible = themes.ofKind(activeFilter)
+                // One list state per filter, inside the branch. A single state above
+                // this let both layers of the crossfade drive one scroll position,
+                // and the incoming list inherited the outgoing one's index - past
+                // its own last item when the filter narrowed the themes.
+                val listState = key(activeFilter) { rememberLazyListState() }
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),

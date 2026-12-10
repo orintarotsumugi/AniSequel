@@ -24,8 +24,12 @@ import com.anisequel.data.network.AnimeThemeVideoGraphQlDto
 import com.anisequel.data.network.AnimeThemesGraphQlAnimeDto
 import com.anisequel.data.network.AnimeThemesGraphQlDataDto
 import com.anisequel.data.network.AnimeThemesGraphQlErrorDto
+import com.anisequel.data.network.AnimeThemesAnswer
 import com.anisequel.data.network.AnimeThemesApi
 import com.anisequel.data.network.AnimeThemesGraphQlResponse
+import com.anisequel.data.network.PermanentAnimeThemesException
+import com.anisequel.data.network.isOptionalSongError
+import com.anisequel.data.network.parseAnimeThemesRetryAfter
 import com.anisequel.data.network.AnimeThemesResourceConnectionDto
 import com.anisequel.data.network.AnimeThemesResourceDto
 import com.anisequel.data.network.hasAniListResource
@@ -39,6 +43,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -313,11 +318,11 @@ class ThemeSongsTest {
     @Test
     fun `a genuine empty answer stays empty`() {
         assertEquals(
-            emptyList<AnimeTheme>(),
+            AnimeThemesAnswer.Complete(emptyList()),
             themesFromGraphQl(AnimeThemesGraphQlResponse(data = AnimeThemesGraphQlDataDto()), 1)
         )
         assertEquals(
-            emptyList<AnimeTheme>(),
+            AnimeThemesAnswer.Complete(emptyList()),
             themesFromGraphQl(
                 AnimeThemesGraphQlResponse(
                     data = AnimeThemesGraphQlDataDto(anime = listOf(anime()))
@@ -327,16 +332,75 @@ class ThemeSongsTest {
         )
     }
 
+    /**
+     * Errors beside a candidate are split by provability. The live
+     * service's validation errors carry no `path` (verified in the 3.0.1
+     * overhaul), so they cannot be proven optional and the answer is
+     * partial. An error whose path runs into a theme's `song` subtree
+     * costs only that credit line - the answer stays complete.
+     */
     @Test
-    fun `errors beside a matching candidate still parse the candidate`() {
-        val parsed = AnimeThemesGraphQlResponse(
-            data = AnimeThemesGraphQlDataDto(
-                anime = listOf(anime(graphQlTheme("OP", slug = "OP1")))
-            ),
-            errors = listOf(AnimeThemesGraphQlErrorDto(message = "partial"))
+    fun `errors beside a candidate split into partial unless provably optional`() {
+        val withThemes = AnimeThemesGraphQlDataDto(
+            anime = listOf(anime(graphQlTheme("OP", slug = "OP1")))
         )
 
-        assertEquals(listOf("OP1"), themesFromGraphQl(parsed, 16498).map { it.label })
+        val pathless = themesFromGraphQl(
+            AnimeThemesGraphQlResponse(
+                data = withThemes,
+                errors = listOf(AnimeThemesGraphQlErrorDto(message = "partial"))
+            ),
+            16498
+        )
+        val partial = pathless as AnimeThemesAnswer.Partial
+        assertEquals(listOf("OP1"), partial.themes.map { it.label })
+        assertEquals(listOf("partial"), partial.errorMessages)
+
+        val songPath = listOf<Any?>("findAnimeByExternalSite", 0, "animethemes", 0, "song", "title")
+        val songOnly = themesFromGraphQl(
+            AnimeThemesGraphQlResponse(
+                data = withThemes,
+                errors = listOf(
+                    AnimeThemesGraphQlErrorDto(message = "credit resolver", path = songPath)
+                )
+            ),
+            16498
+        )
+        assertEquals(
+            listOf("OP1"),
+            (songOnly as AnimeThemesAnswer.Complete).themes.map { it.label }
+        )
+
+        // A path into the version lists may have swallowed themes: not optional.
+        val entryPath = listOf<Any?>(
+            "findAnimeByExternalSite", 0, "animethemes", 0, "animethemeentries"
+        )
+        assertTrue(
+            themesFromGraphQl(
+                AnimeThemesGraphQlResponse(
+                    data = withThemes,
+                    errors = listOf(AnimeThemesGraphQlErrorDto(message = "x", path = entryPath))
+                ),
+                16498
+            ) is AnimeThemesAnswer.Partial
+        )
+        assertTrue(AnimeThemesGraphQlErrorDto(path = songPath).isOptionalSongError())
+        assertFalse(AnimeThemesGraphQlErrorDto(path = entryPath).isOptionalSongError())
+        assertFalse(AnimeThemesGraphQlErrorDto().isOptionalSongError())
+    }
+
+    @Test
+    fun `an errors answer with no candidate is a permanent failure`() {
+        val failure = assertThrows(PermanentAnimeThemesException::class.java) {
+            themesFromGraphQl(
+                AnimeThemesGraphQlResponse(
+                    data = null,
+                    errors = listOf(AnimeThemesGraphQlErrorDto(message = "Cannot query field"))
+                ),
+                16498
+            )
+        }
+        assertTrue(failure.message.orEmpty().contains("Cannot query field"))
     }
 
     /**
@@ -367,7 +431,7 @@ class ThemeSongsTest {
         assertFalse(wrongId.hasAniListResource(7))
         assertTrue(anime().hasAniListResource(16498))
         assertEquals(
-            emptyList<AnimeTheme>(),
+            AnimeThemesAnswer.Complete(emptyList()),
             themesFromGraphQl(
                 AnimeThemesGraphQlResponse(
                     data = AnimeThemesGraphQlDataDto(anime = listOf(wrongSite, wrongId))
@@ -517,15 +581,23 @@ class ThemeSongsTest {
         .addInterceptor { chain -> respond(calls.incrementAndGet()) }
         .build()
 
-    private fun respond(code: Int, body: String): Response = Response.Builder()
+    private fun respond(
+        code: Int,
+        body: String,
+        retryAfter: String? = null
+    ): Response = Response.Builder()
         .request(Request.Builder().url("https://graphql.animethemes.moe/").build())
         .protocol(Protocol.HTTP_1_1)
         .code(code)
         .message("test")
         .body(body.toResponseBody("application/json".toMediaType()))
+        .apply { retryAfter?.let { header("Retry-After", it) } }
         .build()
 
     private val emptyAnswer = """{"data":{"findAnimeByExternalSite":[]}}"""
+
+    private fun completeEmpty(answer: AnimeThemesAnswer): Boolean =
+        (answer as? AnimeThemesAnswer.Complete)?.themes?.isEmpty() == true
 
     @Test
     fun `a transient 500 is retried until the service answers`() = runBlocking {
@@ -536,7 +608,7 @@ class ThemeSongsTest {
             }
         )
 
-        assertTrue(api.themes(21).isEmpty())
+        assertTrue(completeEmpty(api.themes(21)))
         assertEquals(3, calls.get())
     }
 
@@ -556,7 +628,157 @@ class ThemeSongsTest {
             }
         )
 
-        assertTrue(api.themes(21).isEmpty())
+        assertTrue(completeEmpty(api.themes(21)))
         assertEquals(2, calls.get())
+    }
+
+    /**
+     * A permanent answer is asked once. The old loop retried validation
+     * failures three times - the document was rejected, and asking the
+     * same rejected question at a volunteer service only proved it twice
+     * more. A non-429 4xx is the same shape: the request itself is wrong.
+     */
+    @Test
+    fun `a GraphQL validation error is not retried`() = runBlocking {
+        val calls = AtomicInteger(0)
+        val api = AnimeThemesApi(
+            client = flakyClient(calls) {
+                respond(200, """{"errors":[{"message":"Cannot query field x"}]}""")
+            }
+        )
+
+        assertThrows(PermanentAnimeThemesException::class.java) {
+            runBlocking { api.themes(21) }
+        }
+        assertEquals(1, calls.get())
+    }
+
+    @Test
+    fun `a permanent 4xx is not retried`() = runBlocking {
+        val calls = AtomicInteger(0)
+        val api = AnimeThemesApi(
+            client = flakyClient(calls) { respond(400, "bad request") }
+        )
+
+        assertThrows(PermanentAnimeThemesException::class.java) {
+            runBlocking { api.themes(21) }
+        }
+        assertEquals(1, calls.get())
+    }
+
+    /**
+     * `Retry-After` is honoured in full - both HTTP forms - and never
+     * shortened to fit an arbitrary cap. The old five-second cap retried
+     * *earlier* than the service asked, which is how one client becomes
+     * load. When the honest pause outlasts the whole request budget the
+     * call fails instead of retrying early.
+     */
+    @Test
+    fun `a Retry-After in seconds is waited out`() = runBlocking {
+        val calls = AtomicInteger(0)
+        val api = AnimeThemesApi(
+            client = flakyClient(calls) { n ->
+                if (n == 1) respond(429, "slow down", retryAfter = "1")
+                else respond(200, emptyAnswer)
+            }
+        )
+
+        val startedAt = System.currentTimeMillis()
+        assertTrue(completeEmpty(api.themes(21)))
+        val elapsed = System.currentTimeMillis() - startedAt
+        assertEquals(2, calls.get())
+        assertTrue("the pause was honoured, not capped away (was ${elapsed}ms)", elapsed >= 900L)
+    }
+
+    @Test
+    fun `a Retry-After in HTTP-date form is waited out`() = runBlocking {
+        val calls = AtomicInteger(0)
+        val whenAsked = System.currentTimeMillis() + 2_000L
+        val date = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(
+            java.time.ZonedDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(whenAsked), java.time.ZoneOffset.UTC
+            )
+        )
+        val api = AnimeThemesApi(
+            client = flakyClient(calls) { n ->
+                if (n == 1) respond(429, "slow down", retryAfter = date)
+                else respond(200, emptyAnswer)
+            }
+        )
+
+        assertTrue(completeEmpty(api.themes(21)))
+        assertEquals(2, calls.get())
+    }
+
+    @Test
+    fun `a Retry-After beyond the request budget fails instead of retrying early`() = runBlocking {
+        val calls = AtomicInteger(0)
+        val api = AnimeThemesApi(
+            client = flakyClient(calls) { respond(429, "slow down", retryAfter = "120") }
+        )
+
+        val failure = assertThrows(IOException::class.java) {
+            runBlocking { api.themes(21) }
+        }
+        assertFalse(failure is PermanentAnimeThemesException)
+        assertEquals("asked once, refused to come back early", 1, calls.get())
+    }
+
+    @Test
+    fun `a 429 without Retry-After still retries on backoff`() = runBlocking {
+        val calls = AtomicInteger(0)
+        val api = AnimeThemesApi(
+            client = flakyClient(calls) { n ->
+                if (n == 1) respond(429, "slow down") else respond(200, emptyAnswer)
+            }
+        )
+
+        assertTrue(completeEmpty(api.themes(21)))
+        assertEquals(2, calls.get())
+    }
+
+    /** Leaving the page mid-pause stops the call; it does not retry into the void. */
+    @Test
+    fun `cancellation during the backoff pause propagates`() = runBlocking {
+        val calls = AtomicInteger(0)
+        val api = AnimeThemesApi(
+            client = flakyClient(calls) { n ->
+                if (n == 1) respond(500, "boom") else respond(200, emptyAnswer)
+            }
+        )
+
+        val pending = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+            .async { api.themes(21) }
+        kotlinx.coroutines.delay(150L)
+        pending.cancel()
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            runBlocking { pending.await() }
+        }
+        assertEquals(1, calls.get())
+    }
+
+    @Test
+    fun `Retry-After parses seconds, HTTP-date and nonsense`() {
+        val now = 1_700_000_000_000L
+        assertEquals(120_000L, parseAnimeThemesRetryAfter("120", now))
+        assertEquals(0L, parseAnimeThemesRetryAfter("-5", now))
+        assertEquals(null, parseAnimeThemesRetryAfter(null, now))
+        assertEquals(null, parseAnimeThemesRetryAfter("  ", now))
+        assertEquals(null, parseAnimeThemesRetryAfter("eventually", now))
+
+        val future = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(
+            java.time.ZonedDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(now + 60_000L), java.time.ZoneOffset.UTC
+            )
+        )
+        val parsed = parseAnimeThemesRetryAfter(future, now)
+        assertTrue("a date 60s out pauses about a minute (was $parsed)", parsed in 55_000L..60_000L)
+
+        val past = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(
+            java.time.ZonedDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(now - 60_000L), java.time.ZoneOffset.UTC
+            )
+        )
+        assertEquals(0L, parseAnimeThemesRetryAfter(past, now))
     }
 }

@@ -48,7 +48,13 @@ internal sealed interface ThemeSongsState {
     data class Loaded(
         val themes: List<AnimeTheme>,
         val isStale: Boolean = false,
-        val refreshFailed: Boolean = false
+        val refreshFailed: Boolean = false,
+        /**
+         * The answer arrived with GraphQL errors that may have swallowed
+         * themes: shown, but never masquerading as the complete list the
+         * cache holds for seven days. The heading says so.
+         */
+        val isPartial: Boolean = false
     ) : ThemeSongsState
 
     data object Failed : ThemeSongsState
@@ -130,16 +136,34 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
         val cached = repository.cached(media.id, media.type)
         if (cached != null) {
             load = ThemeSongsState.Loaded(cached.themes, isStale = cached.isStale)
-        } else if (attempt == 0) {
+        } else {
+            // Every attempt with nothing painted shows the waiting rail, retry
+            // included: this effect only reruns on a new title (which resets
+            // `load` to Loading anyway) or on `attempt`, so gating this on the
+            // first attempt left a tapped retry staring at the failure panel -
+            // indistinguishable from a retry that did nothing - until the
+            // network answered, up to the full retry budget later.
             load = ThemeSongsState.Loading
         }
         // The artwork no longer travels into the fetch at all — the section
         // draws the page's live art, so a banner arriving late is a repaint.
-        load = when (val result = repository.load(media.id, media.type, forceRefresh = attempt > 0)) {
+        // The cache snapshot painted above is handed to the load that
+        // revalidates it: one read serves the paint and the freshness
+        // decision, instead of the repository looking twice at the same
+        // entry and possibly disagreeing with itself across a fill.
+        load = when (
+            val result = repository.loadAfterCacheRead(
+                mediaId = media.id,
+                mediaType = media.type,
+                forceRefresh = attempt > 0,
+                knownCached = cached
+            )
+        ) {
             is ThemeSongsFetch.Success -> ThemeSongsState.Loaded(
                 themes = result.themes,
                 isStale = result.isStale,
-                refreshFailed = result.refreshFailed
+                refreshFailed = result.refreshFailed,
+                isPartial = result.isPartial
             )
             // A failed refresh over a cached answer keeps the rail (the
             // repository already folded that in as Success); Failure here
