@@ -100,10 +100,10 @@ internal fun DrawScope.drawStackLayout(frame: PosterFrame) {
         0f
     }
     val headlineRoom = bottom - frame.margin - synopsisReserve - reserved
-    val lines = fittingTitleLines(
-        frame = frame, x = frame.margin, width = columnWidth, gap = gap,
-        maxLines = 4, room = headlineRoom
-    ) { count ->
+    // One headline block, run three times (two probes, one draw): written once
+    // so the measurement cannot drift from the drawing, which is the whole
+    // point of measuring first.
+    fun PosterColumn.stackHeadline(count: Int) {
         title(baseSize = 92f, maxLines = count)
         subtitle()
         if (frame.isMagazine || frame.design.theme == PosterTheme.MINIMAL) {
@@ -112,14 +112,12 @@ internal fun DrawScope.drawStackLayout(frame: PosterFrame) {
         meta()
         scoreRow(baseSize = 72f)
     }
+    val lines = fittingTitleLines(
+        frame = frame, x = frame.margin, width = columnWidth, gap = gap,
+        maxLines = 4, room = headlineRoom
+    ) { count -> stackHeadline(count) }
     val headlineHeight = probeHeight(frame, frame.margin, columnWidth, gap) {
-        title(baseSize = 92f, maxLines = lines)
-        subtitle()
-        if (frame.isMagazine || frame.design.theme == PosterTheme.MINIMAL) {
-            rule(thickness = if (frame.isMagazine) 2f * frame.unit else frame.unit)
-        }
-        meta()
-        scoreRow(baseSize = 72f)
+        stackHeadline(lines)
     }
     val artRoom = (bottom - frame.margin - headlineHeight - frame.gutter -
         synopsisReserve - reserved).coerceAtLeast(0f)
@@ -140,13 +138,7 @@ internal fun DrawScope.drawStackLayout(frame: PosterFrame) {
         // is the top edge - plus a gutter.
         startY = art?.takeIf { it.height > 0f }?.let { it.bottom + frame.gutter } ?: frame.margin
     )
-    column.title(baseSize = 92f, maxLines = lines)
-    column.subtitle()
-    if (frame.isMagazine || frame.design.theme == PosterTheme.MINIMAL) {
-        column.rule(thickness = if (frame.isMagazine) 2f * frame.unit else frame.unit)
-    }
-    column.meta()
-    column.scoreRow(baseSize = 72f)
+    column.stackHeadline(lines)
     column.synopsis(
         maxLines = frame.synopsisLines(bottom, column.y, reserved, cap = 6),
         bottom = frame.synopsisFloor(bottom, reserved)

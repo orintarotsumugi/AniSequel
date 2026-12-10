@@ -89,7 +89,7 @@ internal suspend fun renderTierListSvg(
             }
         }
         done += 1
-        onProgress(EXPORT_PROGRESS_LAYOUT + (done.toFloat() / total) * (1f - EXPORT_PROGRESS_LAYOUT))
+        onProgress(EXPORT_PROGRESS_LAYOUT + done.toFloat() / total * (1f - EXPORT_PROGRESS_LAYOUT))
     }
 
     try {
