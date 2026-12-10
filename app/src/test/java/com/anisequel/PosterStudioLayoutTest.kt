@@ -123,29 +123,60 @@ class PosterStudioLayoutTest {
     }
 
     /**
-     * The controls could be opened and then not reached.
+     * The controls could be opened and then not reached - in both states.
      *
      * The panel was the last child of a `Column`, capped at half the *window* with
      * the bar inset added on top of that cap, so on a short window it ran past the
      * bottom edge and carried its own scroll area off screen with it. And the way
      * back was a button that only existed while the panel was closed, so hiding
      * the controls moved the control that brings them back.
+     *
+     * The inset then belonged to the panel alone, which covered only the open
+     * state: minimized (the state a reader is in while they look at the poster),
+     * the status line and its Customize toggle sat at the foot of an edge-to-edge
+     * dialog under a 48dp three-button navigation bar, unreadable and untappable.
+     * The dialog now owns the inset once - a spacer at the column's foot, below
+     * the panel when open and below the status line when minimized - and hands
+     * the panel a budget already net of it, of the fixed chrome and of the
+     * preview's floor. The floor itself is a share of the usable height, so a
+     * short window shrinks the poster instead of pushing the panel off-screen.
      */
     @Test
     fun `the controls stay reachable when they are open`() {
         val panel = source("app/src/main/java/com/anisequel/ui/poster/PosterControlsPanel.kt")
         assertTrue(
-            "the panel's tab content is capped at the whole window again instead of " +
-                "the room the dialog actually has after the navigation bar",
-            panel.contains("(contentMaxHeight - bottomInset)")
+            "the panel's tab content no longer takes the caller's budget as its cap, " +
+                "so a short window can carry its scroll area off the bottom again",
+            panel.contains(".heightIn(max = contentMaxHeight)")
+        )
+        assertFalse(
+            "the panel is taking the navigation inset out of its own height again, " +
+                "which leaves the minimized studio's status line under the bar",
+            panel.contains("bottomInset")
         )
         assertTrue(
-            "the navigation bar inset is added to the panel instead of taken out of " +
-                "its height, so the last line sits under the bar",
+            "the navigation bar inset is back on the panel, doubling the strip the " +
+                "dialog already owns",
             !panel.contains(".navigationBarsPadding()")
         )
 
         val code = source(dialog)
+        assertTrue(
+            "the dialog no longer reads the navigation inset, so the minimized " +
+                "state's status line sits under a three-button bar again",
+            code.contains("WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()")
+        )
+        assertTrue(
+            "the inset spacer at the column's foot is gone, so one of the two states " +
+                "loses its strip above the bar",
+            code.contains("Spacer(modifier = Modifier.height(bottomInset))")
+        )
+        assertTrue(
+            "the panel budget is no longer net of the inset, the chrome and the " +
+                "preview floor, so the column's children can add up past a short window",
+            code.contains("usableHeight * PANEL_HEIGHT_SHARE - PANEL_TAB_BAR_HEIGHT") &&
+                code.contains("usableHeight - previewFloor - POSTER_CHROME_HEIGHT - PANEL_TAB_BAR_HEIGHT")
+        )
         assertTrue(
             "the controls toggle is conditional again, so hiding the controls moves " +
                 "the way to bring them back",
@@ -159,6 +190,49 @@ class PosterStudioLayoutTest {
         assertTrue(
             "the preview has no floor, so an open panel can squeeze the poster to a strip",
             code.contains("PREVIEW_MIN_HEIGHT")
+        )
+        assertTrue(
+            "the preview floor is a fixed height again, which a short window cannot " +
+                "honour alongside the panel, so the panel's foot leaves the screen",
+            code.contains("PREVIEW_FLOOR_SHARE") && code.contains("usableHeight * PREVIEW_FLOOR_SHARE")
+        )
+    }
+
+    /**
+     * The layouts that place the picture before the copy used to size the picture
+     * from the page and draw the copy into what was left, so on a short page the
+     * copy ran past the bottom edge and was clipped by the bitmap - and Editorial,
+     * having drawn everything, shifted its right column back up by the overflow
+     * and printed the score over the picture. The title now gives up lines first
+     * and the picture takes what the measured copy does not need, which is the
+     * `probeHeight` / `fittingTitleLines` pair above the layouts.
+     */
+    @Test
+    fun `the picture takes the room the measured copy leaves`() {
+        val code = source(layouts)
+        assertTrue(
+            "the probe is gone, so layouts are guessing at the copy's height again",
+            code.contains("fun DrawScope.probeHeight(") &&
+                code.contains("fun DrawScope.fittingTitleLines(")
+        )
+        val fittings = code.split("fittingTitleLines(").size - 1
+        assertTrue(
+            "only $fittings layout(s) fit their title to the measured room; Stack, " +
+                "Split and Spotlight each drew theirs into a fixed share and let the " +
+                "score run past the bottom on a short page",
+            fittings >= 3
+        )
+        assertFalse(
+            "Editorial is shifting its right column up by the overflow again, which " +
+                "prints the score row over the bottom of the picture",
+            code.contains("advance(-overflow)")
+        )
+
+        val banner = source("app/src/main/java/com/anisequel/ui/poster/PosterBannerLayout.kt")
+        assertTrue(
+            "Banner's band is capped by a share again, so when the headline needs " +
+                "more, the title is drawn above the top of the poster",
+            banner.contains("while (lines > 1 && headroom > headerCap)")
         )
     }
 

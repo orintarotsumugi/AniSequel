@@ -6093,6 +6093,65 @@ seams (keyed on the whole drop answer), and a committing release answers
 the pickup's `LongPress` with `GestureEnd` from both the tray and the
 board - a drag that begins ticked and ends silent reads as unfinished.
 
+### The poster studio's bottom belongs to the dialog, and its layouts measure before they draw
+
+The minimized studio put its status line and Customize toggle at the foot
+of an edge-to-edge dialog - under a 48dp three-button navigation bar,
+where neither could be read nor tapped. The panel used to own the inset
+(taking it out of its own height), which covered only the panel-open
+state; the minimized state, the one a reader is in while looking at the
+poster, had nothing. The dialog now owns the inset once - a spacer at
+the column's foot, below the panel open and below the status line
+minimized - and hands the panel a budget already net of the inset, the
+fixed chrome (top bar, load line, status line) and the preview's floor.
+The floor is a share of the usable height (22%), not a fixed 160dp: on a
+short window (split screen, a minimized window) a fixed floor plus the
+panel's share cap summed past the window, and the panel's foot and
+scroll area were carried off the bottom. A share degrades by shrinking
+the poster, never by pushing controls off a screen they cannot return
+from. `PosterStudioLayoutTest` re-pins the mechanism where it lives now.
+
+The same re-read found the drawing layouts sizing their picture first
+and letting the copy fall where it fell. Stack took its art band, then
+drew a headline that on a landscape page (608 units) needs more than the
+page: score and credits ran past the bottom edge and were clipped by the
+bitmap. Split's full-height column had no floor at all above the
+synopsis. Spotlight's anchor was a floor for the kicker but no ceiling:
+a two-line landscape title put the score's label through the bottom
+margin. Editorial drew its plate and its score/credits, then shifted the
+whole right column up by the overflow - printing the score *over the
+picture*, the column having no background. Banner capped its band at
+62% of the height, so when the headline needed more, the
+bottom-anchored title was drawn above the top of the poster.
+
+All five now measure first, through one pair of helpers
+(`probeHeight` / `fittingTitleLines` in `PosterLayouts.kt`, built on the
+draw-and-rewind `estimate` Banner and Editorial already used): the
+headline block is probed at each candidate title line count, the title
+gives up lines before anything leaves the page, and the picture takes
+only the height the measured copy leaves - in Editorial's case probed
+from the score row and credits themselves, in Banner's by lowering the
+line count while the headroom exceeds a ceiling derived from what the
+copy area below the band actually needs (a one-line headline may exceed
+it; the synopsis floors to zero lines instead of the title leaving the
+page). The priority is deliberate and stated once: words are the poster,
+the picture is decoration, a one-line title is the floor.
+
+The controls got the matching pass. `ChipRow` wrapped nothing: four
+equal-weight chips squeezed labels like "Cover accent" into wrapped
+ragged chips, so rows of more than three now wrap two to a row (odd rows
+keep their widths with a weighted spacer). The synopsis editor set its
+recognised-note chips and the sentence in one row, squeezing the
+sentence to the leftover width and ellipsising it at three lines - the
+reader could not read the note they were asked to hide; chips now stack
+above the sentence at full width. Theme cards showed three colour dots;
+they now draw a miniature of the poster each theme produces (where the
+accent lands, where the ink goes), because placement, not hex values,
+is the choice being made - and theme/layout card rows are
+intrinsic-height with fill-max-height cards, ending the ragged
+unequal heights their different blurb wraps produced. Chip flows
+(element, genre, shape groups) breathe at 8dp vertically instead of 4dp.
+
 ### Version
 
 3.0.4, code 738 - 3.0.3 was bumped before it ever shipped (this PR is
