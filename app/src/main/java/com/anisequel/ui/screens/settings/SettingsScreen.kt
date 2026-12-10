@@ -162,6 +162,11 @@ internal enum class SettingsPage(
         AppVectorIcons.TextBold,
         ownsHeader = true
     ),
+    APP_LOGO(
+        "App logo",
+        "Your picture as the in-app logo and a home-screen shortcut",
+        AppVectorIcons.PhotoUpload
+    ),
     JOKES(
         "Jokes",
         "Ani-chan's lines, timing, topics and where she appears",
@@ -726,6 +731,10 @@ private fun SettingsRoot(
                                 "settings_row_typedisplay",
                                 onOpen,
                                 value = summaries.type
+                            ),
+                            SettingsPage.APP_LOGO.entry(
+                                "settings_row_applogo",
+                                onOpen
                             )
                         ),
                         modifier = Modifier.padding(horizontal = 20.dp)

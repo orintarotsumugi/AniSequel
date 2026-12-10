@@ -309,7 +309,7 @@ private fun CharacterCard(
                         modifier = Modifier.actorOpenModifier(
                             onOpenActor = onOpenActor,
                             actorId = actor.id,
-                            actorName = actor.name?.full
+                            actorName = actor.name.full
                         )
                     ) {
                         Icon(

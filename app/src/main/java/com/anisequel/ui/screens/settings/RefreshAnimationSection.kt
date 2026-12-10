@@ -1,5 +1,8 @@
 package com.anisequel.ui.screens.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -9,18 +12,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,24 +38,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.anisequel.data.repository.CustomRefreshGifStore
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.ui.RefreshAnimationStyle
+import com.anisequel.domain.ui.bundledGifLabel
+import com.anisequel.domain.ui.RefreshGifScale
+import com.anisequel.domain.ui.RefreshGifSelection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.refresh.RefreshAnimationRenderer
+import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.components.rememberIsResumed
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * The pull-to-refresh figure picker, with a stage that plays the whole
@@ -77,6 +94,11 @@ internal fun RefreshAnimationSection(
     scope: CoroutineScope
 ) {
     val selected = settings.refreshAnimationStyle
+    val selection = settings.refreshGifSelection
+    var scaleDraft by remember(settings.refreshGifScale) {
+        mutableFloatStateOf(RefreshGifScale.clamp(settings.refreshGifScale))
+    }
+
     SectionCard(
         title = "Pull to refresh",
         icon = AppVectorIcons.Refresh,
@@ -85,7 +107,10 @@ internal fun RefreshAnimationSection(
         iconContent = MaterialTheme.colorScheme.onSecondaryContainer,
         iconShape = expressiveShape(ExpressiveShapes.cookie)
     ) {
-        RefreshAnimationPreview(style = selected)
+        RefreshAnimationPreview(
+            style = selected,
+            customGifScale = if (selected == RefreshAnimationStyle.CUSTOM_GIF) scaleDraft else null
+        )
         Spacer(modifier = Modifier.height(10.dp))
 
         // A wrapping row for the reason the motion picker's is: a scrolling
@@ -139,8 +164,260 @@ internal fun RefreshAnimationSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+
+        RefreshGifControls(
+            selected = selected,
+            selection = selection,
+            scaleDraft = scaleDraft,
+            onScaleDraftChange = { scaleDraft = RefreshGifScale.clamp(it) },
+            onScaleFinished = {
+                scope.launch { themePreferences.setRefreshGifScale(scaleDraft) }
+            },
+            themePreferences = themePreferences,
+            scope = scope
+        )
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RefreshGifControls(
+    selected: RefreshAnimationStyle,
+    selection: RefreshGifSelection?,
+    scaleDraft: Float,
+    onScaleDraftChange: (Float) -> Unit,
+    onScaleFinished: () -> Unit,
+    themePreferences: ThemePreferences,
+    scope: CoroutineScope
+) {
+    val context = LocalContext.current
+    var hasImported by remember { mutableStateOf(CustomRefreshGifStore.hasImported(context)) }
+    var importedName by remember { mutableStateOf(CustomRefreshGifStore.importedName(context)) }
+    var bundled by remember { mutableStateOf<List<String>>(emptyList()) }
+    var gifMessage by remember { mutableStateOf<String?>(null) }
+    var gifMessageIsError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        bundled = withContext(Dispatchers.IO) { CustomRefreshGifStore.bundledNames(context) }
+    }
+
+    val gifPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            gifMessage = "Adding your GIF…"
+            gifMessageIsError = false
+            CustomRefreshGifStore.importGif(context, uri).fold(
+                onSuccess = { name ->
+                    hasImported = true
+                    importedName = name
+                    themePreferences.setRefreshGifSelection(RefreshGifSelection.Imported)
+                    themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
+                    gifMessage = "Added $name — it plays inside the pill, at the size below."
+                    gifMessageIsError = false
+                },
+                onFailure = { failure ->
+                    gifMessage = failure.message ?: "That GIF couldn't be used — nothing was changed."
+                    gifMessageIsError = true
+                }
+            )
+        }
+    }
+
+    val showGifControls = selected == RefreshAnimationStyle.CUSTOM_GIF ||
+        selection != null || hasImported || bundled.isNotEmpty()
+    if (!showGifControls) return
+
+    Spacer(modifier = Modifier.height(14.dp))
+    Text(
+        text = "My GIF",
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = gifStatusText(selection, importedName, hasImported),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = {
+                gifPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            modifier = Modifier.testTag("refresh_gif_add")
+        ) {
+            Text("Add your GIF")
+        }
+        if (hasImported) {
+            TextButton(
+                onClick = {
+                    // File deletion off the main thread; the state flips
+                    // land when it completes, a beat later.
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            CustomRefreshGifStore.deleteImported(context)
+                        }
+                        hasImported = false
+                        importedName = null
+                        if (selection is RefreshGifSelection.Imported) {
+                            themePreferences.setRefreshGifSelection(null)
+                        }
+                        gifMessage = "Your GIF was removed."
+                        gifMessageIsError = false
+                    }
+                },
+                modifier = Modifier.testTag("refresh_gif_remove")
+            ) {
+                Text("Remove")
+            }
+        }
+    }
+
+    if (hasImported) {
+        // The way back. Picking a bundled chip used to strand the imported
+        // GIF: the file stayed saved, but no control selected it again short
+        // of removing and re-adding. This chip is that control (and what
+        // the status line means by "tap My GIF").
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingsChoiceChip(
+            label = importedName ?: "My GIF",
+            selected = selection is RefreshGifSelection.Imported,
+            onClick = {
+                scope.launch {
+                    themePreferences.setRefreshGifSelection(RefreshGifSelection.Imported)
+                    themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
+                }
+                gifMessage = "Using your GIF · ${importedName ?: "My GIF"}"
+                gifMessageIsError = false
+            },
+            testTag = "refresh_gif_imported"
+        )
+    }
+
+    BundledGifChips(
+        bundled = bundled,
+        selection = selection,
+        onPick = { name ->
+            scope.launch {
+                themePreferences.setRefreshGifSelection(RefreshGifSelection.Asset(name))
+                themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
+            }
+            gifMessage = "Using bundled GIF · ${bundledGifLabel(name)}"
+            gifMessageIsError = false
+        }
+    )
+
+    if (selection != null) {
+        GifSizeControl(
+            scaleDraft = scaleDraft,
+            onScaleDraftChange = onScaleDraftChange,
+            onScaleFinished = onScaleFinished
+        )
+    }
+
+    val message = gifMessage
+    if (message != null) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (gifMessageIsError) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.testTag("refresh_gif_message")
+        )
+    }
+}
+
+private fun gifStatusText(
+    selection: RefreshGifSelection?,
+    importedName: String?,
+    hasImported: Boolean
+): String = when (val current = selection) {
+    RefreshGifSelection.Imported ->
+        "Playing your GIF${importedName?.let { " · $it" } ?: ""}"
+    is RefreshGifSelection.Asset ->
+        "Playing bundled GIF · ${bundledGifLabel(current.name)}"
+    null -> if (hasImported) {
+        "Your GIF is saved — tap My GIF above to use it."
+    } else {
+        "No GIF yet — add your own, or pick a bundled one."
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BundledGifChips(
+    bundled: List<String>,
+    selection: RefreshGifSelection?,
+    onPick: (String) -> Unit
+) {
+    if (bundled.isEmpty()) return
+    Spacer(modifier = Modifier.height(12.dp))
+    SettingsFieldLabel(text = "Bundled GIFs")
+    Spacer(modifier = Modifier.height(6.dp))
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        bundled.forEach { name ->
+            SettingsChoiceChip(
+                label = bundledGifLabel(name),
+                selected = selection == RefreshGifSelection.Asset(name),
+                onClick = { onPick(name) },
+                testTag = "refresh_gif_asset_$name"
+            )
+        }
+    }
+}
+
+@Composable
+private fun GifSizeControl(
+    scaleDraft: Float,
+    onScaleDraftChange: (Float) -> Unit,
+    onScaleFinished: () -> Unit
+) {
+    Spacer(modifier = Modifier.height(12.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsFieldLabel(text = "GIF size")
+        Text(
+            text = "${(scaleDraft * 100).roundToInt()}%",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+    Slider(
+        state = rememberBoundSliderState(
+            value = scaleDraft,
+            steps = GIF_SIZE_STEPS,
+            trackRange = RefreshGifScale.MIN..RefreshGifScale.MAX
+        ),
+        onValueChange = onScaleDraftChange,
+        onValueChangeFinished = onScaleFinished,
+        modifier = Modifier.testTag("refresh_gif_scale")
+    )
+    CollapsibleText(
+        text = "The GIF lives inside the same pill as every other figure, " +
+            "so it can never push a list around — this only chooses how " +
+            "much of the pill it fills. The stage above plays your size.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+private const val GIF_SIZE_STEPS = 11
 
 /**
  * One stage that plays pull, refresh and settle for [style].
@@ -153,7 +430,10 @@ internal fun RefreshAnimationSection(
  * the real indicator's arithmetic at stage scale.
  */
 @Composable
-internal fun RefreshAnimationPreview(style: RefreshAnimationStyle) {
+internal fun RefreshAnimationPreview(
+    style: RefreshAnimationStyle,
+    customGifScale: Float? = null
+) {
     var replay by remember(style) { mutableIntStateOf(0) }
     val pull = remember(style) { Animatable(0f) }
     var refreshing by remember(style) { mutableStateOf(false) }
@@ -235,7 +515,8 @@ internal fun RefreshAnimationPreview(style: RefreshAnimationStyle) {
                     style = style,
                     progress = { pull.value },
                     refreshing = { refreshing },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(36.dp),
+                    customGifScale = customGifScale
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))

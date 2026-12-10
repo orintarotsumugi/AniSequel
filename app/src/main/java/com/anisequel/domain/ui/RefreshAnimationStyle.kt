@@ -63,6 +63,12 @@ enum class RefreshAnimationStyle(
         displayName = "Pixel Ball",
         blurb = "A hand-drawn collectible ball with its own colours - an " +
             "original design, not borrowed artwork."
+    ),
+    CUSTOM_GIF(
+        storageValue = "custom_gif",
+        displayName = "My GIF",
+        blurb = "Your own animated GIF, shrunk to fit inside the same pill " +
+            "every figure rides in - as small or as large as you set it below."
     );
 
     companion object {

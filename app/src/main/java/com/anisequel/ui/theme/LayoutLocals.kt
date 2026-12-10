@@ -9,6 +9,8 @@ import com.anisequel.domain.ui.NavBarLift
 import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.domain.ui.ProgressBarStyle
 import com.anisequel.domain.ui.RefreshAnimationStyle
+import com.anisequel.domain.ui.RefreshGifScale
+import com.anisequel.domain.ui.RefreshGifSelection
 
 /**
  * How the Info page's progress card is drawn.
@@ -197,4 +199,11 @@ val LocalNovaBackdropBlur = staticCompositionLocalOf { false }
  * style should pay for a style switch.
  */
 val LocalRefreshAnimationStyle = compositionLocalOf { RefreshAnimationStyle.DEFAULT }
+
+data class CustomRefreshGifConfig(
+    val selection: RefreshGifSelection? = null,
+    val scale: Float = RefreshGifScale.DEFAULT
+)
+
+val LocalCustomRefreshGif = compositionLocalOf { CustomRefreshGifConfig() }
 

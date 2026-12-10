@@ -21,7 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaRanking
-import com.anisequel.data.model.rankingList
+import com.anisequel.data.model.displayRankings
+import com.anisequel.data.model.scopedContext
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.detail.info.InfoCard
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -55,7 +56,7 @@ fun AnimeRankingsSection(
 ) {
     // A ranking with no rank has nothing to print, and `hasRankings` on the page
     // applies the same filter before adding this item.
-    val allRankings = media.rankingList.filter { it.rank != null }
+    val allRankings = media.displayRankings
     if (allRankings.isEmpty()) return
 
     InfoCard(
@@ -80,11 +81,7 @@ private fun RankingPillBadge(
     ranking: MediaRanking,
     modifier: Modifier = Modifier
 ) {
-    // A blank `context` used to print "#12 " with a trailing space and nothing
-    // after it. "Ranked" is what AniList's own page says for a ranking with no
-    // context.
-    val context = ranking.context?.takeIf { it.isNotBlank() } ?: "Ranked"
-    val rankText = "#${ranking.rank} $context"
+    val rankText = "#${ranking.rank} ${ranking.scopedContext}"
     val isTopTier = (ranking.rank ?: 100) <= 10
 
     Surface(

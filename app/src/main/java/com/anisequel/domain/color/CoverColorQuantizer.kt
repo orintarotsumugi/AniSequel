@@ -59,6 +59,17 @@ object CoverColorQuantizer {
      */
     private const val SCORE_TIE_EPSILON = 1e-7
 
+    private const val HCT_CACHE_ENTRIES = 2048
+
+    private val hctCache = object : LinkedHashMap<Int, Hct>(1024, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Hct>?): Boolean =
+            size > HCT_CACHE_ENTRIES
+    }
+
+    private fun hctOf(argb: Int): Hct = synchronized(hctCache) {
+        hctCache[argb] ?: Hct.fromInt(argb).also { hctCache[argb] = it }
+    }
+
     /**
      * Builds the complete cover palette from one histogram pass.
      *
@@ -73,16 +84,20 @@ object CoverColorQuantizer {
      */
     fun paletteFrom(pixels: IntArray): CoverPalette? {
         val candidates = colorCandidates(quantize(pixels))
-        val seed = scoreCandidates(candidates) ?: return null
+        val winner = scoreCandidates(candidates) ?: return null
+        val seed = centroidArgb(candidates, winner.hct.hue, CUTOFF_CHROMA) ?: winner.hct.argb
         return CoverPalette(
-            seed = seed.hct.argb,
-            accent = accentCandidate(candidates, seed.hct.argb)
+            seed = seed,
+            accent = accentCandidate(candidates, seed)
         )
     }
 
     /** The most suitable theme seed in [pixels], or null if the image is grey. */
-    fun seedFrom(pixels: IntArray): Int? =
-        scoreCandidates(colorCandidates(quantize(pixels)))?.hct?.argb
+    fun seedFrom(pixels: IntArray): Int? {
+        val candidates = colorCandidates(quantize(pixels))
+        val winner = scoreCandidates(candidates) ?: return null
+        return centroidArgb(candidates, winner.hct.hue, CUTOFF_CHROMA) ?: winner.hct.argb
+    }
 
     /**
      * A second, distinct hue in [pixels] - the colour a gradient pairs with the seed.
@@ -113,36 +128,76 @@ object CoverColorQuantizer {
         // A fallback seed (AniList's colour) is often a grey. Grey has no hue, so
         // filtering by its HCT hue would silently reject every accent near that
         // arbitrary number. Only apply the distance rule to a seed with a real hue.
-        val seedHue = seed?.let { Hct.fromInt(it) }
+        val seedHue = seed?.let { hctOf(it) }
             ?.takeIf { it.chroma >= CUTOFF_CHROMA }
             ?.hue
 
+        val eligible = candidates.filter { candidate ->
+            val hct = candidate.hct
+            hct.chroma >= ACCENT_MIN_CHROMA &&
+                (seedHue == null || hueDistance(hct.hue, seedHue) >= ACCENT_MIN_HUE_DISTANCE)
+        }
+        if (eligible.isEmpty()) return null
+
+        val neighbourhood = neighbourhoodPopulations(eligible)
+
         var best: ColorCandidate? = null
         var bestScore = -1.0
-        for (candidate in candidates) {
-            val share = candidate.population.toDouble() / total
+        for (candidate in eligible) {
+            val share = neighbourhood[hueBucket(candidate.hct.hue)].toDouble() / total.toDouble()
             if (share < ACCENT_MIN_SHARE) continue
 
-            val hct = candidate.hct
-            if (hct.chroma < ACCENT_MIN_CHROMA) continue
-            if (seedHue != null && hueDistance(hct.hue, seedHue) < ACCENT_MIN_HUE_DISTANCE) {
-                continue
-            }
-
-            // Chroma, tempered by how much of the image wears it: the same trade a
-            // designer makes between "the accent colour" and "a bright speck".
-            val score = hct.chroma * sqrt(share)
-            // The seed's tie-break prefers the bigger region, then the smaller
-            // ARGB as a stable last resort. The accent used to compare the doubles
-            // exactly here, so a one-pixel bright bin could beat a large region of
-            // the same score depending on which colour happened to sort lower - or
-            // on which order the HashMap happened to iterate in.
+            val score = candidate.hct.chroma * sqrt(share)
             if (isBetter(score, candidate, bestScore, best)) {
                 bestScore = score
                 best = candidate
             }
         }
-        return best?.hct?.argb
+        val winner = best ?: return null
+        return centroidArgb(eligible, winner.hct.hue, ACCENT_MIN_CHROMA) ?: winner.hct.argb
+    }
+
+    private fun neighbourhoodPopulations(candidates: List<ColorCandidate>): IntArray {
+        val huePopulation = IntArray(360)
+        for (candidate in candidates) {
+            huePopulation[hueBucket(candidate.hct.hue)] += candidate.population
+        }
+        val neighbourhood = IntArray(360)
+        for (hue in huePopulation.indices) {
+            var sum = 0
+            for (neighbour in hue - 15..hue + 15) {
+                sum += huePopulation[sanitizeDegreesInt(neighbour)]
+            }
+            neighbourhood[hue] = sum
+        }
+        return neighbourhood
+    }
+
+    private fun centroidArgb(
+        candidates: List<ColorCandidate>,
+        centreHue: Double,
+        minChroma: Double
+    ): Int? {
+        var weight = 0L
+        var red = 0L
+        var green = 0L
+        var blue = 0L
+        for (candidate in candidates) {
+            val hct = candidate.hct
+            if (hct.chroma < minChroma) continue
+            if (hueDistance(hct.hue, centreHue) > 15.0) continue
+            val population = candidate.population.toLong()
+            weight += population
+            red += ((hct.argb shr 16) and 0xFF).toLong() * population
+            green += ((hct.argb shr 8) and 0xFF).toLong() * population
+            blue += (hct.argb and 0xFF).toLong() * population
+        }
+        if (weight <= 0L) return null
+        val half = weight / 2
+        return (0xFF shl 24) or
+            (((red + half) / weight).toInt() shl 16) or
+            (((green + half) / weight).toInt() shl 8) or
+            ((blue + half) / weight).toInt()
     }
 
     /** The shortest arc between two hues, in degrees. */
@@ -191,8 +246,11 @@ object CoverColorQuantizer {
      * separate from [quantize] so the scoring can be tested with a hand-built
      * histogram instead of a bitmap.
      */
-    fun score(histogram: Map<Int, Int>): Int? =
-        scoreCandidates(colorCandidates(histogram))?.hct?.argb
+    fun score(histogram: Map<Int, Int>): Int? {
+        val candidates = colorCandidates(histogram)
+        val winner = scoreCandidates(candidates) ?: return null
+        return centroidArgb(candidates, winner.hct.hue, CUTOFF_CHROMA) ?: winner.hct.argb
+    }
 
     /** [score] among bins that are already converted. */
     private fun scoreCandidates(all: List<ColorCandidate>): ColorCandidate? {
@@ -209,7 +267,7 @@ object CoverColorQuantizer {
     private fun colorCandidates(histogram: Map<Int, Int>): List<ColorCandidate> =
         histogram.mapNotNull { (argb, population) ->
             if (population <= 0) return@mapNotNull null
-            ColorCandidate(Hct.fromInt(argb), population)
+            ColorCandidate(hctOf(argb), population)
         }
 
     /** Builds the M3 neighbourhood score without making candidate ranking stateful. */

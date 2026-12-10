@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.BuildConfig
 import com.anisequel.data.network.AniListOAuth
 import com.anisequel.data.security.AppSignature
+import com.anisequel.ui.components.AppLogo
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.detail.info.COPY_CONFIRMATION_MILLIS
 import com.anisequel.ui.components.openExternalUrl
@@ -217,6 +218,10 @@ private fun BuildCard() {
         icon = AppVectorIcons.SectionAbout,
         subtitle = "Build and data source"
     ) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            AppLogo(modifier = Modifier.size(96.dp))
+        }
+        Spacer(modifier = Modifier.height(14.dp))
         CollapsibleText(
             text = "AniSequel reads your completed list, follows franchise relations, " +
                 "and finds sequels you haven't started.",
@@ -410,8 +415,9 @@ private fun PrivacyCard() {
         // in the build that writes a record of a failure. Saying so here is the
         // difference between a promise and a promise with an asterisk.
         AboutPoint(
-            "Crash reports are off unless you turn them on in Diagnostics above. " +
-                "Even then they stay on this device until you copy one out."
+            "Crash reports and session diagnostics are off unless you turn them " +
+                "on in Diagnostics above. Even then they stay on this device " +
+                "until you copy one out."
         )
     }
 }

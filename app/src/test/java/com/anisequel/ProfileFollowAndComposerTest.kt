@@ -237,9 +237,12 @@ class ProfileFollowTest {
         val type = Types.newParameterizedType(GraphQLResponse::class.java, ToggleFollowData::class.java)
         val parsed = moshi.adapter<GraphQLResponse<ToggleFollowData>>(type)
             .fromJson("""{"data":{"ToggleFollow":{"id":2,"isFollowing":true,"isFollower":false}}}""")!!
+        // The !! pair on this first line is load-bearing: it smart-casts
+        // `data`/`user` for the two assertions below, which is why they
+        // need (and warn about) no !! of their own.
         assertEquals(2, parsed.data!!.user!!.id)
-        assertEquals(true, parsed.data!!.user!!.isFollowing)
-        assertEquals(false, parsed.data!!.user!!.isFollower)
+        assertEquals(true, parsed.data.user.isFollowing)
+        assertEquals(false, parsed.data.user.isFollower)
     }
 }
 

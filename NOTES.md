@@ -5838,3 +5838,201 @@ is designed, instead of wrapping into the synopsis).
 Spacing's fine-tune slider multiplies the density starting points in
 `PosterFrame.spacing`, the one place margins and gaps are read from, so
 the slider can no longer move one twice as far as the other.
+
+## 3.0.3: the kept colour, the wiggly bars, honest rankings, your logo, your GIF
+
+### The poster's colour is an average now, not a speck
+
+The retained-colour seed used to come from whichever sampled block the
+quantizer happened to land on, so one bright speck in an otherwise dark
+cover could name the whole page's colour, and a gradient's second hue
+lost to a single vivid pixel. The seed and the accent now come from
+cluster centroids (`CoverColorQuantizer`), candidate accents are scored
+against the neighbourhood they actually cover, and the primary's chroma
+is capped at 64 so neon covers stay rich instead of garish. Tinted
+surfaces kept sitting at one flat strength for every title because their
+chroma had only a `/8` divisor against a cap of 16; it is `/4` now, inside
+the same documented bound.
+
+Around that change sit the guards it needed: HCT and accent results are
+cached (the quantizer ran on scroll frames before), the scheme
+resolution in `Theme.kt` is `remember`ed over its real inputs, the
+detail palette effect keys on `posterColor` and `betterPosters` as well
+as the URL it already keyed on, malformed stored hex is dropped at the
+preference boundary (`ArgbHex.normalize(...) ?: return`, null-safe reads
+for the anime-theme and canvas layers) instead of being handed to the
+palette builder, and the retained-colour revert timer only clears the
+layer it scheduled, so a newer apply is never reverted by an older
+timer. `CoverColorQuantizerTest`, `CoverColorsTest` and
+`MaterialColorSchemeTest` pin the new arithmetic; the translucent/opaque
+tie-break still keys on raw ARGB, deliberately, because an existing test
+pins that behaviour.
+
+### Storage wears the worm, and the list-refresh slider answers the thumb
+
+`DeviceManagementCard` and every row of `App files & cache`
+(`AppStorageCard`) draw `WavyProgressBar` instead of flat lines, each in
+its kind's colour (kept, cache, temporary). Fractions are animated
+toward their settled values with the shared `FastSpatial` spring, and
+the cover-cache worm turns the error colour at a completely full cache,
+which is the one state a flat bar could not say quickly. The
+list-refresh slider (`WavyTrackSlider`) keeps its travelling wave and
+its rest guard (`if (!engaged && phase.value <= 0f) return`), and gains
+the press answer: the thumb springs larger while held and pops on each
+interval stop crossed, kicking the wave taller for a beat.
+
+### Rankings say what they are ranked in
+
+AniList returns up to six `MediaRank` values per title - RATED and
+POPULAR, each all-time, for the year, and for the season - and its
+`context` string is identical for the year and season scopes, so the
+info page could show two identical "highest rated" pills with no year
+or season on either, and taking the provider's first four silently
+dropped the season ones (a season rank is always at least as good as
+the year rank numerically, so nothing impressive is lost by the pill
+cap, but the order must be ours, not theirs). The detail query now asks
+for `format`; `MediaRanking` carries it; `displayRankings` drops null
+ranks, dedupes by type/year/season/allTime and orders all-time RATED,
+then POPULAR, then season, then year; `scopedContext` appends the scope
+the context omits ("Spring 2013", "2013", "all time"); and `rankLabel`
+builds the pill text both the rankings section and the stats drawer
+draw. `RankingDisplayTest` pins the shapes AniList actually returned
+when checked live (titles 21, 16498 and 113415).
+
+### The logo is yours, and it cannot brick the app
+
+Settings > Look & layout > App logo picks any still image, crops it
+with drag and pinch inside a circle or square guide, and saves a 512px
+PNG. A real launcher icon cannot be replaced at runtime - the compiled,
+signed `ic_launcher*` set is fixed - so the feature is the in-app logo
+everywhere it is drawn (`AppLogo`, with the default foreground as the
+fallback at every layer) plus a pinned home-screen shortcut
+(`CustomLogoShortcut`, via `ShortcutManager.requestPinShortcut`).
+Android keeps the original icon next to the shortcut; some launchers
+let the reader hide it, and the page says so. GIFs are turned away with
+a message: launchers only ever draw a static bitmap for a shortcut
+icon, so an animated logo would silently freeze anyway.
+
+Safety is the design, not a fallback bolted on: picks are byte-capped
+(32 MB) and decode-sampled to at most 2048px with EXIF rotation applied
+and out-of-memory caught; saves write a temp file and rename it over
+the old one; crop maths is pure (`LogoCropMath`: cover scale and
+translation clamping, pinned by `LogoCropMathTest`); and any failure
+leaves the previous logo - or the default - exactly as it was. Shown in
+About's build card as well, so the logo is visible somewhere on the
+same page that offers to change it.
+
+### Pull to refresh can wear your GIF, inside the pill, at your size
+
+Settings > Interface > Pull to refresh gains a My GIF figure
+(`RefreshAnimationStyle.CUSTOM_GIF`, stored `custom_gif`). One GIF of
+your own (`CustomRefreshGifStore.importGif`: GIF magic bytes verified -
+a still or a mislabelled file is refused with a message - at most
+20 MB and 2048px a side, copied capped into app storage and moved into
+place atomically, so a bad pick changes nothing) or a bundled one.
+Bundled GIFs are assets: `app/src/main/assets/pull_refresh_gifs/` ships
+with the app, and the `gif -for pull to refresh customs/` folder at the
+repository root is added as an assets source set when it exists (the
+`isDirectory` guard in `app/build.gradle.kts` keeps a fresh clone
+configuring without it). Dropping a GIF in either place is all it
+takes; the settings page lists them, copies the chosen one to cache on
+first use, and labels chips from filenames.
+
+The figure never escapes the existing pill: the renderer draws it with
+Coil (the app already registers `coil-gif`'s decoder) at
+`ContentScale.Fit` inside the same 36dp figure every other style uses,
+so the pill's size and the list's layout cannot move. Scale is the
+reader's, clamped to 40%-100% of the pill (`RefreshGifScale`, default
+90%), applied with the pull ease in the draw phase, and the settings
+stage previews the draft size while the slider moves; the bound slider
+(`rememberBoundSliderState`, per AGENTS.md section 3) persists on
+finish. Every failure path draws the still morph instead: no selection,
+Instant motion, a backgrounded screen, a missing file, or a decode
+error. `RefreshGifSelectionTest` pins the storage encoding
+(`imported`, `asset:<name>`), unknown values decoding to no selection,
+and the scale clamp; `RefreshAnimationWiringTest` pins that the pick
+reaches every indicator through the one store/prefs path, and
+`RefreshAnimationStyleTest` pins the eight figures.
+
+### Diagnostics: main's session capture stays; this release feeds it
+
+The session capture this work adds to - frame health, dropped frames,
+main-thread stalls, memory pressure, StrictMode violations, folded into
+the crash report after the stack - already landed on main in 2.9.9
+"Richer diagnostics" and was refactored there for the complexity gate.
+Porting a second, parallel implementation over it would have regressed
+those fixes, so this release keeps main's `JankStats`,
+`DiagnosticsSession`, `CrashReports` and diagnostics card as they are
+and adds the one entry point they lacked: `DiagnosticsSession.recordWarning`,
+a no-op while the switch is off, so refused AniList cover/preview
+batches, refused notification pages and failed notification viewer
+lookups land in the same on-device log, timed like the frame warnings.
+`CrashReportsTest` gains the two pins that behaviour needs: session
+sections ride after the stack without stealing the headline (the first
+line after the header blank is how the headline is found), and clearing
+reports removes the session file beside the crash.
+
+### The crash notice, and a warning-free build
+
+`CrashReports.install` writes a file the dying process cannot announce,
+so until 3.0.3 a crash was silent until the reader went looking in
+Settings. The next launch now says what crashed instantly:
+`CrashNoticeDialog` reads the stored report off the main thread at the
+root `Box` (outside the launch gate, on purpose - it answers before any
+restored-settings wait ends) and shows the headline exception line with
+the regulation said plainly underneath - stored on this device only,
+nothing sent anywhere unless the reader copies it themselves, and never
+watched content or account details - with **Copy report** (the same
+`copyToClipboard` the diagnostics card uses) and **Delete report**
+(`CrashReports.clear`, both files) as the only actions. Dismissing any
+other way closes it for that launch only; the file, and the notice's
+return next launch, stay intact.
+
+The same re-read made the build CLI-clean. Every `w:` line and Gradle
+warning is gone: the deprecated `assets.srcDir` became AGP 9.4's
+`assets.directories` set, the deliberately-disabled R8 configuration
+analyzer got AGP's own `android.sync.suppressAgpWarnings` for its one
+sync warning, the deprecated `TRIM_MEMORY_*` constants keep a targeted
+`@Suppress("DEPRECATION")` because their names are the report's
+vocabulary and the system still sends the values, `onLowMemory` is
+marked `@Deprecated` (the compiler's suggestion; `@Suppress` did not
+silence the override diagnostic, and the stubbed android.jar makes the
+member abstract so the override must exist), and the remaining
+unnecessary-safe-call / `!!` warnings were fixed at exactly the flagged
+sites - including one pair of `!!` that looked unnecessary but was
+load-bearing as a smart-cast for the lines below it. Two unused imports
+in the logo page went with them. The final CI log contains zero
+compiler and zero Gradle warnings.
+
+The GIF fallbacks are pinned the same way: the decision is a pure
+`shouldPlayCustomGif(selection, resumed, instantMotion)` in
+`domain/ui` (no selection, backgrounded, and Instant motion each fall
+back to the still morph), matrix-tested in `RefreshGifSelectionTest`
+alongside `bundledGifLabel` and the extracted `hasGifHeader` signature
+check (GIF87a/GIF89a pass; a renamed PNG, a text file and a truncated
+header are refused before any bitmap decode). The repo-root
+drop-zone folder for bundled GIFs is gitignored after two personal
+GIFs were swept into the PR branch by a broad add - local builds still
+bundle whatever is dropped there.
+
+Two bundled figures ship in the same release: **Wagri** and **Rintaro**
+(512x512 GIFs in `assets/pull_refresh_gifs/`, picked from the Bundled
+GIFs chips; the repo-root drop-zone folder the source set reads is a
+local convenience only and is gitignored). The re-read that added them
+also fixed four real bugs: bundled-asset copies are no longer served
+stale from `cacheDir` forever after an app update replaces the asset
+(they re-copy via a `.part` sibling renamed into place atomically); the
+renderer's failure state is keyed by the resolved file, not only the
+selection, so a replaced file retries instead of morphing forever;
+the imported GIF is selectable again after a bundled chip was picked
+(the **My GIF** chip - without it the saved import was stranded);
+and resetting the logo now re-pins the home-screen shortcut to the
+default picture instead of leaving the removed custom one behind.
+
+### Version
+
+3.0.3, code 737 - one past 3.0.2/736 by the roll-at-9 rule - written in
+all three places (`gradle.properties`, the `BASELINE_VERSION_*`
+fallbacks, `update.json`, whose notes are regenerated from the 3.0.3
+changelog entries) with the matching changelog block at the head of
+`assets/changelog.json`.

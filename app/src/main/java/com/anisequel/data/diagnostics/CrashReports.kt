@@ -143,13 +143,20 @@ object CrashReports {
      * diagnostics" who kept the session file would be right to feel misled.
      * Returns true when there is nothing left.
      */
-    fun clear(context: Context): Boolean {
-        val dir = directory(context)
-        val crashed = clearIn(dir)
-        val session = runCatching { File(dir, SESSION_FILE_NAME).delete() }.getOrDefault(false)
+    fun clear(context: Context): Boolean = clearAllIn(directory(context))
+
+    /**
+     * [clearIn] plus the session file, in one directory - the piece
+     * [clear] delegates to so the both-files behaviour is testable
+     * without a Context.
+     */
+    internal fun clearAllIn(directory: File): Boolean {
+        val crashed = clearIn(directory)
+        val sessionFile = File(directory, SESSION_FILE_NAME)
+        val session = runCatching { sessionFile.delete() }.getOrDefault(false)
         // A missing session file answers false from `delete`, which would
         // read as failure for a state that is already clear.
-        val sessionClear = session || !File(dir, SESSION_FILE_NAME).exists()
+        val sessionClear = session || !sessionFile.exists()
         return crashed && sessionClear
     }
 

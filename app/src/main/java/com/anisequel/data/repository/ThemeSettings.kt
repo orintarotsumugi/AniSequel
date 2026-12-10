@@ -1,6 +1,8 @@
 package com.anisequel.data.repository
 
 import com.anisequel.domain.ui.RefreshAnimationStyle
+import com.anisequel.domain.ui.RefreshGifScale
+import com.anisequel.domain.ui.RefreshGifSelection
 
 /**
  * One immutable read of the appearance preferences, so the theme can apply them
@@ -26,6 +28,8 @@ data class ThemeSettings(
      * install changes how refresh looks without changing its language.
      */
     val refreshAnimationStyle: RefreshAnimationStyle = RefreshAnimationStyle.DEFAULT,
+    val refreshGifSelection: RefreshGifSelection? = null,
+    val refreshGifScale: Float = RefreshGifScale.DEFAULT,
     val trueBlack: Boolean = false,
     val customColorHex: String? = null,
     /**
