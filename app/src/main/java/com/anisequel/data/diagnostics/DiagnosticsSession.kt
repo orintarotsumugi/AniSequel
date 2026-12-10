@@ -95,6 +95,10 @@ object DiagnosticsSession {
             )
         }
 
+        // onLowMemory is deprecated as a callback, but it is still delivered
+        // on the devices AniSequel runs on, and a low-memory event is exactly
+        // what a lag report needs to hear about. Kept deliberately.
+        @Suppress("DEPRECATION")
         override fun onLowMemory() {
             warnings.add(System.currentTimeMillis(), "Memory pressure: onLowMemory")
         }
@@ -301,6 +305,10 @@ object DiagnosticsSession {
             ?.readText()
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
+    // The RUNNING_* / MODERATE / COMPLETE constants are deprecated in the
+    // Java API but are still the values the system sends; their names are
+    // the report's vocabulary, so they stay.
+    @Suppress("DEPRECATION")
     private fun trimLevelName(level: Int): String = when (level) {
         ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> "RUNNING_MODERATE"
         ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> "RUNNING_LOW"

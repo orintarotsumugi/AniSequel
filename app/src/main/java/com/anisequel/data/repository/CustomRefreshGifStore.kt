@@ -149,14 +149,23 @@ object CustomRefreshGifStore {
         if (target.length() <= 0L) throw IllegalStateException("That file was empty.")
     }
 
+    /**
+     * The six-byte GIF signature, split out so the refusal for a renamed PNG
+     * or text file is testable without an Android bitmap round-trip.
+     */
+    internal fun hasGifHeader(header: ByteArray): Boolean {
+        if (header.size < 6) return false
+        val magic = String(header, 0, 6, Charsets.US_ASCII)
+        return magic == "GIF87a" || magic == "GIF89a"
+    }
+
     private fun verifyGif(file: File) {
         val header = ByteArray(6)
         FileInputStream(file).use { input ->
             val read = input.read(header)
             if (read < 6) throw IllegalStateException("That file isn't a GIF.")
         }
-        val magic = String(header, Charsets.US_ASCII)
-        if (magic != "GIF87a" && magic != "GIF89a") {
+        if (!hasGifHeader(header)) {
             throw IllegalStateException("That file isn't a GIF.")
         }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

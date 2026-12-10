@@ -237,9 +237,9 @@ class ProfileFollowTest {
         val type = Types.newParameterizedType(GraphQLResponse::class.java, ToggleFollowData::class.java)
         val parsed = moshi.adapter<GraphQLResponse<ToggleFollowData>>(type)
             .fromJson("""{"data":{"ToggleFollow":{"id":2,"isFollowing":true,"isFollower":false}}}""")!!
-        assertEquals(2, parsed.data!!.user!!.id)
-        assertEquals(true, parsed.data!!.user!!.isFollowing)
-        assertEquals(false, parsed.data!!.user!!.isFollower)
+        assertEquals(2, parsed.data.user.id)
+        assertEquals(true, parsed.data.user.isFollowing)
+        assertEquals(false, parsed.data.user.isFollower)
     }
 }
 

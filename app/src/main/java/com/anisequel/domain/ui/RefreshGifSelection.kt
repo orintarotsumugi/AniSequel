@@ -25,6 +25,35 @@ sealed interface RefreshGifSelection {
     }
 }
 
+/**
+ * Whether the pull-to-refresh pill should play the custom GIF right now.
+ *
+ * Every "no" falls back to the still morph figure, by design: no GIF chosen
+ * (the style can be picked before a file exists), the app in the background
+ * (an animation nobody sees still costs frames), and Instant motion (which
+ * means "nothing animates" everywhere else in the app — a GIF playing under
+ * Instant would be the one exception, and an exception nobody asked for).
+ * Pure so the whole fallback matrix is testable without a composition.
+ */
+internal fun shouldPlayCustomGif(
+    selection: RefreshGifSelection?,
+    resumed: Boolean,
+    instantMotion: Boolean
+): Boolean = selection != null && resumed && !instantMotion
+
+/**
+ * The row label for a bundled GIF file: `cat-spin.gif` reads "Cat spin".
+ * A name that is nothing but separators (or empty) falls back to the raw
+ * file name rather than an empty row.
+ */
+internal fun bundledGifLabel(name: String): String =
+    name.removeSuffix(".gif")
+        .replace('_', ' ')
+        .replace('-', ' ')
+        .trim()
+        .ifBlank { name }
+        .replaceFirstChar { it.uppercase() }
+
 object RefreshGifScale {
 
     const val MIN = 0.4f

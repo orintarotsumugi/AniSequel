@@ -33,6 +33,7 @@ import com.anisequel.data.repository.CustomRefreshGifStore
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.domain.ui.RefreshAnimationStyle
 import com.anisequel.domain.ui.RefreshGifSelection
+import com.anisequel.domain.ui.shouldPlayCustomGif
 import com.anisequel.ui.theme.LocalCustomRefreshGif
 import java.io.File
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -92,7 +93,15 @@ fun RefreshAnimationRenderer(
     if (style == RefreshAnimationStyle.CUSTOM_GIF) {
         val config = LocalCustomRefreshGif.current
         val selection = config.selection
-        if (selection != null && resumed && ExpressiveMotion.speed != MotionStyle.INSTANT) {
+        // The null check stays beside the gate (not inside it) so `selection`
+        // smart-casts for the figure below; shouldPlayCustomGif owns the
+        // resumed/instant half of the decision and its fallback matrix.
+        if (selection != null && shouldPlayCustomGif(
+                selection = selection,
+                resumed = resumed,
+                instantMotion = ExpressiveMotion.speed == MotionStyle.INSTANT
+            )
+        ) {
             CustomRefreshGifFigure(
                 selection = selection,
                 userScale = customGifScale ?: config.scale,
