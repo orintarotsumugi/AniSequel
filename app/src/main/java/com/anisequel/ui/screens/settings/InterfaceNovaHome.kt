@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,7 +85,12 @@ internal fun InterfaceNovaHomeSection(
         scope.launch { interfacePreferences.setNovaHomeSectionOrder(settled) }
     }
 
-    SettingsScrollColumn {
+    // While a row is being dragged the page must not scroll with the same
+    // finger: the handle's drag detector and this column's vertical scroll
+    // are two detectors on one gesture, and the reader lost that race - the
+    // page scrolled, the row did not stick, and an upward drag read as the
+    // shelf refusing to move. Off for the drag's length, on at the drop.
+    SettingsScrollColumn(scrollEnabled = dragged == null) {
         SectionCard(
             title = "Home shelves",
             icon = AppVectorIcons.Tune,
@@ -102,6 +108,16 @@ internal fun InterfaceNovaHomeSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 order.forEach { section ->
+                    // Keyed on the section, not the slot: without this the
+                    // Column reuses compositions by position, so the moment a
+                    // swap moved a row, the row landing in its slot inherited a
+                    // different section - and its pointerInput, keyed on the
+                    // section, restarted mid-gesture. A restarted drag detector
+                    // misses the pointer stream it was already following, the
+                    // drag died on the spot, and the page scroll took the
+                    // finger instead. With the key the composition (and its
+                    // detector) travels with the row it belongs to.
+                    key(section.storageValue) {
                     val isDragging = dragged == section
                     Surface(
                         modifier = Modifier
@@ -110,6 +126,12 @@ internal fun InterfaceNovaHomeSection(
                             .zIndex(if (isDragging) 1f else 0f)
                             .graphicsLayer {
                                 translationY = if (isDragging) dragOffset else 0f
+                                // A lifted row reads as lifted: a breath of scale
+                                // under the finger, in the draw phase, so the
+                                // reorder underneath it never re-lays-out.
+                                val lift = if (isDragging) 1.03f else 1f
+                                scaleX = lift
+                                scaleY = lift
                             }
                             .clip(RoundedCornerShape(18.dp)),
                         color = if (isDragging) {
@@ -161,6 +183,9 @@ internal fun InterfaceNovaHomeSection(
                                             onDragStart = {
                                                 dragged = section
                                                 dragOffset = 0f
+                                                haptics.performHapticFeedback(
+                                                    HapticFeedbackType.TextHandleMove
+                                                )
                                             },
                                             onDrag = { change, amount ->
                                                 change.consume()
@@ -193,6 +218,7 @@ internal fun InterfaceNovaHomeSection(
                                     .padding(9.dp)
                             )
                         }
+                    }
                     }
                 }
             }

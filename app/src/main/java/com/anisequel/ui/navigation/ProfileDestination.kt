@@ -13,6 +13,7 @@ import com.anisequel.data.repository.AniListRepository
 import com.anisequel.data.repository.MessageVisibilityPreferences
 import com.anisequel.domain.usecase.profileViewModelKey
 import com.anisequel.ui.components.detail.RepositoryEntryEditor
+import com.anisequel.ui.screens.profile.LibraryType
 import com.anisequel.ui.screens.profile.SEGMENT_ACTIVITY
 import com.anisequel.ui.screens.profile.SEGMENT_MESSAGES
 import com.anisequel.ui.screens.profile.UserProfileScreen
@@ -241,7 +242,19 @@ fun ProfileDestination(
      * the reader asked for one post in their history, not for a new activity page
      * that would lose the profile, its tab bar and the way back.
      */
-    initialActivityId: Int? = null
+    initialActivityId: Int? = null,
+    /**
+     * Opens the reader's own Library page scoped to a media type.
+     *
+     * The own-profile header count tiles ask for this: the reader's own list
+     * lives on the bar's Library page, not in a tab here, so the tap is a
+     * navigation hop this destination answers by writing the type and
+     * switching tabs - the same write-then-switch the dashboard's list
+     * shortcuts make. Defaulted to a no-op for the hosts that have no
+     * Library page to open (the demo, a signed-out session); the tiles there
+     * are inert, as they are drawn.
+     */
+    onOpenLibrary: (LibraryType) -> Unit = {}
 ) {
     // Keyed on the username as well as the id: two profiles can be opened one
     // after the other from the same stack, and without the name in the key the
@@ -399,6 +412,7 @@ fun ProfileDestination(
             navController.navigateSingle(StudioRoutes.studio(studioId, name))
         },
         onSignInAgain = onSignInAgain,
+        onOpenOwnLibrary = onOpenLibrary,
         initialTab = initialTab,
         initialSegment = initialSegment,
         initialActivityId = initialActivityId,

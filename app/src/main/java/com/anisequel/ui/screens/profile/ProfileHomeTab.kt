@@ -99,7 +99,15 @@ fun ProfileHomeTab(
     onRequestFollowToggle: () -> Unit = {},
     onConfirmFollowToggle: () -> Unit = {},
     onCancelFollowToggle: () -> Unit = {},
-    onMessageProfileUser: () -> Unit = {}
+    onMessageProfileUser: () -> Unit = {},
+    /**
+     * A tap on either header count tile, with the tile's media type.
+     *
+     * Forwarded to the header untouched: this tab owns neither the borrowed
+     * List tab's selection nor the Library route, so it cannot answer the tap
+     * itself. Null - the demo, whose tiles open nothing - leaves them inert.
+     */
+    onOpenCount: ((LibraryType) -> Unit)? = null
 ) {
     val context = LocalContext.current
 
@@ -135,6 +143,7 @@ fun ProfileHomeTab(
                 bannerShape = layout.bannerShape,
                 bannerAnchor = layout.bannerAnchor,
                 bannerDrift = layout.bannerDrift,
+                onOpenCount = onOpenCount,
                 // The live relationship, from the follow store rather than the
                 // snapshot that opened the page: a toggle updates the store
                 // first, so the badge follows the button through its

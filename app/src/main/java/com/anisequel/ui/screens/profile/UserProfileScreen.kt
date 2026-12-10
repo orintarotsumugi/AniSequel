@@ -233,6 +233,17 @@ fun UserProfileScreen(
      * belongs to this one, that is done at the call site rather than here.
      */
     onOpenStudio: (Int, String?) -> Unit = { _, _ -> },
+    /**
+     * Opens the reader's own Library page scoped to a media type.
+     *
+     * The header count tiles' tap on the reader's own profile, where there is
+     * no borrowed List tab to switch to: the tile wants the Library page, and
+     * this screen holds no `NavController` to go there with - so, like
+     * [onOpenTierList], it is a callback the navigation graph answers. Only
+     * meaningful when the profile is the reader's own; on anybody else's the
+     * tabs content answers the tap itself, in place.
+     */
+    onOpenOwnLibrary: (LibraryType) -> Unit = {},
     onSignInAgain: () -> Unit = {},
     /**
      * The tab the screen opens on.
@@ -612,6 +623,7 @@ fun UserProfileScreen(
                                 // AniList page.
                                 onOpenCharacter = profiles.onOpenCharacter,
                                 onOpenStaff = profiles.onOpenStaff,
+                                onOpenOwnLibrary = onOpenOwnLibrary,
                                 // The reader's arrangement follows them to every
                                 // profile. It was applied only to their own page,
                                 // which made the editor's promise - "this is how you

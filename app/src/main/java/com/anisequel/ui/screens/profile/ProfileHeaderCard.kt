@@ -145,7 +145,19 @@ fun ProfileHeaderCard(
      * jobs are the banner and the statistics; null on a profile with nobody to
      * act on (own profile, signed out, demo), which draws nothing.
      */
-    socialActions: (@Composable () -> Unit)? = null
+    socialActions: (@Composable () -> Unit)? = null,
+    /**
+     * A tap on either count tile, with the tile's media type.
+     *
+     * The tile is the fastest answer to "show me their anime" on the page - it
+     * already says how many there are - so it opens the list it counts: the
+     * borrowed List tab on somebody else's profile, the reader's own Library
+     * page on their own. Decided by the caller, who owns both routes; the
+     * header only draws the tile and reports the tap. Null leaves the tiles
+     * inert rather than tappable-looking in a host with nowhere to go (the
+     * demo has neither list to open).
+     */
+    onOpenCount: ((LibraryType) -> Unit)? = null
 ) {
     val context = LocalContext.current
     // The header's own height, in pixels, measured rather than assumed: the banner
@@ -318,13 +330,17 @@ fun ProfileHeaderCard(
                 label = "Anime",
                 value = state.animeCount.toString(),
                 icon = AppVectorIcons.Tv,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onClick = onOpenCount?.let { handler -> { handler(LibraryType.ANIME) } },
+                testTag = "profile_anime_count"
             )
             HeaderStat(
                 label = "Manga",
                 value = state.mangaCount.toString(),
                 icon = AppVectorIcons.SourceBook,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onClick = onOpenCount?.let { handler -> { handler(LibraryType.MANGA) } },
+                testTag = "profile_manga_count"
             )
         }
 
@@ -484,12 +500,16 @@ private fun Banner(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val aspect = ProfileBannerSizing.aspectFor(
+        // The drawn height, knees and all: Adapt softens the picture's ratio
+        // and then its height against this width, so a panorama stops short of
+        // a sliver and a vertical upload short of a tower without either
+        // landing on a fixed height. The presets come back exact.
+        val targetHeight = ProfileBannerSizing.adaptedHeightDp(
             shape = shape,
+            widthDp = maxWidth.value,
             imageWidth = imageSize.width,
             imageHeight = imageSize.height
-        )
-        val targetHeight = ProfileBannerSizing.heightDp(maxWidth.value, aspect).dp
+        ).dp
         // Spring physics, and `FastSpatialDp` rather than a literal: this is a
         // layout adaptation the reader did not ask for, so it has to feel like the
         // picture settling into place, not like a settings control responding.
@@ -767,65 +787,6 @@ private fun RelationshipBadge(relationship: ProfileRelationship) {
                 .background(container)
                 .padding(horizontal = 12.dp, vertical = 7.dp)
         )
-    }
-}
-
-@Composable
-private fun HeaderStat(
-    label: String,
-    value: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = CardDefaults.outlinedCardBorder()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Start
-                )
-            }
-        }
     }
 }
 

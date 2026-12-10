@@ -65,7 +65,17 @@ fun ProfileBorrowedListTab(
     onRefresh: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    gridState: LazyGridState = rememberLazyGridState()
+    gridState: LazyGridState = rememberLazyGridState(),
+    /**
+     * A media type asked for from outside this tab - the header count tile
+     * the reader tapped to get here.
+     *
+     * Forwarded untouched: the tile tapped lives on the Home tab and this tab
+     * is where its answer is drawn, and the type has to arrive already decided
+     * or "Manga: 412" opens the borrowed ANIME default. Null when the reader
+     * arrived through the tab capsule, which names no half.
+     */
+    requestedType: LibraryType? = null
 ) {
     val mangaLibrary by overviewViewModel.mangaLibrary.collectAsStateWithLifecycle()
     val isLoadingManga by overviewViewModel.isLoadingManga.collectAsStateWithLifecycle()
@@ -113,7 +123,8 @@ fun ProfileBorrowedListTab(
             remembered = remembered,
             gridState = gridState,
             isRefreshing = state.isRefreshing,
-            onRefresh = onRefresh
+            onRefresh = onRefresh,
+            forcedType = requestedType
         )
     }
 }

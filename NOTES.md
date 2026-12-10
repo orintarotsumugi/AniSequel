@@ -6152,6 +6152,57 @@ intrinsic-height with fill-max-height cards, ending the ragged
 unequal heights their different blurb wraps produced. Chip flows
 (element, genre, shape groups) breathe at 8dp vertically instead of 4dp.
 
+### Profile counts open a list, banners bend, and shelf rows stick
+
+Three profile/settings repairs rode along in 3.0.4.
+
+**The count tiles are doors.** The Anime/Manga tiles in the profile header
+counted lists they could not open - the reader had to know the List tab
+(capsule, last, somebody else's profile only) or the bar's Library page
+(own profile) and tap the right one. The tiles now answer their own tap:
+borrowed profiles switch to the List tab scoped to the tapped half, the
+reader's own profile hops to the bar's Library page scoped by writing the
+type first (the dashboard shortcut's write-then-switch, in
+`AppNavigation.openLibraryAtType`, shared by both profile graphs). The
+type crosses the tab switch in `ProfileTabsContent.forcedListType` -
+hoisted there because the tap composes on Home and the answer on List,
+and anything remembered inside either tab dies in the `AnimatedContent`
+between them. `ProfileLibraryTab` takes it as `forcedType`: honoured in
+the initializer, so a Manga tap never flashes the borrowed ANIME default,
+and in an effect mirroring the stored-type adoption (scroll reset,
+choice made) for the already-composed case. The demo's tiles stay inert -
+no list to open, no tappable-looking tile to lie with. Pinned by
+`ProfileCountTilesTest`.
+
+**Adapt bends instead of breaking.** Banner sizing has now been wrong
+twice: hard ratio/height clamps (the ordinary 4:1 banner floored to 200dp
+everywhere - a fixed height in disguise) and then no clamps at all (90dp
+slivers, 2,560dp towers). `ProfileBannerSizing` now softens twice, in log
+space: the picture's ratio is compressed past the 3:1 and 4:5 knees
+(excess x0.22), and the resulting height is compressed past 0.34x/1.15x of
+the drawn width (excess x0.30). Inside both knees the answer is the
+picture's own height to the dp; outside, order is kept (6:1 still draws
+wider than 4:1) with no cliff at the knee (the compression multiplies only
+the excess, which is zero there). Bounds are fractions of the width, not
+dp: an absolute window made the phone's banner a tower and the tablet's
+a postage stamp. The presets stay exact - a reader who picks Square
+picked a square. `ProfileBannerShapeTest` was re-pinned from the exact
+sliver/tower values to inside-the-knees exactness plus bounded, ordered,
+continuous behaviour outside them.
+
+**Shelf rows are keyed on the shelf.** Dragging a Nova home shelf in
+Settings scrolled the page instead of moving the row. The rows sat in a
+plain `Column` keyed by position, so a swap handed the dragged row's slot
+to a different section - and its `pointerInput(section, ...)` restarted
+mid-gesture, missing the pointer stream it was following. The drag died
+("doesn't stick"), and with no detector consuming, the page's own vertical
+scroll took the finger ("always scrolls the UI"). `key(section.storageValue)`
+makes the composition - detector included - travel with its row, and
+`SettingsScrollColumn` gained the one parameter its KDoc says a parameter
+must earn: `scrollEnabled`, off while a drag is live, so the page cannot
+claim the gesture at all. The lifted row also scales a breath (1.03) in
+the draw phase and ticks on pickup. Pinned by `NovaHomeReorderDragTest`.
+
 ### Version
 
 3.0.4, code 738 - 3.0.3 was bumped before it ever shipped (this PR is
