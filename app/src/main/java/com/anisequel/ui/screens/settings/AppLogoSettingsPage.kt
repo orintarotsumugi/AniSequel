@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@Composable
 internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -338,11 +340,12 @@ private fun LogoCropEditor(
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 if (initialised) {
-                    drawImage(
-                        image = imageBitmap,
-                        topLeft = Offset(tx, ty),
-                        drawSize = Size(bitmap.width * scale, bitmap.height * scale)
-                    )
+                    withTransform({
+                        translate(tx, ty)
+                        scale(scale, scale, Offset.Zero)
+                    }) {
+                        drawImage(imageBitmap, Offset.Zero)
+                    }
                     val side = size.minDimension
                     val strokePx = 3.dp.toPx()
                     if (shape == LogoShape.CIRCLE) {

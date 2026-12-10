@@ -167,7 +167,7 @@ object CustomRefreshGifStore {
         if (maxOf(bounds.outWidth, bounds.outHeight) > MAX_DIMENSION) {
             throw IllegalStateException(
                 "That GIF is ${bounds.outWidth}×${bounds.outHeight} — over " +
-                    "$MAX_DIMENSIONpx on a side. A smaller copy will fit the pill better anyway."
+                    "${MAX_DIMENSION}px on a side. A smaller copy will fit the pill better anyway."
             )
         }
     }
