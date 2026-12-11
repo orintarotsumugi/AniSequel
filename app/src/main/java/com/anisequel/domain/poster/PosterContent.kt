@@ -83,6 +83,16 @@ data class PosterContent(
 ) {
     val elements: Set<PosterElement> = buildSet {
         if (title.isNotBlank() && title != "Unknown Title") add(PosterElement.TITLE)
+        // The second line is offered only when it says something the title does
+        // not. Resolving already refuses the title's own text (see
+        // `resolvePosterContent`), and the guard repeats it here because a
+        // `PosterContent` can also be built by hand: an offered switch that
+        // draws the title twice is worse than no switch.
+        val otherTitle = subtitle?.takeIf { candidate ->
+            candidate.isNotBlank() &&
+                !candidate.trim().equals(title.trim(), ignoreCase = true)
+        }
+        if (otherTitle != null) add(PosterElement.SUBTITLE)
         if (coverUrl != null || bannerUrl != null) add(PosterElement.COVER)
         // Null *or* blank. A cleared synopsis reaches here as the empty string since
         // `PosterSynopsis` stopped trimming it, and an element whose text is blank is
@@ -116,9 +126,15 @@ data class PosterContent(
  * that guessed at the order would offer a spelling the poster does not use.
  */
 fun MediaNode.alternateSpelling(title: String): String? = listOfNotNull(
-    romajiName?.takeIf { it != title },
-    englishName?.takeIf { it != title }
+    // Case-insensitive, like the rest of the dedupe: AniList spelling the same
+    // name "BERSERK" over "Berserk" is the same title twice, not an alternate.
+    romajiName?.takeIf { !it.equals(title, ignoreCase = true) },
+    englishName?.takeIf { !it.equals(title, ignoreCase = true) }
 ).firstOrNull()
+
+/** Whether [candidate] would print the title a second time. */
+private fun String?.repeatsTitle(title: String): Boolean =
+    this.isNullOrBlank() || trim().equals(title.trim(), ignoreCase = true)
 
 fun resolvePosterContent(
     media: MediaNode,
@@ -130,6 +146,16 @@ fun resolvePosterContent(
     val normalized = edits.normalized()
     val title = normalized.titleOverride ?: media.displayName
     val subtitle = media.alternateSpelling(title)
+    // The one line under the title, resolved as a chain and deduped against the
+    // title itself: the reader's tagline first, then the other spelling, then the
+    // native name. A tagline typed equal to the title (or an alternate spelling
+    // that differs only in case) must not print the title twice - it falls
+    // through to the next candidate, and if none is different there is no line.
+    val subtitleLine = listOfNotNull(
+        normalized.taglineOverride?.takeIf { it.isNotBlank() },
+        subtitle,
+        media.nativeName
+    ).firstOrNull { candidate -> !candidate.repeatsTitle(title) }
     val allGenres = media.genreList
         .map { it.trim() }
         .filter { it.isNotBlank() }
@@ -159,8 +185,10 @@ fun resolvePosterContent(
         // The reader's line replaces the alternate spelling in the same slot. A
         // template cannot carry one (it belongs to this title), so the fallback
         // stays: clear the tagline and the romaji name comes back rather than a gap.
-        subtitle = normalized.taglineOverride?.takeIf { it.isNotBlank() } ?: subtitle,
-        nativeTitle = media.nativeName?.takeIf { it != title },
+        subtitle = subtitleLine,
+        nativeTitle = media.nativeName?.takeIf { candidate ->
+            !candidate.repeatsTitle(title)
+        },
         // The recogniser already removed what it recognised off the front, so the
         // poster prints the story and not its preamble. Which notes it removed is
         // kept beside it for the Content tab, which is the only place that can say.

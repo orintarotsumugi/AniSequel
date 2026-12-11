@@ -2,15 +2,10 @@ package com.anisequel.ui.poster
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -18,8 +13,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,7 +23,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -38,18 +32,22 @@ import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterExportResolution
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The Output tab: the file the reader is about to write.
+ *
+ * Two dials, said once each: the resolution (how many pixels) and the shape (the
+ * ratio). Under them one summary line states the file those two choices make -
+ * it used to be stated three times on this tab alone (a headline size under
+ * Shape, the resolution's detail under Resolution, and the same size again in
+ * the studio's status line under the preview), so changing a chip meant reading
+ * two stale numbers to find the one that had moved.
+ */
 @Composable
 internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
     val output = state.design.outputSize()
-    // The same two controls the tier exporter offers, in the same words: a shape
-    // and a resolution. The chips used to carry both ("Square 1080", "Landscape
-    // 1080"), so there was no way to make a 4K square or a 1080-wide landscape,
-    // and the number the reader was choosing sat in the middle of a different
-    // control.
     ControlSection(
         title = "Resolution",
-        hint = "The file is drawn at this many pixels, never captured from the preview."
+        hint = "How many pixels the file is drawn at - never captured from the preview."
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -67,7 +65,8 @@ internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterVi
                         .testTag("poster_export_resolution_${resolution.longSide}"),
                     minTouchTargetHeight = 44.dp,
                     role = Role.RadioButton,
-                    onClickLabel = "Export at ${resolution.label}"
+                    onClickLabel = "Export at ${resolution.label}, " +
+                        resolution.detail.lowercase()
                 )
             }
         }
@@ -81,69 +80,76 @@ internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterVi
         title = "Shape",
         hint = "The shape sets the ratio; the resolution sets its longer side."
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PosterDimensionPreset.entries.forEach { preset ->
-                ExpressiveStateChip(
-                    label = if (preset == PosterDimensionPreset.CUSTOM) {
-                        preset.label
-                    } else {
-                        "${preset.label} ${preset.ratioLabel}"
-                    },
-                    selected = state.design.preset == preset,
-                    onClick = { viewModel.choosePreset(preset) },
-                    minTouchTargetHeight = 44.dp,
-                    role = Role.RadioButton,
-                    onClickLabel = "Use ${preset.label.lowercase()} size"
-                )
+        // Three to a row at equal weights, like the Design tab's card grids: a
+        // wrapping flow sized the chips to their labels, so "Story 9:16" and
+        // "Landscape 16:9" sat at different widths and the row read as a list
+        // of unrelated buttons rather than one choice.
+        PosterDimensionPreset.entries.chunked(3).forEach { rowPresets ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowPresets.forEach { preset ->
+                    ExpressiveStateChip(
+                        label = if (preset == PosterDimensionPreset.CUSTOM) {
+                            preset.label
+                        } else {
+                            "${preset.label} ${preset.ratioLabel}"
+                        },
+                        selected = state.design.preset == preset,
+                        onClick = { viewModel.choosePreset(preset) },
+                        modifier = Modifier.weight(1f),
+                        minTouchTargetHeight = 44.dp,
+                        role = Role.RadioButton,
+                        onClickLabel = "Use ${preset.label.lowercase()} size"
+                    )
+                }
+                if (rowPresets.size < 3) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
-        Text(
-            text = "${output.width} × ${output.height} px",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        // No "reduced to fit" line here any more. It described a shrink `outputSize`
-        // no longer performs: the long side is capped at 3840 for every shape, so
-        // the largest file is 14.7 MP against a 32 MP guard and nothing the chips
-        // offer can reach it. `PosterContentTest` pins that, and keeping a warning
-        // that cannot fire would teach the reader to ignore the ones that can.
     }
     if (state.design.preset == PosterDimensionPreset.CUSTOM) {
         CustomSizeFields(state, viewModel)
     }
-    ControlSection(title = "File") {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
+    // The one place on this tab the file is spelled out: its size, its shape and
+    // its resolution together, under the controls that set them.
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "PNG · one complete image",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Saved to Pictures/AniSequel, or sent through the system share " +
-                        "sheet. No storage permission is requested.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "${output.width} × ${output.height} px · PNG",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "${state.design.preset.label} · ${state.design.export.label} · " +
+                    "saved to Pictures/AniSequel or sent through the share sheet. " +
+                    "No storage permission is requested.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "Artwork and metadata come from the page already on screen. " +
+                    "Missing facts are left out rather than filled with placeholders.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-        Text(
-            text = "Artwork and metadata come from the Nova page already on screen. " +
-                "Missing facts are left out rather than filled with placeholders.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
+    // No "reduced to fit" line: nothing is reduced any more. The long side is
+    // capped at 3840 for every shape, so the largest file this tab can write is
+    // 14.7 MP against a 32 MP guard and `outputSize` returns exactly the size
+    // stated above. `PosterContentTest` pins that, and keeping a warning that
+    // cannot fire would teach the reader to ignore the ones that can.
 }
 
 @Composable

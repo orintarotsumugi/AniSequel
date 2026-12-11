@@ -255,6 +255,10 @@ private fun DrawScope.drawBannerRail(frame: PosterFrame, top: Float) {
  * The count leads because it is the one thing a banner is scanned for, and it is
  * the same number the headline draws beside the score on the four column layouts -
  * the rail is where Banner puts it instead, not a second place.
+ *
+ * Ranking is not in the order, deliberately: the score block in the band already
+ * prints it under the score (`drawPosterScore`), and the rail listing it again
+ * put the same ranking on one poster twice - once in the band, once in the rail.
  */
 private fun bannerRail(frame: PosterFrame): List<PosterFact> {
     val order = listOf(
@@ -263,8 +267,7 @@ private fun bannerRail(frame: PosterFrame): List<PosterFact> {
         PosterElement.VOLUMES,
         PosterElement.FORMAT,
         PosterElement.RELEASE,
-        PosterElement.STATUS,
-        PosterElement.RANK
+        PosterElement.STATUS
     )
     return order.mapNotNull { element ->
         if (!frame.shows(element)) {

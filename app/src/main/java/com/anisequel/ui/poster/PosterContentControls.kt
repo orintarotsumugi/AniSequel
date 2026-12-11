@@ -45,6 +45,7 @@ import com.anisequel.data.model.displayName
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.synopsis
 import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_ENTRIES
+import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_LENGTH
 import com.anisequel.domain.poster.MAX_TAGLINE_OVERRIDE_LENGTH
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterElementGroup
@@ -58,6 +59,16 @@ import com.anisequel.ui.components.expressive.bouncyPress
 
 private val CUSTOM_TEXT_CORNER = RoundedCornerShape(16.dp)
 
+/**
+ * The Content tab: what is on the poster, and the words themselves.
+ *
+ * Three sections, one job each, in the order a reader works: the element switches
+ * (including, under Story, the genre-by-genre picker - it used to be a separate
+ * "Genres" section repeating the Genres element's own name), then the title lines
+ * and the story, then the reader's extra lines. Nothing here appears twice: the
+ * title field is the title, the field under it is the one line beneath it, and
+ * the group chips and the genre chips are the same list of things to show or hide.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
@@ -71,8 +82,9 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
         return
     }
     ControlSection(
-        title = "Elements",
-        hint = "Only metadata this title actually has is offered."
+        title = "On the poster",
+        hint = "Only what this title actually has is offered. The line under the " +
+            "title is its own switch because it is a second spelling of the same name."
     ) {
         PosterElementGroup.entries.forEach { group ->
             val elements = PosterElement.entries.filter {
@@ -107,56 +119,10 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
                 }
             }
         }
+        GenrePicker(state, viewModel)
     }
     ControlSection(
-        title = "Genres",
-        hint = "Tap or hold a genre to hide it. Hidden genres stay listed so you can " +
-            "bring them back."
-    ) {
-        if (content.allGenres.isEmpty()) {
-            Text(
-                text = "This title has no genres to show.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                content.genres.forEach { genre ->
-                    GenreChip(
-                        label = genre,
-                        onClick = { viewModel.hideGenre(genre) }
-                    )
-                }
-            }
-            if (state.hiddenGenres.isNotEmpty()) {
-                Text(
-                    text = "Hidden — tap to restore",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    state.hiddenGenres.forEach { genre ->
-                        ExpressiveStateChip(
-                            label = genre,
-                            selected = false,
-                            onClick = { viewModel.showGenre(genre) },
-                            minTouchTargetHeight = 44.dp,
-                            onClickLabel = "Restore $genre"
-                        )
-                    }
-                }
-            }
-        }
-    }
-    ControlSection(
-        title = "Words",
+        title = "Title & story",
         hint = "Edits apply to this title's poster, not to the saved template."
     ) {
         TitleEditor(state, viewModel)
@@ -183,6 +149,12 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
+                        Text(
+                            text = "${text.text.length} / $MAX_CUSTOM_TEXT_LENGTH",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Switch(
                             checked = text.visible,
                             onCheckedChange = { viewModel.setCustomTextVisible(text.id, it) }
@@ -231,6 +203,71 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
     }
 }
 
+/**
+ * Which genres this poster shows, in the same section as the switches.
+ *
+ * Visible genres are selected chips and hidden ones are not, in one flow each:
+ * tap a lit chip to hide that genre, tap a dim one to bring it back. It was a
+ * second section with its own heading duplicating the Genres switch above it,
+ * and the visible genres were bare surfaces whose only affordance was a hint
+ * sentence - no selected state, no switch role, nothing announcing the tap
+ * would hide rather than select.
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun GenrePicker(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
+    val content = state.content ?: return
+    if (content.allGenres.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Genres shown",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            content.genres.forEach { genre ->
+                GenreChip(
+                    label = genre,
+                    onClick = { viewModel.hideGenre(genre) }
+                )
+            }
+            if (content.genres.isEmpty()) {
+                Text(
+                    text = "None - bring one back below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (state.hiddenGenres.isNotEmpty()) {
+            Text(
+                text = "Hidden - tap to bring back",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                state.hiddenGenres.forEach { genre ->
+                    ExpressiveStateChip(
+                        label = genre,
+                        selected = false,
+                        onClick = { viewModel.showGenre(genre) },
+                        minTouchTargetHeight = 44.dp,
+                        onClickLabel = "Restore $genre"
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun TitleEditor(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
     val content = state.content ?: return
@@ -253,7 +290,16 @@ private fun TitleEditor(state: PosterExporterUiState, viewModel: PosterExporterV
         modifier = Modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused },
-        label = { Text("Title") },
+        label = { Text("Title on the poster") },
+        supportingText = {
+            Text(
+                if (state.edits.titleOverride != null) {
+                    "Your edit, this title only. Clear it to go back to the stored title."
+                } else {
+                    "As stored. Clearing the field leaves the poster without a title line."
+                }
+            )
+        },
         singleLine = true,
         maxLines = 1,
         trailingIcon = {
@@ -287,7 +333,9 @@ private fun TitleEditor(state: PosterExporterUiState, viewModel: PosterExporterV
  * A plain field rather than a rich one: a tagline is a caption, and the poster has
  * exactly one slot for it. What it buys over the extra-text block is position -
  * every layout sets the subtitle directly under the title at the theme's own size,
- * where the extra lines sit at the foot in small type.
+ * where the extra lines sit at the foot in small type. The supporting line says
+ * what a blank field falls back to, because the field *starts* by showing that
+ * fallback: without the sentence it read as a tagline the reader had written.
  */
 @Composable
 private fun TaglineEditor(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
@@ -315,13 +363,18 @@ private fun TaglineEditor(state: PosterExporterUiState, viewModel: PosterExporte
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .testTag("poster_tagline"),
-        label = { Text("Tagline") },
+        label = { Text("Line under the title") },
         placeholder = { Text("A line of your own under the title") },
+        supportingText = {
+            val fallback = if (blankTagline.isBlank()) {
+                "Blank leaves the slot empty - this title has no other spelling."
+            } else {
+                "Blank shows \"$blankTagline\". Only shown when Other title is on above."
+            }
+            Text("${draft.length} / $MAX_TAGLINE_OVERRIDE_LENGTH · $fallback")
+        },
         singleLine = true,
         maxLines = 1,
-        supportingText = {
-            Text("${draft.length} / $MAX_TAGLINE_OVERRIDE_LENGTH")
-        },
         trailingIcon = {
             if (state.edits.taglineOverride != null) {
                 IconButton(
@@ -447,14 +500,19 @@ private fun SynopsisEditor(state: PosterExporterUiState, viewModel: PosterExport
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        val length = state.edits.synopsisLength
+        // Equal weights, like every other chip row in the panel: three unweighted
+        // chips sized to their labels, so the selected one's neighbours moved
+        // when the labels did and the row read ragged beside the weighted rows
+        // in Design.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PosterSynopsisLength.entries.forEach { option ->
                 ExpressiveStateChip(
                     label = option.label,
-                    selected = option == length,
+                    selected = option == state.edits.synopsisLength,
                     onClick = { viewModel.setSynopsisLength(option) },
-                    modifier = Modifier.testTag("poster_synopsis_length_${option.name}"),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("poster_synopsis_length_${option.name}"),
                     minTouchTargetHeight = 44.dp,
                     role = Role.RadioButton,
                     onClickLabel = "Show ${option.label.lowercase()} of the story"
@@ -527,6 +585,7 @@ private fun GenreChip(label: String, onClick: () -> Unit) {
                 onClickLabel = "Hide $label",
                 onLongClickLabel = "Hide $label"
             )
+            .semantics { selected = true }
             .testTag("poster_genre_$label"),
         shape = RoundedCornerShape(percent = 50),
         color = MaterialTheme.colorScheme.secondaryContainer,

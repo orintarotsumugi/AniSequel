@@ -1,6 +1,13 @@
 {
   "versions": [
  {
+ "version": "3.0.5",
+ "entries": [
+ {"title": "The poster studio stops printing its title twice", "detail": "The line under a poster's title used to be a second spelling of the same name, chained to the title's own switch so the only way to decline it was to hide the title itself. It is now its own switch — Other title, in Content — off until you turn it on, and the line is resolved as one: your tagline, else the other spelling AniList has, else the native name, with anything that merely repeats the title (same words, different case, or a tagline typed over the title) falling through instead of printing the name twice. Designs saved before this change have no Other title in their stored list, so existing posters stop repeating themselves on the next load. The same pass removes the other double-prints: Banner's rail no longer lists the ranking its score block already shows, the episode count fits beside the score by its label as well as its number, and in Split the cover is only drawn when the column beside it is wide enough to hold the words — on a narrow shape the headline used to print straight over the picture."},
+ {"title": "The studio's three tabs, rebuilt to say each thing once", "detail": "Content now opens with everything that is on the poster in one list — the element switches and, under them, the genre picker, which was a second section repeating the Genres switch's own name with chips that announced nothing. The two title fields say what they are: a blank line under the title names the spelling it falls back to instead of passing it off as your tagline, and the synopsis length chips share the panel's equal-width rows. Design's theme and layout cards are one card now, and the episode count's colour and effect rows — unlabelled until now — only appear when there is a count on the poster to style. Output states the file once, under the resolution and shape dials that set it, instead of restating the size under every section; Editorial's headline is now fitted against its footline like every other layout's, so a long title at a large size gives up lines instead of running through the columns and the facts line beneath them."}
+ ]
+ },
+ {
  "version": "3.0.4",
  "entries": [
  {"title": "The logo changes everywhere it honestly can", "detail": "A saved custom logo now also refreshes the About screen the moment you come back from the logo editor — it used to keep showing the default logo until the app restarted. The logo screen also says plainly what Android allows: an app cannot redraw its own home-screen icon, so the launcher icon stays AniSequel's default, and the home-screen shortcut (kept, and still refreshed whenever your logo changes) is how your picture reaches the home screen instead."},
