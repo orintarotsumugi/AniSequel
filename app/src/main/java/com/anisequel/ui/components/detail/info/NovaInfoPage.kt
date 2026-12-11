@@ -328,6 +328,54 @@ internal fun NovaInfoPage(
  * keys are prefixed `nova_` so they cannot collide with saved item state from any
  * other list.
  */
+/**
+ * The franchise pair: the relationships card and the watch-order card.
+ *
+ * Split out of `novaPageItems` because that function is already the page's
+ * whole composition in one body, and CodeFactor's complexity ceiling is the
+ * useful forcing function here - a new section should not make the one
+ * function every reader edits harder to read. Both cards stay once the detail
+ * has landed ([visible] from the caller): a title with no relations gets the
+ * designed empty state on the first card rather than the row simply not
+ * existing, because "no franchise" is itself the answer a reader came down
+ * here for, and while the detail is in flight a summary node may carry no
+ * edges yet, so the pair waits for the landed node instead of flashing an
+ * empty state it then has to retract.
+ */
+private fun LazyListScope.franchiseItems(
+    media: MediaNode,
+    onOpenMedia: (MediaNode) -> Unit,
+    onOpenWatchOrder: (() -> Unit)?,
+    entranceKey: Any?,
+    visible: Boolean
+) {
+    cardItem(
+        key = "nova_franchise",
+        index = 16,
+        entranceKey = entranceKey,
+        visible = visible
+    ) {
+        FranchiseRelationshipsCard(
+            media = media,
+            onOpen = onOpenMedia,
+            onOpenWatchOrder = { onOpenWatchOrder?.invoke() },
+            modifier = it
+        )
+    }
+    cardItem(
+        key = "nova_watch_order",
+        index = 17,
+        entranceKey = entranceKey,
+        visible = visible
+    ) {
+        WatchOrderSummaryCard(
+            media = media,
+            onOpenWatchOrder = { onOpenWatchOrder?.invoke() },
+            modifier = it
+        )
+    }
+}
+
 private fun LazyListScope.novaPageItems(
     args: InfoPageArgs,
     pageMedia: MediaNode,
@@ -598,41 +646,13 @@ private fun LazyListScope.novaPageItems(
         )
     }
 
-    // The franchise pair replaces the old relations row: who this title belongs
-    // with, grouped by AniList's own relation types, then the ordering card that
-    // routes to the dedicated page. Both stay once the detail has landed - a
-    // title with no relations gets the designed empty state on the first card
-    // rather than the row simply not existing, because "no franchise" is itself
-    // the answer a reader came down here for. While the detail is in flight a
-    // summary node may carry no edges yet, so the pair waits for the landed
-    // node instead of flashing an empty state it then has to retract.
-    val franchiseVisible = sections.hasRelations || !isDetailLoading
-    cardItem(
-        key = "nova_franchise",
-        index = 16,
+    franchiseItems(
+        media = media,
+        onOpenMedia = onOpenMedia,
+        onOpenWatchOrder = args.onOpenWatchOrder,
         entranceKey = revealKey,
-        visible = franchiseVisible
-    ) {
-        FranchiseRelationshipsCard(
-            media = media,
-            onOpen = onOpenMedia,
-            onOpenWatchOrder = { args.onOpenWatchOrder?.invoke() },
-            modifier = it
-        )
-    }
-
-    cardItem(
-        key = "nova_watch_order",
-        index = 17,
-        entranceKey = revealKey,
-        visible = franchiseVisible
-    ) {
-        WatchOrderSummaryCard(
-            media = media,
-            onOpenWatchOrder = { args.onOpenWatchOrder?.invoke() },
-            modifier = it
-        )
-    }
+        visible = sections.hasRelations || !isDetailLoading
+    )
 
     rowItem(
         key = "nova_staff",
