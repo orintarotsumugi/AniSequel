@@ -4,12 +4,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaSearchType
 import com.anisequel.data.model.isManga
-import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.domain.franchise.WatchGraphEdge
 import com.anisequel.domain.franchise.candidateSimilarity
 import com.anisequel.domain.franchise.hasVerifiedSpineLinkTo
 import com.anisequel.domain.franchise.titleAliases
+import kotlinx.coroutines.CancellationException
+import java.util.Locale
 
 /**
  * Everything the watch-order page needs that the subject's own page did not carry.
@@ -43,48 +44,63 @@ fun interface WatchOrderLoader {
 val LocalWatchOrderLoader = staticCompositionLocalOf<WatchOrderLoader?> { null }
 
 /** The one adapter from [AniListRepository] to the page's loader contract. */
-internal fun watchOrderLoader(repository: AniListRepository): WatchOrderLoader =
-    WatchOrderLoader { subject -> WatchOrderFetcher(repository).fetch(subject) }
+internal fun watchOrderLoader(repository: AniListRepository): WatchOrderLoader {
+    val fetcher = WatchOrderFetcher(repository)
+    return WatchOrderLoader { subject -> fetcher.fetch(subject) }
+}
 
 /**
- * The fetch itself, behind a cache.
+ * The fetch: bounded, sequential, and deliberately uncached here.
  *
- * One instance lives at the app root beside the repository, so a title's order
- * is resolved once per process: reopening the same page replays the answer
- * instead of spending the request budget it already spent. Only successes are
- * cached - a failed or partial resolution is not a permanent answer, and the
- * next open may succeed where this one found AniList rate-limited.
+ * Caching was tried and removed on re-read, for two compounding reasons: the
+ * adapter built a fresh fetcher per call, so the cache never survived a single
+ * load; and a cached answer would have frozen each entry's `mediaListEntry`
+ * status and progress at first resolution, so marking a sequel complete in its
+ * own page and coming back would still show the old standing. The repository
+ * already coalesces and caches detail fetches (`knownDetail`), which is the
+ * right layer for both jobs - this loader's only work is deciding which few
+ * requests a franchise is worth.
  *
  * Depth is the budget, stated plainly: the subject's own edges (already paid
  * for by the detail query), then details for up to [MAX_DEPTH_TWO_FETCHES]
  * spine neighbours, then - only if no verified spine edge exists at all - one
  * search and up to [MAX_CANDIDATE_FETCHES] verification fetches. Every request
  * is sequential, so the page adds a bounded walk on top of the repository's own
- * coalescing rather than a fan-out against the rate limit.
+ * coalescing rather than a fan-out against the rate limit. Cancellation is
+ * never swallowed into a failure result: a page the reader has left must stop
+ * spending requests, not report an error nobody will see.
  */
 private class WatchOrderFetcher(
     private val repository: AniListRepository
 ) {
-    private val cache = mutableMapOf<String, WatchOrderData>()
-
-    suspend fun fetch(subject: MediaNode): Result<WatchOrderData> {
-        val key = subject.namespaceKey
-        cache[key]?.let { return Result.success(it) }
-        return runCatching {
-            val edges = mutableListOf<WatchGraphEdge>().apply {
-                subject.relations?.edges.orEmpty().forEach { edge ->
-                    this += WatchGraphEdge(subject, edge)
-                }
+    suspend fun fetch(subject: MediaNode): Result<WatchOrderData> = try {
+        val edges = mutableListOf<WatchGraphEdge>().apply {
+            subject.relations?.edges.orEmpty().forEach { edge ->
+                this += WatchGraphEdge(subject, edge)
             }
-            var unconfirmed: List<MediaNode> = emptyList()
-
-            expandOneLevel(subject, edges)
-
-            if (!edges.hasVerifiedSpine(subject)) {
-                unconfirmed = searchCandidates(subject, edges)
-            }
-            WatchOrderData(subject, edges, unconfirmed)
-        }.onSuccess { cache[key] = it }
+        }
+        expandOneLevel(subject, edges)
+        val unconfirmed = if (!edges.hasVerifiedSpine(subject)) {
+            searchCandidates(subject, edges)
+        } else {
+            emptyList()
+        }
+        // A candidate one fetch verified can also arrive inside another
+        // candidate's edges; any node the verified graph now contains belongs
+        // to the sequence alone, never to both lists at once.
+        val sequenced = edges.mapTo(mutableSetOf()) { it.edge.node.franchiseKeyOf() } +
+            subject.franchiseKeyOf()
+        Result.success(
+            WatchOrderData(
+                subject = subject,
+                graphEdges = edges,
+                unconfirmed = unconfirmed.filter { it.franchiseKeyOf() !in sequenced }
+            )
+        )
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (throwable: Throwable) {
+        Result.failure(throwable)
     }
 
     /**
@@ -158,17 +174,16 @@ private class WatchOrderFetcher(
             owner.franchiseKeyOf() == subject.franchiseKeyOf() && edge.isSpineOf(subject)
         }
 
+    /** Namespace + id, with the app's one reading of a null type (anime). */
     private fun MediaNode.franchiseKeyOf(): Pair<String, Int> =
-        type?.uppercase().orEmpty() to id
+        (if (isManga) "MANGA" else "ANIME") to id
 
     private fun com.anisequel.data.model.MediaRelationEdge.isSpineOf(
         subject: MediaNode
     ): Boolean {
         if (node.id == subject.id) return false
-        val ownType = if (subject.isManga) "MANGA" else "ANIME"
-        val sameMedium = node.type.equals(ownType, ignoreCase = true) ||
-            node.type.isNullOrBlank()
-        val kind = relationType?.uppercase(java.util.Locale.ROOT)
+        val sameMedium = node.isManga == subject.isManga
+        val kind = relationType?.uppercase(Locale.ROOT)
         return sameMedium && (kind == "PREQUEL" || kind == "SEQUEL" || kind == "PARENT")
     }
 

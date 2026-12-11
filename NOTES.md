@@ -6334,8 +6334,17 @@ synonyms from `titleAliases`), shortlists by token similarity, and
 verifies each candidate (budget three) by an edge on its own page back
 to the subject typed as a spine relation (`hasVerifiedSpineLinkTo`).
 Resemblance shortlists; only AniList's own edge promotes. The rest are
-returned as unconfirmed and shown apart, never sequenced. Successes are
-cached per namespace key in the app-scoped loader; failures are not.
+returned as unconfirmed and shown apart, never sequenced. The loader
+holds no cache of its own (an audit pass removed one that could never
+hit - the adapter rebuilt its fetcher per call - and would have frozen
+list standings at first resolution): the repository's detail cache is
+the one cache, and cancellation always propagates instead of becoming
+a failure result nobody sees. An unconfirmed candidate that a later
+verified candidate's edges pull into the graph is filtered out of the
+unconfirmed list, so a title never appears in both halves of the page.
+Identity keys read medium through `isManga`, matching `namespaceKey`,
+so a title arriving typed at depth two and untyped from the subject's
+edges is one entry, not two.
 
 ### Version
 

@@ -289,6 +289,50 @@ class FranchiseWatchOrderTest {
     }
 
     @Test
+    fun `the same title typed and untyped is one entry, not two`() {
+        // The subject's edges and a fetched neighbour can carry the same title
+        // with and without a type. Keyed on the raw type string they were two
+        // entries with one name in the sequence - the duplicate the builder
+        // exists to prevent, arriving through the identity key instead of the
+        // edge list. An untyped node reads as anime, as it does everywhere else.
+        val typed = season(2, "Saga II", 2021)
+        val untyped = typed.copy(type = null)
+        val subject = node(
+            1, "Saga",
+            relations = listOf("SEQUEL" to untyped)
+        )
+        val neighbourPage = typed.copy(
+            relations = MediaRelations(
+                listOf(MediaRelationEdge("PREQUEL", season(1, "Saga", 2020)))
+            )
+        )
+        val order = buildWatchOrder(
+            subject,
+            subjectEdges(subject) +
+                neighbourPage.relations?.edges.orEmpty()
+                    .map { WatchGraphEdge(neighbourPage, it) }
+        )
+        assertEquals(listOf(1, 2), order.entries.map { it.node.id })
+    }
+
+    @Test
+    fun `a parent entry is labelled parent, not other`() {
+        // AniList's PARENT is the work a side story belongs to - the spine's
+        // head when the subject is the side story. It groups under Other on
+        // the card, but the sequence must call it what AniList calls it.
+        val sideStory = node(8, "Saga: Side Tales", format = "OVA", year = 2021)
+        val subject = sideStory.copy(
+            relations = MediaRelations(
+                listOf(MediaRelationEdge("PARENT", season(1, "Saga", 2020)))
+            )
+        )
+        val order = buildWatchOrder(subject, subjectEdges(subject))
+        assertEquals(listOf(1, 8), order.entries.map { it.node.id })
+        assertEquals("Parent", order.entries.first().relationLabel)
+        assertTrue(order.entries.first().certain)
+    }
+
+    @Test
     fun `the recommended order is the builder default`() {
         // The page must open on the recommended sequence unless the reader
         // chose otherwise; a release-sorted default would silently present
