@@ -47,8 +47,17 @@ internal class PosterFacts(composition: PosterComposition) {
     val title: String? = content.title
         .takeIf { shows(PosterElement.TITLE) }
 
-    val subtitle: String? = (content.subtitle ?: content.nativeTitle)
-        .takeIf { shows(PosterElement.TITLE) }
+    // The line under the title is its own element (Other title), off unless
+    // the reader switched it on: it used to ride on TITLE, which printed the
+    // title twice in two languages with no way to decline the second. The
+    // text is resolved once in PosterContent (tagline, alternate spelling,
+    // native name) and deduped against the title there; the guard repeats
+    // here because a PosterContent can also be built by hand.
+    val subtitle: String? = content.subtitle.takeIf { candidate ->
+        shows(PosterElement.SUBTITLE) &&
+            !candidate.isNullOrBlank() &&
+            !candidate.trim().equals(content.title.trim(), ignoreCase = true)
+    }
 
     val synopsis: String? = content.synopsis?.takeIf { shows(PosterElement.SYNOPSIS) }
 

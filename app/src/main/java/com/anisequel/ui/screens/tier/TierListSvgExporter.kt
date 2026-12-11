@@ -99,7 +99,16 @@ internal suspend fun renderTierListSvg(
             candidates = candidates,
             embeddedPosters = embedded,
             palette = plan.palette,
-            display = display
+            display = display,
+            // The heading choices the PNG painter has always honoured. The
+            // writer used to receive none of them, so an SVG export drew a
+            // fixed heading even when the reader had hidden or restyled it -
+            // the one format that ignored the sheet's own controls.
+            showHeading = titleOptions.showTitle,
+            headingFontFamily = titleOptions.font.family,
+            headingScale = titleOptions.size.scale,
+            headingCentered = titleOptions.align == TierExportTitleAlign.CENTER,
+            headingHeight = titleOptions.headerHeight
         )
     } catch (cancellation: CancellationException) {
         throw cancellation

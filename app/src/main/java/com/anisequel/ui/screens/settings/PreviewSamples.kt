@@ -6,21 +6,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.anisequel.data.model.MediaCoverImage
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaTitle
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.posterColor
+import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 
@@ -60,26 +57,26 @@ internal fun MiniCover(
         // this one cell, so an empty list made all of them look like the same
         // grey card and hid the difference between the modes.
         val url = entry?.media?.let { media -> cardPosterUrl(media) }
-        val context = LocalContext.current
-        // A remembered request with a crossfade, the same one MediaPosterCell
-        // builds. An inline URL string is a new request on every recomposition,
-        // so a cover could never hit Coil's cache and the previews flickered
-        // white between frames while loading; the crossfade now dissolves the
-        // artwork in over the gradient instead of popping it.
-        val request = remember(url, context) {
-            url?.let { ImageRequest.Builder(context).data(it).crossfade(true).build() }
+        // The shared cover path: measured to the cell and crossfaded over the
+        // gradient. This built its own unsized request, so a 26dp list thumb
+        // in a preview decoded the full-resolution cover - the most expensive
+        // possible way to draw the smallest picture on the page.
+        url?.let { posterUrl ->
+            PosterImage(
+                url = posterUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
     }
 }
 
 internal fun previewTitle(entry: MediaListEntryItem?): String =
-    entry?.media?.displayName ?: "Sample title"
+    // Blank, not "Sample title": a null entry means "no cover is drawn in
+    // this slot" (the reader's list ran out), and a fake name repeated over
+    // every empty slot was the double-cover bug wearing a caption.
+    entry?.media?.displayName ?: ""
 
 /**
  * Sample entries for previews that have no real library data to draw from.
@@ -107,6 +104,21 @@ private val samplePreviewEntries: List<MediaListEntryItem> = listOf(
         id = 3,
         title = "Sample Show",
         color = "#4DB6AC"
+    ),
+    samplePreviewEntry(
+        id = 4,
+        title = "Fourth Sample",
+        color = "#8E6BC8"
+    ),
+    samplePreviewEntry(
+        id = 5,
+        title = "Fifth Sample",
+        color = "#D98E4A"
+    ),
+    samplePreviewEntry(
+        id = 6,
+        title = "Sixth Sample",
+        color = "#5BA85B"
     )
 )
 
@@ -123,15 +135,20 @@ private fun samplePreviewEntry(id: Int, title: String, color: String): MediaList
     )
 
 /**
- * One of the reader's entries for preview slot [index], cycling when there are
- * fewer entries than slots.
+ * One of the reader's entries for preview slot [index], or null when the
+ * list has fewer entries than slots. No slot ever repeats another slot's
+ * title: with the three covers the dashboard hands Settings, cycling drew
+ * the first titles twice in the same frame (the doubled cover readers
+ * reported in the Interface preview), and a repeated cover cannot be told
+ * apart from a duplicate entry. Empty slots draw as gradient cells, which
+ * keeps the mode's geometry without inventing a second copy of a title.
  *
  * The Shelf preview used to draw `entries.getOrNull(4)` and showed two empty
  * gradient slots whenever the dashboard held fewer than five covers - the mode
  * looked broken at exactly the moment the reader had a small library, which is
- * when they are most likely to be choosing a view. Repeating real covers is
- * honest preview arithmetic, not invented content: every slot is a title they
- * own. When there is no library yet, sample entries keep the layout previews
+ * when they are most likely to be choosing a view. (That sentence's cure -
+ * repeat the covers - is what the paragraph above replaces.) When there is
+ * no library yet, six sample entries keep the layout previews
  * readable instead of collapsing to anonymous placeholders.
  */
 internal fun previewEntry(
@@ -139,7 +156,13 @@ internal fun previewEntry(
     index: Int
 ): MediaListEntryItem? {
     val source = if (entries.isEmpty()) samplePreviewEntries else entries
-    return source[index % source.size]
+    // No cycling: with the three covers the dashboard hands Settings, a
+    // modulo here drew the first titles again in the later slots of the
+    // same frame - the doubled cover reported inside the Interface preview.
+    // Null past the end draws an empty gradient cell (see the KDoc above,
+    // rewritten to match), keeping the mode's geometry without repeating
+    // anybody's title. Six samples cover the widest frame with none repeated.
+    return source.getOrNull(index)
 }
 
 /**
@@ -147,8 +170,11 @@ internal fun previewEntry(
  *
  * First-run setup runs before the dashboard has fetched anything, but its card
  * preview is still the Settings component. This feeds that component a labelled
- * sample rather than teaching it a second empty state, and repeats the three
+ * sample rather than teaching it a second empty state, and repeats the six
  * built-in entries when more cells are needed.
  */
 internal fun previewSamples(count: Int = 6): List<MediaListEntryItem> =
-    List(count.coerceAtLeast(1)) { index -> previewEntry(emptyList(), index)!! }
+    // Cycling is right *here*: this manufactures a sample list (first-run
+    // setup has no library to draw from), it does not lay one out in a frame.
+    // The no-repeat rule belongs to frames, not to sample generation.
+    List(count.coerceAtLeast(1)) { index -> samplePreviewEntries[index % samplePreviewEntries.size] }

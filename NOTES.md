@@ -6247,3 +6247,321 @@ in all three places (`gradle.properties`, the `BASELINE_VERSION_*`
 fallbacks, `update.json`, whose notes are regenerated from the 3.0.4
 changelog entries) with the matching changelog block at the head of
 `assets/changelog.json`.
+
+## 3.0.5: the poster studio stops printing its title twice
+
+Re-reading the whole studio end to end - the renderer, the five layouts,
+the three control tabs and the output - found the same fault in three
+places: a thing drawn or said twice, each copy covered by the next thing
+drawn over it.
+
+- **The title, twice.** The line under the title rode on the TITLE
+  element's switch, so every poster printed the name again in its other
+  language with no way to decline it, and the text came from two fallbacks
+  (`subtitle`, then the native name). It is its own element now
+  (`SUBTITLE`, "Other title"), absent from the shipped defaults - and
+  because visibility is stored by name, every design saved before it
+  existed lacks it too, so existing posters stop repeating themselves on
+  the next load and the reader opts back in from Content. The resolved
+  line is one chain (tagline, alternate spelling, native name), deduped
+  against the title case-insensitively at resolve time and again at draw
+  time, so a spelling that differs only in case, or a tagline typed over
+  the title, falls through instead of printing the name twice.
+- **Blocks over blocks.** Split drew its art first and only then gave the
+  text column up when the space beside it was too narrow - the headline
+  printed over the cover. The width is decided first now and the art is
+  drawn only when the column can hold the words. Editorial fitted no
+  title at all: a long headline at a big display scale ran through the
+  footline and the columns under it; it fits its lines against the
+  footline with the same `fittingTitleLines` as the other layouts, sizes
+  its plate to the footline rather than the page floor, and skips its
+  score row instead of printing it over the rule. The score row placed
+  the episode count at the row's end while a centre- or end-aligned score
+  was drawn at that same end - over the number - and judged the fit on
+  the number without its label; beside the count the score is pinned to
+  the column's start and the fit clears the whole block. Banner's facts
+  rail listed Ranking, which the band's score block already prints under
+  the score: the same ranking twice on one poster.
+- **The same control, said twice, in the tabs.** Content's genre picker
+  was its own "Genres" section under a Genres switch, with bare chips
+  whose tap-to-hide was only a hint sentence; it lives in the switches'
+  section now (`GenrePicker`), visible genres announced selected, hidden
+  ones a tap away from coming back. Design's theme and layout cards were
+  two copies of one card and had drifted (one label set no colour); they
+  are one `OptionCard`, and the episode count's colour/effect rows - two
+  unlabelled chip rows, present for a manga and with Episodes off -
+  appear only when there is a count to style, labelled Colour and Effect.
+  Output restated the file's size under every section; the two dials now
+  lead and one summary card states the file they make. The tab bar is one
+  segmented capsule, and the tagline field says plainly that a blank
+  shows the other spelling, which until now passed as a line the reader
+  had written.
+
+### Version
+
+3.0.5, code 739, one past 3.0.4/738 by the roll-at-9 rule, in all three
+places with the matching changelog block at the head of
+`assets/changelog.json` and `update.json`'s notes written from it.
+
+## 3.0.6: franchise relationships and a smart watch order in Nova
+
+The relations row becomes two cards and a destination. The Franchise
+relationships card groups the subject's verified edges by AniList's own
+relation type (formats never classify anything - a MOVIE filed as SEQUEL
+is a sequel, a TV special filed as SIDE_STORY is optional), deduped by
+namespace and id, with each node's own `mediaListEntry` status and
+progress printed under it. The Watch order card summarises the verified
+sequence from the subject's direct edges only; the fuller resolution
+belongs to the page that opens, so the info page pays no extra request
+for the summary.
+
+The Watch Order page is a fourth capsule destination beside Info,
+Comments and My Entry. Its ordering is a pure builder
+(`domain/franchise/WatchOrder.kt`) over a verified graph: constraints
+from PREQUEL/SEQUEL/PARENT edges (subject's plus one fetched level of
+spine neighbours, budget four, sequential), topologically sorted with
+release/title/id tie-breaks; side stories and spin-offs are included but
+marked position-uncertain; alternatives, summaries, compilations and
+cross-medium adaptations stay on the card and out of the sequence, as a
+manga stays out of an anime's order. Cycles append in release order
+rather than dropping entries. Release order is the same set by start
+date, undated last. The default mode is Recommended, remembered per
+title.
+
+When no verified spine exists through the subject, the loader runs one
+alias search (romaji first, then english/preferred/native/display/
+synonyms from `titleAliases`), shortlists by token similarity, and
+verifies each candidate (budget three) by an edge on its own page back
+to the subject typed as a spine relation (`hasVerifiedSpineLinkTo`).
+Resemblance shortlists; only AniList's own edge promotes. The rest are
+returned as unconfirmed and shown apart, never sequenced. The loader
+holds no cache of its own (an audit pass removed one that could never
+hit - the adapter rebuilt its fetcher per call - and would have frozen
+list standings at first resolution): the repository's detail cache is
+the one cache, and cancellation always propagates instead of becoming
+a failure result nobody sees. An unconfirmed candidate that a later
+verified candidate's edges pull into the graph is filtered out of the
+unconfirmed list, so a title never appears in both halves of the page.
+Identity keys read medium through `isManga`, matching `namespaceKey`,
+so a title arriving typed at depth two and untyped from the subject's
+edges is one entry, not two.
+
+### Version
+
+3.0.6, code 740, one past 3.0.5/739 by the roll-at-9 rule, in all three
+places with its changelog block at the head of `assets/changelog.json`
+and `update.json`'s notes carrying both this release's and the poster
+studio's entries. The old `InfoRelationsSection` row is removed; its
+admission rules (own medium plus adaptation pair, CHARACTER only for
+music videos, namespace+id dedupe) now live once in
+`domain/franchise` and serve the card, the summary and the builder.
+=======
+
+## 3.0.5: Waguri's name, and the GIF preview that never played
+
+- **The bundled figure was renamed `wagri.gif` → `waguri.gif`**, and the rename
+  had to migrate stored picks: `RefreshGifSelection.decode` translates the old
+  spelling onto the new asset, or every existing pick would have resolved to a
+  missing file and quietly fallen back to the morph.
+- **The preview stage only replayed when the *style* changed.** Its driver keys
+  on style, so adding a GIF (or tapping a bundled one) while My GIF was already
+  selected changed the setting and played nothing — the reported "the preview
+  doesn't show my GIF". Every GIF pick now bumps the same replay counter the
+  style chips bump.
+- **A decoding GIF left an empty slot.** `CustomRefreshGifFigure` drew nothing
+  between resolution and first frame; the still morph now underlays until the
+  GIF lands, and drops the moment it does so transparent GIF pixels never show
+  the blob through them.
+- **Re-importing served the old GIF.** The Coil request was keyed by path, and
+  re-import overwrites that path, so the memory cache kept returning the
+  previous figure. The request and its memory-cache key now carry the file's
+  modification time as well as its path.
+- Two default-locale folds (`bundledGifLabel`, the bundled-name sort) pinned to
+  `Locale.ROOT`, the same Turkish-"I" class the rest of the app already fixes.
+  Morph's status as the default refresh style (fresh install, Reset appearance,
+  unreadable stored value) is pinned by test so it cannot drift.
+- **The Interface preview drew the same cover twice.** Both sampling paths
+  (the layout preview's `previewEntry`, the card preview's grid cells) cycled
+  modulo the entries available, and Settings is handed three covers while
+  frames have up to six slots - so Compact, Shelf and Grouped frames showed
+  the first titles again in the later slots of the same picture. No slot now
+  repeats another's title: past the last cover the slot draws as an empty
+  gradient cell with blank captions (geometry kept, pills gated off), the
+  sample set grew from three to six so the no-library path stays full, and
+  `previewSamples()` still cycles because *manufacturing* a sample list is a
+  different job from laying one out in a frame.
+- **Poster loading is one measured path now.** The Library grid handed Coil a
+  bare URL string (no crossfade, so covers popped in over the placeholder),
+  the shared cell sized its decode, and the preview minis decoded
+  full-resolution artwork into 26dp thumbs. All three draw through the shared
+  `PosterImage`, which measures the slot first and then builds a remembered,
+  sized, crossfading request. `PosterPlaceholder` draws initials only for
+  non-blank titles, so empty preview slots read as awaiting covers rather
+  than as a row of broken images. `PreviewCoverSamplingTest` pins both halves.
+- **The tier export sheet was re-laid out around a real preview, and Save
+  took Share's button.** Order is now name, format, paper/colours, heading,
+  resolution, preview, actions - the preview last because it is the check
+  before committing, drawn from `planTierExport` itself (real rows, labels,
+  counts and the reader's covers, capped per row with an overflow tile)
+  instead of the sampled grey-tile card that sat between the style chips it
+  was meant to judge. The name field edits this export's heading (and file
+  name) only, never the saved document. Save is the filled primary with
+  Share as the tonal secondary under it; they were inverted. The pipeline
+  moved to `TierExportDelivery.kt` and the pickers consolidated in
+  `TierBoardExportStylePicker.kt` to keep the sheet under the §1 ceiling.
+- **More dress, and the SVG finally honours the heading.** Papers Ocean,
+  Sunset and Lavender; backgrounds ×4; row presets Sunset/Ocean/Candy;
+  heading faces ×6 (the platform generics, condensed/black included), a
+  heading ink pin (Auto/White/Black/Amber, subtitle following at palette
+  alpha, resolved once in the plan so PNG and SVG cannot disagree) and
+  centre alignment. `TierListSvg.write` gained heading parameters
+  (show/scale/face/centre/band) defaulting to its original output: it had
+  drawn a fixed heading whatever the sheet chose, hidden titles included.
+
+### Poster studio: one owner per fact, one drawing per picture
+
+- **The background stopped drawing the picture.** Cinematic laid the key art
+  across the whole frame at 28% under a black gradient, and Noir across the
+  top 42% with a hot rule at exactly 42% - under layouts that each draw their
+  own art with their own fade (Stack's band gradient, Split's `splitFade`,
+  Spotlight's scrim, Banner's header). The same image sat twice on the poster
+  and the copy was set over its ghost; worse, Noir's rule at a fixed share
+  struck through Stack's headline whenever the measured band came in
+  shallower than 42%, and through Split/Editorial copy that crosses the full
+  height. Both backgrounds are paper now; the layout's art and fade are the
+  picture. Spotlight's scrim middle stops deepened with it: the gradient fell
+  to fully transparent at exactly the height the title anchors to, over the
+  busiest part of the art.
+- **Banner's rail dropped Rank.** The score block in the band already prints
+  rank under the score; the rail carrying it again put the same rank on the
+  poster twice. (The episode count was already single-owner everywhere:
+  headlined beside the score and excluded from the meta line, with Banner's
+  rail as its home instead.)
+- **Minimal's top edge printed twice** - once in the background, once in the
+  frame pass, at different widths. The background owns the paper edges now.
+- **A title differing only by case is not its own subtitle.**
+  `alternateSpelling` compared exactly, so "BERSERK" under "Berserk" printed
+  the title twice; the comparison now folds case and padding, native title
+  included. Theme blurbs corrected where they described a layout instead of
+  the theme: Magazine's promised Editorial's two-column spread, Cinematic's
+  promised full-bleed art on layouts that never draw it full-bleed.
+- **"Customize" was clipped by its own button.** The toggle put a
+  label-and-chevron row inside an `IconButton`'s 48dp square; the row is
+  nearly twice that wide, so the word overflowed and was cut - in the state
+  where it is the only way back to the controls. It is a `TextButton` sized
+  to its label, with the touch height kept explicit.
+
+### Poster studio: the floor, and blocks that grow after they start
+
+A second pass, this time asking of every block *where it may not go* rather
+than where it starts.
+
+- **Banner's story was set inside its own rail.** The rail is drawn 0.55
+  margins below the band; the synopsis started at the band plus the rail's
+  height, which is roughly 44 units *above* the rail's bottom on a 1080
+  poster, so the first line of the story cut through the rail's values. The
+  story now starts below `railTop + railHeight`, and it stopped reserving
+  the rail a second time in its own line count (it is already skipped
+  positionally), which costs no lines.
+- **Banner's headline block was lifted by its title alone.** The block is
+  title, alternate spelling and score; only the title was subtracted from
+  the anchor, so at 125% text the score's label was set through the rail.
+  The whole block is measured (`estimate`) and moved above the rail. The
+  rail's reserved height was also a constant 78 units while the two styles
+  inside it scale with the reader's text size - it is computed now, and the
+  same function draws the separators and the layout reserves room.
+- **Editorial stopped at the page edge, not the footline.** Both columns
+  ran to `height - margin` while the issue line is drawn 42 units above
+  that, so a full synopsis printed through the rule; the right column sized
+  its cover plate against the page edge too, so score and crew could follow
+  the picture through the same line. Both columns now take a `bodyBottom`
+  a body-clearance above the issue line, and the headline is fitted to the
+  room above it instead of a fixed three lines.
+- **Genre chips and credits had no floor at all.** Both loops drew every row
+  and every pair they were given - a narrow column wraps four genres onto
+  two rows, and a scaled-up poster's credit pairs are taller than the unit
+  guess that decided whether to draw them. Both now take a `bottom` and skip
+  a row or a pair *whole* if it would cross it; half a chip and a label
+  with no value under it are worse than a missing one.
+- **Split could lay copy over its own picture.** It drew the art column
+  first and then, if the copy column was narrower than 160 units, reset the
+  copy to the full page - text over the cover. The copy decides now: a page
+  with no room beside the art falls back to the single-column composition
+  and draws no art column.
+- **A tagline that repeats the title is not a subtitle.** The alternate
+  spelling already refused to repeat the title; the reader's own tagline
+  went into the same slot unfiltered, so typing the title into it printed
+  the headline twice.
+
+Three compile errors were also caught by the gate while this pass was being
+read: `removeSuffix(ignoreCase = …)` does not exist (the `.gif` suffix is
+dropped by an explicit check), `cardPosterUrl` is a composable read and had
+been wrapped in `remember` (whose lambda is not composable), and the tier
+export sheet referenced `TierExportSession` across a file boundary after the
+pipeline moved to `TierExportDelivery.kt` (it is `internal` now).
+
+### Version
+
+3.0.5, code 739, in all three places with the matching changelog block.
+
+## 3.0.7: franchise vertical, watch-order switch in the nav bar
+
+- **Franchise relationships list downwards.** The card's per-category poster
+  rails are vertical rows now (poster, relation pill, title, meta, your
+  standing), in the page's own scroll. A sideways rail hid every entry past
+  the first screen behind an invisible scroll, status lines unreadable until
+  each card arrived.
+- **The Watch Order section has one switch, in the capsule.** A trailing
+  eye button in the detail nav bar (`ExpressiveNavigationBar` gained an
+  optional trailing action; no other bar passes one) toggles the section:
+  destination, page and summary card go together, persisted in
+  `InterfacePreferences.watchOrderEnabled` and provided as
+  `LocalWatchOrderEnabled`. The button stays drawn while the section is
+  off — with no Comments or My Entry behind their stores the capsule would
+  otherwise collapse to Info alone and take the way back with it, so the
+  dock now always draws and its clearance is always reserved. Destination
+  selection and dock taps resolve by testTag, not by position: hard-coded
+  indices (Info 0, Watch Order 1, Comments 2, My Entry last) broke the
+  moment a destination became conditional on a preference as well as a
+  store.
+- **Theme-song filter rows scroll.** Both chip rows (rail and browser
+  sheet) are LazyRows with the selected chip scrolled into view;
+  `ThemeFilterChip` text is single-line with softWrap off. (Same PR series
+  as the CodeFactor complexity split of `novaPageItems`; the annotation
+  pasted against this branch was from before that split - current HEAD
+  passes with no annotations.)
+
+### Version
+
+3.0.7, code 741, one past 3.0.6/740 by the roll-at-9 rule, in all three
+places with its changelog block at the head of `assets/changelog.json`
+and `update.json`'s notes regenerated from it. Stacked on the franchise
+branch locally; not pushed yet.
+
+## 3.0.8: swipe to tick in the watch order
+
+The franchise card on the info page is vertical (previous section); the
+watch-order page keeps its list exactly as it was and gains the swipe.
+Swiping an entry right reveals a check on a primary-container field that
+grows with the finger (draw-phase alpha/translation, thresholds in dp);
+past 96dp it saves `watchCompletionEdit` — COMPLETED at the announced
+total — through the sheet's existing `EntryEditor`, the same writer the
+My Entry tab uses, so there is still one list editor in the app. The
+save is optimistic in exactly one place: a per-title set of swiped keys
+feeds the same `tickedCopy` transform the builder already reads, so the
+row's check, its standing line and the header fraction move together,
+and a failed save never joins the set (an error line says so instead).
+The header bar is the Nova wavy bar now (`WavyProgressBar`, entrance
+keyed on the title), following the same animated fraction when a tick
+lands - before this pass it read a snapshot that nothing on the page
+ever refreshed, which was the stale bar readers saw. Signed out
+(`entryEditor == null`) nothing swipes and one line explains why. The
+detector is keyed on the entry, not the lambda: a fresh lambda per
+recomposition restarted it mid-drag at the moment a tick landed.
+
+### Version
+
+3.0.8, code 742, one past 3.0.7/741 by the roll-at-9 rule, in all three
+places with its changelog block at the head of `assets/changelog.json`
+and `update.json`'s notes regenerated from it. Local branch only, not
+pushed.

@@ -53,6 +53,10 @@ import com.anisequel.ui.components.detail.DetailActionRow
 import com.anisequel.ui.components.detail.FullScreenCoverViewer
 import com.anisequel.ui.components.detail.toParentSummary
 import com.anisequel.ui.components.detail.toSimpleEntry
+import com.anisequel.ui.components.detail.EntryDraft
+import com.anisequel.ui.components.detail.EntryEditState
+import com.anisequel.ui.components.detail.EntryEditor
+import com.anisequel.ui.components.detail.NovaQuickEditState
 import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.theme.CoverColors
 import com.anisequel.ui.theme.DynamicThemeBuilder
@@ -89,7 +93,7 @@ import kotlinx.coroutines.launch
  * 9. trailer
  * 10. where to watch, external links, themes
  * 11. names/producers, rankings
- * 12. cast, relations, staff
+ * 12. cast, franchise relationships, watch order, staff
  * 13. AniList's recommendations for this title, for anime and manga alike (when a host supplies the slot)
  * 14. extras
  *
@@ -328,6 +332,139 @@ internal fun NovaInfoPage(
  * keys are prefixed `nova_` so they cannot collide with saved item state from any
  * other list.
  */
+/**
+ * The franchise pair: the relationships card and the watch-order card.
+ *
+ * Split out of `novaPageItems` because that function is already the page's
+ * whole composition in one body, and CodeFactor's complexity ceiling is the
+ * useful forcing function here - a new section should not make the one
+ * function every reader edits harder to read. Both cards stay once the detail
+ * has landed ([visible] from the caller): a title with no relations gets the
+ * designed empty state on the first card rather than the row simply not
+ * existing, because "no franchise" is itself the answer a reader came down
+ * here for, and while the detail is in flight a summary node may carry no
+ * edges yet, so the pair waits for the landed node instead of flashing an
+ * empty state it then has to retract.
+ */
+private fun LazyListScope.franchiseItems(
+    media: MediaNode,
+    onOpenMedia: (MediaNode) -> Unit,
+    onOpenWatchOrder: (() -> Unit)?,
+    watchOrderEnabled: Boolean,
+    entranceKey: Any?,
+    visible: Boolean
+) {
+    cardItem(
+        key = "nova_franchise",
+        index = 16,
+        entranceKey = entranceKey,
+        visible = visible
+    ) {
+        FranchiseRelationshipsCard(
+            media = media,
+            onOpen = onOpenMedia,
+            onOpenWatchOrder = onOpenWatchOrder?.takeIf { watchOrderEnabled },
+            modifier = it
+        )
+    }
+    // The summary card is the watch-order section's own card: switched off in
+    // the nav bar, it goes with the destination it summarises. The
+    // relationships card above stays - the franchise is still there to browse.
+    cardItem(
+        key = "nova_watch_order",
+        index = 17,
+        entranceKey = entranceKey,
+        visible = visible && watchOrderEnabled && onOpenWatchOrder != null
+    ) {
+        WatchOrderSummaryCard(
+            media = media,
+            onOpenWatchOrder = { onOpenWatchOrder?.invoke() },
+            modifier = it
+        )
+    }
+}
+
+
+/**
+ * The inline status/progress editor under the hero, extracted from
+ * `novaPageItems` (whose complexity CodeFactor caps) without changing it:
+ * the gate is the caller's `visible`, and inside, the three collaborators
+ * are named once because the gate has already narrowed them non-null.
+ */
+private fun LazyListScope.quickEditItem(
+    media: MediaNode,
+    scope: CoroutineScope,
+    revealKey: String,
+    visible: Boolean,
+    quickStateIn: NovaQuickEditState?,
+    quickEditorIn: EntryEditor?,
+    editorStateIn: EntryEditState?,
+    quickDraft: EntryDraft?,
+    onEditEntry: (() -> Unit)?
+) {
+// The inline editor sits directly under the hero: status and progress are the
+// two facts a reader changes while reading, and pushing them below the stats
+// strip would put the action under the numbers it changes.
+if (visible) {
+    // `visible` is the single gate; naming the three values keeps the
+    // callbacks below readable, and the caller's condition has already
+    // narrowed each of them to non-null.
+    val quickState = quickStateIn ?: return
+    val quickEditor = quickEditorIn ?: return
+    val editorState = editorStateIn ?: return
+    // The caller's gate already required a tracked entry; reading it here is
+    // what lets this helper stand outside that contract.
+    val entry = media.mediaListEntry ?: return
+    cardItem(key = "nova_quick_edit", index = 2, entranceKey = revealKey) {
+        NovaQuickEditCard(
+            media = media,
+            status = entry.status,
+            progress = entry.progress ?: 0,
+            isEntryLoading = quickDraft == null,
+            isSaving = quickState.isSaving,
+            enabled = quickState.canEdit(editorState, hasEntry = quickDraft != null),
+            statusMenuOpen = quickState.statusMenuOpen,
+            error = quickState.error,
+            loadError = editorState.loadError,
+            unsavedEditorChanges = editorState.hasUnsavedChanges,
+            onStatusMenuOpenChange = { quickState.statusMenuOpen = it },
+            onStatusChange = { status ->
+                quickState.apply(
+                    scope = scope,
+                    editor = quickEditor,
+                    editState = editorState,
+                    mediaId = media.id
+                ) { draft ->
+                    draft.copy(
+                        status = status,
+                        progress = media.clampedProgress(draft.progress)
+                    )
+                }
+            },
+            onStepProgress = { delta ->
+                quickState.apply(
+                    scope = scope,
+                    editor = quickEditor,
+                    editState = editorState,
+                    mediaId = media.id
+                ) { draft ->
+                    val next = media.steppedProgress(draft.progress, delta)
+                    if (next == null || next == draft.progress) {
+                        draft
+                    } else {
+                        draft.copy(progress = next)
+                    }
+                }
+            },
+            onEditEntry = onEditEntry,
+            modifier = it
+        )
+    }
+}
+
+
+}
+
 private fun LazyListScope.novaPageItems(
     args: InfoPageArgs,
     pageMedia: MediaNode,
@@ -365,62 +502,17 @@ private fun LazyListScope.novaPageItems(
         }
     }
 
-    // The inline editor sits directly under the hero: status and progress are the
-    // two facts a reader changes while reading, and pushing them below the stats
-    // strip would put the action under the numbers it changes.
-    if (quickEditorVisible) {
-        // quickEditorVisible is the single gate; naming the three values keeps
-        // the callbacks below readable, and the condition has already narrowed
-        // each of them to non-null.
-        val quickState = inlineQuickEdit
-        val quickEditor = inlineEditor
-        val editorState = inlineEditState
-        cardItem(key = "nova_quick_edit", index = 2, entranceKey = revealKey) {
-            NovaQuickEditCard(
-                media = media,
-                status = media.mediaListEntry.status,
-                progress = media.mediaListEntry.progress ?: 0,
-                isEntryLoading = quickDraft == null,
-                isSaving = quickState.isSaving,
-                enabled = quickState.canEdit(editorState, hasEntry = quickDraft != null),
-                statusMenuOpen = quickState.statusMenuOpen,
-                error = quickState.error,
-                loadError = editorState.loadError,
-                unsavedEditorChanges = editorState.hasUnsavedChanges,
-                onStatusMenuOpenChange = { quickState.statusMenuOpen = it },
-                onStatusChange = { status ->
-                    quickState.apply(
-                        scope = scope,
-                        editor = quickEditor,
-                        editState = editorState,
-                        mediaId = media.id
-                    ) { draft ->
-                        draft.copy(
-                            status = status,
-                            progress = media.clampedProgress(draft.progress)
-                        )
-                    }
-                },
-                onStepProgress = { delta ->
-                    quickState.apply(
-                        scope = scope,
-                        editor = quickEditor,
-                        editState = editorState,
-                        mediaId = media.id
-                    ) { draft ->
-                        val next = media.steppedProgress(draft.progress, delta)
-                        if (next == null || next == draft.progress) {
-                            draft
-                        } else {
-                            draft.copy(progress = next)
-                        }
-                    }
-                },
-                onEditEntry = onEditEntry,
-                modifier = it
-            )
-        }
-    }
+    quickEditItem(
+        media = media,
+        scope = scope,
+        revealKey = revealKey,
+        visible = quickEditorVisible,
+        quickStateIn = inlineQuickEdit,
+        quickEditorIn = inlineEditor,
+        editorStateIn = inlineEditState,
+        quickDraft = quickDraft,
+        onEditEntry = onEditEntry
+    )
 
     // Only for a title that is not on a list: a tracked one already has the status
     // capsule in the hero, and the planning row would be a second control for the
@@ -598,27 +690,29 @@ private fun LazyListScope.novaPageItems(
         )
     }
 
-    rowItem(
-        key = "nova_relations",
-        index = 16,
+    franchiseItems(
+        media = media,
+        onOpenMedia = onOpenMedia,
+        onOpenWatchOrder = args.onOpenWatchOrder,
+        watchOrderEnabled = args.watchOrderEnabled,
         entranceKey = revealKey,
-        visible = sections.hasRelations
-    ) { InfoRelationsSection(media = media, onOpen = onOpenMedia, modifier = it) }
+        visible = sections.hasRelations || !isDetailLoading
+    )
 
     rowItem(
         key = "nova_staff",
-        index = 17,
+        index = 18,
         entranceKey = revealKey,
         visible = sections.hasStaff
     ) { InfoStaffSection(media = media, onOpenStaff = onOpenStaff, modifier = it) }
 
     recommendationSection?.let { section ->
-        cardItem(key = "nova_recommendations", index = 18, entranceKey = revealKey) {
+        cardItem(key = "nova_recommendations", index = 19, entranceKey = revealKey) {
             section(it)
         }
     }
 
-    cardItem(key = "nova_extras", index = 19, entranceKey = revealKey) {
+    cardItem(key = "nova_extras", index = 20, entranceKey = revealKey) {
         InfoExtrasCard(
             media = media,
             onOpenCover = onOpenCover,

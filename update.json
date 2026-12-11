@@ -1,7 +1,7 @@
 {
-  "version": "3.0.5",
-  "version_code": 739,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.0.5",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.0.5/anisequel-universal.apk",
+  "version": "3.0.9",
+  "version_code": 743,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.0.9",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.0.4/anisequel-universal.apk",
   "notes": "- Poster Studio rebuilt on a measured layout engine: The poster renderer used to measure text by drawing it and rewinding, which printed titles and scores two to six times and let lines run off the page. It now measures every string first, lays the poster out once as a plan, and paints that plan - so the preview and the exported file are the same design, and nothing is drawn twice.\n- Every layout keeps its copy at every size: Split is a true side-by-side again, Stack and Editorial size their artwork around the measured headline instead of squeezing the synopsis into whatever was left, and Banner and Spotlight fit their titles to their bands. Long titles shrink to fit instead of being cut off, and the synopsis gets real lines back on tall frames.\n- Saved templates show what they actually look like: Template rows used to show a hand-drawn schematic of colours. They now render a miniature of the real poster - the same renderer, the same title - so a template list reads as the posters each one would make.\n- A bigger preview, and exports that match it at 4K: The preview now gives the poster more of the screen and lets the settings panel scroll instead. Exports are planned at the same size as the preview and scaled by the renderer, so a 4K file is the design you saw, enlarged cleanly - notes, gaps and all."
 }

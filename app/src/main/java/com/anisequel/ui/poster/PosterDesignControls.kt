@@ -41,6 +41,7 @@ import com.anisequel.domain.poster.MIN_SPACING
 import com.anisequel.domain.poster.MIN_TEXT_SCALE
 import com.anisequel.domain.poster.PosterAlignment
 import com.anisequel.domain.poster.PosterDensity
+import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterEpisodeAccent
 import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterLayout
@@ -69,13 +70,21 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 row.forEach { theme ->
-                    ThemeOption(
-                        theme = theme,
+                    val palette = posterPalette(theme, accent)
+                    OptionCard(
+                        label = theme.label,
+                        blurb = theme.blurb,
                         selected = state.design.theme == theme,
-                        accent = accent,
                         onClick = { viewModel.chooseTheme(theme) },
                         modifier = Modifier.weight(1f)
-                    )
+                    ) {
+                        ThemeSchematic(
+                            theme = theme,
+                            paper = palette.paper,
+                            ink = palette.ink,
+                            accent = palette.accent
+                        )
+                    }
                 }
                 if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
             }
@@ -88,14 +97,21 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 row.forEach { layout ->
-                    LayoutOption(
-                        layout = layout,
+                    val palette = posterPalette(state.design.theme, accent)
+                    OptionCard(
+                        label = layout.label,
+                        blurb = layout.blurb,
                         selected = state.design.layout == layout,
-                        theme = state.design.theme,
-                        accent = accent,
                         onClick = { viewModel.chooseLayout(layout) },
                         modifier = Modifier.weight(1f)
-                    )
+                    ) {
+                        LayoutSchematic(
+                            layout = layout,
+                            paper = palette.paper,
+                            ink = palette.ink,
+                            accent = palette.accent
+                        )
+                    }
                 }
                 if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
             }
@@ -138,30 +154,55 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
             onChange = viewModel::setSpacing
         )
     }
-    ControlSection(
-        title = "Episode count",
-        hint = "Set beside the score on every layout, because it is what a reader " +
-            "scanning a poster looks for first."
-    ) {
-        ChipRow(
-            options = PosterEpisodeAccent.entries.map { accent ->
-                ChipOption(
-                    label = accent.label,
-                    selected = state.design.episodeAccent == accent,
-                    onClick = { viewModel.chooseEpisodeAccent(accent) },
-                    onClickLabel = "Colour the episode count in ${accent.label.lowercase()}"
-                )
-            }
-        )
-        ChipRow(
-            options = PosterEpisodeEffect.entries.map { effect ->
-                ChipOption(
-                    label = effect.label,
-                    selected = state.design.episodeEffect == effect,
-                    onClick = { viewModel.chooseEpisodeEffect(effect) },
-                    onClickLabel = "Draw the episode count ${effect.label.lowercase()}"
-                )
-            }
+    // Offered only when there is a count to style: as two unlabelled chip rows
+    // under a heading it was always there - for a manga, and with Episodes
+    // switched off in Content - styling a number that is not on the poster.
+    val episodeStyled = state.content?.episodeCount != null &&
+        PosterElement.EPISODES in state.design.visibleElements
+    if (episodeStyled) {
+        ControlSection(
+            title = "Episode count",
+            hint = "Set beside the score on every layout, because it is what a reader " +
+                "scanning a poster looks for first."
+        ) {
+            Text(
+                text = "Colour",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            ChipRow(
+                options = PosterEpisodeAccent.entries.map { accent ->
+                    ChipOption(
+                        label = accent.label,
+                        selected = state.design.episodeAccent == accent,
+                        onClick = { viewModel.chooseEpisodeAccent(accent) },
+                        onClickLabel = "Colour the episode count in ${accent.label.lowercase()}"
+                    )
+                }
+            )
+            Text(
+                text = "Effect behind the number",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            ChipRow(
+                options = PosterEpisodeEffect.entries.map { effect ->
+                    ChipOption(
+                        label = effect.label,
+                        selected = state.design.episodeEffect == effect,
+                        onClick = { viewModel.chooseEpisodeEffect(effect) },
+                        onClickLabel = "Draw the episode count ${effect.label.lowercase()}"
+                    )
+                }
+            )
+        }
+    } else if (state.content?.episodeCount != null) {
+        Text(
+            text = "Episode count styling appears once Episodes is on in Content.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
     ControlSection(
@@ -301,73 +342,25 @@ private fun PercentSlider(
     }
 }
 
+/**
+ * One selectable look: its miniature, its name and one line on what it does.
+ *
+ * Theme and layout cards were two copies of this - same surface, same border
+ * rule, same label and blurb, differing only in the schematic and in whether
+ * the text sat beside it or under it - so a selected-state fix had to be made
+ * twice and the two had already drifted (the layout card set no `onSurface`
+ * colour on its label). One card now: schematic at the left at its own size,
+ * name and blurb beside it, selected ring from the one place.
+ */
 @Composable
-private fun ThemeOption(
-    theme: PosterTheme,
+private fun OptionCard(
+    label: String,
+    blurb: String,
     selected: Boolean,
-    accent: Int?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    schematic: @Composable () -> Unit
 ) {
-    val palette = posterPalette(theme, accent)
-    Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxHeight().semantics { this.selected = selected },
-        shape = OPTION_CORNER,
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            // A miniature of the poster this theme actually draws - paper, where
-            // the accent sits, where the ink goes - rather than three colour
-            // dots. The dots said what the palette was; they could not say that
-            // Cinematic is a letterboxed picture over black or that Zine prints
-            // in two flat inks, which is the choice the reader is making.
-            ThemeSchematic(theme = theme, paper = palette.paper, ink = palette.ink, accent = palette.accent)
-            Text(
-                text = theme.label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = theme.blurb,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                // Three lines: two cut the Cinematic and Zine blurbs mid-word at
-                // card width, and a truncated explanation of the theme being
-                // chosen is worse than a taller card.
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun LayoutOption(
-    layout: PosterLayout,
-    selected: Boolean,
-    theme: PosterTheme,
-    accent: Int?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = posterPalette(theme, accent)
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxHeight().semantics { this.selected = selected },
@@ -391,22 +384,21 @@ private fun LayoutOption(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LayoutSchematic(
-                layout = layout,
-                paper = palette.paper,
-                ink = palette.ink,
-                accent = palette.accent
-            )
+            schematic()
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = layout.label,
+                    text = label,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = layout.blurb,
+                    text = blurb,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Three lines: two cut the Cinematic and Zine blurbs mid-word at
+                    // card width, and a truncated explanation of the theme being
+                    // chosen is worse than a taller card.
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
