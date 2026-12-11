@@ -207,7 +207,16 @@ private fun DrawScope.drawStackArt(frame: PosterFrame, maxHeight: Float): Rect {
 
 internal fun DrawScope.drawSplitLayout(frame: PosterFrame) {
     val artOnEnd = frame.design.alignment == PosterAlignment.END
-    val art = if (frame.showsCoverArt && frame.coverImage != null) {
+    // The column's width is decided *before* the picture is drawn, and the
+    // picture is drawn only if the column beside it is wide enough to read. It
+    // used to be drawn first and the width given up afterwards: on a narrow
+    // custom shape the column fell back to the full page width while the art
+    // was still on it, so the headline printed straight over the cover.
+    val splitArtWidth = frame.width * 0.43f
+    val besideArtWidth = frame.width - splitArtWidth - frame.gutter - frame.margin
+    val art = if (frame.showsCoverArt && frame.coverImage != null &&
+        besideArtWidth >= frame.unit * 160f
+    ) {
         drawSplitArt(frame, artOnEnd)
     } else {
         null
@@ -217,11 +226,7 @@ internal fun DrawScope.drawSplitLayout(frame: PosterFrame) {
     var textWidth = frame.width - frame.margin * 2f
     if (art != null) {
         textX = if (artOnEnd) frame.margin else art.width + frame.gutter
-        textWidth = frame.width - art.width - frame.gutter - frame.margin
-    }
-    if (textWidth < frame.unit * 160f) {
-        textX = frame.margin
-        textWidth = frame.width - frame.margin * 2f
+        textWidth = besideArtWidth
     }
 
     val kickerHeight = drawPosterKicker(
@@ -538,21 +543,45 @@ internal fun DrawScope.drawEditorialLayout(frame: PosterFrame) {
     )
 
     val mastheadBottom = top + masthead.size.height + 28f * frame.unit
-    val titleBottom = drawEditorialTitle(frame, margin, mastheadBottom, fullWidth)
-
+    // The footline's line is drawn at a fixed y whatever the headline above it
+    // does, so the headline is fitted to the room between the masthead and that
+    // line - the same `fittingTitleLines` the column layouts use. Editorial was
+    // the one layout that skipped it: a three-line title at a large headline
+    // scale ran through the footline and printed the columns over it.
     val bottomMetaY = frame.height - margin - 42f * frame.unit
+    val headlineRoom = (bottomMetaY - 8f * frame.unit - frame.gutter * 0.7f -
+        mastheadBottom).coerceAtLeast(0f)
+    val titleLines = fittingTitleLines(
+        frame = frame, x = margin, width = fullWidth, gap = frame.gutter * 0.8f,
+        maxLines = 3, room = headlineRoom
+    ) { count ->
+        title(baseSize = 108f, maxLines = count)
+        subtitle()
+    }
+    val titleBottom = drawEditorialTitle(
+        frame, margin, mastheadBottom, fullWidth, titleLines
+    )
+
     val spread = spreadColumns(frame, margin, fullWidth, titleBottom)
     drawEditorialLeftColumn(frame, spread, bottomMetaY)
-    drawEditorialRightColumn(frame, spread)
+    drawEditorialRightColumn(frame, spread, bottomMetaY)
     drawEditorialFootline(frame, margin, fullWidth, bottomMetaY)
 }
 
-/** Editorial's headline and standfirst, returning the cursor below them. */
+/**
+ * Editorial's headline and standfirst, returning the cursor below them.
+ *
+ * [maxLines] is the caller's fit against the footline (see `drawEditorialLayout`).
+ * Title and other-title line are asked separately: the standfirst used to be
+ * drawn only inside the title's switch, so hiding the title took the reader's
+ * own line with it - and showing the title imposed the second text under it.
+ */
 private fun DrawScope.drawEditorialTitle(
     frame: PosterFrame,
     x: Float,
     top: Float,
-    width: Float
+    width: Float,
+    maxLines: Int
 ): Float {
     var cursor = top
     if (frame.shows(PosterElement.TITLE)) {
@@ -562,12 +591,12 @@ private fun DrawScope.drawEditorialTitle(
             y = cursor,
             width = width,
             baseSize = 108f,
-            maxLines = 3
+            maxLines = maxLines
         )
         if (titleHeight > 0f) cursor += titleHeight + frame.gutter * 0.25f
-        val subtitleHeight = drawPosterSubtitle(frame, x, cursor, width)
-        if (subtitleHeight > 0f) cursor += subtitleHeight + frame.gutter * 0.4f
     }
+    val subtitleHeight = drawPosterSubtitle(frame, x, cursor, width)
+    if (subtitleHeight > 0f) cursor += subtitleHeight + frame.gutter * 0.4f
     posterRule(
         x = x,
         y = cursor,
@@ -645,7 +674,8 @@ private fun DrawScope.drawEditorialLeftColumn(
 /** The right column: the cover as a plate, then score and crew underneath it. */
 private fun DrawScope.drawEditorialRightColumn(
     frame: PosterFrame,
-    spread: EditorialSpread
+    spread: EditorialSpread,
+    bottomMetaY: Float
 ) {
     // The plate is capped so score and crew stay on the page even on a tall poster.
     // It is capped by measurement now, not by a share of the height: the score
@@ -665,7 +695,10 @@ private fun DrawScope.drawEditorialRightColumn(
     if (frame.showsCoverArt) {
         val image = frame.coverImage
         if (image != null) {
-            val room = (frame.height - frame.margin - rightTop -
+            // Against the footline, not the page floor: the plate used to be
+            // sized to the margin and the score row then drawn across the
+            // footline's rule, which is printed last and covered it.
+            val room = (bottomMetaY - rightTop -
                 frame.gutter * 0.8f - belowPlateHeight).coerceAtLeast(0f)
             val artHeight = min(
                 min(frame.height * 0.34f, spread.rightWidth * 1.28f),
@@ -691,6 +724,10 @@ private fun DrawScope.drawEditorialRightColumn(
             rightTop += artHeight + frame.gutter * 0.8f
         }
     }
+    // Nothing under the plate when the plate and its row do not both fit above
+    // the footline: drawn anyway, the score printed over the rule and the facts
+    // line along the foot.
+    if (rightTop + belowPlateHeight > bottomMetaY) return
     val right = PosterColumn(
         scope = this,
         frame = frame,

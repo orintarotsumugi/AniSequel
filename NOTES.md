@@ -6247,3 +6247,58 @@ in all three places (`gradle.properties`, the `BASELINE_VERSION_*`
 fallbacks, `update.json`, whose notes are regenerated from the 3.0.4
 changelog entries) with the matching changelog block at the head of
 `assets/changelog.json`.
+
+## 3.0.5: the poster studio stops printing its title twice
+
+Re-reading the whole studio end to end - the renderer, the five layouts,
+the three control tabs and the output - found the same fault in three
+places: a thing drawn or said twice, each copy covered by the next thing
+drawn over it.
+
+- **The title, twice.** The line under the title rode on the TITLE
+  element's switch, so every poster printed the name again in its other
+  language with no way to decline it, and the text came from two fallbacks
+  (`subtitle`, then the native name). It is its own element now
+  (`SUBTITLE`, "Other title"), absent from the shipped defaults - and
+  because visibility is stored by name, every design saved before it
+  existed lacks it too, so existing posters stop repeating themselves on
+  the next load and the reader opts back in from Content. The resolved
+  line is one chain (tagline, alternate spelling, native name), deduped
+  against the title case-insensitively at resolve time and again at draw
+  time, so a spelling that differs only in case, or a tagline typed over
+  the title, falls through instead of printing the name twice.
+- **Blocks over blocks.** Split drew its art first and only then gave the
+  text column up when the space beside it was too narrow - the headline
+  printed over the cover. The width is decided first now and the art is
+  drawn only when the column can hold the words. Editorial fitted no
+  title at all: a long headline at a big display scale ran through the
+  footline and the columns under it; it fits its lines against the
+  footline with the same `fittingTitleLines` as the other layouts, sizes
+  its plate to the footline rather than the page floor, and skips its
+  score row instead of printing it over the rule. The score row placed
+  the episode count at the row's end while a centre- or end-aligned score
+  was drawn at that same end - over the number - and judged the fit on
+  the number without its label; beside the count the score is pinned to
+  the column's start and the fit clears the whole block. Banner's facts
+  rail listed Ranking, which the band's score block already prints under
+  the score: the same ranking twice on one poster.
+- **The same control, said twice, in the tabs.** Content's genre picker
+  was its own "Genres" section under a Genres switch, with bare chips
+  whose tap-to-hide was only a hint sentence; it lives in the switches'
+  section now (`GenrePicker`), visible genres announced selected, hidden
+  ones a tap away from coming back. Design's theme and layout cards were
+  two copies of one card and had drifted (one label set no colour); they
+  are one `OptionCard`, and the episode count's colour/effect rows - two
+  unlabelled chip rows, present for a manga and with Episodes off -
+  appear only when there is a count to style, labelled Colour and Effect.
+  Output restated the file's size under every section; the two dials now
+  lead and one summary card states the file they make. The tab bar is one
+  segmented capsule, and the tagline field says plainly that a blank
+  shows the other spelling, which until now passed as a line the reader
+  had written.
+
+### Version
+
+3.0.5, code 739, one past 3.0.4/738 by the roll-at-9 rule, in all three
+places with the matching changelog block at the head of
+`assets/changelog.json` and `update.json`'s notes written from it.

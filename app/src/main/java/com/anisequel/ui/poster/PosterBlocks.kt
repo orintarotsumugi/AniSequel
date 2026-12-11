@@ -96,15 +96,27 @@ internal fun DrawScope.drawPosterTitle(
     return layout.size.height.toFloat()
 }
 
-/** The alternate spelling, one quiet step below the title. */
+/**
+ * The line under the title, one quiet step below it.
+ *
+ * Gated on its own element, not on [PosterElement.TITLE]: riding on the title's
+ * switch printed a second spelling of the same name on every poster with no way
+ * to decline it. The text is the one resolved line on the content (tagline, else
+ * alternate spelling, else native), already deduped against the title in
+ * `resolvePosterContent`; the comparison repeats here because content can be
+ * built by hand.
+ */
 internal fun DrawScope.drawPosterSubtitle(
     frame: PosterFrame,
     x: Float,
     y: Float,
     width: Float
 ): Float {
-    if (!frame.shows(PosterElement.TITLE)) return 0f
-    val subtitle = frame.content.subtitle ?: frame.content.nativeTitle ?: return 0f
+    if (!frame.shows(PosterElement.SUBTITLE)) return 0f
+    val subtitle = frame.content.subtitle?.takeIf { candidate ->
+        candidate.isNotBlank() &&
+            !candidate.trim().equals(frame.content.title.trim(), ignoreCase = true)
+    } ?: return 0f
     val style = frame.typography.italicBody(27f * frame.unit).copy(
         color = frame.palette.inkMuted
     )
@@ -219,12 +231,16 @@ internal fun DrawScope.drawPosterScoreRow(
     val count = frame.episodeCount
     if (count == null) return drawPosterScore(frame, x, y, width, baseSize)
 
-    val numberWidth = episodeNumberWidth(frame, count)
+    val numberWidth = episodeNumberWidth(frame, count, width)
     // Half the gap between the two, and never less than a hair: on a narrow column
     // the count is the narrower block and it is the score that gives way.
     val breathing = 18f * frame.unit
     val scoreWidth = scoreWidth(frame, baseSize, width)
-    val besideScore = scoreWidth <= 0f || scoreWidth + numberWidth + breathing <= width
+    // The end block is as wide as its widest line (the "EPISODES" label on a
+    // short count), so the fit is judged on that, not the number alone.
+    val episodeBlockWidth = maxOf(numberWidth, episodeLabelWidth(frame, width))
+    val besideScore = scoreWidth <= 0f ||
+        scoreWidth + episodeBlockWidth + breathing <= width
 
     if (!besideScore) {
         // No room for both on one line, so the count takes its own line under the
@@ -234,7 +250,13 @@ internal fun DrawScope.drawPosterScoreRow(
         val gap = if (scoreHeight > 0f) breathing else 0f
         return scoreHeight + gap + drawPosterEpisode(frame, x, y + scoreHeight + gap, width)
     }
-    val scoreHeight = drawPosterScore(frame, x, y, width, baseSize)
+    // From the column's start, whatever the poster's alignment: with centre or
+    // end alignment the score was drawn at its aligned x - the middle or the end
+    // edge, which is exactly where the count sits - so the two numbers printed
+    // on top of each other and the fit check above never saw it. A shared row has
+    // two ends, not one alignment: score at the start, count at the end, and the
+    // alignment switch still governs every other block on the poster.
+    val scoreHeight = drawPosterScore(frame, x, y, width, baseSize, fromStart = true)
     val episodeHeight = drawPosterEpisode(
         frame,
         x,
@@ -246,9 +268,15 @@ internal fun DrawScope.drawPosterScoreRow(
 }
 
 /** How wide the episode number itself is, without its label or its effect. */
-private fun episodeNumberWidth(frame: PosterFrame, count: String): Float {
+private fun episodeNumberWidth(frame: PosterFrame, count: String, width: Float): Float {
     val style = frame.typography.display(46f * frame.unit)
-    return frame.measurePosterText(count, style, frame.width, maxLines = 1).size.width.toFloat()
+    return frame.measurePosterText(count, style, width, maxLines = 1).size.width.toFloat()
+}
+
+/** How wide the episode block's label is, the other line the fit has to clear. */
+private fun episodeLabelWidth(frame: PosterFrame, width: Float): Float {
+    val style = frame.typography.label(18f * frame.unit)
+    return frame.measurePosterText("EPISODES", style, width, maxLines = 1).size.width.toFloat()
 }
 
 /** How wide the score column is, or 0 when there is no score. */
@@ -262,14 +290,20 @@ private fun DrawScope.scoreWidth(frame: PosterFrame, baseSize: Float, width: Flo
     return widest
 }
 
-/** A large score and, under it, the ranking when both are available. */
+/**
+ * A large score and, under it, the ranking. [fromStart] pins the block to the
+ * column's start edge instead of the poster's alignment, for the score row.
+ */
 internal fun DrawScope.drawPosterScore(
     frame: PosterFrame,
     x: Float,
     y: Float,
     width: Float,
-    baseSize: Float = 76f
+    baseSize: Float = 76f,
+    fromStart: Boolean = false
 ): Float {
+    fun startX(layout: TextLayoutResult): Float =
+        if (fromStart) x else frame.alignedX(layout, x, width)
     val score = frame.scoreText()
     val rank = frame.rankText()
     if (score == null && rank == null) return 0f
@@ -280,13 +314,13 @@ internal fun DrawScope.drawPosterScore(
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
         )
         val layout = frame.measurePosterText(score, style, width, maxLines = 1)
-        drawPosterText(layout, frame.alignedX(layout, x, width), cursor)
+        drawPosterText(layout, startX(layout), cursor)
         cursor += layout.size.height.toFloat()
         val labelStyle = frame.typography.label(18f * frame.unit).copy(
             color = frame.palette.inkMuted
         )
         val label = frame.measurePosterText("SCORE", labelStyle, width, maxLines = 1)
-        drawPosterText(label, frame.alignedX(label, x, width), cursor)
+        drawPosterText(label, startX(label), cursor)
         cursor += label.size.height.toFloat() + 4f * frame.unit
     }
     if (rank != null) {
@@ -294,7 +328,7 @@ internal fun DrawScope.drawPosterScore(
             color = frame.palette.accent
         )
         val layout = frame.measurePosterText(rank, style, width, maxLines = 1)
-        drawPosterText(layout, frame.alignedX(layout, x, width), cursor)
+        drawPosterText(layout, startX(layout), cursor)
         cursor += layout.size.height.toFloat()
     }
     return cursor - y

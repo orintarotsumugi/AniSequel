@@ -79,23 +79,33 @@ internal fun PosterControlsPanel(
                 .imePadding()
                 .testTag("poster_controls")
         ) {
-            Row(
+            // One segmented strip rather than three loose chips: the tabs are
+            // one choice (which page of controls is showing), so they sit in one
+            // capsule on one surface instead of reading as three independent
+            // buttons that happen to be in a row.
+            Surface(
+                shape = RoundedCornerShape(percent = 50),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                listOf("Design", "Content", "Output").forEachIndexed { index, label ->
-                    ExpressiveStateChip(
-                        label = label,
-                        selected = tab == index,
-                        onClick = { tab = index },
-                        modifier = Modifier.weight(1f),
-                        minTouchTargetHeight = 44.dp,
-                        role = Role.Tab,
-                        onClickLabel = "Show $label controls"
-                    )
+                Row(
+                    modifier = Modifier.padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("Design", "Content", "Output").forEachIndexed { index, label ->
+                        ExpressiveStateChip(
+                            label = label,
+                            selected = tab == index,
+                            onClick = { tab = index },
+                            modifier = Modifier.weight(1f),
+                            minTouchTargetHeight = 44.dp,
+                            role = Role.Tab,
+                            onClickLabel = "Show $label controls"
+                        )
+                    }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
