@@ -70,9 +70,22 @@ internal fun MediaRelationEdge.isFranchiseEdgeFrom(subject: MediaNode): Boolean 
             adaptation)
 }
 
-/** Namespace + id: the only identity AniList ids are unique inside. */
+/**
+ * Namespace + id: the only identity AniList ids are unique inside.
+ *
+ * The namespace is the node's medium as [isManga] reads it, not the raw
+ * `type` string: a node whose type is null (a search result, a fixture)
+ * counts as anime everywhere else in the app (`namespaceKey` does the same),
+ * and keying it under an empty namespace split one title arriving typed and
+ * untyped - once from the subject's edges, once from a fetched neighbour -
+ * into two entries with the same name in one sequence.
+ */
 internal fun MediaNode.franchiseKey(): Pair<String, Int> =
-    type?.uppercase(Locale.ROOT).orEmpty() to id
+    (if (isManga) "MANGA" else "ANIME") to id
+
+/** The medium a node belongs to for sequencing: manga or anime, never null. */
+internal fun MediaNode.franchiseMedium(): String =
+    if (isManga) "MANGA" else "ANIME"
 
 /**
  * A start date packed into one ascending number, or [Int.MAX_VALUE] when unknown.

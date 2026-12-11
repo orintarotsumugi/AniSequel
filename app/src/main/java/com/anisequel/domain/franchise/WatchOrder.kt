@@ -7,6 +7,7 @@ import com.anisequel.data.model.englishName
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.nativeName
 import com.anisequel.data.model.romajiName
+import com.anisequel.data.model.typeLabelFor
 import com.anisequel.domain.list.ListStatuses
 import java.util.Locale
 
@@ -45,6 +46,17 @@ data class WatchEntry(
     val node: MediaNode,
     /** How this entry relates to the subject, when a direct edge says so. */
     val relationToSubject: FranchiseCategory?,
+    /**
+     * AniList's own words for that edge, from the subject's side ("Parent",
+     * "Sequel"), when a direct edge says so.
+     *
+     * Carried beside the category because the category is a grouping, not a
+     * label: a PARENT entry groups under Other on the card, and printing
+     * "Other" beside its number in the sequence hid that it was the spine's
+     * parent work. The page shows this first and the category only as the
+     * grouping it was fetched under.
+     */
+    val relationLabel: String? = null,
     val isSubject: Boolean,
     val certain: Boolean
 )
@@ -94,8 +106,7 @@ fun MediaNode.hasVerifiedSpineLinkTo(subject: MediaNode): Boolean =
     relations?.edges?.any { edge ->
         val kind = edge.relationType?.uppercase(Locale.ROOT)
         edge.node.id == subject.id &&
-            (edge.node.type.isNullOrBlank() || type.isNullOrBlank() ||
-                edge.node.type.equals(type, ignoreCase = true)) &&
+            edge.node.franchiseMedium() == subject.franchiseMedium() &&
             (kind == "PREQUEL" || kind == "SEQUEL" || kind == "PARENT")
     } ?: false
 
@@ -123,6 +134,7 @@ fun buildWatchOrder(
     val before = mutableMapOf<Pair<String, Int>, MutableSet<Pair<String, Int>>>()
     val spineKeys = mutableSetOf(subject.franchiseKey())
     val subjectCategory = mutableMapOf<Pair<String, Int>, FranchiseCategory>()
+    val subjectLabel = mutableMapOf<Pair<String, Int>, String>()
 
     fun included(raw: String?): Boolean = when (raw?.uppercase(Locale.ROOT)) {
         "PREQUEL", "SEQUEL", "PARENT", "SIDE_STORY", "SPIN_OFF" -> true
@@ -138,14 +150,12 @@ fun buildWatchOrder(
         if (!included(edge.relationType)) continue
         val node = edge.node
         // Cross-medium edges passed the pair check above for the card; the
-        // sequence itself is one medium. A null type reads as the subject's
-        // medium, the same unknown the relation row has always assumed.
-        if (!node.type.isNullOrBlank() &&
-            !node.type.equals(subject.type, ignoreCase = true) &&
-            !(subject.type.isNullOrBlank())
-        ) {
-            continue
-        }
+        // sequence itself is one medium. Medium is read through `isManga` on
+        // both sides - the app's one reading of a null type as anime - so an
+        // untyped manga-shaped node can no more slip in here than it can
+        // anywhere else, and a typed neighbour fetched at depth two deduplicates
+        // against the untyped copy of itself from the subject's edges.
+        if (node.franchiseMedium() != subject.franchiseMedium()) continue
         val key = node.franchiseKey()
         nodes.putIfAbsent(key, node)
         val ownerKey = owner.franchiseKey()
@@ -162,6 +172,7 @@ fun buildWatchOrder(
         }
         if (owner.franchiseKey() == subject.franchiseKey()) {
             subjectCategory.putIfAbsent(key, franchiseCategoryOf(edge.relationType))
+            subjectLabel.putIfAbsent(key, edge.typeLabelFor(subject))
         }
     }
 
@@ -174,6 +185,7 @@ fun buildWatchOrder(
         WatchEntry(
             node = nodes.getValue(key),
             relationToSubject = subjectCategory[key],
+            relationLabel = subjectLabel[key],
             isSubject = key == subject.franchiseKey(),
             // Spine or subject is certain; side material - and anything the
             // cycle breaker had to append - is numbered but flagged.

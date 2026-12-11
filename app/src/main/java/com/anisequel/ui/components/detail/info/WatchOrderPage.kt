@@ -365,6 +365,11 @@ private fun WatchOrderBody(
                         isSubject = false,
                         certain = false
                     ),
+                    // Unverified is not "optional": the heading above already
+                    // says these are unconfirmed, and repeating the uncertain-
+                    // position label the spine's side entries carry would blur
+                    // the one distinction the section exists to make.
+                    unconfirmed = true,
                     onOpen = { onOpenMedia(node) }
                 )
             }
@@ -376,7 +381,8 @@ private fun WatchOrderBody(
 private fun WatchEntryRow(
     position: Int?,
     entry: WatchEntry,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    unconfirmed: Boolean = false
 ) {
     val node = entry.node
     val listEntry = node.mediaListEntry
@@ -447,10 +453,20 @@ private fun WatchEntryRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 val relationLabels = buildList {
-                    entry.relationToSubject?.let { add(it.label) }
-                    if (entry.isSubject) add("This title")
-                    if (!entry.certain && !entry.isSubject) add("Optional · position not established")
-                    else if (!entry.certain && entry.isSubject) add("Position not established")
+                    if (!unconfirmed) {
+                        // AniList's own words for the edge first ("Parent" for the
+                        // work a side story belongs to, which groups under Other on
+                        // the card); the category label is the grouping, shown only
+                        // when no direct edge named this entry.
+                        entry.relationLabel?.let { add(it) }
+                            ?: entry.relationToSubject?.let { add(it.label) }
+                        if (entry.isSubject) add("This title")
+                        if (!entry.certain && !entry.isSubject) {
+                            add("Optional · position not established")
+                        } else if (!entry.certain && entry.isSubject) {
+                            add("Position not established")
+                        }
+                    }
                 }
                 if (relationLabels.isNotEmpty()) {
                     Text(
