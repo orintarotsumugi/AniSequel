@@ -126,15 +126,21 @@ data class PosterContent(
  * that guessed at the order would offer a spelling the poster does not use.
  */
 fun MediaNode.alternateSpelling(title: String): String? = listOfNotNull(
-    // Case-insensitive, like the rest of the dedupe: AniList spelling the same
-    // name "BERSERK" over "Berserk" is the same title twice, not an alternate.
-    romajiName?.takeIf { !it.equals(title, ignoreCase = true) },
-    englishName?.takeIf { !it.equals(title, ignoreCase = true) }
+    romajiName?.takeIf { !it.isSamePosterTitle(title) },
+    englishName?.takeIf { !it.isSamePosterTitle(title) }
 ).firstOrNull()
 
-/** Whether [candidate] would print the title a second time. */
-private fun String?.repeatsTitle(title: String): Boolean =
-    this.isNullOrBlank() || trim().equals(title.trim(), ignoreCase = true)
+/**
+ * Whether this name is [other] again - the same words, differing only in case or
+ * padding.
+ *
+ * The spelling check used to be exact, so a romaji name that differed from the
+ * displayed title only by capitalisation was offered under it as its own
+ * alternate spelling, and the poster printed the title twice in two sizes -
+ * the words a reader would call a duplicate, because they are one.
+ */
+private fun String.isSamePosterTitle(other: String): Boolean =
+    trim().equals(other.trim(), ignoreCase = true)
 
 fun resolvePosterContent(
     media: MediaNode,
@@ -155,7 +161,9 @@ fun resolvePosterContent(
         normalized.taglineOverride?.takeIf { it.isNotBlank() },
         subtitle,
         media.nativeName
-    ).firstOrNull { candidate -> !candidate.repeatsTitle(title) }
+    ).firstOrNull { candidate ->
+        candidate.isNotBlank() && !candidate.isSamePosterTitle(title)
+    }
     val allGenres = media.genreList
         .map { it.trim() }
         .filter { it.isNotBlank() }
@@ -187,7 +195,7 @@ fun resolvePosterContent(
         // stays: clear the tagline and the romaji name comes back rather than a gap.
         subtitle = subtitleLine,
         nativeTitle = media.nativeName?.takeIf { candidate ->
-            !candidate.repeatsTitle(title)
+            !candidate.isSamePosterTitle(title)
         },
         // The recogniser already removed what it recognised off the front, so the
         // poster prints the story and not its preamble. Which notes it removed is

@@ -6346,3 +6346,151 @@ studio's entries. The old `InfoRelationsSection` row is removed; its
 admission rules (own medium plus adaptation pair, CHARACTER only for
 music videos, namespace+id dedupe) now live once in
 `domain/franchise` and serve the card, the summary and the builder.
+=======
+
+## 3.0.5: Waguri's name, and the GIF preview that never played
+
+- **The bundled figure was renamed `wagri.gif` → `waguri.gif`**, and the rename
+  had to migrate stored picks: `RefreshGifSelection.decode` translates the old
+  spelling onto the new asset, or every existing pick would have resolved to a
+  missing file and quietly fallen back to the morph.
+- **The preview stage only replayed when the *style* changed.** Its driver keys
+  on style, so adding a GIF (or tapping a bundled one) while My GIF was already
+  selected changed the setting and played nothing — the reported "the preview
+  doesn't show my GIF". Every GIF pick now bumps the same replay counter the
+  style chips bump.
+- **A decoding GIF left an empty slot.** `CustomRefreshGifFigure` drew nothing
+  between resolution and first frame; the still morph now underlays until the
+  GIF lands, and drops the moment it does so transparent GIF pixels never show
+  the blob through them.
+- **Re-importing served the old GIF.** The Coil request was keyed by path, and
+  re-import overwrites that path, so the memory cache kept returning the
+  previous figure. The request and its memory-cache key now carry the file's
+  modification time as well as its path.
+- Two default-locale folds (`bundledGifLabel`, the bundled-name sort) pinned to
+  `Locale.ROOT`, the same Turkish-"I" class the rest of the app already fixes.
+  Morph's status as the default refresh style (fresh install, Reset appearance,
+  unreadable stored value) is pinned by test so it cannot drift.
+- **The Interface preview drew the same cover twice.** Both sampling paths
+  (the layout preview's `previewEntry`, the card preview's grid cells) cycled
+  modulo the entries available, and Settings is handed three covers while
+  frames have up to six slots - so Compact, Shelf and Grouped frames showed
+  the first titles again in the later slots of the same picture. No slot now
+  repeats another's title: past the last cover the slot draws as an empty
+  gradient cell with blank captions (geometry kept, pills gated off), the
+  sample set grew from three to six so the no-library path stays full, and
+  `previewSamples()` still cycles because *manufacturing* a sample list is a
+  different job from laying one out in a frame.
+- **Poster loading is one measured path now.** The Library grid handed Coil a
+  bare URL string (no crossfade, so covers popped in over the placeholder),
+  the shared cell sized its decode, and the preview minis decoded
+  full-resolution artwork into 26dp thumbs. All three draw through the shared
+  `PosterImage`, which measures the slot first and then builds a remembered,
+  sized, crossfading request. `PosterPlaceholder` draws initials only for
+  non-blank titles, so empty preview slots read as awaiting covers rather
+  than as a row of broken images. `PreviewCoverSamplingTest` pins both halves.
+- **The tier export sheet was re-laid out around a real preview, and Save
+  took Share's button.** Order is now name, format, paper/colours, heading,
+  resolution, preview, actions - the preview last because it is the check
+  before committing, drawn from `planTierExport` itself (real rows, labels,
+  counts and the reader's covers, capped per row with an overflow tile)
+  instead of the sampled grey-tile card that sat between the style chips it
+  was meant to judge. The name field edits this export's heading (and file
+  name) only, never the saved document. Save is the filled primary with
+  Share as the tonal secondary under it; they were inverted. The pipeline
+  moved to `TierExportDelivery.kt` and the pickers consolidated in
+  `TierBoardExportStylePicker.kt` to keep the sheet under the §1 ceiling.
+- **More dress, and the SVG finally honours the heading.** Papers Ocean,
+  Sunset and Lavender; backgrounds ×4; row presets Sunset/Ocean/Candy;
+  heading faces ×6 (the platform generics, condensed/black included), a
+  heading ink pin (Auto/White/Black/Amber, subtitle following at palette
+  alpha, resolved once in the plan so PNG and SVG cannot disagree) and
+  centre alignment. `TierListSvg.write` gained heading parameters
+  (show/scale/face/centre/band) defaulting to its original output: it had
+  drawn a fixed heading whatever the sheet chose, hidden titles included.
+
+### Poster studio: one owner per fact, one drawing per picture
+
+- **The background stopped drawing the picture.** Cinematic laid the key art
+  across the whole frame at 28% under a black gradient, and Noir across the
+  top 42% with a hot rule at exactly 42% - under layouts that each draw their
+  own art with their own fade (Stack's band gradient, Split's `splitFade`,
+  Spotlight's scrim, Banner's header). The same image sat twice on the poster
+  and the copy was set over its ghost; worse, Noir's rule at a fixed share
+  struck through Stack's headline whenever the measured band came in
+  shallower than 42%, and through Split/Editorial copy that crosses the full
+  height. Both backgrounds are paper now; the layout's art and fade are the
+  picture. Spotlight's scrim middle stops deepened with it: the gradient fell
+  to fully transparent at exactly the height the title anchors to, over the
+  busiest part of the art.
+- **Banner's rail dropped Rank.** The score block in the band already prints
+  rank under the score; the rail carrying it again put the same rank on the
+  poster twice. (The episode count was already single-owner everywhere:
+  headlined beside the score and excluded from the meta line, with Banner's
+  rail as its home instead.)
+- **Minimal's top edge printed twice** - once in the background, once in the
+  frame pass, at different widths. The background owns the paper edges now.
+- **A title differing only by case is not its own subtitle.**
+  `alternateSpelling` compared exactly, so "BERSERK" under "Berserk" printed
+  the title twice; the comparison now folds case and padding, native title
+  included. Theme blurbs corrected where they described a layout instead of
+  the theme: Magazine's promised Editorial's two-column spread, Cinematic's
+  promised full-bleed art on layouts that never draw it full-bleed.
+- **"Customize" was clipped by its own button.** The toggle put a
+  label-and-chevron row inside an `IconButton`'s 48dp square; the row is
+  nearly twice that wide, so the word overflowed and was cut - in the state
+  where it is the only way back to the controls. It is a `TextButton` sized
+  to its label, with the touch height kept explicit.
+
+### Poster studio: the floor, and blocks that grow after they start
+
+A second pass, this time asking of every block *where it may not go* rather
+than where it starts.
+
+- **Banner's story was set inside its own rail.** The rail is drawn 0.55
+  margins below the band; the synopsis started at the band plus the rail's
+  height, which is roughly 44 units *above* the rail's bottom on a 1080
+  poster, so the first line of the story cut through the rail's values. The
+  story now starts below `railTop + railHeight`, and it stopped reserving
+  the rail a second time in its own line count (it is already skipped
+  positionally), which costs no lines.
+- **Banner's headline block was lifted by its title alone.** The block is
+  title, alternate spelling and score; only the title was subtracted from
+  the anchor, so at 125% text the score's label was set through the rail.
+  The whole block is measured (`estimate`) and moved above the rail. The
+  rail's reserved height was also a constant 78 units while the two styles
+  inside it scale with the reader's text size - it is computed now, and the
+  same function draws the separators and the layout reserves room.
+- **Editorial stopped at the page edge, not the footline.** Both columns
+  ran to `height - margin` while the issue line is drawn 42 units above
+  that, so a full synopsis printed through the rule; the right column sized
+  its cover plate against the page edge too, so score and crew could follow
+  the picture through the same line. Both columns now take a `bodyBottom`
+  a body-clearance above the issue line, and the headline is fitted to the
+  room above it instead of a fixed three lines.
+- **Genre chips and credits had no floor at all.** Both loops drew every row
+  and every pair they were given - a narrow column wraps four genres onto
+  two rows, and a scaled-up poster's credit pairs are taller than the unit
+  guess that decided whether to draw them. Both now take a `bottom` and skip
+  a row or a pair *whole* if it would cross it; half a chip and a label
+  with no value under it are worse than a missing one.
+- **Split could lay copy over its own picture.** It drew the art column
+  first and then, if the copy column was narrower than 160 units, reset the
+  copy to the full page - text over the cover. The copy decides now: a page
+  with no room beside the art falls back to the single-column composition
+  and draws no art column.
+- **A tagline that repeats the title is not a subtitle.** The alternate
+  spelling already refused to repeat the title; the reader's own tagline
+  went into the same slot unfiltered, so typing the title into it printed
+  the headline twice.
+
+Three compile errors were also caught by the gate while this pass was being
+read: `removeSuffix(ignoreCase = …)` does not exist (the `.gif` suffix is
+dropped by an explicit check), `cardPosterUrl` is a composable read and had
+been wrapped in `remember` (whose lambda is not composable), and the tier
+export sheet referenced `TierExportSession` across a file boundary after the
+pipeline moved to `TierExportDelivery.kt` (it is `internal` now).
+
+### Version
+
+3.0.5, code 739, in all three places with the matching changelog block.
