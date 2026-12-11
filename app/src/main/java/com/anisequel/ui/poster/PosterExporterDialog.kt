@@ -58,6 +58,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +76,12 @@ import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterUrl
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.cardPosterUrl
+import com.anisequel.ui.poster.render.PosterArtwork
+import com.anisequel.ui.poster.render.PosterComposition
+import com.anisequel.ui.poster.render.takingArtwork
+import com.anisequel.ui.poster.render.PosterPlanner
+import com.anisequel.ui.poster.render.drawPoster
+import com.anisequel.ui.poster.render.posterPalette
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
@@ -128,8 +136,7 @@ internal fun PosterExporterDialog(
         bannerUrl = preparedContent?.bannerUrl ?: media.bannerImage
     )
     val readiness = PosterReadiness.of(state, media, artworkState)
-    val artwork = readiness.artwork
-    val model = state.renderModel
+    val composition = state.composition
     val outputSize = state.design.outputSize()
     val baseName = "${media.displayName}-poster"
 
@@ -236,8 +243,8 @@ internal fun PosterExporterDialog(
                     // same moment the artwork finished decoding.
                     PosterLoadLine(active = readiness.isPreparing)
                     PosterPreview(
-                        model = model.takeIf { readiness.canPreview },
-                        artwork = artwork,
+                        composition = composition?.takingArtwork(readiness.artwork)
+                            .takeIf { readiness.canPreview },
                         accent = accent,
                         loading = readiness.isWaiting,
                         loadingLabel = readiness.loadingLabel,
@@ -323,12 +330,11 @@ internal fun PosterExporterDialog(
             onDismiss = { showTemplates = false }
         )
     }
-    // `model != null` is restated rather than left to `canExport`: a property's
-    // check does not smart-cast the local, and the sheet takes a non-null model.
-    if (showExport && readiness.canExport && model != null) {
+    // `composition != null` is restated rather than left to `canExport`: a property's
+    // check does not smart-cast the local, and the sheet takes a non-null composition.
+    if (showExport && readiness.canExport && composition != null) {
         PosterExportSheet(
-            model = model,
-            artwork = artwork,
+            composition = composition.takingArtwork(readiness.artwork),
             outputSize = outputSize,
             baseName = baseName,
             onDismiss = { showExport = false },
@@ -451,14 +457,20 @@ private const val PREVIEW_UNIT_WIDTH = 1080f
  */
 private val SNACKBAR_OVER_PANEL = 120.dp
 
-/** The shortest the preview may get while the panel is open, in dp. */
-private val PREVIEW_MIN_HEIGHT = 160.dp
+/** The shortest the preview may get while the panel is open, in dp.
+ *
+ * Raised from 160dp: at that floor an open panel left a portrait poster about
+ * 130dp wide on a phone - a thumbnail the reader could not judge a design on,
+ * which was the standing complaint about the expanded studio. The poster is
+ * the thing being designed; the panel scrolls, so the panel gives way first.
+ */
+private val PREVIEW_MIN_HEIGHT = 220.dp
 
 /**
  * The preview floor as a share of the usable height, for windows too short to
  * honour [PREVIEW_MIN_HEIGHT] alongside the panel (see the budget arithmetic).
  */
-private const val PREVIEW_FLOOR_SHARE = 0.22f
+private const val PREVIEW_FLOOR_SHARE = 0.30f
 
 /**
  * The fixed chrome the panel budget nets out, in dp: the top bar (a 48dp row under
@@ -480,7 +492,7 @@ private val PANEL_TAB_BAR_HEIGHT = 64.dp
  * short screen that second cap is the one that binds - which is the point: the
  * panel can never be taller than the room there is.
  */
-private const val PANEL_HEIGHT_SHARE = 0.55f
+private const val PANEL_HEIGHT_SHARE = 0.46f
 
 @Composable
 private fun PosterTopBar(
@@ -547,33 +559,27 @@ private fun PosterTopBar(
 
 @Composable
 private fun PosterPreview(
-    model: PosterRenderModel?,
-    artwork: PosterArtwork,
+    composition: PosterComposition?,
     accent: Int?,
     loading: Boolean,
     loadingLabel: String,
     outputSize: com.anisequel.domain.poster.PosterOutputSize,
     modifier: Modifier = Modifier
 ) {
-    val resolver = LocalFontFamilyResolver.current
-    val measurer = remember(resolver) {
-        TextMeasurer(
-            defaultFontFamilyResolver = resolver,
-            defaultDensity = Density(1f, 1f),
-            defaultLayoutDirection = LayoutDirection.Ltr,
-            cacheSize = 32
-        )
-    }
     val density = LocalDensity.current
-    val palette = posterPalette(model?.design?.theme ?: com.anisequel.domain.poster.PosterTheme.MINIMAL, accent)
+    val palette = posterPalette(composition?.design?.theme ?: com.anisequel.domain.poster.PosterTheme.MINIMAL, accent)
     val aspect = outputSize.width.toFloat() / outputSize.height.toFloat()
-    // The preview draws in its own units and is scaled to the phone, so the export
-    // resolution only decides how many pixels the file has. Feeding the file's
-    // width in here measured and laid out every string a second time at 33 MP
-    // while the reader dragged the 4K chip - for a picture whose largest side is
-    // a few hundred dp - and it is the only place in the app that would notice.
+    // The preview is drawn in the plan's own units and scaled to the phone, so the
+    // export resolution only decides how many pixels the file has. Feeding the
+    // file's width in here laid every string out a second time at 33 MP while the
+    // reader dragged the 4K chip.
     val logicalWidth = PREVIEW_UNIT_WIDTH
     val logicalHeight = PREVIEW_UNIT_WIDTH / aspect
+    // Planned once per composition, not once per frame: dragging a slider that does
+    // not change a string should not re-wrap the story sixty times a second.
+    val plan = remember(composition, logicalHeight) {
+        composition?.let { PosterPlanner(it).plan(logicalWidth, logicalHeight) }
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -593,35 +599,21 @@ private fun PosterPreview(
                 .size(width, height)
                 .shadow(18.dp, RoundedCornerShape(10.dp))
                 .background(palette.paper, RoundedCornerShape(10.dp))
+                .semantics {
+                    contentDescription = listOfNotNull(
+                        composition?.content?.title?.let { "Poster preview for $it" },
+                        composition?.design?.layout?.let { "layout ${it.name.lowercase()}" }
+                    ).joinToString(", ").ifBlank { "Poster preview" }
+                }
                 .testTag("poster_preview")
         ) {
-            val current = model
+            val current = plan
             if (current != null) {
-                val typography = remember(
-                    current.design.theme,
-                    current.design.textScale,
-                    current.design.displayScale,
-                    measurer
-                ) {
-                    PosterTypography(
-                        measurer = measurer,
-                        theme = current.design.theme,
-                        scale = current.design.textScale,
-                        displayScale = current.design.displayScale
-                    )
-                }
+                // `drawPoster` scales the plan to this canvas itself, in one
+                // transform, so the preview cannot scale the type a second time
+                // the way a transform here plus scaled paints in the renderer did.
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    withTransform({
-                        scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
-                    }) {
-                        drawPoster(
-                            model = current,
-                            artwork = artwork,
-                            typography = typography,
-                            width = logicalWidth,
-                            height = logicalHeight
-                        )
-                    }
+                    drawPoster(current)
                 }
             }
             // Faded rather than switched: the poster underneath is already drawn

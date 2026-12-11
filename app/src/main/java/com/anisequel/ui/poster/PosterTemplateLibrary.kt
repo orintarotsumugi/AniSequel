@@ -1,12 +1,14 @@
 package com.anisequel.ui.poster
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +37,11 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.poster.render.PosterComposition
+import com.anisequel.ui.poster.render.PosterPlan
+import com.anisequel.ui.poster.render.PosterPlanner
+import com.anisequel.ui.poster.render.drawPoster
+import androidx.compose.ui.draw.clip
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import java.text.DateFormat
 import java.util.Date
@@ -112,8 +119,20 @@ internal fun PosterTemplateLibrary(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(state.templates, key = { it.id }) { template ->
+                            // The template's own look, planned (not drawn to a
+                            // bitmap): the same pipeline the preview uses, at
+                            // thumbnail size, with this title's words so the
+                            // shape reads as the poster it would make.
+                            val plan = remember(template.id, template.design, state.content) {
+                                state.content?.let { content ->
+                                    PosterPlanner(
+                                        PosterComposition(content, template.design, template.customTexts)
+                                    ).plan()
+                                }
+                            }
                             TemplateRow(
                                 template = template,
+                                plan = plan,
                                 active = template.id == state.activeTemplateId,
                                 onApply = {
                                     viewModel.applyTemplate(template.id)
@@ -171,6 +190,7 @@ internal fun PosterTemplateLibrary(
 @Composable
 private fun TemplateRow(
     template: PosterTemplate,
+    plan: PosterPlan?,
     active: Boolean,
     onApply: () -> Unit,
     onUpdate: () -> Unit,
@@ -194,6 +214,9 @@ private fun TemplateRow(
             modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (plan != null) {
+                TemplateThumbnail(plan, modifier = Modifier.padding(end = 12.dp))
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -310,4 +333,27 @@ private fun describeDesign(design: PosterDesign): String {
 private fun formatDate(epochMillis: Long): String {
     if (epochMillis <= 0L) return "just now"
     return DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(epochMillis))
+}
+/**
+ * A template's miniature, drawn by the real renderer at badge size.
+ *
+ * The plan is scaled by [drawPoster] to the badge's box (aspect preserved by
+ * sizing the box from the plan's own ratio), so the thumbnail cannot drift from
+ * what applying the template produces - a hand-drawn schematic of colours could,
+ * and did.
+ */
+@Composable
+private fun TemplateThumbnail(plan: PosterPlan, modifier: Modifier = Modifier) {
+    val ratio = plan.size.width / plan.size.height
+    val boxWidth = if (ratio >= 1f) 64.dp else (64f * ratio).dp
+    val boxHeight = if (ratio >= 1f) (64f / ratio).dp else 64.dp
+    Box(modifier = modifier.size(64.dp), contentAlignment = Alignment.Center) {
+        Canvas(
+            modifier = Modifier
+                .size(boxWidth, boxHeight)
+                .clip(RoundedCornerShape(4.dp))
+        ) {
+            drawPoster(plan)
+        }
+    }
 }
