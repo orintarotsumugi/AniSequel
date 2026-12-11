@@ -440,34 +440,14 @@ private fun WatchEntryRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                val year = node.seasonYear ?: node.startDate?.year
                 Text(
-                    text = listOfNotNull(
-                        node.formatLabel,
-                        year?.toString(),
-                        node.seasonLabel?.takeIf { it.isNotBlank() }
-                    ).joinToString(" · "),
+                    text = node.watchMetaLine(),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val relationLabels = buildList {
-                    if (!unconfirmed) {
-                        // AniList's own words for the edge first ("Parent" for the
-                        // work a side story belongs to, which groups under Other on
-                        // the card); the category label is the grouping, shown only
-                        // when no direct edge named this entry.
-                        entry.relationLabel?.let { add(it) }
-                            ?: entry.relationToSubject?.let { add(it.label) }
-                        if (entry.isSubject) add("This title")
-                        if (!entry.certain && !entry.isSubject) {
-                            add("Optional · position not established")
-                        } else if (!entry.certain && entry.isSubject) {
-                            add("Position not established")
-                        }
-                    }
-                }
+                val relationLabels = watchRelationLabels(entry, unconfirmed)
                 if (relationLabels.isNotEmpty()) {
                     Text(
                         text = relationLabels.joinToString(" · "),
@@ -481,16 +461,8 @@ private fun WatchEntryRow(
                 // about: signed out, the row says nothing rather than claiming
                 // every entry is unlisted.
                 if (listEntry?.status != null) {
-                    val total = if (node.isManga) {
-                        node.chapters ?: node.volumes
-                    } else {
-                        node.episodes
-                    }
-                    val progress = listEntry.progress?.let { done ->
-                        if (total != null && total > 0) " · $done/$total" else ""
-                    }.orEmpty()
                     Text(
-                        text = ListStatuses.label(listEntry.status, node.isManga) + progress,
+                        text = watchStatusLine(node),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
@@ -508,4 +480,45 @@ private fun WatchEntryRow(
             )
         }
     }
+}
+
+/** Format · year · season, as one quiet line; missing facts simply absent. */
+private fun MediaNode.watchMetaLine(): String {
+    val year = seasonYear ?: startDate?.year
+    return listOfNotNull(
+        formatLabel,
+        year?.toString(),
+        seasonLabel?.takeIf { it.isNotBlank() }
+    ).joinToString(" · ")
+}
+
+/**
+ * The relation line under an entry's meta.
+ *
+ * AniList's own words for the edge first ("Parent" for the work a side story
+ * belongs to, which groups under Other on the card); the category label is the
+ * grouping, shown only when no direct edge named this entry. Unconfirmed rows
+ * carry none of it - the section heading already says what they are.
+ */
+private fun watchRelationLabels(entry: WatchEntry, unconfirmed: Boolean): List<String> =
+    buildList {
+        if (unconfirmed) return@buildList
+        entry.relationLabel?.let { add(it) }
+            ?: entry.relationToSubject?.let { add(it.label) }
+        if (entry.isSubject) add("This title")
+        if (!entry.certain && !entry.isSubject) {
+            add("Optional · position not established")
+        } else if (!entry.certain && entry.isSubject) {
+            add("Position not established")
+        }
+    }
+
+/** Status plus progress, when the viewer has an entry on this title. */
+private fun MediaNode.watchStatusLine(): String {
+    val entry = mediaListEntry
+    val total = if (isManga) chapters ?: volumes else episodes
+    val progress = entry?.progress?.let { done ->
+        if (total != null && total > 0) " · $done/$total" else ""
+    }.orEmpty()
+    return ListStatuses.label(entry?.status, isManga) + progress
 }
