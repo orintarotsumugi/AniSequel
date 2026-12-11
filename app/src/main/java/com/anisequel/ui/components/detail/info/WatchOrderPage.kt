@@ -94,101 +94,18 @@ internal fun WatchOrderPage(
     bottomContentPadding: Dp = 24.dp,
     modifier: Modifier = Modifier
 ) {
-    val loader = LocalWatchOrderLoader.current
     var mode by rememberSaveable(subject.namespaceKey) {
         mutableStateOf(WatchOrderMode.RECOMMENDED)
     }
-    var data by remember(subject.namespaceKey) {
-        mutableStateOf<WatchOrderData?>(null)
-    }
-    var failed by remember(subject.namespaceKey) { mutableStateOf(false) }
-    // Entries ticked from this page by swiping them. The saved entry is the
-    // truth; this set is only the optimistic half - it makes the row, its
-    // standing and the header bar move in the same frame the swipe lands,
-    // instead of waiting for a reload that may never come while the page
-    // stays open. A failed save never joins the set.
-    var tickedKeys by remember(subject.namespaceKey) {
-        mutableStateOf<Set<String>>(emptySet())
-    }
-    var tickingKeys by remember(subject.namespaceKey) {
-        mutableStateOf<Set<String>>(emptySet())
-    }
-    var tickError by remember(subject.namespaceKey) { mutableStateOf<String?>(null) }
-    val tickScope = rememberCoroutineScope()
-    fun tickNode(node: MediaNode) {
-        val editor = entryEditor ?: return
-        val key = node.namespaceKey
-        if (key in tickingKeys || key in tickedKeys) return
-        tickScope.launch {
-            tickingKeys += key
-            try {
-                val result = editor.save(watchCompletionEdit(node))
-                if (result.isSuccess) {
-                    tickedKeys += key
-                    tickError = null
-                } else {
-                    tickError = "Couldn't mark ${node.displayName} as watched."
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Throwable) {
-                tickError = "Couldn't mark ${node.displayName} as watched."
-            } finally {
-                tickingKeys -= key
-            }
-        }
-    }
-    LaunchedEffect(subject.namespaceKey, loader) {
-        data = null
-        failed = false
-        if (loader == null) {
-            data = WatchOrderData(
-                subject = subject,
-                graphEdges = subject.relations?.edges.orEmpty()
-                    .map { WatchGraphEdge(subject, it) }
-            )
-            return@LaunchedEffect
-        }
-        try {
-            loader.load(subject)
-                .onSuccess { data = it }
-                .onFailure { failed = true }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Throwable) {
-            failed = true
-        }
-        // A load that failed or found nothing still leaves the page with the
-        // subject's own edges to sequence - the detail query already paid for
-        // them, and an empty page over a franchise the reader can see on the
-        // info page would be a worse answer than the shorter verified one.
-        if (data == null) {
-            data = WatchOrderData(
-                subject = subject,
-                graphEdges = subject.relations?.edges.orEmpty()
-                    .map { WatchGraphEdge(subject, it) }
-            )
-        }
-    }
-
-    fun MediaNode.tickedCopy(): MediaNode {
-        if (namespaceKey !in tickedKeys) return this
-        val total = if (isManga) chapters ?: volumes else episodes
-        return copy(
-            mediaListEntry = SimpleMediaListEntry(
-                status = "COMPLETED",
-                progress = total,
-                mediaId = id
-            )
-        )
-    }
+    val (data, failed) = rememberWatchOrderLoad(subject)
+    val ticks = rememberWatchTicks(subject, entryEditor)
     val order = data?.let { loaded ->
         buildWatchOrder(
-            loaded.subject.tickedCopy(),
+            loaded.subject.tickedCopy(ticks.tickedKeys),
             loaded.graphEdges.map { graph ->
                 WatchGraphEdge(
-                    graph.owner.tickedCopy(),
-                    graph.edge.copy(node = graph.edge.node.tickedCopy())
+                    graph.owner.tickedCopy(ticks.tickedKeys),
+                    graph.edge.copy(node = graph.edge.node.tickedCopy(ticks.tickedKeys))
                 )
             },
             loaded.unconfirmed,
@@ -262,10 +179,10 @@ internal fun WatchOrderPage(
                         completedCount = order.completedCount,
                         fraction = order.fraction,
                         failed = failed,
-                        tickError = tickError,
+                        tickError = ticks.error,
                         canTick = entryEditor != null,
-                        tickingKeys = tickingKeys,
-                        onTick = ::tickNode,
+                        tickingKeys = ticks.tickingKeys,
+                        onTick = ticks.onTick,
                         onOpenMedia = onOpenMedia,
                         bottomContentPadding = bottomContentPadding,
                         modifier = Modifier.weight(1f)
@@ -730,4 +647,119 @@ private fun MediaNode.watchStatusLine(): String {
         if (total != null && total > 0) " · $done/$total" else ""
     }.orEmpty()
     return ListStatuses.label(entry?.status, isManga) + progress
+}
+
+/** The subject's loaded graph and whether that load failed, for the page. */
+private data class WatchTicks(
+    val tickedKeys: Set<String>,
+    val tickingKeys: Set<String>,
+    val error: String?,
+    val onTick: (MediaNode) -> Unit
+)
+
+/**
+ * The swipe-tick state for one title's page.
+ *
+ * Entries ticked by swiping. The saved entry is the truth; this set is only
+ * the optimistic half - it makes the row, its standing and the header bar
+ * move in the same frame the swipe lands, instead of waiting for a reload
+ * that may never come while the page stays open. A failed save never joins
+ * the set. Extracted from the page body, whose complexity this state was
+ * spending.
+ */
+@Composable
+private fun rememberWatchTicks(
+    subject: MediaNode,
+    entryEditor: EntryEditor?
+): WatchTicks {
+    var tickedKeys by remember(subject.namespaceKey) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    var tickingKeys by remember(subject.namespaceKey) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    var tickError by remember(subject.namespaceKey) { mutableStateOf<String?>(null) }
+    val tickScope = rememberCoroutineScope()
+    fun tickNode(node: MediaNode) {
+        val editor = entryEditor ?: return
+        val key = node.namespaceKey
+        if (key in tickingKeys || key in tickedKeys) return
+        tickScope.launch {
+            tickingKeys += key
+            try {
+                val result = editor.save(watchCompletionEdit(node))
+                if (result.isSuccess) {
+                    tickedKeys += key
+                    tickError = null
+                } else {
+                    tickError = "Couldn't mark ${node.displayName} as watched."
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+                tickError = "Couldn't mark ${node.displayName} as watched."
+            } finally {
+                tickingKeys -= key
+            }
+        }
+    }
+    return WatchTicks(tickedKeys, tickingKeys, tickError, ::tickNode)
+}
+
+/**
+ * The subject's graph, loaded once per title; the subject's own edges when
+ * the loader is absent (previews) or the load failed - the detail query
+ * already paid for them, and an empty page over a franchise the reader can
+ * see on the info page would be a worse answer than the shorter verified one.
+ */
+@Composable
+private fun rememberWatchOrderLoad(
+    subject: MediaNode
+): Pair<WatchOrderData?, Boolean> {
+    val loader = LocalWatchOrderLoader.current
+    var data by remember(subject.namespaceKey) {
+        mutableStateOf<WatchOrderData?>(null)
+    }
+    var failed by remember(subject.namespaceKey) { mutableStateOf(false) }
+    LaunchedEffect(subject.namespaceKey, loader) {
+        data = null
+        failed = false
+        if (loader == null) {
+            data = subjectGraph(subject)
+            return@LaunchedEffect
+        }
+        try {
+            loader.load(subject)
+                .onSuccess { data = it }
+                .onFailure { failed = true }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Throwable) {
+            failed = true
+        }
+        if (data == null) {
+            data = subjectGraph(subject)
+        }
+    }
+    return data to failed
+}
+
+/** The verified graph the subject's own page already paid for. */
+private fun subjectGraph(subject: MediaNode): WatchOrderData = WatchOrderData(
+    subject = subject,
+    graphEdges = subject.relations?.edges.orEmpty()
+        .map { WatchGraphEdge(subject, it) }
+)
+
+/** [this] as it reads once it has been ticked from the watch-order page. */
+private fun MediaNode.tickedCopy(tickedKeys: Set<String>): MediaNode {
+    if (namespaceKey !in tickedKeys) return this
+    val total = if (isManga) chapters ?: volumes else episodes
+    return copy(
+        mediaListEntry = SimpleMediaListEntry(
+            status = "COMPLETED",
+            progress = total,
+            mediaId = id
+        )
+    )
 }
