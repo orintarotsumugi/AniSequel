@@ -51,6 +51,20 @@ val LocalLibraryViewMode = staticCompositionLocalOf { LibraryViewMode.DEFAULT }
 val LocalShowContinueRail = staticCompositionLocalOf { true }
 
 /**
+ * Whether the title page's capsule carries the Watch Order destination.
+ *
+ * Dynamic like [LocalProgressBarStyle]: the toggle that writes it sits in
+ * that same capsule, several layers below the preferences owner, and a
+ * static local would rebuild the app root's content on every flip for a
+ * value only the detail dock and the info page's franchise cards read.
+ * Written only through [LocalSetWatchOrderEnabled].
+ */
+val LocalWatchOrderEnabled = compositionLocalOf { true }
+
+/** Writes [LocalWatchOrderEnabled]; the detail capsule's toggle is the only writer. */
+val LocalSetWatchOrderEnabled = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
+
+/**
  * Whether Home draws its "Made for You" rail.
  *
  * The rail also carries a hide control in its own header, so this local is what

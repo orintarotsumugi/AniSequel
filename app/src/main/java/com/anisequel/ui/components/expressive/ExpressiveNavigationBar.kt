@@ -222,7 +222,17 @@ fun ExpressiveNavigationBar(
      * not do anything. Off, the pill is a picture: it keeps its measured shape and
      * its colours, and touch passes through it.
      */
-    interactive: Boolean = true
+    interactive: Boolean = true,
+    /**
+     * An optional control drawn after the last destination, inside the pill.
+     *
+     * For the one bar that carries a switch for its own contents - the title
+     * page's capsule, whose trailing button shows or hides the Watch Order
+     * destination. It is unweighted while destinations share the row by
+     * weight, and it is not a destination: it never takes selection, and the
+     * hold-and-swipe step still counts destinations only.
+     */
+    trailingAction: (@Composable () -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -356,6 +366,7 @@ fun ExpressiveNavigationBar(
                     modifier = Modifier.weight(animatedItemWeight(selected))
                 )
             }
+            trailingAction?.invoke()
         }
     }
 }

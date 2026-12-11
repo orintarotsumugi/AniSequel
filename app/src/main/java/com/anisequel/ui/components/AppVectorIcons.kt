@@ -71,6 +71,7 @@ import com.anisequel.ui.components.icons.filled.Star
 import com.anisequel.ui.components.icons.filled.SystemUpdate
 import com.anisequel.ui.components.icons.filled.Tv
 import com.anisequel.ui.components.icons.filled.Visibility
+import com.anisequel.ui.components.icons.outlined.VisibilityOff
 import com.anisequel.ui.components.icons.filled.Warning
 import com.anisequel.ui.components.icons.filled.Wifi
 import com.anisequel.ui.components.icons.filled.WifiOff
@@ -131,6 +132,8 @@ object AppVectorIcons {
     // link is the one pictogram that means "this is a URL" without a word.
     val CopyLink = Icons.Default.Link
     val Visibility = Icons.Default.Visibility
+    /** The eye with the slash: a section that is off, in the nav bar that turned it off. */
+    val VisibilityOff = Icons.Outlined.VisibilityOff
 
     // GitHub's own mark, for the link to this app's source. The one glyph here
     // that is a brand rather than a drawing of an idea: a link to GitHub wearing
