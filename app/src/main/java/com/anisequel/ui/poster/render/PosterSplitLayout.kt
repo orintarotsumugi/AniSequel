@@ -34,19 +34,7 @@ internal fun split(scene: PosterScene, planner: PosterPlanner) {
         scene.columnWidth
     }
 
-    if (hasArt) {
-        scene.claim(PosterRegion.ART_BAND, artHalf)
-        scene.artOffsetBlock(artHalf)
-        scene.art(artHalf, focusY = 0.4f)
-        scene.artFrame(artHalf)
-        // A hairline where the picture meets the type: the seam is the design.
-        scene.add(
-            PosterRect(
-                Rect(artHalf.right - 1f, 0f, artHalf.right, scene.height),
-                palette.hairline
-            )
-        )
-    }
+    if (hasArt) splitArt(scene, artHalf)
 
     val titleSize = scene.width * 0.088f
     val scoreSize = scene.width * 0.056f
@@ -54,24 +42,14 @@ internal fun split(scene: PosterScene, planner: PosterPlanner) {
     // The headline fitted to the column's measured room, as in Stack: the tail
     // reserve and two story lines first, then the title gives up lines.
     val tail = kit.trailingHeight(left, width, bottom, scene.margin)
-    val storyReserve = if (kit.content.synopsis != null) {
-        planner.body(storySize).lineHeight * 2f
-    } else {
-        0f
-    }
-    fun headlineHeight(lines: Int): Float {
-        var total = kit.titleHeight(width, lines, titleSize) + 4f
-        val subtitle = kit.subtitleHeight(width, 27f)
-        if (subtitle > 0f) total += 2f + subtitle + 8f
-        val meta = kit.metaHeight(width, 24f)
-        if (meta > 0f) total += 6f + meta + 16f
-        val score = kit.scoreRowHeight(width, scoreSize)
-        if (score > 0f) total += 18f + score + 18f + 14f
-        return total
-    }
+    val storyReserve = kit.storyReserve(storySize)
     val headlineRoom = (bottom - scene.margin - tail - storyReserve - 16f).coerceAtLeast(0f)
     var titleLines = 4
-    while (titleLines > 1 && headlineHeight(titleLines) > headlineRoom) titleLines--
+    while (titleLines > 1 &&
+        kit.headlineHeight(width, titleLines, titleSize, scoreSize, scoreGapBefore = 18f, scoreGapAfter = 18f + 14f) > headlineRoom
+    ) {
+        titleLines--
+    }
 
     var y = scene.margin
     y += kit.title(left, y, width, size = titleSize, maxLines = titleLines) + 4f
@@ -95,4 +73,18 @@ internal fun split(scene: PosterScene, planner: PosterPlanner) {
         scene.noirBrackets(artHalf)
     }
     scene.frame()
+}
+
+/** The picture column and the hairline where it meets the type: the seam is the design. */
+private fun splitArt(scene: PosterScene, artHalf: Rect) {
+    scene.claim(PosterRegion.ART_BAND, artHalf)
+    scene.artOffsetBlock(artHalf)
+    scene.art(artHalf, focusY = 0.4f)
+    scene.artFrame(artHalf)
+    scene.add(
+        PosterRect(
+            Rect(artHalf.right - 1f, 0f, artHalf.right, scene.height),
+            scene.palette.hairline
+        )
+    )
 }

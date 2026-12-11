@@ -242,12 +242,7 @@ object PosterText {
             val candidate = if (current.isEmpty()) wordWidth else currentWidth + space + wordWidth
             val overflowing = candidate > width
             if (!overflowing) {
-                if (current.isNotEmpty()) {
-                    current.append(' ')
-                    currentWidth += space
-                }
-                current.append(word)
-                currentWidth += wordWidth
+                currentWidth = appendWord(current, currentWidth, word, wordWidth, space)
                 continue
             }
             if (current.isNotEmpty()) {
@@ -264,36 +259,75 @@ object PosterText {
                 currentWidth = wordWidth
                 continue
             }
-            var rest = word
-            while (rest.isNotEmpty()) {
-                val fit = fitPrefix(rest, style, width).coerceAtLeast(1)
-                current.append(rest, 0, fit)
-                currentWidth = measure(current.toString(), style)
-                rest = rest.substring(fit)
-                if (rest.isEmpty()) break
-                if (lines.size + 1 >= maxLines) {
-                    val (fitted, fittedWidth) = ellipsize(
-                        rest + " " + words.drop(index + 1).joinToString(" "),
-                        style,
-                        width
-                    )
-                    flush()
-                    lines += PosterTextLine(fitted, fittedWidth, truncated = true)
-                    return capped(lines)
-                }
-                flush()
-            }
+            val (widthAfter, budgetHit) = breakLongWord(
+                word = word,
+                wordsAfter = words.drop(index + 1).joinToString(" "),
+                lines = lines,
+                current = current,
+                style = style,
+                width = width,
+                maxLines = maxLines,
+                flush = ::flush
+            )
+            currentWidth = widthAfter
+            if (budgetHit) return capped(lines)
         }
         flush()
-        return if (lines.size > maxLines) {
-            val kept = lines.take(maxLines).toMutableList()
-            if (kept.isNotEmpty()) {
-                kept[kept.lastIndex] = ellipsisOf(kept.last())
-            }
-            kept
-        } else {
-            lines
+        return capped(lines)
+    }
+
+    /** Appends [word] to the line being built, with its separating space. */
+    private fun appendWord(
+        current: StringBuilder,
+        currentWidth: Float,
+        word: String,
+        wordWidth: Float,
+        space: Float
+    ): Float {
+        var width = currentWidth
+        if (current.isNotEmpty()) {
+            current.append(' ')
+            width += space
         }
+        current.append(word)
+        return width + wordWidth
+    }
+
+    /**
+     * A single word wider than the column, broken at exact-fit prefixes.
+     *
+     * Returns the width of whatever is left on the current line, and whether
+     * the line budget ran out mid-word (the caller then returns the capped
+     * lines, with the ellipsised remainder already appended).
+     */
+    private fun breakLongWord(
+        word: String,
+        wordsAfter: String,
+        lines: MutableList<PosterTextLine>,
+        current: StringBuilder,
+        style: PosterTextStyle,
+        width: Float,
+        maxLines: Int,
+        flush: () -> Unit
+    ): Pair<Float, Boolean> {
+        var rest = word
+        var currentWidth = 0f
+        while (rest.isNotEmpty()) {
+            val fit = fitPrefix(rest, style, width).coerceAtLeast(1)
+            current.append(rest, 0, fit)
+            currentWidth = measure(current.toString(), style)
+            rest = rest.substring(fit)
+            if (rest.isEmpty()) break
+            if (lines.size + 1 >= maxLines) {
+                val (fitted, fittedWidth) = ellipsize(rest + " " + wordsAfter, style, width)
+                flush()
+                lines += PosterTextLine(fitted, fittedWidth, truncated = true)
+                return currentWidth to true
+            }
+            flush()
+            currentWidth = 0f
+        }
+        return currentWidth to false
     }
 
     private fun ellipsize(text: String, style: PosterTextStyle, width: Float): Pair<String, Float> {
