@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,24 +41,15 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaCharacterEdge
 import com.anisequel.data.model.MediaNode
-import com.anisequel.data.model.MediaRelationEdge
 import com.anisequel.data.model.MediaStaffEdge
 import com.anisequel.data.model.characterList
 import com.anisequel.data.model.compactCount
 import com.anisequel.data.model.displayName
-import com.anisequel.data.model.isManga
-import com.anisequel.data.model.metaLabel
-import com.anisequel.data.model.posterColor
-import com.anisequel.data.model.relatedMedia
 import com.anisequel.data.model.roleLabel
 import com.anisequel.data.model.staffList
-import com.anisequel.data.model.typeLabelFor
 import com.anisequel.data.network.missingThingJoke
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.JokePreviewBus
-import com.anisequel.ui.components.cards.ScoreBadge
-import com.anisequel.ui.components.cards.cardPosterUrl
-import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.SectionHeading
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -498,163 +488,6 @@ private fun StaffCard(edge: MediaStaffEdge, onOpen: ((Int) -> Unit)?) {
         )
     }
 }
-
-/**
- * The other titles in this franchise, labelled with how they relate.
- *
- * AniList's relation list is also the guidebook, the character song and the light
- * novel a show was adapted from, so [com.anisequel.data.model.relatedMedia] keeps the
- * subject's own medium plus its cross-medium adaptation, and orders the result - the
- * spine in story order, the adaptation next, the side material last. The row shows
- * that order as it is given; the sorting is the model's, not this section's.
- *
- * The cards are clickable, and tapping one *replaces* this page's subject rather
- * than opening a second sheet. That was the whole of the "universal info page"
- * question: a sheet stacked on a sheet has no back affordance the reader can see,
- * so the relation row was left inert and a franchise could only be walked one
- * title at a time by dismissing and starting again from the list.
- *
- * Replacing the subject in place gets both - a chain of related titles is
- * walkable, and there is still exactly one sheet with exactly one close control.
- * The cost is that a relation is one-way: the reader goes deeper, and back means
- * dismissing and finding the entry again. That is the trade the reference app
- * makes too, and it is a better one than a row of artwork that does nothing.
- *
- * The node handed to [onOpen] is the *relation's* own node, which carries `type` -
- * that is what lets the next open be scoped to the right AniList namespace
- * instead of resolving the id against both.
- */
-@Composable
-fun InfoRelationsSection(
-    media: MediaNode,
-    onOpen: (MediaNode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val related = media.relatedMedia
-    if (related.isEmpty()) return
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        SectionHeading(
-            // A manga does not have seasons; it has volumes and a source. The row is
-            // the same relation data in the same order, only the heading was written
-            // for the anime half of the app.
-            title = if (media.isManga) "Volumes & Relations" else "Seasons & Relations",
-            icon = AppVectorIcons.FranchiseBranch,
-            modifier = Modifier.padding(horizontal = PAGE_INSET)
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = PAGE_INSET),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            itemsIndexed(
-                items = related,
-                key = { index, edge -> "relation_${edge.node.id}#$index" },
-                // See the cast row's note: one card shape, so one reusable slot.
-                contentType = { _, _ -> "relation_card" }
-            ) { _, edge ->
-                RelationCard(subject = media, edge = edge, onOpen = onOpen)
-            }
-        }
-    }
-}
-
-@Composable
-private fun RelationCard(
-    subject: MediaNode,
-    edge: MediaRelationEdge,
-    onOpen: (MediaNode) -> Unit
-) {
-    val node = edge.node
-
-    Column(modifier = Modifier.width(RELATION_CARD_WIDTH)) {
-        Box(
-            modifier = Modifier
-                .width(RELATION_CARD_WIDTH)
-                // The app's cover shape, not a height guessed from one card and
-                // reused for every poster: 144x202 is not quite 2:3, so every
-                // relation was a few pixels squatter than the artwork.
-                .aspectRatio(RELATION_POSTER_ASPECT)
-                .bouncyPress(pressedScale = 0.97f)
-                .clip(MaterialTheme.shapes.medium)
-                // Tinted with the poster's own dominant colour until the art loads,
-                // the same way the hero does: a grey rectangle tells the reader
-                // nothing about which relation they are waiting on.
-                .background(
-                    node.posterColor.toCoverColorOrNull()
-                        ?: MaterialTheme.colorScheme.surfaceContainerHighest
-                )
-                .clickable(role = Role.Button, onClick = { onOpen(node) })
-                .testTag("info_relation_${node.id}")
-        ) {
-            AsyncImage(
-                // The reader's chosen art, as everywhere else: this row is the
-                // other titles on somebody's page, and their covers should be the
-                // same pictures the grid draws.
-                model = cardPosterUrl(node),
-                // The relation's name is the `Text` under the poster; a
-                // description here announced every title twice.
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-            )
-            RolePill(
-                // The relation label is read from the subject's side: a music video
-                // reaches its show through a CHARACTER edge, and "Character" names
-                // the wrong end of that relationship on the song's own page.
-                label = edge.typeLabelFor(subject),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-            )
-            // Drawn over the artwork rather than in the text stack below: the
-            // score is the fact that decides whether a reader taps a *related*
-            // title they have never heard of, and it belongs where the eye already
-            // is. It is also the one number AniList gives that the poster cannot.
-            node.averageScore?.let { score ->
-                ScoreBadge(
-                    score = score,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = node.displayName,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        // `metaLabel` is the whole point of the widened relation query - see
-        // [com.anisequel.data.model.metaLabel]. Before it, this row was the poster
-        // and the name and nothing else.
-        Text(
-            text = edge.metaLabel,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("info_relation_meta_${node.id}")
-        )
-    }
-}
-
-/**
- * The relation card's width and poster shape.
- *
- * Wider than the 132dp it used to be, because the card grew the metadata line under
- * the name and a line that always ellipsizes is not data. The height follows the
- * artwork rather than a second hardcoded number - see the card's `aspectRatio`.
- */
-private val RELATION_CARD_WIDTH = 144.dp
-
-/** The 2:3 shape every AniList cover is authored in. */
-private val RELATION_POSTER_ASPECT = 2f / 3f
 
 /**
  * The cast card actor line's tap target: the actor's own page, by id.

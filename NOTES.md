@@ -6302,3 +6302,47 @@ drawn over it.
 3.0.5, code 739, one past 3.0.4/738 by the roll-at-9 rule, in all three
 places with the matching changelog block at the head of
 `assets/changelog.json` and `update.json`'s notes written from it.
+
+## 3.0.6: franchise relationships and a smart watch order in Nova
+
+The relations row becomes two cards and a destination. The Franchise
+relationships card groups the subject's verified edges by AniList's own
+relation type (formats never classify anything - a MOVIE filed as SEQUEL
+is a sequel, a TV special filed as SIDE_STORY is optional), deduped by
+namespace and id, with each node's own `mediaListEntry` status and
+progress printed under it. The Watch order card summarises the verified
+sequence from the subject's direct edges only; the fuller resolution
+belongs to the page that opens, so the info page pays no extra request
+for the summary.
+
+The Watch Order page is a fourth capsule destination beside Info,
+Comments and My Entry. Its ordering is a pure builder
+(`domain/franchise/WatchOrder.kt`) over a verified graph: constraints
+from PREQUEL/SEQUEL/PARENT edges (subject's plus one fetched level of
+spine neighbours, budget four, sequential), topologically sorted with
+release/title/id tie-breaks; side stories and spin-offs are included but
+marked position-uncertain; alternatives, summaries, compilations and
+cross-medium adaptations stay on the card and out of the sequence, as a
+manga stays out of an anime's order. Cycles append in release order
+rather than dropping entries. Release order is the same set by start
+date, undated last. The default mode is Recommended, remembered per
+title.
+
+When no verified spine exists through the subject, the loader runs one
+alias search (romaji first, then english/preferred/native/display/
+synonyms from `titleAliases`), shortlists by token similarity, and
+verifies each candidate (budget three) by an edge on its own page back
+to the subject typed as a spine relation (`hasVerifiedSpineLinkTo`).
+Resemblance shortlists; only AniList's own edge promotes. The rest are
+returned as unconfirmed and shown apart, never sequenced. Successes are
+cached per namespace key in the app-scoped loader; failures are not.
+
+### Version
+
+3.0.6, code 740, one past 3.0.5/739 by the roll-at-9 rule, in all three
+places with its changelog block at the head of `assets/changelog.json`
+and `update.json`'s notes carrying both this release's and the poster
+studio's entries. The old `InfoRelationsSection` row is removed; its
+admission rules (own medium plus adaptation pair, CHARACTER only for
+music videos, namespace+id dedupe) now live once in
+`domain/franchise` and serve the card, the summary and the builder.

@@ -1,0 +1,114 @@
+package com.anisequel.domain.franchise
+
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaRelationEdge
+import com.anisequel.data.model.isManga
+import com.anisequel.data.model.isMusicVideo
+import java.util.Locale
+
+/**
+ * The franchise section's categories, from AniList's relation type alone.
+ *
+ * A format is never a category: a MOVIE or an OVA that AniList files as a
+ * SEQUEL is a sequel the reader watches next, and one it files as a SIDE_STORY
+ * is optional however it was released. Classifying by format - or by whether a
+ * title's name sounds like a continuation - was how the old row put a recap
+ * film in the spine. The enum AniList sent is the only source here, and a type
+ * this build has not been taught lands in [OTHER] under its own spelled label
+ * rather than being guessed into a story position.
+ */
+enum class FranchiseCategory(val label: String) {
+    PREQUEL("Prequels"),
+    SEQUEL("Sequels"),
+    SIDE_STORY("Side stories"),
+    SPIN_OFF("Spin-offs"),
+    ALTERNATIVE("Alternative versions"),
+    ADAPTATION("Adaptations & source"),
+    OTHER("Other")
+}
+
+/** The category one AniList relation type belongs to. */
+fun franchiseCategoryOf(relationType: String?): FranchiseCategory =
+    when (relationType?.uppercase(Locale.ROOT)) {
+        "PREQUEL" -> FranchiseCategory.PREQUEL
+        "SEQUEL" -> FranchiseCategory.SEQUEL
+        "SIDE_STORY" -> FranchiseCategory.SIDE_STORY
+        "SPIN_OFF" -> FranchiseCategory.SPIN_OFF
+        "ALTERNATIVE" -> FranchiseCategory.ALTERNATIVE
+        // Both directions of the same-medium-change edge: the adaptation and the
+        // work it was adapted from are one group on the card, and the pill on
+        // each card still says which way round it is.
+        "ADAPTATION", "SOURCE" -> FranchiseCategory.ADAPTATION
+        else -> FranchiseCategory.OTHER
+    }
+
+/** One non-empty category of the franchise card, edges already in reading order. */
+data class FranchiseGroup(
+    val category: FranchiseCategory,
+    val edges: List<MediaRelationEdge>
+)
+
+/**
+ * Whether [edge] is a franchise relation worth showing at all.
+ *
+ * The same admissions [com.anisequel.data.model.relatedMedia] makes - the
+ * subject's own medium plus its adaptation pair, a CHARACTER edge only when a
+ * end is a music video, never the subject itself - stated once here because
+ * the watch order admits and excludes by the same rule and two copies of it
+ * are how a manga ends up in an anime's viewing sequence. Shared by the card
+ * and the ordering builder below.
+ */
+internal fun MediaRelationEdge.isFranchiseEdgeFrom(subject: MediaNode): Boolean {
+    val isCharacterEdge = relationType.equals("CHARACTER", ignoreCase = true)
+    val musicVideoConnection = node.isMusicVideo || subject.isMusicVideo
+    val ownType = if (subject.isManga) "MANGA" else "ANIME"
+    val adaptation = relationType.equals("ADAPTATION", ignoreCase = true) ||
+        relationType.equals("SOURCE", ignoreCase = true)
+    return node.id != subject.id &&
+        (!isCharacterEdge || musicVideoConnection) &&
+        (node.type.equals(ownType, ignoreCase = true) || node.type.isNullOrBlank() ||
+            adaptation)
+}
+
+/** Namespace + id: the only identity AniList ids are unique inside. */
+internal fun MediaNode.franchiseKey(): Pair<String, Int> =
+    type?.uppercase(Locale.ROOT).orEmpty() to id
+
+/**
+ * A start date packed into one ascending number, or [Int.MAX_VALUE] when unknown.
+ *
+ * Nulls sort last rather than first - an undated entry opening a category reads
+ * as a glitch, and a known year with no month counts as the start of that year.
+ * The same packing the relation row has always used, kept beside the grouping
+ * that now also needs it for release order.
+ */
+internal fun MediaNode.releaseKey(): Int {
+    val year = startDate?.year ?: return Int.MAX_VALUE
+    return year * 10_000 + (startDate.month ?: 0) * 100 + (startDate.day ?: 0)
+}
+
+/**
+ * The subject's verified relations, grouped for the franchise card.
+ *
+ * Deduped by namespace and id (the same title can arrive through two arcs, and
+ * an anime and its manga adaptation can share a number), ordered within each
+ * group by release, and capped per group so one franchise with thirty specials
+ * cannot turn the card into a second page. Categories with nothing in them
+ * produce no group - an empty "Spin-offs" heading is a promise the card then
+ * has to apologize for.
+ */
+fun franchiseGroups(subject: MediaNode): List<FranchiseGroup> {
+    val edges = subject.relations?.edges.orEmpty()
+        .filter { it.isFranchiseEdgeFrom(subject) }
+        .distinctBy { it.node.franchiseKey() }
+    return FranchiseCategory.entries.mapNotNull { category ->
+        val inCategory = edges
+            .filter { franchiseCategoryOf(it.relationType) == category }
+            .sortedWith(compareBy<MediaRelationEdge>({ it.node.releaseKey() }, { it.node.id }))
+            .take(MAX_FRANCHISE_GROUP_SIZE)
+        inCategory.takeIf { it.isNotEmpty() }?.let { FranchiseGroup(category, it) }
+    }
+}
+
+/** Per-category ceiling on the card; the watch order keeps its own fuller set. */
+private const val MAX_FRANCHISE_GROUP_SIZE = 12

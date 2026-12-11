@@ -1,0 +1,310 @@
+package com.anisequel
+
+import com.anisequel.data.model.FuzzyDate
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaRelationEdge
+import com.anisequel.data.model.MediaRelations
+import com.anisequel.data.model.MediaTitle
+import com.anisequel.data.model.SimpleMediaListEntry
+import com.anisequel.domain.franchise.FranchiseCategory
+import com.anisequel.domain.franchise.WatchGraphEdge
+import com.anisequel.domain.franchise.WatchOrderMode
+import com.anisequel.domain.franchise.buildWatchOrder
+import com.anisequel.domain.franchise.candidateSimilarity
+import com.anisequel.domain.franchise.franchiseCategoryOf
+import com.anisequel.domain.franchise.franchiseGroups
+import com.anisequel.domain.franchise.hasVerifiedSpineLinkTo
+import com.anisequel.domain.franchise.isCompletedEntry
+import com.anisequel.domain.franchise.titleSimilarity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The franchise card's grouping and the watch order's sequencing, pinned.
+ *
+ * ## Why these are requirements and not preferences
+ *
+ * Every assertion here is a promise the feature makes with AniList's data: a
+ * relation type is never read as a format, a manga never enters an anime's
+ * sequence, the same title never appears twice under two arcs, an unverified
+ * lookalike is never sequenced, and the default order is the recommended one.
+ * Each was a real failure shape before this layer existed - the recap film in
+ * the spine, the alternative telling watched as a continuation - so the test
+ * that fails without the rule is the deliverable.
+ */
+class FranchiseWatchOrderTest {
+
+    private fun node(
+        id: Int,
+        title: String,
+        type: String = "ANIME",
+        format: String? = "TV",
+        year: Int? = 2020,
+        episodes: Int? = 12,
+        status: String? = null,
+        progress: Int? = null,
+        relations: List<Pair<String, MediaNode>> = emptyList()
+    ) = MediaNode(
+        id = id,
+        type = type,
+        title = MediaTitle(romaji = title, english = title),
+        format = format,
+        episodes = episodes,
+        startDate = year?.let { FuzzyDate(year = it, month = 1, day = 1) },
+        relations = relations.takeIf { it.isNotEmpty() }?.let { pairs ->
+            MediaRelations(edges = pairs.map { (kind, target) ->
+                MediaRelationEdge(relationType = kind, node = target)
+            })
+        },
+        mediaListEntry = status?.let {
+            SimpleMediaListEntry(status = it, progress = progress, mediaId = id)
+        }
+    )
+
+    private fun season(id: Int, name: String, year: Int) =
+        node(id, name, year = year)
+
+    private fun subjectEdges(subject: MediaNode): List<WatchGraphEdge> =
+        subject.relations?.edges.orEmpty().map { WatchGraphEdge(subject, it) }
+
+    @Test
+    fun `categories come from the relation type and never the format`() {
+        // A movie AniList calls a sequel is a sequel; a TV season it calls a
+        // side story is optional. Reading the format as the relationship put
+        // both in the wrong place.
+        assertEquals(FranchiseCategory.SEQUEL, franchiseCategoryOf("SEQUEL"))
+        assertEquals(FranchiseCategory.SIDE_STORY, franchiseCategoryOf("SIDE_STORY"))
+        assertEquals(FranchiseCategory.ADAPTATION, franchiseCategoryOf("ADAPTATION"))
+        assertEquals(FranchiseCategory.ADAPTATION, franchiseCategoryOf("SOURCE"))
+        assertEquals(FranchiseCategory.OTHER, franchiseCategoryOf("COMPILATION"))
+        assertEquals(FranchiseCategory.OTHER, franchiseCategoryOf(null))
+
+        val movieSequel = node(2, "Saga Movie", format = "MOVIE")
+        val tvSideStory = node(3, "Saga Shorts", format = "TV")
+        val subject = node(
+            1, "Saga",
+            relations = listOf("SEQUEL" to movieSequel, "SIDE_STORY" to tvSideStory)
+        )
+        val labels = franchiseGroups(subject).map { it.category }
+        assertEquals(listOf(FranchiseCategory.SEQUEL, FranchiseCategory.SIDE_STORY), labels)
+    }
+
+    @Test
+    fun `the same title through two arcs is one card entry`() {
+        val sequel = season(2, "Saga II", 2021)
+        val subject = node(
+            1, "Saga",
+            relations = listOf("SEQUEL" to sequel, "SEQUEL" to sequel),
+        )
+        val groups = franchiseGroups(subject)
+        assertEquals(1, groups.single().edges.size)
+    }
+
+    @Test
+    fun `a manga adaptation is on the card but never in the anime order`() {
+        val manga = node(9, "Saga", type = "MANGA", format = "MANGA", episodes = null)
+        val sequel = season(2, "Saga II", 2021)
+        val subject = node(
+            1, "Saga",
+            relations = listOf("ADAPTATION" to manga, "SEQUEL" to sequel)
+        )
+        assertTrue(
+            franchiseGroups(subject).any { it.category == FranchiseCategory.ADAPTATION }
+        )
+        val order = buildWatchOrder(subject, subjectEdges(subject))
+        assertEquals(listOf(1, 2), order.entries.map { it.node.id })
+    }
+
+    @Test
+    fun `recommended order walks the verified spine across fetched neighbours`() {
+        // Depth two arrives as edges owned by the fetched neighbours: the
+        // prequel's page knows nothing earlier; the sequel's page carries the
+        // season after it. Neither edge is the subject's, and both must order.
+        val first = season(1, "Saga", 2020)
+        val second = season(2, "Saga II", 2021)
+        val third = season(3, "Saga III", 2022)
+        val fourth = season(4, "Saga IV", 2023)
+        val subject = first.copy(
+            relations = MediaRelations(
+                listOf(
+                    MediaRelationEdge("SEQUEL", second)
+                )
+            )
+        )
+        val secondPage = second.copy(
+            relations = MediaRelations(
+                listOf(
+                    MediaRelationEdge("PREQUEL", first),
+                    MediaRelationEdge("SEQUEL", third)
+                )
+            )
+        )
+        val thirdPage = third.copy(
+            relations = MediaRelations(
+                listOf(MediaRelationEdge("SEQUEL", fourth))
+            )
+        )
+        val edges = subjectEdges(subject) +
+            secondPage.relations!!.edges.map { WatchGraphEdge(secondPage, it) } +
+            thirdPage.relations!!.edges.map { WatchGraphEdge(thirdPage, it) }
+
+        val recommended = buildWatchOrder(subject, edges, mode = WatchOrderMode.RECOMMENDED)
+        assertEquals(listOf(1, 2, 3, 4), recommended.entries.map { it.node.id })
+        assertTrue(recommended.entries.all { it.certain })
+    }
+
+    @Test
+    fun `side stories are numbered but marked position uncertain`() {
+        val subject = node(
+            1, "Saga",
+            relations = listOf(
+                "SEQUEL" to season(2, "Saga II", 2021),
+                "SIDE_STORY" to node(5, "Saga Side Tales", format = "OVA", year = 2021)
+            )
+        )
+        val order = buildWatchOrder(subject, subjectEdges(subject))
+        val side = order.entries.single { it.node.id == 5 }
+        assertFalse(side.certain)
+        assertEquals(FranchiseCategory.SIDE_STORY, side.relationToSubject)
+        // The spine still reads first-to-last with the subject before its sequel.
+        assertEquals(listOf(1, 2), order.entries.filter { it.certain }.map { it.node.id })
+    }
+
+    @Test
+    fun `alternative versions stay off the sequence`() {
+        // An alternative telling is a franchise relation, not a viewing
+        // position: sequencing it as the next season is the failure the
+        // category split exists to prevent.
+        val subject = node(
+            1, "Saga",
+            relations = listOf(
+                "SEQUEL" to season(2, "Saga II", 2021),
+                "ALTERNATIVE" to node(7, "Saga: The Retelling", year = 2022)
+            )
+        )
+        val order = buildWatchOrder(subject, subjectEdges(subject))
+        assertEquals(listOf(1, 2), order.entries.map { it.node.id })
+        assertTrue(
+            franchiseGroups(subject).any { it.category == FranchiseCategory.ALTERNATIVE }
+        )
+    }
+
+    @Test
+    fun `release order is by start date with undated entries last`() {
+        val undated = node(6, "Saga Special", year = null)
+        val subject = node(
+            1, "Saga",
+            relations = listOf(
+                "SEQUEL" to season(3, "Saga III", 2023),
+                "PREQUEL" to season(0, "Saga Zero", 2019),
+                "SIDE_STORY" to undated
+            )
+        )
+        val order = buildWatchOrder(
+            subject, subjectEdges(subject), mode = WatchOrderMode.RELEASE
+        )
+        assertEquals(listOf(0, 1, 3, 6), order.entries.map { it.node.id })
+    }
+
+    @Test
+    fun `a circular pair of agencies still yields every entry once`() {
+        // AniList can file A as B's sequel and B as A's across two pages. The
+        // cycle breaker appends what the ready set could not place instead of
+        // dropping it or looping - a verified entry lost to a loop is worse
+        // than one numbered without certainty.
+        val a = season(1, "Saga", 2020)
+        val b = season(2, "Saga II", 2021)
+        val subject = a.copy(
+            relations = MediaRelations(listOf(MediaRelationEdge("SEQUEL", b)))
+        )
+        val bPage = b.copy(
+            relations = MediaRelations(listOf(MediaRelationEdge("SEQUEL", a)))
+        )
+        val order = buildWatchOrder(
+            subject,
+            subjectEdges(subject) + bPage.relations!!.edges.map { WatchGraphEdge(bPage, it) }
+        )
+        assertEquals(setOf(1, 2), order.entries.map { it.node.id }.toSet())
+        assertEquals(2, order.entries.size)
+    }
+
+    @Test
+    fun `completed means completed, or progress at the announced total`() {
+        assertTrue(isCompletedEntry(node(1, "Saga", status = "COMPLETED")))
+        assertTrue(
+            isCompletedEntry(node(1, "Saga", status = "CURRENT", progress = 12, episodes = 12))
+        )
+        assertFalse(
+            isCompletedEntry(node(1, "Saga", status = "CURRENT", progress = 11, episodes = 12))
+        )
+        assertFalse(isCompletedEntry(node(1, "Saga", status = "PLANNING")))
+        assertFalse(isCompletedEntry(node(1, "Saga")))
+        // A REPEATING rewatch is in progress, not finished.
+        assertFalse(
+            isCompletedEntry(node(1, "Saga", status = "REPEATING", progress = 3, episodes = 12))
+        )
+    }
+
+    @Test
+    fun `title resemblance is measured without articles or case`() {
+        assertEquals(1f, titleSimilarity("Saga", "SAGA"), 0.001f)
+        assertTrue(titleSimilarity("The Saga II", "Saga II") > 0.99f)
+        assertTrue(titleSimilarity("Saga", "Completely Different Show") < 0.2f)
+        assertEquals(0f, titleSimilarity("", "Saga"), 0.001f)
+    }
+
+    @Test
+    fun `a search candidate verifies only through its own edge back`() {
+        val subject = node(1, "Saga", year = 2020)
+        // The candidate's page calls the subject its prequel: verified sequel.
+        val verified = node(
+            5, "Saga II",
+            relations = listOf("PREQUEL" to subject)
+        )
+        assertTrue(verified.hasVerifiedSpineLinkTo(subject))
+
+        // Same name, no edge back: resemblance bought the fetch, nothing more.
+        val lookalike = node(6, "Saga II")
+        assertFalse(lookalike.hasVerifiedSpineLinkTo(subject))
+
+        // An edge back typed ADAPTATION verifies nothing for the spine.
+        val adaptation = node(
+            7, "Saga II",
+            relations = listOf("ADAPTATION" to subject)
+        )
+        assertFalse(adaptation.hasVerifiedSpineLinkTo(subject))
+    }
+
+    @Test
+    fun `candidate similarity reads every spelling including synonyms`() {
+        val subject = node(1, "Saga", year = 2020).copy(
+            synonyms = listOf("Saga Chronicle")
+        )
+        val candidate = node(2, "Saga Chronicle II", year = 2021)
+        assertTrue(candidateSimilarity(candidate, subject) >= 0.5f)
+        val unrelated = node(3, "Mountain Bakery Club", year = 2021)
+        assertTrue(candidateSimilarity(unrelated, subject) < 0.5f)
+    }
+
+    @Test
+    fun `the recommended order is the builder default`() {
+        // The page must open on the recommended sequence unless the reader
+        // chose otherwise; a release-sorted default would silently present
+        // AniList's air dates as a viewing recommendation.
+        val subject = node(
+            1, "Saga",
+            relations = listOf("SEQUEL" to season(2, "Saga II", 2021))
+        )
+        val byDefault = buildWatchOrder(subject, subjectEdges(subject))
+        val explicit = buildWatchOrder(
+            subject, subjectEdges(subject), mode = WatchOrderMode.RECOMMENDED
+        )
+        assertEquals(
+            explicit.entries.map { it.node.id },
+            byDefault.entries.map { it.node.id }
+        )
+        assertEquals(WatchOrderMode.RECOMMENDED, WatchOrderMode.entries.first())
+    }
+}
