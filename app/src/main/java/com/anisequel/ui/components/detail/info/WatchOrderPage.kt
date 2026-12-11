@@ -462,7 +462,7 @@ private fun WatchEntryRow(
                 // every entry is unlisted.
                 if (listEntry?.status != null) {
                     Text(
-                        text = watchStatusLine(node),
+                        text = node.watchStatusLine(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,

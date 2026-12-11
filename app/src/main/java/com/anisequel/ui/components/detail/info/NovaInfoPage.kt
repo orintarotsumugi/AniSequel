@@ -53,6 +53,10 @@ import com.anisequel.ui.components.detail.DetailActionRow
 import com.anisequel.ui.components.detail.FullScreenCoverViewer
 import com.anisequel.ui.components.detail.toParentSummary
 import com.anisequel.ui.components.detail.toSimpleEntry
+import com.anisequel.ui.components.detail.EntryDraft
+import com.anisequel.ui.components.detail.EntryEditState
+import com.anisequel.ui.components.detail.EntryEditor
+import com.anisequel.ui.components.detail.NovaQuickEditState
 import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.theme.CoverColors
 import com.anisequel.ui.theme.DynamicThemeBuilder
@@ -376,6 +380,84 @@ private fun LazyListScope.franchiseItems(
     }
 }
 
+
+/**
+ * The inline status/progress editor under the hero, extracted from
+ * `novaPageItems` (whose complexity CodeFactor caps) without changing it:
+ * the gate is the caller's `visible`, and inside, the three collaborators
+ * are named once because the gate has already narrowed them non-null.
+ */
+private fun LazyListScope.quickEditItem(
+    media: MediaNode,
+    scope: CoroutineScope,
+    revealKey: String,
+    visible: Boolean,
+    quickStateIn: NovaQuickEditState?,
+    quickEditorIn: EntryEditor?,
+    editorStateIn: EntryEditState?,
+    quickDraft: EntryDraft?,
+    onEditEntry: (() -> Unit)?
+) {
+// The inline editor sits directly under the hero: status and progress are the
+// two facts a reader changes while reading, and pushing them below the stats
+// strip would put the action under the numbers it changes.
+if (visible) {
+    // `visible` is the single gate; naming the three values keeps the
+    // callbacks below readable, and the caller's condition has already
+    // narrowed each of them to non-null.
+    val quickState = quickStateIn ?: return
+    val quickEditor = quickEditorIn ?: return
+    val editorState = editorStateIn ?: return
+    cardItem(key = "nova_quick_edit", index = 2, entranceKey = revealKey) {
+        NovaQuickEditCard(
+            media = media,
+            status = media.mediaListEntry.status,
+            progress = media.mediaListEntry.progress ?: 0,
+            isEntryLoading = quickDraft == null,
+            isSaving = quickState.isSaving,
+            enabled = quickState.canEdit(editorState, hasEntry = quickDraft != null),
+            statusMenuOpen = quickState.statusMenuOpen,
+            error = quickState.error,
+            loadError = editorState.loadError,
+            unsavedEditorChanges = editorState.hasUnsavedChanges,
+            onStatusMenuOpenChange = { quickState.statusMenuOpen = it },
+            onStatusChange = { status ->
+                quickState.apply(
+                    scope = scope,
+                    editor = quickEditor,
+                    editState = editorState,
+                    mediaId = media.id
+                ) { draft ->
+                    draft.copy(
+                        status = status,
+                        progress = media.clampedProgress(draft.progress)
+                    )
+                }
+            },
+            onStepProgress = { delta ->
+                quickState.apply(
+                    scope = scope,
+                    editor = quickEditor,
+                    editState = editorState,
+                    mediaId = media.id
+                ) { draft ->
+                    val next = media.steppedProgress(draft.progress, delta)
+                    if (next == null || next == draft.progress) {
+                        draft
+                    } else {
+                        draft.copy(progress = next)
+                    }
+                }
+            },
+            onEditEntry = onEditEntry,
+            modifier = it
+        )
+    }
+}
+
+
+}
+
 private fun LazyListScope.novaPageItems(
     args: InfoPageArgs,
     pageMedia: MediaNode,
@@ -413,62 +495,17 @@ private fun LazyListScope.novaPageItems(
         }
     }
 
-    // The inline editor sits directly under the hero: status and progress are the
-    // two facts a reader changes while reading, and pushing them below the stats
-    // strip would put the action under the numbers it changes.
-    if (quickEditorVisible) {
-        // quickEditorVisible is the single gate; naming the three values keeps
-        // the callbacks below readable, and the condition has already narrowed
-        // each of them to non-null.
-        val quickState = inlineQuickEdit
-        val quickEditor = inlineEditor
-        val editorState = inlineEditState
-        cardItem(key = "nova_quick_edit", index = 2, entranceKey = revealKey) {
-            NovaQuickEditCard(
-                media = media,
-                status = media.mediaListEntry.status,
-                progress = media.mediaListEntry.progress ?: 0,
-                isEntryLoading = quickDraft == null,
-                isSaving = quickState.isSaving,
-                enabled = quickState.canEdit(editorState, hasEntry = quickDraft != null),
-                statusMenuOpen = quickState.statusMenuOpen,
-                error = quickState.error,
-                loadError = editorState.loadError,
-                unsavedEditorChanges = editorState.hasUnsavedChanges,
-                onStatusMenuOpenChange = { quickState.statusMenuOpen = it },
-                onStatusChange = { status ->
-                    quickState.apply(
-                        scope = scope,
-                        editor = quickEditor,
-                        editState = editorState,
-                        mediaId = media.id
-                    ) { draft ->
-                        draft.copy(
-                            status = status,
-                            progress = media.clampedProgress(draft.progress)
-                        )
-                    }
-                },
-                onStepProgress = { delta ->
-                    quickState.apply(
-                        scope = scope,
-                        editor = quickEditor,
-                        editState = editorState,
-                        mediaId = media.id
-                    ) { draft ->
-                        val next = media.steppedProgress(draft.progress, delta)
-                        if (next == null || next == draft.progress) {
-                            draft
-                        } else {
-                            draft.copy(progress = next)
-                        }
-                    }
-                },
-                onEditEntry = onEditEntry,
-                modifier = it
-            )
-        }
-    }
+    quickEditItem(
+        media = media,
+        scope = scope,
+        revealKey = revealKey,
+        visible = quickEditorVisible,
+        quickStateIn = inlineQuickEdit,
+        quickEditorIn = inlineEditor,
+        editorStateIn = inlineEditState,
+        quickDraft = quickDraft,
+        onEditEntry = onEditEntry
+    )
 
     // Only for a title that is not on a list: a tracked one already has the status
     // capsule in the hero, and the planning row would be a second control for the
