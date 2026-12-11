@@ -20,7 +20,7 @@ import com.anisequel.domain.franchise.titleAliases
  * Recommended/Release never reloads. [unconfirmed] travelled separately by
  * design: it is the half that must never be sequenced.
  */
-internal data class WatchOrderData(
+data class WatchOrderData(
     val subject: MediaNode,
     val graphEdges: List<WatchGraphEdge>,
     val unconfirmed: List<MediaNode> = emptyList()

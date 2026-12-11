@@ -439,7 +439,7 @@ private fun WatchEntryRow(
                     text = listOfNotNull(
                         node.formatLabel,
                         year?.toString(),
-                        node.seasonLabel.takeIf { it.isNotBlank() }
+                        node.seasonLabel?.takeIf { it.isNotBlank() }
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
