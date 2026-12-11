@@ -147,8 +147,8 @@ class FranchiseWatchOrderTest {
             )
         )
         val edges = subjectEdges(subject) +
-            secondPage.relations!!.edges.map { WatchGraphEdge(secondPage, it) } +
-            thirdPage.relations!!.edges.map { WatchGraphEdge(thirdPage, it) }
+            secondPage.relations?.edges.orEmpty().map { WatchGraphEdge(secondPage, it) } +
+            thirdPage.relations?.edges.orEmpty().map { WatchGraphEdge(thirdPage, it) }
 
         val recommended = buildWatchOrder(subject, edges, mode = WatchOrderMode.RECOMMENDED)
         assertEquals(listOf(1, 2, 3, 4), recommended.entries.map { it.node.id })
@@ -224,7 +224,7 @@ class FranchiseWatchOrderTest {
         )
         val order = buildWatchOrder(
             subject,
-            subjectEdges(subject) + bPage.relations!!.edges.map { WatchGraphEdge(bPage, it) }
+            subjectEdges(subject) + bPage.relations?.edges.orEmpty().map { WatchGraphEdge(bPage, it) }
         )
         assertEquals(setOf(1, 2), order.entries.map { it.node.id }.toSet())
         assertEquals(2, order.entries.size)
