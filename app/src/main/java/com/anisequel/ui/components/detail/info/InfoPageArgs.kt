@@ -62,5 +62,14 @@ internal data class InfoPageArgs(
     /** Opens the recommendation screen seeded with [MediaNode.id]; null hides the action. */
     val onFindSimilar: ((MediaNode) -> Unit)? = null,
     /** Opens the poster studio for this title; null hides both entry points. */
-    val onOpenPoster: ((MediaNode) -> Unit)? = null
+    val onOpenPoster: ((MediaNode) -> Unit)? = null,
+    /**
+     * Opens the dedicated watch-order destination for this title.
+     *
+     * Null on a host that cannot show the page (previews, read-only sheets):
+     * the franchise cards then draw without their route rather than with a
+     * button that does nothing - the same rule the studio and staff openers
+     * follow.
+     */
+    val onOpenWatchOrder: (() -> Unit)? = null
 )

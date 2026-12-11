@@ -134,9 +134,7 @@ internal fun PosterExportSheet(
             // the biggest file this sheet can write is 14.7 MP and `outputSize`
             // returns exactly the size stated above it.
             Text(
-                text = "The file is rendered at this resolution, not captured from the " +
-                    "preview. Artwork that has not loaded yet is left out rather than " +
-                    "replaced by a placeholder.",
+                text = "Rendered at this resolution, not captured from the preview.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

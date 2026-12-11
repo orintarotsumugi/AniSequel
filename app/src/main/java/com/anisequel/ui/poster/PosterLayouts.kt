@@ -732,6 +732,11 @@ private fun DrawScope.drawEditorialRightColumn(
             rightTop += artHeight + frame.gutter * 0.8f
         }
     }
+    // Nothing under the plate when the row below it does not fit above the
+    // footline: drawn anyway, the score prints over the rule and the facts
+    // line along the foot. The plate's room above already shrinks for the
+    // row; this is the floor case where the row alone is too tall.
+    if (rightTop + belowPlateHeight > bottom) return
     val right = PosterColumn(
         scope = this,
         frame = frame,

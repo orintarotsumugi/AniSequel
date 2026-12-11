@@ -245,6 +245,38 @@ class PosterStudioLayoutTest {
     }
 
     /**
+     * The line under the title printed a second spelling of the title on every
+     * poster, gated on the title's own switch so there was no way to decline it,
+     * and drawn from two fallbacks (`subtitle`, then the native name). It is its
+     * own element now, drawn from the one resolved line.
+     */
+    @Test
+    fun `the second title line is its own switch and one resolved line`() {
+        val code = source(blocks)
+        val body = code.substringAfter("internal fun DrawScope.drawPosterSubtitle(")
+            .substringBefore("\n}")
+        assertTrue(
+            "the line under the title is gated on the title again, so hiding it " +
+                "means hiding the title",
+            body.contains("PosterElement.SUBTITLE")
+        )
+        assertFalse(
+            "the native name is a second fallback line again, so one edit could " +
+                "put two extra title lines under the title",
+            body.contains("nativeTitle")
+        )
+
+        val content = source(
+            "app/src/main/java/com/anisequel/domain/poster/PosterContent.kt"
+        )
+        assertTrue(
+            "the resolved line is not deduped against the title, so a spelling " +
+                "that only differs in case prints the title twice",
+            content.contains("isSamePosterTitle")
+        )
+    }
+
+    /**
      * The toggle held a Row - "Customize" plus its chevron - inside an
      * `IconButton`, whose content box is a 48dp square. The row is nearly twice
      * that wide, so it overflowed the button and the word was clipped, in the
@@ -264,6 +296,68 @@ class PosterStudioLayoutTest {
         assertFalse(
             "the toggle's label is back in an IconButton's 48dp content box",
             body.contains("IconButton(")
+        )
+    }
+
+    /**
+     * Two blocks printing over each other, both invisible in a unit test:
+     *
+     * - Split drew its art, then gave the text column the full page width when
+     *   the space beside the art was too narrow - the headline printed over the
+     *   cover. The width is decided first now, and the art only drawn when the
+     *   column beside it can hold the words.
+     * - Editorial fitted no title at all and drew its columns and footline at
+     *   fixed heights, so a long title at a large headline scale ran through
+     *   both. It fits its lines against the footline now, like every other
+     *   layout, and its score row is skipped rather than printed over the rule.
+     * - Banner's rail listed Ranking while the band's score block already
+     *   printed it underneath the score: the same ranking twice on one poster.
+     * - The score row placed its count at the row's end, but a centre- or
+     *   end-aligned score was drawn at the same end - the numbers printed on
+     *   top of each other. Beside the count, the score is pinned to the start.
+     */
+    @Test
+    fun `no two blocks print over each other`() {
+        val layouts = source(layouts)
+        val splitStart = layouts.indexOf("internal fun DrawScope.drawSplitLayout(")
+        val split = layouts.substring(splitStart).substringBefore("\n}")
+        assertTrue(
+            "Split draws its art before deciding the column can hold it, so on " +
+                "a narrow shape the headline prints over the cover",
+            split.indexOf("besideWidth >= frame.unit * 160f") >= 0 &&
+                split.indexOf("besideWidth >= frame.unit * 160f") <
+                split.indexOf("drawSplitArt(frame")
+        )
+
+        val fittings = layouts.split("fittingTitleLines(").size - 1
+        assertTrue(
+            "only $fittings title fit(s) in the layouts; Editorial drew its " +
+                "headline at a fixed line count and ran it through the footline",
+            fittings >= 5
+        )
+        assertTrue(
+            "Editorial sizes its plate to the page floor again, so the score " +
+                "row prints over the footline rule",
+            layouts.contains("bottom - rightTop")
+        )
+
+        val banner = source(
+            "app/src/main/java/com/anisequel/ui/poster/PosterBannerLayout.kt"
+        )
+        val rail = banner.substringAfter("private fun bannerRail(")
+            .substringBefore("\n}")
+        assertFalse(
+            "Banner's rail lists Ranking again, which the score block in the " +
+                "band already prints - the same ranking twice on one poster",
+            rail.contains("PosterElement.RANK")
+        )
+
+        val blocksCode = source(blocks)
+        assertTrue(
+            "the score row no longer pins its score to the column start, so a " +
+                "centre- or end-aligned score prints over the episode count at " +
+                "the row's end",
+            blocksCode.contains("fromStart = true")
         )
     }
 

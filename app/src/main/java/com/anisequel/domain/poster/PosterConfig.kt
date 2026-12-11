@@ -119,6 +119,19 @@ enum class PosterDensity(val label: String) {
  */
 enum class PosterElement(val label: String, val group: PosterElementGroup) {
     TITLE("Title", PosterElementGroup.IDENTITY),
+    /**
+     * The line set directly under the title: the reader's tagline, else the other
+     * spelling AniList has for this title, else the native name.
+     *
+     * Its own switch because it was not one before: it rode on [TITLE], so a poster
+     * printed the title twice in two languages with no way to turn the second one
+     * off short of hiding the title itself. It is deliberately absent from
+     * [DEFAULT_POSTER_ELEMENTS] - a saved design written before this element existed
+     * has no `SUBTITLE` in its stored list either, so existing posters stop
+     * repeating themselves on the next load and the reader opts back in from
+     * Content when they actually want the second line.
+     */
+    SUBTITLE("Other title", PosterElementGroup.IDENTITY),
     COVER("Cover art", PosterElementGroup.IDENTITY),
     SYNOPSIS("Synopsis", PosterElementGroup.STORY),
     GENRES("Genres", PosterElementGroup.STORY),
@@ -145,7 +158,14 @@ enum class PosterElementGroup(val label: String) {
     CREDITS("Credits")
 }
 
-/** The elements a new poster starts with. Deliberately not "everything available". */
+/**
+ * The elements a new poster starts with. Deliberately not "everything available".
+ *
+ * [PosterElement.SUBTITLE] is the deliberate omission: the line under the title is
+ * a second spelling of the same name, and printing it by default is what made
+ * every poster read its title twice. It is offered in Content wherever this title
+ * has a different spelling to offer, and stays off until the reader asks for it.
+ */
 val DEFAULT_POSTER_ELEMENTS: Set<PosterElement> = setOf(
     PosterElement.TITLE,
     PosterElement.COVER,
