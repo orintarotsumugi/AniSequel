@@ -731,6 +731,35 @@ internal fun PosterLayoutKit.titleHeight(width: Float, maxLines: Int, size: Floa
     return PosterText.layout(text, planner.display(fitted), width, maxLines).height
 }
 
+/** The story's first two lines, held back so a fitted headline leaves them room. */
+internal fun PosterLayoutKit.storyReserve(storySize: Float): Float =
+    if (content.synopsis != null) planner.body(storySize).lineHeight * 2f else 0f
+
+/**
+ * How tall the whole headline block will be at [lines] title lines: title,
+ * second line, meta line and score row, each with the gap the layout places
+ * around it. One shared measurement so Stack and Split cannot drift from
+ * what they place - a measured height that disagrees with the placed one is
+ * the old probe bug in arithmetic form.
+ */
+internal fun PosterLayoutKit.headlineHeight(
+    width: Float,
+    lines: Int,
+    titleSize: Float,
+    scoreSize: Float,
+    scoreGapBefore: Float,
+    scoreGapAfter: Float
+): Float {
+    var total = titleHeight(width, lines, titleSize) + 4f
+    val subtitle = subtitleHeight(width, 27f)
+    if (subtitle > 0f) total += 2f + subtitle + 8f
+    val meta = metaHeight(width, 24f)
+    if (meta > 0f) total += 6f + meta + 16f
+    val score = scoreRowHeight(width, scoreSize)
+    if (score > 0f) total += scoreGapBefore + score + scoreGapAfter
+    return total
+}
+
 internal fun PosterLayoutKit.subtitleHeight(width: Float, size: Float): Float {
     val text = content.subtitle ?: return 0f
     return PosterText.layout(text, planner.body(size), width, 2).height

@@ -38,25 +38,13 @@ internal fun stack(scene: PosterScene, planner: PosterPlanner) {
     // The tail under the story and two held-back story lines are reserved first,
     // so the headline is fitted to the room that is actually its.
     val tail = kit.trailingHeight(scene.columnLeft, scene.columnWidth, bottom, top)
-    val storyReserve = if (kit.content.synopsis != null) {
-        planner.body(storySize).lineHeight * 2f
-    } else {
-        0f
-    }
+    val storyReserve = kit.storyReserve(storySize)
     val headlineRoom = (bottom - top - tail - storyReserve - 16f).coerceAtLeast(0f)
     // Mirrors the placement below gap for gap: 4 after the title, then each
     // block's before-gap, its height and its after-gap. A measured height that
     // drifts from the placed one is the old probe bug in arithmetic form.
-    fun headlineHeight(lines: Int): Float {
-        var total = kit.titleHeight(scene.columnWidth, lines, titleSize) + 4f
-        val subtitle = kit.subtitleHeight(scene.columnWidth, 27f)
-        if (subtitle > 0f) total += 2f + subtitle + 8f
-        val meta = kit.metaHeight(scene.columnWidth, 24f)
-        if (meta > 0f) total += 6f + meta + 16f
-        val score = kit.scoreRowHeight(scene.columnWidth, scoreSize)
-        if (score > 0f) total += 18f + score + 34f
-        return total
-    }
+    fun headlineHeight(lines: Int): Float =
+        kit.headlineHeight(scene.columnWidth, lines, titleSize, scoreSize, scoreGapBefore = 18f, scoreGapAfter = 34f)
     var titleLines = 3
     while (titleLines > 1 && headlineHeight(titleLines) > headlineRoom) titleLines--
     val headline = headlineHeight(titleLines)
@@ -64,24 +52,14 @@ internal fun stack(scene: PosterScene, planner: PosterPlanner) {
     // The band: the smaller of its preferred height and the room the measured
     // headline does not need. On a page too short for both, the picture shrinks
     // (and, at the limit, vanishes) before a word is cut.
-    val preferred = if (scene.theme.id == PosterTheme.CINEMATIC || scene.theme.id == PosterTheme.NOIR) {
-        scene.height * 0.46f
-    } else {
-        minOf(scene.height * 0.44f, scene.width * 0.58f)
-    }
+    val preferred = preferredBandHeight(scene)
     val artRoom = (headlineRoom - headline - scene.margin * 0.55f).coerceAtLeast(0f)
     // Below a readable band height there is no picture worth having: a 30-unit
     // sliver of placeholder with a bracket drawn through it was worse than no
     // band at all, and the words - the poster's actual content - keep the room.
     val artHeight = minOf(preferred, artRoom).takeIf { it >= MIN_ART_BAND } ?: 0f
-    if (kit.showsArt && artHeight > 0f) {
-        val artRect = Rect(0f, 0f, scene.width, artHeight)
-        scene.claim(PosterRegion.ART_BAND, artRect)
-        scene.artOffsetBlock(artRect)
-        scene.art(artRect, corner = 0f, focusY = 0.35f)
-        scene.artFrame(artRect)
-    }
-    var y = if (kit.showsArt && artHeight > 0f) artHeight + scene.margin * 0.55f else top
+    val placedArt = placeStackArtBand(scene, kit, artHeight)
+    var y = if (placedArt) artHeight + scene.margin * 0.55f else top
 
     y += kit.title(scene.columnLeft, y, scene.columnWidth, size = titleSize, maxLines = titleLines) + 4f
     val subtitleHeight = kit.subtitle(scene.columnLeft, y + 2f, scene.columnWidth)
@@ -271,4 +249,23 @@ internal fun PosterScene.artOffsetBlock(artRect: Rect) {
         artRect.bottom + 18f
     )
     add(PosterRect(block.clipTo(PosterSize(width, height)), palette.accent))
+}
+
+/** The band STACK prefers before the measured headline takes its room. */
+private fun preferredBandHeight(scene: PosterScene): Float =
+    if (scene.theme.id == PosterTheme.CINEMATIC || scene.theme.id == PosterTheme.NOIR) {
+        scene.height * 0.46f
+    } else {
+        minOf(scene.height * 0.44f, scene.width * 0.58f)
+    }
+
+/** STACK's picture band, when the words leave it a readable height. True if placed. */
+private fun placeStackArtBand(scene: PosterScene, kit: PosterLayoutKit, artHeight: Float): Boolean {
+    if (!kit.showsArt || artHeight <= 0f) return false
+    val artRect = Rect(0f, 0f, scene.width, artHeight)
+    scene.claim(PosterRegion.ART_BAND, artRect)
+    scene.artOffsetBlock(artRect)
+    scene.art(artRect, corner = 0f, focusY = 0.35f)
+    scene.artFrame(artRect)
+    return true
 }

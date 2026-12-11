@@ -302,7 +302,7 @@ class PosterPipelineTest {
                     val sharesRow = first.block == PosterBlock.SCORE_VALUE && second.block == PosterBlock.EPISODE_VALUE ||
                         first.block == PosterBlock.EPISODE_VALUE && second.block == PosterBlock.SCORE_VALUE
                     val sharesRowDownwards = listOf(PosterBlock.EPISODE_LABEL, PosterBlock.SCORE_LABEL).let {
-                        (first.block in it && second.block in it)
+                        first.block in it && second.block in it
                     }
                     assertTrue(
                         "$name: ${first.block} ${first.bounds} overlaps ${second.block} " +
