@@ -16,6 +16,7 @@ import com.anisequel.domain.franchise.franchiseGroups
 import com.anisequel.domain.franchise.hasVerifiedSpineLinkTo
 import com.anisequel.domain.franchise.isCompletedEntry
 import com.anisequel.domain.franchise.titleSimilarity
+import com.anisequel.domain.franchise.watchCompletionEdit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,6 +46,7 @@ class FranchiseWatchOrderTest {
         episodes: Int? = 12,
         status: String? = null,
         progress: Int? = null,
+        chapters: Int? = null,
         relations: List<Pair<String, MediaNode>> = emptyList()
     ) = MediaNode(
         id = id,
@@ -52,6 +54,7 @@ class FranchiseWatchOrderTest {
         title = MediaTitle(romaji = title, english = title),
         format = format,
         episodes = episodes,
+        chapters = chapters,
         startDate = year?.let { FuzzyDate(year = it, month = 1, day = 1) },
         relations = relations.takeIf { it.isNotEmpty() }?.let { pairs ->
             MediaRelations(edges = pairs.map { (kind, target) ->
@@ -330,6 +333,29 @@ class FranchiseWatchOrderTest {
         assertEquals(listOf(1, 8), order.entries.map { it.node.id })
         assertEquals("Parent", order.entries.first().relationLabel)
         assertTrue(order.entries.first().certain)
+    }
+
+    @Test
+    fun `the swipe edit completes at the announced total, and only there`() {
+        // The edit the watch order's swipe saves: COMPLETED plus progress at
+        // the total `isCompletedEntry` reads, so the row the reader just
+        // ticked and the header count cannot disagree in the same frame.
+        val anime = watchCompletionEdit(node(1, "Saga", episodes = 12))
+        assertEquals("COMPLETED", anime.status)
+        assertEquals(12, anime.progress)
+        assertNull(anime.progressVolumes)
+        assertNull(anime.notes)
+
+        val manga = watchCompletionEdit(
+            node(2, "Saga", type = "MANGA", episodes = null, chapters = 147)
+        )
+        assertEquals(147, manga.progressVolumes)
+        assertNull(manga.progress)
+
+        // No announced total: status only, never an invented count.
+        val unannounced = watchCompletionEdit(node(3, "Saga", episodes = null))
+        assertEquals("COMPLETED", unannounced.status)
+        assertNull(unannounced.progress)
     }
 
     @Test
