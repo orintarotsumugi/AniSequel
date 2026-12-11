@@ -28,13 +28,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.anisequel.domain.card.CardScorePlacement
 import com.anisequel.domain.card.PosterCorner
 import com.anisequel.domain.card.scoreCornerOf
@@ -401,21 +398,15 @@ private fun PosterArtwork(
         )
 
         if (imageUrl != null) {
-            val url = imageUrl
-            val context = LocalContext.current
-            // Remembered rather than built inline: Coil compares requests by value,
-            // and a new instance on every recomposition is a lookup that can never
-            // hit. The crossfade is what makes BetterPosters arriving, or the
-            // reader switching poster source, a dissolve rather than a flicker.
-            val request = remember(url, context) {
-                ImageRequest.Builder(context)
-                    .data(url)
-                    .crossfade(true)
-                    .build()
-            }
-            AsyncImage(
-                model = request,
+            // The shared cover path: measured to this slot, remembered on the
+            // URL, crossfaded over the placeholder above. It used to build its
+            // own unsized request here while the Library grid passed a bare URL
+            // string with no crossfade, so the same cover dissolved in one
+            // surface and popped in another.
+            PosterImage(
+                url = imageUrl,
                 contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
                 // One percent of overdraw from the top edge, so `Crop`'s whole-pixel
                 // rounding cannot leave a row of the box's own tint showing across
                 // the artwork - see [unseamedCover]. Every cover in the app had this
@@ -423,8 +414,7 @@ private fun PosterArtwork(
                 // to remember to ask for.
                 modifier = Modifier
                     .matchParentSize()
-                    .unseamedCover(),
-                contentScale = ContentScale.Crop
+                    .unseamedCover()
             )
         }
 

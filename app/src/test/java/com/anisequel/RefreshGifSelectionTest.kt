@@ -1,6 +1,7 @@
 package com.anisequel
 
 import com.anisequel.data.repository.CustomRefreshGifStore
+import com.anisequel.domain.ui.RefreshAnimationStyle
 import com.anisequel.domain.ui.RefreshGifScale
 import com.anisequel.domain.ui.RefreshGifSelection
 import com.anisequel.domain.ui.bundledGifLabel
@@ -25,6 +26,39 @@ class RefreshGifSelectionTest {
                 RefreshGifSelection.encode(RefreshGifSelection.Asset("cat spin.gif"))
             )
         )
+    }
+
+    @Test
+    fun `the pre-rename Wagri spelling still decodes onto the Waguri asset`() {
+        // The bundled figure shipped as wagri.gif and was renamed to
+        // waguri.gif; a pick stored under the old name must keep playing
+        // the same figure, not fall back to the morph.
+        assertEquals(
+            RefreshGifSelection.Asset("waguri.gif"),
+            RefreshGifSelection.decode("asset:wagri.gif")
+        )
+        assertEquals(
+            RefreshGifSelection.Asset("waguri.gif"),
+            RefreshGifSelection.decode("asset:WAGRI.GIF")
+        )
+        // And the new spelling round-trips as itself.
+        assertEquals(
+            RefreshGifSelection.Asset("waguri.gif"),
+            RefreshGifSelection.decode(RefreshGifSelection.encode(RefreshGifSelection.Asset("waguri.gif")))
+        )
+        // A neighbouring name is not the legacy figure and stays untouched.
+        assertEquals(
+            RefreshGifSelection.Asset("wagri-spin.gif"),
+            RefreshGifSelection.decode("asset:wagri-spin.gif")
+        )
+    }
+
+    @Test
+    fun `morph is the default refresh style and the unknown-value fallback`() {
+        assertEquals(RefreshAnimationStyle.MORPH, RefreshAnimationStyle.DEFAULT)
+        assertEquals(RefreshAnimationStyle.MORPH, RefreshAnimationStyle.fromStorage(null))
+        assertEquals(RefreshAnimationStyle.MORPH, RefreshAnimationStyle.fromStorage(""))
+        assertEquals(RefreshAnimationStyle.MORPH, RefreshAnimationStyle.fromStorage("from_the_future"))
     }
 
     @Test
@@ -57,7 +91,7 @@ class RefreshGifSelectionTest {
     fun `bundled GIF labels are the friendly form of the file name`() {
         assertEquals("Cat spin", bundledGifLabel("cat-spin.gif"))
         // The two bundled figures shipped in pull_refresh_gifs/.
-        assertEquals("Wagri", bundledGifLabel("wagri.gif"))
+        assertEquals("Waguri", bundledGifLabel("waguri.gif"))
         assertEquals("Rintaro", bundledGifLabel("rintaro.gif"))
         assertEquals("My cat", bundledGifLabel("my_cat.gif"))
         assertEquals("Cat", bundledGifLabel("cat"))

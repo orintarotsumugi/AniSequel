@@ -371,6 +371,55 @@ class TierListTest {
     }
 
     @Test
+    fun `the svg heading honours hidden, grown and centred`() {
+        // The writer used to receive no heading choices at all, so the SVG
+        // drew a fixed heading even with the title hidden in the sheet -
+        // the one format that ignored its own controls.
+        val candidates = listOf(candidate(1))
+        val layout = layoutTierList(
+            tiers = StandardTiers,
+            assignment = TierAssignment(mapOf(1 to "s")),
+            candidates = candidates,
+            title = "Head"
+        )
+        fun svg(
+            showHeading: Boolean = true,
+            headingScale: Float = 1f,
+            headingCentered: Boolean = false,
+            headingFontFamily: String = "sans-serif"
+        ) = TierListSvg.write(
+            layout = layout,
+            tiers = StandardTiers,
+            candidates = candidates,
+            showHeading = showHeading,
+            headingScale = headingScale,
+            headingCentered = headingCentered,
+            headingFontFamily = headingFontFamily
+        )
+
+        assertFalse(
+            "a hidden heading must not be written into the file",
+            svg(showHeading = false).contains(">Head<")
+        )
+        assertTrue(
+            "the default heading kept its original size",
+            svg().contains("font-size=\"26\"")
+        )
+        assertTrue(
+            "a grown heading must grow in the SVG too",
+            svg(headingScale = 2f).contains("font-size=\"52\"")
+        )
+        assertTrue(
+            "a centred heading must centre its text",
+            svg(headingCentered = true).contains("text-anchor=\"middle\"")
+        )
+        assertTrue(
+            "the chosen face must reach the file",
+            svg(headingFontFamily = "serif").contains("font-family=\"serif\"")
+        )
+    }
+
+    @Test
     fun `a row whose tier was deleted is not drawn`() {
         // The layout and the tier list can disagree mid-edit. Resurrecting a
         // deleted tier is worse than omitting its row.

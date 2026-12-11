@@ -168,6 +168,11 @@ private fun MiniGrid(entries: List<MediaListEntryItem>, columns: Int, showTitle:
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         repeat(columns) { index ->
+            // Null past the reader's last cover: the slot still draws (as an
+            // empty gradient cell with blank caption lines) so the mode's
+            // density stays honest, but it no longer repeats an earlier
+            // title - the doubled cover this preview used to show.
+            val entry = previewEntry(entries, index)
             Column(modifier = Modifier.weight(1f)) {
                 Box(
                     modifier = Modifier
@@ -176,10 +181,10 @@ private fun MiniGrid(entries: List<MediaListEntryItem>, columns: Int, showTitle:
                         .clipToBounds()
                 ) {
                     MiniCover(
-                        entry = previewEntry(entries, index),
+                        entry = entry,
                         modifier = Modifier.fillMaxWidth().aspectRatio(0.68f)
                     )
-                    MiniProgressPill(
+                    if (entry != null) MiniProgressPill(
                         progress = index + 1,
                         total = 24,
                         modifier = Modifier
@@ -190,7 +195,7 @@ private fun MiniGrid(entries: List<MediaListEntryItem>, columns: Int, showTitle:
                 if (showTitle) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = previewTitle(previewEntry(entries, index)),
+                        text = previewTitle(entry),
                         style = miniCaptionStyle(),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -198,7 +203,7 @@ private fun MiniGrid(entries: List<MediaListEntryItem>, columns: Int, showTitle:
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Watching \u00b7 ${index + 1} of 24",
+                        text = if (entry == null) "" else "Watching \u00b7 ${index + 1} of 24",
                         style = miniCaptionStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
@@ -281,7 +286,7 @@ private fun MiniGrouped(entries: List<MediaListEntryItem>) {
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Episode ${rowIndex * 6 + 4} of 24",
+                            text = if (entry == null) "" else "Episode ${rowIndex * 6 + 4} of 24",
                             style = miniCaptionStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
@@ -353,12 +358,12 @@ private fun MiniTable(entries: List<MediaListEntryItem>) {
                         .padding(horizontal = 7.dp)
                 )
                 Text(
-                    text = "${index * 6 + 12}/24",
+                    text = if (previewEntry(entries, index) == null) "" else "${index * 6 + 12}/24",
                     style = miniCaptionStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "${88 - index * 5}%",
+                    text = if (previewEntry(entries, index) == null) "" else "${88 - index * 5}%",
                     style = miniCaptionStyle(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -377,12 +382,13 @@ private fun MiniCoverWall(entries: List<MediaListEntryItem>) {
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         repeat(3) { index ->
+            val entry = previewEntry(entries, index)
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 MiniCover(
-                    entry = previewEntry(entries, index),
+                    entry = entry,
                     modifier = Modifier.fillMaxSize()
                 )
-                MiniProgressPill(
+                if (entry != null) MiniProgressPill(
                     progress = (index + 1) * 4,
                     total = 24,
                     modifier = Modifier
@@ -431,7 +437,9 @@ private fun MiniList(entries: List<MediaListEntryItem>) {
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (index == 0) {
+                        text = if (entry == null) {
+                            ""
+                        } else if (index == 0) {
                             "Watching \u00b7 episode 12 of 24"
                         } else {
                             "Completed \u00b7 ${88 - index * 5}%"
@@ -504,6 +512,7 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             repeat(2) { index ->
+                val entry = previewEntry(entries, index + 1)
                 Column(modifier = Modifier.weight(1f)) {
                     Box(
                         modifier = Modifier
@@ -512,10 +521,10 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>) {
                             .clipToBounds()
                     ) {
                         MiniCover(
-                            entry = previewEntry(entries, index + 1),
+                            entry = entry,
                             modifier = Modifier.fillMaxWidth().aspectRatio(0.68f)
                         )
-                        MiniProgressPill(
+                        if (entry != null) MiniProgressPill(
                             progress = index + 4,
                             total = 24,
                             modifier = Modifier
@@ -581,6 +590,7 @@ private fun MiniGroupedCovers(entries: List<MediaListEntryItem>) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 repeat(3) { index ->
+                    val entry = previewEntry(entries, groupIndex * 3 + index)
                     Column(modifier = Modifier.weight(1f)) {
                         Box(
                             modifier = Modifier
@@ -589,10 +599,10 @@ private fun MiniGroupedCovers(entries: List<MediaListEntryItem>) {
                                 .clipToBounds()
                         ) {
                             MiniCover(
-                                entry = previewEntry(entries, groupIndex * 3 + index),
+                                entry = entry,
                                 modifier = Modifier.fillMaxWidth().aspectRatio(0.68f)
                             )
-                            MiniProgressPill(
+                            if (entry != null) MiniProgressPill(
                                 progress = groupIndex * 6 + index + 4,
                                 total = 24,
                                 modifier = Modifier

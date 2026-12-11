@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
@@ -47,6 +46,7 @@ import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.MarqueeText
 import com.anisequel.ui.components.cards.LibraryRating
 import com.anisequel.ui.components.cards.LocalCardDesign
+import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.cards.ListOwner
 import com.anisequel.ui.components.cards.cardCoverAspect
@@ -595,9 +595,11 @@ private fun NovaPoster(
     val coverTint = remember(media.coverImage?.color) {
         media.coverImage?.color.toCoverColorOrNull()
     }
-    // Resolved once: the page's flight asks for the rectangle under this URL, and
-    // a second `cardPosterUrl(media)` call here would start a second lookup for
-    // the same title.
+    // Resolved once per media node: the page's flight asks for the rectangle
+    // under this URL, and a second `cardPosterUrl(media)` call here would
+    // start a second lookup for the same title. It is a composable read (the
+    // preferred poster source comes from a composition local), so it cannot be
+    // wrapped in `remember`, whose calculation lambda is not composable.
     val posterUrl = cardPosterUrl(media)
 
     Column(
@@ -632,12 +634,18 @@ private fun NovaPoster(
                 tint = coverTint,
                 modifier = Modifier.matchParentSize()
             )
-            AsyncImage(
-                model = posterUrl,
-                contentDescription = media.displayName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            // The shared cover path, sized to the cell and crossfaded over the
+            // placeholder: this drew the bare URL string, so library covers
+            // popped in over their placeholders while dashboard covers (through
+            // `MediaPosterCell`) dissolved - and decoded full-size into thumbs.
+            posterUrl?.let { url ->
+                PosterImage(
+                    url = url,
+                    contentDescription = media.displayName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             if (progress != null) {
                 NovaProgressPill(
                     progress = progress,
@@ -792,12 +800,14 @@ private fun NovaLibraryRow(
                     tint = coverTint,
                     modifier = Modifier.matchParentSize()
                 )
-                AsyncImage(
-                    model = posterUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                posterUrl?.let { url ->
+                    PosterImage(
+                        url = url,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
