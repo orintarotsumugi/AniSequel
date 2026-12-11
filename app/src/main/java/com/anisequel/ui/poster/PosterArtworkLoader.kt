@@ -7,9 +7,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
+import com.anisequel.ui.poster.render.PosterArtwork
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 internal sealed interface PosterArtworkState {
@@ -69,13 +72,17 @@ internal fun rememberPosterArtwork(
         // enabled the whole time. Back to Loading first, then fetch.
         value = PosterArtworkState.Loading
         value = withContext(Dispatchers.IO) {
-            val cover = loadPosterBitmap(context, coverUrl)
-            val banner = if (bannerUrl == coverUrl) {
-                cover
-            } else {
-                loadPosterBitmap(context, bannerUrl)
+            // Both pictures at once: the cover and the banner are independent
+            // requests, and loading them one after the other put the slower
+            // one's latency in front of a poster that only needs either.
+            val artwork = coroutineScope {
+                val cover = async { loadPosterBitmap(context, coverUrl) }
+                val banner = async {
+                    if (bannerUrl == coverUrl) cover.await() else loadPosterBitmap(context, bannerUrl)
+                }
+                PosterArtwork(cover = cover.await(), banner = banner.await())
             }
-            PosterArtworkState.Ready(PosterArtwork(cover = cover, banner = banner))
+            PosterArtworkState.Ready(artwork)
         }
     }.value
 }

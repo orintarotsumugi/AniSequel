@@ -1,255 +1,647 @@
 {
   "versions": [
- {
- "version": "3.0.4",
- "entries": [
- {"title": "The logo changes everywhere it honestly can", "detail": "A saved custom logo now also refreshes the About screen the moment you come back from the logo editor — it used to keep showing the default logo until the app restarted. The logo screen also says plainly what Android allows: an app cannot redraw its own home-screen icon, so the launcher icon stays AniSequel's default, and the home-screen shortcut (kept, and still refreshed whenever your logo changes) is how your picture reaches the home screen instead."},
- {"title": "Pull to refresh previews when you tap, and stops overlapping", "detail": "Tapping any style button now replays its preview — including the style already selected, whose one-shot preview used to play unseen below the fold and then appear to do nothing. The preview pill no longer draws over the top of its stage, the style buttons sit grouped on their own surface with room around them instead of crowding the neighbouring rows, and the stage caption points at both ways to watch again: tap the stage, or tap a style."},
- {"title": "Info page fixes: parallax gaps, copied-title timing, and flights between titles", "detail": "Scrolling a title's page no longer opens a flat strip along the top of the hero artwork or the page backdrop: the parallax scale now grows with the drift it has to cover instead of running out partway through the collapse. Copying the title again while its confirmation is still showing restarts that confirmation's window instead of letting the first copy's timer hide it. The theme songs retry button stays wired to the title on screen after following a relation, and opening a poster from a relation now flies from the poster you tapped, with the page entrance held until the picture lands - the flight used to keep serving the first title it ever opened."},
- {"title": "Tier lists export dressed, and the tray floats", "detail": "The tier export sheet now dresses what it renders: the poster studio's theme choice arrives as six papers (AniSequel, Paper, Noir, Porcelain, Midnight, Sakura), ten background colours whose inks re-derive to stay legible, and row-colour presets (Yours, Classic, Pastel, Neon, Mono) \u2014 with a live preview sampled from the same palette the exporters draw with, so the card you approve is the file you get. The default AniSequel paper is byte-for-byte the old hard-coded one, so nobody's export changes unless they pick. Exports also come as SVG now: the same board and style as a vector document with the posters embedded (JPEG at twice tile size, capped), text still text, saved to Download/AniSequel or shared \u2014 the PNG quality picker leaves the sheet when SVG is picked, since resolution means nothing to a vector. The unranked tray floats as an inset card with a hairline border and a handle pill, folds to its header from the chevron (the board's bottom rows come back; the choice survives rotation, not leaving the list), fades its posters at both ends, and scrolls itself while you hold a dragged poster near an edge. Dragging ticks at every seam \u2014 row boundaries and the slots between neighbours \u2014 and confirms a landing on release. The tray's drop occlusion is now measured from what is actually drawn, float gap and collapse included, instead of a constant sum that had already drifted from the tray it described. The background swatches are full-size radio targets for touch and screen readers now, and the tray's posters fold inside the card instead of sliding out of it."},
- {"title": "The poster studio's bottom is reachable, and its text stays on the page", "detail": "With the controls minimized, the studio's status line and its Customize button used to sit at the very bottom of the screen - under a three-button navigation bar, where they could neither be read nor tapped. The dialog now owns the navigation inset once, below both states, and sizes the panel from what a short window actually has: on a small or split screen the poster shrinks instead of the panel's foot and scroll area being carried off the bottom. Inside the drawing, the layouts measure their headline before they size the picture, so a long title on a short page gives up title lines instead of running the score and credits past the bottom edge; Editorial's picture shrinks to fit its score row instead of the score being printed over the picture, and Banner's title can no longer be drawn above the top of the poster. The controls get the same care: four-option chip rows wrap two to a row so long labels stay on one line, lifted synopsis notes stack their chips above the sentence they describe instead of squeezing it into a sliver, theme cards show a miniature of the poster each theme draws with equal heights, and the chip flows breathe at 8dp between rows. Held sideways or split-screen, the studio now fits the window by shrinking the poster rather than clipping its top bar off the top of the screen."},
- {"title": "Profile counts open the list they count", "detail": "Tapping the Anime or Manga count at the top of a profile now opens that person's list on the half you tapped. On somebody else's profile it switches to their List tab already scoped - tap Manga and you land on their manga, not on the default anime view with the wrong label over it. On your own profile, where there is no borrowed list tab, the count goes to your Library page scoped the same way (the tile writes the type before switching tabs, like the dashboard's list shortcuts). The tiles keep their look; they are buttons now, with the same count and label read aloud. In the demo they stay inert, since there is no list to open. Coming back to the list through the tab bar keeps the type you picked inside it, instead of snapping back to the half you first tapped."},
- {"title": "Banners bend at the extremes, and shelf dragging sticks", "detail": "Adapt banner mode grew soft knees. It used to follow the uploaded picture exactly, which meant a wide 4:1 banner became a 90dp sliver and a vertical upload became a tower taller than the screen. Now ordinary ratios still pass through to the picture's own height, but past the knees the excess bends instead of breaking: panoramas stay short headers, vertical art stays tall, and neither becomes a sliver or a tower - at any screen width, on any profile, without touching the layout setting. The Landscape, Square and Portrait presets are unchanged and still exact. Also fixed: dragging a Home shelf in Settings > Interface > Nova home scrolled the page instead of moving the row. The rows are now keyed on the shelf they belong to, so a swap no longer restarts the drag halfway, and the page's own scroll steps aside while you drag - the row sticks under your finger, upward included, and ticks as it crosses each neighbour."}
- ]
- },
- {
- "version": "3.0.3",
- "entries": [
- {"title": "The poster's colour stays richer", "detail": "The retained theme now averages the poster's winning colour region instead of taking one sampled block, so the colour you keep is the artwork's real average rather than whichever block the sampler happened to land on. A gradient's second hue is recognised as the neighbourhood it covers instead of losing to a single bright speck, neon covers are reined in so the primary stays rich instead of garish, and the tinted surfaces finally follow how vivid the poster actually is instead of sitting at one flat strength for every title."},
- {"title": "Storage bars wiggle now", "detail": "The Device management cover-cache bar and every row of App files & cache now draw as Material 3 wavy progress worms instead of flat lines, each in its kind's colour - kept, cache or temporary. The worm springs to its new length when the ceiling changes or temporary files are cleared, and the cover-cache worm turns error red when the cache is completely full."},
- {"title": "The list-refresh slider wiggles under your thumb", "detail": "Library > List refresh (and the same picker in first-run setup) keeps its travelling wave, and the thumb now answers the touch: it springs larger while held and pops on every interval stop you cross, kicking the wave taller for a beat, then settles back with the shared expressive spring when you let go."},
- {"title": "Rankings say what they are ranked in", "detail": "AniList sends up to six rankings per title - rated and popular, all-time, for the year, and for the season - but its context words repeat for the year and season scopes, so the info page could show two identical highest rated pills with no year or season on either, and the first four in the provider's order quietly dropped the season ones. Every ranking now carries its scope - all time, its year, or its season and year - the pills and the stats drawer order all-time first, then the season it aired in, then the year, and the full set is asked for including the format each ladder is ranked within."},
- {"title": "Make the logo yours", "detail": "Settings > Look & layout > App logo is a new screen for your own picture. Pick any still image, drag and pinch it inside a circle or square guide, and save: the in-app logo changes immediately, on the new screen, in About and everywhere the logo is drawn, with no restart. The Add home-screen shortcut button also places a matching icon with your cropped picture on your home screen - Android keeps the original icon too, and some launchers let you hide it. Everything stays on this device, GIFs are turned away with a message, and any image that fails to read or save leaves your previous logo untouched, with the default AniSequel logo always one tap away."},
- {"title": "Your GIF can pull to refresh", "detail": "Settings > Interface > Pull to refresh gains a My GIF figure. Add any animated GIF of your own (or pick Wagri or Rintaro, the two bundled figures), and it plays inside the same small pill every list refreshes with — never full-screen, never pushing the list around. A GIF size slider shrinks or grows it between 40% and 100% of the pill, and the preview stage above the picker plays the exact size you chose. The GIF is checked before it is kept (real GIF bytes, at most 20 MB and 2048px a side) and copied into the app's own storage, so a bad pick changes nothing and the previous figure stays; removing it falls back to the morph. Instant motion and a backgrounded screen still draw the still morph instead of animating."}
- ]
- },
-{
- "version": "3.0.2",
- "entries": [
- {"title": "Sheets slide away the way they arrived", "detail": "Two trays left by disappearing instead of sliding down. Saving a poster closed the export sheet in a single frame under its own scrim; it now settles down first and the confirmation follows. Tapping a face in a likers tray also blinked the tray out before opening the profile - it hides first now, then walks. The notifications host had the twin bug: it never cleared the tray at all, so coming back from someone's profile reopened the tray you had already answered. Both hosts share the one dismissal settlement now."},
- {"title": "Transitions stop flashing, jumping and losing your place", "detail": "A whole-UI audit of screen transitions, twelve fixes. A new search answer flashed one frame at the old scroll position before the reset landed - the grid state is keyed on the answer itself now, so its first frame is its top one. The login tabs sprang the measured height between two different-height cards, dragging everything below the swap; they cross-fade in place like every other tab switch in the app. The poster studio's control tabs composed at the previous tab's scroll offset for a frame before an effect scrolled them back. Rotations stopped losing places: the dashboard's API-recovery overlay, the onboarding walk's per-step scroll, and the theme-song sheet's scroll (lyrics and version chips) all survive a turn now, saved instead of remembered. Lists that change under you animate their rearrangement instead of popping: hidden or arriving messages, posters placed from or removed from the tier tray, the continue-watching rail on refresh, appended recommendations, the followers/following lists, and the likers tray's rows as they land."},
- {"title": "The smallest tap targets got bigger, drawings unchanged", "detail": "Four controls were under the 48dp touch floor, and three of them sat next to a bigger control that swallowed the miss. The joke pill's favourite heart (36dp), the comment composer's reply-target clear chip (40dp), and the theme-song play buttons on the info page (38dp) and in the browser (40dp) now carry a full 48dp target around the same glyph - a slightly-off thumb used to fall through to the card body and open the detail sheet instead of playing. And a title page opened from the Studio screen now survives a rotation: its id is saved beside the sheet and re-resolved from the filmography, instead of the turn closing the page outright."},
- {"title": "Settings buttons and previews audited", "detail": "A pass over every Settings page, preview card and button fixed a dozen small faults. The notification permission card's Allow/Send-test buttons were sized by their labels and could overflow the card on a narrow phone at a large font size; they now share one measured row like every other Settings action, at the same 48dp height as the primary beside them. The quiet text buttons (Show/Delete under diagnostics, the help links) were 40dp tall, under the touch floor - they grow from 48dp now. A backup announced its size with a formatter that truncated, so a 1.9 MB backup called itself 1 MB; sizes now come from the one storage formatter. The connection check drew two buttons running the same probe (the status strip's Check and Try again) - one remains. The GIF-key instructions said to leave the field empty and save, but Save refuses an empty field; the copy now names the Clear button that actually clears, and a finished Clear no longer looks like a button still waiting. 'Use default' for the Client ID was disabled in the error state it exists to rescue. The theme-mode tiles' labels sat outside the tap target and its screen-reader name - the whole tile is the radio now, borders included. Preview frames and font rows drew edges in a colour that vanished on the card behind them; they use the emphasis divider/boundary rungs now, a long font name ellipsises instead of pushing its button off the row, and the bar-lift preview's nav label is the one preview label that ignored your font scale - it divides it out like its neighbours. The app-files card also stopped re-reading every folder on pause."},
- {"title": "Creator and character pages open the title you tapped", "detail": "Tapping a title in a person's Appears in or Worked on list closed the person page and opened nothing: the tap correctly pointed the title page at the new anime or manga, but the page underneath only ever refreshed itself in place, so it silently kept showing the title you arrived from - on every screen that hosts these pages. The detail window's back stack now adopts a title selected from outside its own relations by pushing it, the same way a relation hop does: the tapped title opens, and Back returns to the title whose cast or crew you came from. A slow response for a page already backed out of still cannot reopen it, and the recommendation preview, library, dashboard, search, schedule, notifications, next-up, profile and studio hosts all get the fix from the one stack they share."}
- ]
- },
- {
- "version": "3.0.1",
- "entries": [
- {"title": "Theme songs load faster and fail honestly", "detail": "The AnimeThemes rail was audited end to end and re-verified against the live service (the GraphQL document still validates; the older JSON:API host answers plain clients with a bot challenge, so GraphQL stays). Fixes: a title whose media type had not arrived yet and the same title opened from its detail page used to keep two separate answers - now one identity, one fetch. A successful answer no longer waits for its disk write before the rail can draw; the write trails behind, ordered so an older answer can never overwrite a newer one. Retries are bounded by one 30-second budget instead of three fresh timeouts, honour the service's Retry-After in full (seconds and HTTP-date alike) instead of retrying earlier than asked, and no longer re-ask permanent failures (a rejected query, a 4xx) three times. A response that arrives with errors beside usable themes is shown but marked Incomplete and is never filed in the cache as the seven-day truth - and it cannot overwrite a complete answer already on screen. Simultaneous codec checks for one stream share a single header read, and a hung CDN no longer parks the player's checking phase. Theme loading now counts its own costs (cache source, fetch time, retries, outcomes) in the diagnostics report, so the next speed claim has numbers."}
- ]
- },
- {
- "version": "3.0.0",
- "entries": [
- {"title": "Profile banners keep their own shape in Adapt mode", "detail": "Adapt no longer quietly puts every banner in the same box. It used to clamp the picture's ratio and then floor or cap the height, so the most common AniList banner (a wide 4:1 panorama) was drawn at a fixed 200dp on every phone and tall uploads were cropped to a ceiling - Adapt in name, a fixed height in disguise. Now the banner container takes the uploaded picture's decoded proportions exactly: panoramas are short headers, square uploads are square, vertical illustrations are as tall as they are, at any screen width. The Landscape, Square and Portrait presets are unchanged and now hold their exact ratio at narrow widths too. The existing Left/Center/Right banner position still chooses which part of a cropped picture survives in the fixed shapes; in Adapt there is nothing to crop, so the whole picture shows. The header (avatar overlap, name, actions, collapsing motion) already measured itself from the banner, so it follows the new height as it always did."},
- {"title": "Profiles say how you are connected", "detail": "Other people's profiles now carry a small badge next to the identity chips saying Mutual, Following, Follows you or Requested, from AniList's own two relationship flags - the follow button only ever said what you do, never what they do back. The badge updates the moment you follow or unfollow (it follows the same live state as the button, optimistic flip included), shows Requested with a cancel-request confirmation while an approval-required account has not accepted yet, and never appears on your own profile, signed out, or in the demo."},
- {"title": "Markdown audit: words no longer vanish", "detail": "A full audit of the AniList-flavoured Markdown engine - the one renderer behind bios, synopses, comments, activities, messages and descriptions - fixed a family of bugs where text silently disappeared. Anything written after a closing spoiler lid, centre, quote, alignment block or code tag on the same line was thrown away with the container; it renders now, in the alignment outside the container it followed. An explicit right-aligned line inside a centred section stayed centred (the parent alignment overwrote it); the nearest alignment wins again. Angle brackets that were never tags ate the prose between them - a heart emoticon or a mathematical comparison lost everything up to the next '>'. HTML entities decoded twice through the pipeline, so a double-encoded '&lt;' turned into live markup; entities now decode exactly once and decoded text is inert, shown as written instead of formatted or deleted (code fences still show the characters the entity means). A picture wrapped in an AniList link became an empty preview card and the picture vanished; it stays a linked picture. Tables written with single-hyphen separators ('|-|') parse as tables again, and a quoted bare link no longer swallows its closing quote. A second pass over the same dialect fixed the rest: a divider of thousands of asterisks overflowed the stack and crashed the profile instead of drawing a line (the matcher is now a hand scan), uppercase hex entities (`&#X42;`) stayed undecoded, root-relative links like `/anime/1` opened nothing and never became preview cards (they now resolve against AniList, as on the site), an escaped bracket in image alt text showed its backslash, and an unclosed `<escape>` formatted everything after it instead of keeping it literal."}
- ]
- },
- {
- "version": "2.9.9",
- "entries": [
- {"title": "Crash fix for the release build", "detail": "2.9.8 could crash the moment a title's theme songs were read from cache. Moshi looks enum values up by field name, and the release build's minifier renames those fields while leaving the names behind, so building the cache adapter for a theme's kind threw instead of loading. The release rules now keep app enum names - the failure was invisible to tests, which run unminified. Nothing about themes changes; they just stop taking the app down with them."},
- {"title": "Important releases can now require the update", "detail": "A release whose pull request carries the important label is published as a required update: every older build gets a full-screen prompt saying so, with no Later button, until it updates. Use sparingly - it is meant for a release an older build cannot safely stay on, and it ends with that one release."},
- {"title": "Profile bios render as AniList publishes them", "detail": "Profile bios now display AniList's HTML form instead of re-parsing the Markdown: centred titles, banners and preview cards centre as whole blocks, small inline decorations keep their asked size inside the sentence, href-less coloured text colours, and entity links draw as cards. Bios AniList leaves as unconverted Markdown still fall back to the Markdown rendering, and nothing about a bio can crash the profile screen."},
- {"title": "Creator and voice-actor credits open their pages", "detail": "Tapping a manga in a creator's or voice actor's credits now opens that manga: the recommendation preview used to fetch every credit as an anime, so manga works resolved against the wrong namespace. The voice actor on a cast card opens the actor's own page instead of the character's. Where AniList simply has no page for a credit, the tap now says so on the usual toast, person pages that load with no credits say AniList doesn't list any, and the app's missing-thing jokes grew by a whole drawerful."},
- {"title": "Ten small fixes from a full-code audit", "detail": "An unscored title no longer shows a 0% mean score on the missed-sequel card, large counts no longer round into the wrong unit ('100.0K', '1000K'), and impossible fuzzy dates fall back to month precision instead of printing 'Apr 0'. Every place that folds case against AniList tokens or GIF-index tags now uses the invariant locale, so on a Turkish-locale device WINTER, MUSIC and RELEASING no longer fold with a dotted I and silently match nothing. The updater's download size bound is saturated instead of overflowing on an absurd declared size, 105 unused imports left the tree, and the forced-update documentation now describes the important label it actually reads."},
- {"title": "Twenty fixes from the second audit pass", "detail": "A tag nobody applied no longer prints as 0%, a download just under a megabyte no longer reads '1024 KB', sub-kilobyte theme files no longer say '0 KB', a missing year no longer prints as year 0, Hong Kong is named instead of left as 'HK', and progress labels stop at the total instead of claiming 14 of 12. Backup restore now refuses an oversized entry while copying instead of after it has filled the cache. More Turkish-locale folds fixed where AniList tokens are matched: REPEATING entries weigh what they should in your taste profile (they counted a quarter), April is spelled April on the activity calendar, and format labels, theme slugs, picked-image types and the GIF cache key fold invariantly. The markdown, notification and GIF-search hot paths stopped recompiling their regexes on every call, closing-tag patterns are cached, and Safebooru dropped a redundant per-word fold."},
- {"title": "Richer diagnostics: crashes now bring their lag with them", "detail": "The Diagnostics switch (still off by default, still nothing uploaded) now also measures the session while it is on: frame drops, severe frames, jank streaks and main-thread stalls from the frame clock, memory-pressure warnings from the system, and StrictMode violations for disk or network work on the main thread - all kept in one bounded, timestamped log with no account or content data. A crash report now carries that session picture after its trace, so a report about a freeze arrives with the freeze measured. The Diagnostics card shows a live one-line summary (average fps, drops, stalls, worst frame), and its session buttons copy or show one combined report of crash plus session. Turning the switch on starts measuring immediately, and off stops and deletes both files. Also fixed: rows in the Card Design settings preview pressed and announced 'Open' while doing nothing - preview rows are now plain illustrations."},
- {"title": "More jokes, darker jokes, and joke settings you can audition", "detail": "The joke pools grew where repetition actually lives: the server-down lines the retry button cycles through went from 91 to 113, with new offline lines of their own (half of them funerals), the missing-credit one-liners doubled from 10 to 20, every small failure screen got a few more lines, the dark toast tone gained thirty new jokes about cancelled sequels, endless hiatuses and fictional deaths, and the opt-in golden pool grew from 10 to 16 insults. Two Settings bugs fixed along the way: the sample pill drew itself in gold whenever the golden switch was on, even though the sample line is an ordinary one that would never arrive in gold - it now draws the line it says. And the pace, dwell and tone controls were disabled while jokes were off, even though the preview button promises those exact choices apply while off - they are editable now, so the pill can be auditioned before it is switched on. Saved-lines grammar and a few stale comments fixed too."}
- ]
- },
- {
- "version": "2.9.8",
- "entries": [
- {"title": "One rich editor for posts, comments and messages", "detail": "The activity composer and the direct-message box are the same editor comments already had: Write and Preview, bold, italic, strikethrough, spoilers, code, headings, quotes, lists, centred text, links, image URLs, uploads from your device with progress and failures shown, GIF search, and YouTube and WebM embeds - with the character count and AniList's own limits for each kind of post. The activity + button now asks first: a new public activity, or a message to someone you follow."},
- {"title": "Follow people from their profile", "detail": "Another person's profile now shows Follow or Following, whether they follow you back, and a Message button beside the contextual + for a private or public conversation. Following and unfollowing both ask first and explain what changes in your following feed, the button shows its progress while AniList answers, and a failed request puts the relationship back the way it was. Replies inside an existing conversation keep that conversation's privacy - only a brand-new message lets you choose, and it starts private."},
- {"title": "Klipy is the GIF search again", "detail": "GIF search now runs on Klipy by default: reactions, spoken-word phrases, and anime or character names in one box, answered on the app's own key so nothing needs registering first. Readers who chose Gifukai keep it - the change only moves the default for a picker that was never set."},
- {"title": "Bio pictures keep their own size", "detail": "Markdown images in bios, comments and activities now render at the size the author asked for: a picture with no declared width keeps its natural size instead of being stretched to the full column, percentages and fixed widths resolve against the actual container, and images are decoded at the width they will be drawn at rather than the phone's screen width - so large GIFs and banners load lighter. The img220(...) and img50%(...) spellings now also work mid-sentence, and centred video and preview cards follow their alignment."},
- {"title": "Pictures in headings, tables and done lists render", "detail": "Images inside a heading, a -# subtext line, a table cell or a completed checklist item were shown as their alt text instead of the picture. They now render as pictures like everywhere else, in that block's own text style - and a quote's margin bar now spans the whole quote instead of stopping at 20dp."},
- {"title": "Creators, studios and voice actors open from every title page", "detail": "Tapping a face in a title's cast or crew rows, a studio credit, or a voice actor now opens their page everywhere a title opens - including a title opened from a notification and the recommendation preview, where those taps previously did nothing. A creator's or character's page now leads with a larger portrait: tap the artwork and it opens full screen, where you can pinch to zoom, double-tap to reset, and switch between Fit (the whole portrait) and Fill (the full-bleed crop). Cast portraits on a title page, a creator's posters and voices, and studio title cards are larger too."},
- {"title": "Theme songs load again, and Retry retries", "detail": "The Theme Songs rail asked AnimeThemes a question its API no longer accepts - two fields the service removed and one it turned into an enum - so every request was rejected and no title ever showed its songs, however often Retry was tapped. The request now matches the service's current schema (verified against it directly), and an unreadable answer takes the same retry path as a timeout instead of ending the request on the spot. Opening and ending themes should appear on titles that have them again."}
- ]
- },
- {
- "version": "2.9.7",
- "entries": [
- {"title": "Pull to refresh wears your figure now", "detail": "Settings > Interface > Pull to refresh picks how every list refreshes - a morphing expressive shape, a turning Sunny burst, a rolling Cookie, a blooming Flower, or an original pixel Cat, Dog or Ball - with a stage that plays the whole pull, refresh and settle before you choose. The pick is stored with your other appearance choices and applies on the next pull, on Home, the Library, your profile lists and the inbox alike, with no restart."},
- {"title": "One loader, drawn the same everywhere", "detail": "A few screens still drew the stock circular spinner while the rest of the app used the gated morphing loader. Those last bare spinners - in the inbox thread pages, a comment image placeholder and the recommendation shelf - now draw the same expressive indicator, which also stops with the Activity and respects Instant motion instead of turning forever in the background."},
- {"title": "The title page's top controls share one glass", "detail": "The back button and the search/actions capsule over a title's artwork wore different tints, hairlines and shadows, so they read as two unrelated materials over bright banners. They now share one glass treatment, and the actions capsule matches the back button's strength over any artwork."},
- {"title": "Theme songs keep every version now", "detail": "Openings and endings carried only the first version's file, so a show whose opening changed mid-season always played the first cut under the opening's name - and insert songs did not appear at all. Themes now keep every broadcast version with its own episode range, and inserts are listed beside openings and endings. Tapping a theme opens its detail: pick the version, roll over its episode coverage, choose the source - creditless cuts and resolutions are named, and the suggested one is marked - then play, in video or audio only when the file has a track."},
- {"title": "See all of a title's songs on one screen", "detail": "The Theme Songs row now counts openings, endings and inserts, filters between them, and its See all opens a browsing screen grouped by kind, with every performer's credit, episode coverage and spoiler marks. The play button still plays the suggested source straight away; the card opens the detail where the version and source can be changed first."},
- {"title": "Theme songs remember, and a failed ask is not an empty shelf", "detail": "Theme data now survives quitting the app - reopening a title paints its songs from the cache at once and refreshes in the background once a week, including titles AnimeThemes has no songs for, instead of asking again on every visit. A rejected or failed request no longer reads as 'no themes listed': the section keeps what it had and says the update missed, and transient errors retry politely, honouring the server's Retry-After when it sends one."},
- {"title": "The episode count stands beside the score", "detail": "The count used to sit in the grey metadata run between the release date and the country. On Stack, Split, Spotlight and Editorial it now headlines beside the score, measured so the two never run through each other and dropping to its own line when a column is too narrow for both. Design > Episode count colours it - poster ink, cover accent, paper or second ink - and sets an effect behind it (accent swatch, outline or glow), always drawn behind fully-drawn type so it stays legible on any platform. Banner keeps the count in its facts rail instead, once, and the metadata run no longer repeats it."},
- {"title": "How much story the poster shows is yours now", "detail": "Content > Synopsis gains a length choice - Fit the poster, Show more, or Everything - where Everything is allowed past a layout's usual line cap instead of resolving to the same count as Show more. The notes the recogniser lifts off the front of AniList's synopsis are now listed under the editor with their own toggles (warnings and spoilers marked), or a line saying none were found, and the editor itself grows to fourteen lines so the whole story is visible while editing."},
- {"title": "Spacing gains a fine-tune slider", "detail": "Design > Spacing keeps its Compact/Balanced/Roomy starting points and adds a Fine tune slider (70-130%) that multiplies them, applied in one place so margins and gaps finally move by the same amount - before, the same poster could have its margins moved twice as far as its gaps."},
- {"title": "Long stories stop on the line above the blocks below", "detail": "A synopsis set taller than the layouts' line estimate used to run straight on under the genre chips and crew credit, drawn over them. The estimate is now checked against the actual measured text and stops at the same floor the line count assumed. The same class of bug is fixed in Spotlight, where a wrapping status line could run up through the kicker, in Editorial's left column, where custom lines could take the genre chips' room, and in Banner's rail, where a fact value wrapped to a second line reached into the synopsis below it."}
- ]},
- {
- "version": "2.9.6",
- "entries": [
- {"title": "Sheets leave through their own animation now", "detail": "Closing a filter sheet with Apply, a sheet's close button, Back on a character or staff page, posting an activity, cancelling a comment, closing a message, and coming back from a tier-board share all removed the sheet from the screen on that frame, while swiping it away animated out. Every one of those closes now runs the sheet's exit first and unmounts it only when the exit has finished, so there is one way out of a sheet instead of two."},
- {"title": "Picking a tier no longer flashes the board", "detail": "Choosing a title in the tier search closed that sheet and opened the placement sheet in the same moment, so the board showed for a frame with no sheet on it; choosing a tier, or removing a title, cut its sheet away on the tap. The search sheet now leaves first and hands over as it goes, and the placement sheet settles out before the move lands."},
- {"title": "Instant motion means the inbox arrives all at once", "detail": "Notification rows staggered in one by one even with Instant motion on - the one entrance in the app that ignored the setting. The cascade now stands down with every other decorative delay when motion is set to Instant."},
- {"title": "Next Up's numbers no longer count past the answer", "detail": "The hero's three counts used the spatial spring, which overshoots on the expressive motion styles - a Plan of 12 could draw 14 in flight and then come back. They now count on the non-overshooting effects spring the shared counter already uses, so no frame of the count shows a number that was never true."},
- {"title": "A theme change stops rebuilding the whole page for a caption colour", "detail": "The emphasis colours behind hairlines, captions and tracks cross-fade with the theme, and the value they are published under changed on every frame of that fade. It was published as a static local, so the entire app underneath recomposed once per frame while the colours moved. Only the controls that actually read an emphasis colour redraw now."},
- {"title": "The demo button can no longer stack demos", "detail": "Tapping Explore demo a second time while the demo dashboard was still arriving pushed another copy of it, and Back then walked through identical dashboards that looked like nothing had happened. The hop now carries the same single-top guard as every other plain navigation in the app."}
- ]
- },
- {
- "version": "2.9.5",
- "entries": [
- {"title": "Two themes that are not a recolour", "detail": "Noir is a title card that stands without its picture: black board, one hot accent, corner brackets instead of a border, and a headline set tight. Zine is two flat inks on uncoated stock - a hard black frame, a registration cross, genre chips printed rather than tinted - with no gradient anywhere, which is the one thing every other theme relied on. The four existing themes were also within a few points of the same warm paper, so Magazine now uses a cooler newsstand white and its masthead finally has something to sit on."},
- {"title": "A Banner layout for posters that get cropped", "detail": "Stack, Split, Spotlight and Editorial are all tall, so none of them survived being cut to a wide card or a link preview. Banner spends its top two-fifths on one band of key art, washes it so the title stays legible over any cover, and sets three facts as a rail underneath. It is the fifth layout and the first one chosen for a shape rather than a mood."},
- {"title": "Set the headline apart from the body", "detail": "One slider used to move every line together, so a three-line title could only be rescued by shrinking the synopsis with it. There is now a second control for the headline alone, plus three starting points - Balanced, Quote card and Long title. Two more facts are available too: the episode length and the country of origin, which the title page has always shown and the poster could not."},
- {"title": "A tagline under the title", "detail": "The line under the title was filled from AniList's romaji or English spelling - a second name, not something you could write. The Words section now has a Tagline field for it, with a reset that brings the spelling back, and it stays with this title rather than being saved into a template."},
- {"title": "The controls can always be reached again", "detail": "Opening the controls and then not being able to reach the bottom of them was two bugs. The panel sized itself from the whole window and then added the navigation-bar inset on top, so on a short screen it ran past the bottom edge and carried its own scroll area off with it. It now takes its height budget from the dialog and subtracts the bar from it, and reveals from the bottom edge it is anchored to. Separately, the button that hid the controls also moved them: Customize used to exist only while the panel was closed. There is now one toggle in the status line, and it never moves."},
- {"title": "1080p, 2K or 4K, exactly as the tier list exports", "detail": "The Output tab now asks for a resolution the same way the tier board does: 1080p for phone screens and chat apps, 2K for retina phones and tablets, and 4K for monitors, TV walls and printing. The number is the file's longer side whichever way the poster stands, so a 4K landscape is 3840 x 2161 and a 4K story poster is 2160 x 3840. The export sheet and the status line name the resolution beside the pixel size, and the preview never reflows with it."},
- {"title": "A 4K export writes a 4K file", "detail": "Picking 4K used to write a smaller image and apologise for it in the sheet: the memory guard was 16 megapixels, which is under 4K, so the size the reader chose was quietly reduced. The ceiling is now the tier exporter's 32 megapixels, which every size the studio offers fits inside, so the size printed above the Export button is the size written to the gallery."},
- {"title": "The shape and the resolution are separate choices", "detail": "Square, Portrait, Story, Landscape and Custom used to carry their own pixel width, so there was no way to make a 4K square and Landscape could not be exported at 1080 at all. A shape is now a ratio and the resolution sets its size, which means any shape can leave at any of the three. Landscapes are 16:9 rather than a fixed 1920-wide file."},
- {"title": "A saved poster comes back the size you saved it", "detail": "A design now remembers its shape and its resolution separately, so a custom 1600 x 2000 poster saved at 4K returns as 1600 x 2000 at 4K instead of writing 4K into its text fields. Designs saved before this update open at 1080p in the shape they were drawn with."},
- {"title": "Tall posters stop losing their last lines", "detail": "Spotlight was clipping custom lines below the artwork and Editorial could push the crew credit off the bottom of a long synopsis. Both columns now measure what they are about to draw and fit it inside the poster instead of overflowing it."}
- ]
- },
- {
- "version": "2.9.4",
- "entries": [
- {"title": "A poster for every title, built from the page you are reading", "detail": "The Nova page's top-right pill and the first row of Extras now open a poster studio that draws the title you are looking at: its artwork, name, score, genres, facts, crew and your own lines, laid out as one image. It reuses what the page already loaded, so it opens instantly and asks AniList for nothing, and whatever the metadata does not have - a synopsis, a score, a crew - is left out rather than printed as a placeholder."},
- {"title": "Four themes and four layouts, and they are not tints", "detail": "Minimal prints the page in ink on paper, Cinematic lets the key visual own the frame, Colorful takes its accent from the cover, and Magazine sets a masthead over a two-column spread. Each of the four layouts - Stack, Split, Spotlight and Editorial - rearranges where the artwork and the words sit, with alignment, spacing and one text-size control over the top."},
- {"title": "Every element on or off, and a genre you would rather not show", "detail": "Design, Content and Output tabs switch each part of the poster individually, hold a genre to hide it and tap it to bring it back, and let you rewrite the title or the synopsis for this poster alone. Paragraphs are stored exactly as typed, so a sentence being edited is never stored half-written and a cleared synopsis stays cleared."},
- {"title": "Save a look and use it on the next title", "detail": "A look can be saved as a template and re-applied, renamed, updated or deleted. A template keeps the design and your own text lines and deliberately not the title, the synopsis or the hidden genres, so applying it to another anime fills in that anime's own facts instead of the last one's words."},
- {"title": "Square, Portrait, Story, Landscape or an exact size", "detail": "The file is drawn at the size you choose - up to 4096 px a side and 16 megapixels, with both sides scaled together past that so the shape never changes - never captured from the preview. Save it into Pictures/AniSequel through MediaStore, without a storage permission, or hand it to the system share sheet."},
- {"title": "The look you build is remembered, and this title's words stay with this title", "detail": "Theme, layout, alignment, spacing, size and element switches come back on the next title and after a restart. A rewritten title or synopsis and a hidden genre belong to that one title. The tier board and the poster studio now share one image delivery path, so the gallery save and the share sheet cannot drift apart."}
- ]
- },
- {
- "version": "2.9.3",
- "entries": [
- {"title": "Filters always reach the deck", "detail": "The filter sheet keeps its Apply button pinned below the scrolling rules, so a long list on a phone can no longer leave a selection made but never applied. A regression test now pins that applying a format filter narrows the deck itself, not only the matching-pool count."},
- {"title": "Next Up's hero numbers take the stage", "detail": "Planned, Undecided and Decided are now centred on one rail inside the hero, with larger numbers that count up using the deck's spring and an accent for the titles still waiting. The old row was start-aligned and packed into small pills, which made the most useful numbers on the page read like metadata."},
- {"title": "Date filters ask for one clear date", "detail": "Aired or published dates are now a single From or Until choice instead of two edge buttons that looked like an arbitrary range. The control shows Any date until you pick one, offers a Clear action, and opens the calendar on the active edge or today without selecting a date for you. Only dates inside the current Planning pool's range are selectable, and the chosen day is clamped, so an Until date can no longer land before the pool starts and produce an inverted range."},
- {"title": "Swipe directions match the buttons, and the deck glows", "detail": "Left is now Not Interested, right is Save, and up is Queue, matching the red, green and centre action buttons. The stamp and the edge of the deck answer the drag: red gathers on the left, green on the right, and the theme's primary rises from the top as the release threshold gets closer."},
- {"title": "Loading has a shape, and cards read better", "detail": "Home, collections, the deck and the picker share a poster-stack loading state that names the anime or manga list being read instead of leaving a bare spinner on the page. Discovery cards get a top scrim behind their chips, a labelled score badge, an About panel with an accent rule, and a Full info pill, while keeping the whole card as one tap target."},
- {"title": "Opening a collection no longer crashes", "detail": "Saved, Next Queue and Not Interested rows now use a Bundle-safe key for the lazy list. Compose validates item keys when it saves scroll state, and the domain DiscoveryKey data class is deliberately neither Parcelable nor Serializable, so opening any collection with a row threw \"Type of the key DiscoveryKey(...) is not supported\" before the list could draw. The key keeps the media type as well as the id, so an anime and a manga with the same AniList id remain two different rows."}
- ]
- },
- {
- "version": "2.9.2",
- "entries": [
- {"title": "Dates, popularity and exclusions join the deck filters", "detail": "Planning titles can now be narrowed by exact release or end date, by AniList popularity, and by genres or tags the reader wants to exclude. Year, genre (any or all), score, format, status, length, season and studio rules remain, and every option list is built from the real pool. Only complete AniList dates are date-filterable; a partial date is reported as missing instead of being treated as January 1."},
- {"title": "A card says what it is, and one tap opens the full page", "detail": "Every card now carries a short About synopsis and a Full info footer, and the whole card is one tap target for the shared detail sheet. The nested More control is gone, so a tap cannot mean two things and the description cannot push the deck's action buttons off a small screen."},
- {"title": "Swiping and picking feel immediate", "detail": "The deck follows a drag in one state update instead of launching a coroutine for every pointer event, snaps back with the shared spring, and fades and scales each new card in. Background stack cards draw only their posters, the picker card gets the same entrance, and the filter sheet counts results off the main thread while wide ranges stop allocating a tick for every value."},
- {"title": "Next Up keeps the right list, works offline and refreshes after an AniList write", "detail": "The undo notice now carries its media type, so switching between anime and manga cannot reverse a decision on the other list. Saved, Next Queue and Not Interested stay reachable when the Planning fetch fails, a refresh that fails leaves the loaded deck in place, a Planning change made in the detail sheet refreshes the deck, a refresh requested during a load runs after it, and an empty picker offers filters or collections instead of a button that cannot succeed."}
- ]
- },
- {
- "version": "2.9.1",
- "entries": [
- {"title": "Next Up turns your Planning list into a deck", "detail": "Others now opens Next Up: a full-screen deck drawn only from the signed-in viewer's own Planning list. Swipe left to save a title for later, up to add it to the next queue, or right to set it aside; the same three actions are available as labelled buttons for readers who do not use gestures. A decision is stored on the device and never edits the AniList Planning entry."},
- {"title": "Anime and manga share one discovery engine", "detail": "The deck, picker, filters, collections, persistence and navigation are one implementation. An adapter seam supplies only what genuinely differs - the card facts, the filter rules and the detail page - so anime and manga cannot drift into two features. Their AniList ids collide, so every decision carries its media type and the two pools are never mixed."},
- {"title": "Every Planning page is fetched, and a partial list is never shown", "detail": "Next Up uses a Planning-only AniList query with the synopsis, tags and studio data the cards and filters read. It follows the server's hasNextPage until the list ends. A page that fails fails the whole read instead of leaving a shortened Planning list that looks like titles were deleted."},
- {"title": "Filters explain an empty deck instead of just emptying it", "detail": "Genre (any or all), tag, year, score, format, release status, episode or chapter count, season and studio rules are built from the real Planning pool. When a combination matches nothing, the panel shows concrete relaxations with the number of titles each would actually restore. Missing scores and counts are called missing, not treated as zero, and are included only when the reader chooses to include them."},
- {"title": "Saved for Later, Next Queue and Not Interested persist per account", "detail": "The three collections are stored separately for every account and media type, so switching accounts cannot show another reader's saved titles. Next Queue can be reordered, rows can move between collections or return to discovery, and a title that later leaves Planning keeps its decision with a clear 'Not on Planning' label. Undo restores the previous collections, queue order and picker session."},
- {"title": "The random picker follows your queue or surprises you", "detail": "Next in Queue deals the next queued title in the order the reader set; Surprise Me draws uniformly from the undecided Planning pool. Neither repeats a title in a session, both respect the active filters, and starting over keeps the last card from being dealt twice in a row."},
- {"title": "The shared info page opens over the deck", "detail": "Tapping a card opens the same detail sheet used by the Library, Search and profiles, including seasons, relations, studios and AniList actions. It is a dialog, so the deck position, filters and section are still there when it closes."}
- ]
- },
- {
- "version": "2.9.0",
- "entries": [
- {"title": "The landscape player fills the screen", "detail": "Making a theme fullscreen used to keep a title row above the picture and a transport strip below it, so the 16:9 frame was measured against what was left and arrived smaller than the phone could show. The theatre now gives the whole display to the picture and floats its chrome over it; the platform letterboxes the stream, which is the largest picture the screen can hold."},
- {"title": "The controls get out of the picture, and a tap brings them back", "detail": "In landscape the title row and the transport fade out a few seconds after the theme starts, leaving the picture alone. Tapping anywhere on it shows them again, pausing always brings them back, and touching the timeline restarts the countdown so the bar cannot disappear mid-drag. The portrait sheet keeps its transport directly under the picture, where it is never in the way."},
- {"title": "The poster's second colour now keeps the whole app", "detail": "The title page already sampled a cover's second hue for its tertiary colour, but the scheme that outlived the sheet was built from the dominant colour alone - so closing a title quietly replaced the poster's other colour with Material's synthetic +60 neighbour everywhere else. The kept colour now stores its companion hue, and the app-wide scheme is built from both, so the chips, the progress and the surfaces on every other screen stay in the palette the sheet showed."},
- {"title": "A kept scheme is built once for both modes, and the page keeps the show's hue", "detail": "Light and dark no longer build the same six tonal palettes twice: one palette set answers both modes, so every tone they share is solved once instead of twice whenever a cover arrives. The title page's neutral correction is also a chroma scale in HCT rather than an sRGB blend toward the app's blue, which keeps the cover's hue and contrast while removing the same fourteen percent of saturation that made its cards fight the artwork."}
- ]
- },
- {
- "version": "2.8.9",
- "entries": [
- {"title": "The trailer opens on YouTube, not in the app", "detail": "The in-app trailer player is gone. Tapping the trailer card or the Extras row now hands the video straight to the YouTube app, or to a browser when the app is not installed. The player it replaces was a WebView around YouTube's embed, and it could report ready, play sound and leave the frame black - a failure no retry fixed. When AniList's trailer is not a YouTube video, the same tap searches Google for it instead, so the control never leads to a black window."},
- {"title": "The trailer player's code is deleted, not left behind", "detail": "The wrapper page, the WebView factory, the controller, the reducer, the transport and the viewer dialog are removed, along with the tests that pinned them. YouTube's own app is the player now, which also removes the app's only JavaScript-enabled WebView. The theme-song player is untouched."},
- {"title": "The theme player opens on the right track and shows what it is waiting for", "detail": "A replay no longer re-reads the stream's header: the codec answer is kept for the session, so a theme opened a second time starts on the track this device already proved. The first open now waits on the theme's own artwork under the app's loading indicator instead of a spinner over black, and a video the player refuses hands over to the audio track without a second tap."},
- {"title": "The picture fits the theatre and the rail keeps its artwork", "detail": "In landscape the video frame takes only the height left above the transport, so a 16:9 picture can no longer push the controls off the bottom edge, and the pause control is the app's own glyph instead of a circle inside a circle. The theme rail keeps the artwork it already has when the page's banner arrives, so a better image is a repaint rather than a refetch that flashes the loading skeleton."},
- {"title": "A kept colour is stored as one colour, not two spellings", "detail": "The poster colour is normalised before it is written, so the lowercase copy AniList sends and the uppercase copy the cover reader writes are one value instead of two. The retention bookkeeping compared those strings, which let one colour count twice: the marker could fail to describe the accent it wrote, and an accent set in another spelling could leave the anime's claim on it. Picking a colour now always takes the accent back, even when it is the exact colour a show kept, and the poster-colour card names the kept hex as well as the live one."},
- {"title": "A guessed colour never replaces the colour you kept", "detail": "Retain keeps what you were looking at. A title whose artwork yields no colour and whose AniList entry has none either still previews the brand blue while its sheet is open, but that guess no longer claims your accent, so closing the sheet leaves the show colour you kept alone instead of replacing it with a blue no cover ever had."}
- ]
- },
- {
- "version": "2.8.8",
- "entries": [
- {"title": "The trailer is Dantotsu's own player", "detail": "The trailer's player is now ported from Dantotsu, with its maintainer's permission: the same document, the same fill-the-frame scaling, the same muted start, the same seamless loop and the same ten-second fallback when YouTube's script never arrives. The app's transport still owns seek, mute, the clock and the reason a video was refused, and the page is loaded under the app's own origin rather than YouTube's, which is what keeps embeds from being refused."},
- {"title": "The theme song's audio engine is Dantotsu's too", "detail": "Audio-only themes now play through Dantotsu's MediaPlayer setup - music audio attributes, the same prepared, completion and error handling, and the same stop-then-release order - so a finished track, a dead link and a closed player behave the way they do in Dantotsu. The video path stays this app's own surface, because Dantotsu hands it to a separate mpv Activity this app does not have."},
- {"title": "The reused code is recorded, and the licence it needs is named", "detail": "THIRD-PARTY-NOTICES.md lists every file that came across, the commit it came from, what was adapted and why. That code is GPLv3-based (UPL 1.0), so the project's licence has to follow it before this can ship; the notices file says so plainly instead of changing the licence quietly."},
- {"title": "Theme songs get a real player", "detail": "The theme dialog now drives both tracks from one transport: play and pause, ten-second jumps either way, a draggable timeline and elapsed/total clocks, the same in the portrait sheet and in the theatre. The platform MediaController the video stage used to attach is gone, and an audio-only theme is scrubbable instead of offering a single play button. The header also spells out which half of the show is playing - Opening 1, Ending 2 - rather than only the OP1 badge."},
- {"title": "A theme song stops when the screen does", "detail": "A dialog is not a destination, so the platform never stopped it: a theme kept playing behind the home screen and behind the title page. The player now reads the Activity's lifecycle, pauses its own video or audio when the app leaves the screen, and does not restart it on its way back - the play button is still the reader's. Switching a theme to its audio track, or opening another theme, stops and releases the previous player instead of leaving a second one sounding."},
- {"title": "Fullscreen keeps the trailer playing", "detail": "Entering fullscreen used to leave one composition and enter another, which built a brand-new WebView and restarted the trailer from the beginning in it. The stage is now a single movable composition, so the same player - and the same page - moves into the full-screen frame at the frame it was on."}
- ]
- },
- {
- "version": "2.8.6",
- "entries": [
- {"title": "The watch-time estimate can be hidden where it is shown", "detail": "The info page's palette editor now has an Estimated time watched switch beside the backdrop controls. Turning it off hides the line and its progress bar immediately without touching the stats strip, the progress card or the rest of the page; Reset turns it back on with the rest of the appearance defaults."},
- {"title": "The estimate is centred, with the series total and an episode bar", "detail": "Estimated time watched now sits in the middle of the card with a bar showing how much of the announced episode count the viewer has watched, and a caption such as 2h 41m of 4h 48m. A series AniList has not given an episode total draws no bar at all, so the page never shows an empty denominator or a full bar invented from a missing length."},
- {"title": "Recommendations keep loading at the end of the row", "detail": "The AniList recommendation row used to stop after the twelve edges carried by the detail response, with no way to see the rest. Reaching the end now asks for the next page and appends it in the same rating order, with a card at the end that shows loading and offers Try again after a failure. Page two follows the same namespace, self and adult filters as page one, and duplicates are dropped."}, {"title": "About & support ends with a way to help the project", "detail": "The bottom of Settings > About & support now asks whether the reader wants to help the developer, with a single Star AniSequel on GitHub button. It opens the repository in the browser, where the Star control lives, rather than pretending to star the project without the reader's GitHub session."},
- {"title": "My Entry no longer leaves the Comments page underneath it", "detail": "On a title page, tapping My Entry while the Comments tab was open used to draw the editor over a still-composed thread; dismissing the editor uncovered the thread again even though the reader had moved on. Choosing My Entry now closes the Comments page first, the same way choosing Info does."},
- {"title": "Comments cannot follow a relation onto the next title", "detail": "The Comments layer was remembered against the host's current subject instead of the page the title window was drawing. During the frames after a relation was opened, the two could disagree, and the layer could survive the hop and appear over the next title. It now follows the page actually on screen, like the appearance editor already did."},
- {"title": "Opening a studio no longer leaves the title page on top", "detail": "The notification media page passed its studio callback straight through, so the studio route was pushed behind the detail window and the reader kept seeing the notification's title page. The detail window now steps aside for the handoff and returns when the reader comes back from the studio."},
- {"title": "The fullscreen collapse button points in again", "detail": "The glyph that leaves fullscreen put each arrowhead in the outer corner and ran the shaft from the centre out to it, so at button size it still read as the expand picture with its brackets swapped. The shafts now start at the corners and the four heads sit at the centre end, pointing inward; a source test fails if an outward head comes back."},
- {"title": "About and Dreamy stop borrowing another icon's picture", "detail": "The About shelf wore a half-circle contrast mark, which reads as a brightness control, while Dreamy was Floaty's three shrinking dots drawn smaller. About now uses the info mark, Diagnostics takes the warning triangle so two rows on the same page do not match, and Dreamy is one long arc with a single dot still travelling on it."},
- {"title": "The info page's close is a clean cross", "detail": "The close control on the title hero draws at 19dp inside a translucent circle, where the filled Material X closes its two bars into a knot that reads as a shape inside the button. The info page now uses a two-stroke round-capped cross, and the docked bar uses the same glyph so the control does not change shape as the page scrolls."},
- {"title": "The info page stops animating after its opening", "detail": "The hero's poster and title were faded and lifted a second time on top of the page's own entrance, and every section first reached while scrolling started its own fade-and-rise. The lockup now belongs to the page entrance, sections first composed after the list leaves the top start settled, and the lockup fades as the docked bar takes over."}
- ]
- },
- {
- "version": "2.8.5",
- "entries": [
- {"title": "Progress and status are editable on the info page", "detail": "A tracked title now carries a My Entry card under its hero with a status picker, a step down and a step up, and the actual count it writes - 7 watched, 9 / 12 watched, 15 read or 15 / 30 chapters read. A title whose total AniList has not announced still steps one unit at a time and says why there is no denominator instead of printing 7 / 0. A manga keeps its volume progress, the full editor is one tap away, and read-only or signed-out pages draw no controls at all."},
- {"title": "Quick edits and the full editor cannot overwrite each other", "detail": "Each tap updates the count immediately, then one serialized whole-entry save carries the change, so rapid taps collapse into the latest value rather than racing. A save that fails rolls the card back to the confirmed entry and reports the failure. While My Entry holds staged changes the quick controls stay disabled and point there, because merging two edits the reader cannot see would commit fields they never sent."},
- {"title": "The summary now estimates time watched", "detail": "Watched episodes times the episode runtime, drawn under the stats strip as Estimated time watched - 24m, 1h, 2h 41m or 28h 15m. It follows a quick edit immediately and is hidden when the runtime, the viewer's progress or a known positive count is missing, and on manga."},
- {"title": "Library ratings use the account's own scale", "detail": "A score of 8 on a ten-point account was printed as a bare 80, and the card's percent sign made it look like an eighty-percent community average. Personal ratings on the Library grid, the list and table rows, borrowed profiles and the Settings preview now print the owner's denominator - 8/10, 80/100, 8.5/10, 4/5 or 2/3 - and a decimal 8.5 is no longer rounded to 9. The editor already knew the scale; the list query normalises scores to 100, so the cards now read the account's score format from the profile response they already load. The community average keeps its percent sign, because that is the only number on the card that is a percentage."},
- {"title": "Recommendation covers are posters again, and titles are not clipped", "detail": "The recommendation row on a Nova title page clipped the whole card to a 14dp curve. At poster width that made the cover look like a capsule, and the same clip shaved the second line of the title at the bottom corners. The artwork now keeps a normal 10dp poster edge, only the artwork is clipped, and the title sits just inside the card edge so no glyph is cut."},
- {"title": "Theme songs open where you tapped them", "detail": "The theme player used to force landscape for every video theme the moment it opened, before the reader had asked for it. It now opens in the portrait sheet, and the fullscreen control is the only thing that turns it sideways. Closing still restores the rotation setting the device had before the player opened."},
- {"title": "The maintainer is no longer listed as a helper", "detail": "The Credits page and the README put orintarotsumugi beside the people who helped around the app, even though the same card called them the creator and maintainer. Both now have a Maintainer section above Contributor and Helpers, and the app's card names the role directly. Aayush and RyanYuuki remain under Helpers, where they belong."}
- ]
- },
- {
- "version": "2.8.4",
- "entries": [
- {"title": "The trailer plays on its first visible frame", "detail": "The player used to stay invisible until the page had finished loading, and a WebView that is hidden while Chromium builds its video surface can play the audio over a black picture. The trailer view is now visible from the first frame it is attached, with the loading ring drawn as a sibling above it, and the transport unlocks on YouTube's own ready event instead of on a page load."},
- {"title": "The trailer controls are the app's, and fullscreen rotates", "detail": "Play, pause, ten-second skips, mute, the timeline and fullscreen are one native bar under the picture; YouTube's own controls stay off so there is one answer to each tap. The timeline follows a four-value snapshot from the page, and fullscreen rotates only the player's dialog, restores the reader's orientation on close, and never composites the native video view."},
- {"title": "A refused or frozen trailer says what happened and offers a way out", "detail": "A video the owner blocked, a missing referrer, a dead renderer and an offline phone now have separate messages and retry rules instead of the same silent frame. The watch page stays out of the player, external pages open in the browser or the YouTube app, and closing the dialog pauses the page before the exit animation starts."}
- ]
- },
- {
- "version": "2.8.3",
- "entries": [
     {
-     "title": "The theme song plays landscape and saves to your phone",
-     "detail": "A video theme opened in a portrait sheet with a 16:9 picture inside it, and there was no way to keep a song. The player now opens wide and rotates the window itself, so the video fills the screen; closing it - or backing out of it - puts the rotation setting back the way it was, and an audio-only theme stays portrait because there is no picture to widen. A download button saves the track you are listening to into Downloads/AniSequel, named after the opening or ending, the song and the performer, with the CDN's own extension instead of a guess, so the file plays wherever you take it."
+      "version": "3.0.5",
+      "entries": [
+        {
+          "title": "Poster Studio rebuilt on a measured layout engine",
+          "detail": "The poster renderer used to measure text by drawing it and rewinding, which printed titles and scores two to six times and let lines run off the page. It now measures every string first, lays the poster out once as a plan, and paints that plan - so the preview and the exported file are the same design, and nothing is drawn twice."
+        },
+        {
+          "title": "Every layout keeps its copy at every size",
+          "detail": "Split is a true side-by-side again, Stack and Editorial size their artwork around the measured headline instead of squeezing the synopsis into whatever was left, and Banner and Spotlight fit their titles to their bands. Long titles shrink to fit instead of being cut off, and the synopsis gets real lines back on tall frames."
+        },
+        {
+          "title": "Saved templates show what they actually look like",
+          "detail": "Template rows used to show a hand-drawn schematic of colours. They now render a miniature of the real poster - the same renderer, the same title - so a template list reads as the posters each one would make."
+        },
+        {
+          "title": "A bigger preview, and exports that match it at 4K",
+          "detail": "The preview now gives the poster more of the screen and lets the settings panel scroll instead. Exports are planned at the same size as the preview and scaled by the renderer, so a 4K file is the design you saw, enlarged cleanly - notes, gaps and all."
+        }
+      ]
     },
     {
-     "title": "The trailer player now says why nothing appeared",
-     "detail": "An offline phone, a refused connection or an error page used to leave the trailer as an empty frame until the timeout fired, and then the message blamed YouTube for not answering - about a device with no network. A page that never arrives is now reported the moment the main frame fails, with a retry beside it. Errors inside the player itself (an ad, a poster, a measurement request) are ignored, because those failing is not the trailer failing."
+      "version": "3.0.4",
+      "entries": [
+        {
+          "title": "The logo changes everywhere it honestly can",
+          "detail": "A saved custom logo now also refreshes the About screen the moment you come back from the logo editor — it used to keep showing the default logo until the app restarted. The logo screen also says plainly what Android allows: an app cannot redraw its own home-screen icon, so the launcher icon stays AniSequel's default, and the home-screen shortcut (kept, and still refreshed whenever your logo changes) is how your picture reaches the home screen instead."
+        },
+        {
+          "title": "Pull to refresh previews when you tap, and stops overlapping",
+          "detail": "Tapping any style button now replays its preview — including the style already selected, whose one-shot preview used to play unseen below the fold and then appear to do nothing. The preview pill no longer draws over the top of its stage, the style buttons sit grouped on their own surface with room around them instead of crowding the neighbouring rows, and the stage caption points at both ways to watch again: tap the stage, or tap a style."
+        },
+        {
+          "title": "Info page fixes: parallax gaps, copied-title timing, and flights between titles",
+          "detail": "Scrolling a title's page no longer opens a flat strip along the top of the hero artwork or the page backdrop: the parallax scale now grows with the drift it has to cover instead of running out partway through the collapse. Copying the title again while its confirmation is still showing restarts that confirmation's window instead of letting the first copy's timer hide it. The theme songs retry button stays wired to the title on screen after following a relation, and opening a poster from a relation now flies from the poster you tapped, with the page entrance held until the picture lands - the flight used to keep serving the first title it ever opened."
+        },
+        {
+          "title": "Tier lists export dressed, and the tray floats",
+          "detail": "The tier export sheet now dresses what it renders: the poster studio's theme choice arrives as six papers (AniSequel, Paper, Noir, Porcelain, Midnight, Sakura), ten background colours whose inks re-derive to stay legible, and row-colour presets (Yours, Classic, Pastel, Neon, Mono) — with a live preview sampled from the same palette the exporters draw with, so the card you approve is the file you get. The default AniSequel paper is byte-for-byte the old hard-coded one, so nobody's export changes unless they pick. Exports also come as SVG now: the same board and style as a vector document with the posters embedded (JPEG at twice tile size, capped), text still text, saved to Download/AniSequel or shared — the PNG quality picker leaves the sheet when SVG is picked, since resolution means nothing to a vector. The unranked tray floats as an inset card with a hairline border and a handle pill, folds to its header from the chevron (the board's bottom rows come back; the choice survives rotation, not leaving the list), fades its posters at both ends, and scrolls itself while you hold a dragged poster near an edge. Dragging ticks at every seam — row boundaries and the slots between neighbours — and confirms a landing on release. The tray's drop occlusion is now measured from what is actually drawn, float gap and collapse included, instead of a constant sum that had already drifted from the tray it described. The background swatches are full-size radio targets for touch and screen readers now, and the tray's posters fold inside the card instead of sliding out of it."
+        },
+        {
+          "title": "The poster studio's bottom is reachable, and its text stays on the page",
+          "detail": "With the controls minimized, the studio's status line and its Customize button used to sit at the very bottom of the screen - under a three-button navigation bar, where they could neither be read nor tapped. The dialog now owns the navigation inset once, below both states, and sizes the panel from what a short window actually has: on a small or split screen the poster shrinks instead of the panel's foot and scroll area being carried off the bottom. Inside the drawing, the layouts measure their headline before they size the picture, so a long title on a short page gives up title lines instead of running the score and credits past the bottom edge; Editorial's picture shrinks to fit its score row instead of the score being printed over the picture, and Banner's title can no longer be drawn above the top of the poster. The controls get the same care: four-option chip rows wrap two to a row so long labels stay on one line, lifted synopsis notes stack their chips above the sentence they describe instead of squeezing it into a sliver, theme cards show a miniature of the poster each theme draws with equal heights, and the chip flows breathe at 8dp between rows. Held sideways or split-screen, the studio now fits the window by shrinking the poster rather than clipping its top bar off the top of the screen."
+        },
+        {
+          "title": "Profile counts open the list they count",
+          "detail": "Tapping the Anime or Manga count at the top of a profile now opens that person's list on the half you tapped. On somebody else's profile it switches to their List tab already scoped - tap Manga and you land on their manga, not on the default anime view with the wrong label over it. On your own profile, where there is no borrowed list tab, the count goes to your Library page scoped the same way (the tile writes the type before switching tabs, like the dashboard's list shortcuts). The tiles keep their look; they are buttons now, with the same count and label read aloud. In the demo they stay inert, since there is no list to open. Coming back to the list through the tab bar keeps the type you picked inside it, instead of snapping back to the half you first tapped."
+        },
+        {
+          "title": "Banners bend at the extremes, and shelf dragging sticks",
+          "detail": "Adapt banner mode grew soft knees. It used to follow the uploaded picture exactly, which meant a wide 4:1 banner became a 90dp sliver and a vertical upload became a tower taller than the screen. Now ordinary ratios still pass through to the picture's own height, but past the knees the excess bends instead of breaking: panoramas stay short headers, vertical art stays tall, and neither becomes a sliver or a tower - at any screen width, on any profile, without touching the layout setting. The Landscape, Square and Portrait presets are unchanged and still exact. Also fixed: dragging a Home shelf in Settings > Interface > Nova home scrolled the page instead of moving the row. The rows are now keyed on the shelf they belong to, so a swap no longer restarts the drag halfway, and the page's own scroll steps aside while you drag - the row sticks under your finger, upward included, and ticks as it crosses each neighbour."
+        }
+      ]
     },
     {
-     "title": "Fullscreen in the trailer rotates and comes back",
-     "detail": "Tapping fullscreen in the embed handed Android a video surface that filled a portrait window. It now rotates the window to landscape while that surface is up, restores your own rotation setting when it closes, and keeps the browser process alive under memory pressure instead of letting it be dropped mid-video."
+      "version": "3.0.3",
+      "entries": [
+        {
+          "title": "The poster's colour stays richer",
+          "detail": "The retained theme now averages the poster's winning colour region instead of taking one sampled block, so the colour you keep is the artwork's real average rather than whichever block the sampler happened to land on. A gradient's second hue is recognised as the neighbourhood it covers instead of losing to a single bright speck, neon covers are reined in so the primary stays rich instead of garish, and the tinted surfaces finally follow how vivid the poster actually is instead of sitting at one flat strength for every title."
+        },
+        {
+          "title": "Storage bars wiggle now",
+          "detail": "The Device management cover-cache bar and every row of App files & cache now draw as Material 3 wavy progress worms instead of flat lines, each in its kind's colour - kept, cache or temporary. The worm springs to its new length when the ceiling changes or temporary files are cleared, and the cover-cache worm turns error red when the cache is completely full."
+        },
+        {
+          "title": "The list-refresh slider wiggles under your thumb",
+          "detail": "Library > List refresh (and the same picker in first-run setup) keeps its travelling wave, and the thumb now answers the touch: it springs larger while held and pops on every interval stop you cross, kicking the wave taller for a beat, then settles back with the shared expressive spring when you let go."
+        },
+        {
+          "title": "Rankings say what they are ranked in",
+          "detail": "AniList sends up to six rankings per title - rated and popular, all-time, for the year, and for the season - but its context words repeat for the year and season scopes, so the info page could show two identical highest rated pills with no year or season on either, and the first four in the provider's order quietly dropped the season ones. Every ranking now carries its scope - all time, its year, or its season and year - the pills and the stats drawer order all-time first, then the season it aired in, then the year, and the full set is asked for including the format each ladder is ranked within."
+        },
+        {
+          "title": "Make the logo yours",
+          "detail": "Settings > Look & layout > App logo is a new screen for your own picture. Pick any still image, drag and pinch it inside a circle or square guide, and save: the in-app logo changes immediately, on the new screen, in About and everywhere the logo is drawn, with no restart. The Add home-screen shortcut button also places a matching icon with your cropped picture on your home screen - Android keeps the original icon too, and some launchers let you hide it. Everything stays on this device, GIFs are turned away with a message, and any image that fails to read or save leaves your previous logo untouched, with the default AniSequel logo always one tap away."
+        },
+        {
+          "title": "Your GIF can pull to refresh",
+          "detail": "Settings > Interface > Pull to refresh gains a My GIF figure. Add any animated GIF of your own (or pick Wagri or Rintaro, the two bundled figures), and it plays inside the same small pill every list refreshes with — never full-screen, never pushing the list around. A GIF size slider shrinks or grows it between 40% and 100% of the pill, and the preview stage above the picker plays the exact size you chose. The GIF is checked before it is kept (real GIF bytes, at most 20 MB and 2048px a side) and copied into the app's own storage, so a bad pick changes nothing and the previous figure stays; removing it falls back to the morph. Instant motion and a backgrounded screen still draw the still morph instead of animating."
+        }
+      ]
     },
- {
- "title": "The theme rail says whether it is loading, empty, or broken",
- "detail": "Openings & Endings had one way to be absent: no cards. A title with no themes, a request still on its way and a request that timed out all drew the same nothing, and the timeout was cached as if AnimeThemes had answered with an empty list, so a retry inside ten minutes never left the device. The rail now shows three card-shaped placeholders at the cards' own height while the request is out, a line with Retry when it fails, and nothing at all when AnimeThemes really has no themes for the title. A failure is no longer stored, so Retry reaches the service the moment it is tapped."
- },
- {
- "title": "The trailer opens on a warmed player and survives a crashed renderer",
- "detail": "The in-app trailer used to build its first connection only once the embed asked for it, which is the slowest part of a cold open on a phone. The wrapper page now preconnects the player, the API and the poster hosts before the embed is parsed, and the hidden web view keeps a frame ready instead of being treatable as nothing to draw. If Android's browser process is killed under memory pressure mid-trailer, the last picture used to freeze with every script gone; that is now a stated failure with an explanation and a retry, and playback state has one more way to be wrong instead of a still frame."
- },
- {
- "title": "The info page does less work per frame",
- "detail": "The title page redraws as it scrolls and again whenever the themes arrive, and it was quantizing the cover into a colour scheme on every one of those passes. The poster, both cover colours and the scheme built from them are now worked out once per title, so a scroll frame reads them instead of quantizing the artwork again. The rail also has one state object instead of a list refreshed on every arrival, so the page redraws its items once when the themes land rather than on every pass in between."
- }
- ]
- },
+    {
+      "version": "3.0.2",
+      "entries": [
+        {
+          "title": "Sheets slide away the way they arrived",
+          "detail": "Two trays left by disappearing instead of sliding down. Saving a poster closed the export sheet in a single frame under its own scrim; it now settles down first and the confirmation follows. Tapping a face in a likers tray also blinked the tray out before opening the profile - it hides first now, then walks. The notifications host had the twin bug: it never cleared the tray at all, so coming back from someone's profile reopened the tray you had already answered. Both hosts share the one dismissal settlement now."
+        },
+        {
+          "title": "Transitions stop flashing, jumping and losing your place",
+          "detail": "A whole-UI audit of screen transitions, twelve fixes. A new search answer flashed one frame at the old scroll position before the reset landed - the grid state is keyed on the answer itself now, so its first frame is its top one. The login tabs sprang the measured height between two different-height cards, dragging everything below the swap; they cross-fade in place like every other tab switch in the app. The poster studio's control tabs composed at the previous tab's scroll offset for a frame before an effect scrolled them back. Rotations stopped losing places: the dashboard's API-recovery overlay, the onboarding walk's per-step scroll, and the theme-song sheet's scroll (lyrics and version chips) all survive a turn now, saved instead of remembered. Lists that change under you animate their rearrangement instead of popping: hidden or arriving messages, posters placed from or removed from the tier tray, the continue-watching rail on refresh, appended recommendations, the followers/following lists, and the likers tray's rows as they land."
+        },
+        {
+          "title": "The smallest tap targets got bigger, drawings unchanged",
+          "detail": "Four controls were under the 48dp touch floor, and three of them sat next to a bigger control that swallowed the miss. The joke pill's favourite heart (36dp), the comment composer's reply-target clear chip (40dp), and the theme-song play buttons on the info page (38dp) and in the browser (40dp) now carry a full 48dp target around the same glyph - a slightly-off thumb used to fall through to the card body and open the detail sheet instead of playing. And a title page opened from the Studio screen now survives a rotation: its id is saved beside the sheet and re-resolved from the filmography, instead of the turn closing the page outright."
+        },
+        {
+          "title": "Settings buttons and previews audited",
+          "detail": "A pass over every Settings page, preview card and button fixed a dozen small faults. The notification permission card's Allow/Send-test buttons were sized by their labels and could overflow the card on a narrow phone at a large font size; they now share one measured row like every other Settings action, at the same 48dp height as the primary beside them. The quiet text buttons (Show/Delete under diagnostics, the help links) were 40dp tall, under the touch floor - they grow from 48dp now. A backup announced its size with a formatter that truncated, so a 1.9 MB backup called itself 1 MB; sizes now come from the one storage formatter. The connection check drew two buttons running the same probe (the status strip's Check and Try again) - one remains. The GIF-key instructions said to leave the field empty and save, but Save refuses an empty field; the copy now names the Clear button that actually clears, and a finished Clear no longer looks like a button still waiting. 'Use default' for the Client ID was disabled in the error state it exists to rescue. The theme-mode tiles' labels sat outside the tap target and its screen-reader name - the whole tile is the radio now, borders included. Preview frames and font rows drew edges in a colour that vanished on the card behind them; they use the emphasis divider/boundary rungs now, a long font name ellipsises instead of pushing its button off the row, and the bar-lift preview's nav label is the one preview label that ignored your font scale - it divides it out like its neighbours. The app-files card also stopped re-reading every folder on pause."
+        },
+        {
+          "title": "Creator and character pages open the title you tapped",
+          "detail": "Tapping a title in a person's Appears in or Worked on list closed the person page and opened nothing: the tap correctly pointed the title page at the new anime or manga, but the page underneath only ever refreshed itself in place, so it silently kept showing the title you arrived from - on every screen that hosts these pages. The detail window's back stack now adopts a title selected from outside its own relations by pushing it, the same way a relation hop does: the tapped title opens, and Back returns to the title whose cast or crew you came from. A slow response for a page already backed out of still cannot reopen it, and the recommendation preview, library, dashboard, search, schedule, notifications, next-up, profile and studio hosts all get the fix from the one stack they share."
+        }
+      ]
+    },
+    {
+      "version": "3.0.1",
+      "entries": [
+        {
+          "title": "Theme songs load faster and fail honestly",
+          "detail": "The AnimeThemes rail was audited end to end and re-verified against the live service (the GraphQL document still validates; the older JSON:API host answers plain clients with a bot challenge, so GraphQL stays). Fixes: a title whose media type had not arrived yet and the same title opened from its detail page used to keep two separate answers - now one identity, one fetch. A successful answer no longer waits for its disk write before the rail can draw; the write trails behind, ordered so an older answer can never overwrite a newer one. Retries are bounded by one 30-second budget instead of three fresh timeouts, honour the service's Retry-After in full (seconds and HTTP-date alike) instead of retrying earlier than asked, and no longer re-ask permanent failures (a rejected query, a 4xx) three times. A response that arrives with errors beside usable themes is shown but marked Incomplete and is never filed in the cache as the seven-day truth - and it cannot overwrite a complete answer already on screen. Simultaneous codec checks for one stream share a single header read, and a hung CDN no longer parks the player's checking phase. Theme loading now counts its own costs (cache source, fetch time, retries, outcomes) in the diagnostics report, so the next speed claim has numbers."
+        }
+      ]
+    },
+    {
+      "version": "3.0.0",
+      "entries": [
+        {
+          "title": "Profile banners keep their own shape in Adapt mode",
+          "detail": "Adapt no longer quietly puts every banner in the same box. It used to clamp the picture's ratio and then floor or cap the height, so the most common AniList banner (a wide 4:1 panorama) was drawn at a fixed 200dp on every phone and tall uploads were cropped to a ceiling - Adapt in name, a fixed height in disguise. Now the banner container takes the uploaded picture's decoded proportions exactly: panoramas are short headers, square uploads are square, vertical illustrations are as tall as they are, at any screen width. The Landscape, Square and Portrait presets are unchanged and now hold their exact ratio at narrow widths too. The existing Left/Center/Right banner position still chooses which part of a cropped picture survives in the fixed shapes; in Adapt there is nothing to crop, so the whole picture shows. The header (avatar overlap, name, actions, collapsing motion) already measured itself from the banner, so it follows the new height as it always did."
+        },
+        {
+          "title": "Profiles say how you are connected",
+          "detail": "Other people's profiles now carry a small badge next to the identity chips saying Mutual, Following, Follows you or Requested, from AniList's own two relationship flags - the follow button only ever said what you do, never what they do back. The badge updates the moment you follow or unfollow (it follows the same live state as the button, optimistic flip included), shows Requested with a cancel-request confirmation while an approval-required account has not accepted yet, and never appears on your own profile, signed out, or in the demo."
+        },
+        {
+          "title": "Markdown audit: words no longer vanish",
+          "detail": "A full audit of the AniList-flavoured Markdown engine - the one renderer behind bios, synopses, comments, activities, messages and descriptions - fixed a family of bugs where text silently disappeared. Anything written after a closing spoiler lid, centre, quote, alignment block or code tag on the same line was thrown away with the container; it renders now, in the alignment outside the container it followed. An explicit right-aligned line inside a centred section stayed centred (the parent alignment overwrote it); the nearest alignment wins again. Angle brackets that were never tags ate the prose between them - a heart emoticon or a mathematical comparison lost everything up to the next '>'. HTML entities decoded twice through the pipeline, so a double-encoded '&lt;' turned into live markup; entities now decode exactly once and decoded text is inert, shown as written instead of formatted or deleted (code fences still show the characters the entity means). A picture wrapped in an AniList link became an empty preview card and the picture vanished; it stays a linked picture. Tables written with single-hyphen separators ('|-|') parse as tables again, and a quoted bare link no longer swallows its closing quote. A second pass over the same dialect fixed the rest: a divider of thousands of asterisks overflowed the stack and crashed the profile instead of drawing a line (the matcher is now a hand scan), uppercase hex entities (`&#X42;`) stayed undecoded, root-relative links like `/anime/1` opened nothing and never became preview cards (they now resolve against AniList, as on the site), an escaped bracket in image alt text showed its backslash, and an unclosed `<escape>` formatted everything after it instead of keeping it literal."
+        }
+      ]
+    },
+    {
+      "version": "2.9.9",
+      "entries": [
+        {
+          "title": "Crash fix for the release build",
+          "detail": "2.9.8 could crash the moment a title's theme songs were read from cache. Moshi looks enum values up by field name, and the release build's minifier renames those fields while leaving the names behind, so building the cache adapter for a theme's kind threw instead of loading. The release rules now keep app enum names - the failure was invisible to tests, which run unminified. Nothing about themes changes; they just stop taking the app down with them."
+        },
+        {
+          "title": "Important releases can now require the update",
+          "detail": "A release whose pull request carries the important label is published as a required update: every older build gets a full-screen prompt saying so, with no Later button, until it updates. Use sparingly - it is meant for a release an older build cannot safely stay on, and it ends with that one release."
+        },
+        {
+          "title": "Profile bios render as AniList publishes them",
+          "detail": "Profile bios now display AniList's HTML form instead of re-parsing the Markdown: centred titles, banners and preview cards centre as whole blocks, small inline decorations keep their asked size inside the sentence, href-less coloured text colours, and entity links draw as cards. Bios AniList leaves as unconverted Markdown still fall back to the Markdown rendering, and nothing about a bio can crash the profile screen."
+        },
+        {
+          "title": "Creator and voice-actor credits open their pages",
+          "detail": "Tapping a manga in a creator's or voice actor's credits now opens that manga: the recommendation preview used to fetch every credit as an anime, so manga works resolved against the wrong namespace. The voice actor on a cast card opens the actor's own page instead of the character's. Where AniList simply has no page for a credit, the tap now says so on the usual toast, person pages that load with no credits say AniList doesn't list any, and the app's missing-thing jokes grew by a whole drawerful."
+        },
+        {
+          "title": "Ten small fixes from a full-code audit",
+          "detail": "An unscored title no longer shows a 0% mean score on the missed-sequel card, large counts no longer round into the wrong unit ('100.0K', '1000K'), and impossible fuzzy dates fall back to month precision instead of printing 'Apr 0'. Every place that folds case against AniList tokens or GIF-index tags now uses the invariant locale, so on a Turkish-locale device WINTER, MUSIC and RELEASING no longer fold with a dotted I and silently match nothing. The updater's download size bound is saturated instead of overflowing on an absurd declared size, 105 unused imports left the tree, and the forced-update documentation now describes the important label it actually reads."
+        },
+        {
+          "title": "Twenty fixes from the second audit pass",
+          "detail": "A tag nobody applied no longer prints as 0%, a download just under a megabyte no longer reads '1024 KB', sub-kilobyte theme files no longer say '0 KB', a missing year no longer prints as year 0, Hong Kong is named instead of left as 'HK', and progress labels stop at the total instead of claiming 14 of 12. Backup restore now refuses an oversized entry while copying instead of after it has filled the cache. More Turkish-locale folds fixed where AniList tokens are matched: REPEATING entries weigh what they should in your taste profile (they counted a quarter), April is spelled April on the activity calendar, and format labels, theme slugs, picked-image types and the GIF cache key fold invariantly. The markdown, notification and GIF-search hot paths stopped recompiling their regexes on every call, closing-tag patterns are cached, and Safebooru dropped a redundant per-word fold."
+        },
+        {
+          "title": "Richer diagnostics: crashes now bring their lag with them",
+          "detail": "The Diagnostics switch (still off by default, still nothing uploaded) now also measures the session while it is on: frame drops, severe frames, jank streaks and main-thread stalls from the frame clock, memory-pressure warnings from the system, and StrictMode violations for disk or network work on the main thread - all kept in one bounded, timestamped log with no account or content data. A crash report now carries that session picture after its trace, so a report about a freeze arrives with the freeze measured. The Diagnostics card shows a live one-line summary (average fps, drops, stalls, worst frame), and its session buttons copy or show one combined report of crash plus session. Turning the switch on starts measuring immediately, and off stops and deletes both files. Also fixed: rows in the Card Design settings preview pressed and announced 'Open' while doing nothing - preview rows are now plain illustrations."
+        },
+        {
+          "title": "More jokes, darker jokes, and joke settings you can audition",
+          "detail": "The joke pools grew where repetition actually lives: the server-down lines the retry button cycles through went from 91 to 113, with new offline lines of their own (half of them funerals), the missing-credit one-liners doubled from 10 to 20, every small failure screen got a few more lines, the dark toast tone gained thirty new jokes about cancelled sequels, endless hiatuses and fictional deaths, and the opt-in golden pool grew from 10 to 16 insults. Two Settings bugs fixed along the way: the sample pill drew itself in gold whenever the golden switch was on, even though the sample line is an ordinary one that would never arrive in gold - it now draws the line it says. And the pace, dwell and tone controls were disabled while jokes were off, even though the preview button promises those exact choices apply while off - they are editable now, so the pill can be auditioned before it is switched on. Saved-lines grammar and a few stale comments fixed too."
+        }
+      ]
+    },
+    {
+      "version": "2.9.8",
+      "entries": [
+        {
+          "title": "One rich editor for posts, comments and messages",
+          "detail": "The activity composer and the direct-message box are the same editor comments already had: Write and Preview, bold, italic, strikethrough, spoilers, code, headings, quotes, lists, centred text, links, image URLs, uploads from your device with progress and failures shown, GIF search, and YouTube and WebM embeds - with the character count and AniList's own limits for each kind of post. The activity + button now asks first: a new public activity, or a message to someone you follow."
+        },
+        {
+          "title": "Follow people from their profile",
+          "detail": "Another person's profile now shows Follow or Following, whether they follow you back, and a Message button beside the contextual + for a private or public conversation. Following and unfollowing both ask first and explain what changes in your following feed, the button shows its progress while AniList answers, and a failed request puts the relationship back the way it was. Replies inside an existing conversation keep that conversation's privacy - only a brand-new message lets you choose, and it starts private."
+        },
+        {
+          "title": "Klipy is the GIF search again",
+          "detail": "GIF search now runs on Klipy by default: reactions, spoken-word phrases, and anime or character names in one box, answered on the app's own key so nothing needs registering first. Readers who chose Gifukai keep it - the change only moves the default for a picker that was never set."
+        },
+        {
+          "title": "Bio pictures keep their own size",
+          "detail": "Markdown images in bios, comments and activities now render at the size the author asked for: a picture with no declared width keeps its natural size instead of being stretched to the full column, percentages and fixed widths resolve against the actual container, and images are decoded at the width they will be drawn at rather than the phone's screen width - so large GIFs and banners load lighter. The img220(...) and img50%(...) spellings now also work mid-sentence, and centred video and preview cards follow their alignment."
+        },
+        {
+          "title": "Pictures in headings, tables and done lists render",
+          "detail": "Images inside a heading, a -# subtext line, a table cell or a completed checklist item were shown as their alt text instead of the picture. They now render as pictures like everywhere else, in that block's own text style - and a quote's margin bar now spans the whole quote instead of stopping at 20dp."
+        },
+        {
+          "title": "Creators, studios and voice actors open from every title page",
+          "detail": "Tapping a face in a title's cast or crew rows, a studio credit, or a voice actor now opens their page everywhere a title opens - including a title opened from a notification and the recommendation preview, where those taps previously did nothing. A creator's or character's page now leads with a larger portrait: tap the artwork and it opens full screen, where you can pinch to zoom, double-tap to reset, and switch between Fit (the whole portrait) and Fill (the full-bleed crop). Cast portraits on a title page, a creator's posters and voices, and studio title cards are larger too."
+        },
+        {
+          "title": "Theme songs load again, and Retry retries",
+          "detail": "The Theme Songs rail asked AnimeThemes a question its API no longer accepts - two fields the service removed and one it turned into an enum - so every request was rejected and no title ever showed its songs, however often Retry was tapped. The request now matches the service's current schema (verified against it directly), and an unreadable answer takes the same retry path as a timeout instead of ending the request on the spot. Opening and ending themes should appear on titles that have them again."
+        }
+      ]
+    },
+    {
+      "version": "2.9.7",
+      "entries": [
+        {
+          "title": "Pull to refresh wears your figure now",
+          "detail": "Settings > Interface > Pull to refresh picks how every list refreshes - a morphing expressive shape, a turning Sunny burst, a rolling Cookie, a blooming Flower, or an original pixel Cat, Dog or Ball - with a stage that plays the whole pull, refresh and settle before you choose. The pick is stored with your other appearance choices and applies on the next pull, on Home, the Library, your profile lists and the inbox alike, with no restart."
+        },
+        {
+          "title": "One loader, drawn the same everywhere",
+          "detail": "A few screens still drew the stock circular spinner while the rest of the app used the gated morphing loader. Those last bare spinners - in the inbox thread pages, a comment image placeholder and the recommendation shelf - now draw the same expressive indicator, which also stops with the Activity and respects Instant motion instead of turning forever in the background."
+        },
+        {
+          "title": "The title page's top controls share one glass",
+          "detail": "The back button and the search/actions capsule over a title's artwork wore different tints, hairlines and shadows, so they read as two unrelated materials over bright banners. They now share one glass treatment, and the actions capsule matches the back button's strength over any artwork."
+        },
+        {
+          "title": "Theme songs keep every version now",
+          "detail": "Openings and endings carried only the first version's file, so a show whose opening changed mid-season always played the first cut under the opening's name - and insert songs did not appear at all. Themes now keep every broadcast version with its own episode range, and inserts are listed beside openings and endings. Tapping a theme opens its detail: pick the version, roll over its episode coverage, choose the source - creditless cuts and resolutions are named, and the suggested one is marked - then play, in video or audio only when the file has a track."
+        },
+        {
+          "title": "See all of a title's songs on one screen",
+          "detail": "The Theme Songs row now counts openings, endings and inserts, filters between them, and its See all opens a browsing screen grouped by kind, with every performer's credit, episode coverage and spoiler marks. The play button still plays the suggested source straight away; the card opens the detail where the version and source can be changed first."
+        },
+        {
+          "title": "Theme songs remember, and a failed ask is not an empty shelf",
+          "detail": "Theme data now survives quitting the app - reopening a title paints its songs from the cache at once and refreshes in the background once a week, including titles AnimeThemes has no songs for, instead of asking again on every visit. A rejected or failed request no longer reads as 'no themes listed': the section keeps what it had and says the update missed, and transient errors retry politely, honouring the server's Retry-After when it sends one."
+        },
+        {
+          "title": "The episode count stands beside the score",
+          "detail": "The count used to sit in the grey metadata run between the release date and the country. On Stack, Split, Spotlight and Editorial it now headlines beside the score, measured so the two never run through each other and dropping to its own line when a column is too narrow for both. Design > Episode count colours it - poster ink, cover accent, paper or second ink - and sets an effect behind it (accent swatch, outline or glow), always drawn behind fully-drawn type so it stays legible on any platform. Banner keeps the count in its facts rail instead, once, and the metadata run no longer repeats it."
+        },
+        {
+          "title": "How much story the poster shows is yours now",
+          "detail": "Content > Synopsis gains a length choice - Fit the poster, Show more, or Everything - where Everything is allowed past a layout's usual line cap instead of resolving to the same count as Show more. The notes the recogniser lifts off the front of AniList's synopsis are now listed under the editor with their own toggles (warnings and spoilers marked), or a line saying none were found, and the editor itself grows to fourteen lines so the whole story is visible while editing."
+        },
+        {
+          "title": "Spacing gains a fine-tune slider",
+          "detail": "Design > Spacing keeps its Compact/Balanced/Roomy starting points and adds a Fine tune slider (70-130%) that multiplies them, applied in one place so margins and gaps finally move by the same amount - before, the same poster could have its margins moved twice as far as its gaps."
+        },
+        {
+          "title": "Long stories stop on the line above the blocks below",
+          "detail": "A synopsis set taller than the layouts' line estimate used to run straight on under the genre chips and crew credit, drawn over them. The estimate is now checked against the actual measured text and stops at the same floor the line count assumed. The same class of bug is fixed in Spotlight, where a wrapping status line could run up through the kicker, in Editorial's left column, where custom lines could take the genre chips' room, and in Banner's rail, where a fact value wrapped to a second line reached into the synopsis below it."
+        }
+      ]
+    },
+    {
+      "version": "2.9.6",
+      "entries": [
+        {
+          "title": "Sheets leave through their own animation now",
+          "detail": "Closing a filter sheet with Apply, a sheet's close button, Back on a character or staff page, posting an activity, cancelling a comment, closing a message, and coming back from a tier-board share all removed the sheet from the screen on that frame, while swiping it away animated out. Every one of those closes now runs the sheet's exit first and unmounts it only when the exit has finished, so there is one way out of a sheet instead of two."
+        },
+        {
+          "title": "Picking a tier no longer flashes the board",
+          "detail": "Choosing a title in the tier search closed that sheet and opened the placement sheet in the same moment, so the board showed for a frame with no sheet on it; choosing a tier, or removing a title, cut its sheet away on the tap. The search sheet now leaves first and hands over as it goes, and the placement sheet settles out before the move lands."
+        },
+        {
+          "title": "Instant motion means the inbox arrives all at once",
+          "detail": "Notification rows staggered in one by one even with Instant motion on - the one entrance in the app that ignored the setting. The cascade now stands down with every other decorative delay when motion is set to Instant."
+        },
+        {
+          "title": "Next Up's numbers no longer count past the answer",
+          "detail": "The hero's three counts used the spatial spring, which overshoots on the expressive motion styles - a Plan of 12 could draw 14 in flight and then come back. They now count on the non-overshooting effects spring the shared counter already uses, so no frame of the count shows a number that was never true."
+        },
+        {
+          "title": "A theme change stops rebuilding the whole page for a caption colour",
+          "detail": "The emphasis colours behind hairlines, captions and tracks cross-fade with the theme, and the value they are published under changed on every frame of that fade. It was published as a static local, so the entire app underneath recomposed once per frame while the colours moved. Only the controls that actually read an emphasis colour redraw now."
+        },
+        {
+          "title": "The demo button can no longer stack demos",
+          "detail": "Tapping Explore demo a second time while the demo dashboard was still arriving pushed another copy of it, and Back then walked through identical dashboards that looked like nothing had happened. The hop now carries the same single-top guard as every other plain navigation in the app."
+        }
+      ]
+    },
+    {
+      "version": "2.9.5",
+      "entries": [
+        {
+          "title": "Two themes that are not a recolour",
+          "detail": "Noir is a title card that stands without its picture: black board, one hot accent, corner brackets instead of a border, and a headline set tight. Zine is two flat inks on uncoated stock - a hard black frame, a registration cross, genre chips printed rather than tinted - with no gradient anywhere, which is the one thing every other theme relied on. The four existing themes were also within a few points of the same warm paper, so Magazine now uses a cooler newsstand white and its masthead finally has something to sit on."
+        },
+        {
+          "title": "A Banner layout for posters that get cropped",
+          "detail": "Stack, Split, Spotlight and Editorial are all tall, so none of them survived being cut to a wide card or a link preview. Banner spends its top two-fifths on one band of key art, washes it so the title stays legible over any cover, and sets three facts as a rail underneath. It is the fifth layout and the first one chosen for a shape rather than a mood."
+        },
+        {
+          "title": "Set the headline apart from the body",
+          "detail": "One slider used to move every line together, so a three-line title could only be rescued by shrinking the synopsis with it. There is now a second control for the headline alone, plus three starting points - Balanced, Quote card and Long title. Two more facts are available too: the episode length and the country of origin, which the title page has always shown and the poster could not."
+        },
+        {
+          "title": "A tagline under the title",
+          "detail": "The line under the title was filled from AniList's romaji or English spelling - a second name, not something you could write. The Words section now has a Tagline field for it, with a reset that brings the spelling back, and it stays with this title rather than being saved into a template."
+        },
+        {
+          "title": "The controls can always be reached again",
+          "detail": "Opening the controls and then not being able to reach the bottom of them was two bugs. The panel sized itself from the whole window and then added the navigation-bar inset on top, so on a short screen it ran past the bottom edge and carried its own scroll area off with it. It now takes its height budget from the dialog and subtracts the bar from it, and reveals from the bottom edge it is anchored to. Separately, the button that hid the controls also moved them: Customize used to exist only while the panel was closed. There is now one toggle in the status line, and it never moves."
+        },
+        {
+          "title": "1080p, 2K or 4K, exactly as the tier list exports",
+          "detail": "The Output tab now asks for a resolution the same way the tier board does: 1080p for phone screens and chat apps, 2K for retina phones and tablets, and 4K for monitors, TV walls and printing. The number is the file's longer side whichever way the poster stands, so a 4K landscape is 3840 x 2161 and a 4K story poster is 2160 x 3840. The export sheet and the status line name the resolution beside the pixel size, and the preview never reflows with it."
+        },
+        {
+          "title": "A 4K export writes a 4K file",
+          "detail": "Picking 4K used to write a smaller image and apologise for it in the sheet: the memory guard was 16 megapixels, which is under 4K, so the size the reader chose was quietly reduced. The ceiling is now the tier exporter's 32 megapixels, which every size the studio offers fits inside, so the size printed above the Export button is the size written to the gallery."
+        },
+        {
+          "title": "The shape and the resolution are separate choices",
+          "detail": "Square, Portrait, Story, Landscape and Custom used to carry their own pixel width, so there was no way to make a 4K square and Landscape could not be exported at 1080 at all. A shape is now a ratio and the resolution sets its size, which means any shape can leave at any of the three. Landscapes are 16:9 rather than a fixed 1920-wide file."
+        },
+        {
+          "title": "A saved poster comes back the size you saved it",
+          "detail": "A design now remembers its shape and its resolution separately, so a custom 1600 x 2000 poster saved at 4K returns as 1600 x 2000 at 4K instead of writing 4K into its text fields. Designs saved before this update open at 1080p in the shape they were drawn with."
+        },
+        {
+          "title": "Tall posters stop losing their last lines",
+          "detail": "Spotlight was clipping custom lines below the artwork and Editorial could push the crew credit off the bottom of a long synopsis. Both columns now measure what they are about to draw and fit it inside the poster instead of overflowing it."
+        }
+      ]
+    },
+    {
+      "version": "2.9.4",
+      "entries": [
+        {
+          "title": "A poster for every title, built from the page you are reading",
+          "detail": "The Nova page's top-right pill and the first row of Extras now open a poster studio that draws the title you are looking at: its artwork, name, score, genres, facts, crew and your own lines, laid out as one image. It reuses what the page already loaded, so it opens instantly and asks AniList for nothing, and whatever the metadata does not have - a synopsis, a score, a crew - is left out rather than printed as a placeholder."
+        },
+        {
+          "title": "Four themes and four layouts, and they are not tints",
+          "detail": "Minimal prints the page in ink on paper, Cinematic lets the key visual own the frame, Colorful takes its accent from the cover, and Magazine sets a masthead over a two-column spread. Each of the four layouts - Stack, Split, Spotlight and Editorial - rearranges where the artwork and the words sit, with alignment, spacing and one text-size control over the top."
+        },
+        {
+          "title": "Every element on or off, and a genre you would rather not show",
+          "detail": "Design, Content and Output tabs switch each part of the poster individually, hold a genre to hide it and tap it to bring it back, and let you rewrite the title or the synopsis for this poster alone. Paragraphs are stored exactly as typed, so a sentence being edited is never stored half-written and a cleared synopsis stays cleared."
+        },
+        {
+          "title": "Save a look and use it on the next title",
+          "detail": "A look can be saved as a template and re-applied, renamed, updated or deleted. A template keeps the design and your own text lines and deliberately not the title, the synopsis or the hidden genres, so applying it to another anime fills in that anime's own facts instead of the last one's words."
+        },
+        {
+          "title": "Square, Portrait, Story, Landscape or an exact size",
+          "detail": "The file is drawn at the size you choose - up to 4096 px a side and 16 megapixels, with both sides scaled together past that so the shape never changes - never captured from the preview. Save it into Pictures/AniSequel through MediaStore, without a storage permission, or hand it to the system share sheet."
+        },
+        {
+          "title": "The look you build is remembered, and this title's words stay with this title",
+          "detail": "Theme, layout, alignment, spacing, size and element switches come back on the next title and after a restart. A rewritten title or synopsis and a hidden genre belong to that one title. The tier board and the poster studio now share one image delivery path, so the gallery save and the share sheet cannot drift apart."
+        }
+      ]
+    },
+    {
+      "version": "2.9.3",
+      "entries": [
+        {
+          "title": "Filters always reach the deck",
+          "detail": "The filter sheet keeps its Apply button pinned below the scrolling rules, so a long list on a phone can no longer leave a selection made but never applied. A regression test now pins that applying a format filter narrows the deck itself, not only the matching-pool count."
+        },
+        {
+          "title": "Next Up's hero numbers take the stage",
+          "detail": "Planned, Undecided and Decided are now centred on one rail inside the hero, with larger numbers that count up using the deck's spring and an accent for the titles still waiting. The old row was start-aligned and packed into small pills, which made the most useful numbers on the page read like metadata."
+        },
+        {
+          "title": "Date filters ask for one clear date",
+          "detail": "Aired or published dates are now a single From or Until choice instead of two edge buttons that looked like an arbitrary range. The control shows Any date until you pick one, offers a Clear action, and opens the calendar on the active edge or today without selecting a date for you. Only dates inside the current Planning pool's range are selectable, and the chosen day is clamped, so an Until date can no longer land before the pool starts and produce an inverted range."
+        },
+        {
+          "title": "Swipe directions match the buttons, and the deck glows",
+          "detail": "Left is now Not Interested, right is Save, and up is Queue, matching the red, green and centre action buttons. The stamp and the edge of the deck answer the drag: red gathers on the left, green on the right, and the theme's primary rises from the top as the release threshold gets closer."
+        },
+        {
+          "title": "Loading has a shape, and cards read better",
+          "detail": "Home, collections, the deck and the picker share a poster-stack loading state that names the anime or manga list being read instead of leaving a bare spinner on the page. Discovery cards get a top scrim behind their chips, a labelled score badge, an About panel with an accent rule, and a Full info pill, while keeping the whole card as one tap target."
+        },
+        {
+          "title": "Opening a collection no longer crashes",
+          "detail": "Saved, Next Queue and Not Interested rows now use a Bundle-safe key for the lazy list. Compose validates item keys when it saves scroll state, and the domain DiscoveryKey data class is deliberately neither Parcelable nor Serializable, so opening any collection with a row threw \"Type of the key DiscoveryKey(...) is not supported\" before the list could draw. The key keeps the media type as well as the id, so an anime and a manga with the same AniList id remain two different rows."
+        }
+      ]
+    },
+    {
+      "version": "2.9.2",
+      "entries": [
+        {
+          "title": "Dates, popularity and exclusions join the deck filters",
+          "detail": "Planning titles can now be narrowed by exact release or end date, by AniList popularity, and by genres or tags the reader wants to exclude. Year, genre (any or all), score, format, status, length, season and studio rules remain, and every option list is built from the real pool. Only complete AniList dates are date-filterable; a partial date is reported as missing instead of being treated as January 1."
+        },
+        {
+          "title": "A card says what it is, and one tap opens the full page",
+          "detail": "Every card now carries a short About synopsis and a Full info footer, and the whole card is one tap target for the shared detail sheet. The nested More control is gone, so a tap cannot mean two things and the description cannot push the deck's action buttons off a small screen."
+        },
+        {
+          "title": "Swiping and picking feel immediate",
+          "detail": "The deck follows a drag in one state update instead of launching a coroutine for every pointer event, snaps back with the shared spring, and fades and scales each new card in. Background stack cards draw only their posters, the picker card gets the same entrance, and the filter sheet counts results off the main thread while wide ranges stop allocating a tick for every value."
+        },
+        {
+          "title": "Next Up keeps the right list, works offline and refreshes after an AniList write",
+          "detail": "The undo notice now carries its media type, so switching between anime and manga cannot reverse a decision on the other list. Saved, Next Queue and Not Interested stay reachable when the Planning fetch fails, a refresh that fails leaves the loaded deck in place, a Planning change made in the detail sheet refreshes the deck, a refresh requested during a load runs after it, and an empty picker offers filters or collections instead of a button that cannot succeed."
+        }
+      ]
+    },
+    {
+      "version": "2.9.1",
+      "entries": [
+        {
+          "title": "Next Up turns your Planning list into a deck",
+          "detail": "Others now opens Next Up: a full-screen deck drawn only from the signed-in viewer's own Planning list. Swipe left to save a title for later, up to add it to the next queue, or right to set it aside; the same three actions are available as labelled buttons for readers who do not use gestures. A decision is stored on the device and never edits the AniList Planning entry."
+        },
+        {
+          "title": "Anime and manga share one discovery engine",
+          "detail": "The deck, picker, filters, collections, persistence and navigation are one implementation. An adapter seam supplies only what genuinely differs - the card facts, the filter rules and the detail page - so anime and manga cannot drift into two features. Their AniList ids collide, so every decision carries its media type and the two pools are never mixed."
+        },
+        {
+          "title": "Every Planning page is fetched, and a partial list is never shown",
+          "detail": "Next Up uses a Planning-only AniList query with the synopsis, tags and studio data the cards and filters read. It follows the server's hasNextPage until the list ends. A page that fails fails the whole read instead of leaving a shortened Planning list that looks like titles were deleted."
+        },
+        {
+          "title": "Filters explain an empty deck instead of just emptying it",
+          "detail": "Genre (any or all), tag, year, score, format, release status, episode or chapter count, season and studio rules are built from the real Planning pool. When a combination matches nothing, the panel shows concrete relaxations with the number of titles each would actually restore. Missing scores and counts are called missing, not treated as zero, and are included only when the reader chooses to include them."
+        },
+        {
+          "title": "Saved for Later, Next Queue and Not Interested persist per account",
+          "detail": "The three collections are stored separately for every account and media type, so switching accounts cannot show another reader's saved titles. Next Queue can be reordered, rows can move between collections or return to discovery, and a title that later leaves Planning keeps its decision with a clear 'Not on Planning' label. Undo restores the previous collections, queue order and picker session."
+        },
+        {
+          "title": "The random picker follows your queue or surprises you",
+          "detail": "Next in Queue deals the next queued title in the order the reader set; Surprise Me draws uniformly from the undecided Planning pool. Neither repeats a title in a session, both respect the active filters, and starting over keeps the last card from being dealt twice in a row."
+        },
+        {
+          "title": "The shared info page opens over the deck",
+          "detail": "Tapping a card opens the same detail sheet used by the Library, Search and profiles, including seasons, relations, studios and AniList actions. It is a dialog, so the deck position, filters and section are still there when it closes."
+        }
+      ]
+    },
+    {
+      "version": "2.9.0",
+      "entries": [
+        {
+          "title": "The landscape player fills the screen",
+          "detail": "Making a theme fullscreen used to keep a title row above the picture and a transport strip below it, so the 16:9 frame was measured against what was left and arrived smaller than the phone could show. The theatre now gives the whole display to the picture and floats its chrome over it; the platform letterboxes the stream, which is the largest picture the screen can hold."
+        },
+        {
+          "title": "The controls get out of the picture, and a tap brings them back",
+          "detail": "In landscape the title row and the transport fade out a few seconds after the theme starts, leaving the picture alone. Tapping anywhere on it shows them again, pausing always brings them back, and touching the timeline restarts the countdown so the bar cannot disappear mid-drag. The portrait sheet keeps its transport directly under the picture, where it is never in the way."
+        },
+        {
+          "title": "The poster's second colour now keeps the whole app",
+          "detail": "The title page already sampled a cover's second hue for its tertiary colour, but the scheme that outlived the sheet was built from the dominant colour alone - so closing a title quietly replaced the poster's other colour with Material's synthetic +60 neighbour everywhere else. The kept colour now stores its companion hue, and the app-wide scheme is built from both, so the chips, the progress and the surfaces on every other screen stay in the palette the sheet showed."
+        },
+        {
+          "title": "A kept scheme is built once for both modes, and the page keeps the show's hue",
+          "detail": "Light and dark no longer build the same six tonal palettes twice: one palette set answers both modes, so every tone they share is solved once instead of twice whenever a cover arrives. The title page's neutral correction is also a chroma scale in HCT rather than an sRGB blend toward the app's blue, which keeps the cover's hue and contrast while removing the same fourteen percent of saturation that made its cards fight the artwork."
+        }
+      ]
+    },
+    {
+      "version": "2.8.9",
+      "entries": [
+        {
+          "title": "The trailer opens on YouTube, not in the app",
+          "detail": "The in-app trailer player is gone. Tapping the trailer card or the Extras row now hands the video straight to the YouTube app, or to a browser when the app is not installed. The player it replaces was a WebView around YouTube's embed, and it could report ready, play sound and leave the frame black - a failure no retry fixed. When AniList's trailer is not a YouTube video, the same tap searches Google for it instead, so the control never leads to a black window."
+        },
+        {
+          "title": "The trailer player's code is deleted, not left behind",
+          "detail": "The wrapper page, the WebView factory, the controller, the reducer, the transport and the viewer dialog are removed, along with the tests that pinned them. YouTube's own app is the player now, which also removes the app's only JavaScript-enabled WebView. The theme-song player is untouched."
+        },
+        {
+          "title": "The theme player opens on the right track and shows what it is waiting for",
+          "detail": "A replay no longer re-reads the stream's header: the codec answer is kept for the session, so a theme opened a second time starts on the track this device already proved. The first open now waits on the theme's own artwork under the app's loading indicator instead of a spinner over black, and a video the player refuses hands over to the audio track without a second tap."
+        },
+        {
+          "title": "The picture fits the theatre and the rail keeps its artwork",
+          "detail": "In landscape the video frame takes only the height left above the transport, so a 16:9 picture can no longer push the controls off the bottom edge, and the pause control is the app's own glyph instead of a circle inside a circle. The theme rail keeps the artwork it already has when the page's banner arrives, so a better image is a repaint rather than a refetch that flashes the loading skeleton."
+        },
+        {
+          "title": "A kept colour is stored as one colour, not two spellings",
+          "detail": "The poster colour is normalised before it is written, so the lowercase copy AniList sends and the uppercase copy the cover reader writes are one value instead of two. The retention bookkeeping compared those strings, which let one colour count twice: the marker could fail to describe the accent it wrote, and an accent set in another spelling could leave the anime's claim on it. Picking a colour now always takes the accent back, even when it is the exact colour a show kept, and the poster-colour card names the kept hex as well as the live one."
+        },
+        {
+          "title": "A guessed colour never replaces the colour you kept",
+          "detail": "Retain keeps what you were looking at. A title whose artwork yields no colour and whose AniList entry has none either still previews the brand blue while its sheet is open, but that guess no longer claims your accent, so closing the sheet leaves the show colour you kept alone instead of replacing it with a blue no cover ever had."
+        }
+      ]
+    },
+    {
+      "version": "2.8.8",
+      "entries": [
+        {
+          "title": "The trailer is Dantotsu's own player",
+          "detail": "The trailer's player is now ported from Dantotsu, with its maintainer's permission: the same document, the same fill-the-frame scaling, the same muted start, the same seamless loop and the same ten-second fallback when YouTube's script never arrives. The app's transport still owns seek, mute, the clock and the reason a video was refused, and the page is loaded under the app's own origin rather than YouTube's, which is what keeps embeds from being refused."
+        },
+        {
+          "title": "The theme song's audio engine is Dantotsu's too",
+          "detail": "Audio-only themes now play through Dantotsu's MediaPlayer setup - music audio attributes, the same prepared, completion and error handling, and the same stop-then-release order - so a finished track, a dead link and a closed player behave the way they do in Dantotsu. The video path stays this app's own surface, because Dantotsu hands it to a separate mpv Activity this app does not have."
+        },
+        {
+          "title": "The reused code is recorded, and the licence it needs is named",
+          "detail": "THIRD-PARTY-NOTICES.md lists every file that came across, the commit it came from, what was adapted and why. That code is GPLv3-based (UPL 1.0), so the project's licence has to follow it before this can ship; the notices file says so plainly instead of changing the licence quietly."
+        },
+        {
+          "title": "Theme songs get a real player",
+          "detail": "The theme dialog now drives both tracks from one transport: play and pause, ten-second jumps either way, a draggable timeline and elapsed/total clocks, the same in the portrait sheet and in the theatre. The platform MediaController the video stage used to attach is gone, and an audio-only theme is scrubbable instead of offering a single play button. The header also spells out which half of the show is playing - Opening 1, Ending 2 - rather than only the OP1 badge."
+        },
+        {
+          "title": "A theme song stops when the screen does",
+          "detail": "A dialog is not a destination, so the platform never stopped it: a theme kept playing behind the home screen and behind the title page. The player now reads the Activity's lifecycle, pauses its own video or audio when the app leaves the screen, and does not restart it on its way back - the play button is still the reader's. Switching a theme to its audio track, or opening another theme, stops and releases the previous player instead of leaving a second one sounding."
+        },
+        {
+          "title": "Fullscreen keeps the trailer playing",
+          "detail": "Entering fullscreen used to leave one composition and enter another, which built a brand-new WebView and restarted the trailer from the beginning in it. The stage is now a single movable composition, so the same player - and the same page - moves into the full-screen frame at the frame it was on."
+        }
+      ]
+    },
+    {
+      "version": "2.8.6",
+      "entries": [
+        {
+          "title": "The watch-time estimate can be hidden where it is shown",
+          "detail": "The info page's palette editor now has an Estimated time watched switch beside the backdrop controls. Turning it off hides the line and its progress bar immediately without touching the stats strip, the progress card or the rest of the page; Reset turns it back on with the rest of the appearance defaults."
+        },
+        {
+          "title": "The estimate is centred, with the series total and an episode bar",
+          "detail": "Estimated time watched now sits in the middle of the card with a bar showing how much of the announced episode count the viewer has watched, and a caption such as 2h 41m of 4h 48m. A series AniList has not given an episode total draws no bar at all, so the page never shows an empty denominator or a full bar invented from a missing length."
+        },
+        {
+          "title": "Recommendations keep loading at the end of the row",
+          "detail": "The AniList recommendation row used to stop after the twelve edges carried by the detail response, with no way to see the rest. Reaching the end now asks for the next page and appends it in the same rating order, with a card at the end that shows loading and offers Try again after a failure. Page two follows the same namespace, self and adult filters as page one, and duplicates are dropped."
+        },
+        {
+          "title": "About & support ends with a way to help the project",
+          "detail": "The bottom of Settings > About & support now asks whether the reader wants to help the developer, with a single Star AniSequel on GitHub button. It opens the repository in the browser, where the Star control lives, rather than pretending to star the project without the reader's GitHub session."
+        },
+        {
+          "title": "My Entry no longer leaves the Comments page underneath it",
+          "detail": "On a title page, tapping My Entry while the Comments tab was open used to draw the editor over a still-composed thread; dismissing the editor uncovered the thread again even though the reader had moved on. Choosing My Entry now closes the Comments page first, the same way choosing Info does."
+        },
+        {
+          "title": "Comments cannot follow a relation onto the next title",
+          "detail": "The Comments layer was remembered against the host's current subject instead of the page the title window was drawing. During the frames after a relation was opened, the two could disagree, and the layer could survive the hop and appear over the next title. It now follows the page actually on screen, like the appearance editor already did."
+        },
+        {
+          "title": "Opening a studio no longer leaves the title page on top",
+          "detail": "The notification media page passed its studio callback straight through, so the studio route was pushed behind the detail window and the reader kept seeing the notification's title page. The detail window now steps aside for the handoff and returns when the reader comes back from the studio."
+        },
+        {
+          "title": "The fullscreen collapse button points in again",
+          "detail": "The glyph that leaves fullscreen put each arrowhead in the outer corner and ran the shaft from the centre out to it, so at button size it still read as the expand picture with its brackets swapped. The shafts now start at the corners and the four heads sit at the centre end, pointing inward; a source test fails if an outward head comes back."
+        },
+        {
+          "title": "About and Dreamy stop borrowing another icon's picture",
+          "detail": "The About shelf wore a half-circle contrast mark, which reads as a brightness control, while Dreamy was Floaty's three shrinking dots drawn smaller. About now uses the info mark, Diagnostics takes the warning triangle so two rows on the same page do not match, and Dreamy is one long arc with a single dot still travelling on it."
+        },
+        {
+          "title": "The info page's close is a clean cross",
+          "detail": "The close control on the title hero draws at 19dp inside a translucent circle, where the filled Material X closes its two bars into a knot that reads as a shape inside the button. The info page now uses a two-stroke round-capped cross, and the docked bar uses the same glyph so the control does not change shape as the page scrolls."
+        },
+        {
+          "title": "The info page stops animating after its opening",
+          "detail": "The hero's poster and title were faded and lifted a second time on top of the page's own entrance, and every section first reached while scrolling started its own fade-and-rise. The lockup now belongs to the page entrance, sections first composed after the list leaves the top start settled, and the lockup fades as the docked bar takes over."
+        }
+      ]
+    },
+    {
+      "version": "2.8.5",
+      "entries": [
+        {
+          "title": "Progress and status are editable on the info page",
+          "detail": "A tracked title now carries a My Entry card under its hero with a status picker, a step down and a step up, and the actual count it writes - 7 watched, 9 / 12 watched, 15 read or 15 / 30 chapters read. A title whose total AniList has not announced still steps one unit at a time and says why there is no denominator instead of printing 7 / 0. A manga keeps its volume progress, the full editor is one tap away, and read-only or signed-out pages draw no controls at all."
+        },
+        {
+          "title": "Quick edits and the full editor cannot overwrite each other",
+          "detail": "Each tap updates the count immediately, then one serialized whole-entry save carries the change, so rapid taps collapse into the latest value rather than racing. A save that fails rolls the card back to the confirmed entry and reports the failure. While My Entry holds staged changes the quick controls stay disabled and point there, because merging two edits the reader cannot see would commit fields they never sent."
+        },
+        {
+          "title": "The summary now estimates time watched",
+          "detail": "Watched episodes times the episode runtime, drawn under the stats strip as Estimated time watched - 24m, 1h, 2h 41m or 28h 15m. It follows a quick edit immediately and is hidden when the runtime, the viewer's progress or a known positive count is missing, and on manga."
+        },
+        {
+          "title": "Library ratings use the account's own scale",
+          "detail": "A score of 8 on a ten-point account was printed as a bare 80, and the card's percent sign made it look like an eighty-percent community average. Personal ratings on the Library grid, the list and table rows, borrowed profiles and the Settings preview now print the owner's denominator - 8/10, 80/100, 8.5/10, 4/5 or 2/3 - and a decimal 8.5 is no longer rounded to 9. The editor already knew the scale; the list query normalises scores to 100, so the cards now read the account's score format from the profile response they already load. The community average keeps its percent sign, because that is the only number on the card that is a percentage."
+        },
+        {
+          "title": "Recommendation covers are posters again, and titles are not clipped",
+          "detail": "The recommendation row on a Nova title page clipped the whole card to a 14dp curve. At poster width that made the cover look like a capsule, and the same clip shaved the second line of the title at the bottom corners. The artwork now keeps a normal 10dp poster edge, only the artwork is clipped, and the title sits just inside the card edge so no glyph is cut."
+        },
+        {
+          "title": "Theme songs open where you tapped them",
+          "detail": "The theme player used to force landscape for every video theme the moment it opened, before the reader had asked for it. It now opens in the portrait sheet, and the fullscreen control is the only thing that turns it sideways. Closing still restores the rotation setting the device had before the player opened."
+        },
+        {
+          "title": "The maintainer is no longer listed as a helper",
+          "detail": "The Credits page and the README put orintarotsumugi beside the people who helped around the app, even though the same card called them the creator and maintainer. Both now have a Maintainer section above Contributor and Helpers, and the app's card names the role directly. Aayush and RyanYuuki remain under Helpers, where they belong."
+        }
+      ]
+    },
+    {
+      "version": "2.8.4",
+      "entries": [
+        {
+          "title": "The trailer plays on its first visible frame",
+          "detail": "The player used to stay invisible until the page had finished loading, and a WebView that is hidden while Chromium builds its video surface can play the audio over a black picture. The trailer view is now visible from the first frame it is attached, with the loading ring drawn as a sibling above it, and the transport unlocks on YouTube's own ready event instead of on a page load."
+        },
+        {
+          "title": "The trailer controls are the app's, and fullscreen rotates",
+          "detail": "Play, pause, ten-second skips, mute, the timeline and fullscreen are one native bar under the picture; YouTube's own controls stay off so there is one answer to each tap. The timeline follows a four-value snapshot from the page, and fullscreen rotates only the player's dialog, restores the reader's orientation on close, and never composites the native video view."
+        },
+        {
+          "title": "A refused or frozen trailer says what happened and offers a way out",
+          "detail": "A video the owner blocked, a missing referrer, a dead renderer and an offline phone now have separate messages and retry rules instead of the same silent frame. The watch page stays out of the player, external pages open in the browser or the YouTube app, and closing the dialog pauses the page before the exit animation starts."
+        }
+      ]
+    },
+    {
+      "version": "2.8.3",
+      "entries": [
+        {
+          "title": "The theme song plays landscape and saves to your phone",
+          "detail": "A video theme opened in a portrait sheet with a 16:9 picture inside it, and there was no way to keep a song. The player now opens wide and rotates the window itself, so the video fills the screen; closing it - or backing out of it - puts the rotation setting back the way it was, and an audio-only theme stays portrait because there is no picture to widen. A download button saves the track you are listening to into Downloads/AniSequel, named after the opening or ending, the song and the performer, with the CDN's own extension instead of a guess, so the file plays wherever you take it."
+        },
+        {
+          "title": "The trailer player now says why nothing appeared",
+          "detail": "An offline phone, a refused connection or an error page used to leave the trailer as an empty frame until the timeout fired, and then the message blamed YouTube for not answering - about a device with no network. A page that never arrives is now reported the moment the main frame fails, with a retry beside it. Errors inside the player itself (an ad, a poster, a measurement request) are ignored, because those failing is not the trailer failing."
+        },
+        {
+          "title": "Fullscreen in the trailer rotates and comes back",
+          "detail": "Tapping fullscreen in the embed handed Android a video surface that filled a portrait window. It now rotates the window to landscape while that surface is up, restores your own rotation setting when it closes, and keeps the browser process alive under memory pressure instead of letting it be dropped mid-video."
+        },
+        {
+          "title": "The theme rail says whether it is loading, empty, or broken",
+          "detail": "Openings & Endings had one way to be absent: no cards. A title with no themes, a request still on its way and a request that timed out all drew the same nothing, and the timeout was cached as if AnimeThemes had answered with an empty list, so a retry inside ten minutes never left the device. The rail now shows three card-shaped placeholders at the cards' own height while the request is out, a line with Retry when it fails, and nothing at all when AnimeThemes really has no themes for the title. A failure is no longer stored, so Retry reaches the service the moment it is tapped."
+        },
+        {
+          "title": "The trailer opens on a warmed player and survives a crashed renderer",
+          "detail": "The in-app trailer used to build its first connection only once the embed asked for it, which is the slowest part of a cold open on a phone. The wrapper page now preconnects the player, the API and the poster hosts before the embed is parsed, and the hidden web view keeps a frame ready instead of being treatable as nothing to draw. If Android's browser process is killed under memory pressure mid-trailer, the last picture used to freeze with every script gone; that is now a stated failure with an explanation and a retry, and playback state has one more way to be wrong instead of a still frame."
+        },
+        {
+          "title": "The info page does less work per frame",
+          "detail": "The title page redraws as it scrolls and again whenever the themes arrive, and it was quantizing the cover into a colour scheme on every one of those passes. The poster, both cover colours and the scheme built from them are now worked out once per title, so a scroll frame reads them instead of quantizing the artwork again. The rail also has one state object instead of a list refreshed on every arrival, so the page redraws its items once when the themes land rather than on every pass in between."
+        }
+      ]
+    },
     {
       "version": "2.8.2",
       "entries": [
@@ -261,22 +653,22 @@
           "title": "One contributor, and the rest are helpers",
           "detail": "The Credits page and the README listed itsmechinmoy beside the people who helped around the app, so the Dantotsu comment system read as one more suggestion. itsmechinmoy now has a Contributor card of their own, and the other names sit under Helpers."
         },
- {
-   "title": "Anime themes now read the current AnimeThemes API",
-   "detail": "The Openings & Endings row was built on the retired AnimeThemes JSON:API, which returns no performer, no audio track and no proof that the anime it found is the one on screen. The section now asks the documented GraphQL endpoint for the AniList resource mapping on the title, its themes, their performers and their video and audio links. A theme is only shown when the answer carries an ANILIST resource with this exact id, so a similar name or a reused number cannot put another show's songs under this title. Manga still requests nothing."
- },
- {
-   "title": "Themes play in the title page, with their artist and audio",
-   "detail": "Tapping a theme used to hand a .webm link to the browser, which could not tell the page that the CDN link was dead or the codec unsupported. The section is now one Anime Themes rail with separate Openings and Endings tabs, each card showing its song, performer and episode range. A card opens an in-app player with the platform video controls, an audio-track switch when AnimeThemes lists one, and a clear failure state with the browser as the fallback. The player reads the stream's video track and checks the device for a decoder before it starts, so an unsupported codec goes to the audio track instead of a black frame; a probe that cannot read the header stays optimistic and the existing failure fallback still runs. Nothing is downloaded or played until a card is tapped, and closing the player releases it. The browser stays as the permanent escape hatch for archival or otherwise unplayable media."
- },
-    {
-      "title": "The theme rail moves with the rest of the page",
-      "detail": "The Anime Themes rail swapped Openings and Endings with a hard cut, its chips and cards only changed colour, and the artwork sat under a flat black wash. The swap now slides and fades, the chips animate their fill, border and label, and a card opens its corner under the finger and lays a top-to-bottom scrim over the art so the role badge, song and artist stay readable on any cover. The player's Video and Audio switch uses the same motion."
-    },
-    {
-      "title": "An empty tab cannot outlive the themes it lists",
-      "detail": "The selected Openings or Endings chip was saved, not the list it pointed at. A refresh could leave Endings with no cards under a reader who had that tab open, and the rail drew an empty row with the openings still one chip away. The saved choice is now resolved against the themes the page actually has, so the rail falls back to the side that still has cards."
-    }
+        {
+          "title": "Anime themes now read the current AnimeThemes API",
+          "detail": "The Openings & Endings row was built on the retired AnimeThemes JSON:API, which returns no performer, no audio track and no proof that the anime it found is the one on screen. The section now asks the documented GraphQL endpoint for the AniList resource mapping on the title, its themes, their performers and their video and audio links. A theme is only shown when the answer carries an ANILIST resource with this exact id, so a similar name or a reused number cannot put another show's songs under this title. Manga still requests nothing."
+        },
+        {
+          "title": "Themes play in the title page, with their artist and audio",
+          "detail": "Tapping a theme used to hand a .webm link to the browser, which could not tell the page that the CDN link was dead or the codec unsupported. The section is now one Anime Themes rail with separate Openings and Endings tabs, each card showing its song, performer and episode range. A card opens an in-app player with the platform video controls, an audio-track switch when AnimeThemes lists one, and a clear failure state with the browser as the fallback. The player reads the stream's video track and checks the device for a decoder before it starts, so an unsupported codec goes to the audio track instead of a black frame; a probe that cannot read the header stays optimistic and the existing failure fallback still runs. Nothing is downloaded or played until a card is tapped, and closing the player releases it. The browser stays as the permanent escape hatch for archival or otherwise unplayable media."
+        },
+        {
+          "title": "The theme rail moves with the rest of the page",
+          "detail": "The Anime Themes rail swapped Openings and Endings with a hard cut, its chips and cards only changed colour, and the artwork sat under a flat black wash. The swap now slides and fades, the chips animate their fill, border and label, and a card opens its corner under the finger and lays a top-to-bottom scrim over the art so the role badge, song and artist stay readable on any cover. The player's Video and Audio switch uses the same motion."
+        },
+        {
+          "title": "An empty tab cannot outlive the themes it lists",
+          "detail": "The selected Openings or Endings chip was saved, not the list it pointed at. A refresh could leave Endings with no cards under a reader who had that tab open, and the rail drew an empty row with the openings still one chip away. The saved choice is now resolved against the themes the page actually has, so the rail falls back to the side that still has cards."
+        }
       ]
     },
     {
