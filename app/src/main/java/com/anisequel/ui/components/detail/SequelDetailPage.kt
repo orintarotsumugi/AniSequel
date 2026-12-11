@@ -144,16 +144,20 @@ internal fun SequelDetailPage(
     // Info stays composed underneath My Entry. The editor is a real overlay,
     // not a second destination: its draft and the Info page's scroll state both
     // remain alive while the reader moves the sheet.
+    // The watch-order section's own switch, read here because the capsule,
+    // the overlay gate and the info page's cards all take their cue from it.
+    val watchOrderEnabled =
+        com.anisequel.ui.theme.LocalWatchOrderEnabled.current
     val destinations = detailDestinations(
+        hasWatchOrder = watchOrderEnabled,
         hasComments = commentsStore != null,
         hasEditor = entryEditor != null
     )
     val selected = detailSelected(
+        destinations = destinations,
         showEntrySheet = showEntrySheet,
         showComments = showComments,
-        showWatchOrder = showWatchOrder,
-        hasComments = commentsStore != null,
-        hasEditor = entryEditor != null
+        showWatchOrder = showWatchOrder && watchOrderEnabled
     )
 
     // The capsule's measured height is also the page's bottom clearance. It
@@ -165,7 +169,11 @@ internal fun SequelDetailPage(
         .asPaddingValues()
         .calculateBottomPadding()
     val navClearance = detailNavClearance(
-        hasDock = destinations.size > 1,
+        // The dock always draws now: with Watch Order off and no Comments or
+        // My Entry behind their stores, destinations is just Info - but the
+        // capsule is also where that switch lives, and a bar that vanished
+        // when the section went off would take the way back with it.
+        hasDock = true,
         dockHeightPx = dockHeightPx,
         dockHeight = dockHeight,
         immersive = immersive,
@@ -205,7 +213,8 @@ internal fun SequelDetailPage(
                     onEditEntry = onEditEntry,
                     onFindSimilar = onFindSimilar,
                     onOpenPoster = onOpenPoster,
-                    onOpenWatchOrder = { onShowWatchOrderChange(true) }
+                    onOpenWatchOrder = { onShowWatchOrderChange(true) },
+                    watchOrderEnabled = watchOrderEnabled
                 ),
                 onOpenAppearance = { onShowAppearanceChange(true) },
                 modifier = Modifier.fillMaxSize(),
@@ -218,7 +227,7 @@ internal fun SequelDetailPage(
             )
 
             AnimatedVisibility(
-                visible = showWatchOrder,
+                visible = showWatchOrder && watchOrderEnabled,
                 enter = fadeIn(ExpressiveMotion.FastEffects),
                 exit = fadeOut(ExpressiveMotion.FastEffects)
             ) {
@@ -233,6 +242,7 @@ internal fun SequelDetailPage(
                         onOpenMedia(node)
                     },
                     onClose = { onShowWatchOrderChange(false) },
+                    entryEditor = entryEditor,
                     immersive = immersive,
                     bottomContentPadding = navClearance,
                     modifier = Modifier.fillMaxSize()
@@ -258,8 +268,7 @@ internal fun SequelDetailPage(
             SequelDetailDock(
                 destinations = destinations,
                 selected = selected,
-                hasComments = commentsStore != null,
-                hasEditor = entryEditor != null,
+                watchOrderEnabled = watchOrderEnabled,
                 showEntrySheet = showEntrySheet,
                 sheetDragging = sheetDragging,
                 dragFraction = dragFraction,
@@ -278,6 +287,7 @@ internal fun SequelDetailPage(
                     onShowCommentsChange(false)
                     onShowWatchOrderChange(true)
                 },
+                onHideWatchOrder = { onShowWatchOrderChange(false) },
                 onSelectComments = {
                     if (showEntrySheet) closeEntrySheet()
                     onShowWatchOrderChange(false)
@@ -347,44 +357,56 @@ internal fun SequelDetailPage(
  * Watch order sits second, directly after Info, because it is reached from the
  * info page's franchise cards and is the second question a reader asks about a
  * series ("what exists", then "in what order"); Comments and My Entry follow
- * when their stores back them. It always appears - the page sequences whatever
- * the subject's edges verify and shows its empty state honestly when that is
- * only the title itself.
+ * when their stores back them. Watch order appears only while its nav-bar
+ * toggle is on - the toggle stays in the bar either way, which is how it is
+ * brought back.
  */
 private fun detailDestinations(
+    hasWatchOrder: Boolean,
     hasComments: Boolean,
     hasEditor: Boolean
 ): List<NavigationDestination> = buildList {
-    add(NavigationDestination("Info", AppVectorIcons.Info, "detail_tab_info"))
-    add(NavigationDestination("Watch Order", AppVectorIcons.List, "detail_tab_watch_order"))
+    add(NavigationDestination("Info", AppVectorIcons.Info, DETAIL_TAB_INFO))
+    if (hasWatchOrder) {
+        add(NavigationDestination("Watch Order", AppVectorIcons.List, DETAIL_TAB_WATCH_ORDER))
+    }
     if (hasComments) {
-        add(NavigationDestination("Comments", AppVectorIcons.ActivityReplies, "detail_tab_comments"))
+        add(NavigationDestination("Comments", AppVectorIcons.ActivityReplies, DETAIL_TAB_COMMENTS))
     }
     if (hasEditor) {
-        add(NavigationDestination("My Entry", AppVectorIcons.EditEntry, "detail_tab_edit"))
+        add(NavigationDestination("My Entry", AppVectorIcons.EditEntry, DETAIL_TAB_EDIT))
     }
 }
 
 /**
- * The selected destination on the detail capsule.
+ * The selected destination on the detail capsule, found by tag.
  *
- * Indices follow [detailDestinations]: Info 0, Watch order 1, then Comments
- * and My Entry when their stores are present, so My Entry is last - at 3 with
- * both stores, 2 with one, and the watch-order slot is never mistaken for
- * either because selecting it closes all three overlays first.
+ * It used to be arithmetic on store presence (Info 0, Watch order 1, Comments
+ * 2, My Entry last), which silently broke the moment a destination became
+ * conditional for a second reason - the watch-order toggle made every index
+ * after it conditional on a preference as well as a store. Tag lookup cannot
+ * drift that way: whatever the list holds, the open overlay names its slot.
  */
 private fun detailSelected(
+    destinations: List<NavigationDestination>,
     showEntrySheet: Boolean,
     showComments: Boolean,
-    showWatchOrder: Boolean,
-    hasComments: Boolean,
-    hasEditor: Boolean
-): Int = when {
-    showEntrySheet && hasEditor -> if (hasComments) 3 else 2
-    showComments && hasComments -> 2
-    showWatchOrder -> 1
-    else -> 0
+    showWatchOrder: Boolean
+): Int {
+    val tag = when {
+        showEntrySheet -> DETAIL_TAB_EDIT
+        showComments -> DETAIL_TAB_COMMENTS
+        showWatchOrder -> DETAIL_TAB_WATCH_ORDER
+        else -> DETAIL_TAB_INFO
+    }
+    val index = destinations.indexOfFirst { it.testTag == tag }
+    return if (index >= 0) index else 0
 }
+
+private const val DETAIL_TAB_INFO = "detail_tab_info"
+private const val DETAIL_TAB_WATCH_ORDER = "detail_tab_watch_order"
+private const val DETAIL_TAB_COMMENTS = "detail_tab_comments"
+private const val DETAIL_TAB_EDIT = "detail_tab_edit"
 
 /** The page's bottom clearance: the capsule's measured height, or the nav bar. */
 private fun detailNavClearance(
@@ -411,8 +433,7 @@ private fun detailNavClearance(
 private fun BoxScope.SequelDetailDock(
     destinations: List<NavigationDestination>,
     selected: Int,
-    hasComments: Boolean,
-    hasEditor: Boolean,
+    watchOrderEnabled: Boolean,
     showEntrySheet: Boolean,
     sheetDragging: Boolean,
     dragFraction: () -> Float,
@@ -423,21 +444,51 @@ private fun BoxScope.SequelDetailDock(
     onDockHeightChange: (Int) -> Unit,
     onSelectInfo: () -> Unit,
     onSelectWatchOrder: () -> Unit,
+    onHideWatchOrder: () -> Unit,
     onSelectComments: () -> Unit,
     onEditEntry: () -> Unit
 ) {
-if (destinations.size > 1) {
-    // Capsule order is Info, Watch order, then Comments/My Entry as backed.
-    val editIndex = if (hasEditor) destinations.lastIndex else -1
+    // Always drawn, even with a single destination: the trailing toggle below
+    // is the only way back from a turned-off Watch Order section, and a bar
+    // that vanished with the section would strand the reader who turned it
+    // off. Selection is resolved by tag, never by position - see
+    // `detailSelected` for why position arithmetic broke here.
+    val setWatchOrderEnabled =
+        com.anisequel.ui.theme.LocalSetWatchOrderEnabled.current
     ExpressiveNavigationBar(
         destinations = destinations,
         selectedIndex = selected,
         onSelect = { index ->
-            when {
-                index == 0 -> onSelectInfo()
-                index == 1 -> onSelectWatchOrder()
-                hasComments && index == 2 -> onSelectComments()
-                index == editIndex -> onEditEntry()
+            when (destinations[index].testTag) {
+                DETAIL_TAB_INFO -> onSelectInfo()
+                DETAIL_TAB_WATCH_ORDER -> onSelectWatchOrder()
+                DETAIL_TAB_COMMENTS -> onSelectComments()
+                DETAIL_TAB_EDIT -> onEditEntry()
+            }
+        },
+        trailingAction = {
+            androidx.compose.material3.IconButton(
+                onClick = {
+                    setWatchOrderEnabled(!watchOrderEnabled)
+                    // Turning the section off closes its page; nothing else
+                    // the reader has open is touched.
+                    if (watchOrderEnabled) onHideWatchOrder()
+                },
+                modifier = Modifier.testTag("detail_watch_order_toggle")
+            ) {
+                androidx.compose.material3.Icon(
+                    imageVector = if (watchOrderEnabled) {
+                        AppVectorIcons.VisibilityOff
+                    } else {
+                        AppVectorIcons.Visibility
+                    },
+                    contentDescription = if (watchOrderEnabled) {
+                        "Hide the watch order section"
+                    } else {
+                        "Show the watch order section"
+                    },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         },
         modifier = Modifier
@@ -463,7 +514,6 @@ if (destinations.size > 1) {
                 }
             }
     )
-}
 }
 
 /**

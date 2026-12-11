@@ -5,17 +5,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +68,7 @@ import com.anisequel.ui.components.expressive.bouncyPress
 internal fun FranchiseRelationshipsCard(
     media: MediaNode,
     onOpen: (MediaNode) -> Unit,
-    onOpenWatchOrder: () -> Unit,
+    onOpenWatchOrder: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val groups = remember(media) { franchiseGroups(media) }
@@ -102,6 +98,10 @@ internal fun FranchiseRelationshipsCard(
                 FranchiseGroupRow(subject = media, group = group, onOpen = onOpen)
             }
         }
+        // The route to the watch-order page, present only while that section
+        // is on - its switch lives in the detail capsule's nav bar and
+        // nowhere else, so a turned-off section leaves no dead button here.
+        if (onOpenWatchOrder != null) {
         TextButton(
             onClick = onOpenWatchOrder,
             modifier = Modifier
@@ -116,10 +116,22 @@ internal fun FranchiseRelationshipsCard(
             Spacer(modifier = Modifier.width(8.dp))
             Text(if (anime) "Open watch order" else "Open reading order")
         }
+        }
     }
 }
 
-/** One category: its label, then its titles as a poster row. Empty groups never arrive. */
+/**
+ * One category: its label, then its titles as a vertical list.
+ *
+ * Vertical, not the sideways poster rail this replaced: a grouped
+ * relationship list reads top-to-bottom like the table of contents it is
+ * (sequels first, then the side material), and a horizontal rail hid every
+ * entry past the first screen behind a scroll the reader could not see -
+ * with the relation pill and the status line unreadable until each card
+ * arrived. Rows are compact enough that a dozen sequels cost about a
+ * screenful, and the card sits in the page's own scroll either way. Empty
+ * groups never arrive.
+ */
 @Composable
 private fun FranchiseGroupRow(
     subject: MediaNode,
@@ -134,112 +146,134 @@ private fun FranchiseGroupRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("franchise_group_${group.category.name}")
         )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(end = 4.dp)
-        ) {
-            items(group.edges, key = { "franchise_${it.node.id}_${it.node.type.orEmpty()}" }) { edge ->
-                FranchiseRelationCard(subject = subject, edge = edge, onOpen = onOpen)
-            }
+        group.edges.forEach { edge ->
+            FranchiseRelationRow(subject = subject, edge = edge, onOpen = onOpen)
         }
     }
 }
 
 @Composable
-private fun FranchiseRelationCard(
+private fun FranchiseRelationRow(
     subject: MediaNode,
     edge: MediaRelationEdge,
     onOpen: (MediaNode) -> Unit
 ) {
     val node = edge.node
     val entry = node.mediaListEntry
-    Column(modifier = Modifier.width(FRANCHISE_CARD_WIDTH)) {
-        Box(
-            modifier = Modifier
-                .width(FRANCHISE_CARD_WIDTH)
-                .aspectRatio(2f / 3f)
-                .bouncyPress(pressedScale = 0.97f)
-                .clip(MaterialTheme.shapes.medium)
-                .background(
-                    node.posterColor.toCoverColorOrNull()
-                        ?: MaterialTheme.colorScheme.surfaceContainerHighest
-                )
-                .clickable(role = Role.Button, onClick = { onOpen(node) })
-                .testTag("franchise_relation_${node.id}")
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .bouncyPress(pressedScale = 0.98f)
+            .clickable(role = Role.Button, onClickLabel = "Open ${node.displayName}") {
+                onOpen(node)
+            }
+            .testTag("franchise_relation_${node.id}")
+    ) {
+        Row(
+            modifier = Modifier.padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
-                model = cardPosterUrl(node),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+            Box(
                 modifier = Modifier
-                    .matchParentSize()
-            )
-            Surface(
-                shape = ExpressiveShapes.pill,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
+                    .width(54.dp)
+                    .height(72.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(
+                        node.posterColor.toCoverColorOrNull()
+                            ?: MaterialTheme.colorScheme.surfaceContainerHighest
+                    )
+            ) {
+                AsyncImage(
+                    model = cardPosterUrl(node),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+                Surface(
+                    shape = ExpressiveShapes.pill,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                ) {
+                    Text(
+                        text = edge.typeLabelFor(subject).uppercase(java.util.Locale.ROOT),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                node.averageScore?.let { score ->
+                    ScoreBadge(
+                        score = score,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = edge.typeLabelFor(subject).uppercase(java.util.Locale.ROOT),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    text = node.displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Text(
+                    text = edge.metaLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                // The viewer's own standing on this entry, from the relation
+                // node's mediaListEntry - the detail query already pays for it
+                // on every edge. No entry (or no sign-in) says nothing rather
+                // than claiming "not on your list" for an account never asked.
+                if (entry?.status != null) {
+                    Text(
+                        text = listOfNotNull(
+                            ListStatuses.label(entry.status, node.isManga),
+                            entry.progress?.let { progress ->
+                                val total = if (node.isManga) {
+                                    node.chapters ?: node.volumes
+                                } else {
+                                    node.episodes
+                                }
+                                if (total != null && total > 0) "$progress/$total" else null
+                            }
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("franchise_status_${node.id}")
+                    )
+                }
             }
-            node.averageScore?.let { score ->
-                ScoreBadge(score = score, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp))
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = node.displayName,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = edge.metaLabel,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        // The viewer's own standing on this entry, from the relation node's
-        // mediaListEntry - the detail query already pays for it on every edge,
-        // so this is a fact the card had and never printed. No entry (or no
-        // sign-in) says nothing rather than claiming "not on your list" for
-        // an account that was never asked.
-        if (entry?.status != null) {
-            Text(
-                text = listOfNotNull(
-                    ListStatuses.label(entry.status, node.isManga),
-                    entry.progress?.let { progress ->
-                        val total = if (node.isManga) {
-                            node.chapters ?: node.volumes
-                        } else {
-                            node.episodes
-                        }
-                        if (total != null && total > 0) "$progress/$total" else null
-                    }
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("franchise_status_${node.id}")
+            Icon(
+                imageVector = AppVectorIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
 }
 
-private val FRANCHISE_CARD_WIDTH = 118.dp
 
 /**
  * The watch-order card: the sequence at a glance, and the way into the page.

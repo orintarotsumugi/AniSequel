@@ -6503,3 +6503,65 @@ pipeline moved to `TierExportDelivery.kt` (it is `internal` now).
 ### Version
 
 3.0.5, code 739, in all three places with the matching changelog block.
+
+## 3.0.7: franchise vertical, watch-order switch in the nav bar
+
+- **Franchise relationships list downwards.** The card's per-category poster
+  rails are vertical rows now (poster, relation pill, title, meta, your
+  standing), in the page's own scroll. A sideways rail hid every entry past
+  the first screen behind an invisible scroll, status lines unreadable until
+  each card arrived.
+- **The Watch Order section has one switch, in the capsule.** A trailing
+  eye button in the detail nav bar (`ExpressiveNavigationBar` gained an
+  optional trailing action; no other bar passes one) toggles the section:
+  destination, page and summary card go together, persisted in
+  `InterfacePreferences.watchOrderEnabled` and provided as
+  `LocalWatchOrderEnabled`. The button stays drawn while the section is
+  off — with no Comments or My Entry behind their stores the capsule would
+  otherwise collapse to Info alone and take the way back with it, so the
+  dock now always draws and its clearance is always reserved. Destination
+  selection and dock taps resolve by testTag, not by position: hard-coded
+  indices (Info 0, Watch Order 1, Comments 2, My Entry last) broke the
+  moment a destination became conditional on a preference as well as a
+  store.
+- **Theme-song filter rows scroll.** Both chip rows (rail and browser
+  sheet) are LazyRows with the selected chip scrolled into view;
+  `ThemeFilterChip` text is single-line with softWrap off. (Same PR series
+  as the CodeFactor complexity split of `novaPageItems`; the annotation
+  pasted against this branch was from before that split - current HEAD
+  passes with no annotations.)
+
+### Version
+
+3.0.7, code 741, one past 3.0.6/740 by the roll-at-9 rule, in all three
+places with its changelog block at the head of `assets/changelog.json`
+and `update.json`'s notes regenerated from it. Stacked on the franchise
+branch locally; not pushed yet.
+
+## 3.0.8: swipe to tick in the watch order
+
+The franchise card on the info page is vertical (previous section); the
+watch-order page keeps its list exactly as it was and gains the swipe.
+Swiping an entry right reveals a check on a primary-container field that
+grows with the finger (draw-phase alpha/translation, thresholds in dp);
+past 96dp it saves `watchCompletionEdit` — COMPLETED at the announced
+total — through the sheet's existing `EntryEditor`, the same writer the
+My Entry tab uses, so there is still one list editor in the app. The
+save is optimistic in exactly one place: a per-title set of swiped keys
+feeds the same `tickedCopy` transform the builder already reads, so the
+row's check, its standing line and the header fraction move together,
+and a failed save never joins the set (an error line says so instead).
+The header bar is the Nova wavy bar now (`WavyProgressBar`, entrance
+keyed on the title), following the same animated fraction when a tick
+lands - before this pass it read a snapshot that nothing on the page
+ever refreshed, which was the stale bar readers saw. Signed out
+(`entryEditor == null`) nothing swipes and one line explains why. The
+detector is keyed on the entry, not the lambda: a fresh lambda per
+recomposition restarted it mid-drag at the moment a tick landed.
+
+### Version
+
+3.0.8, code 742, one past 3.0.7/741 by the roll-at-9 rule, in all three
+places with its changelog block at the head of `assets/changelog.json`
+and `update.json`'s notes regenerated from it. Local branch only, not
+pushed.

@@ -71,5 +71,12 @@ internal data class InfoPageArgs(
      * button that does nothing - the same rule the studio and staff openers
      * follow.
      */
-    val onOpenWatchOrder: (() -> Unit)? = null
+    val onOpenWatchOrder: (() -> Unit)? = null,
+    /**
+     * Whether the watch-order section is on at all (its nav-bar toggle).
+     *
+     * Off hides the summary card and the relationships card's route to the
+     * page; the franchise relationships themselves stay, grouped as always.
+     */
+    val watchOrderEnabled: Boolean = true
 )
