@@ -40,6 +40,8 @@ import com.anisequel.ui.components.detail.RepositoryEntryEditor
 import com.anisequel.ui.components.detail.ScoreFormat
 import com.anisequel.ui.components.detail.info.LocalDetailRecommendationLoader
 import com.anisequel.ui.components.detail.info.detailRecommendationLoader
+import com.anisequel.ui.components.detail.info.LocalWatchOrderLoader
+import com.anisequel.ui.components.detail.info.watchOrderLoader
 import com.anisequel.ui.components.novamarkdown.ProvideNovaCovers
 import com.anisequel.data.network.NetworkClient
 import com.anisequel.data.repository.AniListRepositoryImpl
@@ -925,6 +927,14 @@ fun AppNavigation(
         detailRecommendationLoader(aniListRepository)
     }
 
+    // The watch-order page's bounded resolver, beside the recommendation loader
+    // for the same reason: provided once from the app's one repository rather
+    // than threaded through every sheet host, and holding its own cache so a
+    // franchise's order is resolved once per process.
+    val watchOrderLoader = remember(aniListRepository) {
+        watchOrderLoader(aniListRepository)
+    }
+
     ProvideNovaCovers(aniListRepository) {
         CompositionLocalProvider(
             LocalMediaCardStyle provides cardStyle,
@@ -957,6 +967,7 @@ fun AppNavigation(
             LocalPosterUniqueSeasons provides interfaceSettings.posterUniqueSeasons,
             LocalBetterPosters provides betterPosters,
             LocalDetailRecommendationLoader provides detailRecommendationLoader,
+            LocalWatchOrderLoader provides watchOrderLoader,
             // The progress style outlives one title: the cards are the same
             // composables on every route, so a reader who picks the rocket must
             // meet it again on the next title.
