@@ -350,6 +350,7 @@ private fun LazyListScope.franchiseItems(
     media: MediaNode,
     onOpenMedia: (MediaNode) -> Unit,
     onOpenWatchOrder: (() -> Unit)?,
+    watchOrderEnabled: Boolean,
     entranceKey: Any?,
     visible: Boolean
 ) {
@@ -362,15 +363,18 @@ private fun LazyListScope.franchiseItems(
         FranchiseRelationshipsCard(
             media = media,
             onOpen = onOpenMedia,
-            onOpenWatchOrder = { onOpenWatchOrder?.invoke() },
+            onOpenWatchOrder = onOpenWatchOrder?.takeIf { watchOrderEnabled },
             modifier = it
         )
     }
+    // The summary card is the watch-order section's own card: switched off in
+    // the nav bar, it goes with the destination it summarises. The
+    // relationships card above stays - the franchise is still there to browse.
     cardItem(
         key = "nova_watch_order",
         index = 17,
         entranceKey = entranceKey,
-        visible = visible
+        visible = visible && watchOrderEnabled && onOpenWatchOrder != null
     ) {
         WatchOrderSummaryCard(
             media = media,
@@ -690,6 +694,7 @@ private fun LazyListScope.novaPageItems(
         media = media,
         onOpenMedia = onOpenMedia,
         onOpenWatchOrder = args.onOpenWatchOrder,
+        watchOrderEnabled = args.watchOrderEnabled,
         entranceKey = revealKey,
         visible = sections.hasRelations || !isDetailLoading
     )

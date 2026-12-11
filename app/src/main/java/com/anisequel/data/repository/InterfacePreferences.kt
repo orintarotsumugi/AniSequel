@@ -79,6 +79,17 @@ class InterfacePreferences(private val context: Context) {
         val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
         val LIBRARY_VIEW = stringPreferencesKey("library_view_mode")
         val SHOW_CONTINUE_RAIL = booleanPreferencesKey("show_continue_rail")
+        /**
+         * Whether the title page's detail capsule carries the Watch Order
+         * destination.
+         *
+         * Its own key, written only by the toggle in that capsule itself: the
+         * control lives nowhere else, so a reader who took the section off
+         * their title pages is not expected to go hunting through Settings to
+         * bring it back - the same button, now showing the other state, is
+         * the way back (see the detail dock).
+         */
+        val WATCH_ORDER_ENABLED = booleanPreferencesKey("watch_order_enabled")
         val SHOW_RECOMMENDATION_RAIL = booleanPreferencesKey("show_recommendation_rail")
         val MADE_FOR_YOU_STYLE = stringPreferencesKey("made_for_you_style")
         val HOME_SEQUEL_STYLE = stringPreferencesKey("home_sequel_style")
@@ -158,6 +169,13 @@ class InterfacePreferences(private val context: Context) {
         val progressBarStyle: ProgressBarStyle = ProgressBarStyle.DEFAULT,
         val libraryView: LibraryViewMode = LibraryViewMode.DEFAULT,
         val showContinueRail: Boolean = true,
+        /**
+         * Whether the detail capsule offers the Watch Order destination.
+         *
+         * On by default for every install that has never touched the toggle,
+         * which is every install before the key existed.
+         */
+        val watchOrderEnabled: Boolean = true,
         /**
          * Whether Home draws the "Made for You" rail.
          *
@@ -289,6 +307,7 @@ class InterfacePreferences(private val context: Context) {
                 ),
                 libraryView = LibraryViewMode.fromStorage(preferences[Keys.LIBRARY_VIEW]),
                 showContinueRail = preferences[Keys.SHOW_CONTINUE_RAIL] ?: true,
+                watchOrderEnabled = preferences[Keys.WATCH_ORDER_ENABLED] ?: true,
                 showRecommendationRail = preferences[Keys.SHOW_RECOMMENDATION_RAIL] ?: true,
                 madeForYouStyle = MadeForYouStyle.fromStorage(
                     preferences[Keys.MADE_FOR_YOU_STYLE]
@@ -392,6 +411,18 @@ class InterfacePreferences(private val context: Context) {
     suspend fun setShowContinueRail(show: Boolean) {
         context.interfaceDataStore.edit { preferences ->
             preferences[Keys.SHOW_CONTINUE_RAIL] = show
+        }
+    }
+
+    /**
+     * Shows or hides the Watch Order destination in the title page's capsule.
+     *
+     * Written only by that capsule's own toggle button, so the button and the
+     * destination can never describe different states.
+     */
+    suspend fun setWatchOrderEnabled(enabled: Boolean) {
+        context.interfaceDataStore.edit { preferences ->
+            preferences[Keys.WATCH_ORDER_ENABLED] = enabled
         }
     }
 
