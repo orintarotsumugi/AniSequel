@@ -93,6 +93,39 @@ enum class TierExportTheme(
             tileFill = 0xFFF6DCE4,
             tileStroke = 0x263A1420
         )
+    ),
+    OCEAN(
+        "Ocean",
+        TierListSvg.Palette(
+            background = 0xFF06222B,
+            headingText = 0xFFE6FBFF,
+            subheadingText = 0xB3E6FBFF,
+            captionText = 0xE6E6FBFF,
+            tileFill = 0xFF0E3A47,
+            tileStroke = 0x33FFFFFF
+        )
+    ),
+    SUNSET(
+        "Sunset",
+        TierListSvg.Palette(
+            background = 0xFF2A1210,
+            headingText = 0xFFFFE8D6,
+            subheadingText = 0xB3FFE8D6,
+            captionText = 0xE6FFE8D6,
+            tileFill = 0xFF47231C,
+            tileStroke = 0x33FFFFFF
+        )
+    ),
+    LAVENDER(
+        "Lavender",
+        TierListSvg.Palette(
+            background = 0xFFF0EBFA,
+            headingText = 0xFF2A1A4A,
+            subheadingText = 0xB32A1A4A,
+            captionText = 0xE62A1A4A,
+            tileFill = 0xFFE2D8F5,
+            tileStroke = 0x262A1A4A
+        )
     )
 }
 
@@ -143,7 +176,11 @@ val TierExportBackgrounds: List<Long> = listOf(
     0xFF241430, // Plum
     0xFF12271C, // Forest
     0xFFE8DCC8, // Sand
-    0xFFFBEEF2 // Sakura
+    0xFFFBEEF2, // Sakura
+    0xFF06222B, // Ocean deep
+    0xFF2A1210, // Sunset plum
+    0xFFF0EBFA, // Lavender
+    0xFFFFF3D6 // Warm sand
 )
 
 /**
@@ -182,6 +219,27 @@ enum class TierExportRowPreset(val displayName: String, val colors: List<Long>) 
         "Mono",
         listOf(
             0xFF3E4C63, 0xFF5B6B82, 0xFF7C8DA6, 0xFF9DB0C9, 0xFFBECFE6, 0xFF8A9BB5
+        )
+    ),
+    SUNSET(
+        "Sunset",
+        listOf(
+            0xFFE5484D, 0xFFF76B15, 0xFFFFC53D, 0xFFD93A6E, 0xFF9B5DE5, 0xFFF15BB5,
+            0xFFFF9E4F, 0xFFC9184A
+        )
+    ),
+    OCEAN(
+        "Ocean",
+        listOf(
+            0xFF00B4D8, 0xFF0096C7, 0xFF48CAE4, 0xFF00F5D4, 0xFF4361EE, 0xFF4CC9F0,
+            0xFF06D6A0, 0xFF118AB2
+        )
+    ),
+    CANDY(
+        "Candy",
+        listOf(
+            0xFFFF70A6, 0xFFFFD670, 0xFF70D6FF, 0xFFB388FF, 0xFF8CE99A, 0xFFFFA8A8,
+            0xFFA0C4FF, 0xFFFFC6FF, 0xFFFDFFB6, 0xFFCAFFBF
         )
     )
 }

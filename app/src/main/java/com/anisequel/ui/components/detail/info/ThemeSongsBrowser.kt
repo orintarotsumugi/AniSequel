@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -125,29 +127,46 @@ internal fun ThemeSongsBrowserSheet(
             )
 
             // Filters. "All" is null; the saved choice resolves against the
-            // kinds that exist, exactly as the rail's tab does.
-            Row(
+            // kinds that exist, exactly as the rail's tab does. Scrollable for
+            // the rail's reason: four chips with counts overflowed a phone's
+            // width and the last one's label was cut with no way to reach it.
+            val filterOptions: List<ThemeKind?> = listOf<ThemeKind?>(null) +
+                ThemeKind.entries.filter { kind -> themes.any { it.type == kind } }
+            val filterListState = rememberLazyListState()
+            LaunchedEffect(resolvedFilter, filterOptions) {
+                val index = filterOptions.indexOf(resolvedFilter).coerceAtLeast(0)
+                if (filterListState.firstVisibleItemIndex != index) {
+                    filterListState.animateScrollToItem(index)
+                }
+            }
+            LazyRow(
+                state = filterListState,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 modifier = Modifier
                     .widthIn(max = 680.dp)
                     .align(Alignment.CenterHorizontally)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
                     .testTag("theme_browser_filters")
             ) {
-                ThemeFilterChip(
-                    label = "All",
-                    count = themes.size,
-                    selected = resolvedFilter == null,
-                    testTag = "theme_browser_filter_all",
-                    onClick = { filter = null }
-                )
-                ThemeKind.entries.forEach { kind ->
-                    val count = themes.count { it.type == kind }
-                    if (count > 0) {
+                itemsIndexed(
+                    items = filterOptions,
+                    key = { _, kind ->
+                        "theme_browser_filter_" + (kind?.apiType?.lowercase() ?: "all")
+                    }
+                ) { _, kind ->
+                    if (kind == null) {
+                        ThemeFilterChip(
+                            label = "All",
+                            count = themes.size,
+                            selected = resolvedFilter == null,
+                            testTag = "theme_browser_filter_all",
+                            onClick = { filter = null }
+                        )
+                    } else {
                         ThemeFilterChip(
                             label = kindFilterLabel(kind),
-                            count = count,
+                            count = themes.count { it.type == kind },
                             selected = resolvedFilter == kind,
                             testTag = "theme_browser_filter_" + kind.apiType.lowercase(),
                             onClick = { filter = kind }

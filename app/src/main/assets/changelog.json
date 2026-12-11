@@ -1,7 +1,7 @@
 {
   "versions": [
     {
-      "version": "3.0.5",
+      "version": "3.0.9",
       "entries": [
         {
           "title": "Poster Studio rebuilt on a measured layout engine",
@@ -18,6 +18,86 @@
         {
           "title": "A bigger preview, and exports that match it at 4K",
           "detail": "The preview now gives the poster more of the screen and lets the settings panel scroll instead. Exports are planned at the same size as the preview and scaled by the renderer, so a 4K file is the design you saw, enlarged cleanly - notes, gaps and all."
+        }
+      ]
+    },
+    {
+      "version": "3.0.8",
+      "entries": [
+        {
+          "title": "Swipe a watch-order entry to tick it watched",
+          "detail": "Swipe an entry in the Watch Order page and a check springs in behind your finger; past the threshold it saves the entry as Completed through the same editor the My Entry page uses — no second list editor — and the row settles with its check while the header bar fills to match, in the same motion. Signed out, nothing swipes and the page says so in one line. The progress bar is the Nova page's wavy bar now, animated from the same numbers, so marking the last entry finishes the wave where it stands instead of jumping."
+        }
+      ]
+    },
+    {
+      "version": "3.0.7",
+      "entries": [
+        {
+          "title": "Franchise relationships, listed downwards",
+          "detail": "The relationships card now lists each category vertically — sequels first, then side material — poster, relation, title, format and year, and your standing on every row. The sideways rail hid everything past the first screen behind an invisible scroll; the list reads in the order a reader scans a franchise, in the page's own scroll."
+        },
+        {
+          "title": "Turn the watch order off from the nav bar",
+          "detail": "The detail capsule carries a small eye button beside its destinations — the only switch for the watch-order section, nowhere else. Tap it and the Watch Order destination, its page and the summary card on the title page all go; tap it again (the button stays even while the section is off, so the way back is the same tap) and they return. The choice is remembered across titles and restarts."
+        },
+        {
+          "title": "Theme-song filters scroll instead of cutting off",
+          "detail": "The All / Openings / Endings / Inserts row above the theme rail — and its twin in the See all sheet — was a fixed row: with a third kind, a large font, or a three-digit count, the last chip ran off the page edge and its label was cut mid-word. Both rows scroll now, chips keep their natural widths, the selected chip scrolls into view when the filter lands on it, and chip text can no longer wrap inside its pill."
+        }
+      ]
+    },
+    {
+      "version": "3.0.6",
+      "entries": [
+        {
+          "title": "The poster studio stops printing its title twice",
+          "detail": "The line under a poster's title used to be a second spelling of the same name, chained to the title's own switch so the only way to decline it was to hide the title itself. It is now its own switch — Other title, in Content — off until you turn it on, and the line is resolved as one: your tagline, else the other spelling AniList has, else the native name, with anything that merely repeats the title (same words, different case, or a tagline typed over the title) falling through instead of printing the name twice. Designs saved before this change have no Other title in their stored list, so existing posters stop repeating themselves on the next load. The same pass removes the other double-prints: Banner's rail no longer lists the ranking its score block already shows, the episode count fits beside the score by its label as well as its number, and in Split the cover is only drawn when the column beside it is wide enough to hold the words — on a narrow shape the headline used to print straight over the picture."
+        },
+        {
+          "title": "The studio's three tabs, rebuilt to say each thing once",
+          "detail": "Content now opens with everything that is on the poster in one list — the element switches and, under them, the genre picker, which was a second section repeating the Genres switch's own name with chips that announced nothing. The two title fields say what they are: a blank line under the title names the spelling it falls back to instead of passing it off as your tagline, and the synopsis length chips share the panel's equal-width rows. Design's theme and layout cards are one card now, and the episode count's colour and effect rows — unlabelled until now — only appear when there is a count on the poster to style. Output states the file once, under the resolution and shape dials that set it, instead of restating the size under every section; Editorial's headline is now fitted against its footline like every other layout's, so a long title at a large size gives up lines instead of running through the columns and the facts line beneath them."
+        },
+        {
+          "title": "Your franchise, mapped: relationships and a watch order on every title page",
+          "detail": "The old Seasons & Relations row becomes two cards on the Nova page. Franchise relationships groups everything AniList links to the title under its own headings — Prequels, Sequels, Side stories, Spin-offs, Alternative versions, Adaptations & source — each entry with its artwork, format, year, length and your AniList standing on it, completed and episode progress included. The separate Watch order card shows how much of the verified sequence you have finished and opens the new Watch Order page (second in the detail capsule): a Recommended order built from AniList's sequel and prequel links, extended one fetched level deep so the season before the prequel and after the sequel take their places, with side stories and spin-offs numbered but marked optional where no link establishes their position; and a Release order, oldest first. Alternative versions, recaps and the manga adaptation stay on the relationships card and out of the sequence — a format is never read as a relationship. When AniList wires no spine at all, opening the page searches the title's romaji, English, native and synonym spellings once; a candidate joins the order only when its own page links back as sequel or prequel, and the rest are listed apart as possibly related, clearly unconfirmed, rather than sequenced on a similar name. Your status and progress come from the entries AniList already returns, so the order moves when your list does."
+        }
+      ]
+    },
+    {
+      "version": "3.0.5",
+      "entries": [
+        {
+          "title": "Waguri, spelled right",
+          "detail": "The bundled pull-to-refresh GIF that shipped as \"Wagri\" is renamed to Waguri, matching the character it draws. A pick saved under the old name keeps working — the stored spelling is translated onto the new file when it is read, so nobody's chosen figure silently falls back to the morph."
+        },
+        {
+          "title": "The GIF preview plays the GIF you just picked",
+          "detail": "Settings > Interface > Pull to refresh: adding your own GIF, tapping My GIF, or tapping a bundled figure now replays the preview stage on the spot. It used to replay only when the style itself changed, so picking a GIF while My GIF was already selected changed the setting without ever showing the new figure. While a large GIF is still decoding, the preview (and the pill) now shows the still morph underneath instead of an empty slot, and Morph remains the default figure — for fresh installs, after Reset appearance, and whenever a stored choice can't be read. Replacing your GIF with a different one also plays the new file now instead of serving the previous one from the image cache."
+        },
+        {
+          "title": "The previews no longer draw a cover twice",
+          "detail": "Fixed: the Interface and Card-design previews repeated covers when a frame had more slots than the three preview covers - Compact, Shelf and Grouped frames showed the same title twice in one picture. Slots past your last cover now draw as empty poster cells with the frame's geometry kept, and the built-in sample set grew to six so the no-library previews stay full without any repeats."
+        },
+        {
+          "title": "Covers load one measured way, everywhere",
+          "detail": "Library posters, list thumbnails and the settings previews now all load covers the same measured way: each poster is decoded at the size it will actually be drawn and dissolves in over its placeholder instead of popping. The Library grid used to hand Coil the bare address with no fade (covers appeared in a flash, one by one), and the preview thumbnails decoded full-size artwork into tiny cells; both now share the dashboard cell's sized, crossfading path, so scrolling the Library and opening settings both feel steadier and repeated covers come from cache instead of the network."
+        },
+        {
+          "title": "The tier export shows your actual board before you save it",
+          "detail": "Settings for the export now end with a live preview of the real thing: your own ranked posters in their tiers, in the paper, row colours and heading you picked, drawn from the same layout the file will be rendered from. Change anything above it - the name on the image, the paper, the row colours, the heading - and the preview changes with it, so what you approve is the file you get. The export sheet is laid out in that order now (name, format, paper and colours, heading, resolution, preview), and the sampled card that used to sit between the style chips is gone."
+        },
+        {
+          "title": "Rename it in the export, more dresses, and Save takes the big button",
+          "detail": "The name at the top of the image is now editable right in the export sheet (it renames this export and its file, not your saved list). Three more papers (Ocean, Sunset, Lavender), four more background colours and three more row-colour presets (Sunset, Ocean, Candy); the heading gains six faces (Sans, Black, Condensed, Serif, Mono and Hand), a colour pin (Auto, White, Black, Amber) and a centred position. Save to Pictures is now the big primary button with Share as the quieter one under it - they were the other way around. Fixes: the SVG export used to ignore the heading settings entirely (hidden, grown or re-faced headings all came out the same fixed one); it honours them now, in the same colours the PNG draws."
+        },
+        {
+          "title": "Posters stop printing things twice",
+          "detail": "Fixed in the Poster studio: Cinematic used to lay the key art over itself at low strength under every layout, so the words sat on a ghost of the picture the layout had just drawn. The background no longer draws the art; each layout's own fade does the hand-off into the copy, and Spotlight's shade is stronger where the title lands. Noir's accent rule sat at a fixed height and struck through the headline on Stack and through the copy on Split and Editorial; it is gone, and Noir is the black paper, the brackets around the picture and the one accent. Banner's fact rail repeated the rank already printed under the score, Minimal printed its top paper edge twice, and a title whose alternate spelling differed only by capitalisation printed itself twice, as headline and subtitle. The Customize button that opens the controls was also clipped by its own square button - the word ran wider than the button meant to hold it; it sizes to its label now, in both states."
+        },
+        {
+          "title": "Posters stop printing over themselves",
+          "detail": "Second pass in the Poster studio, this time on what happened at the bottom of every layout. Banner set the first line of its story inside its own fact rail (the rail starts lower than the band, and the story was starting at the band), and it lifted its headline by the title alone, so at a larger text size the score was printed through the rail - the whole headline block is anchored above the rail now, and the rail is as tall as its type. Editorial's columns and its cover plate ran to the page edge rather than stopping above the issue line, so a full synopsis, the score or the last credit could print through it; the headline is fitted to the room too instead of a fixed three lines. Genre chips and credits drew every row they had with no floor at all, so a wrapped second row and a tall credit pair are now skipped whole rather than cut by the edge. Split drew the cover first and then moved the copy on top of it when the page was narrow; the copy decides now, and a page with no room beside the art falls back to the single-column composition. A tagline that only repeats the title is no longer printed under it."
         }
       ]
     },

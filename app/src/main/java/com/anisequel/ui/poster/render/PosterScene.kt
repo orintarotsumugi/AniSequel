@@ -101,7 +101,6 @@ internal class PosterScene(
             theme = theme,
             layout = planner.design.layout,
             paper = palette.paper,
-            background = keptShapes,
             blocks = keptBlocks,
             shapes = keptShapes,
             regions = regions

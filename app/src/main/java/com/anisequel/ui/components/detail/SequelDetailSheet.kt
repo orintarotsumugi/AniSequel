@@ -400,6 +400,11 @@ fun SequelDetailSheet(
     var showComments by rememberSaveable(shownSubject.media.namespaceKey) {
         mutableStateOf(false)
     }
+    // Keyed to the drawn title for the same reason Comments is: a relation hop
+    // must not leave the previous franchise's order numbered over the new page.
+    var showWatchOrder by rememberSaveable(shownSubject.media.namespaceKey) {
+        mutableStateOf(false)
+    }
     // The poster studio is a second window over this one. It stays keyed to the
     // title the page is drawing, so a relation hop cannot leave it showing the
     // previous title's facts.
@@ -429,6 +434,7 @@ fun SequelDetailSheet(
                 showPoster -> showPoster = false
                 showAppearance -> showAppearance = false
                 entrySheet.show -> entrySheet.close()
+                showWatchOrder -> showWatchOrder = false
                 showComments -> showComments = false
                 subjectStack.canGoBack -> {
                     subjectStack.pop()
@@ -505,6 +511,8 @@ fun SequelDetailSheet(
             onShowAppearanceChange = { showAppearance = it },
             showComments = showComments,
             onShowCommentsChange = { showComments = it },
+            showWatchOrder = showWatchOrder,
+            onShowWatchOrderChange = { showWatchOrder = it },
             commentsStore = commentsStore,
             commentsListState = commentsListState,
             showEntrySheet = entrySheet.show,

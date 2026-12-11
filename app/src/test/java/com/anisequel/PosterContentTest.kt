@@ -6,6 +6,7 @@ import com.anisequel.data.model.MediaName
 import com.anisequel.data.model.MediaStaff
 import com.anisequel.data.model.MediaStaffConnection
 import com.anisequel.data.model.MediaStaffEdge
+import com.anisequel.domain.poster.DEFAULT_POSTER_ELEMENTS
 import com.anisequel.domain.poster.MAX_DISPLAY_SCALE
 import com.anisequel.domain.poster.MAX_POSTER_DIMENSION
 import com.anisequel.domain.poster.MAX_POSTER_PIXELS
@@ -330,6 +331,91 @@ class PosterContentTest {
         // name repeated underneath itself.
         val single = MediaNode(id = 32, title = MediaTitle(romaji = "Berserk"))
         assertNull(single.alternateSpelling("Berserk"))
+    }
+
+    @Test
+    fun `the line under the title never repeats the title itself`() {
+        // AniList spelling the same name in the romaji and English slots - or a
+        // tagline typed equal to the title - used to print the title twice, once
+        // large and once small directly beneath it. The resolved line is the
+        // first candidate that is not the title, in tagline / alternate / native
+        // order, and there is no line at all when every candidate repeats it.
+        val sameSpelling = resolvePosterContent(
+            MediaNode(
+                id = 41,
+                title = MediaTitle(romaji = "Berserk", english = "Berserk", native = "ベルセルク")
+            ),
+            PosterMediaEdits()
+        )
+        assertEquals("Berserk", sameSpelling.title)
+        assertEquals("ベルセルク", sameSpelling.subtitle)
+
+        val onlySpelling = resolvePosterContent(
+            MediaNode(id = 42, title = MediaTitle(romaji = "Berserk")),
+            PosterMediaEdits()
+        )
+        assertNull(onlySpelling.subtitle)
+        assertFalse(PosterElement.SUBTITLE in onlySpelling.elements)
+
+        // A tagline typed over the title itself falls through to the spelling
+        // AniList has, rather than printing the title twice.
+        val tagged = resolvePosterContent(
+            MediaNode(
+                id = 43,
+                title = MediaTitle(romaji = "Sousou no Frieren", english = "Frieren")
+            ),
+            PosterMediaEdits(taglineOverride = "frieren")
+        )
+        assertEquals("Sousou no Frieren", tagged.subtitle)
+    }
+
+    @Test
+    fun `the other-title line is its own switch and starts off`() {
+        // It rode on the TITLE switch, so every poster printed a second spelling
+        // of its own name with no way to decline it. It is now offered wherever
+        // this title has a different spelling - and, being absent from the
+        // shipped defaults (and from every design saved before it existed), it
+        // starts off: the switch is the reader asking for the second line.
+        val content = resolvePosterContent(
+            MediaNode(
+                id = 44,
+                title = MediaTitle(romaji = "Sousou no Frieren", english = "Frieren")
+            ),
+            PosterMediaEdits()
+        )
+        assertTrue(PosterElement.SUBTITLE in content.elements)
+        assertFalse(PosterElement.SUBTITLE in DEFAULT_POSTER_ELEMENTS)
+        val design = PosterDesign()
+        assertTrue(content.shows(PosterElement.TITLE, design))
+        assertFalse(content.shows(PosterElement.SUBTITLE, design))
+        // Switching the title off no longer takes the reader's own line with it.
+        val titledOff = design.copy(
+            visibleElements = design.visibleElements - PosterElement.TITLE +
+                PosterElement.SUBTITLE
+        )
+        assertFalse(content.shows(PosterElement.TITLE, titledOff))
+        assertTrue(content.shows(PosterElement.SUBTITLE, titledOff))
+    }
+
+    @Test
+    fun `a spelling that only changes case is not the title again`() {
+        // The subtitle slot prints alternateSpelling under the title. The check was
+        // exact, so "BERSERK" under "Berserk" printed the title twice - once as
+        // the headline and once as its own subtitle.
+        val media = MediaNode(
+            id = 33,
+            title = MediaTitle(romaji = "BERSERK", english = "Berserk")
+        )
+        assertNull(media.alternateSpelling("Berserk"))
+
+        // The tagline field shares the slot, so a reader who types the title in
+        // again must fall back to the spelling rather than print it twice.
+        val retitled = resolvePosterContent(
+            media,
+            PosterMediaEdits(taglineOverride = "  berserk ")
+        )
+        assertNull(retitled.subtitle)
+
     }
 
     @Test

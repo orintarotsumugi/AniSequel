@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -40,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -315,7 +317,18 @@ private fun ThemeSongsRail(
     )
 }
 
-/** All / Openings / Endings / Inserts, each with its live count. */
+/**
+ * All / Openings / Endings / Inserts, each with its live count.
+ *
+ * A scrolling row, not a fixed one: with two kinds the chips fit and the row
+ * looked finished, but a title with openings, endings *and* inserts - a
+ * three-digit count on the first chip, a large font scale - ran past the
+ * page edge and the last chip's label was cut mid-word with no way to reach
+ * it. The chips keep their intrinsic widths and the row scrolls; the
+ * selected chip is scrolled into view when the filter resolves to it (a
+ * saved choice landing on Endings after the list narrows), so the selection
+ * is never parked off-screen where the reader cannot see it is active.
+ */
 @Composable
 private fun ThemeSongsFilterRow(
     kindsPresent: List<ThemeKind>,
@@ -323,28 +336,44 @@ private fun ThemeSongsFilterRow(
     resolvedFilter: ThemeKind?,
     onFilterChange: (ThemeKind?) -> Unit
 ) {
-    Row(
+    val options: List<ThemeKind?> = listOf<ThemeKind?>(null) + kindsPresent
+    val listState = rememberLazyListState()
+    LaunchedEffect(resolvedFilter, options) {
+        val index = options.indexOf(resolvedFilter).coerceAtLeast(0)
+        if (listState.firstVisibleItemIndex != index) {
+            listState.animateScrollToItem(index)
+        }
+    }
+    LazyRow(
+        state = listState,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = PAGE_INSET),
         modifier = Modifier
-            .padding(horizontal = PAGE_INSET)
+            .fillMaxWidth()
             .selectableGroup()
             .testTag("theme_filter_row")
     ) {
-        ThemeFilterChip(
-            label = "All",
-            count = themes.size,
-            selected = resolvedFilter == null,
-            testTag = "theme_filter_all",
-            onClick = { onFilterChange(null) }
-        )
-        kindsPresent.forEach { kind ->
-            ThemeFilterChip(
-                label = kindSectionLabel(kind),
-                count = themes.count { it.type == kind },
-                selected = resolvedFilter == kind,
-                testTag = "theme_filter_" + kind.apiType.lowercase(),
-                onClick = { onFilterChange(kind) }
-            )
+        itemsIndexed(
+            items = options,
+            key = { _, kind -> "theme_filter_" + (kind?.apiType?.lowercase() ?: "all") }
+        ) { _, kind ->
+            if (kind == null) {
+                ThemeFilterChip(
+                    label = "All",
+                    count = themes.size,
+                    selected = resolvedFilter == null,
+                    testTag = "theme_filter_all",
+                    onClick = { onFilterChange(null) }
+                )
+            } else {
+                ThemeFilterChip(
+                    label = kindSectionLabel(kind),
+                    count = themes.count { it.type == kind },
+                    selected = resolvedFilter == kind,
+                    testTag = "theme_filter_" + kind.apiType.lowercase(),
+                    onClick = { onFilterChange(kind) }
+                )
+            }
         }
     }
 }
@@ -565,16 +594,25 @@ internal fun ThemeFilterChip(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         ) {
             ThemeChipDot(visible = selected, color = labelColor)
+            // One line, never wrapped and never ellipsised: the chip's width
+            // is its words' width in every row that hosts it (the rail's and
+            // the browser's are both scrollable now), so neither line has
+            // anywhere to wrap *to* - and a wrapped chip beside unwrapped
+            // ones was how the filter row read as broken at large font scales.
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = labelColor
+                color = labelColor,
+                maxLines = 1,
+                softWrap = false
             )
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = countColor
+                color = countColor,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -766,8 +767,14 @@ private fun PosterStatusLine(
  *
  * It used to be two different widgets in two different places, and the closed one
  * was a `TextButton` in a row that only existed while the panel did not - so
- * hiding the controls moved the way to bring them back. It is an `IconButton`
- * here, which is also a 48dp touch target rather than a text button's inline one.
+ * hiding the controls moved the way to bring them back. It is one `TextButton`
+ * on the status line in both states, sized to its label, with the 48dp touch
+ * height kept explicitly.
+ *
+ * It was an `IconButton` after that, and that clipped it: an icon button's
+ * content box is a 48dp square, and "Customize" with its chevron is nearly twice
+ * that wide, so the row overflowed the button and the word itself was cut off -
+ * in the state where it is the only way back to the controls.
  */
 @Composable
 private fun ControlsToggle(expanded: Boolean, onClick: () -> Unit) {
@@ -776,23 +783,25 @@ private fun ControlsToggle(expanded: Boolean, onClick: () -> Unit) {
         animationSpec = ExpressiveMotion.FastSpatial,
         label = "poster_controls_chevron"
     )
-    IconButton(onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = if (expanded) "Hide" else "Customize",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1
-            )
-            Spacer(modifier = Modifier.width(2.dp))
-            Icon(
-                imageVector = AppVectorIcons.ExpandMore,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .size(18.dp)
-                    .graphicsLayer { rotationZ = rotation }
-            )
-        }
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp)
+    ) {
+        Text(
+            text = if (expanded) "Hide" else "Customize",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.width(2.dp))
+        Icon(
+            imageVector = AppVectorIcons.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer { rotationZ = rotation }
+        )
     }
 }

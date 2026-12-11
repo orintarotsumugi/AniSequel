@@ -28,7 +28,6 @@ data class PosterPlan(
     /** The composition that produced it, for diagnostics and the tests. */
     val layout: PosterLayout,
     val paper: Color,
-    val background: List<PosterShape>,
     /**
      * Text blocks, each drawn once.
      *
