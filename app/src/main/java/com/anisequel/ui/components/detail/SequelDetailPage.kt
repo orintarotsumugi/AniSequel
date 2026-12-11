@@ -111,6 +111,8 @@ internal fun SequelDetailPage(
     onShowAppearanceChange: (Boolean) -> Unit,
     showComments: Boolean = false,
     onShowCommentsChange: (Boolean) -> Unit = {},
+    showWatchOrder: Boolean = false,
+    onShowWatchOrderChange: (Boolean) -> Unit = {},
     commentsStore: DantotsuCommentsStore? = null,
     commentsListState: LazyListState = rememberLazyListState(),
     showEntrySheet: Boolean,
@@ -149,6 +151,7 @@ internal fun SequelDetailPage(
     val selected = detailSelected(
         showEntrySheet = showEntrySheet,
         showComments = showComments,
+        showWatchOrder = showWatchOrder,
         hasComments = commentsStore != null,
         hasEditor = entryEditor != null
     )
@@ -201,7 +204,8 @@ internal fun SequelDetailPage(
                     onOpenStaff = onOpenStaff,
                     onEditEntry = onEditEntry,
                     onFindSimilar = onFindSimilar,
-                    onOpenPoster = onOpenPoster
+                    onOpenPoster = onOpenPoster,
+                    onOpenWatchOrder = { onShowWatchOrderChange(true) }
                 ),
                 onOpenAppearance = { onShowAppearanceChange(true) },
                 modifier = Modifier.fillMaxSize(),
@@ -212,6 +216,28 @@ internal fun SequelDetailPage(
                 infoBackdropTint = themeSettings.infoBackdropTint,
                 showInfoWatchTime = themeSettings.showInfoWatchTime
             )
+
+            AnimatedVisibility(
+                visible = showWatchOrder,
+                enter = fadeIn(ExpressiveMotion.FastEffects),
+                exit = fadeOut(ExpressiveMotion.FastEffects)
+            ) {
+                com.anisequel.ui.components.detail.info.WatchOrderPage(
+                    subject = media,
+                    // Opening an entry replaces this sheet's subject, the
+                    // relation hop. The order page closes first: keyed to the
+                    // old title, it would otherwise survive the hop and draw
+                    // the previous franchise over the new title's page.
+                    onOpenMedia = { node ->
+                        onShowWatchOrderChange(false)
+                        onOpenMedia(node)
+                    },
+                    onClose = { onShowWatchOrderChange(false) },
+                    immersive = immersive,
+                    bottomContentPadding = navClearance,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             AnimatedVisibility(
                 visible = showComments,
@@ -245,9 +271,16 @@ internal fun SequelDetailPage(
                 onSelectInfo = {
                     if (showEntrySheet) closeEntrySheet()
                     onShowCommentsChange(false)
+                    onShowWatchOrderChange(false)
+                },
+                onSelectWatchOrder = {
+                    if (showEntrySheet) closeEntrySheet()
+                    onShowCommentsChange(false)
+                    onShowWatchOrderChange(true)
                 },
                 onSelectComments = {
                     if (showEntrySheet) closeEntrySheet()
+                    onShowWatchOrderChange(false)
                     onShowCommentsChange(true)
                 },
                 // My Entry is a tab beside Comments, not a second layer over it. This
@@ -258,6 +291,7 @@ internal fun SequelDetailPage(
                 // does.
                 onEditEntry = {
                     onShowCommentsChange(false)
+                    onShowWatchOrderChange(false)
                     onShowEntrySheetChange(true)
                 }
             )
@@ -307,12 +341,22 @@ internal fun SequelDetailPage(
 
 
 
-/** The page's own destinations; Comments and My Entry appear when backed by their stores. */
+/**
+ * The page's own destinations, in capsule order.
+ *
+ * Watch order sits second, directly after Info, because it is reached from the
+ * info page's franchise cards and is the second question a reader asks about a
+ * series ("what exists", then "in what order"); Comments and My Entry follow
+ * when their stores back them. It always appears - the page sequences whatever
+ * the subject's edges verify and shows its empty state honestly when that is
+ * only the title itself.
+ */
 private fun detailDestinations(
     hasComments: Boolean,
     hasEditor: Boolean
 ): List<NavigationDestination> = buildList {
     add(NavigationDestination("Info", AppVectorIcons.Info, "detail_tab_info"))
+    add(NavigationDestination("Watch Order", AppVectorIcons.List, "detail_tab_watch_order"))
     if (hasComments) {
         add(NavigationDestination("Comments", AppVectorIcons.ActivityReplies, "detail_tab_comments"))
     }
@@ -321,15 +365,24 @@ private fun detailDestinations(
     }
 }
 
-/** The selected destination on the detail capsule. */
+/**
+ * The selected destination on the detail capsule.
+ *
+ * Indices follow [detailDestinations]: Info 0, Watch order 1, then Comments
+ * and My Entry when their stores are present, so My Entry is last - at 3 with
+ * both stores, 2 with one, and the watch-order slot is never mistaken for
+ * either because selecting it closes all three overlays first.
+ */
 private fun detailSelected(
     showEntrySheet: Boolean,
     showComments: Boolean,
+    showWatchOrder: Boolean,
     hasComments: Boolean,
     hasEditor: Boolean
 ): Int = when {
-    showEntrySheet && hasEditor -> if (hasComments) 2 else 1
-    showComments && hasComments -> 1
+    showEntrySheet && hasEditor -> if (hasComments) 3 else 2
+    showComments && hasComments -> 2
+    showWatchOrder -> 1
     else -> 0
 }
 
@@ -369,18 +422,21 @@ private fun BoxScope.SequelDetailDock(
     immersive: Boolean,
     onDockHeightChange: (Int) -> Unit,
     onSelectInfo: () -> Unit,
+    onSelectWatchOrder: () -> Unit,
     onSelectComments: () -> Unit,
     onEditEntry: () -> Unit
 ) {
 if (destinations.size > 1) {
-    val editIndex = if (hasEditor) (if (hasComments) 2 else 1) else -1
+    // Capsule order is Info, Watch order, then Comments/My Entry as backed.
+    val editIndex = if (hasEditor) destinations.lastIndex else -1
     ExpressiveNavigationBar(
         destinations = destinations,
         selectedIndex = selected,
         onSelect = { index ->
             when {
                 index == 0 -> onSelectInfo()
-                hasComments && index == 1 -> onSelectComments()
+                index == 1 -> onSelectWatchOrder()
+                hasComments && index == 2 -> onSelectComments()
                 index == editIndex -> onEditEntry()
             }
         },
