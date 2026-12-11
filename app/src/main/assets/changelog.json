@@ -1,6 +1,12 @@
 {
   "versions": [
 {
+ "version": "3.0.8",
+ "entries": [
+  {"title": "Swipe a watch-order entry to tick it watched", "detail": "Swipe an entry in the Watch Order page and a check springs in behind your finger; past the threshold it saves the entry as Completed through the same editor the My Entry page uses — no second list editor — and the row settles with its check while the header bar fills to match, in the same motion. Signed out, nothing swipes and the page says so in one line. The progress bar is the Nova page's wavy bar now, animated from the same numbers, so marking the last entry finishes the wave where it stands instead of jumping."}
+ ]
+ },
+{
  "version": "3.0.7",
  "entries": [
   {"title": "Franchise relationships, listed downwards", "detail": "The relationships card now lists each category vertically — sequels first, then side material — poster, relation, title, format and year, and your standing on every row. The sideways rail hid everything past the first screen behind an invisible scroll; the list reads in the order a reader scans a franchise, in the page's own scroll."},

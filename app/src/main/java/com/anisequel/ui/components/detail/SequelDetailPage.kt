@@ -242,6 +242,7 @@ internal fun SequelDetailPage(
                         onOpenMedia(node)
                     },
                     onClose = { onShowWatchOrderChange(false) },
+                    entryEditor = entryEditor,
                     immersive = immersive,
                     bottomContentPadding = navClearance,
                     modifier = Modifier.fillMaxSize()

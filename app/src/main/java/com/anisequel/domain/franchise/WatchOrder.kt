@@ -83,6 +83,27 @@ data class WatchOrder(
  * Stated here over the node alone, since relation nodes carry their own
  * `mediaListEntry` and no collection walk is involved.
  */
+/**
+ * The edit that marks [node] finished, for the watch order's swipe.
+ *
+ * Status COMPLETED plus progress at the announced total (episodes for anime,
+ * chapters-or-volumes for manga, matching [isCompletedEntry]'s reading), so
+ * the saved entry and the sequence's completed count agree by construction.
+ * A title with no announced total saves the status alone - AniList accepts
+ * COMPLETED with no progress, and inventing a count would be worse. Notes,
+ * score and dates are left null: this caller edits none of them, so
+ * `MediaEntryEdit`'s contract keeps the stored values untouched.
+ */
+fun watchCompletionEdit(node: MediaNode): com.anisequel.data.model.MediaEntryEdit {
+    val total = if (node.isManga) node.chapters ?: node.volumes else node.episodes
+    return com.anisequel.data.model.MediaEntryEdit(
+        mediaId = node.id,
+        status = "COMPLETED",
+        progress = total?.takeIf { it > 0 && !node.isManga },
+        progressVolumes = total?.takeIf { it > 0 && node.isManga }
+    )
+}
+
 fun isCompletedEntry(node: MediaNode): Boolean {
     val entry = node.mediaListEntry ?: return false
     if (ListStatuses.normalize(entry.status) == ListStatuses.COMPLETED) return true

@@ -6537,3 +6537,31 @@ pipeline moved to `TierExportDelivery.kt` (it is `internal` now).
 places with its changelog block at the head of `assets/changelog.json`
 and `update.json`'s notes regenerated from it. Stacked on the franchise
 branch locally; not pushed yet.
+
+## 3.0.8: swipe to tick in the watch order
+
+The franchise card on the info page is vertical (previous section); the
+watch-order page keeps its list exactly as it was and gains the swipe.
+Swiping an entry right reveals a check on a primary-container field that
+grows with the finger (draw-phase alpha/translation, thresholds in dp);
+past 96dp it saves `watchCompletionEdit` — COMPLETED at the announced
+total — through the sheet's existing `EntryEditor`, the same writer the
+My Entry tab uses, so there is still one list editor in the app. The
+save is optimistic in exactly one place: a per-title set of swiped keys
+feeds the same `tickedCopy` transform the builder already reads, so the
+row's check, its standing line and the header fraction move together,
+and a failed save never joins the set (an error line says so instead).
+The header bar is the Nova wavy bar now (`WavyProgressBar`, entrance
+keyed on the title), following the same animated fraction when a tick
+lands - before this pass it read a snapshot that nothing on the page
+ever refreshed, which was the stale bar readers saw. Signed out
+(`entryEditor == null`) nothing swipes and one line explains why. The
+detector is keyed on the entry, not the lambda: a fresh lambda per
+recomposition restarted it mid-drag at the moment a tick landed.
+
+### Version
+
+3.0.8, code 742, one past 3.0.7/741 by the roll-at-9 rule, in all three
+places with its changelog block at the head of `assets/changelog.json`
+and `update.json`'s notes regenerated from it. Local branch only, not
+pushed.

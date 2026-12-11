@@ -1,7 +1,7 @@
 {
-  "version": "3.0.7",
-  "version_code": 741,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.0.7",
+  "version": "3.0.8",
+  "version_code": 742,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.0.8",
   "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.0.4/anisequel-universal.apk",
-  "notes": "- Franchise relationships, listed downwards: The relationships card now lists each category vertically — sequels first, then side material — poster, relation, title, format and year, and your standing on every row. The sideways rail hid everything past the first screen behind an invisible scroll; the list reads in the order a reader scans a franchise, in the page's own scroll.\n- Turn the watch order off from the nav bar: The detail capsule carries a small eye button beside its destinations — the only switch for the watch-order section, nowhere else. Tap it and the Watch Order destination, its page and the summary card on the title page all go; tap it again (the button stays even while the section is off, so the way back is the same tap) and they return. The choice is remembered across titles and restarts.\n- Theme-song filters scroll instead of cutting off: The All / Openings / Endings / Inserts row above the theme rail — and its twin in the See all sheet — was a fixed row: with a third kind, a large font, or a three-digit count, the last chip ran off the page edge and its label was cut mid-word. Both rows scroll now, chips keep their natural widths, the selected chip scrolls into view when the filter lands on it, and chip text can no longer wrap inside its pill."
+  "notes": "- Swipe a watch-order entry to tick it watched: Swipe an entry in the Watch Order page and a check springs in behind your finger; past the threshold it saves the entry as Completed through the same editor the My Entry page uses — no second list editor — and the row settles with its check while the header bar fills to match, in the same motion. Signed out, nothing swipes and the page says so in one line. The progress bar is the Nova page's wavy bar now, animated from the same numbers, so marking the last entry finishes the wave where it stands instead of jumping."
 }
