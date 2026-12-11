@@ -408,11 +408,14 @@ if (visible) {
     val quickState = quickStateIn ?: return
     val quickEditor = quickEditorIn ?: return
     val editorState = editorStateIn ?: return
+    // The caller's gate already required a tracked entry; reading it here is
+    // what lets this helper stand outside that contract.
+    val entry = media.mediaListEntry ?: return
     cardItem(key = "nova_quick_edit", index = 2, entranceKey = revealKey) {
         NovaQuickEditCard(
             media = media,
-            status = media.mediaListEntry.status,
-            progress = media.mediaListEntry.progress ?: 0,
+            status = entry.status,
+            progress = entry.progress ?: 0,
             isEntryLoading = quickDraft == null,
             isSaving = quickState.isSaving,
             enabled = quickState.canEdit(editorState, hasEntry = quickDraft != null),
