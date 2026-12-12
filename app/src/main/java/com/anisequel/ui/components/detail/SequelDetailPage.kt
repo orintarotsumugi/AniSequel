@@ -169,10 +169,10 @@ internal fun SequelDetailPage(
         .asPaddingValues()
         .calculateBottomPadding()
     val navClearance = detailNavClearance(
-        // The dock always draws now: with Watch Order off and no Comments or
-        // My Entry behind their stores, destinations is just Info - but the
-        // capsule is also where that section's eye lives, and a bar that
-        // vanished when the section went off would take the way back with it.
+        // The dock always draws: with Watch Order off and no Comments or My
+        // Entry behind their stores, destinations is just Info, and a bar that
+        // vanished with a section would take the reader's place on the page
+        // with it.
         hasDock = true,
         dockHeightPx = dockHeightPx,
         dockHeight = dockHeight,
@@ -268,7 +268,6 @@ internal fun SequelDetailPage(
             SequelDetailDock(
                 destinations = destinations,
                 selected = selected,
-                watchOrderEnabled = watchOrderEnabled,
                 showEntrySheet = showEntrySheet,
                 sheetDragging = sheetDragging,
                 dragFraction = dragFraction,
@@ -287,7 +286,6 @@ internal fun SequelDetailPage(
                     onShowCommentsChange(false)
                     onShowWatchOrderChange(true)
                 },
-                onHideWatchOrder = { onShowWatchOrderChange(false) },
                 onSelectComments = {
                     if (showEntrySheet) closeEntrySheet()
                     onShowWatchOrderChange(false)
@@ -433,7 +431,6 @@ private fun detailNavClearance(
 private fun BoxScope.SequelDetailDock(
     destinations: List<NavigationDestination>,
     selected: Int,
-    watchOrderEnabled: Boolean,
     showEntrySheet: Boolean,
     sheetDragging: Boolean,
     dragFraction: () -> Float,
@@ -444,18 +441,18 @@ private fun BoxScope.SequelDetailDock(
     onDockHeightChange: (Int) -> Unit,
     onSelectInfo: () -> Unit,
     onSelectWatchOrder: () -> Unit,
-    onHideWatchOrder: () -> Unit,
     onSelectComments: () -> Unit,
     onEditEntry: () -> Unit
 ) {
-    // Always drawn, even with a single destination: the trailing eye below
-    // is the way back from a turned-off Watch Order section in the nav bar,
-    // and a bar that vanished with the section would strand the reader who
-    // turned it off (the franchise card's foot offers the same way back).
-    // Selection is resolved by tag, never by position - see
-    // `detailSelected` for why position arithmetic broke here.
-    val setWatchOrderEnabled =
-        com.anisequel.ui.theme.LocalSetWatchOrderEnabled.current
+    // Always drawn, even with a single destination: a bar that vanished with a
+    // section would take the reader's place on the page with it. Selection is
+    // resolved by tag, never by position - see `detailSelected` for why position
+    // arithmetic broke here.
+    //
+    // The trailing eye that used to sit here is gone: showing and hiding the
+    // Watch Order section is a Details-page switch now, beside the backdrop and
+    // the watch-time line, because a settings toggle among navigation pills read
+    // as a sixth destination that acted on nothing visible.
     ExpressiveNavigationBar(
         destinations = destinations,
         selectedIndex = selected,
@@ -465,31 +462,6 @@ private fun BoxScope.SequelDetailDock(
                 DETAIL_TAB_WATCH_ORDER -> onSelectWatchOrder()
                 DETAIL_TAB_COMMENTS -> onSelectComments()
                 DETAIL_TAB_EDIT -> onEditEntry()
-            }
-        },
-        trailingAction = {
-            androidx.compose.material3.IconButton(
-                onClick = {
-                    setWatchOrderEnabled(!watchOrderEnabled)
-                    // Turning the section off closes its page; nothing else
-                    // the reader has open is touched.
-                    if (watchOrderEnabled) onHideWatchOrder()
-                },
-                modifier = Modifier.testTag("detail_watch_order_toggle")
-            ) {
-                androidx.compose.material3.Icon(
-                    imageVector = if (watchOrderEnabled) {
-                        AppVectorIcons.VisibilityOff
-                    } else {
-                        AppVectorIcons.Visibility
-                    },
-                    contentDescription = if (watchOrderEnabled) {
-                        "Hide the watch order section"
-                    } else {
-                        "Show the watch order section"
-                    },
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         },
         modifier = Modifier

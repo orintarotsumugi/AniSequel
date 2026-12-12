@@ -449,4 +449,43 @@ class FranchiseWatchOrderTest {
         )
         assertEquals(WatchOrderMode.RECOMMENDED, WatchOrderMode.entries.first())
     }
+
+    @Test
+    fun `the card shows side material filed against another season`() {
+        // AniList attaches a special to the season it belongs to. Season three's
+        // page carries no SIDE_STORY edge at all, so the card used to answer
+        // "no side material" while season one's page listed it - the report that
+        // the franchise card does not get the side stories. The expansion the
+        // info page loads passes the neighbour's own edges in as `related`.
+        val first = season(1, "Saga", 2020)
+        val second = season(2, "Saga II", 2021)
+        val special = node(5, "Saga Special", format = "SPECIAL", year = 2020)
+        val firstPage = first.copy(
+            relations = MediaRelations(
+                listOf(
+                    MediaRelationEdge("SEQUEL", second),
+                    MediaRelationEdge("SIDE_STORY", special)
+                )
+            )
+        )
+        val subject = second.copy(
+            relations = MediaRelations(listOf(MediaRelationEdge("PREQUEL", firstPage)))
+        )
+        val related = firstPage.relations?.edges.orEmpty()
+            .map { WatchGraphEdge(firstPage, it) }
+
+        // Without the expansion only what the subject's own page declares.
+        assertFalse(
+            franchiseGroups(subject).any { it.category == FranchiseCategory.SIDE_STORY }
+        )
+        val groups = franchiseGroups(subject, related)
+        val sideStories = groups.single { it.category == FranchiseCategory.SIDE_STORY }
+        assertEquals(listOf(5), sideStories.edges.map { it.node.id })
+        // The subject's own sequel edge keeps its category, and the subject
+        // never appears as one of its own relations.
+        assertTrue(groups.single { it.category == FranchiseCategory.PREQUEL }.edges.any {
+            it.node.id == 1
+        })
+        assertTrue(groups.none { group -> group.edges.any { it.node.id == 2 } })
+    }
 }

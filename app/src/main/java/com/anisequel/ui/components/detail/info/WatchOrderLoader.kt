@@ -50,6 +50,33 @@ internal fun watchOrderLoader(repository: AniListRepository): WatchOrderLoader {
 }
 
 /**
+ * The bounded expansion the info page's relationships card reads.
+ *
+ * Separate from [WatchOrderLoader] on purpose: the order page needs a verified
+ * spine and sequences only anime-against-anime, while the card wants every
+ * relation the franchise has - side stories included - and must not care whether
+ * any of it forms a sequence. Sharing one interface meant the card inherited the
+ * order's spine-only expansion, which is exactly why a season's card was missing
+ * the side material AniList files against another season.
+ *
+ * Returns edges, not grouped categories: [com.anisequel.domain.franchise.franchiseGroups]
+ * does the grouping, so the loader stays a network walk and the rule that decides
+ * a category stays testable without a repository.
+ */
+fun interface FranchiseGraphLoader {
+    suspend fun load(subject: MediaNode): Result<List<WatchGraphEdge>>
+}
+
+/** Null outside the signed-in app graph, where there is no repository to ask. */
+val LocalFranchiseGraphLoader = staticCompositionLocalOf<FranchiseGraphLoader?> { null }
+
+/** The one adapter from [AniListRepository] to the card's loader contract. */
+internal fun franchiseGraphLoader(repository: AniListRepository): FranchiseGraphLoader {
+    val fetcher = WatchOrderFetcher(repository)
+    return FranchiseGraphLoader { subject -> fetcher.fetchFranchise(subject) }
+}
+
+/**
  * The fetch: bounded, sequential, and deliberately uncached here.
  *
  * Caching was tried and removed on re-read, for two compounding reasons: the
@@ -125,6 +152,45 @@ private class WatchOrderFetcher(
     }
 
     /**
+     * The card's walk: the subject's edges, then one page each for the franchise
+     * neighbours it names.
+     *
+     * Every relation kind is followed except `CHARACTER` (a voice-credit edge,
+     * not a work) and the subject itself. This is where the side stories of an
+     * earlier season, the spin-off AniList attached to the original, and the
+     * adaptation the subject only mentions in passing arrive on the current
+     * season's card. Bounded exactly like the order's expansion, and sequential,
+     * so the page adds a handful of requests rather than a fan-out; a neighbour
+     * that fails to load contributes no edges instead of failing the card.
+     */
+    suspend fun fetchFranchise(subject: MediaNode): Result<List<WatchGraphEdge>> = try {
+        val edges = mutableListOf<WatchGraphEdge>()
+        subject.relations?.edges.orEmpty().forEach { edge ->
+            edges += WatchGraphEdge(subject, edge)
+        }
+        val neighbours = subject.relations?.edges.orEmpty()
+            .filter { edge ->
+                edge.node.franchiseKeyOf() != subject.franchiseKeyOf() &&
+                    !edge.relationType.equals("CHARACTER", ignoreCase = true)
+            }
+            .map { it.node }
+            .distinctBy { it.franchiseKeyOf() }
+            .take(MAX_FRANCHISE_EXPANSION_FETCHES)
+        for (neighbour in neighbours) {
+            val detail = repository.getMediaDetail(neighbour.id, neighbour.type)
+                .getOrNull() ?: continue
+            detail.relations?.edges.orEmpty().forEach { edge ->
+                edges += WatchGraphEdge(detail, edge)
+            }
+        }
+        Result.success(edges)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (throwable: Throwable) {
+        Result.failure(throwable)
+    }
+
+    /**
      * The alias fallback, for a franchise AniList never wired together.
      *
      * One search on the subject's strongest spelling (romaji first - the order
@@ -189,6 +255,8 @@ private class WatchOrderFetcher(
 
     private companion object {
         const val MAX_DEPTH_TWO_FETCHES = 4
+        /** One page per franchise neighbour the card follows; four is one budget. */
+        const val MAX_FRANCHISE_EXPANSION_FETCHES = 4
         const val MAX_CANDIDATE_FETCHES = 3
         const val MIN_CANDIDATE_SIMILARITY = 0.5f
     }
