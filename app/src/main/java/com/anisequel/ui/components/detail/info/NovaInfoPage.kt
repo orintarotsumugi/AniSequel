@@ -46,6 +46,7 @@ import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
 import com.anisequel.domain.color.NeutralCorrection
+import com.anisequel.domain.franchise.WatchGraphEdge
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.AnimeRankingsSection
@@ -208,6 +209,11 @@ internal fun NovaInfoPage(
     val readProgress = rememberReadProgress(listState)
     val scope = rememberCoroutineScope()
     val sections = remember(pageMedia) { infoSectionsFor(pageMedia) }
+    // The franchise card's wider graph: the subject's edges plus one page each
+    // for its franchise neighbours, so side material AniList files against
+    // another season still reaches this title's card. Empty in previews and in
+    // any host with no repository, where the card keeps the subject's own edges.
+    val franchiseGraph = rememberFranchiseGraph(pageMedia)
 
     val openOnAniList: () -> Unit = remember(context, media.pageUrl) {
         { openExternalUrlOrCopy(context, media.pageUrl) }
@@ -293,6 +299,7 @@ internal fun NovaInfoPage(
                         context = context,
                         scope = scope,
                         showInfoWatchTime = showInfoWatchTime,
+                        franchiseGraph = franchiseGraph,
                         recommendationSection = recommendationSection,
                         onOpenCover = {
                             // Not the poster, so no rectangle to expand from. Clearing the
@@ -351,6 +358,7 @@ private fun LazyListScope.franchiseItems(
     onOpenMedia: (MediaNode) -> Unit,
     onOpenWatchOrder: (() -> Unit)?,
     watchOrderEnabled: Boolean,
+    related: List<WatchGraphEdge>,
     entranceKey: Any?,
     visible: Boolean
 ) {
@@ -365,7 +373,7 @@ private fun LazyListScope.franchiseItems(
             onOpen = onOpenMedia,
             onOpenWatchOrder = onOpenWatchOrder?.takeIf { watchOrderEnabled },
             modifier = it,
-            watchOrderEnabled = watchOrderEnabled
+            related = related
         )
     }
     // The summary card is the watch-order section's own card: switched off
@@ -475,6 +483,7 @@ private fun LazyListScope.novaPageItems(
     context: android.content.Context,
     scope: CoroutineScope,
     showInfoWatchTime: Boolean,
+    franchiseGraph: List<WatchGraphEdge>,
     recommendationSection: (@Composable (Modifier) -> Unit)?,
     onOpenCover: () -> Unit
 ) {
@@ -697,6 +706,7 @@ private fun LazyListScope.novaPageItems(
         onOpenMedia = onOpenMedia,
         onOpenWatchOrder = args.onOpenWatchOrder,
         watchOrderEnabled = args.watchOrderEnabled,
+        related = franchiseGraph,
         entranceKey = revealKey,
         visible = sections.hasRelations || !isDetailLoading
     )
@@ -723,6 +733,28 @@ private fun LazyListScope.novaPageItems(
         )
     }
     }
+}
+
+/**
+ * The franchise card's bounded expansion, loaded once per title.
+ *
+ * The card is a drawing of the facts it was given, so the request lives here
+ * rather than inside it, and it is keyed by namespace because AniList numbers
+ * anime and manga independently. A loader that fails, or a host that has none,
+ * leaves an empty list: the card then shows the subject's own relations, which
+ * is what it always did, rather than an error under a heading about a franchise.
+ */
+@Composable
+private fun rememberFranchiseGraph(media: MediaNode): List<WatchGraphEdge> {
+    val loader = LocalFranchiseGraphLoader.current
+    var edges by remember(media.namespaceKey) {
+        mutableStateOf<List<WatchGraphEdge>>(emptyList())
+    }
+    LaunchedEffect(media.namespaceKey, media.relations, loader) {
+        val active = loader ?: return@LaunchedEffect
+        edges = active.load(media).getOrNull().orEmpty()
+    }
+    return edges
 }
 
 /**

@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.1.1",
+      "entries": [
+        {
+          "title": "The franchise card is one row of category chips",
+          "detail": "Prequels, Sequels, Side stories, Spin-offs, Alternative versions and Adaptations & source sit in a sideways chip rail, and the posters for the chosen category sit under it. The card used to stack a heading and a full rail for every category, so it grew by the height of whatever a franchise happened to have and pushed the watch-order card out of reach."
+        },
+        {
+          "title": "The card follows the whole franchise, side stories included",
+          "detail": "AniList attaches a special to the season it belongs to, so a later season's page never listed it and the franchise card answered 'no side material'. The info page now loads one bounded level of the franchise's neighbours and merges their relations into the card, so side stories, spin-offs and adaptations declared on another season's page appear here. A category is also no longer cut off at twelve entries."
+        },
+        {
+          "title": "The watch-order switch moved to the Details page",
+          "detail": "The eye at the end of the bottom bar is gone. Showing and hiding the watch-order section is now a switch on the Details editing page, beside Backdrop and Softness, where the rest of the page's own settings live. The franchise card no longer carries a 'Watch order hidden - Show' row at its foot, because the switch is the one place that changes it."
+        }
+      ]
+    },
+    {
       "version": "3.1.0",
       "entries": [
         {
