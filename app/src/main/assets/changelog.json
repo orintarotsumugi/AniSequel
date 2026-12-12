@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.1.2",
+      "entries": [
+        {
+          "title": "Seasons are separated, and relations are one row",
+          "detail": "The franchise section is two cards now. Seasons lists every prequel and sequel as its own wide cover card, oldest first, with the relation on a pill and 'Watch before' or 'Up next' under the title. Relations lists everything else - side stories, spin-offs, alternative versions and the source work - in one sideways row of posters, each with its own relation pill. There are no category chips and no stacked headings, so the card no longer grows with whatever a franchise happens to have."
+        },
+        {
+          "title": "The watch order leaves the franchise section",
+          "detail": "The watch-order card, its 'Open watch order' button and its switch on the Details editing page are removed from the title page, because the relations row is the whole of that section again. The Watch Order destination stays in the bottom bar, so the full order is still one tap away."
+        }
+      ]
+    },
+    {
       "version": "3.1.1",
       "entries": [
         {

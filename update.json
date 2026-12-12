@@ -1,7 +1,7 @@
 {
-  "version": "3.1.1",
-  "version_code": 745,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.1.1",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.1.1/anisequel-universal.apk",
-  "notes": "- The franchise card is one row of category chips: Prequels, Sequels, Side stories, Spin-offs, Alternative versions and Adaptations & source sit in a sideways chip rail, and the posters for the chosen category sit under it. The card no longer grows by a heading-and-rail block for every category a franchise happens to have, so the watch-order card stays in reach.\n- The card now follows the whole franchise: AniList files a special against the season it belongs to, so a later season's page never listed it. The info page now loads one bounded level of the franchise's neighbours, and their own relations are merged into the card. Side stories, spin-offs and adaptations that were only declared on another season's page now appear, and a category is no longer cut off at twelve entries.\n- The watch-order switch moved to the Details page: the eye that sat at the end of the bottom bar is gone, and showing or hiding the watch order is a switch on the Details editing page beside Backdrop and Softness. The franchise card no longer carries a 'Watch order hidden - Show' row at its foot."
+  "version": "3.1.2",
+  "version_code": 746,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.1.2",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.1.2/anisequel-universal.apk",
+  "notes": "- Seasons are separated, and relations are one row: the franchise section is two cards now. Seasons lists every prequel and sequel as its own wide cover card, oldest first, with the relation on a pill and 'Watch before' or 'Up next' under the title. Relations lists everything else - side stories, spin-offs, alternative versions and the source work - in one sideways row of posters, each with its own relation pill. There are no category chips and no stacked headings, so the card no longer grows with whatever a franchise happens to have.\\n- The watch order leaves the franchise section: the watch-order card, its 'Open watch order' button and its switch on the Details editing page are removed. The Watch Order destination stays in the bottom bar, so the full order is still one tap away."
 }

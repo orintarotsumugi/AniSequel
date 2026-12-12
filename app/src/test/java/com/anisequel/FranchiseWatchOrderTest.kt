@@ -13,6 +13,8 @@ import com.anisequel.domain.franchise.buildWatchOrder
 import com.anisequel.domain.franchise.candidateSimilarity
 import com.anisequel.domain.franchise.franchiseCategoryOf
 import com.anisequel.domain.franchise.franchiseGroups
+import com.anisequel.domain.franchise.franchiseSeasons
+import com.anisequel.domain.franchise.franchiseSideRelations
 import com.anisequel.domain.franchise.hasVerifiedSpineLinkTo
 import com.anisequel.domain.franchise.isCompletedEntry
 import com.anisequel.domain.franchise.titleSimilarity
@@ -448,6 +450,30 @@ class FranchiseWatchOrderTest {
             byDefault.entries.map { it.node.id }
         )
         assertEquals(WatchOrderMode.RECOMMENDED, WatchOrderMode.entries.first())
+    }
+
+    @Test
+    fun `seasons are separated from the rest of the relations`() {
+        // The page draws the spine in its own card and everything else in one
+        // row. A sequel in the relations row would appear twice, and a side
+        // story in the seasons card would read as a season to watch next.
+        val prequel = season(0, "Saga Zero", 2019)
+        val sequel = season(2, "Saga II", 2021)
+        val special = node(5, "Saga Special", format = "SPECIAL", year = 2020)
+        val manga = node(9, "Saga", type = "MANGA", format = "MANGA", episodes = null)
+        val subject = node(
+            1, "Saga",
+            relations = listOf(
+                "PREQUEL" to prequel,
+                "SEQUEL" to sequel,
+                "SIDE_STORY" to special,
+                "SOURCE" to manga
+            )
+        )
+        // Seasons in release order, oldest first.
+        assertEquals(listOf(0, 2), franchiseSeasons(subject).map { it.node.id })
+        // Everything else in category order: side stories before the source work.
+        assertEquals(listOf(5, 9), franchiseSideRelations(subject).map { it.node.id })
     }
 
     @Test

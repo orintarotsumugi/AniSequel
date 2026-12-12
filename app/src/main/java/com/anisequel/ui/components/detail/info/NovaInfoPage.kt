@@ -47,6 +47,8 @@ import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
 import com.anisequel.domain.color.NeutralCorrection
 import com.anisequel.domain.franchise.WatchGraphEdge
+import com.anisequel.domain.franchise.franchiseSeasons
+import com.anisequel.domain.franchise.franchiseSideRelations
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.AnimeRankingsSection
@@ -94,7 +96,7 @@ import kotlinx.coroutines.launch
  * 9. trailer
  * 10. where to watch, external links, themes
  * 11. names/producers, rankings
- * 12. cast, franchise relationships, watch order, staff
+ * 12. cast, seasons, franchise relations, staff
  * 13. AniList's recommendations for this title, for anime and manga alike (when a host supplies the slot)
  * 14. extras
  *
@@ -340,56 +342,59 @@ internal fun NovaInfoPage(
  * other list.
  */
 /**
- * The franchise pair: the relationships card and the watch-order card.
+ * The franchise section: the seasons card and the relations card.
  *
  * Split out of `novaPageItems` because that function is already the page's
  * whole composition in one body, and CodeFactor's complexity ceiling is the
  * useful forcing function here - a new section should not make the one
- * function every reader edits harder to read. Both cards stay once the detail
+ * function every reader edits harder to read. The cards stay once the detail
  * has landed ([visible] from the caller): a title with no relations gets the
- * designed empty state on the first card rather than the row simply not
+ * designed empty state on the relations card rather than the row simply not
  * existing, because "no franchise" is itself the answer a reader came down
  * here for, and while the detail is in flight a summary node may carry no
- * edges yet, so the pair waits for the landed node instead of flashing an
+ * edges yet, so the section waits for the landed node instead of flashing an
  * empty state it then has to retract.
  */
 private fun LazyListScope.franchiseItems(
     media: MediaNode,
     onOpenMedia: (MediaNode) -> Unit,
-    onOpenWatchOrder: (() -> Unit)?,
-    watchOrderEnabled: Boolean,
     related: List<WatchGraphEdge>,
     entranceKey: Any?,
     visible: Boolean
 ) {
+    // The seasons and the rest of the franchise are separate cards now, so the
+    // split is decided here, before an item is added: an empty seasons card
+    // would be a heading the page then has to apologise for, and an empty
+    // relations row beside it would repeat the same apology.
+    val seasons = franchiseSeasons(media, related)
+    val relations = franchiseSideRelations(media, related)
     cardItem(
-        key = "nova_franchise",
+        key = "nova_seasons",
         index = 16,
         entranceKey = entranceKey,
-        visible = visible
+        visible = visible && seasons.isNotEmpty()
     ) {
-        FranchiseRelationshipsCard(
+        FranchiseSeasonsCard(
             media = media,
             onOpen = onOpenMedia,
-            onOpenWatchOrder = onOpenWatchOrder?.takeIf { watchOrderEnabled },
             modifier = it,
             related = related
         )
     }
-    // The summary card is the watch-order section's own card: switched off
-    // (on the watch-order page itself), it goes with the destination it
-    // summarises. The relationships card above stays - the franchise is
-    // still there to browse, and its foot is where the section is shown again.
     cardItem(
-        key = "nova_watch_order",
+        key = "nova_franchise",
         index = 17,
         entranceKey = entranceKey,
-        visible = visible && watchOrderEnabled && onOpenWatchOrder != null
+        // The empty state still belongs on a title with no relations at all:
+        // "no franchise" is the answer a reader came down here for. It is not
+        // shown beside a seasons card, where it would only mean "no extras".
+        visible = visible && (relations.isNotEmpty() || seasons.isEmpty())
     ) {
-        WatchOrderSummaryCard(
+        FranchiseRelationshipsCard(
             media = media,
-            onOpenWatchOrder = { onOpenWatchOrder?.invoke() },
-            modifier = it
+            onOpen = onOpenMedia,
+            modifier = it,
+            related = related
         )
     }
 }
@@ -704,8 +709,6 @@ private fun LazyListScope.novaPageItems(
     franchiseItems(
         media = media,
         onOpenMedia = onOpenMedia,
-        onOpenWatchOrder = args.onOpenWatchOrder,
-        watchOrderEnabled = args.watchOrderEnabled,
         related = franchiseGraph,
         entranceKey = revealKey,
         visible = sections.hasRelations || !isDetailLoading

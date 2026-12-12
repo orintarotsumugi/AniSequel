@@ -144,3 +144,37 @@ fun franchiseGroups(
         inCategory.takeIf { it.isNotEmpty() }?.let { FranchiseGroup(category, it) }
     }
 }
+
+/**
+ * The prequel/sequel spine, oldest first, as the Seasons card draws it.
+ *
+ * Seasons are separated from the rest of the franchise on the page: a reader
+ * deciding "what comes next" is asking a different question from "what else
+ * belongs to this title", and the old single row mixed a sequel between two
+ * adaptations. Release order is the order a spine is watched in, and it is the
+ * only order a card can print without repeating the watch order's judgement
+ * about side stories.
+ */
+fun franchiseSeasons(
+    subject: MediaNode,
+    related: List<WatchGraphEdge> = emptyList()
+): List<MediaRelationEdge> = franchiseGroups(subject, related)
+    .filter { it.category == FranchiseCategory.PREQUEL || it.category == FranchiseCategory.SEQUEL }
+    .flatMap { it.edges }
+    .sortedWith(compareBy<MediaRelationEdge>({ it.node.releaseKey() }, { it.node.id }))
+
+/**
+ * Everything that is not a season: the one Relations row's contents.
+ *
+ * The groups are flattened in category order, so the row reads side stories,
+ * then spin-offs, then alternative versions, then adaptations, each tile still
+ * carrying its own relation pill. One row rather than one row per category: the
+ * page already separates the seasons, and a shelf per category is the stack
+ * that pushed this card below the fold.
+ */
+fun franchiseSideRelations(
+    subject: MediaNode,
+    related: List<WatchGraphEdge> = emptyList()
+): List<MediaRelationEdge> = franchiseGroups(subject, related)
+    .filterNot { it.category == FranchiseCategory.PREQUEL || it.category == FranchiseCategory.SEQUEL }
+    .flatMap { it.edges }
