@@ -292,9 +292,9 @@ class FranchiseWatchOrderTest {
         fun shown(filter: WatchOrderFilter) =
             order.entries.withIndex()
                 .filter { (index, entry) -> filter.matches(entry, index, subjectIndex) }
-                .map { (index, entry) -> (index + 1) to entry.node.id }
+                .map { (index, entry) -> index + 1 to entry.node.id }
 
-        assertEquals(order.entries.mapIndexed { i, e -> (i + 1) to e.node.id }, shown(com.anisequel.ui.components.detail.info.WatchOrderFilter.ALL))
+        assertEquals(order.entries.mapIndexed { i, e -> i + 1 to e.node.id }, shown(com.anisequel.ui.components.detail.info.WatchOrderFilter.ALL))
         // Prequels: whatever the verified order places before this title,
         // keeping their full-sequence numbers.
         assertEquals(

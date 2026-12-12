@@ -303,6 +303,125 @@ private fun WatchOrderFilterRow(
     }
 }
 
+
+/** The page header: subject, progress, order switch, filter chips and the tick hint. */
+@Composable
+private fun WatchOrderHeader(
+    subject: MediaNode,
+    mode: WatchOrderMode,
+    onModeChange: (WatchOrderMode) -> Unit,
+    filter: WatchOrderFilter,
+    onFilterChange: (WatchOrderFilter) -> Unit,
+    entriesSize: Int,
+    completedCount: Int,
+    fraction: Float,
+    shownCount: Int,
+    failed: Boolean,
+    tickError: String?,
+    canTick: Boolean
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = cardPosterUrl(subject),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(52.dp)
+                    .height(70.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = subject.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (entriesSize > 1) {
+                        "$completedCount of $entriesSize finished · " +
+                            "${entriesSize - completedCount} to go"
+                    } else {
+                        "Only this title is verified so far"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (entriesSize > 1) {
+            WavyProgressBar(
+                progress = fraction,
+                height = 18.dp,
+                entranceKey = subject.namespaceKey,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("watch_order_page_progress")
+            )
+        }
+        if (failed) {
+            Text(
+                text = "Some of this order could not be refreshed just now - " +
+                    "what is verified is still shown.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            WatchOrderMode.entries.forEach { option ->
+                ExpressiveStateChip(
+                    label = option.label,
+                    selected = option == mode,
+                    onClick = { onModeChange(option) },
+                    modifier = Modifier.weight(1f),
+                    minTouchTargetHeight = 44.dp,
+                    role = Role.RadioButton,
+                    onClickLabel = "Show ${option.label.lowercase()}",
+                )
+            }
+        }
+        Text(
+            text = if (mode == WatchOrderMode.RECOMMENDED) {
+                "Built from AniList's own sequel and prequel links. " +
+                    "Entries marked optional are not placed by a link."
+                } else {
+                    "Oldest first, by AniList's start dates."
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (entriesSize > 1) {
+            WatchOrderFilterRow(
+                filter = filter,
+                onFilterChange = onFilterChange,
+                shownCount = shownCount,
+                totalCount = entriesSize
+            )
+        }
+        if (tickError != null) {
+            Text(
+                text = tickError,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("watch_order_tick_error")
+            )
+        } else if (!canTick && entriesSize > 1) {
+            Text(
+                text = "Sign in to swipe an entry as watched.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 private fun WatchOrderBody(
     subject: MediaNode,
@@ -342,106 +461,20 @@ private fun WatchOrderBody(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "wo_header", contentType = "wo_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(
-                        model = cardPosterUrl(subject),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .width(52.dp)
-                            .height(70.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = subject.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (entries.size > 1) {
-                                "$completedCount of ${entries.size} finished · " +
-                                    "${entries.size - completedCount} to go"
-                            } else {
-                                "Only this title is verified so far"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                if (entries.size > 1) {
-                    WavyProgressBar(
-                        progress = fraction,
-                        height = 18.dp,
-                        entranceKey = subject.namespaceKey,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("watch_order_page_progress")
-                    )
-                }
-                if (failed) {
-                    Text(
-                        text = "Some of this order could not be refreshed just now - " +
-                            "what is verified is still shown.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    WatchOrderMode.entries.forEach { option ->
-                        ExpressiveStateChip(
-                            label = option.label,
-                            selected = option == mode,
-                            onClick = { onModeChange(option) },
-                            modifier = Modifier.weight(1f),
-                            minTouchTargetHeight = 44.dp,
-                            role = Role.RadioButton,
-                            onClickLabel = "Show ${option.label.lowercase()}",
-                        )
-                    }
-                }
-                Text(
-                    text = if (mode == WatchOrderMode.RECOMMENDED) {
-                        "Built from AniList's own sequel and prequel links. " +
-                            "Entries marked optional are not placed by a link."
-                        } else {
-                            "Oldest first, by AniList's start dates."
-                        },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (entries.size > 1) {
-                    WatchOrderFilterRow(
-                        filter = filter,
-                        onFilterChange = onFilterChange,
-                        shownCount = visibleEntries.size,
-                        totalCount = entries.size
-                    )
-                }
-                if (tickError != null) {
-                    Text(
-                        text = tickError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag("watch_order_tick_error")
-                    )
-                } else if (!canTick && entries.size > 1) {
-                    Text(
-                        text = "Sign in to swipe an entry as watched.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            WatchOrderHeader(
+                subject = subject,
+                mode = mode,
+                onModeChange = onModeChange,
+                filter = filter,
+                onFilterChange = onFilterChange,
+                entriesSize = entries.size,
+                completedCount = completedCount,
+                fraction = fraction,
+                shownCount = visibleEntries.size,
+                failed = failed,
+                tickError = tickError,
+                canTick = canTick
+            )
         }
 
         if (entries.isEmpty()) {
