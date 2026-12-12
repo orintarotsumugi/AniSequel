@@ -212,9 +212,7 @@ internal fun SequelDetailPage(
                     onOpenStaff = onOpenStaff,
                     onEditEntry = onEditEntry,
                     onFindSimilar = onFindSimilar,
-                    onOpenPoster = onOpenPoster,
-                    onOpenWatchOrder = { onShowWatchOrderChange(true) },
-                    watchOrderEnabled = watchOrderEnabled
+                    onOpenPoster = onOpenPoster
                 ),
                 onOpenAppearance = { onShowAppearanceChange(true) },
                 modifier = Modifier.fillMaxSize(),
