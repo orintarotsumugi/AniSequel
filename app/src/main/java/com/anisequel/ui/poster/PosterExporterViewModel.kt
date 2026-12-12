@@ -1,5 +1,7 @@
 package com.anisequel.ui.poster
 
+import com.anisequel.ui.poster.render.PosterComposition
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -47,9 +49,16 @@ internal data class PosterExporterUiState(
     val loading: Boolean = true,
     val notice: PosterNotice? = null
 ) {
-    val renderModel: PosterRenderModel?
+    /**
+     * The design and this title's words, together.
+     *
+     * Everything a poster needs is here: the planner adds the artwork and turns this
+     * into a plan, and nothing downstream has to know whether the preview or the
+     * exporter is asking.
+     */
+    val composition: PosterComposition?
         get() = content?.let {
-            PosterRenderModel(
+            PosterComposition(
                 content = it,
                 design = design,
                 customTexts = edits.customTexts

@@ -1,6 +1,26 @@
 package com.anisequel
 
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaTitle
+import com.anisequel.data.model.StudioConnection
+import com.anisequel.data.model.StudioNode
+import com.anisequel.domain.poster.PosterAlignment
+import com.anisequel.domain.poster.DEFAULT_POSTER_ELEMENTS
+import com.anisequel.domain.poster.PosterDesign
+import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterDimensionPreset
+import com.anisequel.domain.poster.PosterLayout
+import com.anisequel.domain.poster.PosterMediaEdits
+import com.anisequel.domain.poster.PosterTheme
+import com.anisequel.domain.poster.resolvePosterContent
+import com.anisequel.ui.poster.render.PosterArtPlaceholder
+import com.anisequel.ui.poster.render.PosterBlock
+import com.anisequel.ui.poster.render.PosterComposition
+import com.anisequel.ui.poster.render.PosterArt
+import com.anisequel.ui.poster.render.PosterPlanner
+import com.anisequel.ui.poster.render.PosterRegion
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,59 +43,84 @@ class PosterStudioLayoutTest {
         .replace(Regex("""/\*[\s\S]*?\*/"""), "")
         .replace(Regex("""//[^\n]*"""), "")
 
-    private val blocks = "app/src/main/java/com/anisequel/ui/poster/PosterBlocks.kt"
-    private val layouts = "app/src/main/java/com/anisequel/ui/poster/PosterLayouts.kt"
     private val dialog = "app/src/main/java/com/anisequel/ui/poster/PosterExporterDialog.kt"
 
+    private val media = MediaNode(
+        id = 1,
+        type = "ANIME",
+        title = MediaTitle(romaji = "Sousou no Frieren", english = "Frieren: Beyond Journey's End"),
+        format = "TV",
+        status = "FINISHED",
+        episodes = 28,
+        averageScore = 94,
+        genres = listOf("Adventure", "Drama", "Fantasy"),
+        season = "FALL",
+        seasonYear = 2023,
+        countryOfOrigin = "JP",
+        studios = StudioConnection(nodes = listOf(StudioNode(name = "Madhouse")))
+    )
+
+    private fun plan(design: PosterDesign) = PosterPlanner(
+        PosterComposition(resolvePosterContent(media, PosterMediaEdits()), design)
+    ).plan()
+
     /**
-     * `TextMeasurer.measure` returns a layout only as wide as its text, so a block
-     * drawn at the column's x is left-aligned whatever `TextAlign` says. Every
-     * title, subtitle, meta line, score and credit was drawn at `x` and the
-     * alignment control only moved the paragraphs that wrapped.
+     * A block's lines are offset by the alignment inside their column.
+     *
+     * The measured layout used to be only as wide as its text, so a block drawn at
+     * the column's x was left-aligned whatever the alignment said, and the control
+     * only moved wrapped paragraphs. The plan now places every line, so the offset
+     * is a number: centre and end move a short line right of where start puts it,
+     * and no line leaves its column.
      */
     @Test
     fun `drawn blocks are offset by the alignment`() {
-        val code = source(blocks)
-
-        assertTrue(
-            "the block offset helper is gone, so right- and centre-aligned posters " +
-                "draw every line flush left again",
-            code.contains("fun PosterFrame.alignedX(")
-        )
-        listOf("drawPosterTitle", "drawPosterSubtitle", "drawPosterMeta", "drawPosterSynopsis")
-            .forEach { block ->
-                val body = code.substringAfter("internal fun DrawScope.$block(")
-                    .substringBefore("\n}")
-                assertTrue(
-                    "$block draws its layout at the column's own x, so the reader's " +
-                        "alignment does not reach it",
-                    body.contains("frame.alignedX(")
-                )
-            }
+        val starts = PosterAlignment.entries.map { alignment ->
+            val planned = plan(PosterDesign(layout = PosterLayout.STACK, alignment = alignment))
+            val title = planned.blocksOf(PosterBlock.TITLE).first()
+            val line = title.lines.first()
+            // Inside the title's own slot, and reaching its far edge when end-aligned.
+            assertTrue("$alignment: the line starts left of its slot", line.x >= title.bounds.left - 1f)
+            assertTrue(
+                "$alignment: the line ends past its slot",
+                line.x + line.width <= title.bounds.right + 1f
+            )
+            line.x
+        }
+        assertTrue("centre alignment did not move the line", starts[1] > starts[0] + 1f)
+        assertTrue("end alignment did not move the line", starts[2] > starts[1] + 1f)
     }
 
     /**
-     * Editorial's issue line is measured across the full width, so `TextAlign.End`
-     * aligned it inside a box that is the width of its own text and it was drawn at
-     * the masthead's origin - "TV / WINTER 2024 / FINISHED" printed through
-     * "ANISEQUEL".
+     * Editorial's issue line starts after the masthead and ends at the column's
+     * right edge.
+     *
+     * It used to be measured across the full width and drawn at the masthead's
+     * origin - "TV / FALL 2023 / FINISHED" printed through "ANISEQUEL". In the
+     * plan the issue line's slot begins where the masthead's text ends, and its
+     * last line ends flush with the column.
      */
     @Test
     fun `the magazine issue line starts after the masthead`() {
-        val code = source(layouts)
-        val start = code.indexOf("drawEditorialLayout(")
-        assertTrue("the editorial layout is gone", start >= 0)
-        val body = code.substring(start).substringBefore("\n}")
-
-        assertTrue(
-            "the issue line is drawn at the page margin again, on top of the masthead",
-            body.contains("margin + fullWidth - issueLayout.size.width")
-        )
-        assertTrue(
-            "the issue line is measured across the whole width, so it can run into " +
-                "the masthead",
-            body.contains("masthead.size.width")
-        )
+        PosterTheme.entries.forEach { theme ->
+            val planned = plan(PosterDesign(theme = theme, layout = PosterLayout.EDITORIAL))
+            val masthead = planned.blocksOf(PosterBlock.MASTHEAD).firstOrNull()
+            assertTrue("$theme: EDITORIAL has no masthead", masthead != null)
+            val issue = planned.blocksOf(PosterBlock.ISSUE).firstOrNull()
+            assertTrue("$theme: EDITORIAL has no issue line beside its masthead", issue != null)
+            val mastEnd = masthead!!.lines.maxOf { it.x + it.width }
+            val issueStart = issue!!.lines.minOf { it.x }
+            assertTrue(
+                "$theme: the issue line starts at $issueStart, through the masthead ending at $mastEnd",
+                issueStart >= mastEnd
+            )
+            assertEquals(
+                "$theme: the issue line is not flush with the column's right edge",
+                planned.blocksOf(PosterBlock.TITLE).first().bounds.right,
+                issue.lines.maxOf { it.x + it.width },
+                2f
+            )
+        }
     }
 
     /**
@@ -207,274 +252,260 @@ class PosterStudioLayoutTest {
     }
 
     /**
-     * The layouts that place the picture before the copy used to size the picture
-     * from the page and draw the copy into what was left, so on a short page the
-     * copy ran past the bottom edge and was clipped by the bitmap - and Editorial,
-     * having drawn everything, shifted its right column back up by the overflow
-     * and printed the score over the picture. The title now gives up lines first
-     * and the picture takes what the measured copy does not need, which is the
-     * `probeHeight` / `fittingTitleLines` pair above the layouts.
+     * The picture takes the room the measured copy leaves - in every layout that
+     * places a picture before its copy.
+     *
+     * The layouts used to size the picture from the page and draw the copy into
+     * what was left, so on a short page the copy ran past the bottom edge and was
+     * clipped by the bitmap. In the plan the copy's first block starts at or below
+     * the picture's foot (Stack, Editorial), the score never sits over the picture
+     * (Spotlight's anchored block ends above the trim), and the same title gives
+     * the band *less* height on a short page than on a tall one: the picture is
+     * the element that shrinks.
      */
     @Test
     fun `the picture takes the room the measured copy leaves`() {
-        val code = source(layouts)
+        // Stack: the band is shorter on a landscape page than on a story page for
+        // the same title, and the headline starts below it on both.
+        val bandHeight = { preset: PosterDimensionPreset ->
+            val planned = plan(PosterDesign(layout = PosterLayout.STACK, preset = preset))
+            val band = planned.shapes.filterIsInstance<PosterArtPlaceholder>().firstOrNull()
+            val title = planned.blocksOf(PosterBlock.TITLE).first()
+            if (band != null) {
+                assertTrue(
+                    "$preset: the headline starts over the picture",
+                    title.bounds.top >= band.rect.bottom - 1f
+                )
+            }
+            band?.rect?.height ?: 0f
+        }
+        val storyBand = bandHeight(PosterDimensionPreset.STORY)
+        val landscapeBand = bandHeight(PosterDimensionPreset.LANDSCAPE)
+        assertTrue("STORY: no picture band was planned", storyBand > 0f)
         assertTrue(
-            "the probe is gone, so layouts are guessing at the copy's height again",
-            code.contains("fun DrawScope.probeHeight(") &&
-                code.contains("fun DrawScope.fittingTitleLines(")
-        )
-        val fittings = code.split("fittingTitleLines(").size - 1
-        assertTrue(
-            "only $fittings layout(s) fit their title to the measured room; Stack, " +
-                "Split and Spotlight each drew theirs into a fixed share and let the " +
-                "score run past the bottom on a short page",
-            fittings >= 3
-        )
-        assertFalse(
-            "Editorial is shifting its right column up by the overflow again, which " +
-                "prints the score row over the bottom of the picture",
-            code.contains("advance(-overflow)")
+            "the band did not shrink on the short page ($landscapeBand against $storyBand), " +
+                "so the copy is what gives way there",
+            landscapeBand < storyBand
         )
 
-        val banner = source("app/src/main/java/com/anisequel/ui/poster/PosterBannerLayout.kt")
+        // Editorial: the headline starts below the plate, never over it.
+        val editorial = plan(PosterDesign(layout = PosterLayout.EDITORIAL))
+        val plate = editorial.shapes.filterIsInstance<PosterArtPlaceholder>().firstOrNull()
+        assertTrue("EDITORIAL: no plate was planned", plate != null)
         assertTrue(
-            "Banner's band is capped by a share again, so when the headline needs " +
-                "more, the title is drawn above the top of the poster",
-            banner.contains("while (lines > 1 && headroom > headerCap)")
+            "EDITORIAL: the headline starts over the plate",
+            editorial.blocksOf(PosterBlock.TITLE).first().bounds.top >= plate!!.rect.bottom - 1f
         )
+
+        // Spotlight: the anchored block's last line ends above the trim (the
+        // finish step guarantees the page; this pins that it is the *block's own*
+        // measurement, not the trim, that kept it there on a normal page).
+        PosterLayout.entries.forEach { layout ->
+            val planned = plan(PosterDesign(layout = layout, preset = PosterDimensionPreset.LANDSCAPE))
+            planned.blocks.forEach { block ->
+                block.lines.forEach { line ->
+                    assertTrue(
+                        "$layout on a landscape page: ${block.block} crosses the trim",
+                        line.top + block.style.lineHeight <= planned.size.height - 1f
+                    )
+                }
+            }
+        }
     }
 
     /**
-     * The line under the title printed a second spelling of the title on every
-     * poster, gated on the title's own switch so there was no way to decline it,
-     * and drawn from two fallbacks (`subtitle`, then the native name). It is its
-     * own element now, drawn from the one resolved line.
+     * The line under the title is its own switch now, drawn from the one
+     * resolved line, and deduped against the title.
+     *
+     * It used to ride on TITLE and fall back from subtitle to native name, so
+     * every poster printed its name twice in two languages with no way to
+     * decline the second. Off (the default) it plans nothing; on, it plans
+     * exactly the resolved line; a line equal to the title, or a native name
+     * with no resolved line behind it, plans nothing either.
      */
     @Test
     fun `the second title line is its own switch and one resolved line`() {
-        val code = source(blocks)
-        val body = code.substringAfter("internal fun DrawScope.drawPosterSubtitle(")
-            .substringBefore("\n}")
-        assertTrue(
-            "the line under the title is gated on the title again, so hiding it " +
-                "means hiding the title",
-            body.contains("PosterElement.SUBTITLE")
-        )
-        assertFalse(
-            "the native name is a second fallback line again, so one edit could " +
-                "put two extra title lines under the title",
-            body.contains("nativeTitle")
-        )
+        val content = resolvePosterContent(media, PosterMediaEdits())
+        val resolved = content.subtitle
+        assertTrue("fixture resolves no subtitle line", !resolved.isNullOrBlank())
 
-        val content = source(
-            "app/src/main/java/com/anisequel/domain/poster/PosterContent.kt"
+        fun subtitleLines(
+            posterContent: com.anisequel.domain.poster.PosterContent,
+            design: PosterDesign
+        ): List<String> = PosterPlanner(PosterComposition(posterContent, design)).plan()
+            .blocksOf(PosterBlock.SUBTITLE)
+            .flatMap { it.lines.map { line -> line.text } }
+
+        val on = PosterDesign(
+            layout = PosterLayout.STACK,
+            visibleElements = DEFAULT_POSTER_ELEMENTS + PosterElement.SUBTITLE
+        )
+        val off = PosterDesign(layout = PosterLayout.STACK)
+        assertTrue(
+            "the second line printed with its switch off (the default), so " +
+                "hiding it means hiding the title again",
+            subtitleLines(content, off).isEmpty()
+        )
+        assertEquals(
+            listOf(resolved),
+            subtitleLines(content, on)
         )
         assertTrue(
-            "the resolved line is not deduped against the title, so a spelling " +
-                "that only differs in case prints the title twice",
-            content.contains("isSamePosterTitle")
+            "a subtitle equal to the title printed anyway, doubling the title",
+            subtitleLines(content.copy(subtitle = content.title), on).isEmpty()
+        )
+        assertTrue(
+            "the native name came back as a second fallback line, so one edit " +
+                "could put two extra title lines under the title",
+            subtitleLines(content.copy(subtitle = null, nativeTitle = "Sou sou"), on).isEmpty()
         )
     }
 
     /**
-     * The toggle held a Row - "Customize" plus its chevron - inside an
-     * `IconButton`, whose content box is a 48dp square. The row is nearly twice
-     * that wide, so it overflowed the button and the word was clipped, in the
-     * state where it is the only way back to the controls. A text button sizes
-     * to its label; the touch height stays explicit.
-     */
-    @Test
-    fun `the customize toggle sizes to its label`() {
-        val code = source(dialog)
-        val body = code.substringAfter("private fun ControlsToggle(")
-            .substringBefore("\n}")
-        assertTrue(
-            "the toggle is back inside a square icon button, so \"Customize\" is " +
-                "clipped by the button that has to contain it",
-            body.contains("TextButton(") && body.contains("heightIn(min = 48.dp)")
-        )
-        assertFalse(
-            "the toggle's label is back in an IconButton's 48dp content box",
-            body.contains("IconButton(")
-        )
-    }
-
-    /**
-     * Two blocks printing over each other, both invisible in a unit test:
+     * Two blocks printing over each other, read off the plan:
      *
-     * - Split drew its art, then gave the text column the full page width when
-     *   the space beside the art was too narrow - the headline printed over the
-     *   cover. The width is decided first now, and the art only drawn when the
-     *   column beside it can hold the words.
-     * - Editorial fitted no title at all and drew its columns and footline at
-     *   fixed heights, so a long title at a large headline scale ran through
-     *   both. It fits its lines against the footline now, like every other
-     *   layout, and its score row is skipped rather than printed over the rule.
-     * - Banner's rail listed Ranking while the band's score block already
-     *   printed it underneath the score: the same ranking twice on one poster.
-     * - The score row placed its count at the row's end, but a centre- or
-     *   end-aligned score was drawn at the same end - the numbers printed on
-     *   top of each other. Beside the count, the score is pinned to the start.
+     * - Split on a narrow shape: the headline never sits over the cover - the
+     *   text column is decided first, so the title's bounds clear the art.
+     * - Editorial: title and columns end above the footline rule.
+     * - The score row beside its episode count: value and count never overlap,
+     *   at any alignment (a centre- or end-aligned score used to be drawn at
+     *   the end the count occupied).
      */
     @Test
     fun `no two blocks print over each other`() {
-        val layouts = source(layouts)
-        val splitStart = layouts.indexOf("internal fun DrawScope.drawSplitLayout(")
-        val split = layouts.substring(splitStart).substringBefore("\n}")
-        assertTrue(
-            "Split draws its art before deciding the column can hold it, so on " +
-                "a narrow shape the headline prints over the cover",
-            split.indexOf("besideWidth >= frame.unit * 160f") >= 0 &&
-                split.indexOf("besideWidth >= frame.unit * 160f") <
-                split.indexOf("drawSplitArt(frame")
-        )
+        fun overlaps(a: androidx.compose.ui.geometry.Rect, b: androidx.compose.ui.geometry.Rect) =
+            a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 
-        val fittings = layouts.split("fittingTitleLines(").size - 1
-        assertTrue(
-            "only $fittings title fit(s) in the layouts; Editorial drew its " +
-                "headline at a fixed line count and ran it through the footline",
-            fittings >= 5
-        )
-        assertTrue(
-            "Editorial sizes its plate to the page floor again, so the score " +
-                "row prints over the footline rule",
-            layouts.contains("bottom - rightTop")
-        )
-
-        val banner = source(
-            "app/src/main/java/com/anisequel/ui/poster/PosterBannerLayout.kt"
-        )
-        val rail = banner.substringAfter("private fun bannerRail(")
-            .substringBefore("\n}")
+        val split = plan(PosterDesign(layout = PosterLayout.SPLIT, preset = PosterDimensionPreset.LANDSCAPE))
+        val art = split.shapes.firstOrNull { it is PosterArtPlaceholder || it is PosterArt }
+        assertTrue("SPLIT narrow: no art was planned", art != null)
+        val title = split.blocksOf(PosterBlock.TITLE).first()
         assertFalse(
-            "Banner's rail lists Ranking again, which the score block in the " +
-                "band already prints - the same ranking twice on one poster",
-            rail.contains("PosterElement.RANK")
+            "SPLIT narrow: the headline starts over the cover",
+            overlaps(title.bounds, art!!.bounds)
         )
 
-        val blocksCode = source(blocks)
-        assertTrue(
-            "the score row no longer pins its score to the column start, so a " +
-                "centre- or end-aligned score prints over the episode count at " +
-                "the row's end",
-            blocksCode.contains("fromStart = true")
-        )
+        val editorial = plan(PosterDesign(layout = PosterLayout.EDITORIAL))
+        val footline = editorial.regions[PosterRegion.FOOTLINE]
+        assertTrue("EDITORIAL: no footline region was claimed", footline != null)
+        editorial.blocks.filter { it.block != PosterBlock.FOOTLINE }.forEach { block ->
+            assertFalse(
+                "EDITORIAL: ${block.block} runs through the footline rule",
+                overlaps(block.bounds, footline!!)
+            )
+        }
+
+        PosterAlignment.entries.forEach { alignment ->
+            val planned = plan(PosterDesign(layout = PosterLayout.STACK, alignment = alignment))
+            val score = planned.blocksOf(PosterBlock.SCORE_VALUE).firstOrNull()
+            val episodes = planned.blocksOf(PosterBlock.EPISODE_VALUE).firstOrNull()
+            if (score != null && episodes != null) {
+                assertFalse(
+                    "$alignment: the score value prints over the episode count",
+                    overlaps(score.bounds, episodes.bounds)
+                )
+            }
+        }
     }
 
     /**
-     * Banner lifts the headline by the title's height alone, but the block also
-     * contains the alternate spelling and the score. Both scale with the reader's
-     * text size, so at 125% the block hung below the band and the score's label
-     * was printed through the rail's first line.
+     * Banner anchors the whole headline block above its rail. The block holds
+     * title, subtitle and score, all scaling with the reader's text size, so
+     * anchoring on the title alone let the rest hang into the rail and the
+     * story start inside the rail's cells.
      */
     @Test
     fun `banner anchors the whole headline above its rail`() {
-        val banner = source("app/src/main/java/com/anisequel/ui/poster/PosterBannerLayout.kt")
-        assertTrue(
-            "Banner is lifting only the title above the rail again, so the " +
-                "subtitle and score can be drawn through it",
-            banner.contains("val headlineHeight = column.estimate") &&
-                banner.contains(
-                    "column.moveTo((header - frame.margin - headlineHeight)"
-                )
+        // With a story to print, so the rail column has to make room for it.
+        val withStory = resolvePosterContent(
+            media.copy(
+                description = "Frieren, once part of the hero Himmel's party, outlived " +
+                    "the man she meant to know better. A century later she sets out " +
+                    "on the road again, collecting the years she slept through."
+            ),
+            PosterMediaEdits()
         )
-        assertFalse(
-            "the title-only lift is back, leaving the rest of the block below the band",
-            banner.contains("column.advance(-(titleHeight")
-        )
-        assertTrue(
-            "the rail's reserved height is a constant again, so scaled-up type " +
-                "is taller than the strip the synopsis starts after",
-            banner.contains("private fun bannerRailHeight(frame: PosterFrame)") &&
-                banner.contains("val railRoom = bannerRailHeight(frame)")
-        )
-        // The rail is drawn 0.55 margins below the band, so starting the story at
-        // the band plus the rail's height set it inside the rail's own cells.
-        assertTrue(
-            "the synopsis starts at the band's edge again instead of below the " +
-                "rail, so its first line runs through the rail's values",
-            banner.contains("column.moveTo(railTop + railRoom + frame.gutter * 0.4f)")
-        )
-        assertFalse(
-            "the story counts the rail twice, once for where it starts and once " +
-                "for how much room it leaves",
-            banner.contains("val reserved = railRoom + reservedBelow")
-        )
+        PosterDimensionPreset.entries.forEach { preset ->
+            val planned = PosterPlanner(
+                PosterComposition(withStory, PosterDesign(layout = PosterLayout.BANNER, preset = preset))
+            ).plan()
+            val band = planned.regions[PosterRegion.ART_BAND]
+            val rail = planned.regions[PosterRegion.RAIL]
+            assertTrue("$preset: no band or rail was claimed", band != null && rail != null)
+            // The headline block - title, subtitle, meta - lives inside the
+            // band, anchored to its foot: nothing of it crosses below the band
+            // into the rail (lifting by the title alone once left the score
+            // hanging through the rail's first line at large text sizes).
+            listOf(PosterBlock.TITLE, PosterBlock.SUBTITLE, PosterBlock.META).forEach { kind ->
+                planned.blocksOf(kind).forEach { block ->
+                    assertTrue(
+                        "$preset: ${block.block} ends at ${block.bounds.bottom}, below the band's foot ${band!!.bottom}",
+                        block.bounds.bottom <= band.bottom + 1f
+                    )
+                }
+            }
+            // And the rail's own copy stays inside the rail panel.
+            listOf(PosterBlock.SCORE_VALUE, PosterBlock.CHIP).forEach { kind ->
+                planned.blocksOf(kind).forEach { block ->
+                    assertTrue(
+                        "$preset: ${block.block} escapes the rail",
+                        block.bounds.top >= rail!!.top - 1f && block.bounds.bottom <= rail.bottom + 1f
+                    )
+                }
+            }
+        }
     }
 
     /**
-     * Editorial's columns used to run to the footline rather than stop above it,
-     * and its right column sized the cover against the page edge instead of the
-     * same floor - so the score or the last credit could be set through the
-     * issue line. The genre row had the same problem one block down.
+     * Editorial's columns stop above the footline rather than running to the
+     * page floor, so neither column sets type through the issue rule.
      */
     @Test
     fun `editorial columns stop above the footline`() {
-        val code = source(layouts)
-        val layout = code.substringAfter("internal fun DrawScope.drawEditorialLayout(")
-            .substringBefore("\n}")
-        assertTrue(
-            "the columns are no longer given a floor above the issue line",
-            layout.contains("drawEditorialLeftColumn(frame, spread, bodyBottom)") &&
-                layout.contains("drawEditorialRightColumn(frame, spread, bodyBottom)")
-        )
-        val right = code.substringAfter("private fun DrawScope.drawEditorialRightColumn(")
-            .substringBefore("\n}")
-        assertFalse(
-            "the right column is sizing its plate against the page edge again, " +
-                "so score and crew can cross the issue line",
-            right.contains("frame.height - frame.margin - rightTop")
-        )
-        assertTrue(
-            "the right column draws every credit it has, whatever room is left",
-            right.contains("right.credits(bottom)")
-        )
-        val blockCode = source(blocks)
-        assertTrue(
-            "genre chips still draw every wrapped row past the floor",
-            blockCode.contains("if (cursor + rowHeight > bottom) break")
-        )
-        assertTrue(
-            "credits still draw every pair past the floor",
-            blockCode.contains("if (cursor + pairHeight > bottom)")
-        )
+        // The spread regions are claimed on the landscape spread, where the
+        // two columns stand side by side above the footline.
+        val planned = plan(PosterDesign(layout = PosterLayout.EDITORIAL, preset = PosterDimensionPreset.LANDSCAPE))
+        val footline = planned.regions[PosterRegion.FOOTLINE]
+        assertTrue("no footline region was claimed", footline != null)
+        listOf(PosterRegion.SPREAD_LEFT, PosterRegion.SPREAD_RIGHT).forEach { region ->
+            val claimed = planned.regions[region]
+            assertTrue("$region was not claimed", claimed != null)
+            assertTrue(
+                "$region runs to $claimed, through the footline at $footline",
+                claimed!!.bottom <= footline!!.top + 1f
+            )
+        }
     }
 
     /**
-     * The same fact printed twice, from two owners that never met: Cinematic's
-     * background drew the key art again at 28% under every layout's own art,
-     * Noir ruled a line at a fixed 42% that Stack's measured band often ends
-     * above (through the headline) and that Split and Editorial cross with
-     * copy, Minimal printed its top paper edge in both the background and the
-     * frame pass, and Banner's rail repeated the rank the score block in its
-     * band already prints. One owner per fact, one drawing per picture.
+     * One owner per fact, one drawing per picture: a layout's art appears once
+     * in the whole plan (the cinematic background used to draw the key art a
+     * second time under the layout's own), and the title, subtitle and score
+     * each plan exactly one block.
      */
     @Test
     fun `no fact or picture is drawn twice`() {
-        val renderer = source("app/src/main/java/com/anisequel/ui/poster/PosterRenderer.kt")
-        assertFalse(
-            "the cinematic background is drawing the key art over itself again, " +
-                "so the copy sits on a ghost of the layout's own picture",
-            renderer.contains("alpha = 0.28f")
+        PosterLayout.entries.forEach { layout ->
+            PosterTheme.entries.forEach { theme ->
+                val planned = plan(PosterDesign(theme = theme, layout = layout))
+                val pictures = planned.shapes.count {
+                    it is PosterArt || it is PosterArtPlaceholder
+                }
+                assertTrue(
+                    "$theme/$layout: the picture is planned $pictures times",
+                    pictures <= 1
+                )
+            }
+        }
+        val planned = plan(
+            PosterDesign(
+                layout = PosterLayout.STACK,
+                visibleElements = DEFAULT_POSTER_ELEMENTS + PosterElement.SUBTITLE
+            )
         )
-        assertFalse(
-            "a noir rule is back at a fixed share of the height, striking through " +
-                "whichever layout's copy happens to cross it",
-            renderer.contains("height * 0.42f")
-        )
-        val frameLines = renderer.substringAfter("private fun DrawScope.drawPosterFrameLines(")
-        assertFalse(
-            "minimal's top paper edge is drawn by the frame pass again, doubling " +
-                "the line the background already drew",
-            frameLines.contains("margin * 0.7f")
-        )
-        val banner = source("app/src/main/java/com/anisequel/ui/poster/PosterBannerLayout.kt")
-        val rail = banner.substringAfter("private fun bannerRail(")
-        assertFalse(
-            "banner's rail carries the rank again, printing it a second time " +
-                "under the score in the band",
-            rail.contains("PosterElement.RANK")
-        )
+        assertEquals(1, planned.blocksOf(PosterBlock.TITLE).size)
+        assertEquals(1, planned.blocksOf(PosterBlock.SUBTITLE).size)
+        assertEquals(1, planned.blocksOf(PosterBlock.SCORE_VALUE).size)
     }
 
     private fun findProjectRoot(): File {

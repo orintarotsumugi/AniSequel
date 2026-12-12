@@ -46,6 +46,7 @@ import com.anisequel.domain.poster.PosterEpisodeAccent
 import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterLayout
 import com.anisequel.domain.poster.PosterTheme
+import com.anisequel.ui.poster.render.posterPalette
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import kotlin.math.roundToInt
