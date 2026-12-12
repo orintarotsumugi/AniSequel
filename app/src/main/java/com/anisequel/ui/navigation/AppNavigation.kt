@@ -939,6 +939,13 @@ fun AppNavigation(
         watchOrderLoader(aniListRepository)
     }
 
+    // The franchise card's wider walk, beside the order's loader and built from
+    // the same repository: a title's page asks for its neighbours' relations in
+    // order to show side material filed against another season.
+    val franchiseGraphLoader = remember(aniListRepository) {
+        franchiseGraphLoader(aniListRepository)
+    }
+
     ProvideNovaCovers(aniListRepository) {
         CompositionLocalProvider(
             LocalMediaCardStyle provides cardStyle,
