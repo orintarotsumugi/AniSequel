@@ -102,8 +102,6 @@ internal fun InfoAppearanceEditor(
     onSelectBlur: (InfoBackdropBlur) -> Unit,
     onSelectTint: (InfoBackdropTint) -> Unit,
     onShowWatchTimeChange: (Boolean) -> Unit,
-    watchOrderEnabled: Boolean,
-    onWatchOrderEnabledChange: (Boolean) -> Unit,
     onReset: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -302,47 +300,6 @@ internal fun InfoAppearanceEditor(
                             checked = showWatchTime,
                             onCheckedChange = onShowWatchTimeChange,
                             modifier = Modifier.testTag("info_appearance_watch_time_switch")
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                // The watch-order switch lives here, not in the page's bottom
-                // bar. It was an eye in the capsule among four navigation
-                // destinations, where a settings toggle dressed as a tab gave
-                // no hint what it acted on; the Details page is where the
-                // reader already changes what the page draws, so it belongs
-                // beside the backdrop and the watch-time line.
-                AppearanceGroup(
-                    title = "Watch order",
-                    subtitle = "The watch-order card and its destination in the bottom bar."
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("info_appearance_watch_order"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (watchOrderEnabled) "Shown" else "Hidden",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (watchOrderEnabled) {
-                                    "The order card sits under the franchise relationships."
-                                } else {
-                                    "The franchise relationships stay; only the order goes."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = watchOrderEnabled,
-                            onCheckedChange = onWatchOrderEnabledChange,
-                            modifier = Modifier.testTag("info_appearance_watch_order_switch")
                         )
                     }
                 }

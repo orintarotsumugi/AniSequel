@@ -9,8 +9,6 @@ import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
-import com.anisequel.ui.theme.LocalSetWatchOrderEnabled
-import com.anisequel.ui.theme.LocalWatchOrderEnabled
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -31,12 +29,6 @@ internal fun DetailAppearanceLayer(
     scope: CoroutineScope,
     onClose: () -> Unit
 ) {
-    // The watch-order switch is a page preference, not an appearance one, but
-    // this is the surface the reader opens to change what the page draws. It
-    // reads and writes the same composition local the capsule used to own, so
-    // the franchise card and the bottom bar answer the flip in the same frame.
-    val watchOrderEnabled = LocalWatchOrderEnabled.current
-    val setWatchOrderEnabled = LocalSetWatchOrderEnabled.current
     InfoAppearanceEditor(
         media = media,
         source = settings.infoBackdropSource,
@@ -55,8 +47,6 @@ internal fun DetailAppearanceLayer(
         onShowWatchTimeChange = { show ->
             scope.launch { preferences.setShowInfoWatchTime(show) }
         },
-        watchOrderEnabled = watchOrderEnabled,
-        onWatchOrderEnabledChange = setWatchOrderEnabled,
         onReset = {
             scope.launch {
                 preferences.setInfoBackdropSource(InfoBackdropSource.DEFAULT)
