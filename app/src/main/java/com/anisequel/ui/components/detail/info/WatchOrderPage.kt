@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +52,8 @@ import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.formatLabel
+import com.anisequel.data.model.lengthLabel
+import com.anisequel.data.model.progressTotalUnits
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.seasonLabel
@@ -61,7 +65,6 @@ import com.anisequel.domain.franchise.isCompletedEntry
 import com.anisequel.domain.franchise.watchCompletionEdit
 import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.ui.components.detail.EntryEditor
-import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
@@ -97,6 +100,9 @@ internal fun WatchOrderPage(
 ) {
     var mode by rememberSaveable(subject.namespaceKey) {
         mutableStateOf(WatchOrderMode.RECOMMENDED)
+    }
+    var filter by rememberSaveable(subject.namespaceKey) {
+        mutableStateOf(WatchOrderFilter.ALL)
     }
     val (data, failed) = rememberWatchOrderLoad(subject)
     val ticks = rememberWatchTicks(subject, entryEditor)
@@ -195,6 +201,8 @@ internal fun WatchOrderPage(
                         subject = subject,
                         mode = mode,
                         onModeChange = { mode = it },
+                        filter = filter,
+                        onFilterChange = { filter = it },
                         entries = order.entries,
                         unconfirmed = order.unconfirmed,
                         completedCount = order.completedCount,
@@ -214,11 +222,54 @@ internal fun WatchOrderPage(
     }
 }
 
+/**
+ * One reading of the order: everything, or one kind of entry.
+ *
+ * Categories are the facts the sequence itself carries - where an entry
+ * sits against this title (prequels are whatever the verified order
+ * places before it), what format AniList files it under (movies, OVAs
+ * and ONAs, specials), and whether the order actually places it (side
+ * stories are the entries the builder could not place with certainty).
+ * Filtering only subsets the displayed sequence; the order, its numbers
+ * and its completed count are the full sequence's, in every view.
+ */
+internal enum class WatchOrderFilter(val label: String) {
+    ALL("All"),
+    PREQUELS("Prequels"),
+    MOVIES("Movies"),
+    OVAS("OVAs & ONAs"),
+    SPECIALS("Specials"),
+    SIDE_STORIES("Side stories");
+
+    fun matches(entry: WatchEntry, index: Int, subjectIndex: Int): Boolean = when (this) {
+        ALL -> true
+        PREQUELS -> subjectIndex >= 0 && index < subjectIndex
+        MOVIES -> entry.node.formatMatches("MOVIE")
+        OVAS -> entry.node.formatMatches("OVA", "ONA")
+        SPECIALS -> entry.node.formatMatches("SPECIAL")
+        SIDE_STORIES -> !entry.certain && !entry.isSubject
+    }
+
+    /** Unconfirmed titles carry a format but no relation, so only format filters can match them. */
+    fun matchesNode(node: MediaNode): Boolean = when (this) {
+        ALL -> true
+        MOVIES -> node.formatMatches("MOVIE")
+        OVAS -> node.formatMatches("OVA", "ONA")
+        SPECIALS -> node.formatMatches("SPECIAL")
+        PREQUELS, SIDE_STORIES -> false
+    }
+}
+
+internal fun MediaNode.formatMatches(vararg formats: String): Boolean =
+    formats.any { format.equals(it, ignoreCase = true) }
+
 @Composable
 private fun WatchOrderBody(
     subject: MediaNode,
     mode: WatchOrderMode,
     onModeChange: (WatchOrderMode) -> Unit,
+    filter: WatchOrderFilter,
+    onFilterChange: (WatchOrderFilter) -> Unit,
     entries: List<WatchEntry>,
     unconfirmed: List<MediaNode>,
     completedCount: Int,
@@ -232,6 +283,14 @@ private fun WatchOrderBody(
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier
 ) {
+    // Filtering is a reading aid over the verified sequence, never a second
+    // ordering: entries keep their full-sequence numbers when subsetted, so
+    // "the third entry" is the third entry in every view of the order.
+    val subjectIndex = entries.indexOfFirst { it.isSubject }
+    val visibleEntries = entries.withIndex().filter { (index, entry) ->
+        filter.matches(entry, index, subjectIndex)
+    }
+    val visibleUnconfirmed = unconfirmed.filter { filter.matchesNode(it) }
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("watch_order_list"),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -320,6 +379,36 @@ private fun WatchOrderBody(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (entries.size > 1) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(
+                            items = WatchOrderFilter.entries,
+                            key = { it.name }
+                        ) { option ->
+                            ExpressiveStateChip(
+                                label = option.label,
+                                selected = option == filter,
+                                onClick = { onFilterChange(option) },
+                                minTouchTargetHeight = 44.dp,
+                                role = Role.RadioButton,
+                                onClickLabel = "Show ${option.label.lowercase()} in the order",
+                                modifier = Modifier.testTag("watch_order_filter_${option.name.lowercase()}")
+                            )
+                        }
+                    }
+                    if (filter != WatchOrderFilter.ALL) {
+                        Text(
+                            text = "${visibleEntries.size} of ${entries.size} shown",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("watch_order_filter_count")
+                        )
+                    }
+                }
                 if (tickError != null) {
                     Text(
                         text = tickError,
@@ -349,11 +438,24 @@ private fun WatchOrderBody(
             }
         }
 
-        itemsIndexed(
-            items = entries,
-            key = { _, entry -> "wo_${entry.node.id}_${entry.node.type.orEmpty()}" },
-            contentType = { _, _ -> "watch_entry" }
-        ) { index, entry ->
+        if (entries.isNotEmpty() && visibleEntries.isEmpty()) {
+            item(key = "wo_filter_empty", contentType = "wo_empty") {
+                Text(
+                    text = "No ${filter.label.lowercase()} in this order.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(vertical = 24.dp)
+                        .testTag("watch_order_filter_empty")
+                )
+            }
+        }
+
+        items(
+            items = visibleEntries,
+            key = { (index, entry) -> "wo_${entry.node.id}_${entry.node.type.orEmpty()}_$index" },
+            contentType = { "watch_entry" }
+        ) { (index, entry) ->
             WatchEntryRow(
                 position = index + 1,
                 entry = entry,
@@ -367,7 +469,7 @@ private fun WatchOrderBody(
             )
         }
 
-        if (unconfirmed.isNotEmpty()) {
+        if (visibleUnconfirmed.isNotEmpty()) {
             item(key = "wo_unconfirmed_heading", contentType = "wo_note") {
                 Column(
                     modifier = Modifier.padding(top = 10.dp),
@@ -388,7 +490,7 @@ private fun WatchOrderBody(
                 }
             }
             itemsIndexed(
-                items = unconfirmed,
+                items = visibleUnconfirmed,
                 key = { _, node -> "wo_unconfirmed_${node.id}_${node.type.orEmpty()}" },
                 contentType = { _, _ -> "watch_unconfirmed" }
             ) { _, node ->
@@ -629,11 +731,12 @@ private fun WatchEntryRow(
     }
 }
 
-/** Format · year · season, as one quiet line; missing facts simply absent. */
+/** Format · length · year · season, as one quiet line; missing facts simply absent. */
 private fun MediaNode.watchMetaLine(): String {
     val year = seasonYear ?: startDate?.year
     return listOfNotNull(
         formatLabel,
+        lengthLabel,
         year?.toString(),
         seasonLabel?.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
@@ -661,14 +764,7 @@ private fun watchRelationLabels(entry: WatchEntry, unconfirmed: Boolean): List<S
     }
 
 /** Status plus progress, when the viewer has an entry on this title. */
-private fun MediaNode.watchStatusLine(): String {
-    val entry = mediaListEntry
-    val total = if (isManga) chapters ?: volumes else episodes
-    val progress = entry?.progress?.let { done ->
-        if (total != null && total > 0) " · $done/$total" else ""
-    }.orEmpty()
-    return ListStatuses.label(entry?.status, isManga) + progress
-}
+private fun MediaNode.watchStatusLine(): String = userProgressLine().orEmpty()
 
 /** The subject's loaded graph and whether that load failed, for the page. */
 private data class WatchTicks(
@@ -775,7 +871,9 @@ private fun subjectGraph(subject: MediaNode): WatchOrderData = WatchOrderData(
 /** [this] as it reads once it has been ticked from the watch-order page. */
 private fun MediaNode.tickedCopy(tickedKeys: Set<String>): MediaNode {
     if (namespaceKey !in tickedKeys) return this
-    val total = if (isManga) chapters ?: volumes else episodes
+    // Chapters for a manga, episodes for anime: the units its entry counts.
+    // A volumes total here wrote a chapter progress the size of a shelf.
+    val total = progressTotalUnits
     return copy(
         mediaListEntry = SimpleMediaListEntry(
             status = "COMPLETED",

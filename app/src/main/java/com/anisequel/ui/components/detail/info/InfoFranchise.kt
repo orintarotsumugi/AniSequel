@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import com.anisequel.data.model.displayName
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.metaLabel
 import com.anisequel.data.model.posterColor
+import com.anisequel.data.model.progressTotalUnits
 import com.anisequel.data.model.typeLabelFor
 import com.anisequel.domain.franchise.FranchiseGroup
 import com.anisequel.domain.franchise.WatchGraphEdge
@@ -180,18 +182,24 @@ private fun FranchiseGroupRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("franchise_group_${group.category.name}")
         )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(end = 4.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("franchise_group_row_${group.category.name}")
-        ) {
-            items(
-                items = group.edges,
-                key = { edge -> "franchise_${edge.node.id}_${edge.relationType}" }
-            ) { edge ->
-                FranchiseRelationTile(subject = subject, edge = edge, onOpen = onOpen)
+        // Keyed on the title: following a tile swaps the subject under this
+        // same composition slot, and an unkeyed rail would carry the old
+        // title's sideways scroll position onto the new title's rails -
+        // opening exactly where the reader never scrolled.
+        key(subject.namespaceKey, group.category.name) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(end = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("franchise_group_row_${group.category.name}")
+            ) {
+                items(
+                    items = group.edges,
+                    key = { edge -> "franchise_${edge.node.id}_${edge.relationType}" }
+                ) { edge ->
+                    FranchiseRelationTile(subject = subject, edge = edge, onOpen = onOpen)
+                }
             }
         }
     }
@@ -215,7 +223,6 @@ private fun FranchiseRelationTile(
     onOpen: (MediaNode) -> Unit
 ) {
     val node = edge.node
-    val entry = node.mediaListEntry
     Column(
         modifier = Modifier
             .width(104.dp)
@@ -281,19 +288,9 @@ private fun FranchiseRelationTile(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (entry?.status != null) {
+        node.userProgressLine()?.let { standing ->
             Text(
-                text = listOfNotNull(
-                    ListStatuses.label(entry.status, node.isManga),
-                    entry.progress?.let { progress ->
-                        val total = if (node.isManga) {
-                            node.chapters ?: node.volumes
-                        } else {
-                            node.episodes
-                        }
-                        if (total != null && total > 0) "$progress/$total" else null
-                    }
-                ).joinToString(" · "),
+                text = standing,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
@@ -408,4 +405,28 @@ internal fun WatchOrderSummaryCard(
             }
         }
     }
+}
+
+/**
+ * The viewer's standing on this title as one line - "Watching · 12/24",
+ * "Watching · 12", "Completed" - or null when there is no entry to read.
+ *
+ * The amount is never dropped for want of a total: an airing sequel whose
+ * episode count AniList has not announced still has a watched count, and
+ * the old reading ("Watching" alone, the number discarded with the missing
+ * denominator) was the franchise card and the watch order disagreeing with
+ * the reader about how far through a show they were. The total is
+ * [progressTotalUnits] - chapters for a manga,
+ * never volumes, because volumes are what the work measures, not what the
+ * entry counts. Signed-out or unlisted says nothing: claiming "not on your
+ * list" for an account that was never asked is the other wrong answer.
+ */
+internal fun MediaNode.userProgressLine(): String? {
+    val entry = mediaListEntry ?: return null
+    val status = entry.status ?: return null
+    val amount = entry.progress?.let { progress ->
+        val total = progressTotalUnits
+        if (total != null) "${progress.coerceAtMost(total)}/$total" else progress.toString()
+    }
+    return listOfNotNull(ListStatuses.label(status, isManga), amount).joinToString(" · ")
 }
