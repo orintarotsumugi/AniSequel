@@ -6,15 +6,13 @@ import com.anisequel.data.model.MediaRelationEdge
 import com.anisequel.data.model.MediaRelations
 import com.anisequel.data.model.MediaTitle
 import com.anisequel.domain.franchise.FranchiseCategory
-import com.anisequel.domain.franchise.SeasonPosition
 import com.anisequel.domain.franchise.WatchGraphEdge
 import com.anisequel.domain.franchise.WatchOrderMode
 import com.anisequel.domain.franchise.buildWatchOrder
 import com.anisequel.domain.franchise.franchiseCategoryOf
 import com.anisequel.domain.franchise.franchiseGroups
-import com.anisequel.domain.franchise.franchiseSeasons
 import com.anisequel.domain.franchise.franchiseSideRelations
-import com.anisequel.domain.franchise.seasonPositionAt
+import com.anisequel.domain.franchise.immediateSeasons
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,11 +94,6 @@ class FranchiseRelationOwnershipTest {
         val order = buildWatchOrder(subject, graph)
         assertEquals(listOf(1, 2, 3, 4), order.entries.map { it.node.id })
 
-        assertEquals(SeasonPosition.BEFORE, order.entries.seasonPositionAt(0))
-        assertEquals(SeasonPosition.CURRENT, order.entries.seasonPositionAt(1))
-        assertEquals(SeasonPosition.NEXT, order.entries.seasonPositionAt(2))
-        assertEquals(SeasonPosition.LATER, order.entries.seasonPositionAt(3))
-
         assertEquals(
             "the immediate next season is the subject's own direct sequel",
             FranchiseCategory.SEQUEL,
@@ -118,10 +111,14 @@ class FranchiseRelationOwnershipTest {
             order.entries[3].relationOwner?.id
         )
 
-        val seasons = franchiseSeasons(subject, expansion)
-        assertEquals(listOf(1, 2, 3, 4), seasons.map { it.node.id })
-        assertEquals(SeasonPosition.NEXT, seasons.seasonPositionAt(2))
-        assertEquals(SeasonPosition.LATER, seasons.seasonPositionAt(3))
+        val seasons = immediateSeasons(subject, expansion)
+        assertEquals(listOf(1), seasons.previous.map { it.node.id })
+        assertEquals(listOf(3), seasons.next.map { it.node.id })
+        assertFalse(seasons.ambiguous)
+        assertFalse(
+            "season four is franchise context, not the immediate next season",
+            seasons.next.any { it.node.id == fourth.id }
+        )
     }
 
     // ---- Test B: a side story owned by an earlier season ---------------------
@@ -145,9 +142,10 @@ class FranchiseRelationOwnershipTest {
         assertEquals(first.id, side.owner.id)
         assertEquals("SIDE_STORY", side.relationType)
         assertEquals("Side story of Saga", side.provenanceLabel(subject))
+        val seasons = immediateSeasons(subject, expansion)
         assertTrue(
             "side material is not a verified season",
-            franchiseSeasons(subject, expansion).none { it.node.id == special.id }
+            (seasons.previous + seasons.next).none { it.node.id == special.id }
         )
     }
 
@@ -181,9 +179,10 @@ class FranchiseRelationOwnershipTest {
             "Source material for Saga III",
             source.provenanceLabel(subject)
         )
+        val seasons = immediateSeasons(subject, expansion)
         assertTrue(
             "a cross-medium source is not a viewing position",
-            franchiseSeasons(subject, expansion).none { it.node.id == manga.id }
+            (seasons.previous + seasons.next).none { it.node.id == manga.id }
         )
     }
 
@@ -270,13 +269,16 @@ class FranchiseRelationOwnershipTest {
                 it.isDirectFrom(subject)
         })
 
-        // A side story's own PARENT is the spine's head, and the card says so.
+        // A side story's own PARENT is a franchise relation, not a season
+        // position: it belongs in the relationships row, and the seasons card
+        // has no previous or next neighbour to draw.
         val sideStory = node(8, "Saga: Side Tales", format = "OVA", year = 2021)
             .withRelations("PARENT" to first)
-        val seasons = franchiseSeasons(sideStory)
-        assertEquals(listOf(1, 8), seasons.map { it.node.id })
-        assertEquals("Parent", seasons.first { it.node.id == first.id }.relationLabel)
-        assertEquals(SeasonPosition.CURRENT, seasons.seasonPositionAt(1))
+        val seasons = immediateSeasons(sideStory)
+        assertFalse("a parent is not a previous or next season", seasons.hasAny)
+        val parent = franchiseSideRelations(sideStory).single { it.node.id == first.id }
+        assertEquals(FranchiseCategory.PARENT, parent.category)
+        assertEquals("Parent", parent.labelFor(sideStory))
     }
 
     // ---- Test G: alternatives and summaries never enter the spine ------------
@@ -293,8 +295,9 @@ class FranchiseRelationOwnershipTest {
             "SUMMARY" to recap
         )
 
-        val seasons = franchiseSeasons(subject)
-        assertEquals(listOf(1, 2), seasons.map { it.node.id })
+        val seasons = immediateSeasons(subject)
+        assertEquals(emptyList<Int>(), seasons.previous.map { it.node.id })
+        assertEquals(listOf(2), seasons.next.map { it.node.id })
 
         val order = buildWatchOrder(subject, subjectEdges(subject))
         assertFalse(order.entries.any { it.node.id == alternative.id })
@@ -453,37 +456,58 @@ class FranchiseRelationOwnershipTest {
         assertEquals("Side story of Saga", onlyFirst.provenanceLabel(subject))
     }
 
-    // ---- Test L: no arbitrary next-season claim ------------------------------
+    // ---- Test L: immediate neighbours only, every season ---------------------
 
     @Test
-    fun `only the verified immediate successor is labelled up next`() {
-        val first = season(1, "Saga", 2020)
-        val second = season(2, "Saga II", 2021)
-        val third = season(3, "Saga III", 2022)
-        val fourth = season(4, "Saga IV", 2023)
-        val subject = second.withRelations(
-            "PREQUEL" to first,
-            "SEQUEL" to third
-        )
-        val expansion = pages(third.withRelations("SEQUEL" to fourth))
-        val order = buildWatchOrder(subject, subjectEdges(subject) + expansion)
-
-        assertEquals(SeasonPosition.NEXT, order.entries.seasonPositionAt(2))
-        assertEquals(SeasonPosition.LATER, order.entries.seasonPositionAt(3))
-        assertEquals(
-            1,
-            order.entries.indices.count { order.entries.seasonPositionAt(it) == SeasonPosition.NEXT }
-        )
-
-        // When the subject is last, nothing can be "up next".
-        val last = buildWatchOrder(
-            fourth,
-            subjectEdges(fourth.withRelations("PREQUEL" to third)) + expansion
-        )
-        assertFalse(
-            last.entries.indices.any {
-                last.entries.seasonPositionAt(it) == SeasonPosition.NEXT
+    fun `every season resolves only its immediate previous and next`() {
+        val chain = (1..5).map { season(it, "Saga $it", 2019 + it) }
+        // Every page declares both directions, as AniList does for a wired chain.
+        val pages = chain.mapIndexed { index, node ->
+            val relations = buildList {
+                chain.getOrNull(index - 1)?.let { add("PREQUEL" to it) }
+                chain.getOrNull(index + 1)?.let { add("SEQUEL" to it) }
             }
+            node.withRelations(*relations.toTypedArray())
+        }
+        val graph = pages.flatMap { page ->
+            page.relations?.edges.orEmpty().map { WatchGraphEdge(page, it) }
+        }
+
+        // season -> (previous, next), nothing transitive.
+        val expected = mapOf(
+            1 to (null to 2),
+            2 to (1 to 3),
+            3 to (2 to 4),
+            4 to (3 to 5),
+            5 to (4 to null)
         )
+        for (subject in pages) {
+            val result = immediateSeasons(subject, graph)
+            val (previous, next) = expected.getValue(subject.id)
+            assertEquals(
+                "season ${subject.id} previous",
+                listOfNotNull(previous),
+                result.previous.map { it.node.id }
+            )
+            assertEquals(
+                "season ${subject.id} next",
+                listOfNotNull(next),
+                result.next.map { it.node.id }
+            )
+            assertFalse(
+                "season ${subject.id} must not show a transitive relative",
+                (result.previous + result.next).any { it.node.id !in expected }
+            )
+            assertFalse("season ${subject.id} is not ambiguous", result.ambiguous)
+        }
+
+        // The reported case, stated directly: Season 2 shows 1 and 3 only.
+        val second = pages.single { it.id == 2 }
+        val visible = immediateSeasons(second).let {
+            (it.previous + it.next).map { entry -> entry.node.id }
+        }
+        assertEquals(listOf(1, 3), visible)
+        assertFalse("Season 4 is not an immediate sequel", 4 in visible)
+        assertFalse("Season 5 is not an immediate sequel", 5 in visible)
     }
 }

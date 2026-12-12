@@ -286,42 +286,258 @@ fun franchiseGroups(
 }
 
 /**
- * The verified season spine, oldest first, as the Seasons card draws it.
+ * The subject's immediate previous and next seasons, verified from AniList's
+ * direct edges.
  *
- * This is the same builder the watch-order page uses, filtered to entries the
- * graph actually placed. The subject is included, so the card can say "you are
- * here"; only the first entry after it is ever "Up next". A descendant found
- * two links away keeps its owner's provenance instead of being promoted to the
- * subject's immediate sequel.
+ * This is deliberately not the franchise's whole sequence. A fourth season
+ * reachable through a third is context for the watch-order page, not the
+ * second season's immediate sequel; showing the whole spine here was the
+ * reported "every descendant is Up next" bug. A candidate must be joined to
+ * the subject by one direct spine edge:
+ *
+ *  - the subject's own `PREQUEL` (previous) or `SEQUEL` (next) edge;
+ *  - a fetched neighbour's edge that names the subject: `X --SEQUEL--> subject`
+ *    makes X previous, `X --PREQUEL--> subject` makes X next.
+ *
+ * `PARENT` is not a season position. It names the work a special belongs to,
+ * not an entry that airs directly before it, so a side story keeps its parent
+ * in the franchise relationships row.
+ *
+ * ## More than one candidate
+ *
+ * AniList can attach two works directly in one direction (a TV sequel and a
+ * film, two specials, a split cour). The verified spine constraints then
+ * decide: a candidate that another candidate must air *after* is not the
+ * nearer one. When the constraints do not separate them - parallel sequels, or
+ * a cycle - every remaining candidate is returned and [ambiguous] says so,
+ * rather than release dates or AniList's response order quietly choosing.
  */
-fun franchiseSeasons(
+data class ImmediateSeasons(
+    val previous: List<WatchEntry> = emptyList(),
+    val next: List<WatchEntry> = emptyList(),
+    val ambiguous: Boolean = false
+) {
+    val hasAny: Boolean get() = previous.isNotEmpty() || next.isNotEmpty()
+}
+
+/** One direct adjacency before the ambiguity pass. */
+private data class SeasonCandidate(
+    val node: MediaNode,
+    /** The AniList edge that established the adjacency. */
+    val evidence: WatchGraphEdge,
+    /** True when the subject's own page declared the edge. */
+    val declaredBySubject: Boolean,
+    /** The relation read from the subject's side: PREQUEL or SEQUEL. */
+    val relationForSubject: String
+)
+
+fun immediateSeasons(
     subject: MediaNode,
     related: List<WatchGraphEdge> = emptyList()
-): List<WatchEntry> = buildWatchOrder(
-    subject = subject,
-    graphEdges = orderedGraphEdges(subject, related),
-    mode = WatchOrderMode.RECOMMENDED
-).entries.filter { it.certain }
+): ImmediateSeasons {
+    val subjectKey = subject.franchiseKey()
+    val graph = orderedGraphEdges(subject, related)
+    val previousCandidates = mutableListOf<SeasonCandidate>()
+    val nextCandidates = mutableListOf<SeasonCandidate>()
+
+    for ((owner, edge) in graph) {
+        if (!edge.isFranchiseEdgeFrom(owner)) continue
+        if (edge.node.franchiseMedium() != subject.franchiseMedium()) continue
+        val ownerKey = owner.franchiseKey()
+        val nodeKey = edge.node.franchiseKey()
+        val kind = normalizedRelation(edge.relationType)
+        when {
+            ownerKey == subjectKey && nodeKey != subjectKey -> when (kind) {
+                "PREQUEL" -> previousCandidates += SeasonCandidate(
+                    node = edge.node,
+                    evidence = WatchGraphEdge(owner, edge),
+                    declaredBySubject = true,
+                    relationForSubject = "PREQUEL"
+                )
+                "SEQUEL" -> nextCandidates += SeasonCandidate(
+                    node = edge.node,
+                    evidence = WatchGraphEdge(owner, edge),
+                    declaredBySubject = true,
+                    relationForSubject = "SEQUEL"
+                )
+            }
+            nodeKey == subjectKey && ownerKey != subjectKey &&
+                owner.franchiseMedium() == subject.franchiseMedium() -> when (kind) {
+                // The neighbour's own page says subject is its sequel, so the
+                // neighbour is the previous season from the subject's side.
+                "SEQUEL" -> previousCandidates += SeasonCandidate(
+                    node = owner,
+                    evidence = WatchGraphEdge(owner, edge),
+                    declaredBySubject = false,
+                    relationForSubject = "PREQUEL"
+                )
+                "PREQUEL" -> nextCandidates += SeasonCandidate(
+                    node = owner,
+                    evidence = WatchGraphEdge(owner, edge),
+                    declaredBySubject = false,
+                    relationForSubject = "SEQUEL"
+                )
+            }
+        }
+    }
+
+    // One row per destination. When both pages declare the same adjacency the
+    // subject's own edge wins the label; the neighbour's is the same fact.
+    val previous = previousCandidates
+        .sortedByDescending { it.declaredBySubject }
+        .distinctBy { it.node.franchiseKey() }
+    val next = nextCandidates
+        .sortedByDescending { it.declaredBySubject }
+        .distinctBy { it.node.franchiseKey() }
+
+    val resolvedPrevious = resolveImmediate(previous, subject, graph, nearestIsLatest = true)
+    val resolvedNext = resolveImmediate(next, subject, graph, nearestIsLatest = false)
+    return ImmediateSeasons(
+        previous = resolvedPrevious.first.map { it.toEntry(subject) },
+        next = resolvedNext.first.map { it.toEntry(subject) },
+        ambiguous = resolvedPrevious.second || resolvedNext.second
+    )
+}
 
 /**
- * Everything that is not the verified season spine: the one Relations row.
+ * Keeps the candidates that are not verifiably further from the subject.
  *
- * A spine relation to a title already drawn in the Seasons card is removed;
- * a different fact about the same title (a `SUMMARY` of a season, say) is
- * kept. Each tile still carries the original AniList relation and its owner,
+ * `after` is the spine's directed constraint graph: `after[A]` holds the works
+ * that air after A. Whether "airing later" means "further away" depends on the
+ * direction being resolved, which is the trap this function exists to hold:
+ *
+ *  - A **successor** is further from the subject the later it airs, so a
+ *    candidate another candidate airs after is dropped.
+ *  - A **predecessor** is further from the subject the *earlier* it airs, so a
+ *    candidate that airs before another candidate is dropped. Applying the
+ *    successor rule here instead keeps the eldest work - the grandparent a page
+ *    listed directly - and drops the actual previous season.
+ *
+ * Two candidates that cannot reach each other (parallel sequels) both stay, and
+ * the caller reports the ambiguity. A cycle makes each member reachable from the
+ * other, so neither dominates and both stay honest.
+ */
+private fun resolveImmediate(
+    candidates: List<SeasonCandidate>,
+    subject: MediaNode,
+    graph: List<WatchGraphEdge>,
+    nearestIsLatest: Boolean
+): Pair<List<SeasonCandidate>, Boolean> {
+    if (candidates.size <= 1) return candidates to false
+    val after = spineSuccessors(subject, graph)
+    val remaining = candidates.filter { candidate ->
+        val key = candidate.node.franchiseKey()
+        candidates.none { other ->
+            val otherKey = other.node.franchiseKey()
+            if (otherKey == key) return@none false
+            // true when `further` is verifiably on the far side of `nearer`.
+            val furtherIsAfter = reaches(after, otherKey, key) &&
+                !reaches(after, key, otherKey)
+            val furtherIsBefore = reaches(after, key, otherKey) &&
+                !reaches(after, otherKey, key)
+            if (nearestIsLatest) furtherIsBefore else furtherIsAfter
+        }
+    }
+    val resolved = remaining.ifEmpty { candidates }
+    return resolved.sortedWith(
+        compareBy({ it.node.releaseKey() }, { it.node.id })
+    ) to (resolved.size != 1)
+}
+
+/** Directed spine edges, matching [buildWatchOrder]'s ordering rules. */
+private fun spineSuccessors(
+    subject: MediaNode,
+    graph: List<WatchGraphEdge>
+): Map<Pair<String, Int>, Set<Pair<String, Int>>> {
+    val subjectKey = subject.franchiseKey()
+    val after = mutableMapOf<Pair<String, Int>, MutableSet<Pair<String, Int>>>()
+    for ((owner, edge) in graph) {
+        if (!edge.isFranchiseEdgeFrom(owner)) continue
+        if (edge.node.franchiseMedium() != subject.franchiseMedium()) continue
+        val ownerKey = owner.franchiseKey()
+        val nodeKey = edge.node.franchiseKey()
+        when (normalizedRelation(edge.relationType)) {
+            "PREQUEL" -> after.getOrPut(nodeKey) { mutableSetOf() } += ownerKey
+            "SEQUEL" -> after.getOrPut(ownerKey) { mutableSetOf() } += nodeKey
+            "PARENT" -> if (ownerKey == subjectKey) {
+                after.getOrPut(nodeKey) { mutableSetOf() } += ownerKey
+            }
+        }
+    }
+    return after
+}
+
+private fun reaches(
+    after: Map<Pair<String, Int>, Set<Pair<String, Int>>>,
+    from: Pair<String, Int>,
+    to: Pair<String, Int>
+): Boolean {
+    if (from == to) return true
+    val seen = mutableSetOf(from)
+    val stack = ArrayDeque<Pair<String, Int>>()
+    stack.addLast(from)
+    while (stack.isNotEmpty()) {
+        val current = stack.removeLast()
+        for (next in after[current].orEmpty()) {
+            if (next == to) return true
+            if (seen.add(next)) stack.addLast(next)
+        }
+    }
+    return false
+}
+
+/**
+ * The tile for one immediate neighbour, carrying the relation from the side the
+ * reader is on. A neighbour that declared the edge itself is described with its
+ * own sentence rather than being passed off as the subject's direct edge.
+ */
+private fun SeasonCandidate.toEntry(subject: MediaNode): WatchEntry {
+    val category = if (relationForSubject == "PREQUEL") {
+        FranchiseCategory.PREQUEL
+    } else {
+        FranchiseCategory.SEQUEL
+    }
+    val provenance = if (declaredBySubject) {
+        null
+    } else {
+        val ownerName = evidence.owner.displayName
+        val ownerWord = normalizedRelation(evidence.edge.relationType)
+            .lowercase(Locale.ROOT)
+        "$ownerName lists this title as its $ownerWord"
+    }
+    return WatchEntry(
+        node = node,
+        relationToSubject = category,
+        relationLabel = if (relationForSubject == "PREQUEL") "Prequel" else "Sequel",
+        relationType = evidence.edge.relationType,
+        relationOwner = if (declaredBySubject) null else evidence.owner,
+        relationProvenance = provenance,
+        isSubject = false,
+        certain = true
+    )
+}
+
+/**
+ * Everything that is not an immediate season neighbour: the one Relations row.
+ *
+ * The immediate previous and next seasons already have their own card; the
+ * seasons beyond them stay here, with the owner that declared them, so the
+ * extended franchise is still reachable without pretending it is the next
+ * thing to watch. A different fact about an immediate season (a `SUMMARY`, say)
+ * is kept. Each tile still carries the original AniList relation and its owner,
  * so an adaptation owned by Season 3 is never described as Season 2's.
  */
 fun franchiseSideRelations(
     subject: MediaNode,
     related: List<WatchGraphEdge> = emptyList()
 ): List<FranchiseRelation> {
-    val spineKeys = franchiseSeasons(subject, related)
-        .filterNot { it.isSubject }
+    val immediateKeys = immediateSeasons(subject, related)
+        .let { it.previous + it.next }
         .mapTo(mutableSetOf()) { it.node.franchiseKey() }
     return franchiseGroups(subject, related)
         .flatMap { it.relations }
         .filterNot { relation ->
-            relation.node.franchiseKey() in spineKeys &&
+            relation.node.franchiseKey() in immediateKeys &&
                 relation.category in SPINE_CATEGORIES
         }
 }

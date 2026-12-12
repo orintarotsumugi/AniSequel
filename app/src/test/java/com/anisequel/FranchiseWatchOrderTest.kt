@@ -13,8 +13,8 @@ import com.anisequel.domain.franchise.buildWatchOrder
 import com.anisequel.domain.franchise.candidateSimilarity
 import com.anisequel.domain.franchise.franchiseCategoryOf
 import com.anisequel.domain.franchise.franchiseGroups
-import com.anisequel.domain.franchise.franchiseSeasons
 import com.anisequel.domain.franchise.franchiseSideRelations
+import com.anisequel.domain.franchise.immediateSeasons
 import com.anisequel.domain.franchise.hasVerifiedSpineLinkTo
 import com.anisequel.domain.franchise.isCompletedEntry
 import com.anisequel.domain.franchise.titleSimilarity
@@ -470,9 +470,12 @@ class FranchiseWatchOrderTest {
                 "SOURCE" to manga
             )
         )
-        // Seasons in release order, oldest first, with the opened title included
-        // so the page can say "you are here".
-        assertEquals(listOf(0, 1, 2), franchiseSeasons(subject).map { it.node.id })
+        // Only the immediate neighbours belong in the Seasons card: the
+        // prequel before and the sequel after, never the whole chain.
+        val seasons = immediateSeasons(subject)
+        assertEquals(listOf(0), seasons.previous.map { it.node.id })
+        assertEquals(listOf(2), seasons.next.map { it.node.id })
+        assertFalse(seasons.ambiguous)
         // Everything else in category order: side stories before the source work.
         assertEquals(listOf(5, 9), franchiseSideRelations(subject).map { it.node.id })
     }

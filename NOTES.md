@@ -6593,13 +6593,28 @@ alternatives and the cross-medium `SOURCE`/`ADAPTATION` pair remain relations on
 the card; they are not gateways into another page's graph. A fetched neighbour
 that fails contributes no edges and does not fail the card.
 
-The seasons card is now derived from the same verified builder as the watch
-order, includes the opened title as `You're here`, and labels only the first
-entry after it `Up next`. Later entries say `Later in the sequence`; side
-material stays in the relations row. `FranchiseRelationOwnershipTest` pins the
-four-season chain, cross-season side-story and source ownership, the
-`ADAPTATION`/`SOURCE` distinction, namespace collisions, cycles, missing data
-and the absence of an arbitrary next entry.
+The seasons card was then narrowed to the question it actually answers. It holds
+only the immediate neighbours of the opened title, resolved from direct edges:
+the subject's own `PREQUEL`/`SEQUEL`, and a fetched neighbour's edge that names
+the subject (`X --SEQUEL--> subject` makes X previous, `X --PREQUEL--> subject`
+makes X next). A `PARENT` is the work a special belongs to, not a season
+position, so it stays in the relations row. `immediateSeasons` folds the
+candidates through the spine's reachability graph: a predecessor another
+candidate must air before is further away, a successor another candidate must
+air after is further away, and candidates the graph cannot separate are all
+returned with `ambiguous = true` rather than release dates deciding. That
+direction rule is the trap - applying the successor test to predecessors keeps
+the grandparent a page listed directly and drops the real previous season, which
+`ImmediateSeasonsTest` pins.
+
+Everything the seasons card does not hold stays in the relationships row, with
+its owner: a fourth season is still reachable as season three's sequel, said in
+those words, and never promoted to season two's next thing to watch.
+`FranchiseRelationOwnershipTest` pins the four-season chain, cross-season
+side-story and source ownership, the `ADAPTATION`/`SOURCE` distinction,
+namespace collisions, cycles and missing data; `ImmediateSeasonsTest` pins the
+five-season chain season by season, the reverse-direction evidence, parallel
+candidates, the directly listed grandparent and the omitted card.
 
 ### Version
 
