@@ -104,24 +104,43 @@ internal fun MediaNode.releaseKey(): Int {
  * The subject's verified relations, grouped for the franchise card.
  *
  * Deduped by namespace and id (the same title can arrive through two arcs, and
- * an anime and its manga adaptation can share a number), ordered within each
- * group by release, and capped per group so one franchise with thirty specials
- * cannot turn the card into a second page. Categories with nothing in them
- * produce no group - an empty "Spin-offs" heading is a promise the card then
- * has to apologize for.
+ * an anime and its manga adaptation can share a number) and ordered within each
+ * group by release. Categories with nothing in them produce no group - an empty
+ * "Spin-offs" heading is a promise the card then has to apologize for.
+ *
+ * ## [related] is what makes the card the whole franchise
+ *
+ * The subject's own edges are only one page's opinion, and AniList files side
+ * material against the season it belongs to: a special of season one is not an
+ * edge of season three, so season three's card never showed it. [related] carries
+ * the bounded expansion the info page loads beside the subject - each neighbour's
+ * own edges - and those are merged in here. The subject's edges are read first,
+ * so a title reachable by both keeps the subject's own category and label.
+ *
+ * There is deliberately no per-category cap: a card that silently dropped the
+ * thirteenth side story was the "does not get all of them" report. The chip rail
+ * now shows one category at a time, so a long category is a sideways scroll
+ * rather than a card that grows without end.
  */
-fun franchiseGroups(subject: MediaNode): List<FranchiseGroup> {
-    val edges = subject.relations?.edges.orEmpty()
-        .filter { it.isFranchiseEdgeFrom(subject) }
-        .distinctBy { it.node.franchiseKey() }
+fun franchiseGroups(
+    subject: MediaNode,
+    related: List<WatchGraphEdge> = emptyList()
+): List<FranchiseGroup> {
+    val subjectKey = subject.franchiseKey()
+    val subjectEdges = subject.relations?.edges.orEmpty().map { subject to it }
+    val neighbourEdges = related
+        .filter { it.owner.franchiseKey() != subjectKey }
+        .map { it.owner to it.edge }
+    val edges = (subjectEdges + neighbourEdges)
+        .filter { (owner, edge) ->
+            edge.isFranchiseEdgeFrom(owner) && edge.node.franchiseKey() != subjectKey
+        }
+        .distinctBy { (_, edge) -> edge.node.franchiseKey() }
+        .map { (_, edge) -> edge }
     return FranchiseCategory.entries.mapNotNull { category ->
         val inCategory = edges
             .filter { franchiseCategoryOf(it.relationType) == category }
             .sortedWith(compareBy<MediaRelationEdge>({ it.node.releaseKey() }, { it.node.id }))
-            .take(MAX_FRANCHISE_GROUP_SIZE)
         inCategory.takeIf { it.isNotEmpty() }?.let { FranchiseGroup(category, it) }
     }
 }
-
-/** Per-category ceiling on the card; the watch order keeps its own fuller set. */
-private const val MAX_FRANCHISE_GROUP_SIZE = 12
