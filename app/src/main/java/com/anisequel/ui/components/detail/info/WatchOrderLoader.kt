@@ -28,8 +28,9 @@ data class WatchOrderData(
 )
 
 /**
- * Loads a watch order: direct edges first, one bounded level beyond them, and a
- * single searched alias only when the direct edges leave the spine unverified.
+ * Loads a watch order: the subject's direct edges, then a bounded breadth-first
+ * walk of the verified season spine, and a single searched alias only when the
+ * direct edges leave the spine unverified.
  *
  * The composition local is the recommendation row's pattern - the info page is a
  * drawing of the facts it was given and must not grow a repository parameter
@@ -52,16 +53,17 @@ internal fun watchOrderLoader(repository: AniListRepository): WatchOrderLoader {
 /**
  * The bounded expansion the info page's relationships card reads.
  *
- * Separate from [WatchOrderLoader] on purpose: the order page needs a verified
- * spine and sequences only anime-against-anime, while the card wants every
- * relation the franchise has - side stories included - and must not care whether
- * any of it forms a sequence. Sharing one interface meant the card inherited the
- * order's spine-only expansion, which is exactly why a season's card was missing
- * the side material AniList files against another season.
+ * A separate interface from [WatchOrderLoader] because the two callers ask
+ * different questions, even though they now share the same spine walk. The order
+ * page needs `WatchOrderData` and its unconfirmed list; the card needs only the
+ * edges, so the grouping rule stays in
+ * [com.anisequel.domain.franchise.franchiseGroups] and the loader remains a
+ * network walk that a test can replace.
  *
- * Returns edges, not grouped categories: [com.anisequel.domain.franchise.franchiseGroups]
- * does the grouping, so the loader stays a network walk and the rule that decides
- * a category stays testable without a repository.
+ * The card follows the spine, not every relation. Following an adaptation,
+ * spin-off or side story as a traversal gateway made that page's relations look
+ * like the subject's own; the side material attached to the seasons on the
+ * spine is already in their edges, with its real owner preserved.
  */
 fun interface FranchiseGraphLoader {
     suspend fun load(subject: MediaNode): Result<List<WatchGraphEdge>>
@@ -89,24 +91,19 @@ internal fun franchiseGraphLoader(repository: AniListRepository): FranchiseGraph
  * requests a franchise is worth.
  *
  * Depth is the budget, stated plainly: the subject's own edges (already paid
- * for by the detail query), then details for up to [MAX_DEPTH_TWO_FETCHES]
- * spine neighbours, then - only if no verified spine edge exists at all - one
- * search and up to [MAX_CANDIDATE_FETCHES] verification fetches. Every request
- * is sequential, so the page adds a bounded walk on top of the repository's own
- * coalescing rather than a fan-out against the rate limit. Cancellation is
- * never swallowed into a failure result: a page the reader has left must stop
- * spending requests, not report an error nobody will see.
+ * for by the detail query), then details for up to [MAX_SPINE_FETCHES]
+ * verified spine neighbours, then - only if no verified spine edge exists at
+ * all - one search and up to [MAX_CANDIDATE_FETCHES] verification fetches. Every
+ * request is sequential, so the page adds a bounded walk on top of the
+ * repository's own coalescing rather than a fan-out against the rate limit.
+ * Cancellation is never swallowed into a failure result: a page the reader has
+ * left must stop spending requests, not report an error nobody will see.
  */
 private class WatchOrderFetcher(
     private val repository: AniListRepository
 ) {
     suspend fun fetch(subject: MediaNode): Result<WatchOrderData> = try {
-        val edges = mutableListOf<WatchGraphEdge>().apply {
-            subject.relations?.edges.orEmpty().forEach { edge ->
-                this += WatchGraphEdge(subject, edge)
-            }
-        }
-        expandOneLevel(subject, edges)
+        val edges = expandSpine(subject)
         val unconfirmed = if (!edges.hasVerifiedSpine(subject)) {
             searchCandidates(subject, edges)
         } else {
@@ -131,59 +128,108 @@ private class WatchOrderFetcher(
     }
 
     /**
-     * One level past the subject: the details of its prequels and sequels, whose
-     * own edges extend the spine in both directions (the season before the
-     * prequel, the season after the sequel) without crawling the franchise.
-     * Side material is not fetched - nothing beyond it belongs in a sequence -
-     * and a neighbour whose detail fails to load simply contributes no edges.
+     * The bounded spine walk: the subject's edges, then one page each for its
+     * verified season neighbours, breadth first.
+     *
+     * Only `PREQUEL` and `SEQUEL` neighbours are followed (plus the subject's
+     * own `PARENT`, when the subject is a side story). `SIDE_STORY`,
+     * `SPIN_OFF`, `ALTERNATIVE`, `SUMMARY` and the cross-medium
+     * `SOURCE`/`ADAPTATION` pair are not traversal gateways: following them is
+     * how every incidental relation node became another season. The budget is
+     * a count of fetches rather than a depth, so a four-season chain is walked
+     * fully while a forty-season franchise still costs four requests.
+     *
+     * A neighbour whose detail fails to load contributes no edges and does not
+     * fail the page. Cancellation is rethrown by the caller, so a page the
+     * reader has left stops spending requests instead of reporting an error
+     * nobody will see.
      */
-    private suspend fun expandOneLevel(subject: MediaNode, edges: MutableList<WatchGraphEdge>) {
-        val spineNodes = edges.mapNotNull { (owner, edge) ->
-            if (owner.franchiseKeyOf() != subject.franchiseKeyOf()) null
-            else edge.node.takeIf { edge.isSpineOf(subject) }
-        }.distinctBy { it.franchiseKeyOf() }
-        for (neighbour in spineNodes.take(MAX_DEPTH_TWO_FETCHES)) {
+    private suspend fun expandSpine(subject: MediaNode): MutableList<WatchGraphEdge> {
+        val subjectKey = subject.franchiseKeyOf()
+        val edges = mutableListOf<WatchGraphEdge>().apply {
+            subject.relations?.edges.orEmpty().forEach { edge ->
+                this += WatchGraphEdge(subject, edge)
+            }
+        }
+        val fetched = mutableSetOf(subjectKey)
+        val scheduled = mutableSetOf(subjectKey)
+        val queue = ArrayDeque<MediaNode>()
+        enqueueSpine(subject, subject, edges, fetched, scheduled, queue)
+
+        var fetches = 0
+        while (queue.isNotEmpty() && fetches < MAX_SPINE_FETCHES) {
+            val neighbour = queue.removeFirst()
+            val key = neighbour.franchiseKeyOf()
+            if (key in fetched) continue
+            fetched += key
+            fetches++
             val detail = repository.getMediaDetail(neighbour.id, neighbour.type)
                 .getOrNull() ?: continue
             detail.relations?.edges.orEmpty().forEach { edge ->
                 edges += WatchGraphEdge(detail, edge)
             }
+            enqueueSpine(subject, detail, edges, fetched, scheduled, queue)
         }
+        return edges
     }
 
     /**
-     * The card's walk: the subject's edges, then one page each for the franchise
-     * neighbours it names.
+     * Queues the next season-spine neighbours [owner] declares.
      *
-     * Every relation kind is followed except `CHARACTER` (a voice-credit edge,
-     * not a work) and the subject itself. This is where the side stories of an
-     * earlier season, the spin-off AniList attached to the original, and the
-     * adaptation the subject only mentions in passing arrive on the current
-     * season's card. Bounded exactly like the order's expansion, and sequential,
-     * so the page adds a handful of requests rather than a fan-out; a neighbour
-     * that fails to load contributes no edges instead of failing the card.
+     * `PARENT` is followed only from the subject itself. A parent discovered on
+     * a fetched season is that season's parent, not this sequence's head, and
+     * promoting it would put an unrelated work at the front of the order.
+     */
+    private fun enqueueSpine(
+        subject: MediaNode,
+        owner: MediaNode,
+        edges: List<WatchGraphEdge>,
+        fetched: Set<Pair<String, Int>>,
+        scheduled: MutableSet<Pair<String, Int>>,
+        queue: ArrayDeque<MediaNode>
+    ) {
+        val ownerKey = owner.franchiseKeyOf()
+        val subjectKey = subject.franchiseKeyOf()
+        edges.asSequence()
+            .filter { (edgeOwner, _) -> edgeOwner.franchiseKeyOf() == ownerKey }
+            .map { it.edge }
+            .filter { edge ->
+                val node = edge.node
+                val nodeKey = node.franchiseKeyOf()
+                val kind = edge.relationType?.uppercase(Locale.ROOT)
+                val spine = kind == "PREQUEL" || kind == "SEQUEL" ||
+                    (kind == "PARENT" && ownerKey == subjectKey)
+                spine &&
+                    nodeKey != subjectKey &&
+                    nodeKey !in fetched &&
+                    nodeKey !in scheduled &&
+                    node.isManga == subject.isManga
+            }
+            .sortedWith(
+                compareBy(
+                    { it.node.startDate?.year ?: Int.MAX_VALUE },
+                    { it.node.id }
+                )
+            )
+            .forEach { edge ->
+                val key = edge.node.franchiseKeyOf()
+                scheduled += key
+                queue.addLast(edge.node)
+            }
+    }
+
+    /**
+     * The card's walk: the same bounded spine expansion as the order.
+     *
+     * The card used to follow almost every direct relation except `CHARACTER`,
+     * which made an adaptation, spin-off or side story a gateway into another
+     * page's relations. That is how a side story of season one appeared on
+     * season three's card with no indication it belonged to season one. The
+     * card now pays for the spine only; the side material attached to those
+     * seasons is already in their edges, with its real owner preserved.
      */
     suspend fun fetchFranchise(subject: MediaNode): Result<List<WatchGraphEdge>> = try {
-        val edges = mutableListOf<WatchGraphEdge>()
-        subject.relations?.edges.orEmpty().forEach { edge ->
-            edges += WatchGraphEdge(subject, edge)
-        }
-        val neighbours = subject.relations?.edges.orEmpty()
-            .filter { edge ->
-                edge.node.franchiseKeyOf() != subject.franchiseKeyOf() &&
-                    !edge.relationType.equals("CHARACTER", ignoreCase = true)
-            }
-            .map { it.node }
-            .distinctBy { it.franchiseKeyOf() }
-            .take(MAX_FRANCHISE_EXPANSION_FETCHES)
-        for (neighbour in neighbours) {
-            val detail = repository.getMediaDetail(neighbour.id, neighbour.type)
-                .getOrNull() ?: continue
-            detail.relations?.edges.orEmpty().forEach { edge ->
-                edges += WatchGraphEdge(detail, edge)
-            }
-        }
-        Result.success(edges)
+        Result.success(expandSpine(subject))
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (throwable: Throwable) {
@@ -247,16 +293,22 @@ private class WatchOrderFetcher(
     private fun com.anisequel.data.model.MediaRelationEdge.isSpineOf(
         subject: MediaNode
     ): Boolean {
-        if (node.id == subject.id) return false
+        if (node.franchiseKeyOf() == subject.franchiseKeyOf()) return false
         val sameMedium = node.isManga == subject.isManga
         val kind = relationType?.uppercase(Locale.ROOT)
         return sameMedium && (kind == "PREQUEL" || kind == "SEQUEL" || kind == "PARENT")
     }
 
     private companion object {
-        const val MAX_DEPTH_TWO_FETCHES = 4
-        /** One page per franchise neighbour the card follows; four is one budget. */
-        const val MAX_FRANCHISE_EXPANSION_FETCHES = 4
+        /**
+         * Verified spine-only neighbour fetches per load.
+         *
+         * The budget is unchanged from the old depth-two walk; what changed is
+         * which neighbours may spend it. Four reaches the season before, the
+         * season after, and the two beyond those in a normal franchise while a
+         * forty-season series still costs one page open plus four requests.
+         */
+        const val MAX_SPINE_FETCHES = 4
         const val MAX_CANDIDATE_FETCHES = 3
         const val MIN_CANDIDATE_SIMILARITY = 0.5f
     }

@@ -8,6 +8,7 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.nativeName
 import com.anisequel.data.model.progressTotalUnits
 import com.anisequel.data.model.romajiName
+import com.anisequel.data.model.typeLabel
 import com.anisequel.data.model.typeLabelFor
 import com.anisequel.domain.list.ListStatuses
 import java.util.Locale
@@ -48,19 +49,61 @@ data class WatchEntry(
     /** How this entry relates to the subject, when a direct edge says so. */
     val relationToSubject: FranchiseCategory?,
     /**
-     * AniList's own words for that edge, from the subject's side ("Parent",
-     * "Sequel"), when a direct edge says so.
-     *
-     * Carried beside the category because the category is a grouping, not a
-     * label: a PARENT entry groups under Other on the card, and printing
-     * "Other" beside its number in the sequence hid that it was the spine's
-     * parent work. The page shows this first and the category only as the
-     * grouping it was fetched under.
+     * AniList's own words for that edge, from the side that owns it ("Parent",
+     * "Sequel"). Carried beside the category because the category is a
+     * grouping, not a label: a PARENT entry is the spine's parent work, and
+     * printing "Other" beside its number hid that.
      */
     val relationLabel: String? = null,
+    /** The raw AniList relation enum on the edge that placed this entry. */
+    val relationType: String? = null,
+    /**
+     * The media whose page owned that edge, when it was not the subject.
+     *
+     * This is the field that stops `Season 3 --SEQUEL--> Season 4` from being
+     * printed as `Season 2`'s sequel: the entry can still be in the sequence,
+     * but the page knows whose page declared it.
+     */
+    val relationOwner: MediaNode? = null,
+    /** Why an indirect entry is here, naming its real owner. */
+    val relationProvenance: String? = null,
     val isSubject: Boolean,
     val certain: Boolean
 )
+
+/**
+ * Where an entry sits relative to the title the reader opened.
+ *
+ * Only the first verified entry after the subject is [NEXT]. Numbering every
+ * later descendant "Up next" was the reported misleading label: a fourth
+ * season is not the immediate sequel of the second, even though it is in the
+ * same verified sequence.
+ */
+enum class SeasonPosition(val label: String) {
+    BEFORE("Watch before"),
+    CURRENT("You're here"),
+    NEXT("Up next"),
+    LATER("Later in the sequence"),
+    UNCERTAIN("Optional · position not established")
+}
+
+/** [index]'s position in a verified sequence that includes the subject. */
+fun List<WatchEntry>.seasonPositionAt(index: Int): SeasonPosition {
+    val entry = getOrNull(index) ?: return SeasonPosition.UNCERTAIN
+    if (!entry.certain) return SeasonPosition.UNCERTAIN
+    if (entry.isSubject) return SeasonPosition.CURRENT
+    val subjectIndex = indexOfFirst { it.isSubject }
+    if (subjectIndex < 0) return SeasonPosition.UNCERTAIN
+    return when {
+        index == subjectIndex + 1 -> SeasonPosition.NEXT
+        index < subjectIndex -> SeasonPosition.BEFORE
+        else -> SeasonPosition.LATER
+    }
+}
+
+/** [entry]'s position in this sequence. */
+fun WatchOrder.seasonPositionOf(entry: WatchEntry): SeasonPosition =
+    entries.seasonPositionAt(entries.indexOf(entry))
 
 /** The sequence, with the reader's own progress over it. */
 data class WatchOrder(
@@ -135,7 +178,7 @@ fun isCompletedEntry(node: MediaNode): Boolean {
 fun MediaNode.hasVerifiedSpineLinkTo(subject: MediaNode): Boolean =
     relations?.edges?.any { edge ->
         val kind = edge.relationType?.uppercase(Locale.ROOT)
-        edge.node.id == subject.id &&
+        edge.node.franchiseKey() == subject.franchiseKey() &&
             edge.node.franchiseMedium() == subject.franchiseMedium() &&
             (kind == "PREQUEL" || kind == "SEQUEL" || kind == "PARENT")
     } ?: false
@@ -145,14 +188,23 @@ fun MediaNode.hasVerifiedSpineLinkTo(subject: MediaNode): Boolean =
  * Builds the verified viewing sequence from the subject's edges plus any
  * bounded neighbours the loader fetched.
  *
- * Inclusion is by relationship, same-medium only: prequels, sequels and parents
- * form the spine; side stories and spin-offs follow it marked uncertain.
- * Alternative versions, summaries, compilations and cross-medium adaptations
- * are franchise relations, not viewing positions, so they stay on the franchise
- * card and out of the sequence - an alternative telling watched as a
- * continuation is the exact mistake the spine exists to prevent. A manga never
- * enters an anime's order (or the reverse) whatever the edge says; forcing it
- * into the sequence would print a reading list as a viewing one.
+ * ## Ownership is the filter, not the subject
+ *
+ * Every edge is admitted against the media that *owns* it. Filtering a
+ * neighbour's edge through the subject was the reported bug: `Season 3`'s
+ * sequel to `Season 4` passed a check about `Season 2`, so a relation two
+ * links away was sequenced as though the opened title declared it. The owner
+ * decides whether the edge is a valid franchise relation; the subject only
+ * decides which medium the sequence is drawn in.
+ *
+ * Inclusion is by relationship, same-medium only: prequels, sequels and the
+ * subject's own parent form the spine; side stories and spin-offs follow it
+ * marked uncertain. An indirect `PARENT` is another title's parent, not this
+ * subject's, so it stays on the franchise card. Alternative versions,
+ * summaries, compilations and cross-medium adaptations are franchise
+ * relations, not viewing positions. A manga never enters an anime's order (or
+ * the reverse) whatever the edge says; forcing it into the sequence would
+ * print a reading list as a viewing one.
  */
 fun buildWatchOrder(
     subject: MediaNode,
@@ -160,70 +212,115 @@ fun buildWatchOrder(
     unconfirmed: List<MediaNode> = emptyList(),
     mode: WatchOrderMode = WatchOrderMode.RECOMMENDED
 ): WatchOrder {
-    val nodes = linkedMapOf(subject.franchiseKey() to subject)
+    val subjectKey = subject.franchiseKey()
+    val nodes = linkedMapOf(subjectKey to subject)
     val before = mutableMapOf<Pair<String, Int>, MutableSet<Pair<String, Int>>>()
-    val spineKeys = mutableSetOf(subject.franchiseKey())
-    val subjectCategory = mutableMapOf<Pair<String, Int>, FranchiseCategory>()
-    val subjectLabel = mutableMapOf<Pair<String, Int>, String>()
+    val spineKeys = mutableSetOf(subjectKey)
 
-    fun included(raw: String?): Boolean = when (raw?.uppercase(Locale.ROOT)) {
-        "PREQUEL", "SEQUEL", "PARENT", "SIDE_STORY", "SPIN_OFF" -> true
-        else -> false
-    }
-    fun comesFirst(raw: String?): Boolean = when (raw?.uppercase(Locale.ROOT)) {
-        "PREQUEL", "PARENT" -> true
-        else -> false
-    }
-
-    for ((owner, edge) in graphEdges) {
-        if (!edge.isFranchiseEdgeFrom(subject)) continue
-        if (!included(edge.relationType)) continue
-        val node = edge.node
-        // Cross-medium edges passed the pair check above for the card; the
-        // sequence itself is one medium. Medium is read through `isManga` on
-        // both sides - the app's one reading of a null type as anime - so an
+    val accepted = graphEdges
+        .filter { (owner, edge) -> edge.isFranchiseEdgeFrom(owner) }
+        .filter { (_, edge) ->
+            normalizedRelation(edge.relationType) in SEQUENCED_RELATIONS
+        }
+        // The sequence is one medium. Medium is read through `isManga` on both
+        // sides - the app's one reading of a null type as anime - so an
         // untyped manga-shaped node can no more slip in here than it can
         // anywhere else, and a typed neighbour fetched at depth two deduplicates
         // against the untyped copy of itself from the subject's edges.
-        if (node.franchiseMedium() != subject.franchiseMedium()) continue
+        .filter { (_, edge) -> edge.node.franchiseMedium() == subject.franchiseMedium() }
+        // Only the subject's own PARENT places the subject in a spine. A
+        // parent discovered on a fetched season belongs to *that* season, not
+        // to this sequence.
+        .filter { (owner, edge) ->
+            normalizedRelation(edge.relationType) != "PARENT" ||
+                owner.franchiseKey() == subjectKey
+        }
+        .distinctBy { (owner, edge) ->
+            Triple(
+                owner.franchiseKey(),
+                edge.node.franchiseKey(),
+                normalizedRelation(edge.relationType)
+            )
+        }
+
+    for ((owner, edge) in accepted) {
+        val node = edge.node
         val key = node.franchiseKey()
-        nodes.putIfAbsent(key, node)
         val ownerKey = owner.franchiseKey()
-        if (comesFirst(edge.relationType)) {
-            before.getOrPut(ownerKey) { mutableSetOf() } += key
-        } else if (edge.relationType.equals("SEQUEL", ignoreCase = true)) {
-            before.getOrPut(key) { mutableSetOf() } += ownerKey
+        val kind = normalizedRelation(edge.relationType)
+        nodes.putIfAbsent(key, node)
+        when {
+            kind == "PREQUEL" || kind == "PARENT" ->
+                before.getOrPut(ownerKey) { mutableSetOf() } += key
+            kind == "SEQUEL" ->
+                before.getOrPut(key) { mutableSetOf() } += ownerKey
         }
-        if (edge.relationType.equals("PREQUEL", ignoreCase = true) ||
-            edge.relationType.equals("SEQUEL", ignoreCase = true) ||
-            edge.relationType.equals("PARENT", ignoreCase = true)
-        ) {
+        if (kind == "PREQUEL" || kind == "SEQUEL" || kind == "PARENT") {
             spineKeys += key
-        }
-        if (owner.franchiseKey() == subject.franchiseKey()) {
-            subjectCategory.putIfAbsent(key, franchiseCategoryOf(edge.relationType))
-            subjectLabel.putIfAbsent(key, edge.typeLabelFor(subject))
         }
     }
 
+    // One primary edge per destination decides the label and the provenance.
+    // The preference is the card's: direct first, then verified spine, then a
+    // deterministic owner. A later path never overwrites the subject's own.
+    // A neighbour's edge back to the subject is kept as an ordering constraint
+    // (that is how a cycle is detected) but never as a relation *of* the
+    // subject to itself.
+    val metadata = accepted
+        .filter { (_, edge) -> edge.node.franchiseKey() != subjectKey }
+        .groupBy { (_, edge) -> edge.node.franchiseKey() }
+        .mapValues { (_, paths) -> paths.minWith(relationPathOrder(subject)) }
+
     val allKeys = nodes.keys
-    val orderedKeys = when (mode) {
-        WatchOrderMode.RECOMMENDED -> recommendedKeys(allKeys, before, nodes)
-        WatchOrderMode.RELEASE -> allKeys.sortedWith(entryOrder(nodes))
+    val recommendation = if (mode == WatchOrderMode.RECOMMENDED) {
+        recommendedKeys(allKeys, before, nodes)
+    } else {
+        null
     }
+    val orderedKeys = recommendation?.keys ?: allKeys.sortedWith(entryOrder(nodes))
     val entries = orderedKeys.map { key ->
+        val isSubject = key == subjectKey
+        val path = if (isSubject) null else metadata[key]
+        val isDirect = path?.owner?.franchiseKey() == subjectKey
         WatchEntry(
             node = nodes.getValue(key),
-            relationToSubject = subjectCategory[key],
-            relationLabel = subjectLabel[key],
-            isSubject = key == subject.franchiseKey(),
-            // Spine or subject is certain; side material - and anything the
-            // cycle breaker had to append - is numbered but flagged.
-            certain = key in spineKeys
+            relationToSubject = path
+                ?.takeIf { isDirect }
+                ?.let { franchiseCategoryOf(it.edge.relationType) },
+            relationLabel = path?.let { (owner, edge) ->
+                if (owner.franchiseKey() == subjectKey) edge.typeLabelFor(subject)
+                else edge.typeLabel
+            },
+            relationType = path?.edge?.relationType,
+            relationOwner = path?.takeIf { !isDirect }?.owner,
+            relationProvenance = path
+                ?.takeIf { !isDirect }
+                ?.let { (owner, edge) -> edge.provenanceLabel(owner, subject) },
+            isSubject = isSubject,
+            // Spine or subject is certain. A spine entry the cycle breaker had
+            // to append - or a side story, which the graph never places - is
+            // numbered but flagged, never dressed as a verified position.
+            certain = isSubject || (
+                key in spineKeys &&
+                    (recommendation == null || key in recommendation.placedByConstraint)
+                )
         )
     }
     return WatchOrder(entries = entries, unconfirmed = unconfirmed)
 }
+
+private val SEQUENCED_RELATIONS = setOf(
+    "PREQUEL",
+    "SEQUEL",
+    "PARENT",
+    "SIDE_STORY",
+    "SPIN_OFF"
+)
+
+private data class RecommendedOrder(
+    val keys: List<Pair<String, Int>>,
+    val placedByConstraint: Set<Pair<String, Int>>
+)
 
 /**
  * Kahn's algorithm over the verified before-constraints, ready-set ties broken
@@ -232,14 +329,15 @@ fun buildWatchOrder(
  * What is left when the ready set empties is a cycle (AniList edges can loop:
  * a remake filed as both sequel and prequel across two pages) or a node whose
  * only constraint points at a cycle. Those are appended in release order and
- * flagged uncertain by the caller, never dropped: silently losing a verified
- * entry to a loop would be worse than numbering it honestly.
+ * reported as not placed, so the caller marks them uncertain rather than
+ * numbering them with the spine's confidence, never dropped: silently losing
+ * a verified entry to a loop would be worse than numbering it honestly.
  */
 private fun recommendedKeys(
     keys: Set<Pair<String, Int>>,
     before: Map<Pair<String, Int>, MutableSet<Pair<String, Int>>>,
     nodes: Map<Pair<String, Int>, MediaNode>
-): List<Pair<String, Int>> {
+): RecommendedOrder {
     val remaining = keys.toMutableSet()
     val placed = mutableSetOf<Pair<String, Int>>()
     val out = mutableListOf<Pair<String, Int>>()
@@ -257,7 +355,7 @@ private fun recommendedKeys(
         placed += next
         remaining -= next
     }
-    return out
+    return RecommendedOrder(out, placed)
 }
 
 private fun entryOrder(

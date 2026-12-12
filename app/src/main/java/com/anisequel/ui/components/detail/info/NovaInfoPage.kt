@@ -365,14 +365,16 @@ private fun LazyListScope.franchiseItems(
     // The seasons and the rest of the franchise are separate cards now, so the
     // split is decided here, before an item is added: an empty seasons card
     // would be a heading the page then has to apologise for, and an empty
-    // relations row beside it would repeat the same apology.
+    // relations row beside it would repeat the same apology. The sequence
+    // always contains the subject, so "only the subject" means no seasons.
     val seasons = franchiseSeasons(media, related)
+    val hasOtherSeasons = seasons.count { !it.isSubject } > 0
     val relations = franchiseSideRelations(media, related)
     cardItem(
         key = "nova_seasons",
         index = 16,
         entranceKey = entranceKey,
-        visible = visible && seasons.isNotEmpty()
+        visible = visible && hasOtherSeasons
     ) {
         FranchiseSeasonsCard(
             media = media,
@@ -388,7 +390,7 @@ private fun LazyListScope.franchiseItems(
         // The empty state still belongs on a title with no relations at all:
         // "no franchise" is the answer a reader came down here for. It is not
         // shown beside a seasons card, where it would only mean "no extras".
-        visible = visible && (relations.isNotEmpty() || seasons.isEmpty())
+        visible = visible && (relations.isNotEmpty() || !hasOtherSeasons)
     ) {
         FranchiseRelationshipsCard(
             media = media,
