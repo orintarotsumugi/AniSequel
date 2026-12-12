@@ -73,10 +73,13 @@ internal data class InfoPageArgs(
      */
     val onOpenWatchOrder: (() -> Unit)? = null,
     /**
-     * Whether the watch-order section is on at all (its nav-bar toggle).
+     * Whether the watch-order section is on at all. The switch that turns
+     * it off lives on the watch-order page; the relationships card's foot
+     * is where it is turned back on.
      *
      * Off hides the summary card and the relationships card's route to the
-     * page; the franchise relationships themselves stay, grouped as always.
+     * page (leaving its quiet "hidden - Show" row instead); the franchise
+     * relationships themselves stay, grouped as always.
      */
     val watchOrderEnabled: Boolean = true
 )
