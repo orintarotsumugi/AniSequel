@@ -579,6 +579,40 @@ fun MediaRelationEdge.typeLabelFor(subject: MediaNode): String =
     }
 
 /**
+ * How long this title is, as one quiet fact: "12 eps", "120 ch", "5 vols".
+ *
+ * The length is a different fact per namespace: an anime has episodes, a
+ * manga has chapters and (sometimes) volumes. Only reading `episodes` here
+ * meant every manga relation card silently lost its length, while an anime
+ * card beside it said "TV · 12 eps". Zero is AniList saying it does not
+ * know, so it reads as absent rather than as a claim. This is the *length*
+ * of the work - for a progress total, chapters are the unit a manga entry
+ * counts (`progressTotalUnits`), volumes never substitute there.
+ */
+val MediaNode.lengthLabel: String?
+    get() {
+        // Read into locals rather than `!!`-ed after the null check: the two
+        // reads are of the same nullable field, and the assertion was only as
+        // safe as nothing ever touching the node between them. A local cannot
+        // go stale.
+        val chapters = this.chapters
+        val volumes = this.volumes
+        val episodes = this.episodes
+        return when {
+            isManga && (chapters ?: 0) > 0 -> {
+                if (chapters == 1) "1 ch" else "$chapters ch"
+            }
+            isManga && (volumes ?: 0) > 0 -> {
+                if (volumes == 1) "1 vol" else "$volumes vols"
+            }
+            (episodes ?: 0) > 0 -> {
+                if (episodes == 1) "1 ep" else "$episodes eps"
+            }
+            else -> null
+        }
+    }
+
+/**
  * The one-line summary under a related title's name.
  *
  * The title page's relation cards used to be a poster, a relation label and a name,
@@ -611,31 +645,7 @@ val MediaRelationEdge.metaLabel: String
         val node = node
         val parts = buildList {
             add(node.formatLabel)
-            // The length is a different fact per namespace: an anime has episodes,
-            // a manga has chapters and (sometimes) volumes. Only reading
-            // `episodes` here meant every manga relation card silently lost its
-            // length, while an anime card beside it said "TV · 12 eps".
-            //
-            // Read into locals rather than `!!`-ed after the null check: the two
-            // reads are of the same nullable field, and the assertion was only as
-            // safe as nothing ever touching the node between them. A local cannot
-            // go stale.
-            val chapters = node.chapters
-            val volumes = node.volumes
-            val episodes = node.episodes
-            val length = when {
-                node.isManga && (chapters ?: 0) > 0 -> {
-                    if (chapters == 1) "1 ch" else "$chapters ch"
-                }
-                node.isManga && (volumes ?: 0) > 0 -> {
-                    if (volumes == 1) "1 vol" else "$volumes vols"
-                }
-                (episodes ?: 0) > 0 -> {
-                    if (episodes == 1) "1 ep" else "$episodes eps"
-                }
-                else -> null
-            }
-            length?.let(::add)
+            node.lengthLabel?.let(::add)
             (node.seasonYear ?: node.startDate?.year)?.let { add(it.toString()) }
             val status = node.statusLabel
             if (status != "Finished" && status != "Unknown") add(status)

@@ -227,7 +227,7 @@ fun ExpressiveNavigationBar(
      * An optional control drawn after the last destination, inside the pill.
      *
      * For the one bar that carries a switch for its own contents - the title
-     * page's capsule, whose trailing button shows or hides the Watch Order
+     * page's capsule, whose trailing eye shows or hides the Watch Order
      * destination. It is unweighted while destinations share the row by
      * weight, and it is not a destination: it never takes selection, and the
      * hold-and-swipe step still counts destinations only.

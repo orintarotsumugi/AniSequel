@@ -17,6 +17,7 @@ import com.anisequel.domain.franchise.hasVerifiedSpineLinkTo
 import com.anisequel.domain.franchise.isCompletedEntry
 import com.anisequel.domain.franchise.titleSimilarity
 import com.anisequel.domain.franchise.watchCompletionEdit
+import com.anisequel.ui.components.detail.info.WatchOrderFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -249,6 +250,72 @@ class FranchiseWatchOrderTest {
         assertFalse(
             isCompletedEntry(node(1, "Saga", status = "REPEATING", progress = 3, episodes = 12))
         )
+        // A manga completes at its chapter total - and only there: volumes
+        // are what the work measures, not what the entry counts, so a
+        // chapter progress past the volume count (30 chapters into a
+        // 3-volume series) is not finished by any reading.
+        assertTrue(
+            isCompletedEntry(
+                node(1, "Saga", type = "MANGA", status = "CURRENT", progress = 147, episodes = null, chapters = 147)
+            )
+        )
+        assertFalse(
+            isCompletedEntry(
+                node(1, "Saga", type = "MANGA", status = "CURRENT", progress = 146, episodes = null, chapters = 147)
+            )
+        )
+        assertFalse(
+            isCompletedEntry(
+                node(1, "Saga", type = "MANGA", status = "CURRENT", progress = 30, episodes = null, chapters = null)
+                    .copy(volumes = 3)
+            )
+        )
+    }
+
+    @Test
+    fun `watch order filters subset the sequence without renumbering it`() {
+        val subject = season(10, "Saga", 2020)
+        val prequel = season(9, "Saga Zero", 2018)
+        val movie = node(11, "Saga Film", format = "MOVIE", year = 2021)
+        val ova = node(12, "Saga OVA", format = "OVA", year = 2022)
+        val side = node(13, "Saga Side", format = "TV", year = 2023)
+        val graph = listOf(
+            WatchGraphEdge(subject, MediaRelationEdge("PREQUEL", prequel)),
+            WatchGraphEdge(subject, MediaRelationEdge("SEQUEL", movie)),
+            WatchGraphEdge(subject, MediaRelationEdge("SEQUEL", ova)),
+            WatchGraphEdge(subject, MediaRelationEdge("SIDE_STORY", side))
+        )
+        val order = buildWatchOrder(subject, graph)
+        val subjectIndex = order.entries.indexOfFirst { it.isSubject }
+        assertTrue("fixture has no subject in its order", subjectIndex >= 0)
+
+        fun shown(filter: WatchOrderFilter) =
+            order.entries.withIndex()
+                .filter { (index, entry) -> filter.matches(entry, index, subjectIndex) }
+                .map { (index, entry) -> index + 1 to entry.node.id }
+
+        assertEquals(order.entries.mapIndexed { i, e -> i + 1 to e.node.id }, shown(com.anisequel.ui.components.detail.info.WatchOrderFilter.ALL))
+        // Prequels: whatever the verified order places before this title,
+        // keeping their full-sequence numbers.
+        assertEquals(
+            listOf(1 to 9),
+            shown(com.anisequel.ui.components.detail.info.WatchOrderFilter.PREQUELS)
+        )
+        assertEquals(
+            listOf(3 to 11),
+            shown(com.anisequel.ui.components.detail.info.WatchOrderFilter.MOVIES)
+        )
+        assertEquals(
+            listOf(4 to 12),
+            shown(com.anisequel.ui.components.detail.info.WatchOrderFilter.OVAS)
+        )
+        assertTrue(
+            shown(com.anisequel.ui.components.detail.info.WatchOrderFilter.SPECIALS).isEmpty()
+        )
+        assertEquals(
+            listOf(5 to 13),
+            shown(com.anisequel.ui.components.detail.info.WatchOrderFilter.SIDE_STORIES)
+        )
     }
 
     @Test
@@ -350,8 +417,12 @@ class FranchiseWatchOrderTest {
         val manga = watchCompletionEdit(
             node(2, "Saga", type = "MANGA", episodes = null, chapters = 147)
         )
-        assertEquals(147, manga.progressVolumes)
-        assertNull(manga.progress)
+        // A manga's progress counts chapters in `progress` - `progressVolumes`
+        // is a second field the editor preserves, never the count. Saving
+        // 147 there put a chapter total into a field that holds a dozen
+        // volumes, and the next read of the entry disagreed with the swipe.
+        assertEquals(147, manga.progress)
+        assertNull(manga.progressVolumes)
 
         // No announced total: status only, never an invented count.
         val unannounced = watchCompletionEdit(node(3, "Saga", episodes = null))
