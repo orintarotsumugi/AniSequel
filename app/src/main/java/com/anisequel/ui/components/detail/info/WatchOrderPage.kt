@@ -797,20 +797,28 @@ private fun MediaNode.watchMetaLine(): String {
 /**
  * The relation line under an entry's meta.
  *
- * AniList's own words for the edge first ("Parent" for the work a side story
- * belongs to, which groups under Other on the card); the category label is the
- * grouping, shown only when no direct edge named this entry. Unconfirmed rows
- * carry none of it - the section heading already says what they are.
+ * A direct edge shows AniList's own word ("Parent" for the work a side story
+ * belongs to). An indirect one shows the provenance sentence instead, naming
+ * the season whose page declared it: "Sequel to Saga III", never a bare
+ * "Sequel" that would read as the opened title's immediate sequel. The
+ * category label is the grouping, shown only when no edge named this entry.
+ * Unconfirmed rows carry none of it - the section heading already says what
+ * they are.
  */
 private fun watchRelationLabels(entry: WatchEntry, unconfirmed: Boolean): List<String> =
     buildList {
         if (unconfirmed) return@buildList
-        entry.relationLabel?.let { add(it) }
-            ?: entry.relationToSubject?.let { add(it.label) }
+        if (entry.relationOwner != null) {
+            entry.relationProvenance?.let { add(it) }
+                ?: entry.relationLabel?.let { add(it) }
+        } else {
+            entry.relationLabel?.let { add(it) }
+                ?: entry.relationToSubject?.let { add(it.label) }
+        }
         if (entry.isSubject) add("This title")
         if (!entry.certain && !entry.isSubject) {
             add("Optional · position not established")
-        } else if (!entry.certain && entry.isSubject) {
+        } else if (!entry.certain) {
             add("Position not established")
         }
     }

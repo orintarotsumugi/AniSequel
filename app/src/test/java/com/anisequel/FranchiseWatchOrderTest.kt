@@ -470,8 +470,9 @@ class FranchiseWatchOrderTest {
                 "SOURCE" to manga
             )
         )
-        // Seasons in release order, oldest first.
-        assertEquals(listOf(0, 2), franchiseSeasons(subject).map { it.node.id })
+        // Seasons in release order, oldest first, with the opened title included
+        // so the page can say "you are here".
+        assertEquals(listOf(0, 1, 2), franchiseSeasons(subject).map { it.node.id })
         // Everything else in category order: side stories before the source work.
         assertEquals(listOf(5, 9), franchiseSideRelations(subject).map { it.node.id })
     }
