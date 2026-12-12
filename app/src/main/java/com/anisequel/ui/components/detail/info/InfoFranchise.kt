@@ -37,16 +37,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaNode
-import com.anisequel.data.model.MediaRelationEdge
 import com.anisequel.data.model.displayName
+import com.anisequel.data.model.formatLabel
 import com.anisequel.data.model.isManga
-import com.anisequel.data.model.metaLabel
+import com.anisequel.data.model.lengthLabel
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.progressTotalUnits
-import com.anisequel.data.model.typeLabelFor
+import com.anisequel.data.model.statusLabel
+import com.anisequel.domain.franchise.FranchiseRelation
+import com.anisequel.domain.franchise.SeasonPosition
+import com.anisequel.domain.franchise.WatchEntry
 import com.anisequel.domain.franchise.WatchGraphEdge
-import com.anisequel.domain.franchise.franchiseSeasons
 import com.anisequel.domain.franchise.franchiseSideRelations
+import com.anisequel.domain.franchise.immediateSeasons
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.ScoreBadge
@@ -57,32 +61,32 @@ import com.anisequel.ui.components.expressive.bouncyPress
 import java.util.Locale
 
 /**
- * The franchise section: the seasons as their own card, the rest as one row.
+ * The franchise section: the immediate seasons as their own card, the rest as
+ * one row.
  *
  * ## Two cards, two questions
  *
- * A reader comes down here for one of two things: "what comes next" - the
- * prequels and sequels, in the order they air - or "what else belongs to this
- * title" - side stories, spin-offs, alternative versions and the source work.
- * The card used to answer both in one stack of category rows, so a franchise
- * with three sequels and one special drew the special between the sequels and
- * the sequel under a heading two screens down.
+ * A reader comes down here for one of two things: "which season comes directly
+ * before, which directly after" - or "what else belongs to this title" - side
+ * stories, spin-offs, alternative versions and the source work. The seasons
+ * card used to draw the whole verified spine, so a fourth season two links away
+ * was presented as the second season's next thing to watch. It now draws only
+ * the direct previous and next seasons; the extended sequence remains the
+ * watch-order page's job, and the rest of the franchise stays in the
+ * relationships row.
  *
- * Now the seasons are separated: their own card, one full-width cover per
- * season, the relation on a pill and a caption that says which way it sits
- * ("Watch before" / "Up next"). Everything else is one sideways row of posters,
- * each tile carrying its own relation pill - no category chips, no headings, no
- * watch-order block under it.
+ * Everything else is one sideways row of posters, each tile carrying its own
+ * relation pill - no category chips, no headings, no watch-order block under it.
  *
  * ## Where the edges come from
  *
- * [related] is the bounded expansion the info page loads beside the subject:
- * the subject's own edges plus one level of its franchise neighbours' pages. The
- * card used to read only the subject's edges, so a side story AniList files
- * against season one was absent from season three's page - "does not get the
- * side stories" - even though the watch-order page, which pays for the same
- * walk, knew about it. The loader stays optional: a preview or a sheet with no
- * repository passes nothing and the card draws what the subject already carries.
+ * [related] is the bounded spine expansion the info page loads beside the
+ * subject: the subject's own edges plus the pages of the verified season
+ * neighbours, walked breadth first for a few fetches. The card used to read
+ * only the subject's edges, so a side story AniList files against season one
+ * was absent from season three's page even though the watch-order page knew
+ * about it. The loader stays optional: a preview or a sheet with no repository
+ * passes nothing and the card draws what the subject already carries.
  */
 @Composable
 internal fun FranchiseSeasonsCard(
@@ -91,15 +95,18 @@ internal fun FranchiseSeasonsCard(
     modifier: Modifier = Modifier,
     related: List<WatchGraphEdge> = emptyList()
 ) {
-    val seasons = remember(media, related) { franchiseSeasons(media, related) }
-    if (seasons.isEmpty()) return
+    val seasons = remember(media, related) { immediateSeasons(media, related) }
+    // Only direct neighbours belong here. No verified previous and no verified
+    // next is not a card with an empty heading; it is no card at all.
+    if (!seasons.hasAny) return
+    val count = seasons.previous.size + seasons.next.size
     InfoCard(
         modifier = modifier.testTag("franchise_seasons_card"),
-        title = "Seasons",
+        title = if (media.isManga) "Reading sequence" else "Seasons",
         icon = AppVectorIcons.FranchiseBranch,
         trailing = {
             Text(
-                text = seasons.size.toString(),
+                text = count.toString(),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -107,31 +114,60 @@ internal fun FranchiseSeasonsCard(
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            seasons.forEach { edge ->
-                SeasonCardRow(subject = media, edge = edge, onOpen = onOpen)
+            seasons.previous.forEachIndexed { index, entry ->
+                SeasonCardRow(
+                    entry = entry,
+                    position = if (index == 0) {
+                        SeasonPosition.PREVIOUS
+                    } else {
+                        SeasonPosition.ALSO_PREVIOUS
+                    },
+                    onOpen = onOpen
+                )
+            }
+            seasons.next.forEachIndexed { index, entry ->
+                SeasonCardRow(
+                    entry = entry,
+                    position = if (index == 0) {
+                        SeasonPosition.NEXT
+                    } else {
+                        SeasonPosition.ALSO_NEXT
+                    },
+                    onOpen = onOpen
+                )
+            }
+            if (seasons.ambiguous) {
+                Text(
+                    text = "AniList lists more than one direct neighbour in this " +
+                        "direction, and the verified spine cannot order them, so " +
+                        "every direct candidate is shown.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("franchise_season_ambiguity")
+                )
             }
         }
     }
 }
 
 /**
- * One prequel or sequel as a wide cover card.
+ * One immediate season neighbour as a wide cover card.
  *
  * The cover is the identity and the scrim carries the words, because a season
- * is recognised by its artwork before its name. The caption is the season's
- * position, not its AniList relation word alone: "Watch before" and "Up next"
- * are the two things a reader asks of a spine, and the pill above still says
- * PREQUEL or SEQUEL for anyone who wants AniList's own term. The arrow repeats
- * the direction in the shape the reference client uses, mirrored for a prequel.
+ * is recognised by its artwork before its name. The caption is the position -
+ * "Previous season" or "Next season" - never a transitive descendant dressed up
+ * as the next thing to watch. The pill still carries AniList's relation word
+ * from the subject's side, and an indirect neighbour names the page that
+ * declared the edge.
  */
 @Composable
 private fun SeasonCardRow(
-    subject: MediaNode,
-    edge: MediaRelationEdge,
+    entry: WatchEntry,
+    position: SeasonPosition,
     onOpen: (MediaNode) -> Unit
 ) {
-    val node = edge.node
-    val isPrequel = edge.relationType.equals("PREQUEL", ignoreCase = true)
+    val node = entry.node
+    val pill = entry.relationLabel ?: entry.relationToSubject?.label ?: "Related"
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -145,7 +181,7 @@ private fun SeasonCardRow(
             .clickable(role = Role.Button, onClickLabel = "Open ${node.displayName}") {
                 onOpen(node)
             }
-            .testTag("franchise_season_${node.id}")
+            .testTag("franchise_season_${node.namespaceKey}")
     ) {
         AsyncImage(
             model = cardPosterUrl(node),
@@ -175,7 +211,7 @@ private fun SeasonCardRow(
                 .padding(10.dp)
         ) {
             Text(
-                text = edge.typeLabelFor(subject).uppercase(Locale.ROOT),
+                text = pill.uppercase(Locale.ROOT),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onPrimary,
                 fontWeight = FontWeight.Bold,
@@ -198,7 +234,13 @@ private fun SeasonCardRow(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(4.dp)
-                    .graphicsLayer { if (isPrequel) rotationZ = 180f }
+                    .graphicsLayer {
+                        if (position == SeasonPosition.PREVIOUS ||
+                            position == SeasonPosition.ALSO_PREVIOUS
+                        ) {
+                            rotationZ = 180f
+                        }
+                    }
             )
         }
         Column(
@@ -215,7 +257,7 @@ private fun SeasonCardRow(
                     color = Color.White.copy(alpha = 0.82f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("franchise_season_status_${node.id}")
+                    modifier = Modifier.testTag("franchise_season_status_${node.namespaceKey}")
                 )
             }
             Text(
@@ -228,19 +270,31 @@ private fun SeasonCardRow(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = edge.metaLabel,
+                text = node.franchiseMetaLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            entry.relationProvenance?.let { provenance ->
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = provenance,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.86f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("franchise_season_provenance_${node.namespaceKey}")
+                )
+            }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = if (isPrequel) "Watch before" else "Up next",
+                text = position.label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primaryContainer,
-                maxLines = 1
+                maxLines = 1,
+                modifier = Modifier.testTag("franchise_season_position_${node.namespaceKey}")
             )
         }
     }
@@ -278,7 +332,7 @@ internal fun FranchiseRelationshipsCard(
     ) {
         if (relations.isEmpty()) {
             Text(
-                text = "AniList lists no side material for this title yet.",
+                text = "AniList lists no other franchise connections for this title yet.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -292,9 +346,17 @@ internal fun FranchiseRelationshipsCard(
             ) {
                 items(
                     items = relations,
-                    key = { edge -> "franchise_${edge.node.id}_${edge.relationType}" }
-                ) { edge ->
-                    FranchiseRelationTile(subject = media, edge = edge, onOpen = onOpen)
+                    // The relation type is part of the identity: one title can
+                    // be both a SUMMARY and a COMPILATION of the same season,
+                    // and those are two facts, not one tile. A key without it
+                    // made LazyRow throw on the duplicate.
+                    key = { relation ->
+                        "franchise_${relation.node.namespaceKey}_" +
+                            "${relation.relationType ?: relation.category.name}_" +
+                            relation.owner.namespaceKey
+                    }
+                ) { relation ->
+                    FranchiseRelationTile(subject = media, relation = relation, onOpen = onOpen)
                 }
             }
         }
@@ -315,10 +377,12 @@ internal fun FranchiseRelationshipsCard(
 @Composable
 private fun FranchiseRelationTile(
     subject: MediaNode,
-    edge: MediaRelationEdge,
+    relation: FranchiseRelation,
     onOpen: (MediaNode) -> Unit
 ) {
-    val node = edge.node
+    val node = relation.node
+    val provenance = relation.provenanceLabel(subject)
+    val alsoListed = relation.otherOwners
     Column(
         modifier = Modifier
             .width(108.dp)
@@ -326,7 +390,7 @@ private fun FranchiseRelationTile(
             .clickable(role = Role.Button, onClickLabel = "Open ${node.displayName}") {
                 onOpen(node)
             }
-            .testTag("franchise_relation_${node.id}")
+            .testTag("franchise_relation_${node.namespaceKey}")
     ) {
         Box(
             modifier = Modifier
@@ -352,7 +416,7 @@ private fun FranchiseRelationTile(
                     .padding(4.dp)
             ) {
                 Text(
-                    text = edge.typeLabelFor(subject).uppercase(Locale.ROOT),
+                    text = relation.labelFor(subject).uppercase(Locale.ROOT),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.Bold,
@@ -378,12 +442,33 @@ private fun FranchiseRelationTile(
             modifier = Modifier.heightIn(min = 34.dp)
         )
         Text(
-            text = edge.metaLabel,
+            text = node.franchiseMetaLabel,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        provenance?.let { reason ->
+            Text(
+                text = reason,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("franchise_provenance_${node.namespaceKey}")
+            )
+        }
+        if (alsoListed.isNotEmpty()) {
+            Text(
+                text = "Also listed by ${alsoListed.first().displayName}" +
+                    if (alsoListed.size > 1) " +${alsoListed.size - 1}" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("franchise_also_${node.namespaceKey}")
+            )
+        }
         node.userProgressLine()?.let { standing ->
             Text(
                 text = standing,
@@ -392,11 +477,31 @@ private fun FranchiseRelationTile(
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("franchise_status_${node.id}")
+                modifier = Modifier.testTag("franchise_status_${node.namespaceKey}")
             )
         }
     }
 }
+
+/**
+ * Format · length · year · status, as one quiet line; missing facts simply absent.
+ *
+ * The same facts [com.anisequel.data.model.metaLabel] draws on a relation edge,
+ * stated for the bare node the season card carries. Status is shown only when
+ * it is news - a finished title's status is the least interesting thing about
+ * it, while an unstarted sequel is exactly what the row should say.
+ */
+private val MediaNode.franchiseMetaLabel: String
+    get() {
+        val parts = buildList {
+            add(formatLabel)
+            lengthLabel?.let(::add)
+            (seasonYear ?: startDate?.year)?.let { add(it.toString()) }
+            val status = statusLabel
+            if (status != "Finished" && status != "Unknown") add(status)
+        }
+        return parts.joinToString(" · ")
+    }
 
 /**
  * The viewer's standing on this title as one line - "Watching · 12/24",

@@ -47,8 +47,8 @@ import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
 import com.anisequel.domain.color.NeutralCorrection
 import com.anisequel.domain.franchise.WatchGraphEdge
-import com.anisequel.domain.franchise.franchiseSeasons
 import com.anisequel.domain.franchise.franchiseSideRelations
+import com.anisequel.domain.franchise.immediateSeasons
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.AnimeRankingsSection
@@ -365,14 +365,16 @@ private fun LazyListScope.franchiseItems(
     // The seasons and the rest of the franchise are separate cards now, so the
     // split is decided here, before an item is added: an empty seasons card
     // would be a heading the page then has to apologise for, and an empty
-    // relations row beside it would repeat the same apology.
-    val seasons = franchiseSeasons(media, related)
+    // relations row beside it would repeat the same apology. The seasons card
+    // holds only direct neighbours, so "no previous and no next" means no card.
+    val seasons = immediateSeasons(media, related)
+    val hasSeasons = seasons.hasAny
     val relations = franchiseSideRelations(media, related)
     cardItem(
         key = "nova_seasons",
         index = 16,
         entranceKey = entranceKey,
-        visible = visible && seasons.isNotEmpty()
+        visible = visible && hasSeasons
     ) {
         FranchiseSeasonsCard(
             media = media,
@@ -388,7 +390,7 @@ private fun LazyListScope.franchiseItems(
         // The empty state still belongs on a title with no relations at all:
         // "no franchise" is the answer a reader came down here for. It is not
         // shown beside a seasons card, where it would only mean "no extras".
-        visible = visible && (relations.isNotEmpty() || seasons.isEmpty())
+        visible = visible && (relations.isNotEmpty() || !hasSeasons)
     ) {
         FranchiseRelationshipsCard(
             media = media,

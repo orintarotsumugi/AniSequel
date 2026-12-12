@@ -6565,3 +6565,59 @@ recomposition restarted it mid-drag at the moment a tick landed.
 places with its changelog block at the head of `assets/changelog.json`
 and `update.json`'s notes regenerated from it. Local branch only, not
 pushed.
+
+## 3.1.3: a franchise relation keeps its owner
+
+AniList returns relations as edges owned by the page that carries them:
+`Season 3 --SEQUEL--> Season 4` is a fact about Season 3. The old
+`franchiseGroups` merged a bounded expansion's edges into the subject's list and
+then deduplicated by destination, so the owner was thrown away and a relation
+two links from the opened title could render as its own. `buildWatchOrder` had
+the same shape: it validated every edge against `subject` rather than against
+`edge.owner`, which is why a fourth season could be numbered as the second's
+sequel.
+
+The repair is a provenance-aware record. `FranchiseRelation` carries the owner,
+the untouched `MediaRelationEdge` (so `SOURCE` stays distinct from `ADAPTATION`
+and the label is read from the correct side) and any other owner that declared
+the same relation to the same destination. `WatchEntry` carries the owner and a
+provenance sentence, so the sequence can include a distant entry without
+renaming its relation. Grouping is by `(relation type, destination)` and retains
+every owner path; direct evidence wins the label, but never deletes the rest.
+All identity is `(medium, id)`, never the bare id.
+
+The traversal was narrowed to match. `WatchOrderFetcher` now walks `PREQUEL`,
+`SEQUEL` and the subject's own `PARENT` breadth first for four fetches instead
+of following every non-`CHARACTER` neighbour. Side stories, spin-offs,
+alternatives and the cross-medium `SOURCE`/`ADAPTATION` pair remain relations on
+the card; they are not gateways into another page's graph. A fetched neighbour
+that fails contributes no edges and does not fail the card.
+
+The seasons card was then narrowed to the question it actually answers. It holds
+only the immediate neighbours of the opened title, resolved from direct edges:
+the subject's own `PREQUEL`/`SEQUEL`, and a fetched neighbour's edge that names
+the subject (`X --SEQUEL--> subject` makes X previous, `X --PREQUEL--> subject`
+makes X next). A `PARENT` is the work a special belongs to, not a season
+position, so it stays in the relations row. `immediateSeasons` folds the
+candidates through the spine's reachability graph: a predecessor another
+candidate must air before is further away, a successor another candidate must
+air after is further away, and candidates the graph cannot separate are all
+returned with `ambiguous = true` rather than release dates deciding. That
+direction rule is the trap - applying the successor test to predecessors keeps
+the grandparent a page listed directly and drops the real previous season, which
+`ImmediateSeasonsTest` pins.
+
+Everything the seasons card does not hold stays in the relationships row, with
+its owner: a fourth season is still reachable as season three's sequel, said in
+those words, and never promoted to season two's next thing to watch.
+`FranchiseRelationOwnershipTest` pins the four-season chain, cross-season
+side-story and source ownership, the `ADAPTATION`/`SOURCE` distinction,
+namespace collisions, cycles and missing data; `ImmediateSeasonsTest` pins the
+five-season chain season by season, the reverse-direction evidence, parallel
+candidates, the directly listed grandparent and the omitted card.
+
+### Version
+
+3.1.3, code 747, one past 3.1.2/746 in all three places, with its changelog
+block at the head of `assets/changelog.json` and `update.json` regenerated from
+it.
