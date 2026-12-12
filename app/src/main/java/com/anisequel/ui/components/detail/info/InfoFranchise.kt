@@ -23,8 +23,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,8 +58,8 @@ import com.anisequel.ui.components.cards.ScoreBadge
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.expressive.bouncyPress
-import com.anisequel.ui.theme.LocalSetWatchOrderEnabled
 
 /**
  * The two franchise cards: who this title belongs with, and how to watch them.
@@ -68,9 +72,24 @@ import com.anisequel.ui.theme.LocalSetWatchOrderEnabled
  * should not have to scroll a cast of side stories to reach it, and a reader
  * browsing alternatives should not be handed a sequence number.
  *
- * Both read only the subject's own edges. The bounded expansion and the alias
- * search live behind the watch-order page's loader, so neither card costs the
- * info page a request - the page that opens the order pays for the order.
+ * ## One category at a time
+ *
+ * The categories used to be stacked: a heading, a rail, another heading, another
+ * rail - a card that grew by the height of every group a franchise happened to
+ * have, and pushed the watch order below a shelf nobody had asked to read first.
+ * They are a chip rail now, one chip per category, with the chosen category's
+ * posters underneath. The chips say what the card holds, and the card's height
+ * stops depending on how many of them there are.
+ *
+ * ## Where the edges come from
+ *
+ * [related] is the bounded expansion the info page loads beside the subject:
+ * the subject's own edges plus one level of its franchise neighbours' pages. The
+ * card used to read only the subject's edges, so a side story AniList files
+ * against season one was absent from season three's page - "does not get the
+ * side stories" - even though the watch-order page, which pays for the same
+ * walk, knew about it. The loader stays optional: a preview or a sheet with no
+ * repository passes nothing and the card draws what the subject already carries.
  */
 @Composable
 internal fun FranchiseRelationshipsCard(
@@ -78,11 +97,15 @@ internal fun FranchiseRelationshipsCard(
     onOpen: (MediaNode) -> Unit,
     onOpenWatchOrder: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    watchOrderEnabled: Boolean = true
+    related: List<WatchGraphEdge> = emptyList()
 ) {
-    val groups = remember(media) { franchiseGroups(media) }
+    val groups = remember(media, related) { franchiseGroups(media, related) }
     val anime = !media.isManga
-    val setWatchOrderEnabled = LocalSetWatchOrderEnabled.current
+    // The chosen category is remembered per title: following a relation swaps
+    // the subject under this same card, and a shared selection would open the
+    // next title on the previous title's category.
+    var chosen by rememberSaveable(media.namespaceKey) { mutableStateOf<String?>(null) }
+    val active = groups.firstOrNull { it.category.name == chosen } ?: groups.firstOrNull()
     InfoCard(
         modifier = modifier.testTag("franchise_card"),
         title = if (anime) "Franchise relationships" else "Franchise & adaptations",
@@ -104,17 +127,33 @@ internal fun FranchiseRelationshipsCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
-            groups.forEach { group ->
-                FranchiseGroupRow(subject = media, group = group, onOpen = onOpen)
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(end = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("franchise_category_chips")
+            ) {
+                items(items = groups, key = { it.category.name }) { group ->
+                    ExpressiveStateChip(
+                        label = group.category.label,
+                        selected = group.category == active?.category,
+                        onClick = { chosen = group.category.name },
+                        minTouchTargetHeight = 48.dp,
+                        role = Role.RadioButton,
+                        onClickLabel = "Show ${group.category.label.lowercase()}",
+                        modifier = Modifier.testTag("franchise_group_${group.category.name}")
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            active?.let { group ->
+                FranchisePosterRail(subject = media, group = group, onOpen = onOpen)
             }
         }
         // The route to the watch-order page, present only while that section
-        // is on. Its hide switches live in the nav bar and on the watch-order
-        // page itself; when
-        // the section is off, this card is the way back, so the foot of the
-        // card says the section is hidden and offers the eye that shows it
-        // again - a turned-off section must never be a one-way door the
-        // reader has to go hunting through settings to reopen.
+        // is on. Its switch lives on the Details editing page now, with the
+        // rest of the page's own settings, rather than in this card's foot.
         if (onOpenWatchOrder != null) {
             TextButton(
                 onClick = onOpenWatchOrder,
@@ -130,93 +169,56 @@ internal fun FranchiseRelationshipsCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(if (anime) "Open watch order" else "Open reading order")
             }
-        } else if (!watchOrderEnabled) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Icon(
-                    imageVector = AppVectorIcons.Visibility,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (anime) "Watch order hidden" else "Reading order hidden",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                TextButton(
-                    onClick = { setWatchOrderEnabled(true) },
-                    modifier = Modifier.testTag("franchise_show_watch_order")
-                ) {
-                    Text("Show")
-                }
-            }
         }
     }
 }
 
 /**
- * One category: its label, then its titles as a horizontal poster rail.
+ * One category's titles as a horizontal poster rail.
  *
- * Horizontal, like every other shelf on this page: the cover is the
- * identity of a relation, and a rail of covers reads at a glance in a way
- * a stack of text rows does not - the vertical list this replaced spent a
- * full-width card per entry and still truncated the same titles. The
- * group label stays above the rail so the category (sequels, side
- * stories, adaptations) remains scannable without opening anything, and
- * the parts past the first screen sit behind a sideways scroll the
- * rail's own cut-off poster advertises. Empty groups never arrive.
+ * Horizontal, like every other shelf on this page: the cover is the identity of a
+ * relation, and a rail of covers reads at a glance in a way a stack of text rows
+ * does not. The category is named by the chip above it, so the rail carries no
+ * second heading of its own.
  */
 @Composable
-private fun FranchiseGroupRow(
+private fun FranchisePosterRail(
     subject: MediaNode,
     group: FranchiseGroup,
     onOpen: (MediaNode) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = group.category.label.uppercase(java.util.Locale.ROOT),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("franchise_group_${group.category.name}")
-        )
-        // Keyed on the title: following a tile swaps the subject under this
-        // same composition slot, and an unkeyed rail would carry the old
-        // title's sideways scroll position onto the new title's rails -
-        // opening exactly where the reader never scrolled.
-        key(subject.namespaceKey, group.category.name) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(end = 4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("franchise_group_row_${group.category.name}")
-            ) {
-                items(
-                    items = group.edges,
-                    key = { edge -> "franchise_${edge.node.id}_${edge.relationType}" }
-                ) { edge ->
-                    FranchiseRelationTile(subject = subject, edge = edge, onOpen = onOpen)
-                }
+    // Keyed on the title: following a tile swaps the subject under this same
+    // composition slot, and an unkeyed rail would carry the old title's
+    // sideways scroll position onto the new title's rail - opening exactly
+    // where the reader never scrolled.
+    key(subject.namespaceKey, group.category.name) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(end = 4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("franchise_group_row_${group.category.name}")
+        ) {
+            items(
+                items = group.edges,
+                key = { edge -> "franchise_${edge.node.id}_${edge.relationType}" }
+            ) { edge ->
+                FranchiseRelationTile(subject = subject, edge = edge, onOpen = onOpen)
             }
         }
     }
 }
 
 /**
- * One relation as a poster tile: cover, relation pill, title, the facts
- * line AniList declares, and the reader's own standing on the entry.
+ * One relation as a poster tile: cover, relation pill, title, the facts line
+ * AniList declares, and the reader's own standing on the entry.
  *
  * The pill rides on the cover at rail-tile width, where the full word
  * ("SIDE STORY", "ADAPTATION") fits beside the artwork instead of being
- * ellipsised to "SIDE..." on a thumbnail. The standing line comes from
- * the relation node's mediaListEntry, which the detail query already
- * pays for on every edge; no entry (or no sign-in) says nothing rather
- * than claiming "not on your list" for an account never asked.
+ * ellipsised to "SIDE..." on a thumbnail. The standing line comes from the
+ * relation node's mediaListEntry, which the detail query already pays for on
+ * every edge; no entry (or no sign-in) says nothing rather than claiming "not
+ * on your list" for an account never asked.
  */
 @Composable
 private fun FranchiseRelationTile(

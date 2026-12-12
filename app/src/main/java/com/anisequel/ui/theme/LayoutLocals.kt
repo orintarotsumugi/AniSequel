@@ -61,7 +61,7 @@ val LocalShowContinueRail = staticCompositionLocalOf { true }
  */
 val LocalWatchOrderEnabled = compositionLocalOf { true }
 
-/** Writes [LocalWatchOrderEnabled]; the detail capsule's eye, the watch-order page's own hide switch and the franchise card's show-back row are the writers. */
+/** Writes [LocalWatchOrderEnabled]; the Details editing page's switch and the watch-order page's own hide switch are the writers. */
 val LocalSetWatchOrderEnabled = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 /**

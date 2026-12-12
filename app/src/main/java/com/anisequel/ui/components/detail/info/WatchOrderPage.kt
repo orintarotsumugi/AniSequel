@@ -157,8 +157,9 @@ internal fun WatchOrderPage(
                 // destinations, where a settings toggle sat dressed as a
                 // tab and gave no hint what it acted on. Here the context
                 // is the section itself; turning it off closes this page
-                // and takes the destination and summary card with it, and
-                // the franchise card's foot is the way back on.
+                // and takes the destination and summary card with it. The
+                // Details editing page carries the same switch, which is
+                // where it is turned back on.
                 val setWatchOrderEnabled = LocalSetWatchOrderEnabled.current
                 IconButton(
                     onClick = {

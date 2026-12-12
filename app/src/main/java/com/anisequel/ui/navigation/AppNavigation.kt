@@ -40,7 +40,9 @@ import com.anisequel.ui.components.detail.RepositoryEntryEditor
 import com.anisequel.ui.components.detail.ScoreFormat
 import com.anisequel.ui.components.detail.info.LocalDetailRecommendationLoader
 import com.anisequel.ui.components.detail.info.detailRecommendationLoader
+import com.anisequel.ui.components.detail.info.LocalFranchiseGraphLoader
 import com.anisequel.ui.components.detail.info.LocalWatchOrderLoader
+import com.anisequel.ui.components.detail.info.franchiseGraphLoader
 import com.anisequel.ui.components.detail.info.watchOrderLoader
 import com.anisequel.ui.components.novamarkdown.ProvideNovaCovers
 import com.anisequel.data.network.NetworkClient
@@ -937,6 +939,13 @@ fun AppNavigation(
         watchOrderLoader(aniListRepository)
     }
 
+    // The franchise card's wider walk, beside the order's loader and built from
+    // the same repository: a title's page asks for its neighbours' relations in
+    // order to show side material filed against another season.
+    val franchiseGraphLoader = remember(aniListRepository) {
+        franchiseGraphLoader(aniListRepository)
+    }
+
     ProvideNovaCovers(aniListRepository) {
         CompositionLocalProvider(
             LocalMediaCardStyle provides cardStyle,
@@ -970,6 +979,7 @@ fun AppNavigation(
             LocalBetterPosters provides betterPosters,
             LocalDetailRecommendationLoader provides detailRecommendationLoader,
             LocalWatchOrderLoader provides watchOrderLoader,
+            LocalFranchiseGraphLoader provides franchiseGraphLoader,
             // The progress style outlives one title: the cards are the same
             // composables on every route, so a reader who picks the rocket must
             // meet it again on the next title.
