@@ -5,10 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -40,6 +40,7 @@ import com.anisequel.data.model.MediaRelationEdge
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.metaLabel
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.progressTotalUnits
 import com.anisequel.data.model.typeLabelFor
@@ -108,7 +109,8 @@ internal fun FranchiseRelationshipsCard(
             }
         }
         // The route to the watch-order page, present only while that section
-        // is on. Its hide switch lives on the watch-order page itself; when
+        // is on. Its hide switches live in the nav bar and on the watch-order
+        // page itself; when
         // the section is off, this card is the way back, so the foot of the
         // card says the section is hidden and offers the eye that shows it
         // again - a turned-off section must never be a one-way door the

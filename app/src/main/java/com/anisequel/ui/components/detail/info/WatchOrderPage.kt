@@ -52,10 +52,10 @@ import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.formatLabel
-import com.anisequel.data.model.lengthLabel
-import com.anisequel.data.model.progressTotalUnits
 import com.anisequel.data.model.isManga
+import com.anisequel.data.model.lengthLabel
 import com.anisequel.data.model.namespaceKey
+import com.anisequel.data.model.progressTotalUnits
 import com.anisequel.data.model.seasonLabel
 import com.anisequel.domain.franchise.WatchEntry
 import com.anisequel.domain.franchise.WatchGraphEdge
@@ -263,6 +263,46 @@ internal enum class WatchOrderFilter(val label: String) {
 internal fun MediaNode.formatMatches(vararg formats: String): Boolean =
     formats.any { format.equals(it, ignoreCase = true) }
 
+/** The filter chips and, while one is active, how much of the order it is showing. */
+@Composable
+private fun WatchOrderFilterRow(
+    filter: WatchOrderFilter,
+    onFilterChange: (WatchOrderFilter) -> Unit,
+    shownCount: Int,
+    totalCount: Int
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 4.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(
+                items = WatchOrderFilter.entries,
+                key = { it.name }
+            ) { option ->
+                ExpressiveStateChip(
+                    label = option.label,
+                    selected = option == filter,
+                    onClick = { onFilterChange(option) },
+                    minTouchTargetHeight = 44.dp,
+                    role = Role.RadioButton,
+                    onClickLabel = "Show ${option.label.lowercase()} in the order",
+                    modifier = Modifier.testTag("watch_order_filter_${option.name.lowercase()}")
+                )
+            }
+        }
+        if (filter != WatchOrderFilter.ALL) {
+            Text(
+                text = "$shownCount of $totalCount shown",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("watch_order_filter_count")
+            )
+        }
+    }
+}
+
 @Composable
 private fun WatchOrderBody(
     subject: MediaNode,
@@ -380,34 +420,12 @@ private fun WatchOrderBody(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (entries.size > 1) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 4.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(
-                            items = WatchOrderFilter.entries,
-                            key = { it.name }
-                        ) { option ->
-                            ExpressiveStateChip(
-                                label = option.label,
-                                selected = option == filter,
-                                onClick = { onFilterChange(option) },
-                                minTouchTargetHeight = 44.dp,
-                                role = Role.RadioButton,
-                                onClickLabel = "Show ${option.label.lowercase()} in the order",
-                                modifier = Modifier.testTag("watch_order_filter_${option.name.lowercase()}")
-                            )
-                        }
-                    }
-                    if (filter != WatchOrderFilter.ALL) {
-                        Text(
-                            text = "${visibleEntries.size} of ${entries.size} shown",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("watch_order_filter_count")
-                        )
-                    }
+                    WatchOrderFilterRow(
+                        filter = filter,
+                        onFilterChange = onFilterChange,
+                        shownCount = visibleEntries.size,
+                        totalCount = entries.size
+                    )
                 }
                 if (tickError != null) {
                     Text(
