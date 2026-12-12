@@ -1,5 +1,7 @@
 package com.anisequel.ui.poster
 
+import com.anisequel.ui.poster.render.PosterComposition
+
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,8 +56,7 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PosterExportSheet(
-    model: PosterRenderModel,
-    artwork: PosterArtwork,
+    composition: PosterComposition,
     outputSize: PosterOutputSize,
     baseName: String,
     onDismiss: () -> Unit,
@@ -79,12 +80,11 @@ internal fun PosterExportSheet(
             result.value(message)
         }
     }
-    val session = remember(model, artwork, outputSize, baseName) {
+    val session = remember(composition, outputSize, baseName) {
         PosterExportSession(
             context = context,
             scope = scope,
-            model = model,
-            artwork = artwork,
+            composition = composition,
             outputSize = outputSize,
             baseName = baseName
         ) { message ->
@@ -124,17 +124,16 @@ internal fun PosterExportSheet(
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = "${model.design.theme.label} · ${model.design.layout.label} · " +
-                    "${model.design.preset.label} · ${model.design.export.label}",
+                text = "${composition.design.theme.label} · ${composition.design.layout.label} · " +
+                    "${composition.design.preset.label} · ${composition.design.export.label}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            // No "reduced to stay inside the memory budget" line: nothing is
-            // reduced any more. The long side is capped at 3840 for every shape, so
-            // the biggest file this sheet can write is 14.7 MP and `outputSize`
-            // returns exactly the size stated above it.
             Text(
-                text = "Rendered at this resolution, not captured from the preview.",
+                text = "The file is rendered at this resolution, not captured from the " +
+                    "preview - it is the same plan the preview drew, scaled. Artwork " +
+                    "that has not loaded is the designed stand-in tile, exactly as " +
+                    "the preview showed it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -199,8 +198,7 @@ private enum class PosterExportAction(
 private class PosterExportSession(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val model: PosterRenderModel,
-    private val artwork: PosterArtwork,
+    private val composition: PosterComposition,
     private val outputSize: PosterOutputSize,
     private val baseName: String,
     private val onResult: (String) -> Unit
@@ -220,7 +218,7 @@ private class PosterExportSession(
         error = null
         scope.launch {
             val bitmap = try {
-                renderPosterBitmap(context, model, artwork, outputSize)
+                renderPosterBitmap(context, composition, outputSize)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Throwable) {

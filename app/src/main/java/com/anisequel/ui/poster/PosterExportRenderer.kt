@@ -1,73 +1,75 @@
 package com.anisequel.ui.poster
 
-import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.anisequel.domain.poster.PosterOutputSize
+import com.anisequel.ui.poster.render.PosterComposition
+import com.anisequel.ui.poster.render.PosterPlanner
+import com.anisequel.ui.poster.render.drawPoster
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Renders the poster at the output size, not at the size of the preview.
+ * Renders the poster at the output size, from the same plan the preview drew.
  *
- * ## Why a second `TextMeasurer`
+ * ## Why not a screen capture
  *
- * The preview measures in poster units on a canvas that is then scaled to fit the
- * phone. This one measures in real output pixels. Sharing the preview's measurer
- * would mean sharing its density and font scale, and a 4K export would draw
- * text the size it looked on a 1080-wide screen. The text measurer is cheap; the
- * picture is not.
+ * A screenshot of the preview is the size of the phone and carries the reader's
+ * display scale. The poster is a designed document: a 4K export has to be a 4K
+ * design, not a 400dp picture scaled up. The plan is resolution-independent - it is
+ * in design units - so the exporter only has to say how many pixels a unit is.
  *
- * ## Why `CanvasDrawScope` rather than an Android `Canvas` renderer
+ * ## Why `CanvasDrawScope`
  *
- * The preview already draws the poster with Compose's `DrawScope`. Reimplementing
- * every gradient, chip and wrap in `android.graphics` would be a second renderer
- * that could disagree with the preview on the one thing a reader checks: whether
- * the file looks like what they saw. `CanvasDrawScope` takes the same draw calls
- * into a bitmap.
+ * The preview already draws the plan with Compose's `DrawScope`. Reimplementing the
+ * gradients, the chips and the placeholder in `android.graphics` would be a second
+ * renderer free to disagree with the preview about the one thing the reader checks:
+ * whether the file looks like what they saw. `CanvasDrawScope` takes the same draw
+ * calls into a bitmap.
+ *
+ * ## Why the density is 1:1
+ *
+ * The plan already carries every margin and font size. Letting the device's font
+ * scale in would draw a 4K poster at the size its owner had set the app to, and two
+ * readers exporting the same title would not get the same file.
  */
-internal fun createPosterTextMeasurer(context: Context): TextMeasurer = TextMeasurer(
-    defaultFontFamilyResolver = createFontFamilyResolver(context.applicationContext),
-    defaultDensity = Density(1f, 1f),
-    defaultLayoutDirection = LayoutDirection.Ltr,
-    cacheSize = 64
-)
-
 internal suspend fun renderPosterBitmap(
-    context: Context,
-    model: PosterRenderModel,
-    artwork: PosterArtwork,
+    context: android.content.Context,
+    composition: PosterComposition,
     outputSize: PosterOutputSize
 ): Bitmap = withContext(Dispatchers.Default) {
     val width = outputSize.width
     val height = outputSize.height
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = androidx.compose.ui.graphics.Canvas(bitmap.asImageBitmap())
-    val typography = PosterTypography(
-        measurer = createPosterTextMeasurer(context),
-        theme = model.design.theme,
-        scale = model.design.textScale,
-        displayScale = model.design.displayScale
+    // Planned in canonical design units at the output's ratio, then scaled by
+    // the renderer - never planned at output pixels. Half the layout's sizes
+    // are absolute design units (a 23-unit note, a 10-unit gap), so planning at
+    // 3840 wide would have kept them 23 and 10 while every fractional size
+    // quadrupled: a different, broken composition in a 4K file.
+    val plan = PosterPlanner(composition).plan(
+        PosterPlanner.CANONICAL_WIDTH,
+        PosterPlanner.CANONICAL_WIDTH * height.toFloat() / width.toFloat()
     )
-    CanvasDrawScope().draw(
-        density = Density(1f, 1f),
-        layoutDirection = LayoutDirection.Ltr,
-        canvas = canvas,
-        size = Size(width.toFloat(), height.toFloat())
-    ) {
-        drawPoster(
-            model = model,
-            artwork = artwork,
-            typography = typography,
-            width = width.toFloat(),
-            height = height.toFloat()
-        )
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    try {
+        val canvas = androidx.compose.ui.graphics.Canvas(bitmap.asImageBitmap())
+        CanvasDrawScope().draw(
+            density = Density(1f, 1f),
+            layoutDirection = LayoutDirection.Ltr,
+            canvas = canvas,
+            size = Size(width.toFloat(), height.toFloat())
+        ) {
+            drawPoster(plan)
+        }
+    } catch (failure: Throwable) {
+        // Ownership only passes to the caller on success (it recycles after
+        // delivery). A failed or cancelled render - a 4K bitmap is exactly the
+        // allocation a cancellation lands on - must not leak its 50 MB.
+        bitmap.recycle()
+        throw failure
     }
     bitmap
 }
