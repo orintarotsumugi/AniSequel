@@ -171,8 +171,8 @@ internal fun SequelDetailPage(
     val navClearance = detailNavClearance(
         // The dock always draws now: with Watch Order off and no Comments or
         // My Entry behind their stores, destinations is just Info - but the
-        // capsule is also where that switch lives, and a bar that vanished
-        // when the section went off would take the way back with it.
+        // capsule is also where that section's eye lives, and a bar that
+        // vanished when the section went off would take the way back with it.
         hasDock = true,
         dockHeightPx = dockHeightPx,
         dockHeight = dockHeight,
@@ -448,10 +448,11 @@ private fun BoxScope.SequelDetailDock(
     onSelectComments: () -> Unit,
     onEditEntry: () -> Unit
 ) {
-    // Always drawn, even with a single destination: the trailing toggle below
-    // is the only way back from a turned-off Watch Order section, and a bar
-    // that vanished with the section would strand the reader who turned it
-    // off. Selection is resolved by tag, never by position - see
+    // Always drawn, even with a single destination: the trailing eye below
+    // is the way back from a turned-off Watch Order section in the nav bar,
+    // and a bar that vanished with the section would strand the reader who
+    // turned it off (the franchise card's foot offers the same way back).
+    // Selection is resolved by tag, never by position - see
     // `detailSelected` for why position arithmetic broke here.
     val setWatchOrderEnabled =
         com.anisequel.ui.theme.LocalSetWatchOrderEnabled.current

@@ -5,13 +5,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +40,9 @@ import com.anisequel.data.model.MediaRelationEdge
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.metaLabel
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterColor
+import com.anisequel.data.model.progressTotalUnits
 import com.anisequel.data.model.typeLabelFor
 import com.anisequel.domain.franchise.FranchiseGroup
 import com.anisequel.domain.franchise.WatchGraphEdge
@@ -48,6 +55,7 @@ import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.theme.LocalSetWatchOrderEnabled
 
 /**
  * The two franchise cards: who this title belongs with, and how to watch them.
@@ -69,10 +77,12 @@ internal fun FranchiseRelationshipsCard(
     media: MediaNode,
     onOpen: (MediaNode) -> Unit,
     onOpenWatchOrder: (() -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    watchOrderEnabled: Boolean = true
 ) {
     val groups = remember(media) { franchiseGroups(media) }
     val anime = !media.isManga
+    val setWatchOrderEnabled = LocalSetWatchOrderEnabled.current
     InfoCard(
         modifier = modifier.testTag("franchise_card"),
         title = if (anime) "Franchise relationships" else "Franchise & adaptations",
@@ -99,38 +109,66 @@ internal fun FranchiseRelationshipsCard(
             }
         }
         // The route to the watch-order page, present only while that section
-        // is on - its switch lives in the detail capsule's nav bar and
-        // nowhere else, so a turned-off section leaves no dead button here.
+        // is on. Its hide switches live in the nav bar and on the watch-order
+        // page itself; when
+        // the section is off, this card is the way back, so the foot of the
+        // card says the section is hidden and offers the eye that shows it
+        // again - a turned-off section must never be a one-way door the
+        // reader has to go hunting through settings to reopen.
         if (onOpenWatchOrder != null) {
-        TextButton(
-            onClick = onOpenWatchOrder,
-            modifier = Modifier
-                .align(Alignment.End)
-                .testTag("franchise_open_watch_order")
-        ) {
-            Icon(
-                imageVector = AppVectorIcons.List,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(if (anime) "Open watch order" else "Open reading order")
-        }
+            TextButton(
+                onClick = onOpenWatchOrder,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .testTag("franchise_open_watch_order")
+            ) {
+                Icon(
+                    imageVector = AppVectorIcons.List,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(if (anime) "Open watch order" else "Open reading order")
+            }
+        } else if (!watchOrderEnabled) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Icon(
+                    imageVector = AppVectorIcons.Visibility,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (anime) "Watch order hidden" else "Reading order hidden",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    onClick = { setWatchOrderEnabled(true) },
+                    modifier = Modifier.testTag("franchise_show_watch_order")
+                ) {
+                    Text("Show")
+                }
+            }
         }
     }
 }
 
 /**
- * One category: its label, then its titles as a vertical list.
+ * One category: its label, then its titles as a horizontal poster rail.
  *
- * Vertical, not the sideways poster rail this replaced: a grouped
- * relationship list reads top-to-bottom like the table of contents it is
- * (sequels first, then the side material), and a horizontal rail hid every
- * entry past the first screen behind a scroll the reader could not see -
- * with the relation pill and the status line unreadable until each card
- * arrived. Rows are compact enough that a dozen sequels cost about a
- * screenful, and the card sits in the page's own scroll either way. Empty
- * groups never arrive.
+ * Horizontal, like every other shelf on this page: the cover is the
+ * identity of a relation, and a rail of covers reads at a glance in a way
+ * a stack of text rows does not - the vertical list this replaced spent a
+ * full-width card per entry and still truncated the same titles. The
+ * group label stays above the rail so the category (sequels, side
+ * stories, adaptations) remains scannable without opening anything, and
+ * the parts past the first screen sit behind a sideways scroll the
+ * rail's own cut-off poster advertises. Empty groups never arrive.
  */
 @Composable
 private fun FranchiseGroupRow(
@@ -146,129 +184,121 @@ private fun FranchiseGroupRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("franchise_group_${group.category.name}")
         )
-        group.edges.forEach { edge ->
-            FranchiseRelationRow(subject = subject, edge = edge, onOpen = onOpen)
+        // Keyed on the title: following a tile swaps the subject under this
+        // same composition slot, and an unkeyed rail would carry the old
+        // title's sideways scroll position onto the new title's rails -
+        // opening exactly where the reader never scrolled.
+        key(subject.namespaceKey, group.category.name) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(end = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("franchise_group_row_${group.category.name}")
+            ) {
+                items(
+                    items = group.edges,
+                    key = { edge -> "franchise_${edge.node.id}_${edge.relationType}" }
+                ) { edge ->
+                    FranchiseRelationTile(subject = subject, edge = edge, onOpen = onOpen)
+                }
+            }
         }
     }
 }
 
+/**
+ * One relation as a poster tile: cover, relation pill, title, the facts
+ * line AniList declares, and the reader's own standing on the entry.
+ *
+ * The pill rides on the cover at rail-tile width, where the full word
+ * ("SIDE STORY", "ADAPTATION") fits beside the artwork instead of being
+ * ellipsised to "SIDE..." on a thumbnail. The standing line comes from
+ * the relation node's mediaListEntry, which the detail query already
+ * pays for on every edge; no entry (or no sign-in) says nothing rather
+ * than claiming "not on your list" for an account never asked.
+ */
 @Composable
-private fun FranchiseRelationRow(
+private fun FranchiseRelationTile(
     subject: MediaNode,
     edge: MediaRelationEdge,
     onOpen: (MediaNode) -> Unit
 ) {
     val node = edge.node
-    val entry = node.mediaListEntry
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-        ),
+    Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .bouncyPress(pressedScale = 0.98f)
+            .width(104.dp)
+            .bouncyPress(pressedScale = 0.97f)
             .clickable(role = Role.Button, onClickLabel = "Open ${node.displayName}") {
                 onOpen(node)
             }
             .testTag("franchise_relation_${node.id}")
     ) {
-        Row(
-            modifier = Modifier.padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(139.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(
+                    node.posterColor.toCoverColorOrNull()
+                        ?: MaterialTheme.colorScheme.surfaceContainerHighest
+                )
         ) {
-            Box(
-                modifier = Modifier
-                    .width(54.dp)
-                    .height(72.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(
-                        node.posterColor.toCoverColorOrNull()
-                            ?: MaterialTheme.colorScheme.surfaceContainerHighest
-                    )
-            ) {
-                AsyncImage(
-                    model = cardPosterUrl(node),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
-                Surface(
-                    shape = ExpressiveShapes.pill,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(4.dp)
-                ) {
-                    Text(
-                        text = edge.typeLabelFor(subject).uppercase(java.util.Locale.ROOT),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                node.averageScore?.let { score ->
-                    ScoreBadge(
-                        score = score,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = node.displayName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = edge.metaLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                // The viewer's own standing on this entry, from the relation
-                // node's mediaListEntry - the detail query already pays for it
-                // on every edge. No entry (or no sign-in) says nothing rather
-                // than claiming "not on your list" for an account never asked.
-                if (entry?.status != null) {
-                    Text(
-                        text = listOfNotNull(
-                            ListStatuses.label(entry.status, node.isManga),
-                            entry.progress?.let { progress ->
-                                val total = if (node.isManga) {
-                                    node.chapters ?: node.volumes
-                                } else {
-                                    node.episodes
-                                }
-                                if (total != null && total > 0) "$progress/$total" else null
-                            }
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("franchise_status_${node.id}")
-                    )
-                }
-            }
-            Icon(
-                imageVector = AppVectorIcons.ChevronRight,
+            AsyncImage(
+                model = cardPosterUrl(node),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            Surface(
+                shape = ExpressiveShapes.pill,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(4.dp)
+            ) {
+                Text(
+                    text = edge.typeLabelFor(subject).uppercase(java.util.Locale.ROOT),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            node.averageScore?.let { score ->
+                ScoreBadge(
+                    score = score,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = node.displayName,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.heightIn(min = 34.dp)
+        )
+        Text(
+            text = edge.metaLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        node.userProgressLine()?.let { standing ->
+            Text(
+                text = standing,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("franchise_status_${node.id}")
             )
         }
     }
@@ -377,4 +407,28 @@ internal fun WatchOrderSummaryCard(
             }
         }
     }
+}
+
+/**
+ * The viewer's standing on this title as one line - "Watching · 12/24",
+ * "Watching · 12", "Completed" - or null when there is no entry to read.
+ *
+ * The amount is never dropped for want of a total: an airing sequel whose
+ * episode count AniList has not announced still has a watched count, and
+ * the old reading ("Watching" alone, the number discarded with the missing
+ * denominator) was the franchise card and the watch order disagreeing with
+ * the reader about how far through a show they were. The total is
+ * [progressTotalUnits] - chapters for a manga,
+ * never volumes, because volumes are what the work measures, not what the
+ * entry counts. Signed-out or unlisted says nothing: claiming "not on your
+ * list" for an account that was never asked is the other wrong answer.
+ */
+internal fun MediaNode.userProgressLine(): String? {
+    val entry = mediaListEntry ?: return null
+    val status = entry.status ?: return null
+    val amount = entry.progress?.let { progress ->
+        val total = progressTotalUnits
+        if (total != null) "${progress.coerceAtMost(total)}/$total" else progress.toString()
+    }
+    return listOfNotNull(ListStatuses.label(status, isManga), amount).joinToString(" · ")
 }
