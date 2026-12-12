@@ -6,6 +6,7 @@ import com.anisequel.data.model.displayName
 import com.anisequel.data.model.englishName
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.nativeName
+import com.anisequel.data.model.progressTotalUnits
 import com.anisequel.data.model.romajiName
 import com.anisequel.data.model.typeLabelFor
 import com.anisequel.domain.list.ListStatuses
@@ -87,7 +88,8 @@ data class WatchOrder(
  * The edit that marks [node] finished, for the watch order's swipe.
  *
  * Status COMPLETED plus progress at the announced total (episodes for anime,
- * chapters-or-volumes for manga, matching [isCompletedEntry]'s reading), so
+ * chapters for manga - the unit its entry counts - matching
+ * [isCompletedEntry]'s reading), so
  * the saved entry and the sequence's completed count agree by construction.
  * A title with no announced total saves the status alone - AniList accepts
  * COMPLETED with no progress, and inventing a count would be worse. Notes,
@@ -95,12 +97,16 @@ data class WatchOrder(
  * `MediaEntryEdit`'s contract keeps the stored values untouched.
  */
 fun watchCompletionEdit(node: MediaNode): com.anisequel.data.model.MediaEntryEdit {
-    val total = if (node.isManga) node.chapters ?: node.volumes else node.episodes
+    // A manga's progress counts chapters in `progress`, never volumes:
+    // `progressVolumes` is a second field the entry carries and the editor
+    // has no column for. Saving the chapter total there (147 chapters into
+    // a volumes field that holds a dozen) was the swipe corrupting the
+    // very count the page then read back - the same wrong total
+    // `progressTotalUnits` exists to keep every reader on.
     return com.anisequel.data.model.MediaEntryEdit(
         mediaId = node.id,
         status = "COMPLETED",
-        progress = total?.takeIf { it > 0 && !node.isManga },
-        progressVolumes = total?.takeIf { it > 0 && node.isManga }
+        progress = node.progressTotalUnits
     )
 }
 
@@ -108,8 +114,11 @@ fun isCompletedEntry(node: MediaNode): Boolean {
     val entry = node.mediaListEntry ?: return false
     if (ListStatuses.normalize(entry.status) == ListStatuses.COMPLETED) return true
     val progress = entry.progress ?: return false
-    val total = if (node.isManga) node.chapters ?: node.volumes else node.episodes
-    return total != null && total > 0 && progress >= total
+    // Chapters, never volumes: a reader 30 chapters into a 3-volume series
+    // has not finished it, and the old `chapters ?: volumes` total called
+    // exactly that reader completed (30 >= 3) in the header count.
+    val total = node.progressTotalUnits
+    return total != null && progress >= total
 }
 
 /**
