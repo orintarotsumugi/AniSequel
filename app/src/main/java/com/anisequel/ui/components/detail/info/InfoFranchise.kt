@@ -44,6 +44,7 @@ import com.anisequel.data.model.metaLabel
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.progressTotalUnits
 import com.anisequel.data.model.typeLabelFor
+import com.anisequel.domain.franchise.WatchGraphEdge
 import com.anisequel.domain.franchise.franchiseSeasons
 import com.anisequel.domain.franchise.franchiseSideRelations
 import com.anisequel.domain.list.ListStatuses
