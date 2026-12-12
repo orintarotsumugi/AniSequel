@@ -8,8 +8,8 @@
           "detail": "A prequel, sequel or source work now stays attached to the AniList page that declared it. A side story filed against season one says 'Side story of <season one>' on season three's page, and a source manga credited to season three is never described as season two's. The same relation can no longer appear as the opened title's own because a neighbour declared it."
         },
         {
-          "title": "Only the next season is 'Up next'",
-          "detail": "The seasons card includes the title you opened, marked 'You're here'. Only the first verified season after it is 'Up next'; anything further down the sequence says 'Later in the sequence'. Side stories and spin-offs stay in the relationships row as optional, and alternative versions, recaps and adaptations never enter the viewing order."
+          "title": "The Seasons card shows only the previous and next season",
+          "detail": "Opening season two now lists season one as 'Previous season' and season three as 'Next season' - never season four or five. The card used to draw the whole reachable chain and call the later seasons 'Up next'. The extended sequence is still on the watch-order page, and every other season, side story, spin-off and source work stays in the relationships row with the season whose page declared it. When AniList attaches two works directly in the same direction and the graph cannot order them, both are shown and the card says why instead of picking one."
         },
         {
           "title": "The franchise walk follows the season spine",

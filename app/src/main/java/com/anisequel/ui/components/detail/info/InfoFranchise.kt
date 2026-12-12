@@ -1,7 +1,6 @@
 package com.anisequel.ui.components.detail.info
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,9 +49,8 @@ import com.anisequel.domain.franchise.FranchiseRelation
 import com.anisequel.domain.franchise.SeasonPosition
 import com.anisequel.domain.franchise.WatchEntry
 import com.anisequel.domain.franchise.WatchGraphEdge
-import com.anisequel.domain.franchise.franchiseSeasons
 import com.anisequel.domain.franchise.franchiseSideRelations
-import com.anisequel.domain.franchise.seasonPositionAt
+import com.anisequel.domain.franchise.immediateSeasons
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.ScoreBadge
@@ -63,23 +61,22 @@ import com.anisequel.ui.components.expressive.bouncyPress
 import java.util.Locale
 
 /**
- * The franchise section: the seasons as their own card, the rest as one row.
+ * The franchise section: the immediate seasons as their own card, the rest as
+ * one row.
  *
  * ## Two cards, two questions
  *
- * A reader comes down here for one of two things: "what comes next" - the
- * prequels and sequels, in the order they air - or "what else belongs to this
- * title" - side stories, spin-offs, alternative versions and the source work.
- * The card used to answer both in one stack of category rows, so a franchise
- * with three sequels and one special drew the special between the sequels and
- * the sequel under a heading two screens down.
+ * A reader comes down here for one of two things: "which season comes directly
+ * before, which directly after" - or "what else belongs to this title" - side
+ * stories, spin-offs, alternative versions and the source work. The seasons
+ * card used to draw the whole verified spine, so a fourth season two links away
+ * was presented as the second season's next thing to watch. It now draws only
+ * the direct previous and next seasons; the extended sequence remains the
+ * watch-order page's job, and the rest of the franchise stays in the
+ * relationships row.
  *
- * Now the seasons are separated: their own card, one full-width cover per
- * season, the relation on a pill and a caption that says where it sits in the
- * verified sequence ("Watch before", "You're here", "Up next", or "Later in
- * the sequence"). Everything else is one sideways row of posters, each tile
- * carrying its own relation pill - no category chips, no headings, no
- * watch-order block under it.
+ * Everything else is one sideways row of posters, each tile carrying its own
+ * relation pill - no category chips, no headings, no watch-order block under it.
  *
  * ## Where the edges come from
  *
@@ -98,19 +95,18 @@ internal fun FranchiseSeasonsCard(
     modifier: Modifier = Modifier,
     related: List<WatchGraphEdge> = emptyList()
 ) {
-    val seasons = remember(media, related) { franchiseSeasons(media, related) }
-    // The builder always includes the subject. One entry means "no verified
-    // neighbour has a season", which is not a card; an empty heading is a
-    // promise the page then has to apologize for.
-    val otherSeasons = seasons.count { !it.isSubject }
-    if (otherSeasons == 0) return
+    val seasons = remember(media, related) { immediateSeasons(media, related) }
+    // Only direct neighbours belong here. No verified previous and no verified
+    // next is not a card with an empty heading; it is no card at all.
+    if (!seasons.hasAny) return
+    val count = seasons.previous.size + seasons.next.size
     InfoCard(
         modifier = modifier.testTag("franchise_seasons_card"),
         title = if (media.isManga) "Reading sequence" else "Seasons",
         icon = AppVectorIcons.FranchiseBranch,
         trailing = {
             Text(
-                text = otherSeasons.toString(),
+                text = count.toString(),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -118,11 +114,36 @@ internal fun FranchiseSeasonsCard(
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            seasons.forEachIndexed { index, entry ->
+            seasons.previous.forEachIndexed { index, entry ->
                 SeasonCardRow(
                     entry = entry,
-                    position = seasons.seasonPositionAt(index),
+                    position = if (index == 0) {
+                        SeasonPosition.PREVIOUS
+                    } else {
+                        SeasonPosition.ALSO_PREVIOUS
+                    },
                     onOpen = onOpen
+                )
+            }
+            seasons.next.forEachIndexed { index, entry ->
+                SeasonCardRow(
+                    entry = entry,
+                    position = if (index == 0) {
+                        SeasonPosition.NEXT
+                    } else {
+                        SeasonPosition.ALSO_NEXT
+                    },
+                    onOpen = onOpen
+                )
+            }
+            if (seasons.ambiguous) {
+                Text(
+                    text = "AniList lists more than one direct neighbour in this " +
+                        "direction, and the verified spine cannot order them, so " +
+                        "every direct candidate is shown.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("franchise_season_ambiguity")
                 )
             }
         }
@@ -130,14 +151,14 @@ internal fun FranchiseSeasonsCard(
 }
 
 /**
- * One verified season as a wide cover card.
+ * One immediate season neighbour as a wide cover card.
  *
  * The cover is the identity and the scrim carries the words, because a season
- * is recognised by its artwork before its name. The caption is the entry's
- * position in the verified sequence, not its AniList relation word alone: only
- * the first entry after the subject says "Up next", and a season discovered
- * two links away says "Later in the sequence" and names the season whose page
- * declared it.
+ * is recognised by its artwork before its name. The caption is the position -
+ * "Previous season" or "Next season" - never a transitive descendant dressed up
+ * as the next thing to watch. The pill still carries AniList's relation word
+ * from the subject's side, and an indirect neighbour names the page that
+ * declared the edge.
  */
 @Composable
 private fun SeasonCardRow(
@@ -146,28 +167,15 @@ private fun SeasonCardRow(
     onOpen: (MediaNode) -> Unit
 ) {
     val node = entry.node
-    val current = entry.isSubject
-    val pill = if (current) {
-        "Current"
-    } else {
-        entry.relationLabel ?: entry.relationToSubject?.label ?: "Related"
-    }
-    val shape = MaterialTheme.shapes.medium
+    val pill = entry.relationLabel ?: entry.relationToSubject?.label ?: "Related"
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(138.dp)
-            .clip(shape)
+            .clip(MaterialTheme.shapes.medium)
             .background(
                 node.posterColor.toCoverColorOrNull()
                     ?: MaterialTheme.colorScheme.surfaceContainerHighest
-            )
-            .then(
-                if (current) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                } else {
-                    Modifier
-                }
             )
             .bouncyPress(pressedScale = 0.98f)
             .clickable(role = Role.Button, onClickLabel = "Open ${node.displayName}") {
@@ -220,17 +228,19 @@ private fun SeasonCardRow(
                 .size(30.dp)
         ) {
             Icon(
-                imageVector = if (current) {
-                    AppVectorIcons.CheckCircle
-                } else {
-                    AppVectorIcons.ChevronRight
-                },
+                imageVector = AppVectorIcons.ChevronRight,
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(4.dp)
-                    .graphicsLayer { if (position == SeasonPosition.BEFORE) rotationZ = 180f }
+                    .graphicsLayer {
+                        if (position == SeasonPosition.PREVIOUS ||
+                            position == SeasonPosition.ALSO_PREVIOUS
+                        ) {
+                            rotationZ = 180f
+                        }
+                    }
             )
         }
         Column(

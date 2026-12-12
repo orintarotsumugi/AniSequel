@@ -72,38 +72,22 @@ data class WatchEntry(
 )
 
 /**
- * Where an entry sits relative to the title the reader opened.
+ * Where an immediate season neighbour sits relative to the opened title.
  *
- * Only the first verified entry after the subject is [NEXT]. Numbering every
- * later descendant "Up next" was the reported misleading label: a fourth
- * season is not the immediate sequel of the second, even though it is in the
- * same verified sequence.
+ * The Seasons section answers one question - which season comes directly
+ * before, which directly after - so these are the only positions it may show.
+ * The extended franchise sequence belongs to the watch-order page and the
+ * relationships row, not here. A second direct candidate that the verified
+ * spine cannot separate from the first is labelled "also directly" and the
+ * card says why, rather than an arbitrary release date or response order
+ * being dressed up as the immediate neighbour.
  */
 enum class SeasonPosition(val label: String) {
-    BEFORE("Watch before"),
-    CURRENT("You're here"),
-    NEXT("Up next"),
-    LATER("Later in the sequence"),
-    UNCERTAIN("Optional · position not established")
+    PREVIOUS("Previous season"),
+    NEXT("Next season"),
+    ALSO_PREVIOUS("Also directly previous"),
+    ALSO_NEXT("Also directly next")
 }
-
-/** [index]'s position in a verified sequence that includes the subject. */
-fun List<WatchEntry>.seasonPositionAt(index: Int): SeasonPosition {
-    val entry = getOrNull(index) ?: return SeasonPosition.UNCERTAIN
-    if (!entry.certain) return SeasonPosition.UNCERTAIN
-    if (entry.isSubject) return SeasonPosition.CURRENT
-    val subjectIndex = indexOfFirst { it.isSubject }
-    if (subjectIndex < 0) return SeasonPosition.UNCERTAIN
-    return when {
-        index == subjectIndex + 1 -> SeasonPosition.NEXT
-        index < subjectIndex -> SeasonPosition.BEFORE
-        else -> SeasonPosition.LATER
-    }
-}
-
-/** [entry]'s position in this sequence. */
-fun WatchOrder.seasonPositionOf(entry: WatchEntry): SeasonPosition =
-    entries.seasonPositionAt(entries.indexOf(entry))
 
 /** The sequence, with the reader's own progress over it. */
 data class WatchOrder(
