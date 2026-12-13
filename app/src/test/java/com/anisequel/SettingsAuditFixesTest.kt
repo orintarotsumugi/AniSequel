@@ -76,8 +76,11 @@ class SettingsAuditFixesTest {
         )
         assertTrue(
             "Restore no longer floors at the primary button's 48dp, so the " +
-                "pair reads at two heights",
-            backup.contains(".heightIn(min = 48.dp).testTag(\"backup_restore_pick\")")
+                "pair reads at two heights - it floors through the shared " +
+                "SettingsButton's own heightIn now, not a hand-added one",
+            backup.contains("SettingsButton(") &&
+                backup.contains(".testTag(\"backup_restore_pick\")") &&
+                !backup.contains("OutlinedButton(")
         )
     }
 

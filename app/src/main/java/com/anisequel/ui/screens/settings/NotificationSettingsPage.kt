@@ -19,11 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -187,14 +185,13 @@ internal fun NotificationSettingsPage(
             Spacer(Modifier.height(10.dp))
             HorizontalDivider()
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
+            SettingsButton(
+                text = "Open notification centre",
+                variant = SettingsButtonVariant.Outlined,
                 onClick = onOpenInbox,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("notification_open_inbox")
-            ) {
-                Text("Open notification centre")
-            }
+                fillWidth = true,
+                modifier = Modifier.testTag("notification_open_inbox")
+            )
         }
 
         SectionCard(
@@ -623,15 +620,13 @@ private fun BackgroundAlertsCard(
             androidAllowed = androidAllowed
         )
         Spacer(Modifier.height(8.dp))
-        Button(
+        SettingsButton(
+            text = "Check for new events now",
             onClick = onCheckNow,
             enabled = enabled && enabledForAccount && androidAllowed,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("notification_check_now")
-        ) {
-            Text("Check for new events now")
-        }
+            fillWidth = true,
+            modifier = Modifier.testTag("notification_check_now")
+        )
         Spacer(Modifier.height(6.dp))
         Text(
             text = "This runs the same detection and delivery pipeline as the background check: " +
