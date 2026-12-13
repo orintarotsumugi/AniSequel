@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -259,9 +258,15 @@ private fun PreviewCard(
 ) {
     val resetAction: (@Composable () -> Unit)? = if (settings != SeasonalSettings()) {
         {
-            TextButton(onClick = onReset, modifier = Modifier.testTag("seasonal_reset_button")) {
-                Text("Reset")
-            }
+            // The shared settings button, like every other reset link: a bare
+            // Material TextButton here was the one header action that drifted
+            // from the family (no 48dp floor, no shared press).
+            SettingsButton(
+                text = "Reset",
+                variant = SettingsButtonVariant.Text,
+                onClick = onReset,
+                modifier = Modifier.testTag("seasonal_reset_button")
+            )
         }
     } else {
         null
@@ -356,12 +361,12 @@ private fun ShapeCard(
         icon = AppVectorIcons.AnimeSparkle,
         subtitle = "Petals, leaves and snow - grouped by the season that owns them",
         badge = {
-            TextButton(
+            SettingsButton(
+                text = "Use ${seasonNow.displayName}",
+                variant = SettingsButtonVariant.Text,
                 onClick = { onEffectChange(seasonNow.defaultEffect()) },
                 modifier = Modifier.testTag("seasonal_season_button")
-            ) {
-                Text("Use ${seasonNow.displayName}")
-            }
+            )
         }
     ) {
         Text(

@@ -25,18 +25,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaListEntryItem
 
 /**
- * The two newest sequel styles, drawn at the size the picker has room for.
+ * The sequel styles with drawing of their own, at the size the picker has room for.
  *
- * These two are the styles with drawing of their own rather than a row of bars
- * re-arranged, so they live in their own file. Each is a miniature of the real
- * card: the shape is what the reader is choosing, and the geometry here is the
- * geometry there, scaled.
+ * Ticket, Polaroid, Deck and Filmstrip live apart from `SequelFeedPreview`
+ * because each carries bespoke geometry (perforations, paper, stacked sheets,
+ * sprockets) rather than the shared row/card vocabulary. Each is a miniature of
+ * the real card — same eyebrow/meta/action/hide vocabulary, same proportions
+ * scaled — because the shape is what the reader is choosing.
  */
 
 /** A ticket: artwork, a reading column, and a perforated stub on the right. */
@@ -63,14 +63,18 @@ internal fun TicketStylePreview(entry: MediaListEntryItem?, modifier: Modifier =
         ) {
             // Real words rather than bars: a ticket's stub and its text column are
             // only worth choosing if the reader can see what fits in the column, and
-            // a bar cannot show that a name wraps to a second line.
-            Text(
-                text = "SEQUEL",
-                style = miniCaptionStyle(),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1
-            )
+            // a bar cannot show that a name wraps to a second line. The eyebrow and
+            // meta are the entry's own (see `sequelPreviewEyebrow`/`sequelPreviewMeta`);
+            // the action is the quick-add's resting face, like every other style here.
+            sequelPreviewEyebrow(entry)?.let { eyebrow ->
+                Text(
+                    text = eyebrow,
+                    style = miniCaptionStyle(),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
+            }
             Text(
                 text = previewTitle(entry),
                 style = miniBodyStyle(),
@@ -79,26 +83,17 @@ internal fun TicketStylePreview(entry: MediaListEntryItem?, modifier: Modifier =
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = "Airing \u00b7 12 episodes",
-                style = miniCaptionStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
+            sequelPreviewMeta(entry)?.let { meta ->
+                Text(
+                    text = meta,
+                    style = miniCaptionStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = "Watch sequel",
-                style = miniCaptionStyle(),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimary,
-                maxLines = 1,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .padding(vertical = 4.dp)
-            )
+            MiniSequelAction(modifier = Modifier.fillMaxWidth())
         }
         // A row of dots rather than the real card's dashes: at this size a dash
         // pattern reads as a grey smear, and the reader is choosing a shape.
@@ -121,17 +116,20 @@ internal fun TicketStylePreview(entry: MediaListEntryItem?, modifier: Modifier =
     }
 }
 
-/** An instant print: a cream frame with the caption margin underneath, tilted. */
+/**
+ * An instant print: a cream frame with the caption margin underneath, tilted,
+ * and the quick‑add strip measured below the print, as the real card draws it.
+ */
 @Composable
 internal fun PolaroidStylePreview(entry: MediaListEntryItem?, modifier: Modifier = Modifier) {
-    Box(
+    Column(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.52f)
-                .fillMaxHeight(0.92f)
+                .weight(1f)
                 // The same fixed lean the real card gets, so the sample is the shape
                 // the reader will see in the list rather than a straight-on card.
                 .graphicsLayer { rotationZ = -2f }
@@ -139,12 +137,13 @@ internal fun PolaroidStylePreview(entry: MediaListEntryItem?, modifier: Modifier
                 .background(Color(0xFFF7F3EA))
                 .padding(5.dp)
         ) {
-            MiniCover(
-                entry = entry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
+                MiniSequelHide(
+                    onArt = true,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(3.dp)
+                )
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = previewTitle(entry),
@@ -155,16 +154,22 @@ internal fun PolaroidStylePreview(entry: MediaListEntryItem?, modifier: Modifier
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "12 episodes",
+                // The entry's own meta line where it has one; the caption margin
+                // the real card spends on its relation label carries facts here
+                // rather than a borrowed label (see `sequelPreviewMeta`).
+                text = sequelPreviewMeta(entry) ?: "",
                 style = miniCaptionStyle(),
                 // The mock on this page is a printed card - fixed paper and fixed
                 // ink on purpose - but the ink was still being faded to 0.5, which
                 // is 3.1:1 on #F7F3EA. 0.68 is 5.3:1: the same printed look, and
-                // the episode count is actually readable at the size this is drawn.
+                // the line is actually readable at the size this is drawn.
                 color = Color(0xFF23211F).copy(alpha = 0.68f),
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        MiniSequelAction(modifier = Modifier.fillMaxWidth(0.84f))
     }
 }
 
@@ -220,88 +225,115 @@ internal fun DeckStylePreview(entry: MediaListEntryItem?, modifier: Modifier = M
                             )
                         )
                 )
-                Text(
-                    text = previewTitle(entry),
-                    style = miniBodyStyle(),
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(8.dp)
+                        .fillMaxWidth(0.78f)
+                        .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                ) {
+                    sequelPreviewEyebrow(entry)?.let { eyebrow ->
+                        Text(
+                            text = eyebrow,
+                            style = miniCaptionStyle(),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = previewTitle(entry),
+                        style = miniBodyStyle(),
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                MiniSequelHide(
+                    onArt = true,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
                 )
             }
-            Text(
-                text = "Watch sequel",
-                style = miniCaptionStyle(),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimary,
-                maxLines = 1,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(6.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .padding(vertical = 4.dp)
-            )
+            MiniSequelAction(modifier = Modifier.fillMaxWidth().padding(6.dp))
         }
     }
 }
 
-/** A film strip: sprockets down both sides of one wide frame. */
+/**
+ * A film strip: sprockets down both sides of one wide frame, with the action
+ * strip measured below it — the real frame has no room for a button without
+ * covering the picture, so neither does this mini.
+ */
 @Composable
 internal fun FilmstripStylePreview(entry: MediaListEntryItem?, modifier: Modifier = Modifier) {
-    Row(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF16151A)),
-        verticalAlignment = Alignment.CenterVertically
+            .background(Color(0xFF16151A))
     ) {
-        MiniSprockets()
-        Box(
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(vertical = 8.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .fillMaxWidth()
+                .weight(1f),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
+            MiniSprockets()
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color.Black.copy(alpha = 0.84f), Color.Transparent)
-                        )
-                    )
-            )
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(horizontal = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(vertical = 8.dp)
+                    .clip(RoundedCornerShape(4.dp))
             ) {
-                Text(
-                    text = "SEQUEL",
-                    style = miniCaptionStyle(),
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFF4F1EA).copy(alpha = 0.72f),
-                    maxLines = 1
+                MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Black.copy(alpha = 0.86f), Color.Transparent)
+                            )
+                        )
                 )
-                Text(
-                    text = previewTitle(entry),
-                    style = miniBodyStyle(),
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFF4F1EA),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(0.8f)
+                        .padding(horizontal = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    sequelPreviewEyebrow(entry)?.let { eyebrow ->
+                        Text(
+                            text = eyebrow,
+                            style = miniCaptionStyle(),
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF4F1EA).copy(alpha = 0.72f),
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = previewTitle(entry),
+                        style = miniBodyStyle(),
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFF4F1EA),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+            MiniSprockets()
         }
-        MiniSprockets()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            MiniSequelAction(modifier = Modifier.weight(1f))
+            MiniSequelHide(onArt = false)
+        }
     }
 }
 

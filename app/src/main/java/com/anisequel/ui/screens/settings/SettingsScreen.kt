@@ -353,7 +353,9 @@ fun SettingsScreen(
     /**
      * Up to three of the reader's entries for the Interface page's card preview.
      * Empty is honest: demo mode has no list, and Settings can be opened before
-     * Home's first load has answered. The preview falls back to its sample titles.
+     * Home's first load has answered. The card preview shows its empty state;
+     * the layout/sequel minis fall back to labelled sample covers (samples are
+     * labelled as samples - see `previewIsSample`).
      */
     cardPreviewEntries: List<MediaListEntryItem> = emptyList()
 ) {

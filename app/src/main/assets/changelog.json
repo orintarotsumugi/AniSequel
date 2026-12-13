@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.1.6",
+      "entries": [
+        {
+          "title": "Settings previews show the cards Home actually draws",
+          "detail": "The sequel style previews drew invented \"Watch sequel\" buttons and made-up scores, and the Cards preview showed a portrait poster where Home draws wide artwork. Every sequel mini now carries the real quick-add face, the entry's own format, episode count and score, and its hide cross; the Made for You previews keep the real cards' proportions, and the Library view minis read their column counts, statuses and progress off the mode and the entries instead of printing numbers by slot."
+        },
+        {
+          "title": "Previews follow the switches beside them",
+          "detail": "The Quick add preview now holds for the duration you picked and swipes only if you left swipe on; tapping the selected motion style replays its sample; picking a refresh GIF replays it at once; and a saved golden joke previews golden, the way it arrived. Settings buttons also keep a 48dp floor that grows with your text size instead of clipping their labels, and the font, GIF and reset actions use that one button."
+        },
+        {
+          "title": "Sample covers say they are samples",
+          "detail": "With no titles on your list yet, the layout previews used sample covers under a \"your library\" caption. They now label themselves as samples, and the first-run bar shortcuts page shows both halves it writes - the bottom-bar tabs and the top-bar shortcuts - instead of titling the page for one bar and picturing the other."
+        }
+      ]
+    },
+    {
       "version": "3.1.5",
       "entries": [
         {
