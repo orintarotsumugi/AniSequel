@@ -504,6 +504,68 @@ private fun BoxScope.SequelDetailDock(
 }
 
 /**
+ * The entry sheet's release-velocity sampling, split out of the overlay so
+ * the sampling rules stay in one small place — and the overlay's own
+ * complexity stays under the ceiling CodeFactor enforces.
+ *
+ * Samples arrive per drag event (fraction of sheet height per second,
+ * exponentially smoothed), because `detectVerticalDragGestures` reports no
+ * velocity of its own. A sample after a pause *replaces* rather than blends:
+ * drag events stop while the finger holds still, so the pre-pause velocity
+ * is not part of the movement that follows. [releaseVelocity] reads 0 once
+ * the last sample is stale, so a held-then-released finger is a placement,
+ * never a fling from rest.
+ */
+private class EntrySheetDragTracker {
+    private var dragVelocity = 0f
+    private var lastSampleMillis = 0L
+
+    fun onDragStart() {
+        dragVelocity = 0f
+        lastSampleMillis = 0L
+    }
+
+    fun sample(dragAmountPx: Float, containerHeightPx: Float, nowMillis: Long) {
+        if (lastSampleMillis > 0L && nowMillis > lastSampleMillis) {
+            val instant = dragAmountPx / containerHeightPx *
+                1000f / (nowMillis - lastSampleMillis)
+            dragVelocity = if (
+                nowMillis - lastSampleMillis > ENTRY_SHEET_VELOCITY_STALE_MILLIS
+            ) {
+                instant
+            } else {
+                dragVelocity * 0.6f + instant * 0.4f
+            }
+        }
+        lastSampleMillis = nowMillis
+    }
+
+    fun releaseVelocity(nowMillis: Long): Float =
+        if (
+            lastSampleMillis > 0L &&
+            nowMillis - lastSampleMillis > ENTRY_SHEET_VELOCITY_STALE_MILLIS
+        ) {
+            0f
+        } else {
+            dragVelocity
+        }
+}
+
+/**
+ * Where a released entry-sheet drag settles: a flick decides by velocity, a
+ * placement by position. Without the velocity arm a hard downward flick
+ * released above the peek band snapped back open, and one released just past
+ * it animated back *up* to the peek.
+ */
+private fun entrySheetSettleTarget(settled: Float, releaseVelocity: Float): Float = when {
+    releaseVelocity > ENTRY_SHEET_FLING_PER_SECOND -> 1f
+    releaseVelocity < -ENTRY_SHEET_FLING_PER_SECOND -> 0f
+    settled < 0.18f -> 0f
+    settled < 0.62f -> 0.4f
+    else -> 1f
+}
+
+/**
  * The "My Entry" overlay: a full-height sheet translated from below, with its
  * own drag handle and header. Extracted from [SequelDetailPage] so the page's
  * layout does not also carry the drag gesture and its three settle stops.
@@ -580,22 +642,18 @@ private fun BoxScope.SequelDetailEntryOverlay(
                     .fillMaxWidth()
                     .height(28.dp)
                     .pointerInput(containerHeightPx, showEntrySheet) {
-                        // Sampled per drag event, smoothed: the settle below
-                        // needs to know whether the release was a placement or
-                        // a flick, and `detectVerticalDragGestures` reports no
-                        // velocity of its own. Declared here, outside the
-                        // callbacks, so the samples survive across events of
-                        // one drag and reset on the next `onDragStart`.
-                        var dragVelocity = 0f
-                        var lastSampleMillis = 0L
+                        // Velocity sampling lives in the tracker below the
+                        // overlay: folded inline it pushed this composable's
+                        // complexity past the lint ceiling, and the sampling
+                        // rules (staleness, smoothing) are its own job.
+                        val dragTracker = EntrySheetDragTracker()
                         // The stop the last settle chose (open, on first
                         // composition) — where a cancelled drag returns to,
                         // instead of forgetting a peek it was resting at.
                         var restingStop = 0f
                         detectVerticalDragGestures(
                             onDragStart = {
-                                dragVelocity = 0f
-                                lastSampleMillis = 0L
+                                dragTracker.onDragStart()
                                 // Start from wherever the sheet actually
                                 // is, so grabbing it mid-spring does not
                                 // jump it back to its resting offset.
@@ -609,23 +667,11 @@ private fun BoxScope.SequelDetailEntryOverlay(
                                         (dragFraction() + dragAmount / containerHeightPx)
                                             .coerceIn(0f, 1f)
                                     )
-                                    val now = change.uptimeMillis
-                                    if (lastSampleMillis > 0L && now > lastSampleMillis) {
-                                        val instant = (dragAmount / containerHeightPx) *
-                                            1000f / (now - lastSampleMillis)
-                                        // A sample after a pause replaces, not blends:
-                                        // the pre-pause velocity is not part of this
-                                        // movement any more.
-                                        dragVelocity = if (
-                                            now - lastSampleMillis >
-                                            ENTRY_SHEET_VELOCITY_STALE_MILLIS
-                                        ) {
-                                            instant
-                                        } else {
-                                            dragVelocity * 0.6f + instant * 0.4f
-                                        }
-                                    }
-                                    lastSampleMillis = now
+                                    dragTracker.sample(
+                                        dragAmount,
+                                        containerHeightPx,
+                                        change.uptimeMillis
+                                    )
                                 }
                             },
                             onDragEnd = {
@@ -635,32 +681,17 @@ private fun BoxScope.SequelDetailEntryOverlay(
                                 // *opens* past it, so reaching it is a
                                 // choice rather than the first thing the
                                 // reader has to undo.
-                                val settled = dragFraction()
                                 // A flick decides by velocity, a placement by
-                                // position: without the velocity arm a hard
-                                // downward flick released above the peek band
-                                // snapped back open, and one released just past
-                                // it animated back *up* to the peek.
-                                // A finger that held still before letting go
-                                // placed the sheet; its last movement's velocity
-                                // must not fling it from rest.
-                                val releaseVelocity =
-                                    if (
-                                        lastSampleMillis > 0L &&
-                                        SystemClock.uptimeMillis() - lastSampleMillis >
-                                        ENTRY_SHEET_VELOCITY_STALE_MILLIS
-                                    ) {
-                                        0f
-                                    } else {
-                                        dragVelocity
-                                    }
-                                val target = when {
-                                    releaseVelocity > ENTRY_SHEET_FLING_PER_SECOND -> 1f
-                                    releaseVelocity < -ENTRY_SHEET_FLING_PER_SECOND -> 0f
-                                    settled < 0.18f -> 0f
-                                    settled < 0.62f -> 0.4f
-                                    else -> 1f
-                                }
+                                // position — see `entrySheetSettleTarget`. A
+                                // finger that held still before letting go
+                                // placed the sheet; the tracker's release
+                                // velocity already reads 0 for that case.
+                                val target = entrySheetSettleTarget(
+                                    settled = dragFraction(),
+                                    releaseVelocity = dragTracker.releaseVelocity(
+                                        SystemClock.uptimeMillis()
+                                    )
+                                )
                                 restingStop = target
                                 scope.launch {
                                     // Hand the drag's last position to the
