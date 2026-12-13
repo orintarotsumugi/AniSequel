@@ -293,6 +293,82 @@ class UserOverviewLoadOrderTest {
         }
 
     /**
+     * A pull that lands while the tab's own list fetch is still running has to
+     * count.
+     *
+     * The borrowed Library tab asks for its list the moment it opens. A reader
+     * who pulls before that download lands had the forced fetch dropped on the
+     * in-flight guard, so when the open's fetch came back a failure the page
+     * kept the error and the pull appeared to do nothing at all. The pull must
+     * re-ask; and because the in-flight download can be forty chunk requests,
+     * it must not be thrown away to do it - the retry waits for it, and only
+     * asks again when what landed was the failure.
+     */
+    @Test
+    fun `a pull during an in flight list fetch retries only if that fetch failed`() =
+        runTest(testDispatcher) {
+            val gate = CompletableDeferred<Unit>()
+            // The download the pull lands behind fails: that is the case the
+            // pull exists for, and the only one in which a retry is owed.
+            val repository = GatedListRepository(listGate = gate, listFails = true)
+            val viewModel = UserOverviewViewModel(repository, userId = 1, isOwnProfile = false)
+            advanceUntilIdle()
+
+            // The tab opens: the list fetch is now suspended on the gate.
+            viewModel.loadAnimeLibrary()
+            advanceUntilIdle()
+            assertEquals(1, repository.listCalls)
+
+            // The reader pulls mid-download.
+            viewModel.loadAnimeLibrary(forceRefresh = true)
+            advanceUntilIdle()
+            assertEquals(
+                "the download already running must not be spent twice",
+                1,
+                repository.listCalls
+            )
+
+            // It lands a failure - the case the pull exists for.
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                "the answer to the pull that landed mid-download was a failure, so it must ask again",
+                2,
+                repository.listCalls
+            )
+        }
+
+    /**
+     * The other half: a pull during a download that is going to succeed is
+     * already answered by it, and must not buy a second whole download.
+     */
+    @Test
+    fun `a pull during a successful in flight fetch does not ask again`() =
+        runTest(testDispatcher) {
+            val gate = CompletableDeferred<Unit>()
+            val repository = GatedListRepository(listGate = gate)
+            val viewModel = UserOverviewViewModel(repository, userId = 1, isOwnProfile = false)
+            advanceUntilIdle()
+
+            viewModel.loadAnimeLibrary()
+            advanceUntilIdle()
+            viewModel.loadAnimeLibrary(forceRefresh = true)
+            advanceUntilIdle()
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(
+                "a download that succeeded was the answer the pull wanted",
+                1,
+                repository.listCalls
+            )
+            assertNull(
+                (viewModel.uiState.value as UserOverviewUiState.Success).libraryError
+            )
+        }
+
+    /**
      * A failed manga fetch must be distinguishable from an empty manga list.
      *
      * `loadMangaLibrary` used to `onFailure = { }`, which left `mangaLibrary`
@@ -455,9 +531,12 @@ class UserOverviewLoadOrderTest {
             forceRefresh: Boolean
         ): Result<MediaListCollection> {
             listCalls++
+            // The gate is held *before* the failure, so a test can watch a
+            // download that is still in flight and only then see it land a
+            // failure - the window a pull-to-refresh lands in.
+            listGate?.await()
             if (listFails) return Result.failure(RuntimeException("rate limited"))
-            val gate = listGate ?: return Result.failure(RuntimeException("no list for you"))
-            gate.await()
+            if (listGate == null) return Result.failure(RuntimeException("no list for you"))
             return Result.success(
                 MediaListCollection(
                     lists = listOf(

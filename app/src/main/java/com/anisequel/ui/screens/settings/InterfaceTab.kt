@@ -16,6 +16,7 @@ import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.repository.InterfacePreferences
 import com.anisequel.data.repository.MainTabPreferences
 import com.anisequel.data.repository.QuickAddPreferences
+import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
@@ -64,6 +65,15 @@ import kotlinx.coroutines.flow.combine
 internal fun InterfaceTab(
     themePreferences: ThemePreferences,
     interfacePreferences: InterfacePreferences,
+    /**
+     * Where the automatic re-check cadence is stored.
+     *
+     * Read here, not written: the Pull to refresh page says when lists check
+     * on their own, and the picker for that lives on the Library settings
+     * page. Reading the same store keeps the sentence true without a second
+     * copy of the setting.
+     */
+    refreshIntervalPreferences: RefreshIntervalPreferences,
     /**
      * The hold/swipe/confirm gestures.
      *
@@ -170,6 +180,7 @@ internal fun InterfaceTab(
                 themeSettings = themeSettings,
                 interfacePreferences = interfacePreferences,
                 quickAddPreferences = quickAddPreferences,
+                refreshIntervalPreferences = refreshIntervalPreferences,
                 scope = scope,
                 previewEntries = previewEntries,
                 barTabs = barTabs
@@ -332,6 +343,7 @@ private fun InterfaceSectionBody(
     themeSettings: ThemeSettings,
     interfacePreferences: InterfacePreferences,
     quickAddPreferences: QuickAddPreferences,
+    refreshIntervalPreferences: RefreshIntervalPreferences,
     scope: CoroutineScope,
     previewEntries: List<MediaListEntryItem>,
     barTabs: List<MainTab>
@@ -378,6 +390,7 @@ private fun InterfaceSectionBody(
         InterfaceSection.PULL_TO_REFRESH -> SettingsScrollColumn {
             RefreshAnimationSection(
                 themePreferences = themePreferences,
+                refreshIntervalPreferences = refreshIntervalPreferences,
                 settings = themeSettings,
                 scope = scope
             )
