@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -115,7 +113,8 @@ internal fun RefreshAnimationSection(
             style = selected,
             run = previewRun,
             onReplayRequest = { previewRun++ },
-            customGifScale = if (selected == RefreshAnimationStyle.CUSTOM_GIF) scaleDraft else null
+            customGifScale = if (selected == RefreshAnimationStyle.CUSTOM_GIF) scaleDraft else null,
+            gifSelection = selection
         )
         Spacer(modifier = Modifier.height(8.dp))
         interval?.let { cadence ->
@@ -274,18 +273,19 @@ private fun RefreshGifControls(
     )
     Spacer(modifier = Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
+        SettingsButton(
+            text = "Add your GIF",
             onClick = {
                 gifPicker.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             },
             modifier = Modifier.testTag("refresh_gif_add")
-        ) {
-            Text("Add your GIF")
-        }
+        )
         if (hasImported) {
-            TextButton(
+            SettingsButton(
+                text = "Remove",
+                variant = SettingsButtonVariant.Text,
                 onClick = {
                     // File deletion off the main thread; the state flips
                     // land when it completes, a beat later.
@@ -304,9 +304,7 @@ private fun RefreshGifControls(
                     }
                 },
                 modifier = Modifier.testTag("refresh_gif_remove")
-            ) {
-                Text("Remove")
-            }
+            )
         }
     }
 

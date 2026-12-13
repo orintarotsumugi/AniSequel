@@ -103,8 +103,8 @@ internal fun InterfaceTab(
      * list this screen is previewing, so asking the repository again would either
      * be a cache hit that still walks the whole collection or - on a cold Settings
      * visit - an entire list download to draw three thumbnails. Empty is a real
-     * answer (demo mode, or Settings opened before Home finishes) and falls back
-     * to the sample titles the previews have always used.
+     * answer (demo mode, or Settings opened before Home finishes): the card
+     * preview draws its empty state, and the minis draw labelled samples.
      */
     previewEntries: List<MediaListEntryItem> = emptyList(),
     /**
@@ -116,6 +116,11 @@ internal fun InterfaceTab(
      * the card-design mock-up are two views of one answer.
      */
     mainTabPreferences: MainTabPreferences,
+    /**
+     * The viewer's avatar for the Profile tab in the bar previews, exactly as
+     * the real bar draws it. Null until a viewer is signed in.
+     */
+    viewerAvatarUrl: String? = null,
     /**
      * A part a Settings search result asked for.
      *
@@ -170,6 +175,7 @@ internal fun InterfaceTab(
                 interfacePreferences = interfacePreferences,
                 previewEntries = previewEntries,
                 barTabs = barTabs,
+                viewerAvatarUrl = viewerAvatarUrl,
                 onOpen = onOpen
             )
         },
@@ -183,7 +189,8 @@ internal fun InterfaceTab(
                 refreshIntervalPreferences = refreshIntervalPreferences,
                 scope = scope,
                 previewEntries = previewEntries,
-                barTabs = barTabs
+                barTabs = barTabs,
+                viewerAvatarUrl = viewerAvatarUrl
             )
         }
     )
@@ -293,6 +300,7 @@ private fun InterfaceHub(
     interfacePreferences: InterfacePreferences,
     previewEntries: List<MediaListEntryItem>,
     barTabs: List<MainTab>,
+    viewerAvatarUrl: String? = null,
     onOpen: (InterfaceSection) -> Unit
 ) {
     SettingsScrollColumn {
@@ -311,6 +319,7 @@ private fun InterfaceHub(
             interfacePreferences = interfacePreferences,
             previewEntries = previewEntries,
             barTabs = barTabs,
+            profileAvatarUrl = viewerAvatarUrl,
             onOpen = onOpen
         )
 
@@ -346,15 +355,18 @@ private fun InterfaceSectionBody(
     refreshIntervalPreferences: RefreshIntervalPreferences,
     scope: CoroutineScope,
     previewEntries: List<MediaListEntryItem>,
-    barTabs: List<MainTab>
+    barTabs: List<MainTab>,
+    viewerAvatarUrl: String? = null
 ) {
     when (section) {
         InterfaceSection.LAYOUT -> InterfaceLayoutSection(
             interfacePreferences = interfacePreferences,
-            barTabs = barTabs
+            barTabs = barTabs,
+            profileAvatarUrl = viewerAvatarUrl
         )
         InterfaceSection.NOVA_HOME -> InterfaceNovaHomeSection(
-            interfacePreferences = interfacePreferences
+            interfacePreferences = interfacePreferences,
+            previewEntries = previewEntries
         )
         InterfaceSection.SEQUELS -> InterfaceSequelSection(
             interfacePreferences = interfacePreferences,
@@ -367,17 +379,20 @@ private fun InterfaceSectionBody(
         InterfaceSection.CARD_SHAPE -> CardShapeSection(
             interfacePreferences = interfacePreferences,
             previewEntries = previewEntries,
-            barTabs = barTabs
+            barTabs = barTabs,
+            profileAvatarUrl = viewerAvatarUrl
         )
         InterfaceSection.CARD_TEXT -> CardTextSection(
             interfacePreferences = interfacePreferences,
             previewEntries = previewEntries,
-            barTabs = barTabs
+            barTabs = barTabs,
+            profileAvatarUrl = viewerAvatarUrl
         )
         InterfaceSection.CARD_POSTER -> CardPosterSection(
             interfacePreferences = interfacePreferences,
             previewEntries = previewEntries,
-            barTabs = barTabs
+            barTabs = barTabs,
+            profileAvatarUrl = viewerAvatarUrl
         )
         InterfaceSection.MOTION -> SettingsScrollColumn {
             MotionSection(

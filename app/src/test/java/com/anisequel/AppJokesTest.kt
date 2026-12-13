@@ -181,6 +181,31 @@ class AppJokesTest {
     }
 
     @Test
+    fun `a golden line is recognised as golden and an ordinary line is not`() {
+        // Settings previews a saved favourite as itself, register included: the
+        // host used to pass `false` unconditionally, so a golden favourite was
+        // previewed as an ordinary joke. Membership of the golden pool is the
+        // one answer, pinned here as a pure function.
+        assertTrue(AppJokes.isGoldenLine(AppJokes.goldenLines.first()))
+        assertFalse(AppJokes.isGoldenLine(AppJokes.lines.first()))
+        assertFalse(AppJokes.isGoldenLine("a line no pool has ever held"))
+    }
+
+    @Test
+    fun `a saved golden line orders with the known lines, not the unknown tail`() {
+        val golden = AppJokes.goldenLines.first()
+        val unknown = "a line from a build that no longer exists"
+        val ordered = AppJokes.orderedFavourites(setOf(golden, unknown))
+
+        assertEquals(
+            "a golden favourite sorted into the unknown tail, presented as a " +
+                "line this build no longer knows",
+            listOf(golden, unknown),
+            ordered
+        )
+    }
+
+    @Test
     fun `golden roll is exactly one in one thousand and stays opt in`() {
         assertTrue(AppJokes.isGoldenRoll(0))
         assertFalse(AppJokes.isGoldenRoll(1))

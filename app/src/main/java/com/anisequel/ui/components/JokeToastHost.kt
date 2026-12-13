@@ -182,7 +182,10 @@ fun JokeToastHost(
     )
     JokePreviewSchedule(
         onShowNext = showNext,
-        onShowLine = { line -> showLine(line, false) },
+        // A named line is shown as itself - including its register. A saved
+        // golden favourite previewed here used to arrive ordinary, because this
+        // lambda hard-coded `false`; the pool membership is the one answer.
+        onShowLine = { line -> showLine(line, AppJokes.isGoldenLine(line)) },
         onSettle = waitForDwell,
         onHide = hideIfCurrent
     )

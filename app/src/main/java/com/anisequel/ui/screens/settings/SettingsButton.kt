@@ -1,10 +1,10 @@
 package com.anisequel.ui.screens.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.theme.AniSequelTheme
 
 /** How much weight a settings action carries. */
 enum class SettingsButtonVariant {
@@ -77,16 +78,16 @@ fun SettingsButton(
      */
     testTag: String? = null
 ) {
-    // Text buttons are links, not controls, so they grow instead of fixing:
-    // `heightIn(min = 48.dp)` keeps the touch floor at large font scales
-    // without drawing a 48dp block around a one-line link. The old fixed 40dp
+    // A minimum height for every variant, not a fixed one. The fixed 48dp the
+    // filled variants used clipped their label at a large reading scale: the
+    // label is one line of `labelLarge` in sp, so at 175% it is taller than the
+    // 48dp it was pinned into and the button drew a cut-off word. Text buttons
+    // already grew (`heightIn`); they are links, not controls, so they grow
+    // instead of fixing. One rule now: 48dp is the floor the touch target
+    // stands on, and a label that needs more gets more. The old fixed 40dp
     // undercut the floor outright - and where two text buttons stack (Show /
     // Delete in Diagnostics) the targets sat 4dp apart.
-    val heightModifier = if (variant == SettingsButtonVariant.Text) {
-        Modifier.heightIn(min = 48.dp)
-    } else {
-        Modifier.height(48.dp)
-    }
+    val heightModifier = Modifier.heightIn(min = 48.dp)
     val shape = MaterialTheme.shapes.large
 
     // Shared with `bouncyPress` so the press comes from each button's own
@@ -170,6 +171,13 @@ fun SettingsButton(
             modifier = baseModifier,
             interactionSource = interactionSource,
             shape = shape,
+            // The boundary rung, not M3's `outlineVariant` border: on the
+            // `surfaceContainerLow` cards these buttons sit in, the plain
+            // outline measured ~1.4:1 and the button's edge vanished - the
+            // same failure the preview-card frames already fixed by naming
+            // `AniSequelTheme.emphasis.boundary` instead. The 1.5 colour
+            // object carries no border colours, so the stroke is named here.
+            border = BorderStroke(1.dp, AniSequelTheme.emphasis.boundary),
             colors = ButtonDefaults.outlinedButtonColors(
                 disabledContentColor = disabledContent
             ),

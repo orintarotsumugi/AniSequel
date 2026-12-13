@@ -69,6 +69,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun InterfaceLayoutSection(
     interfacePreferences: InterfacePreferences,
+    profileAvatarUrl: String? = null,
     /**
      * The bar the phone preview should draw.
      *
@@ -141,7 +142,11 @@ internal fun InterfaceLayoutSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(10.dp))
-            BottomBarLiftPreview(liftDp = liftDraft.roundToInt(), tabs = barTabs)
+            BottomBarLiftPreview(
+                liftDp = liftDraft.roundToInt(),
+                tabs = barTabs,
+                profileAvatarUrl = profileAvatarUrl
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
             SwitchRow(
@@ -339,6 +344,7 @@ internal fun CardDesignGroup(
     interfacePreferences: InterfacePreferences,
     previewEntries: List<MediaListEntryItem>,
     barTabs: List<MainTab>,
+    profileAvatarUrl: String? = null,
     onOpen: (InterfaceSection) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -365,7 +371,8 @@ internal fun CardDesignGroup(
         design = design,
         entries = previewEntries,
         viewMode = interfaceSettings.libraryView,
-        barTabs = barTabs
+        barTabs = barTabs,
+        profileAvatarUrl = profileAvatarUrl
     )
     SettingsHubGroup(
         entries = listOf(
@@ -405,7 +412,8 @@ internal fun CardDesignGroup(
 internal fun CardShapeSection(
     interfacePreferences: InterfacePreferences,
     previewEntries: List<MediaListEntryItem>,
-    barTabs: List<MainTab>
+    barTabs: List<MainTab>,
+    profileAvatarUrl: String? = null
 ) {
     val scope = rememberCoroutineScope()
     val style by interfacePreferences.cardStyle.collectAsStateWithLifecycle(
@@ -423,6 +431,7 @@ internal fun CardShapeSection(
             entries = previewEntries,
             viewMode = interfaceSettings.libraryView,
             barTabs = barTabs,
+            profileAvatarUrl = profileAvatarUrl,
             onStyle = { option ->
                 if (option != style) {
                     scope.launch { interfacePreferences.setCardStyle(option) }
@@ -448,7 +457,8 @@ internal fun CardShapeSection(
 internal fun CardTextSection(
     interfacePreferences: InterfacePreferences,
     previewEntries: List<MediaListEntryItem>,
-    barTabs: List<MainTab>
+    barTabs: List<MainTab>,
+    profileAvatarUrl: String? = null
 ) {
     val scope = rememberCoroutineScope()
     val style by interfacePreferences.cardStyle.collectAsStateWithLifecycle(
@@ -485,6 +495,7 @@ internal fun CardTextSection(
             entries = previewEntries,
             viewMode = interfaceSettings.libraryView,
             barTabs = barTabs,
+            profileAvatarUrl = profileAvatarUrl,
             style = style,
             titleDraft = titleDraft,
             ratingDraft = ratingDraft,
@@ -519,7 +530,8 @@ private data class PosterSourceSwitch(val from: PosterSource, val to: PosterSour
 internal fun CardPosterSection(
     interfacePreferences: InterfacePreferences,
     previewEntries: List<MediaListEntryItem>,
-    barTabs: List<MainTab>
+    barTabs: List<MainTab>,
+    profileAvatarUrl: String? = null
 ) {
     val scope = rememberCoroutineScope()
     val style by interfacePreferences.cardStyle.collectAsStateWithLifecycle(
@@ -541,6 +553,7 @@ internal fun CardPosterSection(
             entries = previewEntries,
             viewMode = interfaceSettings.libraryView,
             barTabs = barTabs,
+            profileAvatarUrl = profileAvatarUrl,
             style = style,
             posterSource = interfaceSettings.posterSource,
             onPosterSource = { option ->
@@ -608,6 +621,7 @@ private fun CardShapePart(
     entries: List<MediaListEntryItem>,
     viewMode: LibraryViewMode,
     barTabs: List<MainTab>,
+    profileAvatarUrl: String? = null,
     onStyle: (MediaCardStyle) -> Unit,
     onSize: (CardSize) -> Unit,
     onCorner: (Float) -> Unit
@@ -629,7 +643,8 @@ private fun CardShapePart(
             design = design.copy(cornerRadius = cornerDraft),
             entries = entries,
             viewMode = viewMode,
-            barTabs = barTabs
+            barTabs = barTabs,
+            profileAvatarUrl = profileAvatarUrl
         )
 
         Spacer(modifier = Modifier.height(14.dp))

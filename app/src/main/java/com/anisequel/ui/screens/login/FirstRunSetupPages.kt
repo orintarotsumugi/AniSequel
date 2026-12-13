@@ -138,8 +138,9 @@ internal fun SetupStepChoices(
         2 -> SectionCard(
             title = "Poster art",
             icon = AppVectorIcons.SectionAppearance,
-            subtitle = "The preview reloads with the source you pick. Change it later in " +
-                "Settings > Interface > Card design."
+            subtitle = "Sample covers in the real card frame. The art source applies " +
+                "to your real posters - these stand-ins are tinted samples, chosen " +
+                "the same either way. Change it later in Settings > Interface > Card design."
         ) {
             SetupPosterPreview(draft)
             Spacer(modifier = Modifier.height(12.dp))
@@ -298,15 +299,16 @@ internal fun SetupStepChoices(
             )
         }
         8 -> SectionCard(
-            title = "Top-bar shortcuts",
+            title = "Bar shortcuts",
             icon = AppVectorIcons.Search,
-            subtitle = "The bar below adds each page as you switch it on."
+            subtitle = "Each switch adds its page to the bottom bar and its shortcut " +
+                "to the top bar - the phone below shows both."
         ) {
             SetupShortcutPreview(draft)
             Spacer(modifier = Modifier.height(12.dp))
             SwitchRow(
                 title = "Catalogue search",
-                subtitle = "Add a Search tab and a magnifier shortcut to the bar.",
+                subtitle = "Add a Search tab to the bottom bar and the magnifier to the top bar.",
                 checked = draft.searchShortcut,
                 onCheckedChange = { onDraftChange(draft.copy(searchShortcut = it)) },
                 modifier = Modifier.testTag("onboarding_search_shortcut")
@@ -314,7 +316,7 @@ internal fun SetupStepChoices(
             Spacer(modifier = Modifier.height(8.dp))
             SwitchRow(
                 title = "Tier lists",
-                subtitle = "Add a Tiers tab and a shortcut to the bar.",
+                subtitle = "Add a Tiers tab to the bottom bar and its shortcut to the top bar.",
                 checked = draft.tiersShortcut,
                 onCheckedChange = { onDraftChange(draft.copy(tiersShortcut = it)) },
                 modifier = Modifier.testTag("onboarding_tiers_shortcut")

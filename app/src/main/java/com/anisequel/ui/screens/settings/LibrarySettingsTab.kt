@@ -94,6 +94,8 @@ internal fun LibrarySettingsTab(
     pageSubtitle: String,
     onClosePage: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The viewer's avatar for the Profile tab in the bar sample; null signed-out. */
+    viewerAvatarUrl: String? = null,
     /** A part a Settings search result asked for; consumed once. */
     initialSection: LibrarySection? = null,
     onInitialSectionConsumed: () -> Unit = {}
@@ -131,7 +133,7 @@ internal fun LibrarySettingsTab(
             SettingsScrollColumn {
                 // The bar first: it is what "Library & dashboard" looks like, and the
                 // row beneath it is the only thing here that is a page of its own.
-                BottomBarSample(tabs = tabs)
+                BottomBarSample(tabs = tabs, profileAvatarUrl = viewerAvatarUrl)
                 SettingsHubGroup(
                     entries = LibrarySection.entries.map { it.shelfEntry(onOpen) }
                 )
@@ -167,7 +169,7 @@ internal fun LibrarySettingsTab(
  * settings that shaped it would be a second control over the same preference.
  */
 @Composable
-private fun BottomBarSample(tabs: List<MainTab>) {
+private fun BottomBarSample(tabs: List<MainTab>, profileAvatarUrl: String?) {
     // The Library is always enabled, so its index is present by construction - but
     // `indexOf` on a list the reader can change is not worth trusting to `coerceAtLeast`
     // alone. It falls back to zero, which is Home in every bar this app can draw.
@@ -178,7 +180,7 @@ private fun BottomBarSample(tabs: List<MainTab>) {
         subtitle = "The tabs you have on, as the app draws them"
     ) {
         ExpressiveNavigationBar(
-            destinations = mainTabDestinations(tabs = tabs, profileAvatarUrl = null),
+            destinations = mainTabDestinations(tabs = tabs, profileAvatarUrl = profileAvatarUrl),
             selectedIndex = selected,
             onSelect = {},
             // The real bar, drawn without the hold: the gesture lifts the bar and

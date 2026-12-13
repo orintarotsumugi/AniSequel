@@ -44,7 +44,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.repository.InterfacePreferences
+import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.ui.components.AppVectorIcons
@@ -64,7 +66,14 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun InterfaceNovaHomeSection(
-    interfacePreferences: InterfacePreferences
+    interfacePreferences: InterfacePreferences,
+    /**
+     * The reader's entries the shelf thumbs draw, like every other Interface
+     * preview. The thumbs used to be colour bars because this section was never
+     * handed the list; a shape drawn from the reader's own covers is the one
+     * answer the ordering question is asked with.
+     */
+    previewEntries: List<MediaListEntryItem> = emptyList()
 ) {
     val scope = rememberCoroutineScope()
     val settings by interfacePreferences.settings.collectAsStateWithLifecycle(
@@ -149,7 +158,12 @@ internal fun InterfaceNovaHomeSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            NovaSectionPreview(section = section)
+                            NovaSectionPreview(
+                                section = section,
+                                entries = previewEntries,
+                                sequelStyle = settings.homeSequelStyle,
+                                madeForYouStyle = settings.madeForYouStyle
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = section.title,
@@ -240,7 +254,7 @@ internal fun InterfaceNovaHomeSection(
             icon = AppVectorIcons.ViewGrid,
             subtitle = settings.madeForYouStyle.blurb
         ) {
-            MadeForYouStylePreview(style = settings.madeForYouStyle)
+            MadeForYouStylePreview(style = settings.madeForYouStyle, entries = previewEntries)
             Spacer(modifier = Modifier.height(12.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -281,14 +295,22 @@ internal fun InterfaceNovaHomeSection(
 private val SectionRowHeight = 84.dp
 
 /**
- * A schematic of the real shelf.
+ * A schematic of the real shelf, in the shape that shelf is currently set to.
  *
- * Three miniature posters for the rails, rows for the lists: it is not a live
- * preview (that would buy four network-backed composables on a settings page),
- * but it is the *shape* of the section, which is what the reader is ordering.
+ * Not a live preview (that would buy four network-backed composables on a
+ * settings page), but no longer style-blind bars either: the Missed Sequels thumb
+ * follows [HomeSequelStyle] and the Recommendations thumb follows
+ * [MadeForYouStyle], drawn from the reader's own covers at the size a 72dp
+ * ordering thumb allows. A thumb that ignored both settings showed the same
+ * picture whatever the reader had chosen one page over.
  */
 @Composable
-private fun NovaSectionPreview(section: NovaHomeSection) {
+private fun NovaSectionPreview(
+    section: NovaHomeSection,
+    entries: List<MediaListEntryItem>,
+    sequelStyle: HomeSequelStyle,
+    madeForYouStyle: MadeForYouStyle
+) {
     Box(
         modifier = Modifier
             .width(72.dp)
@@ -302,29 +324,63 @@ private fun NovaSectionPreview(section: NovaHomeSection) {
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                repeat(3) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
-                    )
+                repeat(3) { index ->
+                    val entry = previewEntry(entries, index)
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
+                        previewProgressLabel(entry)?.let { label ->
+                            MiniProgressPill(
+                                label = label,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(2.dp)
+                            )
+                        }
+                    }
                 }
             }
 
-            NovaHomeSection.RECOMMENDATIONS -> Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                repeat(3) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(0.84f)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f))
-                    )
+            NovaHomeSection.RECOMMENDATIONS -> when (madeForYouStyle) {
+                MadeForYouStyle.ROWS -> Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    repeat(2) { index ->
+                        val entry = previewEntry(entries, index)
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .padding(3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            MiniCover(
+                                entry = entry,
+                                modifier = Modifier.width(14.dp).fillMaxHeight()
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                NovaThumbBar(alpha = 0.5f)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                NovaThumbBar(alpha = 0.3f, widthFraction = 0.6f)
+                            }
+                        }
+                    }
+                }
+                MadeForYouStyle.COMPACT,
+                MadeForYouStyle.MINI -> Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val count = if (madeForYouStyle == MadeForYouStyle.MINI) 4 else 3
+                    repeat(count) { index ->
+                        MiniCover(
+                            entry = previewEntry(entries, index),
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                    }
                 }
             }
 
@@ -332,50 +388,116 @@ private fun NovaSectionPreview(section: NovaHomeSection) {
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                repeat(3) {
+                repeat(2) { index ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.secondary)
+                        MiniCover(
+                            entry = previewEntry(entries, index),
+                            modifier = Modifier.width(16.dp).fillMaxHeight()
                         )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            NovaThumbBar(alpha = 0.5f)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            NovaThumbBar(alpha = 0.3f, widthFraction = 0.6f)
+                        }
                     }
                 }
             }
 
-            NovaHomeSection.MISSED_SEQUELS -> Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.55f)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
-                )
-                repeat(2) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f))
+            NovaHomeSection.MISSED_SEQUELS -> MissedSequelThumb(
+                style = sequelStyle,
+                entry = previewEntry(entries, 0)
+            )
+        }
+    }
+}
+
+/** One quiet line inside a shelf thumb. */
+@Composable
+private fun NovaThumbBar(alpha: Float, widthFraction: Float = 1f) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(widthFraction)
+            .height(4.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
+    )
+}
+
+/**
+ * The Missed Sequels thumb in the shape the feed is set to: wide art for the
+ * overlay styles, a poster-left card for Shelf/Tickets, the tilted print for
+ * Polaroids, rows for Rows.
+ */
+@Composable
+private fun MissedSequelThumb(style: HomeSequelStyle, entry: MediaListEntryItem?) {
+    when (style) {
+        HomeSequelStyle.ROWS -> Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            repeat(2) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    MiniCover(
+                        entry = entry,
+                        modifier = Modifier.width(16.dp).fillMaxHeight()
                     )
+                    Column(modifier = Modifier.weight(1f)) {
+                        NovaThumbBar(alpha = 0.5f)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        NovaThumbBar(alpha = 0.3f, widthFraction = 0.6f)
+                    }
                 }
             }
+        }
+        HomeSequelStyle.CARDS,
+        HomeSequelStyle.BANNER,
+        HomeSequelStyle.SPOTLIGHT,
+        HomeSequelStyle.DECK,
+        HomeSequelStyle.FILMSTRIP -> Box(modifier = Modifier.fillMaxSize()) {
+            MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
+            )
+        }
+        HomeSequelStyle.SHELF,
+        HomeSequelStyle.TICKET -> Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            MiniCover(
+                entry = entry,
+                modifier = Modifier.width(22.dp).fillMaxHeight()
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                NovaThumbBar(alpha = 0.5f)
+                Spacer(modifier = Modifier.height(2.dp))
+                NovaThumbBar(alpha = 0.3f, widthFraction = 0.7f)
+            }
+        }
+        HomeSequelStyle.POLAROID -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            MiniCover(
+                entry = entry,
+                modifier = Modifier
+                    .width(26.dp)
+                    .fillMaxHeight()
+                    .graphicsLayer { rotationZ = -2f }
+            )
         }
     }
 }

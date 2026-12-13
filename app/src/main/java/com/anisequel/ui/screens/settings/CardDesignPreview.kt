@@ -126,6 +126,15 @@ internal fun CardDesignPreview(
      */
     barTabs: List<MainTab> = enabledMainTabs(tierListTab = false),
     /**
+     * The viewer's avatar for the Profile tab, exactly as the real bar draws it.
+     *
+     * Null draws the fallback glyph, which is what the bar shows with no session
+     * (first-run setup). Signed-in Settings passes the viewer's own avatar: a
+     * preview bar wearing a stranger glyph was previewing a bar the reader does
+     * not have - the tab says "you", and on the real bar it shows their face.
+     */
+    profileAvatarUrl: String? = null,
+    /**
      * Overrides the header above the frame.
      *
      * Settings can honestly say "your library" because it only draws entries the
@@ -219,7 +228,7 @@ internal fun CardDesignPreview(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                PreviewBottomBar(tabs = barTabs)
+                PreviewBottomBar(tabs = barTabs, profileAvatarUrl = profileAvatarUrl)
             }
         }
     }
@@ -616,8 +625,8 @@ private fun PreviewEmptyState() {
  * a Library page. A tab the reader turned off has no destination and so draws nothing.
  */
 @Composable
-private fun PreviewBottomBar(tabs: List<MainTab>) {
-    val destinations = mainTabDestinations(tabs, profileAvatarUrl = null)
+private fun PreviewBottomBar(tabs: List<MainTab>, profileAvatarUrl: String?) {
+    val destinations = mainTabDestinations(tabs, profileAvatarUrl = profileAvatarUrl)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -627,8 +636,12 @@ private fun PreviewBottomBar(tabs: List<MainTab>) {
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        destinations.forEachIndexed { index, destination ->
-            val selected = tabs[index] == MainTab.LIBRARY
+        // Zipped, not indexed: pairing a destination with its tab by position
+        // (`tabs[index]`) was correct only while `mainTabDestinations` mapped
+        // one-to-one - a filter added there would silently misalign the
+        // selection highlight instead of failing.
+        tabs.zip(destinations).forEach { (tab, destination) ->
+            val selected = tab == MainTab.LIBRARY
             Icon(
                 imageVector = destination.icon,
                 contentDescription = null,

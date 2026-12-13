@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.ui.NavBarLift
+import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.navigation.MainTab
 import com.anisequel.ui.navigation.enabledMainTabs
@@ -85,7 +86,21 @@ internal fun BottomBarLiftPreview(
      * Defaulted to the shipped bar so a caller with no preferences in reach - a
      * preview, a test - still gets a bar the app could produce.
      */
-    tabs: List<MainTab> = enabledMainTabs(tierListTab = false)
+    tabs: List<MainTab> = enabledMainTabs(tierListTab = false),
+    /**
+     * The viewer's avatar for the Profile tab, as the real bar draws it; null
+     * (first-run setup, no session yet) draws the fallback glyph.
+     */
+    profileAvatarUrl: String? = null,
+    /**
+     * Whether the phone dummy's header carries the Catalogue search top-bar
+     * shortcut. Only first-run setup asks: its shortcut step writes the top-bar
+     * shortcut and the tab from one choice, and the dummy is the one place both
+     * halves can be shown together. Settings' own preview leaves it off.
+     */
+    showSearchShortcut: Boolean = false,
+    /** The Tier lists top-bar shortcut's glyph, for the same reason as above. */
+    showTierShortcut: Boolean = false
 ) {
     val target = NavBarLift.clamp(liftDp)
     // Held as a `State`, not read here.
@@ -130,6 +145,9 @@ internal fun BottomBarLiftPreview(
             PhoneDummy(
                 lift = animated,
                 tabs = tabs,
+                profileAvatarUrl = profileAvatarUrl,
+                showSearchShortcut = showSearchShortcut,
+                showTierShortcut = showTierShortcut,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -157,6 +175,9 @@ internal fun BottomBarLiftPreview(
 private fun PhoneDummy(
     lift: State<Float>,
     tabs: List<MainTab>,
+    profileAvatarUrl: String?,
+    showSearchShortcut: Boolean,
+    showTierShortcut: Boolean,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -204,6 +225,27 @@ private fun PhoneDummy(
                         PhoneBar(fraction = 0.62f, height = 4.dp)
                         Spacer(modifier = Modifier.height(3.dp))
                         PhoneBar(fraction = 0.38f, height = 3.dp, alpha = 0.45f)
+                    }
+                    // The top-bar shortcuts, when the caller is previewing them
+                    // (first-run setup's shortcut step writes tab and shortcut
+                    // from one choice, so both halves belong in its picture).
+                    if (showSearchShortcut) {
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Icon(
+                            imageVector = AppVectorIcons.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
+                    if (showTierShortcut) {
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Icon(
+                            imageVector = AppVectorIcons.TierBoard,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            modifier = Modifier.size(11.dp)
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -261,6 +303,7 @@ private fun PhoneDummy(
             // guard has to hold on every frame rather than at the target.
             PhoneNavBar(
                 tabs = tabs,
+                profileAvatarUrl = profileAvatarUrl,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 9.dp)
@@ -347,8 +390,12 @@ private fun PhoneBar(
  * reader turned off, which simply are not in the list.
  */
 @Composable
-private fun PhoneNavBar(tabs: List<MainTab>, modifier: Modifier = Modifier) {
-    val destinations = mainTabDestinations(tabs, profileAvatarUrl = null)
+private fun PhoneNavBar(
+    tabs: List<MainTab>,
+    profileAvatarUrl: String?,
+    modifier: Modifier = Modifier
+) {
+    val destinations = mainTabDestinations(tabs, profileAvatarUrl = profileAvatarUrl)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -358,11 +405,14 @@ private fun PhoneNavBar(tabs: List<MainTab>, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        destinations.forEachIndexed { index, destination ->
+        // Zipped rather than indexed by position, for the reason the card
+        // preview's bar records: index pairing is correct only while the
+        // destination mapping stays one-to-one.
+        tabs.zip(destinations).forEach { (tab, destination) ->
             PhoneNavItem(
                 icon = destination.icon,
                 label = destination.label,
-                selected = tabs[index] == MainTab.HOME
+                selected = tab == MainTab.HOME
             )
         }
     }

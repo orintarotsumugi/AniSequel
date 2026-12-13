@@ -202,7 +202,11 @@ private const val FIGURE_SIZE = 36
  * and an `Int` there is an initializer type mismatch, not a number to convert
  * at each caller.
  */
-private val INDICATOR_TRAVEL = 48.dp
+// Internal rather than private: the Settings stage is the one other host, and
+// it pads itself by this travel. A hand-copied 48dp there was correct only by
+// coincidence of the day it was written; one constant keeps the stage's
+// resting place the same number the lists use.
+internal val INDICATOR_TRAVEL = 48.dp
 
 /** How far past the threshold, as a share of the travel, an eager pull may drag the pill. */
 private const val MAX_OVERSHOOT = 0.3f

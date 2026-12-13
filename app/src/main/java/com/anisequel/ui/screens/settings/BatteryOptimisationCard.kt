@@ -3,10 +3,8 @@ package com.anisequel.ui.screens.settings
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -49,26 +47,24 @@ internal fun BatteryOptimisationCard(
         )
         if (!exempt) {
             Spacer(Modifier.height(10.dp))
-            Button(
+            SettingsButton(
+                text = "Turn off battery optimisation",
                 onClick = onRequest,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("notification_battery_request")
-            ) {
-                Text("Turn off battery optimisation")
-            }
+                fillWidth = true,
+                modifier = Modifier.testTag("notification_battery_request")
+            )
         }
         // Offered in both states, unlike the request button. The platform exemption
         // is not the only manager on the phone, and a reader whose manufacturer's
         // battery screen keeps killing the check still needs a way in - with the
         // action hidden while exempt, the closing sentence below named a screen the
         // card would not open.
-        TextButton(
+        SettingsButton(
+            text = "Open Android's battery settings",
+            variant = SettingsButtonVariant.Text,
             onClick = onOpenSettings,
             modifier = Modifier.testTag("notification_battery_settings")
-        ) {
-            Text("Open Android's battery settings")
-        }
+        )
         Spacer(Modifier.height(2.dp))
         Text(
             text = "This is an Android dialog, not an app switch. A phone whose manufacturer ships its own battery manager may still need that screen.",

@@ -30,9 +30,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.domain.ui.RefreshAnimationStyle
+import com.anisequel.domain.ui.RefreshGifSelection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.refresh.INDICATOR_TRAVEL
 import com.anisequel.ui.components.refresh.RefreshIndicator
 import com.anisequel.ui.components.rememberIsResumed
 import kotlinx.coroutines.delay
@@ -93,14 +95,24 @@ internal fun RefreshAnimationPreview(
     style: RefreshAnimationStyle,
     run: Int,
     onReplayRequest: () -> Unit,
-    customGifScale: Float? = null
+    customGifScale: Float? = null,
+    /**
+     * The GIF selection the stage should play, as a replay key.
+     *
+     * Picking a GIF while the style is already CUSTOM_GIF changes only the
+     * selection, not the style the effect was keyed on, so a replay fired at
+     * tap time started on the previous figure and nothing restarted it when
+     * the new selection landed. Keying the effect on the selection too makes
+     * the landing itself the replay.
+     */
+    gifSelection: RefreshGifSelection? = null
 ) {
     val pull = remember(style) { Animatable(0f) }
     var refreshing by remember(style) { mutableStateOf(false) }
     val resumed = rememberIsResumed()
     val instant = ExpressiveMotion.speed == MotionStyle.INSTANT
 
-    LaunchedEffect(style, run, resumed, instant) {
+    LaunchedEffect(style, run, resumed, instant, gifSelection) {
         if (!resumed) return@LaunchedEffect
         // No `finally` resetting the driver: this effect is cancelled either
         // when the card leaves the composition - whose state dies with it -
@@ -151,7 +163,7 @@ internal fun RefreshAnimationPreview(
             modifier = Modifier.padding(
                 start = 16.dp,
                 end = 16.dp,
-                top = IndicatorTravel + PREVIEW_TOP_MARGIN,
+                top = INDICATOR_TRAVEL + PREVIEW_TOP_MARGIN,
                 bottom = 14.dp
             ),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -168,7 +180,7 @@ internal fun RefreshAnimationPreview(
                     // up with. It also gives the stage its height: the pill
                     // is a child of the box, cannot be taller than the rows
                     // below it, and so cannot clip the overshoot.
-                    Spacer(modifier = Modifier.height(IndicatorTravel))
+                    Spacer(modifier = Modifier.height(INDICATOR_TRAVEL))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.72f)
@@ -212,7 +224,7 @@ internal fun RefreshAnimationPreview(
                     style = style,
                     progress = { pull.value },
                     isRefreshing = refreshing,
-                    travel = IndicatorTravel,
+                    travel = INDICATOR_TRAVEL,
                     customGifScale = customGifScale,
                     modifier = Modifier.testTag("refresh_animation_pill")
                 )
@@ -223,14 +235,6 @@ internal fun RefreshAnimationPreview(
 
 /** How far past the threshold the stage's finger goes before it lets go. */
 private const val PREVIEW_OVERSHOOT = 0.22f
-
-/**
- * The pill's own height, which is the travel the real indicator uses. Kept
- * equal to `INDICATOR_SIZE` in `AniSequelPullToRefresh.kt` by hand rather
- * than made public: the stage is the one other host, and a second public
- * constant for one number invites a third.
- */
-private val IndicatorTravel = 48.dp
 
 private val PREVIEW_TOP_MARGIN = 8.dp
 private const val PREVIEW_REST_MILLIS = 350L

@@ -29,6 +29,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.domain.ui.LibraryViewMode
+import com.anisequel.ui.components.cards.ListOwner
+import com.anisequel.ui.components.cards.libraryRating
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 
 /**
@@ -78,7 +80,7 @@ internal fun LibraryViewPreview(
                 .testTag("library_view_preview")
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                LibraryPreviewHeader(mode)
+                LibraryPreviewHeader(mode, sample = previewIsSample(entries))
                 Spacer(modifier = Modifier.height(8.dp))
                 Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     Crossfade(
@@ -87,21 +89,29 @@ internal fun LibraryViewPreview(
                         label = "library_view_preview_mode"
                     ) { current ->
                         when (current) {
-                            // The caption flag is the mode's own answer, not a copy
-                            // written here: the Compact grid used to draw without
-                            // the names the Library prints under it, so the reader
-                            // choosing it was shown a caption-free page that does
-                            // not exist. See `LibraryViewMode.showsCaption`.
-                            LibraryViewMode.GRID -> MiniGrid(entries, 3, current.showsCaption)
-                            LibraryViewMode.COMPACT -> MiniGrid(entries, 4, current.showsCaption)
+                            // The caption flag and the column count are the mode's
+                            // own answers, not copies written here: the Compact
+                            // grid used to draw without the names the Library
+                            // prints under it (and every count below was a literal
+                            // that would have silently survived a change to
+                            // `LibraryViewMode.columns`). See `LibraryViewMode`.
+                            LibraryViewMode.GRID,
+                            LibraryViewMode.COMPACT,
+                            LibraryViewMode.CARDS,
+                            LibraryViewMode.SHELF -> MiniGrid(
+                                entries,
+                                current.columns,
+                                current.showsCaption
+                            )
                             LibraryViewMode.LIST -> MiniList(entries)
                             LibraryViewMode.GROUPED -> MiniGrouped(entries)
-                            LibraryViewMode.CARDS -> MiniGrid(entries, 2, current.showsCaption)
-                            LibraryViewMode.SHELF -> MiniGrid(entries, 5, current.showsCaption)
                             LibraryViewMode.TABLE -> MiniTable(entries)
-                            LibraryViewMode.COVERS -> MiniCoverWall(entries)
-                            LibraryViewMode.MOSAIC -> MiniMosaic(entries)
-                            LibraryViewMode.GROUPED_COVERS -> MiniGroupedCovers(entries)
+                            LibraryViewMode.COVERS -> MiniCoverWall(entries, current.columns)
+                            LibraryViewMode.MOSAIC -> MiniMosaic(entries, current.columns)
+                            LibraryViewMode.GROUPED_COVERS -> MiniGroupedCovers(
+                                entries,
+                                current.columns
+                            )
                             LibraryViewMode.SPOTLIGHT -> MiniSpotlight(entries)
                         }
                     }
@@ -119,7 +129,7 @@ internal fun LibraryViewPreview(
  * across" is the number the reader would use to describe it.
  */
 @Composable
-private fun LibraryPreviewHeader(mode: LibraryViewMode) {
+private fun LibraryPreviewHeader(mode: LibraryViewMode, sample: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -133,7 +143,10 @@ private fun LibraryPreviewHeader(mode: LibraryViewMode) {
                 maxLines = 1
             )
             Text(
-                text = "Preview of your library",
+                // Samples are labelled as samples. With no library behind the
+                // preview the covers are stand-ins, and saying "your library"
+                // over them was the one dishonest line in this frame.
+                text = if (sample) "Sample covers" else "Preview of your library",
                 style = miniCaptionStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1
@@ -184,13 +197,17 @@ private fun MiniGrid(entries: List<MediaListEntryItem>, columns: Int, showTitle:
                         entry = entry,
                         modifier = Modifier.fillMaxWidth().aspectRatio(0.68f)
                     )
-                    if (entry != null) MiniProgressPill(
-                        progress = index + 1,
-                        total = 24,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(3.dp)
-                    )
+                    // The entry's own progress, in the Library's own wording:
+                    // the pill used to print `index + 1 of 24`, a number off the
+                    // slot rather than the title, on every cover in every mode.
+                    previewProgressLabel(entry)?.let { label ->
+                        MiniProgressPill(
+                            label = label,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(3.dp)
+                        )
+                    }
                 }
                 if (showTitle) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -203,7 +220,7 @@ private fun MiniGrid(entries: List<MediaListEntryItem>, columns: Int, showTitle:
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (entry == null) "" else "Watching \u00b7 ${index + 1} of 24",
+                        text = previewEntryMeta(entry) ?: "",
                         style = miniCaptionStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
@@ -217,18 +234,19 @@ private fun MiniGrid(entries: List<MediaListEntryItem>, columns: Int, showTitle:
 /**
  * The progress capsule a real poster wears, drawn at the size a preview can read.
  *
- * `"12 | 24"` and `primaryContainer` are `NovaProgressPill`'s own answer, not a
- * second badge invented here - the previews used to print a plain `"4/24"` on a
- * scrim, which is a different mark from the one the Library draws.
+ * `primaryContainer` is `NovaProgressPill`'s own tone, not a second badge invented
+ * here - the previews used to print a plain `"4/24"` on a scrim, which is a
+ * different mark from the one the Library draws. The label itself is the entry's
+ * own (`libraryProgressLabel`), handed in by the caller: this mini only draws it.
+ * Internal so the Nova shelf thumbs in `InterfaceNovaHome` wear the same pill.
  */
 @Composable
-private fun MiniProgressPill(
-    progress: Int,
-    total: Int,
+internal fun MiniProgressPill(
+    label: String,
     modifier: Modifier = Modifier
 ) {
     Text(
-        text = "$progress | $total",
+        text = label,
         style = miniCaptionStyle(),
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -247,23 +265,33 @@ private fun MiniProgressPill(
  * the choice is "a list with sections" rather than "another density of grid". The
  * preview box is too short for all six statuses, and showing the first two is exactly
  * what the first screen of the real list does.
+ *
+ * The headings are the statuses the drawn entries actually carry, counted off
+ * those entries: this used to print "Watching · 2" and "Completed · 2" whatever
+ * the entries were, and file the first four entries under them by position.
+ * Entries with no status (the samples) form one unlabelled-by-status group
+ * rather than borrowing a status name.
  */
 @Composable
 private fun MiniGrouped(entries: List<MediaListEntryItem>) {
+    val groups = previewGroups(entries)
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        listOf("Watching", "Completed").forEachIndexed { groupIndex, heading ->
+        groups.forEachIndexed { groupIndex, (heading, group) ->
             Text(
-                text = "$heading \u00b7 2".uppercase(),
+                text = "$heading \u00b7 ${group.size}".uppercase(),
                 style = miniCaptionStyle(),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = if (groupIndex == 0) 0.dp else 2.dp)
             )
-            repeat(2) { rowIndex ->
-                val entry = previewEntry(entries, groupIndex * 2 + rowIndex)
+            // One group only when every drawn entry shares a status: show
+            // four of its rows then, or the frame is half empty under one
+            // heading - the sparse half-empty miniature this replaced had
+            // invented a second heading to fill it.
+            group.take(if (groups.size == 1) 4 else 2).forEach { entry ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -286,7 +314,7 @@ private fun MiniGrouped(entries: List<MediaListEntryItem>) {
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (entry == null) "" else "Episode ${rowIndex * 6 + 4} of 24",
+                            text = previewEntryMeta(entry) ?: "",
                             style = miniCaptionStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
@@ -296,6 +324,22 @@ private fun MiniGrouped(entries: List<MediaListEntryItem>) {
             }
         }
     }
+}
+
+/**
+ * The drawn entries grouped by their own status, first two groups shown.
+ *
+ * Shared by the two grouped minis so they cannot disagree about what a group
+ * is. The fallback heading for entries with no recorded status is the honest
+ * "Your titles" - the same words the card-design preview uses for the same
+ * reason (a handful of recent entries is not a status group).
+ */
+internal fun previewGroups(
+    entries: List<MediaListEntryItem>
+): List<Pair<String, List<MediaListEntryItem>>> {
+    val source = previewSourceEntries(entries)
+    val byStatus = source.groupBy { previewStatusWord(it) ?: "Your titles" }
+    return byStatus.entries.take(2).map { (heading, group) -> heading to group }
 }
 
 /**
@@ -334,6 +378,7 @@ private fun MiniTable(entries: List<MediaListEntryItem>) {
             )
         }
         repeat(3) { index ->
+            val entry = previewEntry(entries, index)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -343,11 +388,11 @@ private fun MiniTable(entries: List<MediaListEntryItem>) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MiniCover(
-                    entry = previewEntry(entries, index),
+                    entry = entry,
                     modifier = Modifier.width(28.dp).fillMaxHeight()
                 )
                 Text(
-                    text = previewTitle(previewEntry(entries, index)),
+                    text = previewTitle(entry),
                     style = miniCaptionStyle(),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -357,13 +402,16 @@ private fun MiniTable(entries: List<MediaListEntryItem>) {
                         .weight(1f)
                         .padding(horizontal = 7.dp)
                 )
+                // The entry's own progress and score, in the Library's wording.
+                // These columns used to print `index`-derived fiction (`12/24`,
+                // `88%`, `83%`...), so the table previewed numbers no row held.
                 Text(
-                    text = if (previewEntry(entries, index) == null) "" else "${index * 6 + 12}/24",
+                    text = previewProgressLabel(entry) ?: "",
                     style = miniCaptionStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = if (previewEntry(entries, index) == null) "" else "${88 - index * 5}%",
+                    text = entry?.let { libraryRating(it, ListOwner.MINE)?.label } ?: "",
                     style = miniCaptionStyle(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -374,27 +422,28 @@ private fun MiniTable(entries: List<MediaListEntryItem>) {
     }
 }
 
-/** Three caption-free covers, the cover wall's whole argument. */
+/** Caption-free covers at the mode's own column count: the wall's whole argument. */
 @Composable
-private fun MiniCoverWall(entries: List<MediaListEntryItem>) {
+private fun MiniCoverWall(entries: List<MediaListEntryItem>, columns: Int) {
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        repeat(3) { index ->
+        repeat(columns) { index ->
             val entry = previewEntry(entries, index)
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 MiniCover(
                     entry = entry,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (entry != null) MiniProgressPill(
-                    progress = (index + 1) * 4,
-                    total = 24,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(4.dp)
-                )
+                previewProgressLabel(entry)?.let { label ->
+                    MiniProgressPill(
+                        label = label,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(4.dp)
+                    )
+                }
             }
         }
     }
@@ -436,14 +485,11 @@ private fun MiniList(entries: List<MediaListEntryItem>) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    // The entry's own status and progress. This line used to be
+                    // chosen by slot index, so row two always read "Completed"
+                    // and row one always read "episode 12" whatever was drawn.
                     Text(
-                        text = if (entry == null) {
-                            ""
-                        } else if (index == 0) {
-                            "Watching \u00b7 episode 12 of 24"
-                        } else {
-                            "Completed \u00b7 ${88 - index * 5}%"
-                        },
+                        text = previewEntryMeta(entry) ?: "",
                         style = miniCaptionStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
@@ -462,7 +508,7 @@ private fun MiniList(entries: List<MediaListEntryItem>) {
  * rhythm twice.
  */
 @Composable
-private fun MiniMosaic(entries: List<MediaListEntryItem>) {
+private fun MiniMosaic(entries: List<MediaListEntryItem>, columns: Int) {
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -475,17 +521,19 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>) {
                     .clipToBounds()
                     .clip(RoundedCornerShape(10.dp))
             ) {
+                val hero = previewEntry(entries, 0)
                 MiniCover(
-                    entry = previewEntry(entries, 0),
+                    entry = hero,
                     modifier = Modifier.fillMaxWidth().aspectRatio(1.55f)
                 )
-                MiniProgressPill(
-                    progress = 12,
-                    total = 24,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(4.dp)
-                )
+                previewProgressLabel(hero)?.let { label ->
+                    MiniProgressPill(
+                        label = label,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(4.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(3.dp))
             // The hero is a card too: the Library prints its name and its status
@@ -501,7 +549,7 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>) {
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Watching \u00b7 12 of 24",
+                text = previewEntryMeta(previewEntry(entries, 0)) ?: "",
                 style = miniCaptionStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1
@@ -511,7 +559,7 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>) {
             modifier = Modifier.fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            repeat(2) { index ->
+            repeat(columns) { index ->
                 val entry = previewEntry(entries, index + 1)
                 Column(modifier = Modifier.weight(1f)) {
                     Box(
@@ -524,13 +572,14 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>) {
                             entry = entry,
                             modifier = Modifier.fillMaxWidth().aspectRatio(0.68f)
                         )
-                        if (entry != null) MiniProgressPill(
-                            progress = index + 4,
-                            total = 24,
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(3.dp)
-                        )
+                        previewProgressLabel(entry)?.let { label ->
+                            MiniProgressPill(
+                                label = label,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(3.dp)
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
@@ -552,14 +601,19 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>) {
  *
  * Two headings with one row each rather than one heading with two: the mode's whole
  * claim is that the wall is *sorted*, and a single section cannot show that.
+ *
+ * The headings, counts and rows are the drawn entries grouped by their own
+ * status (see [previewGroups]): this used to print "Watching"/"Completed" with
+ * a hard-coded count of 3 and file entries under them by position.
  */
 @Composable
-private fun MiniGroupedCovers(entries: List<MediaListEntryItem>) {
+private fun MiniGroupedCovers(entries: List<MediaListEntryItem>, columns: Int) {
+    val groups = previewGroups(entries)
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        listOf("Watching", "Completed").forEachIndexed { groupIndex, heading ->
+        groups.forEachIndexed { _, (heading, group) ->
             // The heading carries the count, and the pill is the app's own tone:
             // `LibraryGroupHeading` draws both, so a preview without the number
             // was showing a heading the Library never prints.
@@ -574,7 +628,7 @@ private fun MiniGroupedCovers(entries: List<MediaListEntryItem>) {
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "3",
+                    text = group.size.toString(),
                     style = miniCaptionStyle(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -589,8 +643,8 @@ private fun MiniGroupedCovers(entries: List<MediaListEntryItem>) {
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                repeat(3) { index ->
-                    val entry = previewEntry(entries, groupIndex * 3 + index)
+                repeat(columns) { index ->
+                    val entry = group.getOrNull(index)
                     Column(modifier = Modifier.weight(1f)) {
                         Box(
                             modifier = Modifier
@@ -602,21 +656,20 @@ private fun MiniGroupedCovers(entries: List<MediaListEntryItem>) {
                                 entry = entry,
                                 modifier = Modifier.fillMaxWidth().aspectRatio(0.68f)
                             )
-                            if (entry != null) MiniProgressPill(
-                                progress = groupIndex * 6 + index + 4,
-                                total = 24,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(3.dp)
-                            )
+                            previewProgressLabel(entry)?.let { label ->
+                                MiniProgressPill(
+                                    label = label,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(3.dp)
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(3.dp))
                         // Grouped covers is a poster grid, not a wall: the Library
                         // prints a name under every cover in this mode.
                         Text(
-                            text = previewTitle(
-                                previewEntry(entries, groupIndex * 3 + index)
-                            ),
+                            text = previewTitle(entry),
                             style = miniCaptionStyle(),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -651,13 +704,14 @@ private fun MiniSpotlight(entries: List<MediaListEntryItem>) {
                 entry = entry,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1.55f)
             )
-            MiniProgressPill(
-                progress = 12,
-                total = 24,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(4.dp)
-            )
+            previewProgressLabel(entry)?.let { label ->
+                MiniProgressPill(
+                    label = label,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                )
+            }
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -669,7 +723,7 @@ private fun MiniSpotlight(entries: List<MediaListEntryItem>) {
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = "Watching \u00b7 episode 12 of 24",
+            text = previewEntryMeta(entry) ?: "",
             style = miniCaptionStyle(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1

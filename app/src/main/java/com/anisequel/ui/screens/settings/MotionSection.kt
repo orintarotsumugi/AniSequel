@@ -109,6 +109,13 @@ internal fun MotionSection(
     settings: ThemeSettings,
     scope: CoroutineScope
 ) {
+    // Every chip tap replays the stage, including the already-selected style:
+    // the refresh stage learned this the hard way, when a first tap on a style
+    // whose one-shot sample had already played unseen below the fold showed
+    // nothing. This picker had no replay counter at all, so re-tapping the
+    // current style - the natural "play that again" gesture - was a no-op.
+    var previewRun by remember { mutableIntStateOf(0) }
+
     SectionCard(
         // The screen's header already says "Motion"; this card is about which feel.
         title = "Style and sample",
@@ -118,7 +125,7 @@ internal fun MotionSection(
         iconContent = MaterialTheme.colorScheme.onTertiaryContainer,
         iconShape = expressiveShape(ExpressiveShapes.flower)
     ) {
-        MotionSample(style = settings.motionStyle)
+        MotionSample(style = settings.motionStyle, run = previewRun)
         Spacer(modifier = Modifier.height(10.dp))
 
         // A wrapping row rather than a horizontally scrolling one: the scrolling
@@ -148,6 +155,7 @@ internal fun MotionSection(
                         if (style != settings.motionStyle) {
                             scope.launch { themePreferences.setMotionStyle(style) }
                         }
+                        previewRun++
                     },
                     testTag = "motion_style_${style.storageValue}",
                     onClickLabel = "Use the ${style.displayName} motion style"
@@ -211,8 +219,9 @@ internal fun MotionSection(
  * that never stops is a screen that never settles.
  */
 @Composable
-internal fun MotionSample(style: MotionStyle) {
+internal fun MotionSample(style: MotionStyle, run: Int = 0) {
     var replay by remember(style) { mutableIntStateOf(0) }
+    val resumed = rememberIsResumed()
 
     // Two drivers rather than one: the travel and the press are two springs with
     // different jobs, and a single progress value could only ever approximate one of
@@ -220,7 +229,12 @@ internal fun MotionSample(style: MotionStyle) {
     val travel = remember(style) { Animatable(0f) }
     val press = remember(style) { Animatable(1f) }
 
-    LaunchedEffect(style, replay) {
+    // Gated on resumed like the refresh stage: a sample that plays out while
+    // the app is backgrounded (or before the reader has scrolled it into view
+    // and back) spends its one showing on nobody. The counter restarts it
+    // when the reader returns, because `resumed` is a key.
+    LaunchedEffect(style, replay, run, resumed) {
+        if (!resumed) return@LaunchedEffect
         press.snapTo(1f)
         travel.snapTo(0f)
         // The token is the preview: INSTANT snaps, SMOOTH arrives clean, SNAPPY is

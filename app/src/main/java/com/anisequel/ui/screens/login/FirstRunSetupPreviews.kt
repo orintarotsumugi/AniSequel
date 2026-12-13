@@ -151,7 +151,12 @@ internal fun SetupJokePreview(draft: SetupDraft) {
     }
 }
 
-/** The actual bottom bar with the draft shortcut tabs on it. */
+/**
+ * The actual bottom bar with the draft shortcut tabs on it, its header carrying
+ * the matching top-bar shortcuts. One draft choice writes both surfaces (see
+ * the finish path), so the preview shows both halves: the page is titled for
+ * the shortcuts, and a bottom bar alone was only half the answer it writes.
+ */
 @Composable
 internal fun SetupShortcutPreview(draft: SetupDraft) {
     SetupLiveTheme(draft) {
@@ -160,7 +165,9 @@ internal fun SetupShortcutPreview(draft: SetupDraft) {
             tabs = enabledMainTabs(
                 tierListTab = draft.tiersShortcut,
                 searchTab = draft.searchShortcut
-            )
+            ),
+            showSearchShortcut = draft.searchShortcut,
+            showTierShortcut = draft.tiersShortcut
         )
     }
 }

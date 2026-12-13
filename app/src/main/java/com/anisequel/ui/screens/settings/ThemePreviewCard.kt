@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.theme.AniSequelTheme
+import com.anisequel.ui.theme.LocalAppDarkTheme
 import com.anisequel.ui.theme.StatusColors
 import com.anisequel.ui.theme.ThemePalette
 
@@ -73,8 +75,13 @@ fun ThemePreviewCard(
     themeSettings: ThemeSettings,
     modifier: Modifier = Modifier
 ) {
-    var isPlanned by remember { mutableStateOf(false) }
-    var isWatching by remember { mutableStateOf(false) }
+    // Saveable, like the shelf state around this card: the Theme shelf and its
+    // sub-pages are separate compositions under a SaveableStateHolder, which
+    // only preserves saveable state. Plain `remember` reset both mock toggles
+    // every time the reader opened a part and came back - the sample forgot
+    // what its own buttons had just shown.
+    var isPlanned by rememberSaveable { mutableStateOf(false) }
+    var isWatching by rememberSaveable { mutableStateOf(false) }
 
     val statusColors = AniSequelTheme.statusColors
     // Ordered the way `AniSequelTheme` resolves the scheme, so this names the colour
@@ -146,7 +153,16 @@ fun ThemePreviewCard(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(Color.Black.copy(alpha = 0.16f))
+                        // The scrim is keyed to the resolved mode, not a flat
+                        // 0.16: in a light scheme the tertiary stop is a pale
+                        // pastel, and white title/body text over it at 0.16
+                        // measured well under readable contrast. The dark
+                        // scheme keeps the lighter touch it never needed more of.
+                        .background(
+                            Color.Black.copy(
+                                alpha = if (LocalAppDarkTheme.current) 0.16f else 0.34f
+                            )
+                        )
                 )
                 Row(
                     modifier = Modifier
