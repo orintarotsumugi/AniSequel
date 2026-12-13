@@ -31,8 +31,11 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.data.repository.RefreshInterval
 import com.anisequel.data.repository.ThemeMode
+import com.anisequel.domain.card.CardDesign
+import com.anisequel.domain.card.MediaCardStyle
 import com.anisequel.domain.jokes.JokeFrequency
 import com.anisequel.domain.ui.DisplayDpi
+import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.domain.ui.UiSize
 import com.anisequel.ui.components.AppVectorIcons
@@ -44,19 +47,60 @@ import com.anisequel.ui.screens.settings.SwitchRow
 import com.anisequel.ui.screens.settings.motionDescription
 import com.anisequel.ui.theme.rememberDeviceDensityDpi
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** The wizard's choices, bundled so one page can receive all of them in one value. */
 internal data class SetupDraft(
     val displayDpi: Int,
     val posterSource: String,
     val theme: String,
+    val useDynamicColor: Boolean,
+    val fontScale: Float,
     val retainAnimeColor: Boolean,
     val motion: String,
     val jokesEnabled: Boolean,
     val jokeFrequency: String,
     val refreshInterval: String,
     val searchShortcut: Boolean,
-    val tiersShortcut: Boolean
+    val tiersShortcut: Boolean,
+    val searchAnimeEnabled: Boolean,
+    val searchMangaEnabled: Boolean,
+    val notificationsTopBar: Boolean,
+    /**
+     * Stored appearance the walk does not edit, carried so the previews draw
+     * the reader's actual palette/font instead of the shipped defaults.
+     * Not written by the save path - onboarding has no control for these.
+     */
+    val previewTheme: SetupPreviewTheme,
+    /** The stored card look, likewise preview-only (see [previewTheme]). */
+    val cardStyle: MediaCardStyle,
+    val cardDesign: CardDesign,
+    val libraryView: LibraryViewMode
+)
+
+/**
+ * The stored theme context the previews render inside. See [SetupDraft].
+ */
+internal data class SetupPreviewTheme(
+    val paletteId: String,
+    val trueBlack: Boolean,
+    val systemFontStorage: String,
+    val customFontPath: String?,
+    val customFontBoldPath: String?
+)
+
+/**
+ * The text-size stops offered on the Size page, beside the density presets.
+ *
+ * Three named stops rather than the Settings slider: the walk asks "comfortable
+ * or not", Settings asks for a number. The store clamps to 75-175% on write, so
+ * a value from a previous slider session simply selects no chip and is shown
+ * as a percentage.
+ */
+private val TEXT_SIZE_OPTIONS: List<Pair<Float, String>> = listOf(
+    0.9f to "Small",
+    1f to "Default",
+    1.15f to "Large"
 )
 
 /**
@@ -134,6 +178,29 @@ internal fun SetupStepChoices(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Text size",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            ChoiceChips(
+                values = TEXT_SIZE_OPTIONS.map { option ->
+                    option.first.toString() to option.second
+                },
+                selected = draft.fontScale.toString(),
+                onSelect = { onDraftChange(draft.copy(fontScale = it.toFloat())) },
+                tag = "onboarding_font_scale"
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "${(draft.fontScale * 100).roundToInt()}% text. The sample " +
+                    "above is drawn at this size; fine-tune the slider later in " +
+                    "Settings > Type & display.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         2 -> SectionCard(
             title = "Poster art",
@@ -186,6 +253,15 @@ internal fun SetupStepChoices(
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            SwitchRow(
+                title = "Material You",
+                subtitle = "Colour the app from your wallpaper. Off keeps " +
+                    "AniSequel's own palette, whatever the wallpaper is.",
+                checked = draft.useDynamicColor,
+                onCheckedChange = { onDraftChange(draft.copy(useDynamicColor = it)) },
+                modifier = Modifier.testTag("onboarding_dynamic_color")
             )
         }
         4 -> SectionCard(
@@ -320,6 +396,37 @@ internal fun SetupStepChoices(
                 checked = draft.tiersShortcut,
                 onCheckedChange = { onDraftChange(draft.copy(tiersShortcut = it)) },
                 modifier = Modifier.testTag("onboarding_tiers_shortcut")
+            )
+            if (draft.searchShortcut) {
+                Spacer(modifier = Modifier.height(8.dp))
+                SwitchRow(
+                    title = "Search answers with anime",
+                    subtitle = "Let catalogue search include anime results.",
+                    checked = draft.searchAnimeEnabled,
+                    onCheckedChange = {
+                        onDraftChange(draft.copy(searchAnimeEnabled = it))
+                    },
+                    modifier = Modifier.testTag("onboarding_search_anime")
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SwitchRow(
+                    title = "Search answers with manga",
+                    subtitle = "Let catalogue search include manga results. " +
+                        "Both off hides the Search tab, as in Settings.",
+                    checked = draft.searchMangaEnabled,
+                    onCheckedChange = {
+                        onDraftChange(draft.copy(searchMangaEnabled = it))
+                    },
+                    modifier = Modifier.testTag("onboarding_search_manga")
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            SwitchRow(
+                title = "Notification bell",
+                subtitle = "Show the inbox bell in the top bar.",
+                checked = draft.notificationsTopBar,
+                onCheckedChange = { onDraftChange(draft.copy(notificationsTopBar = it)) },
+                modifier = Modifier.testTag("onboarding_notifications_top_bar")
             )
         }
         9 -> BackupRestoreCard(onRestoreApplied = onBackupRestored)
