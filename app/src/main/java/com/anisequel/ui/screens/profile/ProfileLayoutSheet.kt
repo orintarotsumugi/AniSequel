@@ -31,6 +31,7 @@ import com.anisequel.domain.profile.ProfileBannerShape
 import com.anisequel.domain.profile.ProfileLayout
 import com.anisequel.domain.profile.ProfileSection
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.expressive.ExpressivePolygonSegmentedBar
 import com.anisequel.ui.components.expressive.SegmentedOption
 
@@ -63,8 +64,14 @@ internal fun ProfileLayoutSheet(
     onReset: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    // Handed its state like every other sheet: omitted, `ModalBottomSheet` uses
+    // Material's default, which keeps a `PartiallyExpanded` stop — a half-open
+    // layout editor with its bottom rows clipped, over a scrollable column it
+    // then fights. `rememberFullHeightSheetState` is Hidden/Expanded only.
+    val sheetState = rememberFullHeightSheetState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(

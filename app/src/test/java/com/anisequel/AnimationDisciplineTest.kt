@@ -462,6 +462,156 @@ class AnimationDisciplineTest {
         )
     }
 
+    /**
+     * A cancelled deck swipe settles through the animated fraction, and a
+     * spatial spring's overshoot takes that fraction past 1 — the card swings
+     * through rest to the opposite side before settling. On the default
+     * CHILL style `FastSpatial` is bouncy, so this was the default feel of
+     * every abandoned swipe. The effects token cannot overshoot, which is
+     * why `QuickAddGestures`' settle already rides it.
+     */
+    @Test
+    fun `a cancelled deck swipe settles on the effects spring`() {
+        val code = ui("screens/nextup/NextUpDeck.kt")
+        val settle = code.substringAfter("fun settle()")
+            .substringBefore("detectDragGestures(")
+
+        assertTrue(
+            "the settle must ride the non-overshooting effects token",
+            settle.contains("ExpressiveMotion.FastEffects")
+        )
+        assertFalse(
+            "a spatial settle overshoots the fraction past rest",
+            settle.contains("ExpressiveMotion.FastSpatial")
+        )
+    }
+
+    /**
+     * A sheet handed no `sheetState` gets Material's default, which keeps a
+     * `PartiallyExpanded` stop — half-open, with clipped content, over a
+     * scrollable it then fights. Every sheet in this app wants the
+     * Hidden/Expanded pair `rememberFullHeightSheetState` publishes; the
+     * tier board's sheets are the outstanding exception, excluded here until
+     * their own pass gives them states too.
+     */
+    @Test
+    fun `every sheet outside the tier board is handed its state`() {
+        val tierBoardSheets = setOf(
+            "TierBoardSheets.kt",
+            "TierBoardFilterSheet.kt",
+            "TierBoardZoomSheet.kt",
+            "TierPlacementSheets.kt"
+        )
+        val offenders = mutableListOf<String>()
+        File(root, "app/src/main/java/com/anisequel/ui").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.name !in tierBoardSheets }
+            .forEach { file ->
+                val lines = codeOnly(file.readText()).lines()
+                lines.forEachIndexed { index, line ->
+                    if (!line.contains("ModalBottomSheet(")) return@forEachIndexed
+                    val window = lines
+                        .subList(index, minOf(index + 6, lines.size))
+                        .joinToString("\n")
+                    if (!window.contains("sheetState =")) {
+                        offenders += "${file.name}:${index + 1}"
+                    }
+                }
+            }
+
+        assertTrue(
+            "ModalBottomSheet without a sheetState at $offenders. Pass " +
+                "rememberFullHeightSheetState() — the default state keeps a " +
+                "PartiallyExpanded stop."
+            ,
+            offenders.isEmpty()
+        )
+    }
+
+    /**
+     * A composer reopened while its successful-post hide is still travelling
+     * cancelled that hide mid-offset (the hide effect's key changed), and
+     * nothing called `show()` — `ModalBottomSheet` only auto-shows on first
+     * composition, and this sheet never unmounted, so it stranded half-sunken.
+     */
+    @Test
+    fun `a reopened composer cancels its own hide`() {
+        val code = ui("screens/profile/ActivityComposerSheet.kt")
+
+        assertTrue(
+            "the reopen must re-show when the sheet's target is Hidden",
+            code.contains("sheetState.targetValue == SheetValue.Hidden") &&
+                code.contains("sheetState.show()")
+        )
+    }
+
+    /**
+     * The detail entrance had no closing guard: an entrance released in the
+     * same frame as the close could cancel the exit's `coroutineScope` — and
+     * `onDismissed` with it — leaving a latched `closing` that no second tap
+     * could retry. Today that was saved only by effect launch order.
+     */
+    @Test
+    fun `the detail entrance stands down while the sheet is closing`() {
+        val entrance = ui("components/detail/SequelDetailEntrance.kt")
+        val flight = ui("components/detail/DetailCoverFlight.kt")
+
+        assertTrue(
+            "closing must be an entrance-effect key, so the close cancels the spring",
+            entrance.contains("LaunchedEffect(entrance, released, closing)")
+        )
+        assertTrue(
+            "the flight must not release the entrance into a closing sheet",
+            flight.contains("if (!closing) entranceReleased.value = true")
+        )
+    }
+
+    /**
+     * The gallery frame was published on every layout of the current page, so
+     * a swipe wrote snapshot state (and relaunched the reveal effect) per
+     * frame from the outgoing page's moving bounds, and a close started
+     * mid-swipe captured that moving rect as its flight target.
+     */
+    @Test
+    fun `the gallery frame is not published mid-swipe`() {
+        val code = ui("components/detail/FullScreenCoverViewer.kt")
+
+        assertTrue(
+            "frame reporting must stand down while the pager is scrolling",
+            code.contains("!pagerState.isScrollInProgress")
+        )
+    }
+
+    /**
+     * The entry overlay settled by release fraction alone: a hard downward
+     * flick released above the peek band snapped back open, and a cancelled
+     * drag at the peek forgot the peek entirely. Velocity decides flicks,
+     * and a cancel returns to the last chosen stop.
+     */
+    @Test
+    fun `the entry overlay settles by velocity and returns to its stop`() {
+        val code = ui("components/detail/SequelDetailPage.kt")
+
+        assertTrue(code.contains("dragVelocity"))
+        assertTrue(code.contains("ENTRY_SHEET_FLING_PER_SECOND"))
+        assertTrue(code.contains("restingStop"))
+    }
+
+    /**
+     * An `AnimatedVisibility` keeps its content composed — and hit-testable —
+     * until the exit settles, so the leaving main bar answered taps and
+     * hold-swipes on its way down unless its input follows the same flag
+     * that drives the exit.
+     */
+    @Test
+    fun `a leaving main bar takes no input`() {
+        val code = ui("navigation/MainChrome.kt")
+
+        assertTrue(
+            "the bar's interactivity must follow its visibility flag",
+            code.contains("interactive = barVisible")
+        )
+    }
+
     private fun codeOnly(text: String): String =
         text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
 

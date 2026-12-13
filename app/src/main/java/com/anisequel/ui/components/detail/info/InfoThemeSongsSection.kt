@@ -263,7 +263,11 @@ private fun ThemeSongsRail(
                     animationSpec = ExpressiveMotion.FastSpatialOffset
                 ) { width -> -direction * width / 3 } +
                 fadeOut(animationSpec = ExpressiveMotion.FastEffects)
-            ).using(SizeTransform(clip = false))
+            // Token spec for the same reason as the browser sheet's swap: the
+            // default `SizeTransform` spec ignores the motion style entirely.
+            ).using(SizeTransform(clip = false) { _, _ ->
+                ExpressiveMotion.FastSpatialSize
+            })
         },
         label = "theme_song_filter",
         modifier = Modifier.fillMaxWidth()

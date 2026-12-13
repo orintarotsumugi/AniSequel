@@ -263,7 +263,26 @@ internal fun ActivityComposerSheetHost(activityViewModel: UserActivityViewModel)
             if (sheetState.currentValue != SheetValue.Hidden) {
                 sheetState.hide()
             }
+            // Reached only when the hide above was not cancelled — a reopen
+            // during it cancels this effect at `hide()` and leaves `shown`
+            // holding the new composer the sync write above already set.
             shown = null
+        }
+    }
+    // Keyed on the boolean, not the composer instance — deliberately separate
+    // from the effect above. A draft write mints a new `ComposerState` per
+    // keystroke, so an effect keyed on `composer` relaunches per keystroke;
+    // had this `show()` lived there, the first keystroke after a reopen would
+    // have cancelled a show still in flight, stranding the sheet mid-opening
+    // with `targetValue` already Expanded so nothing ever re-showed it.
+    // Reopened while the previous hide is still travelling (or the first
+    // mount, whose target starts Hidden), `show()` cancels that hide and
+    // animates back from wherever it caught it — without it, the cancelled
+    // hide left the sheet stranded between anchors, because `ModalBottomSheet`
+    // only auto-shows on its *first* composition and this sheet never unmounted.
+    LaunchedEffect(composer != null) {
+        if (composer != null && sheetState.targetValue == SheetValue.Hidden) {
+            sheetState.show()
         }
     }
     val state = shown ?: return

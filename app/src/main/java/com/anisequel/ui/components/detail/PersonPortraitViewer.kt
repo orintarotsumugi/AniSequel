@@ -44,6 +44,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import coil.compose.AsyncImage
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.theme.DialogImmersiveEffect
 import com.anisequel.ui.theme.LocalImmersiveMode
@@ -149,7 +150,7 @@ internal fun PersonPortraitViewer(
                     .pointerInput(zoom) {
                         detectTapGestures(
                             onTap = {
-                                if (zoom.isZoomed) zoom.reset() else chromeShown = !chromeShown
+                                if (zoom.isZoomed) zoom.animateReset(zoomScope) else chromeShown = !chromeShown
                             },
                             onDoubleTap = { zoom.animateDoubleTap(zoomScope) }
                         )
@@ -170,10 +171,14 @@ internal fun PersonPortraitViewer(
                     }
             )
 
+            // The motion tokens, not the defaults: a bare `fadeIn()`/`fadeOut()`
+            // ignores the reader's Motion style, so `INSTANT` still animated this
+            // chrome — the same miss `CoverViewerDetails`' disclosure was fixed
+            // for and `AnimationWiringTest` pins there.
             AnimatedVisibility(
                 visible = chromeShown,
-                enter = fadeIn(),
-                exit = fadeOut()
+                enter = fadeIn(ExpressiveMotion.FastEffects),
+                exit = fadeOut(ExpressiveMotion.FastEffects)
             ) {
                 Column(
                     modifier = Modifier
