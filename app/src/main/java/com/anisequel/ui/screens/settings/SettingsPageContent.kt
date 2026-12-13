@@ -94,6 +94,7 @@ internal fun SettingsPageContent(
         SettingsPage.UI -> InterfaceTab(
             themePreferences = themePreferences,
             interfacePreferences = interfacePreferences,
+            refreshIntervalPreferences = refreshIntervalPreferences,
             quickAddPreferences = quickAddPreferences,
             pageTitle = page.title,
             pageSubtitle = page.subtitle,

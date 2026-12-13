@@ -1,6 +1,7 @@
 package com.anisequel.ui.screens.library
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.anisequel.ui.components.refresh.AniSequelPullToRefreshBox
+import com.anisequel.ui.components.refresh.pullFromStaticBody
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -338,52 +340,70 @@ private fun NovaLibraryBody(
     onOpenDetail: (MediaNode) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // The resolving skeleton and the empty / failed notice are static, so
+    // nothing inside them dispatches a nested scroll and the pull had no
+    // way to reach the box - pulling on the two states that most want a
+    // retry did nothing, while the list beside them pulled fine. Those two
+    // get a drag source of their own; the list-shaped branches scroll
+    // themselves, and a second source there would count every pull twice.
+    //
+    // The source goes on a wrapper *inside* the box, never on the box's own
+    // modifier: a nested-scroll dispatcher reaches its nearest ancestor, and
+    // on the box's modifier that ancestor is whatever scrolls the page
+    // behind it - the pull would still be lost, with nothing to show for it.
+    val scrollableBody = rememberedAnswered && visible.isNotEmpty()
     AniSequelPullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
         modifier = modifier
     ) {
-        when {
-            !rememberedAnswered -> NovaLibraryResolving()
-            visible.isEmpty() -> NovaLibraryEmpty(
-                awaitingAnime = awaitingAnime,
-                showsMangaLoader = (isManga && isLoadingManga) ||
-                    (awaitingAnime && animeEntriesEmpty),
-                scopedError = scopedError,
-                query = query,
-                filter = filter,
-                advancedFiltersActive = advancedFiltersActive,
-                isManga = isManga
-            )
-            viewMode == LibraryViewMode.TABLE -> NovaLibraryTable(
-                visible = visible,
-                awaitingAnime = awaitingAnime,
-                scopedError = scopedError,
-                onOpenDetail = onOpenDetail
-            )
-            viewMode == LibraryViewMode.LIST -> NovaLibraryList(
-                visible = visible,
-                isManga = isManga,
-                awaitingAnime = awaitingAnime,
-                scopedError = scopedError,
-                onOpenDetail = onOpenDetail
-            )
-            viewMode == LibraryViewMode.GROUPED -> NovaLibraryGrouped(
-                visible = visible,
-                isManga = isManga,
-                awaitingAnime = awaitingAnime,
-                scopedError = scopedError,
-                onOpenDetail = onOpenDetail
-            )
-            else -> NovaLibraryGrid(
-                visible = visible,
-                isManga = isManga,
-                viewMode = viewMode,
-                awaitingAnime = awaitingAnime,
-                scopedError = scopedError,
-                gridState = gridState,
-                onOpenDetail = onOpenDetail
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (scrollableBody) Modifier else Modifier.pullFromStaticBody())
+        ) {
+            when {
+                !rememberedAnswered -> NovaLibraryResolving()
+                visible.isEmpty() -> NovaLibraryEmpty(
+                    awaitingAnime = awaitingAnime,
+                    showsMangaLoader = (isManga && isLoadingManga) ||
+                        (awaitingAnime && animeEntriesEmpty),
+                    scopedError = scopedError,
+                    query = query,
+                    filter = filter,
+                    advancedFiltersActive = advancedFiltersActive,
+                    isManga = isManga
+                )
+                viewMode == LibraryViewMode.TABLE -> NovaLibraryTable(
+                    visible = visible,
+                    awaitingAnime = awaitingAnime,
+                    scopedError = scopedError,
+                    onOpenDetail = onOpenDetail
+                )
+                viewMode == LibraryViewMode.LIST -> NovaLibraryList(
+                    visible = visible,
+                    isManga = isManga,
+                    awaitingAnime = awaitingAnime,
+                    scopedError = scopedError,
+                    onOpenDetail = onOpenDetail
+                )
+                viewMode == LibraryViewMode.GROUPED -> NovaLibraryGrouped(
+                    visible = visible,
+                    isManga = isManga,
+                    awaitingAnime = awaitingAnime,
+                    scopedError = scopedError,
+                    onOpenDetail = onOpenDetail
+                )
+                else -> NovaLibraryGrid(
+                    visible = visible,
+                    isManga = isManga,
+                    viewMode = viewMode,
+                    awaitingAnime = awaitingAnime,
+                    scopedError = scopedError,
+                    gridState = gridState,
+                    onOpenDetail = onOpenDetail
+                )
+            }
         }
     }
 }
