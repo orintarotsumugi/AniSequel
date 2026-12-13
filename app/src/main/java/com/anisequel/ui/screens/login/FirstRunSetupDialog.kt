@@ -1,15 +1,23 @@
 package com.anisequel.ui.screens.login
 
+import android.util.Log
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anisequel.data.backup.AppBackupManager
@@ -32,13 +41,19 @@ import com.anisequel.data.repository.RefreshInterval
 import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
+import com.anisequel.domain.card.CardDesign
+import com.anisequel.domain.card.MediaCardStyle
 import com.anisequel.domain.jokes.JokeFrequency
-import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.domain.ui.DpiMode
+import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.theme.DialogImmersiveEffect
 import com.anisequel.ui.viewmodel.AuthUiState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Keeps the state-read gate out of the app navigation host. */
@@ -54,7 +69,76 @@ fun FirstRunSetupHost(
     refreshIntervalPreferences: RefreshIntervalPreferences
 ) {
     if (!shouldShowFirstRunSetup(completed, authState)) return
+    // The draft seeds from what is actually stored, read once with first()
+    // rather than collected: collecting with a defaults initialValue raced
+    // rememberSaveable, which captures its initial value on the first
+    // composition - before the flows emit - so the walk would open on the
+    // defaults and Finish would overwrite real choices with them. Until the
+    // reads answer the host draws nothing; these stores were warmed at
+    // process start, so this is a frame or two, and drawing the wizard at
+    // the wrong values is worse than drawing it a beat late.
+    var seed by remember { mutableStateOf<SetupSeed?>(null) }
+    LaunchedEffect(Unit) {
+        seed = coroutineScope {
+            val theme = async { themePreferences.settings.first() }
+            val inter = async { interfacePreferences.settings.first() }
+            val cardStyle = async { interfacePreferences.cardStyle.first() }
+            val jokes = async { jokePreferences.settings.first() }
+            val interval = async { refreshIntervalPreferences.interval.first() }
+            val searchTab = async { mainTabPreferences.searchTab.first() }
+            val tierTab = async { mainTabPreferences.tierListTab.first() }
+            val searchAnime = async { mainTabPreferences.searchAnimeEnabled.first() }
+            val searchManga = async { mainTabPreferences.searchMangaEnabled.first() }
+            val bell = async { mainTabPreferences.notificationsTopBar.first() }
+            val themeSettings = theme.await()
+            val interfaceSettings = inter.await()
+            val jokeSettings = jokes.await()
+            SetupSeed(
+                displayDpi = interfaceSettings.displayDpi,
+                posterSource = interfaceSettings.posterSource,
+                themeMode = themeSettings.themeMode,
+                useDynamicColor = themeSettings.useDynamicColor,
+                fontScale = themeSettings.fontScale,
+                previewTheme = SetupPreviewTheme(
+                    paletteId = themeSettings.paletteId,
+                    trueBlack = themeSettings.trueBlack,
+                    systemFontStorage = themeSettings.systemFont.storageValue,
+                    customFontPath = themeSettings.customFontPath,
+                    customFontBoldPath = themeSettings.customFontBoldPath
+                ),
+                // The page's one switch is "keep a title's colour", which is
+                // the feature enabled AND retaining; retain alone with the
+                // feature off keeps nothing, so seeding from it would show a
+                // tinted preview for a state the app never draws.
+                retainAnimeColor = themeSettings.animeThemeEnabled &&
+                    themeSettings.animeThemeRetainColor,
+                motion = themeSettings.motionStyle,
+                jokesEnabled = jokeSettings.enabled,
+                jokeFrequency = jokeSettings.frequency,
+                refreshInterval = interval.await(),
+                searchTab = searchTab.await(),
+                tierListTab = tierTab.await(),
+                searchAnime = searchAnime.await(),
+                searchManga = searchManga.await(),
+                notificationsTopBar = bell.await(),
+                cardStyle = cardStyle.await(),
+                cardDesign = interfaceSettings.cardDesign,
+                libraryView = interfaceSettings.libraryView
+            )
+        }
+    }
+    val resolvedSeed = seed ?: run {
+        // Same page colour as the walk's own surface, so the beat before the
+        // seed lands is a blank page rather than the window's default.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        )
+        return
+    }
     FirstRunSetupDialog(
+        seed = resolvedSeed,
         onboardingPreferences = onboardingPreferences,
         interfacePreferences = interfacePreferences,
         themePreferences = themePreferences,
@@ -74,6 +158,40 @@ fun FirstRunSetupHost(
  */
 internal fun shouldShowFirstRunSetup(completed: Boolean, authState: AuthUiState): Boolean =
     !completed && authState is AuthUiState.Authenticated
+
+/**
+ * What the stores held when the walk opened: the draft's starting values.
+ *
+ * Seeding from the stores rather than from literals is the fix for Finish
+ * and Skip disagreeing - the draft used to hardcode the search tab on and
+ * the anime-colour feature on, so finishing setup changed two settings the
+ * reader never touched while skipping changed none. It is also what makes
+ * an interrupted save recoverable: the writes are sequential across four
+ * stores (see the save path), so a kill part-way through leaves earlier
+ * choices written; re-opening on the stored values resumes coherently
+ * instead of presenting defaults as if they were the reader's choices.
+ */
+internal data class SetupSeed(
+    val displayDpi: Int,
+    val posterSource: PosterSource,
+    val themeMode: ThemeMode,
+    val useDynamicColor: Boolean,
+    val fontScale: Float,
+    val previewTheme: SetupPreviewTheme,
+    val retainAnimeColor: Boolean,
+    val motion: MotionStyle,
+    val jokesEnabled: Boolean,
+    val jokeFrequency: JokeFrequency,
+    val refreshInterval: RefreshInterval,
+    val searchTab: Boolean,
+    val tierListTab: Boolean,
+    val searchAnime: Boolean,
+    val searchManga: Boolean,
+    val notificationsTopBar: Boolean,
+    val cardStyle: MediaCardStyle,
+    val cardDesign: CardDesign,
+    val libraryView: LibraryViewMode
+)
 
 /**
  * One page of the setup, as the header and footer read it.
@@ -174,9 +292,12 @@ internal val SETUP_STEPS = listOf(
  * only be undone by backing out of the whole thing.
  *
  * A step is one question. Back returns to the previous one, Skip leaves the rest
- * at their defaults, and the final page says Finish. The draft lives here until
- * Finish because the DataStore writes are one batch: a half-configured setup left
- * behind by a killed process would be a worse first launch than either extreme.
+ * at their stored values, and the final page says Finish. The draft lives here
+ * until Finish. The writes themselves are sequential across four DataStores -
+ * there is no cross-store transaction to be had - so the completion flag is
+ * written last and the walk seeds from the stores: a kill part-way through the
+ * batch reopens on whatever did land, which is coherent, instead of on
+ * defaults that would overwrite it.
  *
  * ## Why a dialog and not a route
  *
@@ -191,7 +312,8 @@ internal val SETUP_STEPS = listOf(
  * until Finish or Skip is pressed.
  */
 @Composable
-fun FirstRunSetupDialog(
+internal fun FirstRunSetupDialog(
+    seed: SetupSeed,
     onboardingPreferences: OnboardingPreferences,
     interfacePreferences: InterfacePreferences,
     themePreferences: ThemePreferences,
@@ -205,60 +327,116 @@ fun FirstRunSetupDialog(
     // reads the platform's press state rather than a second pointer loop, and the
     // same spring the primary button beside it uses.
     val backSource = remember { MutableInteractionSource() }
-    // System theme + normal jokes is the recommended first-run path: it shows the
-    // app's current strengths without hiding any existing data, while every choice
-    // remains editable in Settings.
-    var displayDpi by rememberSaveable { mutableIntStateOf(DisplayDpi.DEFAULT_DPI) }
-    var posterSource by rememberSaveable { mutableStateOf(PosterSource.DEFAULT.storageValue) }
-    var theme by rememberSaveable { mutableStateOf(ThemeMode.SYSTEM.storageValue) }
-    var retainAnimeColor by rememberSaveable { mutableStateOf(true) }
-    var motion by rememberSaveable { mutableStateOf(MotionStyle.DEFAULT.storageValue) }
-    var jokesEnabled by rememberSaveable { mutableStateOf(true) }
-    var jokeFrequency by rememberSaveable { mutableStateOf(JokeFrequency.NORMAL.storageValue) }
-    var refreshInterval by rememberSaveable {
-        mutableStateOf(RefreshInterval.DEFAULT.storageValue)
+    // Seeded from the stores (see SetupSeed): on a fresh install every seed IS
+    // the store's own default, so first-run behaviour is unchanged, and on a
+    // re-shown walk the draft starts from the reader's real choices.
+    var displayDpi by rememberSaveable(seed.displayDpi) { mutableIntStateOf(seed.displayDpi) }
+    var posterSource by rememberSaveable(seed.posterSource) {
+        mutableStateOf(seed.posterSource.storageValue)
     }
-    var searchShortcut by rememberSaveable { mutableStateOf(true) }
-    var tiersShortcut by rememberSaveable { mutableStateOf(false) }
+    var theme by rememberSaveable(seed.themeMode) { mutableStateOf(seed.themeMode.storageValue) }
+    var useDynamicColor by rememberSaveable(seed.useDynamicColor) {
+        mutableStateOf(seed.useDynamicColor)
+    }
+    var fontScale by rememberSaveable(seed.fontScale) { mutableFloatStateOf(seed.fontScale) }
+    var retainAnimeColor by rememberSaveable(seed.retainAnimeColor) {
+        mutableStateOf(seed.retainAnimeColor)
+    }
+    var motion by rememberSaveable(seed.motion) { mutableStateOf(seed.motion.storageValue) }
+    var jokesEnabled by rememberSaveable(seed.jokesEnabled) { mutableStateOf(seed.jokesEnabled) }
+    var jokeFrequency by rememberSaveable(seed.jokeFrequency) {
+        mutableStateOf(seed.jokeFrequency.storageValue)
+    }
+    var refreshInterval by rememberSaveable(seed.refreshInterval) {
+        mutableStateOf(seed.refreshInterval.storageValue)
+    }
+    // The page's switches mean "tab and its shortcut together" (see the save
+    // path), so they seed from the tab half - the half that decides whether
+    // the page exists in the bar at all.
+    var searchShortcut by rememberSaveable(seed.searchTab) { mutableStateOf(seed.searchTab) }
+    var tiersShortcut by rememberSaveable(seed.tierListTab) { mutableStateOf(seed.tierListTab) }
+    var searchAnime by rememberSaveable(seed.searchAnime) { mutableStateOf(seed.searchAnime) }
+    var searchManga by rememberSaveable(seed.searchManga) { mutableStateOf(seed.searchManga) }
+    var notificationsTopBar by rememberSaveable(seed.notificationsTopBar) {
+        mutableStateOf(seed.notificationsTopBar)
+    }
     var stepIndex by rememberSaveable { mutableIntStateOf(0) }
     // Guard against double taps on Skip/Finish writing the batch twice or racing
-    // the completion flag while the dialog is still on screen.
+    // the completion flag while the dialog is still on screen. Deliberately not
+    // saveable: a rotation mid-write cancels the scope's work, and a restored
+    // true would leave the buttons dead with nothing running.
     var finishing by remember { mutableStateOf(false) }
+    // Why the last save failed, said where the button is. Without it a failed
+    // write left finishing reset with no visible reason - the tap looked dead.
+    var saveError by remember { mutableStateOf<String?>(null) }
 
-    val finishWithDefaults: () -> Unit = finish@{
+    // Skip: closes the walk writing nothing but completion, leaving every
+    // stored choice exactly as the seed found it.
+    val finishWithoutSaving: () -> Unit = finish@{
         if (finishing) return@finish
         finishing = true
-        scope.launch { onboardingPreferences.setCompleted(true) }
+        saveError = null
+        scope.launch {
+            try {
+                onboardingPreferences.setCompleted(true)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                Log.w("FirstRunSetup", "Completing setup without saving failed", error)
+                finishing = false
+                saveError = "Couldn't save that. Tap Skip again."
+            }
+        }
     }
 
     val saveChoices: () -> Unit = save@{
         if (finishing) return@save
         finishing = true
+        saveError = null
         scope.launch {
-            // The size chosen here is a number, so it only takes effect in Manual.
-            // Automatic stays available in Settings > Display size as an advanced
-            // choice for readers on tablets and foldables.
-            interfacePreferences.setDpiMode(DpiMode.MANUAL)
-            interfacePreferences.setDisplayDpi(displayDpi)
-            interfacePreferences.setPosterSource(PosterSource.fromStorage(posterSource))
-            themePreferences.setThemeMode(ThemeMode.fromStorage(theme))
-            // Retention is the whole choice here: enabling it also gives a title
-            // permission to recolour the app, so the switch means what it says.
-            themePreferences.setAnimeThemeEnabled(retainAnimeColor)
-            themePreferences.setAnimeThemeRetainColor(retainAnimeColor)
-            themePreferences.setMotionStyle(MotionStyle.fromStorage(motion))
-            jokePreferences.setEnabled(jokesEnabled)
-            jokePreferences.setFrequency(JokeFrequency.fromStorage(jokeFrequency))
-            refreshIntervalPreferences.setInterval(RefreshInterval.fromStorage(refreshInterval))
-            // The setup asks one question per page ("add this page to the bar"),
-            // and the preference layer now keeps the tab and the top-bar shortcut
-            // independent. Write both here so the wizard still means what its
-            // switches say; Settings is where the two are separated.
-            mainTabPreferences.setSearchTab(searchShortcut)
-            mainTabPreferences.setSearchTopBar(searchShortcut)
-            mainTabPreferences.setTierListTab(tiersShortcut)
-            mainTabPreferences.setTierTopBar(tiersShortcut)
-            onboardingPreferences.setCompleted(true)
+            try {
+                // The size chosen here is a number, so it only takes effect in Manual.
+                // Automatic stays available in Settings > Display size as an advanced
+                // choice for readers on tablets and foldables.
+                interfacePreferences.setDpiMode(DpiMode.MANUAL)
+                interfacePreferences.setDisplayDpi(displayDpi)
+                interfacePreferences.setPosterSource(PosterSource.fromStorage(posterSource))
+                themePreferences.setThemeMode(ThemeMode.fromStorage(theme))
+                themePreferences.setUseDynamicColor(useDynamicColor)
+                themePreferences.setFontScale(fontScale)
+                // Retention is the whole choice here: enabling it also gives a title
+                // permission to recolour the app, so the switch means what it says.
+                themePreferences.setAnimeThemeEnabled(retainAnimeColor)
+                themePreferences.setAnimeThemeRetainColor(retainAnimeColor)
+                themePreferences.setMotionStyle(MotionStyle.fromStorage(motion))
+                jokePreferences.setEnabled(jokesEnabled)
+                jokePreferences.setFrequency(JokeFrequency.fromStorage(jokeFrequency))
+                refreshIntervalPreferences.setInterval(
+                    RefreshInterval.fromStorage(refreshInterval)
+                )
+                // The setup asks one question per page ("add this page to the bar"),
+                // and the preference layer now keeps the tab and the top-bar shortcut
+                // independent. Write both here so the wizard still means what its
+                // switches say; Settings is where the two are separated.
+                mainTabPreferences.setSearchTab(searchShortcut)
+                mainTabPreferences.setSearchTopBar(searchShortcut)
+                mainTabPreferences.setSearchAnimeEnabled(searchAnime)
+                mainTabPreferences.setSearchMangaEnabled(searchManga)
+                mainTabPreferences.setTierListTab(tiersShortcut)
+                mainTabPreferences.setTierTopBar(tiersShortcut)
+                mainTabPreferences.setNotificationsTopBar(notificationsTopBar)
+                // Last, always: everything above is a choice the reader can
+                // redo, this flag is the one that closes the walk. A failure
+                // before it leaves the walk open on the seeded values.
+                onboardingPreferences.setCompleted(true)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                // Writes before the failure point did land (the stores are
+                // sequential, not transactional); the walk stays open with the
+                // draft intact, and a retry rewrites the same values.
+                Log.w("FirstRunSetup", "Saving setup choices failed", error)
+                finishing = false
+                saveError = "Couldn't save your setup. Tap Save again."
+            }
         }
     }
 
@@ -271,18 +449,29 @@ fun FirstRunSetupDialog(
         displayDpi = displayDpi,
         posterSource = posterSource,
         theme = theme,
+        useDynamicColor = useDynamicColor,
+        fontScale = fontScale,
         retainAnimeColor = retainAnimeColor,
         motion = motion,
         jokesEnabled = jokesEnabled,
         jokeFrequency = jokeFrequency,
         refreshInterval = refreshInterval,
         searchShortcut = searchShortcut,
-        tiersShortcut = tiersShortcut
+        tiersShortcut = tiersShortcut,
+        searchAnimeEnabled = searchAnime,
+        searchMangaEnabled = searchManga,
+        notificationsTopBar = notificationsTopBar,
+        previewTheme = seed.previewTheme,
+        cardStyle = seed.cardStyle,
+        cardDesign = seed.cardDesign,
+        libraryView = seed.libraryView
     )
     val onDraftChange: (SetupDraft) -> Unit = { updated ->
         displayDpi = updated.displayDpi
         posterSource = updated.posterSource
         theme = updated.theme
+        useDynamicColor = updated.useDynamicColor
+        fontScale = updated.fontScale
         retainAnimeColor = updated.retainAnimeColor
         motion = updated.motion
         jokesEnabled = updated.jokesEnabled
@@ -290,13 +479,18 @@ fun FirstRunSetupDialog(
         refreshInterval = updated.refreshInterval
         searchShortcut = updated.searchShortcut
         tiersShortcut = updated.tiersShortcut
+        searchAnime = updated.searchAnimeEnabled
+        searchManga = updated.searchMangaEnabled
+        notificationsTopBar = updated.notificationsTopBar
     }
 
     Dialog(
-        // Back is the previous page, not a dismissal. The setup is not "closed"
-        // until Finish or Skip says so.
+        // Back is the previous page, not a dismissal. At the welcome page
+        // there is none, and it must not complete the walk: a stray system
+        // back used to mark setup done having asked nothing, with the draft
+        // silently dropped. The setup is not "closed" until Finish or Skip.
         onDismissRequest = {
-            if (stepIndex > 0) stepIndex -= 1 else finishWithDefaults()
+            if (stepIndex > 0) stepIndex -= 1
         },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -315,10 +509,15 @@ fun FirstRunSetupDialog(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                    // One union inset instead of status+navigation bars: it is
+                    // the max of the system bars and the keyboard, so the
+                    // footer rides above the IME instead of hiding under it
+                    // (the backup page's controls need the keyboard), and the
+                    // two paddings cannot double-count the navigation bar when
+                    // the keyboard is up.
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
-                SetupHeader(onSkip = finishWithDefaults)
+                SetupHeader(onSkip = finishWithoutSaving, enabled = !finishing)
 
                 SetupProgressBar(step = stepIndex)
 
@@ -327,9 +526,18 @@ fun FirstRunSetupDialog(
                     draft = draft,
                     onDraftChange = onDraftChange,
                     onBackupRestored = {
-                        scope.launch {
-                            onboardingPreferences.setCompleted(true)
-                            AppBackupManager.restart(context)
+                        // Same guard as Save: a restore racing a save would
+                        // restart the process between its writes.
+                        if (!finishing) {
+                            finishing = true
+                            scope.launch {
+                                // The restored archive deliberately excludes the
+                                // onboarding store, so completion is written here
+                                // before the restart; if even that fails, the
+                                // walk simply reopens on the restored values.
+                                runCatching { onboardingPreferences.setCompleted(true) }
+                                AppBackupManager.restart(context)
+                            }
                         }
                     },
                     modifier = Modifier
@@ -337,9 +545,22 @@ fun FirstRunSetupDialog(
                         .weight(1f)
                 )
 
+                saveError?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 2.dp)
+                            .testTag("onboarding_save_error")
+                    )
+                }
+
                 SetupFooter(
                     isFirst = stepIndex == 0,
                     isLast = isLast,
+                    saving = finishing,
                     backSource = backSource,
                     onBack = { stepIndex -= 1 },
                     onContinue = { if (isLast) saveChoices() else stepIndex += 1 }

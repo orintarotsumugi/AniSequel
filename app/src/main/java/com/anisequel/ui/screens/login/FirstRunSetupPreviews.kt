@@ -11,15 +11,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
+import com.anisequel.data.repository.SystemFont
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemeSettings
-import com.anisequel.domain.card.CardDesign
-import com.anisequel.domain.card.MediaCardStyle
 import com.anisequel.domain.jokes.JokeFrequency
 import com.anisequel.domain.jokes.JokeSettings
 import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.domain.ui.DpiMode
-import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.domain.ui.PosterSource
 import com.anisequel.ui.components.cards.LocalPosterSource
 import com.anisequel.ui.navigation.enabledMainTabs
@@ -32,6 +30,7 @@ import com.anisequel.ui.screens.settings.ThemePreviewCard
 import com.anisequel.ui.screens.settings.TypeSpecimenPreview
 import com.anisequel.ui.screens.settings.previewSamples
 import com.anisequel.ui.theme.AniSequelTheme
+import com.anisequel.ui.theme.ThemePalette
 
 /**
  * The live previews first-run setup shows, drawn by the Settings components.
@@ -69,7 +68,7 @@ internal fun SetupSizePreview(draft: SetupDraft) {
             modifier = Modifier.fillMaxWidth()
         ) {
             TypeSpecimenPreview(
-                fontScale = 1f,
+                fontScale = draft.fontScale,
                 displayDpi = DisplayDpi.clamp(draft.displayDpi),
                 automatic = false,
                 modifier = Modifier.padding(16.dp)
@@ -92,13 +91,18 @@ internal fun SetupPosterPreview(draft: SetupDraft) {
     SetupLiveTheme(draft) {
         CompositionLocalProvider(LocalPosterSource provides source) {
             CardDesignPreview(
-                style = MediaCardStyle.DEFAULT,
-                design = CardDesign.DEFAULT,
+                // The stored card look, not the shipped one: the preview used
+                // to hardcode both defaults, so a re-shown walk described a
+                // card the reader had already restyled.
+                style = draft.cardStyle,
+                design = draft.cardDesign,
                 entries = previewSamples(6),
-                viewMode = LibraryViewMode.DEFAULT,
+                viewMode = draft.libraryView,
                 barTabs = enabledMainTabs(
                     tierListTab = draft.tiersShortcut,
-                    searchTab = draft.searchShortcut
+                    searchTab = draft.searchShortcut,
+                    searchAnimeEnabled = draft.searchAnimeEnabled,
+                    searchMangaEnabled = draft.searchMangaEnabled
                 ),
                 previewLabel = "Preview · sample cards · ${source.displayName}"
             )
@@ -164,7 +168,9 @@ internal fun SetupShortcutPreview(draft: SetupDraft) {
             liftDp = 0,
             tabs = enabledMainTabs(
                 tierListTab = draft.tiersShortcut,
-                searchTab = draft.searchShortcut
+                searchTab = draft.searchShortcut,
+                searchAnimeEnabled = draft.searchAnimeEnabled,
+                searchMangaEnabled = draft.searchMangaEnabled
             ),
             showSearchShortcut = draft.searchShortcut,
             showTierShortcut = draft.tiersShortcut
@@ -189,7 +195,17 @@ private fun SetupLiveTheme(
     val retainedAnimeColor = if (draft.retainAnimeColor) sampleAnimeColorHex else null
     AniSequelTheme(
         themeMode = ThemeMode.fromStorage(draft.theme),
-        dynamicColor = true,
+        // The draft's own switches, not hardcoded true/1f: the preview used
+        // to always show Material You at 100% text, so the Theme and Size
+        // pages described an app the reader had not chosen. Palette, true
+        // black and typeface are the stored ones (see SetupPreviewTheme).
+        dynamicColor = draft.useDynamicColor,
+        palette = ThemePalette.fromStorage(draft.previewTheme.paletteId),
+        trueBlack = draft.previewTheme.trueBlack,
+        fontScale = draft.fontScale,
+        systemFont = SystemFont.fromStorage(draft.previewTheme.systemFontStorage),
+        customFontPath = draft.previewTheme.customFontPath,
+        customFontBoldPath = draft.previewTheme.customFontBoldPath,
         motionStyle = MotionStyle.fromStorage(draft.motion),
         animeThemeActive = retainedAnimeColor != null,
         animeThemeColorHex = retainedAnimeColor,
@@ -211,7 +227,13 @@ private fun draftThemeSettings(
     animeColor: String? = null
 ): ThemeSettings = ThemeSettings(
     themeMode = ThemeMode.fromStorage(draft.theme),
-    useDynamicColor = true,
+    useDynamicColor = draft.useDynamicColor,
+    paletteId = draft.previewTheme.paletteId,
+    trueBlack = draft.previewTheme.trueBlack,
+    fontScale = draft.fontScale,
+    systemFont = SystemFont.fromStorage(draft.previewTheme.systemFontStorage),
+    customFontPath = draft.previewTheme.customFontPath,
+    customFontBoldPath = draft.previewTheme.customFontBoldPath,
     motionStyle = MotionStyle.fromStorage(draft.motion),
     animeThemeEnabled = draft.retainAnimeColor,
     animeThemeActive = animeColor != null && draft.retainAnimeColor,
