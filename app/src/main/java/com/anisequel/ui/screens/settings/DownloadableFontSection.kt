@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -198,7 +197,9 @@ internal fun DownloadableFontSection(
                         modifier = Modifier.testTag("download_font_loading_${font.id}")
                     )
                 } else {
-                    FilledTonalButton(
+                    SettingsButton(
+                        text = if (applied) "Applied" else "Download",
+                        variant = SettingsButtonVariant.Tonal,
                         onClick = {
                             downloadError = null
                             downloadingId = font.id
@@ -228,9 +229,7 @@ internal fun DownloadableFontSection(
                         },
                         enabled = downloadingId == null && !applied,
                         modifier = Modifier.testTag("download_font_${font.id}")
-                    ) {
-                        Text(if (applied) "Applied" else "Download")
-                    }
+                    )
                 }
             }
         }
@@ -310,13 +309,13 @@ private fun DownloadedFontsCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                FilledTonalButton(
+                SettingsButton(
+                    text = if (applied) "Applied" else "Use",
+                    variant = SettingsButtonVariant.Tonal,
                     onClick = { onUse(family) },
                     enabled = !applied,
                     modifier = Modifier.testTag("apply_downloaded_font_${family.id}")
-                ) {
-                    Text(if (applied) "Applied" else "Use")
-                }
+                )
             }
         }
     }

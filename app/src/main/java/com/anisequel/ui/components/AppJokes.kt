@@ -138,10 +138,25 @@ object AppJokes {
      */
     fun orderedFavourites(saved: Set<String>): List<String> {
         val known = pool.mapNotNull { joke -> joke.text.takeIf { it in saved } }
-        val knownSet = known.toSet()
+        // Golden lines are known lines too. They live outside [pool], so they
+        // used to fall into the unknown tail and sort alphabetically after every
+        // ordinary saved line - a golden favourite the reader deliberately kept
+        // presented as a line this build no longer knows.
+        val knownGolden = goldenLines.filter { it in saved }
+        val knownSet = (known + knownGolden).toSet()
         val unknown = saved.filterNot { it in knownSet }.sorted()
-        return known + unknown
+        return known + knownGolden + unknown
     }
+
+    /**
+     * Whether [line] is one of the golden pool's lines.
+     *
+     * The one answer the preview path needs: a saved golden line previewed from
+     * Settings must be drawn golden, because that is the pill it arrived in. The
+     * host used to pass `false` unconditionally, so the exact line the reader
+     * tapped was shown as an ordinary joke - "your favourite, but not".
+     */
+    fun isGoldenLine(line: String): Boolean = line in goldenLines
 
     /** One line, uniformly at random from the tones that are switched on. */
     fun pick(

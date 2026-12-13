@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,7 +86,9 @@ internal fun AppStorageCard(modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (current.temporaryBytes > 0L) {
-                TextButton(
+                SettingsButton(
+                    text = if (clearing) "Clearing temporary files…" else "Clear temporary files",
+                    variant = SettingsButtonVariant.Text,
                     onClick = {
                         if (!clearing) {
                             clearing = true
@@ -100,9 +101,7 @@ internal fun AppStorageCard(modifier: Modifier = Modifier) {
                     },
                     enabled = !clearing,
                     modifier = Modifier.testTag("app_storage_clear_temporary")
-                ) {
-                    Text(if (clearing) "Clearing temporary files…" else "Clear temporary files")
-                }
+                )
             }
         }
     }

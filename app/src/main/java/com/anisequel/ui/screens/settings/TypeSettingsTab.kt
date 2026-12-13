@@ -5,8 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -16,15 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,9 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -263,15 +256,17 @@ internal fun TypeTextSectionBody(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalButton(
+                SettingsButton(
+                    text = "Choose a font file",
+                    variant = SettingsButtonVariant.Tonal,
                     onClick = { picker.launch(arrayOf("*/*")) },
                     enabled = !importing,
                     modifier = Modifier.testTag("import_font_button")
-                ) {
-                    Text("Choose a font file")
-                }
+                )
                 if (themeSettings.customFontPath != null) {
-                    TextButton(
+                    SettingsButton(
+                        text = "Use the system font",
+                        variant = SettingsButtonVariant.Text,
                         onClick = {
                             importError = null
                             scope.launch {
@@ -280,9 +275,7 @@ internal fun TypeTextSectionBody(
                             }
                         },
                         enabled = !importing
-                    ) {
-                        Text("Use the system font")
-                    }
+                    )
                 }
             }
         }
@@ -316,23 +309,18 @@ private fun TextSizeSection(
         mutableStateOf(committedScale.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE))
     }
     val ratio = if (committedScale > 0f) draft / committedScale else 1f
-    // The sample's layout height at 100%. Scaling it in the draw phase leaves the
-    // *layout* at 100%, so at 175% the last line of the sample drew across the
-    // slider below the card - a preview that broke the card it was previewing.
-    // Reserving the scaled overflow as real height is the fix; it is quantised to
-    // 8dp so a thumb drag does not re-measure the card on every tick.
-    var sampleHeightPx by remember { mutableIntStateOf(0) }
-    val reservedSampleHeight = with(LocalDensity.current) {
-        val overflow = (sampleHeightPx * (ratio - 1f)).coerceAtLeast(0f)
-        (kotlin.math.ceil(overflow / (8f * density)) * 8f).dp
-    }
 
-    // The sample scales in the draw phase rather than by re-styling every text
-    // run: multiplying `fontSize` on each drag tick re-laid-out the paragraph on
-    // every frame, which made the preview jump and reflow instead of read like a
-    // zoom. The committed write still happens once, on release.
+    // The sample is re-styled at the draft ratio below, not scaled in the draw
+    // phase. The draw-phase version needed a reserved-height spacer to stop the
+    // scaled sample drawing across the slider at 175%, and that spacer had two
+    // faults of its own: below 100% the layout stayed full-height while the
+    // drawn text shrank (a dead strip under the sample), and the reserved
+    // height jumped in after the first measure landed. Two lines restyled per
+    // tick cost nothing next to the whole-page relayout that fear was about,
+    // and the reflow is the honest preview: at a larger size the real app wraps
+    // at exactly these breaks, because its styles grow the same way.
     //
-    // It reads the ratio directly, not through a spring. The version here animated
+    // The ratio is read directly, not through a spring. The version here animated
     // *toward* `ratio`, and `ratio` moves on every tick of the thumb - which is the
     // pattern `AGENTS.md` §3 forbids, the one that made the dashboard counter
     // restart constantly: a spring re-aimed each frame lags the finger it is supposed
@@ -340,16 +328,6 @@ private fun TextSizeSection(
     // Only a value that changes discretely - a preset, the reset button, the
     // committed scale landing - is worth animating toward, and those arrive through
     // `draft`, which is already the source of this number.
-    //
-    // The draw-phase scale was still laid out at the card's full width, so every
-    // line above 100% ran past the right edge and the card clipped its last words -
-    // the horizontal half of the fault the reserved height fixed vertically. Laying
-    // the *unscaled* sample out in the width the scaled one will occupy
-    // (`maxWidth / ratio`) keeps the drawn block inside the card, and at large sizes
-    // it reproduces the app's own line breaks: the width shrinks by exactly the
-    // factor the type grows by. Below 100% it stays full width, so a smaller sample
-    // is simply a smaller block rather than a wider one.
-    val sampleWidthFraction = if (ratio > 1f) 1f / ratio else 1f
 
     SectionCard(
         title = "Text size",
@@ -391,40 +369,34 @@ private fun TextSizeSection(
                         animationSpec = ExpressiveMotion.FastSpatial
                     )
             ) {
-                TextButton(onClick = {
-                    draft = 1f
-                    scope.launch { themePreferences.setFontScale(1f) }
-                }) {
-                    Text("Reset")
-                }
+                SettingsButton(
+                    text = "Reset",
+                    variant = SettingsButtonVariant.Text,
+                    onClick = {
+                        draft = 1f
+                        scope.launch { themePreferences.setFontScale(1f) }
+                    }
+                )
             }
         }
 
-        // The sample is drawn at the *committed* scale already, so multiplying by
-        // the draft/committed ratio shows the would-be size live without waiting
-        // for the release write - and without rebuilding the whole type scale
-        // every frame.
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(sampleWidthFraction)
-                .onSizeChanged { sampleHeightPx = it.height }
-                .graphicsLayer {
-                    scaleX = ratio
-                    scaleY = ratio
-                    transformOrigin = TransformOrigin(0f, 0f)
-                }
-        ) {
+        // The sample styles are the *committed* scale's (the root theme has
+        // applied them), so multiplying by the draft/committed ratio shows the
+        // would-be size live without waiting for the release write - and
+        // without rebuilding the whole type scale every frame.
+        Column(modifier = Modifier.fillMaxWidth()) {
             SampleLine(
                 text = "A long title scrolls here, so nothing is cut",
-                base = MaterialTheme.typography.titleLarge
+                base = MaterialTheme.typography.titleLarge,
+                scale = ratio
             )
             SampleLine(
                 text = "Body text at the same size, because a bigger title without " +
                     "bigger reading text would be half a setting.",
-                base = MaterialTheme.typography.bodyMedium
+                base = MaterialTheme.typography.bodyMedium,
+                scale = ratio
             )
         }
-        Spacer(modifier = Modifier.height(reservedSampleHeight))
 
         Slider(
             state = rememberBoundSliderState(
@@ -455,10 +427,21 @@ private fun TextSizeSection(
 }
 
 @Composable
-private fun SampleLine(text: String, base: androidx.compose.ui.text.TextStyle) {
+private fun SampleLine(
+    text: String,
+    base: androidx.compose.ui.text.TextStyle,
+    scale: Float = 1f
+) {
     Text(
         text = text,
-        style = base,
+        style = if (scale == 1f || base.fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) {
+            base
+        } else {
+            base.copy(
+                fontSize = base.fontSize * scale,
+                lineHeight = base.lineHeight * scale
+            )
+        },
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(vertical = 4.dp)
     )
@@ -541,16 +524,18 @@ private fun TitleMotionSection(
                         animationSpec = ExpressiveMotion.FastSpatial
                     )
             ) {
-                TextButton(onClick = {
-                    draft = DEFAULT_TITLE_SCROLL_DP_PER_SECOND
-                    scope.launch {
-                        themePreferences.setTitleScrollSpeed(
-                            DEFAULT_TITLE_SCROLL_DP_PER_SECOND
-                        )
+                SettingsButton(
+                    text = "Reset",
+                    variant = SettingsButtonVariant.Text,
+                    onClick = {
+                        draft = DEFAULT_TITLE_SCROLL_DP_PER_SECOND
+                        scope.launch {
+                            themePreferences.setTitleScrollSpeed(
+                                DEFAULT_TITLE_SCROLL_DP_PER_SECOND
+                            )
+                        }
                     }
-                }) {
-                    Text("Reset")
-                }
+                )
             }
         }
 

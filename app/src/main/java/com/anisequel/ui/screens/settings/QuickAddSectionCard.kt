@@ -56,6 +56,11 @@ fun QuickAddSectionCard(
         // sees here is the tick/cross they will see on Home. Tapping it writes
         // nothing - the two callbacks are empty because a settings page has no
         // title to plan - which is what makes the preview safe.
+        //
+        // The hold duration and swipe answer are handed over too. They used to
+        // fall to the button's defaults (3 seconds, swipe on), so the hold
+        // below filled in three seconds even after the reader had picked five:
+        // the one control on the page whose preview ignored the page.
         SettingsFieldLabel(text = "Preview")
         Spacer(modifier = Modifier.height(6.dp))
         QuickAddPlanningButton(
@@ -65,14 +70,25 @@ fun QuickAddSectionCard(
             isBusy = false,
             onAddToPlanning = {},
             onAddToWatching = {},
+            holdDurationSeconds = settings.holdDurationSeconds,
+            swipeEnabled = settings.swipeEnabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("quick_add_preview_button")
         )
         Spacer(modifier = Modifier.height(8.dp))
         CollapsibleText(
-            text = "Tap it to see the confirmation, or hold it to fill toward " +
-                "Currently Watching. Nothing is saved from this page.",
+            // Without the confirmation the tap adds at once and there is no
+            // tick/cross to see, so promising one was a caption describing a
+            // switch the reader had turned off.
+            text = if (settings.confirmAdds) {
+                "Tap it to see the confirmation, or hold it to fill toward " +
+                    "Currently Watching. Nothing is saved from this page."
+            } else {
+                "With confirmation off a tap adds at once, so tap or hold it " +
+                    "to feel the fill toward Currently Watching. Nothing is " +
+                    "saved from this page."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

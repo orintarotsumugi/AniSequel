@@ -101,6 +101,7 @@ internal fun SettingsPageContent(
             onClosePage = onClosePage,
             previewEntries = cardPreviewEntries,
             mainTabPreferences = mainTabPreferences,
+            viewerAvatarUrl = viewer?.avatar?.large ?: viewer?.avatar?.medium,
             initialSection = targetSection.toSection<InterfaceSection>(),
             onInitialSectionConsumed = onTargetConsumed
         )
@@ -118,6 +119,7 @@ internal fun SettingsPageContent(
             arrivingPreferences = arrivingPreferences,
             libraryPreferences = libraryPreferences,
             mainTabPreferences = mainTabPreferences,
+            viewerAvatarUrl = viewer?.avatar?.large ?: viewer?.avatar?.medium,
             pageTitle = page.title,
             pageSubtitle = page.subtitle,
             onClosePage = onClosePage,

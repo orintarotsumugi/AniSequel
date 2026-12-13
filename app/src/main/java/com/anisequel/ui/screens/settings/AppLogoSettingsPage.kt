@@ -23,13 +23,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -209,34 +207,31 @@ private fun LogoLandingColumn(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(16.dp))
-            Button(
+            SettingsButton(
+                text = if (hasCustom) "Choose a different image" else "Choose an image",
                 onClick = onPick,
-                modifier = Modifier.fillMaxWidth().testTag("app_logo_pick")
-            ) {
-                Icon(
-                    imageVector = AppVectorIcons.PhotoUpload,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(if (hasCustom) "Choose a different image" else "Choose an image")
-            }
+                icon = AppVectorIcons.PhotoUpload,
+                fillWidth = true,
+                modifier = Modifier.testTag("app_logo_pick")
+            )
             if (hasCustom) {
                 Spacer(Modifier.height(8.dp))
-                FilledTonalButton(
+                SettingsButton(
+                    text = "Use the default logo",
+                    variant = SettingsButtonVariant.Tonal,
                     onClick = onReset,
-                    modifier = Modifier.fillMaxWidth().testTag("app_logo_reset")
-                ) {
-                    Text("Use the default logo")
-                }
+                    fillWidth = true,
+                    modifier = Modifier.testTag("app_logo_reset")
+                )
             }
             Spacer(Modifier.height(8.dp))
-            FilledTonalButton(
+            SettingsButton(
+                text = "Add home-screen shortcut",
+                variant = SettingsButtonVariant.Tonal,
                 onClick = onAddShortcut,
-                modifier = Modifier.fillMaxWidth().testTag("app_logo_shortcut")
-            ) {
-                Text("Add home-screen shortcut")
-            }
+                fillWidth = true,
+                modifier = Modifier.testTag("app_logo_shortcut")
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "Android keeps the original icon as well. The shortcut is a second icon " +
@@ -495,14 +490,17 @@ private fun LogoCropActionsRow(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TextButton(
+        SettingsButton(
+            text = "Cancel",
+            variant = SettingsButtonVariant.Text,
             onClick = onCancel,
             enabled = !isSaving,
             modifier = Modifier.testTag("app_logo_cancel")
-        ) {
-            Text("Cancel")
-        }
+        )
         Spacer(Modifier.weight(1f))
+        // Raw Button, deliberately: Save carries a loading indicator beside
+        // its label while saving, and the shared SettingsButton's label-only
+        // content has no slot for it. It keeps the same 48dp floor by hand.
         Button(
             onClick = {
                 if (initialised && containerPx > 0f) onSave()
