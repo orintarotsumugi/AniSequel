@@ -197,8 +197,12 @@ private const val FIGURE_SIZE = 36
  * above the threshold point and the first frame of a pull is the pill's top
  * edge at the list's top edge. Anything larger parks it *inside* the list -
  * the reported overlap - and anything smaller makes it pop out of place.
+ *
+ * A `Dp` rather than an `Int`: it is the default of the `travel` parameter,
+ * and an `Int` there is an initializer type mismatch, not a number to convert
+ * at each caller.
  */
-private const val INDICATOR_TRAVEL = 48
+private val INDICATOR_TRAVEL = 48.dp
 
 /** How far past the threshold, as a share of the travel, an eager pull may drag the pill. */
 private const val MAX_OVERSHOOT = 0.3f
