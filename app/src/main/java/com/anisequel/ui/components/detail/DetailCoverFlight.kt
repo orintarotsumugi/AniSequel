@@ -608,12 +608,23 @@ internal class DetailCoverFlightState(
         startRect.value = toWindowRect(screen, windowOrigin)
     }
 
+    /**
+     * Lets the page's entrance start — unless the close already owns the
+     * page. Releasing into a closing sheet started the entrance spring
+     * against the exit's, and the exit's scope (with `onDismissed`) was the
+     * one that got cancelled; the entrance guard in `rememberSheetEntrance`
+     * is the second half of the same fix, this is the first.
+     */
+    private fun releaseEntrance() {
+        if (!closing) entranceReleased.value = true
+    }
+
     /** The copy's picture is on screen: the flight may start. */
     fun onCopyReady() {
         if (screenOrigin == null || abandoned.value) return
         painting.value = true
         copyReady.value = true
-        entranceReleased.value = true
+        releaseEntrance()
         // A second Success is a replacement picture for the copy's reverse flight,
         // not another opening. Starting the opening again after [land] hides the
         // page's poster for an overlay that has nothing left to animate. A close
@@ -626,13 +637,13 @@ internal class DetailCoverFlightState(
     fun onCopyFailed() {
         abandoned.value = true
         onStage.value = false
-        entranceReleased.value = true
+        releaseEntrance()
     }
 
     /** Gives the page its poster back when there is no copy to stand in for it. */
     fun abandon() {
         abandoned.value = true
-        entranceReleased.value = true
+        releaseEntrance()
     }
 
     /**

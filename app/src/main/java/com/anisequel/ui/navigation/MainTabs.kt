@@ -285,7 +285,13 @@ internal fun MainBar(
     tabs: List<MainTab>,
     profileAvatarUrl: String?,
     onSelect: (MainTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * False while the bar is leaving (see `MainBarHost`): an `AnimatedVisibility`
+     * keeps its content hit-testable until the exit settles, so a leaving bar
+     * otherwise answers taps and hold-swipes on its way down.
+     */
+    interactive: Boolean = true
 ) {
     val destinations = remember(tabs, profileAvatarUrl) {
         mainTabDestinations(tabs, profileAvatarUrl)
@@ -318,7 +324,9 @@ internal fun MainBar(
         ExpressiveNavigationBar(
             destinations = destinations,
             selectedIndex = selectedIndex,
-            onSelect = { index -> tabs.getOrNull(index)?.let(onSelect) }
+            onSelect = { index -> tabs.getOrNull(index)?.let(onSelect) },
+            gesturesEnabled = interactive,
+            interactive = interactive
         )
     }
 }

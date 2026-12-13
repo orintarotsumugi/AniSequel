@@ -383,12 +383,18 @@ private fun TopCardLayer(
                             settleJob?.cancel()
                             settleJob = scope.launch {
                                 val start = drag.value
+                                // The effects token, not the spatial one: this fraction
+                                // is a position returning to rest, and a bouncy spring
+                                // (the default CHILL `FastSpatial`) overshoots past 1,
+                                // which swings the card through rest to the opposite
+                                // side before it settles — the cancelled-swipe settle
+                                // `QuickAddGestures` already pins to `FastEffects` for.
                                 animate(
                                     initialValue = 0f,
                                     targetValue = 1f,
-                                    animationSpec = ExpressiveMotion.FastSpatial
+                                    animationSpec = ExpressiveMotion.FastEffects
                                 ) { value, _ ->
-                                    drag.value = start * (1f - value)
+                                    drag.value = start * (1f - value.coerceIn(0f, 1f))
                                 }
                             }
                         }

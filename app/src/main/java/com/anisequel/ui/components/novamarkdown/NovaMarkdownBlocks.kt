@@ -408,9 +408,9 @@ internal fun NovaSpoiler(spoiler: NovaBlock.Spoiler) {
         AnimatedVisibility(
             visible = revealed,
             enter = expandVertically(animationSpec = ExpressiveMotion.FastSpatialSize) +
-                fadeIn(animationSpec = ExpressiveMotion.FastSpatial),
+                fadeIn(animationSpec = ExpressiveMotion.FastEffects),
             exit = shrinkVertically(animationSpec = ExpressiveMotion.FastSpatialSize) +
-                fadeOut(animationSpec = ExpressiveMotion.FastSpatial)
+                fadeOut(animationSpec = ExpressiveMotion.FastEffects)
         ) {
             Surface(
                 shape = MaterialTheme.shapes.large,

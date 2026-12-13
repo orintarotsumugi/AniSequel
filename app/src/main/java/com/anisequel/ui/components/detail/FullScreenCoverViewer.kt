@@ -67,6 +67,7 @@ import com.anisequel.ui.theme.LocalImmersiveMode
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -107,6 +108,51 @@ import kotlinx.coroutines.launch
  *
  * Pinch-to-zoom, double-tap and pan are unchanged; see the frame below.
  */
+
+/**
+ * The one artwork tap: unzoom (animated) while zoomed, otherwise put the
+ * chrome away or bring it back. Split out so the branch is stated once —
+ * twice in the viewer was enough to push its complexity over the ceiling.
+ */
+private fun coverArtworkTap(
+    zoom: CoverZoomState,
+    scope: CoroutineScope,
+    toggleChrome: () -> Unit
+): () -> Unit = {
+    if (zoom.isZoomed) zoom.animateReset(scope) else toggleChrome()
+}
+
+/**
+ * Starts a cover save, unless the dialog is leaving: the header fades out on
+ * the chrome value during the exit but its button stays hit-testable until
+ * the dialog goes, and a save started into a leaving dialog has nowhere to
+ * land its state.
+ */
+private fun launchCoverSave(
+    scope: CoroutineScope,
+    isClosing: () -> Boolean,
+    onSaveState: (CoverSaveState) -> Unit,
+    context: Context,
+    media: MediaNode,
+    source: CoverSource?,
+    imageIndex: Int,
+    seriesSeason: Int?
+) {
+    if (isClosing()) return
+    onSaveState(CoverSaveState.SAVING)
+    scope.launch {
+        onSaveState(
+            saveCover(
+                context = context,
+                media = media,
+                source = source,
+                imageIndex = imageIndex,
+                seriesSeason = seriesSeason
+            )
+        )
+    }
+}
+
 @Composable
 fun FullScreenCoverViewer(
     media: MediaNode,
@@ -288,7 +334,15 @@ fun FullScreenCoverViewer(
     // thing it could not do. Closing is still the close button, the system back
     // gesture, or the dialog's outside-tap.
     var chromeShown by remember(media.namespaceKey) { mutableStateOf(true) }
-    val toggleChrome: () -> Unit = { chromeShown = !chromeShown }
+    // Guarded on `closing`: the chrome column fades on its own `chrome` value
+    // during the exit, so an unguarded toggle would re-enter the header and
+    // sheet — invisibly, under the zero alpha — with their buttons live while
+    // the dialog is leaving.
+    val toggleChrome: () -> Unit = { if (!closing) chromeShown = !chromeShown }
+    // One tap handler for the backdrop click and the pager's own tap: stating
+    // the zoom branch twice is what carried this composable over the
+    // complexity ceiling.
+    val onArtworkTap = coverArtworkTap(zoom, scope, toggleChrome)
     val requestDismiss: () -> Unit = {
         if (!closing) closing = true
     }
@@ -370,9 +424,7 @@ fun FullScreenCoverViewer(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = {
-                        if (zoom.isZoomed) zoom.reset() else toggleChrome()
-                    }
+                    onClick = onArtworkTap
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -405,9 +457,7 @@ fun FullScreenCoverViewer(
                 currentPage = currentPage,
                 zoom = zoom,
                 media = media,
-                onTap = {
-                    if (zoom.isZoomed) zoom.reset() else chromeShown = !chromeShown
-                },
+                onTap = onArtworkTap,
                 onFrameBounds = { frame -> artworkFrame = frame },
                 modifier = Modifier
                     .fillMaxSize()
@@ -443,16 +493,16 @@ fun FullScreenCoverViewer(
                         currentPage = currentPage,
                         onDismiss = requestDismiss,
                         startSave = {
-                            saveState = CoverSaveState.SAVING
-                            scope.launch {
-                                saveState = saveCover(
-                                    context = context,
-                                    media = media,
-                                    source = source,
-                                    imageIndex = currentPage,
-                                    seriesSeason = seriesSeason
-                                )
-                            }
+                            launchCoverSave(
+                                scope = scope,
+                                isClosing = { closing },
+                                onSaveState = { saveState = it },
+                                context = context,
+                                media = media,
+                                source = source,
+                                imageIndex = currentPage,
+                                seriesSeason = seriesSeason
+                            )
                         }
                     )
                 }
@@ -573,8 +623,14 @@ private fun CoverViewerPager(
                 // Both images are composed for the crossfade,
                 // and the pan limits are half the scaled
                 // overflow of one frame - so only the image on
-                // screen may publish its size.
-                reportsFrame = page == currentPage && activeUrl == image.url,
+                // screen may publish its size. Not while the pager is
+                // scrolling: the outgoing page's bounds change every frame
+                // of a swipe, and publishing them wrote snapshot state (and
+                // relaunched the reveal effect) per frame for a rect nobody
+                // can use — the settled page publishes again on its first
+                // layout at rest, which is the frame the exit flight needs.
+                reportsFrame = page == currentPage && activeUrl == image.url &&
+                    !pagerState.isScrollInProgress,
                 onFrameBounds = onFrameBounds,
                 modifier = Modifier.fillMaxSize()
             )
