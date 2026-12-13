@@ -1,5 +1,6 @@
 package com.anisequel.ui.components.detail
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -407,6 +408,13 @@ private fun detailSelected(
  */
 private const val ENTRY_SHEET_FLING_PER_SECOND = 1.5f
 
+/**
+ * How long a velocity sample stays believable. Drag events stop while the
+ * finger holds still, so a sample from before a pause describes a drag that
+ * is no longer happening; past this gap the release is a placement again.
+ */
+private const val ENTRY_SHEET_VELOCITY_STALE_MILLIS = 100L
+
 private const val DETAIL_TAB_INFO = "detail_tab_info"
 private const val DETAIL_TAB_WATCH_ORDER = "detail_tab_watch_order"
 private const val DETAIL_TAB_COMMENTS = "detail_tab_comments"
@@ -605,7 +613,17 @@ private fun BoxScope.SequelDetailEntryOverlay(
                                     if (lastSampleMillis > 0L && now > lastSampleMillis) {
                                         val instant = (dragAmount / containerHeightPx) *
                                             1000f / (now - lastSampleMillis)
-                                        dragVelocity = dragVelocity * 0.6f + instant * 0.4f
+                                        // A sample after a pause replaces, not blends:
+                                        // the pre-pause velocity is not part of this
+                                        // movement any more.
+                                        dragVelocity = if (
+                                            now - lastSampleMillis >
+                                            ENTRY_SHEET_VELOCITY_STALE_MILLIS
+                                        ) {
+                                            instant
+                                        } else {
+                                            dragVelocity * 0.6f + instant * 0.4f
+                                        }
                                     }
                                     lastSampleMillis = now
                                 }
@@ -623,9 +641,22 @@ private fun BoxScope.SequelDetailEntryOverlay(
                                 // downward flick released above the peek band
                                 // snapped back open, and one released just past
                                 // it animated back *up* to the peek.
+                                // A finger that held still before letting go
+                                // placed the sheet; its last movement's velocity
+                                // must not fling it from rest.
+                                val releaseVelocity =
+                                    if (
+                                        lastSampleMillis > 0L &&
+                                        SystemClock.uptimeMillis() - lastSampleMillis >
+                                        ENTRY_SHEET_VELOCITY_STALE_MILLIS
+                                    ) {
+                                        0f
+                                    } else {
+                                        dragVelocity
+                                    }
                                 val target = when {
-                                    dragVelocity > ENTRY_SHEET_FLING_PER_SECOND -> 1f
-                                    dragVelocity < -ENTRY_SHEET_FLING_PER_SECOND -> 0f
+                                    releaseVelocity > ENTRY_SHEET_FLING_PER_SECOND -> 1f
+                                    releaseVelocity < -ENTRY_SHEET_FLING_PER_SECOND -> 0f
                                     settled < 0.18f -> 0f
                                     settled < 0.62f -> 0.4f
                                     else -> 1f
