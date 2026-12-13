@@ -115,12 +115,26 @@ internal class CoverZoomState {
 
     val isZoomed: Boolean get() = scale > ZOOMED_THRESHOLD
 
+    /**
+     * Back to rest in one frame. For the changes that swap the picture under
+     * the zoom — a new page, a new source, Fit/Fill — where animating out
+     * would show the *old* image shrinking under the new one. A tap that
+     * unzooms the picture on screen uses [animateReset] instead: snapping
+     * from 2.4x to 1x in a frame reads as the picture being replaced, which
+     * is the jump [animateDoubleTap] exists to avoid.
+     */
     fun reset() {
         animation?.cancel()
         animation = null
         scale = 1f
         offsetX = 0f
         offsetY = 0f
+    }
+
+    /** Animated return to rest, for a tap on the zoomed picture itself. */
+    fun animateReset(scope: CoroutineScope) {
+        animation?.cancel()
+        animation = scope.launch { zoomTo(1f) }
     }
 
     /**

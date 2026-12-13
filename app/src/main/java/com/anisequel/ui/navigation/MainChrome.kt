@@ -164,7 +164,10 @@ internal fun BoxScope.MainBarHost(
             // The largest the viewer's avatar has; the bar falls back to a glyph
             // while it is still unknown.
             profileAvatarUrl = profileAvatarUrl,
-            onSelect = { tab -> navController.navigateToMainTab(tab, signedIn = signedIn) }
+            onSelect = { tab -> navController.navigateToMainTab(tab, signedIn = signedIn) },
+            // Off the moment `barVisible` flips, exit included: the leaving
+            // bar is still composed (and hit-testable) until its slide settles.
+            interactive = barVisible
             // No hold shortcut. Holding Profile and lifting used to jump the reader to
             // the inbox, which is not what a hold on a tab means: the bar's held gesture
             // exists to *start a swipe*, and a destination nobody asked for arriving on a

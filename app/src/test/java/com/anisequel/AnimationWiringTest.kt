@@ -238,6 +238,70 @@ class AnimationWiringTest {
         )
     }
 
+    /**
+     * The portrait viewer's chrome was the one `AnimatedVisibility` still on
+     * bare `fadeIn()`/`fadeOut()` defaults after the cover viewer's disclosure
+     * was pinned to the tokens: Compose's own default spec, so the reader's
+     * Motion style never reached it and `INSTANT` still faded.
+     */
+    @Test
+    fun `the portrait chrome follows the motion tokens`() {
+        val code = source(
+            "app/src/main/java/com/anisequel/ui/components/detail/PersonPortraitViewer.kt"
+        )
+
+        assertTrue(code.contains("fadeIn(ExpressiveMotion.FastEffects)"))
+        assertTrue(code.contains("fadeOut(ExpressiveMotion.FastEffects)"))
+        assertFalse("bare defaults ignore the motion style", code.contains("fadeIn()"))
+        assertFalse(code.contains("fadeOut()"))
+    }
+
+    /**
+     * A `SizeTransform(clip = false)` with no spec lambda springs the container
+     * on Material's default spec — not a token, and not `snap()` under
+     * `INSTANT`. `ExpressiveButtons`' loading swap already carried the size
+     * token; the three theme-song swaps now carry it the same way.
+     */
+    @Test
+    fun `content size transforms ride the size token`() {
+        listOf(
+            "app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongsBrowser.kt",
+            "app/src/main/java/com/anisequel/ui/components/detail/info/InfoThemeSongsSection.kt",
+            "app/src/main/java/com/anisequel/ui/components/detail/info/ThemeSongDetailSheet.kt"
+        ).forEach { path ->
+            val code = source(path)
+            assertTrue(
+                "$path animates its box on a bare SizeTransform",
+                code.contains("ExpressiveMotion.FastSpatialSize")
+            )
+            assertFalse(
+                "$path still has a default-spec SizeTransform",
+                code.contains("SizeTransform(clip = false))")
+            )
+        }
+    }
+
+    /**
+     * The refresh-interval headline animated on the *draft*: every stop a
+     * drag crossed restarted the `AnimatedContent`, so a fast multi-stop drag
+     * held the value perpetually mid-fade with both copies composed. The
+     * pulse retargets from its current value instead, and the text swaps
+     * plainly — an animation on a value that changes per tick is the class
+     * AGENTS §3 bans.
+     */
+    @Test
+    fun `the refresh-interval preview is not animated per stop`() {
+        val code = source(
+            "app/src/main/java/com/anisequel/ui/screens/settings/RefreshIntervalPicker.kt"
+        )
+
+        assertFalse(
+            "the draft preview must not drive an AnimatedContent per stop crossed",
+            code.contains("AnimatedContent(")
+        )
+        assertTrue(code.contains("valuePulse"))
+    }
+
     @Test
     fun `bound slider syncs after composition`() {
         val code = source("app/src/main/java/com/anisequel/ui/components/BoundSliderState.kt")

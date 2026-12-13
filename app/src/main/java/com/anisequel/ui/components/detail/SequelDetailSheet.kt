@@ -372,15 +372,21 @@ fun SequelDetailSheet(
     // was still downloading, and the poster popped into it halfway through the
     // open. A page with no flight open - no press behind it, or a cover that will
     // not decode - reads `true` immediately and keeps its own entrance.
+    // Hoisted so the entrance can be keyed on the close it must never fight:
+    // an entrance released in the same frame as the close cancelled the
+    // exit's scope (and `onDismissed` with it) whenever launch order flipped.
+    val sheetClosing = remember { mutableStateOf(false) }
     val entrance = rememberSheetEntrance(
         released = coverFlight.entranceGate,
-        entranceKey = shownSubject.media.namespaceKey
+        entranceKey = shownSubject.media.namespaceKey,
+        closing = sheetClosing.value
     )
     val handleDismiss = rememberSheetClose(
         entrance = entrance,
         onDismissed = finishDismiss,
         travel = coverFlight.travel,
-        onTravelStart = coverFlight::beginClose
+        onTravelStart = coverFlight::beginClose,
+        closingState = sheetClosing
     )
 
     // The palette's destination, hoisted above the dialog so the dialog's own

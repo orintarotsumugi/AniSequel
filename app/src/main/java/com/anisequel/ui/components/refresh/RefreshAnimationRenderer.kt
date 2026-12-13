@@ -151,7 +151,11 @@ private fun AnimatedRefreshFigure(
     modifier: Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "refresh_figure_phase")
-    val phase by transition.animateFloat(
+    // The `State` itself, not a delegated read: reading `phase` here, while
+    // building the lambda below, subscribed this composable to every frame of
+    // the loop. The canvas reads `.value` in its draw lambda, which is the
+    // only place a frame of this clock should invalidate.
+    val phase = transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -160,7 +164,7 @@ private fun AnimatedRefreshFigure(
         ),
         label = "refresh_figure_spin"
     )
-    RefreshFigureCanvas(style, progress, refreshing, phaseDegrees = { phase }, modifier)
+    RefreshFigureCanvas(style, progress, refreshing, phaseDegrees = { phase.value }, modifier)
 }
 
 @Composable

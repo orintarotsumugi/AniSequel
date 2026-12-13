@@ -180,7 +180,13 @@ internal fun ThemeSongsBrowserSheet(
                 transitionSpec = {
                     (fadeIn(ExpressiveMotion.FastEffects) togetherWith
                         fadeOut(ExpressiveMotion.FastEffects))
-                        .using(SizeTransform(clip = false))
+                        // The token spec, not the default: a bare `SizeTransform`
+                        // springs the container on Material's own spec and keeps
+                        // doing so under `INSTANT` — `ExpressiveButtons`' loading
+                        // swap carries the same spec for the same reason.
+                        .using(SizeTransform(clip = false) { _, _ ->
+                            ExpressiveMotion.FastSpatialSize
+                        })
                 },
                 label = "theme_browser_filter"
             ) { activeFilter ->

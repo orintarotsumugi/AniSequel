@@ -207,7 +207,10 @@ internal fun ThemeSongDetailSheet(
                         transitionSpec = {
                             (fadeIn(ExpressiveMotion.FastEffects) togetherWith
                                 fadeOut(ExpressiveMotion.FastEffects))
-                                .using(SizeTransform(clip = false))
+                                // Token spec, not the default — see `ThemeSongsBrowser`.
+                                .using(SizeTransform(clip = false) { _, _ ->
+                                    ExpressiveMotion.FastSpatialSize
+                                })
                         },
                         label = "theme_detail_version"
                     ) { targetKey ->

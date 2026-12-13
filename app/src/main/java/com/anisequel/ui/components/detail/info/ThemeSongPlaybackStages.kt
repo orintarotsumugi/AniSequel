@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -529,16 +530,23 @@ private fun BoxScope.ThemeSongFrameWait(
     frame: ThemeSongVideoFrame,
     paused: Boolean
 ) {
-    val overlayAlpha by animateFloatAsState(
+    val overlayAlpha = animateFloatAsState(
         targetValue = if ((frame.buffering || !frame.firstFrame) && !paused) 1f else 0f,
         animationSpec = ExpressiveMotion.FastEffects,
         label = "theme_player_loading_alpha"
     )
-    if (overlayAlpha <= 0.01f) return
+    // The unmount decision reads a boolean, not the alpha: delegated, the raw
+    // value recomposed this stage on every frame of its own fade. Derived, it
+    // flips once at the end of the fade — and the layer below still fades on
+    // the draw-phase read.
+    val fadedOut by remember(overlayAlpha) {
+        derivedStateOf { overlayAlpha.value <= 0.01f }
+    }
+    if (fadedOut) return
     Box(
         modifier = Modifier
             .matchParentSize()
-            .graphicsLayer { alpha = overlayAlpha }
+            .graphicsLayer { alpha = overlayAlpha.value }
     ) {
         artworkUrl?.let { art ->
             AsyncImage(
