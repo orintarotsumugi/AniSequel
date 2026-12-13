@@ -4,12 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -19,12 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,15 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.CustomRefreshGifStore
-import com.anisequel.data.repository.MotionStyle
+import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.ui.RefreshAnimationStyle
@@ -59,12 +49,11 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.refresh.RefreshAnimationRenderer
 import com.anisequel.ui.components.rememberBoundSliderState
-import com.anisequel.ui.components.rememberIsResumed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -76,21 +65,21 @@ import kotlin.math.roundToInt
  * the picker runs the *chosen* style's own renderer through the real
  * lifecycle - pull to the threshold, refresh, settle back - rather than a
  * copy of its drawing. What plays here is what every list in the app will
- * draw on the next pull, because both hosts call
- * [RefreshAnimationRenderer]; the motion sample one page over makes the
- * same promise for its springs.
+ * draw on the next pull, because both hosts run the same indicator
+ * composable, not the same drawing routine with two around it. The motion
+ * sample one page over makes the same promise for its springs.
  *
  * The stage is one-shot and replay-on-tap, never an infinite loop: a sample
  * that never stops is a screen that never settles, and leaving the page
- * disposes both the driver and the renderer's clock with it. Under
- * [MotionStyle.INSTANT] there is no travel to play, so the stage shows the
- * figure at rest-full and refreshing-briefly without pretending a spring
- * ran - the same still answer the loading indicator gives that style.
+ * disposes both the driver and the renderer's clock with it. Its own
+ * behaviour - the pull past the threshold, the hold, the settle, and what
+ * Instant motion does instead - is documented where it is drawn.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RefreshAnimationSection(
     themePreferences: ThemePreferences,
+    refreshIntervalPreferences: RefreshIntervalPreferences,
     settings: ThemeSettings,
     scope: CoroutineScope
 ) {
@@ -105,6 +94,14 @@ internal fun RefreshAnimationSection(
     // whose one-shot preview had already played unseen (the section sat
     // below the fold when the page opened) showed nothing at all.
     var previewRun by remember { mutableIntStateOf(0) }
+    // How often lists check on their own, read from the one store the
+    // Library settings card writes. Pull-to-refresh and the automatic check
+    // are two halves of one setting that lived on two screens with nothing
+    // saying so, which reads as "refresh is broken" when the list only
+    // re-checks once a day. Null until the store answers, so the note can
+    // never print a cadence nobody chose.
+    val interval by refreshIntervalPreferences.interval
+        .collectAsStateWithLifecycle(initialValue = null)
 
     SectionCard(
         title = "Pull to refresh",
@@ -120,6 +117,17 @@ internal fun RefreshAnimationSection(
             onReplayRequest = { previewRun++ },
             customGifScale = if (selected == RefreshAnimationStyle.CUSTOM_GIF) scaleDraft else null
         )
+        Spacer(modifier = Modifier.height(8.dp))
+        interval?.let { cadence ->
+            Text(
+                text = "This only changes how a refresh looks. When your lists check " +
+                    "AniList on their own is set under Library in Settings — " +
+                    "currently ${cadence.displayName.lowercase(Locale.ROOT)}.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("refresh_cadence_note")
+            )
+        }
         Spacer(modifier = Modifier.height(12.dp))
 
         // A wrapping row for the reason the motion picker's is: a scrolling
@@ -444,151 +452,3 @@ private fun GifSizeControl(
 }
 
 private const val GIF_SIZE_STEPS = 11
-
-/**
- * One stage that plays pull, refresh and settle for [style].
- *
- * The driver is one [Animatable] for the pull and one boolean for the
- * refreshing leg, sequenced pull -> hold-refreshing -> release. Both are
- * read by the renderer behind lambdas, so the stage's frame-by-frame work
- * stays in the draw pass. The pill's own travel (parked above its place at
- * rest, seated at the threshold) is read in its `graphicsLayer`, mirroring
- * the real indicator's arithmetic at stage scale.
- */
-@Composable
-internal fun RefreshAnimationPreview(
-    style: RefreshAnimationStyle,
-    run: Int,
-    onReplayRequest: () -> Unit,
-    customGifScale: Float? = null
-) {
-    val pull = remember(style) { Animatable(0f) }
-    var refreshing by remember(style) { mutableStateOf(false) }
-    val resumed = rememberIsResumed()
-    val instant = ExpressiveMotion.speed == MotionStyle.INSTANT
-
-    LaunchedEffect(style, run, resumed, instant) {
-        if (!resumed) return@LaunchedEffect
-        try {
-            refreshing = false
-            pull.snapTo(0f)
-            if (instant) {
-                // No travel to show: arrive, refresh briefly, leave. The
-                // pauses keep the sequence legible as three states instead
-                // of one frame flashing all of them.
-                delay(PREVIEW_REST_MILLIS)
-                pull.snapTo(1f)
-                refreshing = true
-                delay(PREVIEW_REFRESH_MILLIS)
-                refreshing = false
-                pull.snapTo(0f)
-            } else {
-                // The shared spatial tokens, not a copy of their numbers -
-                // the same rule the motion sample states for its springs.
-                pull.animateTo(1f, ExpressiveMotion.DefaultSpatial)
-                refreshing = true
-                delay(PREVIEW_REFRESH_MILLIS)
-                refreshing = false
-                pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
-            }
-        } finally {
-            // A page left mid-playback cancels this effect; leaving the
-            // driver parked at "refreshing" would hand the next entry a
-            // stage already spinning before its first frame.
-            refreshing = false
-            if (pull.value != 0f) pull.snapTo(0f)
-        }
-    }
-
-    val parkedPx = with(LocalDensity.current) { PREVIEW_TRAVEL.dp.toPx() }
-    val skeleton = MaterialTheme.colorScheme.surfaceContainerHighest
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .clickable(role = Role.Button, onClickLabel = "Replay the ${style.displayName} preview") {
-                onReplayRequest()
-            }
-            .testTag("refresh_animation_preview")
-    ) {
-        Column(
-            // Top padding exceeds the pill's 28dp parked travel: at 14dp
-            // the arriving pill drew over the stage's top edge and read as
-            // overlapping the card title above it.
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 34.dp, bottom = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        // Read in the draw phase: the pill's ride down is the
-                        // pull's own progress, and a layout read would
-                        // recompose the stage every frame of it.
-                        val fraction = pull.value.coerceIn(0f, 1f)
-                        translationY = (fraction - 1f) * parkedPx
-                        alpha = when {
-                            refreshing -> 1f
-                            fraction <= 0f -> 0f
-                            fraction < 0.25f -> fraction / 0.25f
-                            else -> 1f
-                        }
-                    }
-                    .size(48.dp)
-                    .shadow(elevation = 4.dp, shape = CircleShape)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                RefreshAnimationRenderer(
-                    style = style,
-                    progress = { pull.value },
-                    refreshing = { refreshing },
-                    modifier = Modifier.size(36.dp),
-                    customGifScale = customGifScale
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            // Two skeleton rows under the pill: enough of a list to read as
-            // "the content this would pull", without pretending to be one.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.72f)
-                    .height(12.dp)
-                    .clip(ExpressiveShapes.pill)
-                    .background(skeleton)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.52f)
-                    .height(12.dp)
-                    .clip(ExpressiveShapes.pill)
-                    .background(skeleton)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = AppVectorIcons.Refresh,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Tap the stage or a style to watch ${style.displayName} again",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-private const val PREVIEW_TRAVEL = 28
-private const val PREVIEW_REST_MILLIS = 350L
-private const val PREVIEW_REFRESH_MILLIS = 1_250L
