@@ -399,6 +399,14 @@ private fun detailSelected(
     return if (index >= 0) index else 0
 }
 
+/**
+ * How fast a release flees downward, in sheet-heights per second, before the
+ * entry overlay's settle stops asking where the finger let go and just closes.
+ * A flick covers the rest of the travel in the time the finger is already gone;
+ * deciding it by release fraction alone snapped hard flicks back open.
+ */
+private const val ENTRY_SHEET_FLING_PER_SECOND = 1.5f
+
 private const val DETAIL_TAB_INFO = "detail_tab_info"
 private const val DETAIL_TAB_WATCH_ORDER = "detail_tab_watch_order"
 private const val DETAIL_TAB_COMMENTS = "detail_tab_comments"
@@ -564,8 +572,22 @@ private fun BoxScope.SequelDetailEntryOverlay(
                     .fillMaxWidth()
                     .height(28.dp)
                     .pointerInput(containerHeightPx, showEntrySheet) {
+                        // Sampled per drag event, smoothed: the settle below
+                        // needs to know whether the release was a placement or
+                        // a flick, and `detectVerticalDragGestures` reports no
+                        // velocity of its own. Declared here, outside the
+                        // callbacks, so the samples survive across events of
+                        // one drag and reset on the next `onDragStart`.
+                        var dragVelocity = 0f
+                        var lastSampleMillis = 0L
+                        // The stop the last settle chose (open, on first
+                        // composition) — where a cancelled drag returns to,
+                        // instead of forgetting a peek it was resting at.
+                        var restingStop = 0f
                         detectVerticalDragGestures(
                             onDragStart = {
+                                dragVelocity = 0f
+                                lastSampleMillis = 0L
                                 // Start from wherever the sheet actually
                                 // is, so grabbing it mid-spring does not
                                 // jump it back to its resting offset.
@@ -579,6 +601,13 @@ private fun BoxScope.SequelDetailEntryOverlay(
                                         (dragFraction() + dragAmount / containerHeightPx)
                                             .coerceIn(0f, 1f)
                                     )
+                                    val now = change.uptimeMillis
+                                    if (lastSampleMillis > 0L && now > lastSampleMillis) {
+                                        val instant = (dragAmount / containerHeightPx) *
+                                            1000f / (now - lastSampleMillis)
+                                        dragVelocity = dragVelocity * 0.6f + instant * 0.4f
+                                    }
+                                    lastSampleMillis = now
                                 }
                             },
                             onDragEnd = {
@@ -589,11 +618,19 @@ private fun BoxScope.SequelDetailEntryOverlay(
                                 // choice rather than the first thing the
                                 // reader has to undo.
                                 val settled = dragFraction()
+                                // A flick decides by velocity, a placement by
+                                // position: without the velocity arm a hard
+                                // downward flick released above the peek band
+                                // snapped back open, and one released just past
+                                // it animated back *up* to the peek.
                                 val target = when {
+                                    dragVelocity > ENTRY_SHEET_FLING_PER_SECOND -> 1f
+                                    dragVelocity < -ENTRY_SHEET_FLING_PER_SECOND -> 0f
                                     settled < 0.18f -> 0f
                                     settled < 0.62f -> 0.4f
                                     else -> 1f
                                 }
+                                restingStop = target
                                 scope.launch {
                                     // Hand the drag's last position to the
                                     // animatable before the gesture state
@@ -619,8 +656,12 @@ private fun BoxScope.SequelDetailEntryOverlay(
                                 scope.launch {
                                     sheetOffset.snapTo(dragFraction())
                                     onSheetDraggingChange(false)
+                                    // Back to the stop this drag started
+                                    // from — cancelling at the peek used to
+                                    // reopen the sheet fully, as if the peek
+                                    // had never been chosen.
                                     sheetOffset.animateTo(
-                                        0f,
+                                        restingStop,
                                         ExpressiveMotion.SettleSpatial
                                     )
                                 }

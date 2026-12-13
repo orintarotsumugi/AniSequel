@@ -288,7 +288,11 @@ fun FullScreenCoverViewer(
     // thing it could not do. Closing is still the close button, the system back
     // gesture, or the dialog's outside-tap.
     var chromeShown by remember(media.namespaceKey) { mutableStateOf(true) }
-    val toggleChrome: () -> Unit = { chromeShown = !chromeShown }
+    // Guarded on `closing`: the chrome column fades on its own `chrome` value
+    // during the exit, so an unguarded toggle would re-enter the header and
+    // sheet — invisibly, under the zero alpha — with their buttons live while
+    // the dialog is leaving.
+    val toggleChrome: () -> Unit = { if (!closing) chromeShown = !chromeShown }
     val requestDismiss: () -> Unit = {
         if (!closing) closing = true
     }
@@ -371,7 +375,7 @@ fun FullScreenCoverViewer(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {
-                        if (zoom.isZoomed) zoom.reset() else toggleChrome()
+                        if (zoom.isZoomed) zoom.animateReset(scope) else toggleChrome()
                     }
                 ),
             contentAlignment = Alignment.Center
@@ -406,7 +410,7 @@ fun FullScreenCoverViewer(
                 zoom = zoom,
                 media = media,
                 onTap = {
-                    if (zoom.isZoomed) zoom.reset() else chromeShown = !chromeShown
+                    if (zoom.isZoomed) zoom.animateReset(scope) else toggleChrome()
                 },
                 onFrameBounds = { frame -> artworkFrame = frame },
                 modifier = Modifier
@@ -443,15 +447,21 @@ fun FullScreenCoverViewer(
                         currentPage = currentPage,
                         onDismiss = requestDismiss,
                         startSave = {
-                            saveState = CoverSaveState.SAVING
-                            scope.launch {
-                                saveState = saveCover(
-                                    context = context,
-                                    media = media,
-                                    source = source,
-                                    imageIndex = currentPage,
-                                    seriesSeason = seriesSeason
-                                )
+                            // Not while closing: the header is fading out on the
+                            // chrome value, but its button is still hit-testable
+                            // until the dialog goes, and a save started into a
+                            // leaving dialog has nowhere to land its state.
+                            if (!closing) {
+                                saveState = CoverSaveState.SAVING
+                                scope.launch {
+                                    saveState = saveCover(
+                                        context = context,
+                                        media = media,
+                                        source = source,
+                                        imageIndex = currentPage,
+                                        seriesSeason = seriesSeason
+                                    )
+                                }
                             }
                         }
                     )
@@ -573,8 +583,14 @@ private fun CoverViewerPager(
                 // Both images are composed for the crossfade,
                 // and the pan limits are half the scaled
                 // overflow of one frame - so only the image on
-                // screen may publish its size.
-                reportsFrame = page == currentPage && activeUrl == image.url,
+                // screen may publish its size. Not while the pager is
+                // scrolling: the outgoing page's bounds change every frame
+                // of a swipe, and publishing them wrote snapshot state (and
+                // relaunched the reveal effect) per frame for a rect nobody
+                // can use — the settled page publishes again on its first
+                // layout at rest, which is the frame the exit flight needs.
+                reportsFrame = page == currentPage && activeUrl == image.url &&
+                    !pagerState.isScrollInProgress,
                 onFrameBounds = onFrameBounds,
                 modifier = Modifier.fillMaxSize()
             )

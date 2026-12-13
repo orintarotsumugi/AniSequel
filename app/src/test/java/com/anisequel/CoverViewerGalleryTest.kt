@@ -181,8 +181,10 @@ class CoverViewerGalleryTest {
         )
         assertTrue(
             "the pager is not handed a tap handler, so tapping the picture - which " +
-                "now covers the screen - does nothing",
-            file.contains("if (zoom.isZoomed) zoom.reset() else chromeShown = !chromeShown")
+                "now covers the screen - does nothing. A tap unzoom animates back " +
+                "to rest (`animateReset`) rather than snapping, and routes through " +
+                "`toggleChrome`, which stands down while the dialog is closing",
+            file.contains("if (zoom.isZoomed) zoom.animateReset(scope) else toggleChrome()")
         )
         assertFalse(
             "a tap on the artwork still closes the whole viewer, which punishes the " +

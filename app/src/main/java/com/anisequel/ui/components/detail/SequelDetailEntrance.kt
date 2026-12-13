@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +62,8 @@ private const val SCRIM_ALPHA = 0.6f
 @Composable
 internal fun rememberSheetEntrance(
     released: Boolean = true,
-    entranceKey: Any? = null
+    entranceKey: Any? = null,
+    closing: Boolean = false
 ): Animatable<Float, AnimationVector1D> {
     // Keyed on the title: the dialog slot survives a relation hop, and an
     // unkeyed Animatable kept the previous title's settled 1f, so the next
@@ -69,8 +71,13 @@ internal fun rememberSheetEntrance(
     // waiting to decode - the gated entrance the flight exists for, undone
     // from the second title on.
     val entrance = remember(entranceKey) { Animatable(0f) }
-    LaunchedEffect(entrance, released) {
-        if (!released) return@LaunchedEffect
+    // `closing` is a key, so the close itself cancels this spring: the effect
+    // relaunches and returns, and the exit's `animateTo(0)` then owns the
+    // value. Without the guard the only thing stopping an entrance released
+    // in the same frame as the close from cancelling the exit's
+    // `coroutineScope` (and with it `onDismissed`) was effect launch order.
+    LaunchedEffect(entrance, released, closing) {
+        if (!released || closing) return@LaunchedEffect
         entrance.animateTo(1f, ExpressiveMotion.SettleSpatial)
     }
     return entrance
@@ -108,9 +115,14 @@ internal fun rememberSheetClose(
     entrance: Animatable<Float, AnimationVector1D>,
     onDismissed: () -> Unit,
     travel: Animatable<Float, AnimationVector1D>? = null,
-    onTravelStart: () -> Unit = {}
+    onTravelStart: () -> Unit = {},
+    /**
+     * The close flag, hoisted by the caller so `rememberSheetEntrance` can be
+     * keyed on it — see there. One owner, two readers, no second copy to drift.
+     */
+    closingState: MutableState<Boolean>
 ): () -> Unit {
-    var closing by remember { mutableStateOf(false) }
+    var closing by closingState
     LaunchedEffect(closing) {
         if (!closing) return@LaunchedEffect
         onTravelStart()
@@ -124,7 +136,7 @@ internal fun rememberSheetClose(
         }
         onDismissed()
     }
-    return remember { { closing = true } }
+    return remember(closingState) { { closingState.value = true } }
 }
 
 /**
