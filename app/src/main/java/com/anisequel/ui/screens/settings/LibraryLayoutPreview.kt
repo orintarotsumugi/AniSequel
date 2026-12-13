@@ -287,7 +287,11 @@ private fun MiniGrouped(entries: List<MediaListEntryItem>) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = if (groupIndex == 0) 0.dp else 2.dp)
             )
-            group.take(2).forEach { entry ->
+            // One group only when every drawn entry shares a status: show
+            // four of its rows then, or the frame is half empty under one
+            // heading - the sparse half-empty miniature this replaced had
+            // invented a second heading to fill it.
+            group.take(if (groups.size == 1) 4 else 2).forEach { entry ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -211,16 +209,15 @@ private fun BackupActions(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        OutlinedButton(
+        SettingsButton(
+            text = "Restore",
+            variant = SettingsButtonVariant.Outlined,
             onClick = onRestore,
             enabled = enabled,
-            // min-height, not a fix: the primary beside it floors at 48dp, and
-            // a plain OutlinedButton's own floor is the Material default, so
-            // the pair read at two heights on one row.
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("backup_restore_pick")
-        ) {
-            Text("Restore")
-        }
+            // The shared button floors at 48dp by `heightIn` on every variant,
+            // so the pair reads at one height without a hand-added floor here.
+            modifier = Modifier.weight(1f).testTag("backup_restore_pick")
+        )
         ExpressivePrimaryButton(
             text = if (busy == BackupBusy.BACKUP) "Backing up…" else "Back up",
             onClick = onBackup,

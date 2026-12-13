@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -169,7 +170,11 @@ private fun RowsPreview(entries: List<MediaListEntryItem>) {
             val entry = previewEntry(entries, index)
             Row(
                 modifier = Modifier
-                    .width(232.dp)
+                    // `requiredWidth`, not `width`: inside a Row a plain width
+                    // is coerced to the space left, which squeezed the peek
+                    // card into a sliver instead of clipping it at the frame
+                    // edge the way the real rail clips at the screen.
+                    .requiredWidth(232.dp)
                     .height(68.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)

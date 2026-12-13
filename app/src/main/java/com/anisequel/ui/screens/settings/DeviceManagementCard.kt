@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -202,9 +201,12 @@ internal fun DeviceCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            TextButton(onClick = onClearCache, modifier = Modifier.testTag("device_cache_clear")) {
-                Text("Clear cover cache")
-            }
+            SettingsButton(
+                text = "Clear cover cache",
+                variant = SettingsButtonVariant.Text,
+                onClick = onClearCache,
+                modifier = Modifier.testTag("device_cache_clear")
+            )
         }
     }
 }
