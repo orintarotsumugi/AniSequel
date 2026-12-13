@@ -198,6 +198,65 @@ class RefreshAnimationWiringTest {
         assertTrue(renderer.contains("remember(resolvedFile.absolutePath, version)"))
     }
 
+    /**
+     * The stage plays the *real* pill.
+     *
+     * The old stage drew its own pill and its own travel, and they had
+     * drifted from the indicator: a shallower ride, a different fade and no
+     * overshoot. A preview with a second implementation is a preview that
+     * can drift again, so what is pinned is that the stage calls the same
+     * indicator composable the lists call - not that it looks like it.
+     */
+    @Test
+    fun `the settings stage draws the same indicator a pull does`() {
+        val stage = source("ui/screens/settings/RefreshAnimationPreview.kt")
+        assertTrue(
+            "the stage must mount the real indicator",
+            stage.contains("RefreshIndicator(")
+        )
+        val section = source("ui/screens/settings/RefreshAnimationSection.kt")
+        assertFalse(
+            "a second pill beside the stage is the copy this replaced",
+            section.contains("RefreshIndicator(")
+        )
+    }
+
+    /**
+     * Pulling on a state that is not a list reaches the pull.
+     *
+     * The Library's empty and failed notices are static, so nothing in them
+     * dispatches a nested scroll and the pull was dead precisely where a
+     * retry is wanted. Those states have to get a pull source of their own -
+     * and the list states must not, or every pull would be counted twice.
+     */
+    @Test
+    fun `a static library state offers the pull its own drag source`() {
+        val library = source("ui/screens/library/NovaLibraryScreen.kt")
+        assertTrue(
+            "the static states must feed the pull",
+            library.contains("pullFromStaticBody()")
+        )
+        assertTrue(
+            "and only the static states",
+            library.contains("scrollableBody")
+        )
+    }
+
+    /**
+     * A pull during a refresh is replayed once the refresh settles, not
+     * counted as a second request on top of it.
+     */
+    @Test
+    fun `a pull made during a refresh is latched and replayed`() {
+        val box = source("ui/components/refresh/AniSequelPullToRefresh.kt")
+        assertTrue(box.contains("pullWhileRefreshing"))
+        assertTrue(box.contains("RefreshPullReplay("))
+        assertTrue(
+            "the latch must be gated on the refresh, so a normal pull is not counted twice",
+            box.contains("enabled && isRefreshing")
+        )
+    }
+
     private fun findProjectRoot(): File {
         var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (!File(candidate, "gradle.properties").isFile) {

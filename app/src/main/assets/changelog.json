@@ -1,6 +1,35 @@
 {
   "versions": [
     {
+      "version": "3.1.4",
+      "entries": [
+        {
+          "title": "Pull to refresh works on every Library state",
+          "detail": "The gesture now works on the loading skeleton, the \"nothing here yet\" note and the \"couldn't load this list\" notice, not only on a grid that already had rows. Those states have no list to start a pull, so they offer the gesture themselves now - a retry is one pull instead of a tab switch."
+        },
+        {
+          "title": "A pull made during a refresh is queued, not lost",
+          "detail": "A refresh still ignores a second pull, because a second download on top of the first is the request budget this app watches. The gesture used to vanish with nothing said; it is remembered now and runs as soon as the refresh finishes."
+        },
+        {
+          "title": "Every refresh figure answers the finger",
+          "detail": "The figures start from rest and arrive with the pull instead of sitting half-turned before anyone touches the pill. Morph no longer jumps when the finger is lifted, Sunny turns only once it is pulled, a cookie's third chip arrives with the other two, and the pixel cat, dog and ball rise into place instead of sitting shrunk. Each style's loop begins from the pose the pull left it in."
+        },
+        {
+          "title": "The Settings preview plays the pill every list uses",
+          "detail": "The stage on the Pull to refresh page mounts the same indicator a pull does, so its travel, fade, overshoot and settle are the list's, and tapping it replays. The page also says how often lists check on their own and that the cadence is set under Library."
+        },
+        {
+          "title": "Add your GIF plays the GIF you added",
+          "detail": "An import is checked for the GIF signature and the size limit before it replaces anything, and a refusal says which limit was hit instead of failing silently. Re-importing a different file no longer plays the previous one out of the image cache, and the pill shows the morph while the new GIF decodes."
+        },
+        {
+          "title": "A pull during a list download waits for it",
+          "detail": "On a profile, a pull that landed while the chunked list was still downloading used to be dropped, so a failure on screen stayed there. It waits for that download now and asks again only if the download failed, instead of spending the same download twice."
+        }
+      ]
+    },
+    {
       "version": "3.1.3",
       "entries": [
         {

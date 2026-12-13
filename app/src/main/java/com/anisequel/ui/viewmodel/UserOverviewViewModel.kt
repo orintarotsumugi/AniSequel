@@ -439,13 +439,37 @@ class UserOverviewViewModel(
         // call here would race the fetch already in flight and double it. The tabs
         // can therefore ask unconditionally, on whichever profile they are on.
         if (fetchListEagerly) return
-        if (listJob?.isActive == true) return
-        if (loadedList != null && !forceRefresh) return
         // Without the overview there is nothing to rebuild the published state from:
         // `buildState` takes the profile document, not the printed form the state
         // holds. The tabs only compose this call from a loaded profile, so reaching it
         // means the page is not ready, and asking later is the right answer.
         val overview = loadedOverview ?: return
+        // A fetch already in flight answers a *question*, not a person clicking.
+        //
+        // Dropped before, for a forced call too, which is how pull-to-refresh did
+        // nothing on an empty borrowed list: the tab asks for the list the moment it
+        // opens, and a reader who pulled before that download landed had the forced
+        // fetch discarded - so a failure already on screen stayed there behind the
+        // same empty grid, every pull. Superseding it instead is the other wrong
+        // answer: that download is up to forty sequential chunk requests, and
+        // throwing minutes of them away to start again is the double spend the
+        // guard exists to stop. So the forced call waits for it, and asks again
+        // only if it landed a failure - a success was what the pull wanted.
+        if (listJob?.isActive == true) {
+            if (!forceRefresh) return
+            val previous = listJob
+            listJob = viewModelScope.launch {
+                previous?.join()
+                if ((_uiState.value as? UserOverviewUiState.Success)?.libraryError == null) return@launch
+                // The guard above is still holding *this* job, so it has to be
+                // released before the re-ask or the second call would wait on
+                // this coroutine - which is waiting for itself - forever.
+                listJob = null
+                loadAnimeLibrary(forceRefresh = true)
+            }
+            return
+        }
+        if (loadedList != null && !forceRefresh) return
 
         listJob = viewModelScope.launch {
             (_uiState.value as? UserOverviewUiState.Success)?.let { current ->
