@@ -98,7 +98,7 @@ internal fun refreshFigureMotion(
         pull01 = pull01,
         approach = approach,
         seated = if (refreshing) 1f else approach,
-        turns = pullTurns + (if (refreshing) clock else 0f),
+        turns = pullTurns + if (refreshing) clock else 0f,
         clock = clock,
         spinBase = pullTurns
     )

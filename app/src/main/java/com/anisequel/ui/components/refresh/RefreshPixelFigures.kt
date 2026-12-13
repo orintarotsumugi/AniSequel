@@ -155,7 +155,7 @@ private fun DrawScope.drawBallSparks(
     cell: Float
 ) {
     BallSparkCorners.forEachIndexed { index, (col, row) ->
-        val timer = (motion.clock * SPARKS_PER_LOOP + index / BallSparkCorners.size.toFloat())
+        val timer = motion.clock * SPARKS_PER_LOOP + index / BallSparkCorners.size.toFloat()
         val life = timer - floor(timer)
         val arm = cell * (0.5f + 0.9f * life)
         val colour = PixelBallNavy.copy(alpha = 0.55f * (1f - life))
@@ -188,7 +188,7 @@ private fun DrawScope.drawPixelPet(
     // Closing the eyes is *removing* the dark eye cells and drawing an arc
     // in their place: the arcs sit at the same place and are wider than the
     // eyes, so the face reads as smiling rather than as two missing pixels.
-    val happy = motion.clock > 0f && (motion.clock % 1f) < BLINK_CLOSED_SHARE
+    val happy = motion.clock > 0f && motion.clock % 1f < BLINK_CLOSED_SHARE
     rows.forEachIndexed { row, line ->
         line.forEachIndexed { col, symbol ->
             if (happy && symbol == 'E') return@forEachIndexed
