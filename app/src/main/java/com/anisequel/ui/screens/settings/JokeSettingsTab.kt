@@ -290,8 +290,13 @@ internal fun JokePillPreview(
     settings: JokeSettings,
     modifier: Modifier = Modifier
 ) {
-    val sampleLine = remember {
-        AppJokes.lines.firstOrNull() ?: "A backlog is a load-bearing word."
+    // Drawn from the tones the reader has switched on, and re-drawn when they
+    // change: the sample is the pill, and a pill showing a line from a tone the
+    // reader turned off is previewing a pool that cannot speak. Keyed on the
+    // tone set for the same reason the live host redraws from it.
+    val sampleLine = remember(settings.activeTones) {
+        AppJokes.poolFor(settings.activeTones).firstOrNull()?.text
+            ?: "A backlog is a load-bearing word."
     }
     Box(
         modifier = modifier
@@ -451,10 +456,13 @@ private fun TextEffectCard(
                 // its own cadence - a mock here would be a second implementation.
                 // It used to carry an invented "pool" line, so the one preview whose
                 // job is to show the real cadence was the one line the app never
-                // speaks.
-                key(replay) {
+                // speaks. Drawn from the active tones for the hub sample's reason,
+                // and guarded the same way - this copy's unguarded `.first()` was
+                // the one sample that would throw on an empty pool.
+                key(replay, settings.activeTones) {
                     JokeLineText(
-                        line = AppJokes.lines.first(),
+                        line = AppJokes.poolFor(settings.activeTones).firstOrNull()?.text
+                            ?: "A backlog is a load-bearing word.",
                         effect = settings.textEffect,
                         style = MaterialTheme.typography.bodyMedium
                     )

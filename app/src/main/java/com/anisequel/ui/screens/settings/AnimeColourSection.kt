@@ -214,7 +214,10 @@ internal fun AnimeColourSection(
     // printed as text and the *swatch* is the derived accent, so a dark poster
     // does not produce an unidentifiable black chip in a dark app.
     val liveHex = settings.animeThemeColorHex ?: settings.retainedAnimeColorHex
-    val layerIsLive = settings.animeThemeColorHex != null
+    // Live means the layer the theme is actually drawing: `animeThemeActive`
+    // gates the seed in `AniSequelTheme`, so a hex left stored while the layer
+    // is off must not label the swatch "Now matching this anime".
+    val layerIsLive = settings.animeThemeActive && settings.animeThemeColorHex != null
     // Three tones rather than one flat pixel. The middle stop is the accent the
     // scheme is using, so the chip still agrees with the buttons below it; the
     // ends make it read as the show's colour instead of a single swatch that

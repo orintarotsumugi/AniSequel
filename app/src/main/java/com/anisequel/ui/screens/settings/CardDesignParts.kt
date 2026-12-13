@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +59,7 @@ internal fun CardTextPart(
     entries: List<MediaListEntryItem>,
     viewMode: LibraryViewMode,
     barTabs: List<MainTab>,
+    profileAvatarUrl: String? = null,
     style: MediaCardStyle,
     titleDraft: Float,
     ratingDraft: Float,
@@ -84,7 +86,8 @@ internal fun CardTextPart(
             design = design.copy(titleScale = titleDraft, ratingScale = ratingDraft),
             entries = entries,
             viewMode = viewMode,
-            barTabs = barTabs
+            barTabs = barTabs,
+            profileAvatarUrl = profileAvatarUrl
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -185,6 +188,7 @@ internal fun CardTextPart(
  * about which title it belongs to. It uses the theme's own colours because it is a
  * settings control, not a second design system.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PosterOverlayPreview(overlays: PosterOverlays) {
     val onArt = Color.White
@@ -313,6 +317,7 @@ internal fun CardPosterPart(
     entries: List<MediaListEntryItem>,
     viewMode: LibraryViewMode,
     barTabs: List<MainTab>,
+    profileAvatarUrl: String? = null,
     style: MediaCardStyle,
     posterSource: PosterSource,
     onPosterSource: (PosterSource) -> Unit,
@@ -332,7 +337,8 @@ internal fun CardPosterPart(
             design = design,
             entries = entries,
             viewMode = viewMode,
-            barTabs = barTabs
+            barTabs = barTabs,
+            profileAvatarUrl = profileAvatarUrl
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -377,10 +383,16 @@ internal fun CardPosterPart(
             // grows and loses its score, genre and trend strip as they are toggled.
             // It is deliberately drawn rather than downloaded - a settings page must
             // not wait on a third party to explain a switch.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // A FlowRow so the explanation wraps under the sketch instead of
+            // being squeezed to a sliver beside it on a narrow screen: at 124dp
+            // of sketch plus gaps, the fixed Row left the caption column too
+            // narrow to read on small phones.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 PosterOverlayPreview(overlays = overlays)
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.widthIn(min = 160.dp).weight(1f, fill = false)) {
                     SettingsFieldLabel(text = "Preview")
                     Spacer(modifier = Modifier.height(4.dp))
                     CollapsibleText(

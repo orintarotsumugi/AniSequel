@@ -20,6 +20,7 @@ import com.anisequel.data.model.posterColor
 import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
+import com.anisequel.ui.screens.profile.libraryProgressLabel
 
 @Composable
 internal fun MiniCover(
@@ -125,7 +126,11 @@ private val samplePreviewEntries: List<MediaListEntryItem> = listOf(
 private fun samplePreviewEntry(id: Int, title: String, color: String): MediaListEntryItem =
     MediaListEntryItem(
         id = id,
-        progress = if (id == 1) 12 else 0,
+        // Null past the first sample, not zero: a sample progress of 0 drew a
+        // confident "Ep 0/24" pill, which is a number nobody recorded. Only the
+        // first sample carries a progress, so a frame full of samples shows one
+        // pill rather than six identical claims.
+        progress = if (id == 1) 12 else null,
         media = MediaNode(
             id = id,
             title = MediaTitle(english = title, romaji = title, userPreferred = title),
@@ -155,7 +160,7 @@ internal fun previewEntry(
     entries: List<MediaListEntryItem>,
     index: Int
 ): MediaListEntryItem? {
-    val source = if (entries.isEmpty()) samplePreviewEntries else entries
+    val source = previewSourceEntries(entries)
     // No cycling: with the three covers the dashboard hands Settings, a
     // modulo here drew the first titles again in the later slots of the
     // same frame - the doubled cover reported inside the Interface preview.
@@ -164,6 +169,59 @@ internal fun previewEntry(
     // anybody's title. Six samples cover the widest frame with none repeated.
     return source.getOrNull(index)
 }
+
+/**
+ * The entries a preview frame draws from: the reader's own when there are any,
+ * the labelled samples when there are none.
+ *
+ * One answer for every mini, extracted so a frame that groups or counts entries
+ * (Library view, the Nova shelf thumbs) reads the same source the per‑slot
+ * [previewEntry] reads. Which of the two it returned is the caller's to label:
+ * [previewIsSample] is the check, and a frame that says "your library" over
+ * samples is the lie this function exists to make visible at the call site.
+ */
+internal fun previewSourceEntries(
+    entries: List<MediaListEntryItem>
+): List<MediaListEntryItem> =
+    entries.ifEmpty { samplePreviewEntries }
+
+/** Whether [entries] had to fall back to the built‑in samples (see above). */
+internal fun previewIsSample(entries: List<MediaListEntryItem>): Boolean =
+    entries.isEmpty()
+
+/**
+ * The reader's list status for [entry], in the Library's own words, or null when
+ * the entry carries none (the samples do not).
+ *
+ * The Library layout minis used to print a status chosen by slot index, so the
+ * second row read “Completed” whatever was drawn in it. The entry's own status
+ * is the only status a preview may print; when it is absent there is no line,
+ * not an invented one.
+ */
+internal fun previewStatusWord(entry: MediaListEntryItem?): String? =
+    when (entry?.status?.uppercase()) {
+        "CURRENT" -> "Watching"
+        "COMPLETED" -> "Completed"
+        "PLANNING" -> "Planning"
+        "DROPPED" -> "Dropped"
+        "PAUSED" -> "Paused"
+        "REPEATING" -> "Repeating"
+        else -> null
+    }
+
+/**
+ * The caption line under a mini's title: the entry's status and progress, both
+ * read off the entry itself, or null when the entry records neither.
+ */
+internal fun previewEntryMeta(entry: MediaListEntryItem?): String? =
+    listOfNotNull(
+        previewStatusWord(entry),
+        entry?.let { libraryProgressLabel(it) }
+    ).joinToString(" \u00b7 ").takeIf { it.isNotBlank() }
+
+/** The progress pill a real poster wears for [entry], or null when it wears none. */
+internal fun previewProgressLabel(entry: MediaListEntryItem?): String? =
+    entry?.let { libraryProgressLabel(it) }
 
 /**
  * A short sample row for a preview with no library behind it.
