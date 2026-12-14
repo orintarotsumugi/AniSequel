@@ -64,6 +64,16 @@ object ExpressiveShapes {
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     val diamond: RoundedPolygon get() = MaterialShapes.Diamond
 
+    /**
+     * A gem: the faceted, flat-sided rhombus Material uses for a subject that
+     * is being *watched* rather than drained.
+     *
+     * Its call site is the pull-to-refresh stage's header tile, which is a fixed
+     * 40dp square - the only bounds a `RoundedPolygon` may be drawn in.
+     */
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    val gem: RoundedPolygon get() = MaterialShapes.Gem
+
     /** A flower: petals around a round centre. */
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     val flower: RoundedPolygon get() = MaterialShapes.Flower

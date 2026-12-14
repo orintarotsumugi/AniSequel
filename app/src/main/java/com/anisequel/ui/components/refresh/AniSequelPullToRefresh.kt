@@ -1,6 +1,7 @@
 package com.anisequel.ui.components.refresh
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
@@ -18,12 +19,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.ui.RefreshAnimationStyle
+import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.LocalRefreshAnimationStyle
 
 /**
@@ -174,9 +175,22 @@ internal fun RefreshIndicator(
                 scaleY = settle
             }
             .size(INDICATOR_SIZE.dp)
-            .shadow(elevation = 4.dp, shape = CircleShape)
+            // A hairline ring instead of a 4dp shadow.
+            //
+            // The shadow was a per-pill elevation layer under a layer that
+            // translates and scales on every frame of a pull, so it was
+            // re-rasterised at a new subpixel offset each frame - and inside
+            // the clipped list the stage sits in, that read as the pill's edge
+            // shimmering as it travelled. The ring is drawn with the pill's own
+            // bounds, needs no offscreen pass, and separates the pill from the
+            // content behind it with the same contrast the shadow was there for.
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainer),
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(
+                width = 1.dp,
+                color = AniSequelTheme.emphasis.divider,
+                shape = CircleShape
+            ),
         contentAlignment = Alignment.Center
     ) {
         RefreshAnimationRenderer(
