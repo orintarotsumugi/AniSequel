@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "version": "3.2.0",
+      "entries": [
+        {
+          "title": "Favourite a title on AniList from its page",
+          "detail": "The title page has a heart. It writes the favourite to your AniList account with AniList's own toggle, using the anime or manga id that matches the title, and never the title-tracking status. A signed-out or read-only page gets no heart at all rather than a button that cannot write, and a title AniList blocks from favouriting draws it disabled."
+        },
+        {
+          "title": "The heart is in the hero and in the bar",
+          "detail": "The expanded hero carries the heart, and so does the docked bar that takes over once the hero scrolls away. Both read one state, so a title cannot be filled in one and outlined in the other. A tap fills the heart at once, a second tap is ignored until the answer arrives, and a failed write puts the heart back and says why."
+        },
+        {
+          "title": "The top controls are one design",
+          "detail": "The close circle and the action capsule now share one glass: the same surface, the same hairline border and the same elevation. The heart leads the capsule, and the divider between actions is one rule rather than two hand-written copies. On a screen too narrow for five actions, the heart keeps its place and the rest move into a menu instead of being clipped."
+        },
+        {
+          "title": "A favourite no longer snaps back",
+          "detail": "The toggle's answer carries a page of your favourite connections, and a title added past that page's end is missing from it. Reading the new state out of that page is how a heart clears itself after a write that worked. The app treats the successful call as the confirmation, patches the cached title, and does not ask AniList to read the value back."
+        }
+      ]
+    },
+    {
       "version": "3.1.9",
       "entries": [
         {

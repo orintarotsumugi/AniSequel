@@ -108,6 +108,11 @@ internal fun SequelDetailPage(
     entryEditor: EntryEditor?,
     editState: EntryEditState,
     quickEditState: NovaQuickEditState?,
+    /** The viewer's favourite state for the page's title, or null while unknown. */
+    isFavourite: Boolean? = null,
+    isFavouriteBusy: Boolean = false,
+    /** Null on a read-only or demo sheet, which removes the heart. */
+    onToggleFavourite: (() -> Unit)? = null,
     showAppearance: Boolean,
     onShowAppearanceChange: (Boolean) -> Unit,
     showComments: Boolean = false,
@@ -231,7 +236,10 @@ internal fun SequelDetailPage(
                                 onOpenStaff = onOpenStaff,
                                 onEditEntry = onEditEntry,
                                 onFindSimilar = onFindSimilar,
-                                onOpenPoster = onOpenPoster
+                                onOpenPoster = onOpenPoster,
+                                isFavourite = isFavourite,
+                                isFavouriteBusy = isFavouriteBusy,
+                                onToggleFavourite = onToggleFavourite
                             ),
                             onOpenAppearance = { onShowAppearanceChange(true) },
                             modifier = Modifier.fillMaxSize(),

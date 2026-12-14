@@ -37,4 +37,19 @@ interface EntryEditor {
 
     /** Removes this entry from the viewer's list. */
     suspend fun delete(entryId: Int): Result<Unit>
+
+    /**
+     * Adds or removes this title on the viewer's AniList favourites.
+     *
+     * On this interface rather than as its own callback threaded through every
+     * host: favouriting *is* a write to the viewer's own account, which is exactly
+     * what this type answers for, and every screen that can open the title page
+     * already passes one of these or nothing. A sheet with `null` here is read-only
+     * or a demo, and gets no heart - a control that cannot write must not be drawn.
+     *
+     * [favourite] is the state asked for, not a flip: the caller has already shown
+     * the new state, so the request must not re-derive it from anything that could
+     * disagree. [mediaType] picks the `animeId` / `mangaId` argument.
+     */
+    suspend fun setFavourite(mediaId: Int, mediaType: String?, favourite: Boolean): Result<Unit>
 }

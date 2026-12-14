@@ -343,6 +343,12 @@ object AppVectorIcons {
     // control, so they are named for the state rather than the shape.
     val ActivityLiked = Icons.Default.Favorite
     val ActivityNotLiked = Icons.Outlined.FavoriteBorder
+    // The title page's favourite control, the title page's card and the docked bar
+    // all draw these two. Aliases rather than new vectors: filled and outlined are
+    // the two states of one glyph, and a second hand-authored heart would be a
+    // second thing to keep in step with the one the activity row already uses.
+    val FavouriteOn = Icons.Default.Favorite
+    val FavouriteOff = Icons.Outlined.FavoriteBorder
     val ActivitySend = Icons.AutoMirrored.Filled.Send
     // The overflow on the viewer's own comment. Horizontal dots rather than
     // vertical: the control sits beside a name and a timestamp on one line, and
