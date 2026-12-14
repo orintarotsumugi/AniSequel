@@ -628,10 +628,15 @@ jobs:
           done
           # The first line of each assertion is the failure; the rest is a stack
           # trace that belongs in the log, not in a check annotation.
-          grep -hoE '<failure message="[^"]{0,240}' "${reports[@]}" \
+          #
+          # `|| true`: `grep` answers 1 when nothing matched, and this step runs
+          # under the runner's `bash -e`. The last report of a class that failed by
+          # throwing - no `<failure message=...>` anywhere - made the step red on its
+          # own, which is the one failure it must never report.
+          { grep -hoE '<failure message="[^"]{0,240}' "${reports[@]}" \
             | sed 's/^<failure message="//' \
             | sed 's/^/::error title=Assertion ::/' \
-            | head -20
+            | head -20; } || true
 
       - name: Build APK for Review or Release
         env:

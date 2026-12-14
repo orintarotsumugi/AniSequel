@@ -3099,7 +3099,7 @@ class AniListRepositoryImpl(
         activityCache.clear()
         followersCache.clear()
         followingCache.clear()
-                friendsCache.clear()
+        friendsCache.clear()
         // One account's favourite flags must not be applied to the next account's
         // cached nodes. They are viewer-scoped data in exactly the same way the list
         // is, and the store that folds them into its nodes outlives this clear.

@@ -27,14 +27,5 @@ enum class FavouriteSubject(val argument: String) {
     MANGA("mangaId"),
     CHARACTER("characterId"),
     STAFF("staffId"),
-    STUDIO("studioId");
-
-    /**
-     * Whether the flag lives on a title's detail node.
-     *
-     * A title's confirmed state is patched into `MediaNode` and published to the
-     * screens; a person's is patched into the person profile cache, and a studio's is
-     * held by its own ViewModel. One write path, three places the answer is kept.
-     */
-    val isMedia: Boolean get() = this == ANIME || this == MANGA
+    STUDIO("studioId")
 }

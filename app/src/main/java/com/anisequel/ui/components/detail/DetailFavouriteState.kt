@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.anisequel.data.model.MediaNode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -33,9 +34,10 @@ import kotlinx.coroutines.launch
  *
  * ## Why a second tap is dropped
  *
- * [isBusy] is checked before anything is changed. Two requests for one press would
- * toggle twice on the server and leave the reader looking at the state they asked
- * *not* for, which is worse than an ignored tap.
+ * [isBusy] is checked before anything is changed, before the request coroutine is
+ * even created. Two requests for one press would toggle twice on the server and
+ * leave the reader looking at the state they asked *not* for, which is worse than an
+ * ignored tap.
  */
 internal class DetailFavouriteState {
 
@@ -45,6 +47,15 @@ internal class DetailFavouriteState {
     /** A toggle is on the wire. The control is not clickable while this is true. */
     var isBusy by mutableStateOf(false)
         private set
+
+    /**
+     * The synchronous half of [isBusy], and the one [toggle] actually refuses on.
+     *
+     * A plain field rather than a snapshot-state read on purpose: this is checked on
+     * the press, and must answer from the caller's own thread the instant the first
+     * press set it. See the comment in [toggle].
+     */
+    private var inFlight = false
 
     /**
      * The state to draw for [media]: the confirmed toggle if there is one this
@@ -69,7 +80,7 @@ internal class DetailFavouriteState {
         scope: CoroutineScope,
         onError: (String) -> Unit
     ) {
-        if (isBusy) return
+        if (inFlight) return
         val known = current(media) ?: return
         val target = !known
         pending = target
@@ -78,11 +89,23 @@ internal class DetailFavouriteState {
         // change which argument the request was sent with.
         val mediaId = media.id
         val mediaType = media.type
-        scope.launch {
-            // `finally` rather than a write after the call: a scope that is cancelled
-            // while the request is out - the sheet closed mid-flight - would otherwise
-            // leave `isBusy` true for the life of this state, and the heart would stay
-            // dimmed and untappable on a title the reader re-opened.
+        // The in-flight guard is taken here, before the coroutine exists, and not
+        // only in `isBusy` above.
+        //
+        // This *was* wrong: the launch was not guaranteed to reach the first
+        // suspension before the platform thread returned to Compose, so a second tap
+        // in that window read `isBusy == false`, some states in fact kept it false
+        // for the whole request, and the reader's double tap sent two writes - one
+        // favourite, one unfavourite - and landed on the state they did not ask for.
+        // The same flag read by [isBusy] is now set on the caller's thread, so two
+        // taps on one main-thread frame can never both get through.
+        //
+        // The lock is released from the request's completion: a scope that is
+        // cancelled while the request is out - the sheet closed mid-flight - would
+        // otherwise leave the heart dimmed and untappable on a title the reader
+        // re-opened, which is why this is not just a `finally` inside the coroutine.
+        inFlight = true
+        val job = scope.launch {
             try {
                 val result = editor.setFavourite(mediaId, mediaType, target)
                 result.onFailure { failure ->
@@ -93,8 +116,27 @@ internal class DetailFavouriteState {
                     onError(failure.message ?: "Could not update your AniList favourites.")
                 }
             } finally {
-                isBusy = false
+                release()
             }
         }
+        job.invokeOnCompletion { cause ->
+            // Cancelled before the body could run its `finally`: nothing was sent, so
+            // nothing is confirmed and the optimistic fill has to go with it.
+            if (cause is CancellationException) {
+                pending = null
+                release()
+            }
+        }
+    }
+
+    /**
+     * Ends the request, however it ended.
+     *
+     * [pending] is only dropped on failure or cancellation, never on success: the
+     * successful call is the confirmation the override stands in for.
+     */
+    private fun release() {
+        inFlight = false
+        isBusy = false
     }
 }
