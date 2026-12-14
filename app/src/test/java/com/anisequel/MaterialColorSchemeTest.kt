@@ -377,6 +377,31 @@ class MaterialColorSchemeTest {
         )
     }
 
+    /**
+     * A grey seed has no hue, so an accent near the *brand* hue is still a second
+     * colour. The distance rule used to measure against the primary palette's
+     * hue - the brand substitute for a grey seed - so a blue accent on a grey
+     * cover was rejected for sitting near a blue it was never sampled beside,
+     * and tertiary fell back to the +60 rotation (271 degrees) instead of the
+     * artwork's 220.
+     */
+    @Test
+    fun `a grey seed does not reject an accent near the brand hue`() {
+        val accent = Hct.from(220.0, 50.0, 50.0).argb
+        val scheme = MaterialColorSchemes.tonalSpot(
+            0xFF808080.toInt(),
+            dark = false,
+            tintSurfaces = true,
+            accentArgb = accent
+        )
+        val tertiaryHue = Hct.fromInt(scheme.tertiary).hue
+        assertTrue(
+            "tertiary took hue %.1f instead of the artwork's accent at 220"
+                .format(tertiaryHue),
+            angularDistance(tertiaryHue, 220.0) < 8.0
+        )
+    }
+
     private fun contrastRatio(a: Int, b: Int): Double {
         val first = relativeLuminance(a)
         val second = relativeLuminance(b)

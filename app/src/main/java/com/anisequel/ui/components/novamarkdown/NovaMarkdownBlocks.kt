@@ -336,7 +336,15 @@ internal fun NovaTable(table: NovaBlock.Table) {
  */
 @Composable
 internal fun NovaSpoiler(spoiler: NovaBlock.Spoiler) {
-    var revealed by rememberSaveable { mutableStateOf(false) }
+    // Keyed on the spoiler itself: unkeyed, the revealed state transferred to
+    // a different document's spoiler composed at the same slot (a relation hop
+    // swaps the page's content under the same call site), showing the new
+    // title's spoiler without a tap. Identity is the label plus the hidden
+    // blocks' structural hash; the same spoiler keeps its state across a
+    // reparse because equal content hashes equal.
+    var revealed by rememberSaveable("${spoiler.label}#${spoiler.blocks.hashCode()}") {
+        mutableStateOf(false)
+    }
     val action = if (revealed) "Hide spoiler" else "Show spoiler"
     val label = if (spoiler.label.isNullOrBlank()) {
         action

@@ -1,12 +1,32 @@
 package com.anisequel
 
+import androidx.compose.ui.graphics.Color
+import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.theme.CoverColors
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** The session cache keyed by poster URL. */
 class CoverColorsTest {
+
+    /**
+     * The AniList cover parse is the shared [com.anisequel.domain.color.ArgbHex],
+     * not a six-digit copy: an eight-digit or padded spelling round-trips through
+     * the preference layer and used to read as "no colour" on every card.
+     */
+    @Test
+    fun `the cover parse accepts every spelling ArgbHex accepts`() {
+        assertEquals(Color(0xFF6750A4.toInt()), "#6750A4".toCoverColorOrNull())
+        assertEquals(Color(0xFF6750A4.toInt()), "#6750a4".toCoverColorOrNull())
+        assertEquals(Color(0xFF6750A4.toInt()), "6750A4".toCoverColorOrNull())
+        assertEquals(Color(0xFF6750A4.toInt()), "  #6750A4  ".toCoverColorOrNull())
+        assertEquals(Color(0x806750A4.toInt()), "#806750A4".toCoverColorOrNull())
+        assertEquals(Color(0xFF6750A4.toInt()), "#FF6750A4".toCoverColorOrNull())
+        assertNull("not-a-colour".toCoverColorOrNull())
+        assertNull((null as String?).toCoverColorOrNull())
+    }
 
     @Test
     fun `an accent is kept only for a url that has a seed`() {

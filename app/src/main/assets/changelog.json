@@ -1,6 +1,55 @@
 {
   "versions": [
     {
+      "version": "3.2.2",
+      "entries": [
+        {
+          "title": "Fixed colours stay fixed when the mode flips",
+          "detail": "The twelve fixed roles - the colours a date picker day, a snackbar action or a tooltip keeps when the rest of the theme flips - were derived separately from each mode's own accents, so they changed shade when light became dark, and on the generated palettes they were overwritten by a duller copy sampled from a rendered tone. They are now derived once per palette from the light accents, and generated palettes keep the fixed roles their generator produced, so a fixed colour is the same colour in both modes."
+        },
+        {
+          "title": "A picked canvas keeps its text legible on every card",
+          "detail": "A mid-tone canvas chose its text colour against the bare background, then walked its card ramp eighteen tones away from it - white text on a tone-45 canvas measured 2.88:1 on the highest container, and outlines vanished on cards for the same reason. The ramp now stays on its text's side of the contrast crossover, outlines are measured against the worst surface they can land on, a genuinely neutral canvas (grey, white, black) no longer tints its variant surfaces blue-grey, and a translucent pick is applied opaque instead of half-transparent over the window."
+        },
+        {
+          "title": "Posters print accents you can read",
+          "detail": "The light-paper poster themes took their accent at a pastel tone and printed it on cream - as low as 1.01:1 for a yellow-green cover - while the ink on a chip was chosen by an encoded-luminance threshold that put near-white on saturated green at 2.10:1. Accents now come from the tone the scheme itself uses and are eased onto their paper until they clear AA, the ink is whichever candidate measures higher, and the saturation boost scales a colour away from grey instead of rotating its hue toward blue."
+        },
+        {
+          "title": "Hue chips and status colours clear their contrast floor",
+          "detail": "The check mark on a custom hue was chosen by a luminance threshold that picked white on most of the preset hues - 2.16:1 on amber where black reads 9.74:1 - and three label colours sat just under AA: Sakura's tertiary (4.15:1), the light success green (4.31:1) and the light warning amber (4.48:1). The check ink is now whichever of black or white measures higher, and those three colours are darkened a few percent into compliance."
+        },
+        {
+          "title": "Cover colours parse the same everywhere",
+          "detail": "Card placeholders parsed AniList's colour with a six-digit copy of the shared parser, so an eight-digit or padded spelling the preferences accept read as no colour on every card. There is now one parser, it rejects non-ASCII digits that used to parse as numbers, and a grey cover's own second hue is no longer rejected for sitting near the brand blue when the scheme falls back to it."
+        },
+        {
+          "title": "Sheets animate out however you close them",
+          "detail": "Several sheets unmounted on the frame they were dismissed from a button while a swipe away animated: choosing New activity or a recipient in the creation hub, either row in the profile plus sheet, and a comment composer after a successful post. Each now parks its action and leaves through the sheet's own exit first. The shared dismissal helper also read the sheet's settled value, so a close tapped during the opening animation skipped the exit entirely - it reads the target value now, as do the activity composer host and the sheet fling guard beside it."
+        },
+        {
+          "title": "Tier board sheets open all the way",
+          "detail": "The tier board's display, filter, zoom, add-titles and manage sheets were handed Material's default sheet state, which stops half-way: the display sheet's bottom rows sat below that half stop with no way to scroll them into view, and the scrollable sheets fought their own drag. All five now open to the full Hidden/Expanded pair every other sheet uses, and the display sheet scrolls within a bounded height on short windows."
+        },
+        {
+          "title": "Exports survive a swipe mid-render",
+          "detail": "Swiping the poster or tier export sheet away while a render was running hid it, and the busy guard then swallowed the dismissal - leaving an invisible sheet whose failure error could never be seen and which Export could not reopen, because its open flag was already true. A dismissal attempted while busy is now parked: a failure brings the sheet back with its error, and a success still closes it with its confirmation."
+        },
+        {
+          "title": "Open sheets stay open when the data refreshes",
+          "detail": "Theme song sheets were keyed on the songs list, so the network answer landing over a cached paint closed an open browser, detail sheet and player mid-use; they are keyed on the title now. The comment composer's reply/edit targets are saved by id alongside its draft, so a restored draft posts where it was written instead of as a new comment, and the poster exporter's panels and a revealed spoiler no longer carry across to the next title."
+        },
+        {
+          "title": "Overlays let you leave when you're ready",
+          "detail": "The API recovery celebration trapped input for its full dwell - taps were swallowed and system Back popped the page underneath it instead. A tap on the scrim or Back now dismisses it, like its button. The crash notice gains a Close button beside Copy and Delete, so keeping the report and leaving is a labelled choice instead of an undiscoverable gesture, and the theme song player's header close mirrors Back in theater mode instead of closing the whole player."
+        },
+        {
+          "title": "Kept colours and timers survive odd stored values",
+          "detail": "Turning Retain back on with a corrupted retained marker wrote the junk string over a valid custom accent, a hand-edited revert duration read back as an eleven-day timer while the picker showed five minutes, and a cover whose bitmap failed to copy once was remembered as colourless for the whole session. Stored colours and durations are now normalised at the boundary they are read on, and only an image that decoded and was read counts as a definitive miss."
+        }
+      ]
+    },
+    {
       "version": "3.2.1",
       "entries": [
         {

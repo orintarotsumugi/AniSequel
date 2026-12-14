@@ -24,10 +24,25 @@ import com.anisequel.domain.color.TonalPalette
  * accents here are hand-picked rather than sampled from a toner, the roles are
  * derived from the scheme's own three accent values.
  */
-internal fun ColorScheme.withFixedRoles(): ColorScheme {
-    val primary = fixedPalette(primary)
-    val secondary = fixedPalette(secondary)
-    val tertiary = fixedPalette(tertiary)
+internal fun ColorScheme.withFixedRoles(): ColorScheme = withFixedRolesFrom(this)
+
+/**
+ * [withFixedRoles] with the accents read from [source] instead of this scheme.
+ *
+ * Fixed roles are mode-independent *by definition* - the same tones in light and
+ * dark - so they must be derived once, from one mode's accents. Deriving them
+ * from each mode's own scheme, as this used to do in `Theme.kt`, read the dark
+ * scheme's primary (tone 80, its chroma already compressed by the gamut) for
+ * dark mode and the light scheme's (tone 40) for light mode, and produced two
+ * different fixed sets for one palette: the colour a date picker kept changed
+ * when the reader flipped the mode, which is the one thing a fixed role is for
+ * not doing. The light accents are the source because tone 40 is where a
+ * hand-picked accent's chroma survives intact.
+ */
+internal fun ColorScheme.withFixedRolesFrom(source: ColorScheme): ColorScheme {
+    val primary = fixedPalette(source.primary)
+    val secondary = fixedPalette(source.secondary)
+    val tertiary = fixedPalette(source.tertiary)
     // The tone solves return ARGB, and a `ColorScheme` holds `Color`; passing the
     // raw ints does not compile, which is the only reason this wraps them.
     return copy(
@@ -44,6 +59,22 @@ internal fun ColorScheme.withFixedRoles(): ColorScheme {
         onTertiaryFixed = Color(tertiary.tone(10)),
         onTertiaryFixedVariant = Color(tertiary.tone(30))
     )
+}
+
+/**
+ * The scheme [ThemePalette] contributes at [dark], fixed roles included.
+ *
+ * Hand-authored palettes name only the mode roles, so their twelve fixed roles
+ * are derived - once, from the light accents, per [withFixedRolesFrom].
+ * Generated palettes (`fixedRolesGenerated`) arrive from `DynamicThemeBuilder`
+ * with fixed roles sampled from the seed's own palettes at full chroma;
+ * re-deriving them from a tone-40 render of primary used to overwrite those
+ * with a chroma compressed by the gamut at that tone, a different (duller)
+ * fixed set than the generator produced.
+ */
+internal fun ThemePalette.staticScheme(dark: Boolean): ColorScheme {
+    val scheme = if (dark) this.dark else light
+    return if (fixedRolesGenerated) scheme else scheme.withFixedRolesFrom(light)
 }
 
 /**

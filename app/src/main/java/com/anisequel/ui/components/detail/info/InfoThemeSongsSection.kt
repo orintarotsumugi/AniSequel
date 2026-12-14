@@ -112,14 +112,17 @@ internal fun InfoThemeSongsSection(
     // drawing the heading alone.
     if (load is ThemeSongsState.Loaded && themes.isEmpty()) return
 
-    var filter by rememberSaveable(themes) { mutableStateOf<ThemeKind?>(null) }
+    // Keyed on the title, never on `themes`: the list is replaced wholesale
+    // when a cache revalidation lands, and keying open state on it closed the
+    // browser/detail sheets mid-use (and cleared the filter) under the reader.
+    var filter by rememberSaveable(state.subjectKey) { mutableStateOf<ThemeKind?>(null) }
     // The saved choice is a preference, not a promise that the kind it names
     // is still in the list. [resolveThemeKindFilter] resolves it against
     // what the page actually has.
     val resolvedFilter = resolveThemeKindFilter(filter, themes)
-    var detailTheme by remember(themes) { mutableStateOf<AnimeTheme?>(null) }
-    var showBrowser by remember(themes) { mutableStateOf(false) }
-    var playingSelection by remember(themes) { mutableStateOf<ThemePlaybackSelection?>(null) }
+    var detailTheme by remember(state.subjectKey) { mutableStateOf<AnimeTheme?>(null) }
+    var showBrowser by remember(state.subjectKey) { mutableStateOf(false) }
+    var playingSelection by remember(state.subjectKey) { mutableStateOf<ThemePlaybackSelection?>(null) }
 
     Column(
         modifier = modifier

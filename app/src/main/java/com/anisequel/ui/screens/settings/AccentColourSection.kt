@@ -40,13 +40,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.ColorUtils
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.domain.color.Contrast
 import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.theme.DynamicThemeBuilder
 import com.anisequel.ui.theme.ThemePalette
@@ -233,6 +233,13 @@ internal fun AccentColourSection(
                 // is not drawing.
                 settings.useDynamicColor ->
                     "Your wallpaper is providing the accent. Pick a palette or a hue to switch to it."
+                // The retained cover colour writes its hex into the same stored
+                // key a picked hue uses, so the custom-hue arm below would name
+                // a kept title colour as the reader's own pick - the same
+                // mislabel the chip selection already guards against.
+                settings.retainedAnimeColorHex != null ->
+                    "Keeping a title's colour (${settings.retainedAnimeColorHex}). " +
+                        "Pick a palette or a hue to take the accent back."
                 // The hue chips toggle, and nothing on the chip says so. Naming the
                 // way back is cheaper than a second "None" chip that would be the
                 // only uncoloured circle in the row.
@@ -364,11 +371,7 @@ private fun HueChip(
     onClick: () -> Unit
 ) {
     val color = DynamicThemeBuilder.parseHexColor(hex) ?: MaterialTheme.colorScheme.surfaceContainerHigh
-    val checkColor = if (ColorUtils.calculateLuminance(color.toArgb()) > 0.5f) {
-        Color.Black
-    } else {
-        Color.White
-    }
+    val checkColor = inkOn(color)
     // Constant ring, animated colour: a selected hue used to thicken the border,
     // which made the chip resize and moved the chips beside it. Both endpoints are
     // scheme roles, so the decision animates and the roles are read live.
@@ -418,6 +421,22 @@ private fun HueChip(
             }
         }
     }
+}
+
+/**
+ * The ink that reads on a hue chip: whichever of black or white measures higher.
+ *
+ * This used to threshold `calculateLuminance` at 0.5, which picks white for
+ * everything at or below it - and six of the eleven preset hues sit there
+ * (cyan, jade, green, amber, flame, crimson), where white measures 2.16:1 to
+ * 3.68:1 and black 4.80:1 to 9.74:1. The crossover where the two are equal is a
+ * luminance of about 0.18, not 0.5; measuring both sides cannot pick the loser.
+ */
+internal fun inkOn(color: Color): Color {
+    val argb = color.toArgb()
+    val onWhite = Contrast.ratio(0xFFFFFFFF.toInt(), argb)
+    val onBlack = Contrast.ratio(0xFF000000.toInt(), argb)
+    return if (onWhite >= onBlack) Color.White else Color.Black
 }
 
 /** Three dots showing a colour family at a glance (used for the wallpaper row). */

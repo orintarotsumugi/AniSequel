@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -234,14 +235,10 @@ internal fun ProfileSocialActions(
             username = username,
             isFollowing = followState.isFollowing,
             onDismiss = { plusOpen = false },
-            onMessage = {
-                plusOpen = false
-                onMessageClick()
-            },
-            onToggleFollow = {
-                plusOpen = false
-                onRequestToggle()
-            }
+            // The sheet flips `plusOpen` itself once its exit has run (see
+            // ProfilePlusSheet); these only act.
+            onMessage = onMessageClick,
+            onToggleFollow = onRequestToggle
         )
     }
 }
@@ -299,7 +296,17 @@ private fun ProfilePlusSheet(
     onToggleFollow: () -> Unit
 ) {
     val sheetState = rememberFullHeightSheetState()
-    val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
+    // A row choice leaves through the sheet's own exit first: the host used to
+    // flip `plusOpen` in the same write as the action, unmounting the sheet on
+    // that frame while Cancel (which had the helper) animated - two exits for
+    // one sheet. The action parks here and runs after the hide, beside the
+    // dismissal itself; Cancel parks nothing.
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val dismissAfterAction = rememberSheetDismissal(sheetState) {
+        pendingAction?.invoke()
+        pendingAction = null
+        onDismiss()
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -323,7 +330,10 @@ private fun ProfilePlusSheet(
                 title = "Message $username",
                 description = "Start a conversation - choose private or public before sending.",
                 tag = "profile_plus_message",
-                onClick = onMessage
+                onClick = {
+                    pendingAction = onMessage
+                    dismissAfterAction()
+                }
             )
             PlusSheetRow(
                 icon = if (isFollowing) {
@@ -338,10 +348,18 @@ private fun ProfilePlusSheet(
                     "Their activity joins your following feed."
                 },
                 tag = "profile_plus_follow",
-                onClick = onToggleFollow
+                onClick = {
+                    pendingAction = onToggleFollow
+                    dismissAfterAction()
+                }
             )
             Spacer(modifier = Modifier.height(12.dp))
-            TextButton(onClick = dismissSheet) {
+            TextButton(
+                onClick = {
+                    pendingAction = null
+                    dismissAfterAction()
+                }
+            ) {
                 Text("Cancel")
             }
         }
