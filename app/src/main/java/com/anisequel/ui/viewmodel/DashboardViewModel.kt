@@ -1581,6 +1581,20 @@ class DashboardViewModel(
         aniListRepository.deleteMediaListEntry(entryId).onSuccess { performRefresh() }
 
     /**
+     * The title page's heart, with no reload.
+     *
+     * Unlike [save] and [delete], a favourite changes nothing on this screen: it is
+     * not a list entry, no count here is derived from it, and the arriving section
+     * is untouched. The repository publishes the confirmed flag, so the detail sheet
+     * and its page update from that rather than from a second list fetch.
+     */
+    override suspend fun setFavourite(
+        mediaId: Int,
+        mediaType: String?,
+        favourite: Boolean
+    ): Result<Unit> = aniListRepository.setFavourite(mediaId, mediaType, favourite)
+
+    /**
      * Factory for the manual construction in AppNavigation.
      *
      * The ViewModels used to be built with `remember { DashboardViewModel(...) }`,

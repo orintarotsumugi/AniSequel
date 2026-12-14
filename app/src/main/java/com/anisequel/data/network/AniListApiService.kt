@@ -37,6 +37,7 @@ import com.anisequel.data.model.StaffProfileData
 import com.anisequel.data.model.ThreadCommentsData
 import com.anisequel.data.model.ThreadDetailData
 import com.anisequel.data.model.ToggleLikeData
+import com.anisequel.data.model.ToggleFavouriteData
 import com.anisequel.data.model.UserByNameData
 import com.anisequel.data.model.UserOverviewData
 import com.anisequel.data.model.ViewerData
@@ -128,6 +129,20 @@ interface AniListApiService {
     suspend fun deleteMediaListEntry(
         @Body request: GraphQLRequest
     ): GraphQLResponse<DeleteMediaListEntryData>
+
+    /**
+     * Adds or removes one title from the signed-in viewer's favourites.
+     *
+     * Abstract like every other endpoint here: Retrofit dispatches an abstract
+     * method, while a default body would run instead of the request. See
+     * [GraphQLQueries.toggleFavouriteQuery] for why the document names exactly one
+     * of `animeId` / `mangaId`.
+     */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun toggleFavourite(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<ToggleFavouriteData>
 
     /** Fetches the fields the list query leaves out, for one entry only. */
     @POST("/")

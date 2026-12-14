@@ -1,0 +1,180 @@
+package com.anisequel.ui.components.detail.info
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.bouncyPress
+
+/**
+ * The one favourite control, shared by the title page's hero and its docked bar.
+ *
+ * ## Why one composable for two surfaces
+ *
+ * The two controls are 300dp apart and are the same control. When they were drawn
+ * separately, the failure mode is not visual: one is filled after a toggle and the
+ * other is still outlined because they each held their own copy of the state. One
+ * component with `isFavourite` passed in cannot disagree with itself, and the state
+ * itself lives in the page's owner rather than in either control.
+ *
+ * ## The two states, and why the ink is a parameter
+ *
+ * `isFavourite` decides the glyph - filled or outlined - in both places, so the
+ * *state* reads the same wherever it is drawn. Where the ink comes from cannot be
+ * the same: the hero sits over arbitrary artwork, where only the chrome's own white
+ * is guaranteed to read, and the docked bar sits on a themed surface where the page
+ * accent can carry the state. So the caller supplies [tint] for the resting state
+ * and this control uses the theme accent for the active one - with the optional
+ * [activeDisc], the hero also fills the touch circle with that accent and draws the
+ * heart in `onPrimary`, which is a contrast pair Material guarantees. That disc is
+ * what keeps "favourited" recognisable on a white sky, and it is a state, not
+ * decoration: nothing is drawn behind the heart until it is a favourite.
+ *
+ * ## Loading
+ *
+ * [isBusy] disables the tap instead of replacing the heart with a spinner: the
+ * toggle is optimistic, so the reader is already looking at the state they asked
+ * for, and a spinner over it would hide the answer they are waiting for. The tap
+ * guard matters more than the pixels - a second tap during the request would invert
+ * a state the server is still receiving.
+ */
+@Composable
+internal fun FavouriteButton(
+    isFavourite: Boolean,
+    isBusy: Boolean,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    activeDisc: Boolean = false
+) {
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val accent = MaterialTheme.colorScheme.primary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
+
+    val ink by animateColorAsState(
+        targetValue = when {
+            !enabled -> tint.copy(alpha = 0.38f)
+            isFavourite && activeDisc -> onAccent
+            isFavourite -> accent
+            else -> tint
+        },
+        animationSpec = ExpressiveMotion.FastColorEffects,
+        label = "favourite_ink"
+    )
+    val pressContainer by animateColorAsState(
+        targetValue = if (pressed) tint.copy(alpha = 0.18f) else Color.Transparent,
+        animationSpec = ExpressiveMotion.FastColorEffects,
+        label = "favourite_press_container"
+    )
+    // Read in the draw phase by `background`, and clamped because a spring can
+    // overshoot past 1 and `Color.copy` rejects an out-of-range alpha.
+    val disc by animateFloatAsState(
+        targetValue = if (activeDisc && isFavourite) 1f else 0f,
+        animationSpec = ExpressiveMotion.FastSpatial,
+        label = "favourite_disc"
+    )
+
+    val label = when {
+        !enabled -> "Favourites are unavailable for this title"
+        isFavourite -> "Remove from favourites"
+        else -> "Add to favourites"
+    }
+
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .bouncyPress(pressedScale = 0.84f, interactionSource = interactionSource)
+            // Before the backgrounds, so the busy dimming covers the disc and the
+            // press wash rather than only the glyph inside the layer.
+            .graphicsLayer { alpha = if (isBusy) 0.6f else 1f }
+            .clip(CircleShape)
+            .background(pressContainer)
+            .background(accent.copy(alpha = disc.coerceIn(0f, 1f)), CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled && !isBusy,
+                role = Role.Button,
+                onClickLabel = label,
+                onClick = {
+                    // The same light tick the app's other state toggles use. Before
+                    // the request, not after: the feedback belongs to the press, and
+                    // the answer can be a second away.
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            )
+            .semantics {
+                contentDescription = label
+                stateDescription = if (isFavourite) {
+                    "In your favourites"
+                } else {
+                    "Not in your favourites"
+                }
+                if (!enabled || isBusy) disabled()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedContent(
+            targetState = isFavourite,
+            // The heart pops rather than cross-fades. `scaleIn` on the bouncy token
+            // is the whole animation: no particles, no loop, and it settles on the
+            // frame after the state does.
+            transitionSpec = {
+                (fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                    scaleIn(
+                        initialScale = 0.6f,
+                        animationSpec = ExpressiveMotion.SuperBouncy
+                    )) togetherWith fadeOut(animationSpec = ExpressiveMotion.FastEffects)
+            },
+            label = "favourite_icon"
+        ) { favourite ->
+            Icon(
+                imageVector = if (favourite) {
+                    AppVectorIcons.FavouriteOn
+                } else {
+                    AppVectorIcons.FavouriteOff
+                },
+                // The control's semantics carry the name and the state; the glyph
+                // must not repeat them to a screen reader.
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}

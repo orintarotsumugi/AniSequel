@@ -1194,6 +1194,44 @@ object GraphQLQueries {
     }
 
     /**
+     * Adds or removes one title from the viewer's favourites.
+     *
+     * ## One identifier, chosen by medium
+     *
+     * `ToggleFavourite` takes `animeId`, `mangaId`, `characterId`, `staffId` and
+     * `studioId`, and AniList rejects a call that names two of them. The document
+     * is therefore built from the medium rather than passing a nullable pair of
+     * arguments: an untyped id is ambiguous on this API (`anime/1` and `manga/1`
+     * are different titles), so the caller has to say which one it means.
+     *
+     * ## Why the selection is `__typename`
+     *
+     * The mutation answers with a `Favorites` object - the viewer's favourite
+     * connections, paginated. Asking for them and reading the result would be the
+     * snap-back bug: a title that was just added can be missing from the first page
+     * of a connection that now holds more than a page, and the heart would clear
+     * itself after a write that succeeded. A meta field keeps the payload tiny and
+     * leaves "did it work" to the call's own success, which is the only answer that
+     * is not an inference.
+     *
+     * The document starting with `mutation` is load-bearing: the repository
+     * classifies a request as a write by looking for that word, and a write that
+     * looked like a read would be folded into the request coalescer with a
+     * concurrent identical one - so a double tap would send one toggle instead of
+     * two.
+     */
+    fun toggleFavouriteQuery(isManga: Boolean): String {
+        val argument = if (isManga) "mangaId" else "animeId"
+        return """
+            mutation ToggleFavourite(${'$'}mediaId: Int) {
+              ToggleFavourite($argument: ${'$'}mediaId) {
+                __typename
+              }
+            }
+        """.trimIndent()
+    }
+
+    /**
      * One more page of a title's recommendations, and nothing else.
      *
      * The detail query's first page is fixed at twelve; this is the follow-up the
@@ -1393,6 +1431,14 @@ object GraphQLQueries {
         meanScore
         popularity
         favourites
+        # The viewer's own favourite state, for the title page's heart. Asked for
+        # here and nowhere else: it is per-account, so it has no business on a
+        # relation edge, a recommendation or a library node, and adding it there
+        # would pay for a viewer resolution on every node of a large list.
+        # `isFavouriteBlocked` keeps an unavailable action from being offered as an
+        # enabled one - the mutation would be rejected without saying why.
+        isFavourite
+        isFavouriteBlocked
         stats {
           scoreDistribution { score amount }
           statusDistribution { status amount }

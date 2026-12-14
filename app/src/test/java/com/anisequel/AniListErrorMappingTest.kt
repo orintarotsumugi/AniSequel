@@ -162,6 +162,12 @@ class AniListErrorMappingTest {
             request: GraphQLRequest
         ): GraphQLResponse<DeleteMediaListEntryData> = GraphQLResponse(null)
 
+        // The favourite write is not part of failure classification for these
+        // tests, so it answers with no data rather than growing a fake.
+        override suspend fun toggleFavourite(
+            request: GraphQLRequest
+        ): GraphQLResponse<com.anisequel.data.model.ToggleFavouriteData> = GraphQLResponse(null)
+
         override suspend fun getMediaDetail(request: GraphQLRequest): GraphQLResponse<MediaDetailData> =
             GraphQLResponse(null)
         // Added to AniListApiService for the markdown preview covers. These tests
@@ -472,6 +478,12 @@ class RequestCoalescingPolicyTest {
         override suspend fun deleteMediaListEntry(
             request: GraphQLRequest
         ): GraphQLResponse<DeleteMediaListEntryData> = GraphQLResponse(null)
+
+        // The favourite write is not part of failure classification for these
+        // tests, so it answers with no data rather than growing a fake.
+        override suspend fun toggleFavourite(
+            request: GraphQLRequest
+        ): GraphQLResponse<com.anisequel.data.model.ToggleFavouriteData> = GraphQLResponse(null)
 
         // Counted rather than silent because the sequential-repeat test below
         // needs a read with no snapshot cache behind it: `getViewer` carries a
