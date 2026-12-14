@@ -682,6 +682,14 @@ data class StudioNode(
     val isAnimationStudio: Boolean? = null,
     /** How many AniList users have this studio in their favourites. Studio page only. */
     val favourites: Int? = null,
+    /**
+     * Whether the signed-in viewer has this studio in their favourites.
+     *
+     * Viewer-scoped, unlike [favourites], and requested by the studio query alone.
+     * Null means the answer is unknown - a summary node, or a session that cannot
+     * write - and the page draws the heart disabled rather than as an empty one.
+     */
+    val isFavourite: Boolean? = null,
     val siteUrl: String? = null,
     /**
      * One page of this studio's work, newest first.

@@ -79,14 +79,21 @@ internal class DetailFavouriteState {
         val mediaId = media.id
         val mediaType = media.type
         scope.launch {
-            val result = editor.setFavourite(mediaId, mediaType, target)
-            isBusy = false
-            result.onFailure { failure ->
-                // Back to the server's answer. Clearing, rather than assigning
-                // `known`, so a detail node that arrived during the request supplies
-                // the newest answer instead of this one's stale copy.
-                override = null
-                onError(failure.message ?: "Could not update your AniList favourites.")
+            // `finally` rather than a write after the call: a scope that is cancelled
+            // while the request is out - the sheet closed mid-flight - would otherwise
+            // leave `isBusy` true for the life of this state, and the heart would stay
+            // dimmed and untappable on a title the reader re-opened.
+            try {
+                val result = editor.setFavourite(mediaId, mediaType, target)
+                result.onFailure { failure ->
+                    // Back to the server's answer. Clearing, rather than assigning
+                    // `known`, so a detail node that arrived during the request supplies
+                    // the newest answer instead of this one's stale copy.
+                    override = null
+                    onError(failure.message ?: "Could not update your AniList favourites.")
+                }
+            } finally {
+                isBusy = false
             }
         }
     }

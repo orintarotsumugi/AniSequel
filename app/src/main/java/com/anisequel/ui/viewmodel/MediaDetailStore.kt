@@ -5,6 +5,8 @@ import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.repository.AniListRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -139,7 +141,15 @@ class MediaDetailStore(
      * freshness stamps: a favourite is not evidence that the synopsis is newer.
      */
     init {
-        scope.launch {
+        // A collector that never completes, so it is deliberately **not** a child of
+        // [scope]. As a child it made every `runTest` that builds a store with its own
+        // scope wait forever for a `favouriteStates` that never finishes, and it kept
+        // the scope's owner alive after its last screen had gone. A parentless job
+        // that is cancelled when the scope completes is the same observation without
+        // either: invisible to whoever waits for the scope, dead when the scope dies.
+        val parent = scope.coroutineContext[Job]
+        val observerScope = CoroutineScope(scope.coroutineContext + Job())
+        observerScope.launch {
             repository.favouriteStates.collect { flags ->
                 if (flags.isEmpty()) return@collect
                 var republish = false
@@ -155,6 +165,7 @@ class MediaDetailStore(
                 if (republish) _details.value = LinkedHashMap(published)
             }
         }
+        parent?.invokeOnCompletion { observerScope.cancel() }
     }
 
     /**

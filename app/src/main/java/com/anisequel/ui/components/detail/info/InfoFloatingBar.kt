@@ -236,16 +236,21 @@ fun InfoFloatingBar(
                         onClick = onOpenAniList,
                         tint = onContainer
                     )
+                    // One hairline, then the controls it separates, in that order.
+                    // The palette's divider used to be drawn inside this branch and the
+                    // close's outside it, so a bar with no palette ended on two 1dp
+                    // lines with nothing between them - a 2dp gap that read as a
+                    // rendering fault rather than as a divider.
+                    HeroDivider(onContainer)
                     if (onOpenAppearance != null) {
-                        HeroDivider(onContainer)
                         HeroIconButton(
                             icon = AppVectorIcons.SectionAppearance,
                             label = "Page appearance",
                             onClick = onOpenAppearance,
                             tint = onContainer
                         )
+                        HeroDivider(onContainer)
                     }
-                    HeroDivider(onContainer)
                     HeroIconButton(
                         icon = AppVectorIcons.InfoClose,
                         label = "Close",

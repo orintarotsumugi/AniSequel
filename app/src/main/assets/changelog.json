@@ -1,6 +1,35 @@
 {
   "versions": [
     {
+      "version": "3.3.0",
+      "entries": [
+        {
+          "title": "Favourite a character, a creator and a studio",
+          "detail": "The heart is now on a character's page, on a creator's page and on a studio's page, not only on a title's. Each one writes to your AniList account with the id that matches what you are looking at, and a page with no session to write with gets no heart at all."
+        },
+        {
+          "title": "The person page and the studio page draw one heart",
+          "detail": "A tap fills the heart at once, a second tap is ignored until AniList answers, and a failed write puts the heart back and says why in a short message. A page that has not been told whether you already favourite it draws the heart disabled rather than empty."
+        },
+        {
+          "title": "A favourite survives the trip back to the page",
+          "detail": "The confirmed state is written into the profile the app keeps for the person you just opened, so tapping back to them inside the same visit shows the heart you left, not the one AniList had before the write. Nothing is fetched again to find that out."
+        },
+        {
+          "title": "The docked bar ends on one divider, not two",
+          "detail": "A title page with no appearance button drew the divider before close twice, so the bar ended on a 2dp gap with nothing between the lines. It draws one hairline now, in either layout."
+        },
+        {
+          "title": "The heart's press no longer shows a square",
+          "detail": "The press feedback was painted outside the circle's clip, so for one frame a rectangle appeared at the corners of a round control. Every fill the heart draws is inside its own shape now."
+        },
+        {
+          "title": "A closed sheet can no longer leave the heart stuck",
+          "detail": "If the page was closed while a favourite was still being sent, the control stayed dimmed and untappable for the rest of the session. The busy state is always cleared now, whatever happens to the request."
+        }
+      ]
+    },
+    {
       "version": "3.2.0",
       "entries": [
         {

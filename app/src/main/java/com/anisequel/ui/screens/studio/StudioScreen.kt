@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.mediaCoverKey
@@ -47,6 +48,7 @@ import com.anisequel.data.model.detailFor
 import com.anisequel.data.model.withSummaryProgress
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.ReadingPositions
+import com.anisequel.ui.components.detail.info.FavouriteButton
 import com.anisequel.ui.components.openExternalUrl
 import com.anisequel.ui.components.rememberStudioReadingState
 import com.anisequel.ui.components.detail.AnimeDetailSubject
@@ -153,6 +155,21 @@ fun StudioScreen(
 
     val context = LocalContext.current
     val success = state as? StudioViewModel.StudioUiState.Success
+
+    // The studio's favourite, resolved the way a title page resolves one: the session's
+    // own answer once the reader has tapped it, otherwise the flag the query carried.
+    // Null is "not known" - the page is still loading - and draws a disabled heart
+    // rather than an empty one that would invite a write the reader did not mean.
+    val favouriteOverride by viewModel.isFavourite.collectAsStateWithLifecycle()
+    val favouriteBusy by viewModel.favouriteBusy.collectAsStateWithLifecycle()
+    val favouriteError by viewModel.favouriteError.collectAsStateWithLifecycle()
+    val favourite = favouriteOverride ?: success?.studio?.isFavourite
+    LaunchedEffect(favouriteError) {
+        favouriteError?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.clearFavouriteError()
+        }
+    }
     // Resumed where this studio was left. A studio page is a destination that can
     // be popped and pushed again, and `rememberSaveable` does not outlive the
     // destination - see `ReadingPositions` for why this is process memory.
@@ -264,6 +281,20 @@ fun StudioScreen(
                         }
                     },
                     actions = {
+                        // Only with a session to write with. The navigation passes the
+                        // entry editor for exactly that, and a studio page is readable
+                        // without one - so a demo or a signed-out page gets no heart
+                        // rather than one that can only fail.
+                        if (entryEditor != null) {
+                            FavouriteButton(
+                                isFavourite = favourite == true,
+                                isBusy = favouriteBusy,
+                                enabled = favourite != null && !favouriteBusy,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                onClick = { viewModel.toggleFavourite() },
+                                modifier = Modifier.testTag("studio_favourite")
+                            )
+                        }
                         IconButton(
                             onClick = { wallLayout = false },
                             modifier = Modifier

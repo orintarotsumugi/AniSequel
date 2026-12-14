@@ -3,6 +3,7 @@ package com.anisequel.ui.components.detail
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,7 @@ import coil.compose.AsyncImage
 import com.anisequel.data.model.PersonKind
 import com.anisequel.data.model.PersonProfileState
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.detail.info.FavouriteButton
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.openExternalUrl
 
@@ -64,7 +66,21 @@ import com.anisequel.ui.components.openExternalUrl
  * corners off the art and reads as a placeholder rather than as a cover.
  */
 @Composable
-internal fun ProfileHero(state: PersonProfileState.Loaded) {
+internal fun ProfileHero(
+    state: PersonProfileState.Loaded,
+    /**
+     * The viewer's favourite state for this person, and the write for it.
+     *
+     * Null [onToggleFavourite] is a host that cannot write - a demo, or a screen with
+     * no repository - and removes the heart rather than drawing one that can only
+     * fail. [isFavouriteEnabled] is false while the state is unknown, and a blocked or
+     * signed-out answer is a disabled heart rather than an empty one.
+     */
+    isFavourite: Boolean = false,
+    isFavouriteBusy: Boolean = false,
+    isFavouriteEnabled: Boolean = true,
+    onToggleFavourite: (() -> Unit)? = null
+) {
     // The scrim has to end on the colour the sheet itself is drawn on, or the cover
     // hands over to the body with a visible seam. The sheet's container is
     // `surfaceContainerLow` - see the `ModalBottomSheet` call in `PersonProfileSheet`.
@@ -127,27 +143,53 @@ internal fun ProfileHero(state: PersonProfileState.Loaded) {
         // on a creator's page sits under up to twenty-five credits - a reader who
         // wanted AniList's comment thread had to scroll the whole filmography to
         // find the link to it.
-        state.siteUrl?.let { siteUrl ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = 12.dp)
-                    .size(36.dp)
-                    .bouncyPress(pressedScale = 0.9f)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.34f))
-                    .clickable(onClickLabel = "Open on AniList") {
-                        openExternalUrl(context, siteUrl)
-                    }
-                    .testTag("profile_anilist_button"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = AppVectorIcons.OpenInBrowser,
-                    contentDescription = "Open on AniList",
+        // The corner holds the two actions a person's page offers, in the order a
+        // reader reaches for them: the favourite, then the way to AniList's own page.
+        // The heart used to be nowhere on this page at all, on a screen whose one
+        // account-changing action was missing while the same action sat on every title
+        // the person was credited on.
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 6.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (onToggleFavourite != null) {
+                FavouriteButton(
+                    isFavourite = isFavourite,
+                    isBusy = isFavouriteBusy,
+                    enabled = isFavouriteEnabled && !isFavouriteBusy,
                     tint = Color.White,
-                    modifier = Modifier.size(18.dp)
+                    onClick = onToggleFavourite,
+                    // The disc is the only thing that keeps a filled heart legible over
+                    // a pale portrait, and the container keeps the resting one off the
+                    // artwork - the same glass the AniList button beside it wears.
+                    activeDisc = true,
+                    container = Color.Black.copy(alpha = 0.34f),
+                    modifier = Modifier.testTag("profile_favourite")
                 )
+            }
+            state.siteUrl?.let { siteUrl ->
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .bouncyPress(pressedScale = 0.9f)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.34f))
+                        .clickable(onClickLabel = "Open on AniList") {
+                            openExternalUrl(context, siteUrl)
+                        }
+                        .testTag("profile_anilist_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.OpenInBrowser,
+                        contentDescription = "Open on AniList",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 

@@ -1,5 +1,6 @@
 package com.anisequel
 
+import com.anisequel.data.model.FavouriteSubject
 import com.anisequel.data.model.GraphQLError
 import com.anisequel.data.model.GraphQLRequest
 import com.anisequel.data.model.GraphQLResponse
@@ -66,18 +67,56 @@ class FavouriteToggleTest {
 
     @Test
     fun `the favourite mutation names exactly one kind of media`() {
-        val anime = GraphQLQueries.toggleFavouriteQuery(isManga = false)
+        val anime = GraphQLQueries.toggleFavouriteQuery(FavouriteSubject.ANIME)
         assertTrue("anime must be favourited by animeId", anime.contains("animeId: \$mediaId"))
         assertFalse("a document naming both ids is rejected by AniList", anime.contains("mangaId"))
 
-        val manga = GraphQLQueries.toggleFavouriteQuery(isManga = true)
+        val manga = GraphQLQueries.toggleFavouriteQuery(FavouriteSubject.MANGA)
         assertTrue("manga must be favourited by mangaId", manga.contains("mangaId: \$mediaId"))
         assertFalse("a document naming both ids is rejected by AniList", manga.contains("animeId"))
     }
 
     @Test
+    fun `a character, a creator and a studio are favourited by their own id`() {
+        val expected = listOf(
+            FavouriteSubject.CHARACTER to "characterId",
+            FavouriteSubject.STAFF to "staffId",
+            FavouriteSubject.STUDIO to "studioId"
+        )
+
+        expected.forEach { (subject, argument) ->
+            val query = GraphQLQueries.toggleFavouriteQuery(subject)
+            assertTrue("$subject must be sent as $argument", query.contains("$argument: \$mediaId"))
+            assertFalse(
+                "a document naming two ids is rejected by AniList",
+                query.contains("animeId") || query.contains("mangaId")
+            )
+            // A person and a studio are the same mutation as a title, so it has to be
+            // classified as a write in the same way - see the test above.
+            assertTrue(query.trimStart().startsWith("mutation"))
+        }
+    }
+
+    @Test
+    fun `favouriting a person sends the id in that person's namespace`() = runTest {
+        val service = FavouriteService(
+            detail = { detail(isFavourite = false) },
+            toggle = { GraphQLResponse(ToggleFavouriteData(ToggleFavouritePayload("Favorites"))) }
+        )
+        val repository = AniListRepositoryImpl(service)
+
+        // `Staff(42)` and `Character(42)` are different people; the argument is what
+        // tells AniList which one this is.
+        assertTrue(repository.setEntityFavourite(FavouriteSubject.STAFF, 42, true).isSuccess)
+
+        assertEquals(1, service.toggleCalls)
+        assertTrue(service.toggleQueries.single().contains("staffId"))
+        assertEquals(42, service.toggleVariables.single()["mediaId"])
+    }
+
+    @Test
     fun `the favourite mutation is a write and asks for no favourites page`() {
-        val query = GraphQLQueries.toggleFavouriteQuery(isManga = false)
+        val query = GraphQLQueries.toggleFavouriteQuery(FavouriteSubject.ANIME)
 
         // The repository's `isReadOnly` looks for the word: a mutation that looked
         // like a read would be folded into the request coalescer with a concurrent

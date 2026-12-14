@@ -28,8 +28,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 import com.anisequel.data.model.PersonKind
 import com.anisequel.data.model.PersonProfileState
 import com.anisequel.data.model.ProfileAppearance
@@ -57,6 +62,7 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.novamarkdown.NovaMarkdown
 import com.anisequel.ui.components.novamarkdown.NovaMarkdownWithCovers
 import com.anisequel.ui.components.openExternalUrl
+import android.widget.Toast
 
 /**
  * One person's profile: a character, or the person who made them.
@@ -148,7 +154,19 @@ fun PersonProfileSheet(
      * the note on the keyed body below. Null - a host with no repository - draws the
      * cards as captions rather than as controls that could only fail.
      */
-    onOpenCharacter: ((VoicedCharacter) -> Unit)? = null
+    onOpenCharacter: ((VoicedCharacter) -> Unit)? = null,
+    /**
+     * Writes this person's favourite to the signed-in account.
+     *
+     * Suspending and returning the failure rather than reporting it here, because the
+     * sheet is what owns the optimistic state and its rollback: it already showed the
+     * new heart and is the only thing that knows what to put back.
+     *
+     * Null - a host with no repository, or a demo - removes the heart entirely rather
+     * than drawing one that cannot write. The same contract, and the same reason, as
+     * [onOpenStaff] and [onOpenCharacter].
+     */
+    onSetFavourite: (suspend (PersonKind, Int, Boolean) -> Result<Unit>)? = null
 ) {
     // Back closes this sheet and nothing else.
     //
@@ -247,7 +265,8 @@ fun PersonProfileSheet(
                         appearancesState = rememberLazyListState(),
                         onOpenAppearance = onOpenAppearance,
                         onOpenStaff = onOpenStaff,
-                        onOpenCharacter = onOpenCharacter
+                        onOpenCharacter = onOpenCharacter,
+                        onSetFavourite = onSetFavourite
                     )
                 }
             }
@@ -276,7 +295,8 @@ private fun LoadedPersonProfile(
     appearancesState: LazyListState,
     onOpenAppearance: (ProfileAppearance) -> Unit,
     onOpenStaff: ((VoiceActorCredit) -> Unit)?,
-    onOpenCharacter: ((VoicedCharacter) -> Unit)?
+    onOpenCharacter: ((VoicedCharacter) -> Unit)?,
+    onSetFavourite: (suspend (PersonKind, Int, Boolean) -> Result<Unit>)?
 ) {
     // Hoisted, not read inside `onClick`. That lambda is a plain one, not a
     // composable, so a `LocalContext.current` read in its body has no composition
@@ -291,6 +311,50 @@ private fun LoadedPersonProfile(
     // different people.
     val bodyScroll = rememberPersonReadingScroll(state.kind, state.id)
 
+    // The favourite, on the title page's optimistic rule: the heart fills on the
+    // press, one request is out at a time, and a failure puts back what the server
+    // still has and says why. Keyed to this person because the sheet swaps people
+    // under one window - without the key the next character would open on the last
+    // one's heart.
+    val favouriteScope = rememberCoroutineScope()
+    var favouriteOverride by remember(state.kind, state.id) { mutableStateOf<Boolean?>(null) }
+    var favouriteBusy by remember(state.kind, state.id) { mutableStateOf(false) }
+    val favourite = favouriteOverride ?: state.isFavourite
+    // Taken into a local before the lambda: a nullable parameter read from inside a
+    // captured lambda does not smart-cast, and the write has to be callable there.
+    val writer = onSetFavourite
+    val toggleFavourite: (() -> Unit)? = if (writer != null && state.isFavourite != null) {
+        {
+            val known = favourite
+            if (!favouriteBusy && known != null) {
+                val target = !known
+                favouriteOverride = target
+                favouriteBusy = true
+                favouriteScope.launch {
+                    // `finally`, not a write after the call: a scope cancelled mid-flight
+                    // - the sheet closed - would otherwise leave the heart dimmed and
+                    // untappable for the life of this page.
+                    try {
+                        writer(state.kind, state.id, target).onFailure { failure ->
+                            // Clearing rather than restoring the old value, so a profile
+                            // that landed during the request supplies the newest answer.
+                            favouriteOverride = null
+                            Toast.makeText(
+                                context,
+                                failure.message ?: "Could not update your AniList favourites.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    } finally {
+                        favouriteBusy = false
+                    }
+                }
+            }
+        }
+    } else {
+        null
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -300,7 +364,13 @@ private fun LoadedPersonProfile(
         // The cover bleeds to the sheet's own edges, so the inset everything under it
         // needs is applied there rather than here - a full-bleed header inside a
         // padded column is not full-bleed.
-        ProfileHero(state)
+        ProfileHero(
+            state = state,
+            isFavourite = favourite == true,
+            isFavouriteBusy = favouriteBusy,
+            isFavouriteEnabled = favourite != null,
+            onToggleFavourite = toggleFavourite
+        )
 
         Column(
             modifier = Modifier

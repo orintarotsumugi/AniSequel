@@ -1,6 +1,7 @@
 package com.anisequel.data.network
 
 import com.anisequel.data.model.EntityPreviewKey
+import com.anisequel.data.model.FavouriteSubject
 import com.anisequel.data.model.MediaCoverKey
 import java.util.Locale
 
@@ -1200,9 +1201,11 @@ object GraphQLQueries {
      *
      * `ToggleFavourite` takes `animeId`, `mangaId`, `characterId`, `staffId` and
      * `studioId`, and AniList rejects a call that names two of them. The document
-     * is therefore built from the medium rather than passing a nullable pair of
-     * arguments: an untyped id is ambiguous on this API (`anime/1` and `manga/1`
-     * are different titles), so the caller has to say which one it means.
+     * is therefore built from a [FavouriteSubject] rather than passing a nullable
+     * pair of arguments: an untyped id is ambiguous on this API (`anime/1` and
+     * `manga/1` are different titles, and `Character(1)` and `Staff(1)` are two
+     * different people), so the caller has to say which one it means. The argument
+     * name lives on the enum, so a studio is `studioId` in exactly one place.
      *
      * ## Why the selection is `__typename`
      *
@@ -1220,16 +1223,13 @@ object GraphQLQueries {
      * concurrent identical one - so a double tap would send one toggle instead of
      * two.
      */
-    fun toggleFavouriteQuery(isManga: Boolean): String {
-        val argument = if (isManga) "mangaId" else "animeId"
-        return """
+    fun toggleFavouriteQuery(subject: FavouriteSubject): String = """
             mutation ToggleFavourite(${'$'}mediaId: Int) {
-              ToggleFavourite($argument: ${'$'}mediaId) {
+              ToggleFavourite(${subject.argument}: ${'$'}mediaId) {
                 __typename
               }
             }
-        """.trimIndent()
-    }
+    """.trimIndent()
 
     /**
      * One more page of a title's recommendations, and nothing else.
@@ -1296,6 +1296,9 @@ object GraphQLQueries {
             name
             isAnimationStudio
             favourites
+            # The viewer's own flag, so the studio page can draw a filled heart. A
+            # studio's favourite is the same mutation a title's is, with `studioId`.
+            isFavourite
             siteUrl
             media(page: ${'$'}page, perPage: ${'$'}perPage, sort: [START_DATE_DESC]) {
               nodes {
