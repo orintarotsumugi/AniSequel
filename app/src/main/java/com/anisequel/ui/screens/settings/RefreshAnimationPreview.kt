@@ -48,6 +48,7 @@ import com.anisequel.ui.components.refresh.INDICATOR_TRAVEL
 import com.anisequel.ui.components.refresh.RefreshGifLoadState
 import com.anisequel.ui.components.refresh.RefreshIndicator
 import com.anisequel.ui.components.rememberIsResumed
+import com.anisequel.ui.theme.AniSequelTheme
 import kotlinx.coroutines.delay
 
 /**
@@ -135,7 +136,10 @@ internal fun RefreshAnimationPreview(
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = scheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.4f)),
+        // The emphasis rung, not an outline at an alpha: a settings divider is
+        // read on a light card, where `outlineVariant` at 0.4 is about 1.4:1 and
+        // looks like no line at all. `SettingsWiringTest` pins this.
+        border = BorderStroke(1.dp, AniSequelTheme.emphasis.divider),
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { coordinates ->

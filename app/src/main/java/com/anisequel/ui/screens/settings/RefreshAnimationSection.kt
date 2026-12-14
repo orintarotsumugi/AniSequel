@@ -50,6 +50,7 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.refresh.RefreshAnimationRenderer
 import com.anisequel.ui.components.rememberBoundSliderState
+import com.anisequel.ui.theme.AniSequelTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -204,7 +205,7 @@ private fun CadenceNote(cadence: String) {
     Surface(
         shape = ExpressiveShapes.pill,
         color = scheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.4f))
+        border = BorderStroke(1.dp, AniSequelTheme.emphasis.boundary)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -252,13 +253,7 @@ private fun FigurePicker(
             text = "Choose your figure",
             style = MaterialTheme.typography.titleSmall,
             color = scheme.onSurface,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = "${RefreshAnimationStyle.entries.size} figures",
-            style = MaterialTheme.typography.labelSmall,
-            color = scheme.onSurfaceVariant
+            fontWeight = FontWeight.SemiBold
         )
     }
     Spacer(modifier = Modifier.height(4.dp))
@@ -362,10 +357,7 @@ private fun RefreshGifControls(
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-        )
+        border = BorderStroke(1.dp, AniSequelTheme.emphasis.boundary)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
             Text(
