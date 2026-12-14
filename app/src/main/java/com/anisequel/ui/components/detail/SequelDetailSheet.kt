@@ -398,19 +398,15 @@ fun SequelDetailSheet(
     var showAppearance by rememberSaveable(shownSubject.media.namespaceKey) {
         mutableStateOf(false)
     }
-    // Keyed on the page the dialog is actually drawing, not the host's prop. The
-    // two can disagree for the frames after a relation is pushed while the host's
-    // detail request is still in flight; keying on the prop let the Comments layer
-    // survive the hop and then appear over the next title's Info page. Every other
-    // overlay here already follows shownSubject.
-    var showComments by rememberSaveable(shownSubject.media.namespaceKey) {
-        mutableStateOf(false)
-    }
-    // Keyed to the drawn title for the same reason Comments is: a relation hop
-    // must not leave the previous franchise's order numbered over the new page.
-    var showWatchOrder by rememberSaveable(shownSubject.media.namespaceKey) {
-        mutableStateOf(false)
-    }
+    // Keep the selected readable tab for every title in this sheet. A relation
+    // opened from Watch Order draws its own Info page, and Back restores the
+    // original title's Watch Order page and scroll instead of resetting it. The
+    // namespace comes from the stack's page, not the host prop, which can still
+    // point at the title whose detail request is in flight for a frame.
+    val detailTabMemory = remember { DetailPageTabMemory() }
+    val detailTab = detailTabMemory.selectedFor(shownSubject.media.namespaceKey)
+    val showComments = detailTab == DetailPageTab.COMMENTS
+    val showWatchOrder = detailTab == DetailPageTab.WATCH_ORDER
     // The poster studio is a second window over this one. It stays keyed to the
     // title the page is drawing, so a relation hop cannot leave it showing the
     // previous title's facts.
@@ -440,8 +436,8 @@ fun SequelDetailSheet(
                 showPoster -> showPoster = false
                 showAppearance -> showAppearance = false
                 entrySheet.show -> entrySheet.close()
-                showWatchOrder -> showWatchOrder = false
-                showComments -> showComments = false
+                showWatchOrder || showComments ->
+                    detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.INFO)
                 subjectStack.canGoBack -> {
                     subjectStack.pop()
                     // The host still points at the page being left, and its
@@ -516,9 +512,21 @@ fun SequelDetailSheet(
             showAppearance = showAppearance,
             onShowAppearanceChange = { showAppearance = it },
             showComments = showComments,
-            onShowCommentsChange = { showComments = it },
+            onShowCommentsChange = { visible ->
+                if (visible) {
+                    detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.COMMENTS)
+                } else if (showComments) {
+                    detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.INFO)
+                }
+            },
             showWatchOrder = showWatchOrder,
-            onShowWatchOrderChange = { showWatchOrder = it },
+            onShowWatchOrderChange = { visible ->
+                if (visible) {
+                    detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.WATCH_ORDER)
+                } else if (showWatchOrder) {
+                    detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.INFO)
+                }
+            },
             commentsStore = commentsStore,
             commentsListState = commentsListState,
             showEntrySheet = entrySheet.show,
