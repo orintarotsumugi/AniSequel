@@ -117,10 +117,32 @@ internal val LightColorScheme = lightColorScheme(
  * without turning every elevated container into a pastel copy of the canvas.
  */
 private const val CANVAS_NEUTRAL_FRACTION = 0.35
-private const val MIN_CANVAS_CHROMA = 2.0
+// 4.0, not 2.0: CAM16 measures a pure sRGB grey at chroma ~1.9 and white at
+// ~2.9 (chromatic adaptation, not colour in the pick), so a 2.0 floor let
+// both through as "coloured" and tinted every variant surface blue-grey.
+// This is the same floor `MaterialColorSchemes` trusts a hue at.
+private const val MIN_CANVAS_CHROMA = 4.0
 private const val MIN_CANVAS_NEUTRAL_CHROMA = 4.0
 private const val MAX_CANVAS_NEUTRAL_CHROMA = 12.0
 private const val CANVAS_VARIANT_CHROMA = 4.0
+
+/**
+ * The tone band a canvas ramp may occupy on the side its text is printed.
+ *
+ * `onSurface` is pure white or pure black, chosen against the bare canvas.
+ * White needs a background luminance of 0.183 or less to hold 4.5:1 (tone
+ * ~48) and black needs 0.175 or more (tone ~49), so a mid-tone canvas at tone
+ * 45 or 55 put its `surfaceContainerHighest` (+/-18 tones away) across the
+ * line: white text measured 2.88:1 on the cards of a tone-45 canvas. Clamping
+ * the ramp to the text's side of the crossover keeps every container on the
+ * side where [applyCanvasColour]'s choice still passes; a mid-tone ramp goes
+ * flatter at the far end instead of becoming illegible there. The band edges
+ * sit a tone inside the crossover (47/50, not 48/49) because the gamut solver
+ * lands an asked-for tone within about half a tone, and at the edge that
+ * half-tone was the whole margin.
+ */
+private const val CANVAS_DARK_MAX_TONE = 47
+private const val CANVAS_LIGHT_MIN_TONE = 50
 
 /**
  * The picked canvas colour as a whole surface ramp, not just `background`.
@@ -144,14 +166,20 @@ private const val CANVAS_VARIANT_CHROMA = 4.0
 internal fun applyCanvasColour(base: ColorScheme, canvas: Color?): ColorScheme {
     if (canvas == null) return base
 
-    val hct = Hct.fromInt(canvas.toArgb())
+    // Opaque, always: a translucent pick (a stored 8-digit hex keeps its alpha
+    // by design in `ArgbHex`) used to become `background`/`surface` at half
+    // alpha over the window black, while every contrast here was measured
+    // against the opaque RGB. The seed paths in `DynamicThemeBuilder` already
+    // force opacity; the canvas path was the one that forgot.
+    val opaqueCanvas = canvas.copy(alpha = 1f)
+    val hct = Hct.fromInt(opaqueCanvas.toArgb())
     // Which side of the canvas the text belongs on is a contrast question, not
     // a tone threshold: a mid-tone canvas can be closer to white than to black
     // in luminance while still having more room on the dark side.
-    val canvasIsDark = canvasContrast(Color.White, canvas) >=
-        canvasContrast(Color.Black, canvas)
+    val canvasIsDark = canvasContrast(Color.White, opaqueCanvas) >=
+        canvasContrast(Color.Black, opaqueCanvas)
     val onCanvas = if (canvasIsDark) Color.White else Color.Black
-    val ramp = CanvasRamp(canvas = canvas, hct = hct, isDark = canvasIsDark)
+    val ramp = CanvasRamp(canvas = opaqueCanvas, hct = hct, isDark = canvasIsDark)
     // Elevation tints every surface with `surfaceTint`. Leaving the scheme's old
     // value here put the previous accent's hue over a newly picked canvas; derive
     // it from the canvas so the raised surfaces agree with the flat ones.
@@ -161,9 +189,9 @@ internal fun applyCanvasColour(base: ColorScheme, canvas: Color?): ColorScheme {
     )
 
     return base.copy(
-        background = canvas,
+        background = opaqueCanvas,
         onBackground = onCanvas,
-        surface = canvas,
+        surface = opaqueCanvas,
         onSurface = onCanvas,
         surfaceTint = canvasTint,
         surfaceContainerLowest = ramp.lowest(),
@@ -197,8 +225,17 @@ private class CanvasRamp(
     private val isDark: Boolean
 ) {
     private val neutralChroma = canvasNeutralChroma(hct)
-    private val neutral = TonalPalette(hct.hue, neutralChroma)
-    private val variant = TonalPalette(hct.hue, neutralChroma + CANVAS_VARIANT_CHROMA)
+    // A neutral canvas has no hue to sample: CAM16 gives a grey an arbitrary
+    // one (209 degrees, a blue-grey), and the variant palette used to inherit
+    // it at +4 chroma, tinting every variant surface of a grey, white or
+    // black canvas. Zero chroma makes the hue moot; say so instead of
+    // sampling noise.
+    private val rampHue = if (neutralChroma == 0.0) 0.0 else hct.hue
+    private val neutral = TonalPalette(rampHue, neutralChroma)
+    private val variant = TonalPalette(
+        rampHue,
+        if (neutralChroma == 0.0) 0.0 else neutralChroma + CANVAS_VARIANT_CHROMA
+    )
     private val tone = hct.tone
 
     // Positive offsets travel toward the lighter end on a dark canvas and the
@@ -207,12 +244,19 @@ private class CanvasRamp(
     // whatever the canvas's hue or saturation.
     private val direction = if (isDark) 1.0 else -1.0
 
+    /** [tone] clamped to the side of the canvas band its text is printed on. */
+    private fun bandTone(rawTone: Double): Int = if (isDark) {
+        rawTone.roundToInt().coerceIn(0, CANVAS_DARK_MAX_TONE)
+    } else {
+        rawTone.roundToInt().coerceIn(CANVAS_LIGHT_MIN_TONE, 100)
+    }
+
     fun surface(offset: Double): Color = Color(
-        neutral.tone((tone + offset * direction).roundToInt().coerceIn(0, 100))
+        neutral.tone(bandTone(tone + offset * direction))
     )
 
     private fun variantAt(offset: Double): Color = Color(
-        variant.tone((tone + offset * direction).roundToInt().coerceIn(0, 100))
+        variant.tone(bandTone(tone + offset * direction))
     )
 
     fun lowest(): Color = surface(if (isDark) -2.0 else -3.0)
@@ -223,25 +267,48 @@ private class CanvasRamp(
 
     fun variantSurface(): Color = variantAt(8.0)
 
-    fun onSurfaceVariant(): Color = canvasTextColor(
-        variant,
-        // Measured against the surface it is actually printed on. Comparing
+    fun onSurfaceVariant(): Color = textOnSurfaces(
+        // Measured against every surface it is actually printed on. Comparing
         // with the bare canvas let a light-leaning foreground clear 4.5:1 on
         // the canvas and then fail on surfaceVariant, which sits several tones
-        // away from it on a picked light or dark canvas.
-        variantSurface(),
+        // away from it on a picked light or dark canvas - and measuring only
+        // surfaceVariant repeated the mistake one rung up, on the containers.
+        surfaces = listOf(variantSurface(), canvas, surface(8.0), surface(18.0)),
         preferredTone = if (isDark) 80 else 30,
         minimum = 4.5f
     )
 
-    fun outline(): Color = canvasTextColor(
-        variant,
+    fun outline(): Color = textOnSurfaces(
         // Borders sit on the elevated surfaces, not on the raw background;
-        // measuring against the canvas picked a border that vanished on a card.
-        surface(8.0),
+        // measuring against the canvas picked a border that vanished on a
+        // card, and measuring only `surface(8)` picked one that vanished on
+        // `surfaceContainerHighest`, eighteen tones up the ramp (2.62:1 on a
+        // tone-15 canvas).
+        surfaces = listOf(
+            canvas, dim(), lowest(), surface(4.0), surface(8.0),
+            surface(13.0), surface(18.0), bright(), variantSurface()
+        ),
         preferredTone = if (isDark) 60 else 50,
         minimum = 3.0f
     )
+
+    /**
+     * The preferred variant tone, or the candidate that reads best on the worst
+     * of [surfaces] - the surface this text can land on where it reads worst,
+     * which is the only measurement that is true on all of them at once.
+     */
+    private fun textOnSurfaces(
+        surfaces: List<Color>,
+        preferredTone: Int,
+        minimum: Float
+    ): Color {
+        val preferred = Color(variant.tone(preferredTone))
+        fun worstRatio(candidate: Color) = surfaces.minOf { canvasContrast(candidate, it) }
+        if (worstRatio(preferred) >= minimum) return preferred
+        return CANVAS_TEXT_TONES
+            .map { Color(variant.tone(it)) }
+            .maxByOrNull { worstRatio(it) } ?: preferred
+    }
 
     fun outlineVariant(): Color = variantAt(if (isDark) 30.0 else 20.0)
 
@@ -261,20 +328,6 @@ private fun canvasNeutralChroma(hct: Hct): Double = if (hct.chroma < MIN_CANVAS_
         MIN_CANVAS_NEUTRAL_CHROMA,
         MAX_CANVAS_NEUTRAL_CHROMA
     )
-}
-
-/** Picks a foreground from [palette] that actually holds [minimum] against [canvas]. */
-private fun canvasTextColor(
-    palette: TonalPalette,
-    canvas: Color,
-    preferredTone: Int,
-    minimum: Float
-): Color {
-    val preferred = Color(palette.tone(preferredTone))
-    if (canvasContrast(preferred, canvas) >= minimum) return preferred
-    return CANVAS_TEXT_TONES
-        .map { Color(palette.tone(it)) }
-        .maxByOrNull { canvasContrast(it, canvas) } ?: preferred
 }
 
 private fun canvasContrast(a: Color, b: Color): Float {
@@ -732,7 +785,7 @@ private fun rememberResolvedColorScheme(
     // tone solves per accent, so doing it inline would put twelve HCT solves on
     // every recomposition. Do it once per palette and mode instead.
     val staticScheme = remember(palette, darkTheme) {
-        if (darkTheme) palette.dark.withFixedRoles() else palette.light.withFixedRoles()
+        palette.staticScheme(darkTheme)
     }
     val scheme = when {
         animeColor != null -> requireNotNull(animeSchemes).let { schemes ->

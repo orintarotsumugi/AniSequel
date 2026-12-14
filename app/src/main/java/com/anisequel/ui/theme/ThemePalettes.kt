@@ -17,7 +17,16 @@ data class ThemePalette(
     val id: String,
     val displayName: String,
     val light: ColorScheme,
-    val dark: ColorScheme
+    val dark: ColorScheme,
+    /**
+     * True when [light]/[dark] came from `DynamicThemeBuilder`, whose schemes
+     * already carry fixed roles sampled from the seed palettes. The hand-authored
+     * palettes above leave those twelve at Material's baseline and need them
+     * derived (see `ThemePalette.staticScheme`); re-deriving a generated
+     * palette's from its tone-40 primary would overwrite the generator's chroma
+     * with a gamut-compressed copy of it.
+     */
+    val fixedRolesGenerated: Boolean = false
 ) {
     /**
      * Foreground used on the palette's primary chip in the picker. Matches
@@ -51,7 +60,11 @@ data class ThemePalette(
                 onSecondary = Color.White,
                 secondaryContainer = Color(0xFFFFCEF0),
                 onSecondaryContainer = Color(0xFF370033),
-                tertiary = Color(0xFFC0605B),
+                // Darkened from #C0605B: white on it measured 4.15:1, under the
+                // 4.5:1 its label needs. #B45A56 is the same hue at 94% of the
+                // value and clears 4.6:1 - pinned with every other palette pair
+                // in ThemePaletteLadderTest.
+                tertiary = Color(0xFFB45A56),
                 onTertiary = Color.White,
                 tertiaryContainer = Color(0xFFFFDAD8),
                 onTertiaryContainer = Color(0xFF410003),
@@ -232,32 +245,32 @@ data class ThemePalette(
 
         val CYBER_JADE: ThemePalette by lazy {
             val (l, d) = DynamicThemeBuilder.createDynamicSchemes(Color(0xFF00BFA5))
-            ThemePalette(id = "cyber_jade", displayName = "Cyber Jade", light = l, dark = d)
+            ThemePalette(id = "cyber_jade", displayName = "Cyber Jade", light = l, dark = d, fixedRolesGenerated = true)
         }
 
         val NEON_VIOLET: ThemePalette by lazy {
             val (l, d) = DynamicThemeBuilder.createDynamicSchemes(Color(0xFF9C27B0))
-            ThemePalette(id = "neon_violet", displayName = "Neon Violet", light = l, dark = d)
+            ThemePalette(id = "neon_violet", displayName = "Neon Violet", light = l, dark = d, fixedRolesGenerated = true)
         }
 
         val CRIMSON: ThemePalette by lazy {
             val (l, d) = DynamicThemeBuilder.createDynamicSchemes(Color(0xFFE53935))
-            ThemePalette(id = "crimson", displayName = "Crimson", light = l, dark = d)
+            ThemePalette(id = "crimson", displayName = "Crimson", light = l, dark = d, fixedRolesGenerated = true)
         }
 
         val OCEAN: ThemePalette by lazy {
             val (l, d) = DynamicThemeBuilder.createDynamicSchemes(Color(0xFF0288D1))
-            ThemePalette(id = "ocean", displayName = "Deep Ocean", light = l, dark = d)
+            ThemePalette(id = "ocean", displayName = "Deep Ocean", light = l, dark = d, fixedRolesGenerated = true)
         }
 
         val MIDNIGHT_NEON: ThemePalette by lazy {
             val (l, d) = DynamicThemeBuilder.createDynamicSchemes(Color(0xFF00E5FF))
-            ThemePalette(id = "midnight_neon", displayName = "Midnight Neon", light = l, dark = d)
+            ThemePalette(id = "midnight_neon", displayName = "Midnight Neon", light = l, dark = d, fixedRolesGenerated = true)
         }
 
         val GOLDEN_HOUR: ThemePalette by lazy {
             val (l, d) = DynamicThemeBuilder.createDynamicSchemes(Color(0xFFFF9100))
-            ThemePalette(id = "golden_hour", displayName = "Golden Hour", light = l, dark = d)
+            ThemePalette(id = "golden_hour", displayName = "Golden Hour", light = l, dark = d, fixedRolesGenerated = true)
         }
 
         // Built on first read, which is the palette picker in Settings. It was a

@@ -63,12 +63,17 @@ class Hct private constructor(
          */
         fun from(hue: Double, chroma: Double, tone: Double): Hct {
             val safeHue = ColorMath.sanitizeDegrees(hue)
-            val safeTone = tone.coerceIn(0.0, 100.0)
+            val safeTone = if (tone.isFinite()) tone.coerceIn(0.0, 100.0) else 0.0
+            // A non-finite chroma is not "very saturated": every comparison
+            // against NaN is false, so it slipped past the neutral branch below
+            // into the solver and came back as an arbitrary saturated colour.
+            // Treat it as what an unreadable input is - no chroma.
+            val safeChroma = if (chroma.isFinite()) chroma.coerceAtLeast(0.0) else 0.0
             // At the ends of the tone scale, and for a genuinely neutral seed,
             // there is no hue or chroma left to preserve. Resolving these
             // directly also keeps the solver away from division by a chroma of
             // zero.
-            if (chroma < 1.0 || safeTone <= 0.0 || safeTone >= 100.0) {
+            if (safeChroma < 1.0 || safeTone <= 0.0 || safeTone >= 100.0) {
                 val gray = when {
                     safeTone <= 0.0 -> ColorMath.BLACK
                     safeTone >= 100.0 -> ColorMath.WHITE
@@ -80,7 +85,7 @@ class Hct private constructor(
                 // resolves achromatic colours at hue zero.
                 return Hct(0.0, 0.0, safeTone, gray)
             }
-            val argb = HctSolver.solve(safeHue, chroma, safeTone)
+            val argb = HctSolver.solve(safeHue, safeChroma, safeTone)
             val cam = Cam16.fromInt(argb)
             return Hct(cam.hue, cam.chroma, ColorMath.lstarFromArgb(argb), argb)
         }
@@ -210,6 +215,10 @@ internal object ColorMath {
     }
 
     fun sanitizeDegrees(degrees: Double): Double {
+        // NaN % 360 is NaN, and a NaN hue downstream resolves to whatever the
+        // gamut solver does with NaN trigonometry - a saturated colour nobody
+        // asked for. Zero is the achromatic convention this file already uses.
+        if (!degrees.isFinite()) return 0.0
         var value = degrees % 360.0
         if (value < 0.0) value += 360.0
         return value
