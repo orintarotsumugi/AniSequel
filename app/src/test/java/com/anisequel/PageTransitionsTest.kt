@@ -3,7 +3,11 @@ package com.anisequel
 import androidx.compose.animation.AnimatedContentTransitionScope
 import com.anisequel.ui.navigation.AppRoutes
 import com.anisequel.ui.navigation.ProfileRoutes
+import com.anisequel.ui.navigation.PageEnterKind
+import com.anisequel.ui.navigation.PageTravel
 import com.anisequel.ui.navigation.pageEnterDirection
+import com.anisequel.ui.navigation.pageEnterKind
+import com.anisequel.ui.navigation.pageTravel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -20,6 +24,14 @@ import org.junit.Test
  * `SlideDirection.Left` means the content travels left, which is a page arriving
  * from the right - the direction of a forward push. `Right` is the reverse: the
  * content travels right, so it arrives from the left, which is a pop.
+ *
+ * Direction was the only half pinned here, and it stayed green while the other
+ * half was wrong: on a pop the revealed page still travelled a quarter from
+ * 94% and the popped page a twelfth to 98%, because only the direction
+ * flipped. [pageTravel] and [pageEnterKind] are the pure halves of the other
+ * two failures - the distances/scales are roles that swap on a pop, and a pop
+ * onto the tier list is its rise, not a sideways slide - so they are pinned
+ * here too, as the table the transitions are built from.
  */
 class PageTransitionsTest {
 
@@ -101,6 +113,82 @@ class PageTransitionsTest {
                 "enter from the push edge",
             right,
             pageEnterDirection(from = "somewhere_new", to = null, popped = true)
+        )
+    }
+
+    @Test
+    fun `a push gives the front page the quarter travel and the under page the twelfth`() {
+        assertEquals(
+            "Home -> Settings: Settings is the front page (a quarter in, from " +
+                "94%) and Home is covered underneath (a twelfth, back to 98%)",
+            PageTravel(
+                enterOffsetDivisor = 4,
+                enterInitialScale = 0.94f,
+                exitOffsetDivisor = 12,
+                exitTargetScale = 0.98f
+            ),
+            pageTravel(AppRoutes.DASHBOARD, AppRoutes.SETTINGS, popped = false)
+        )
+    }
+
+    @Test
+    fun `a pop swaps the travel and the scales, it does not just flip the direction`() {
+        assertEquals(
+            "Settings -> Home on Back: Settings is now the front page leaving " +
+                "(a quarter out, to 94%) and Home is the under page revealed " +
+                "(a twelfth in, from 98%). Keeping the push numbers here - the " +
+                "old behaviour - is what made Back look like a push from the " +
+                "other edge",
+            PageTravel(
+                enterOffsetDivisor = 12,
+                enterInitialScale = 0.98f,
+                exitOffsetDivisor = 4,
+                exitTargetScale = 0.94f
+            ),
+            pageTravel(AppRoutes.SETTINGS, AppRoutes.DASHBOARD, popped = true)
+        )
+    }
+
+    @Test
+    fun `tab moves travel less, and swap the same way on a pop`() {
+        assertEquals(
+            PageTravel(4, 0.96f, 12, 0.98f),
+            pageTravel(AppRoutes.DASHBOARD, AppRoutes.LIBRARY, popped = false)
+        )
+        assertEquals(
+            "Library -> Home by Back: Home is revealed as the under page and " +
+                "Library leaves as the front page - the bar order still decides " +
+                "the direction, but the roles follow the pop",
+            PageTravel(12, 0.98f, 4, 0.96f),
+            pageTravel(AppRoutes.LIBRARY, AppRoutes.DASHBOARD, popped = true)
+        )
+    }
+
+    @Test
+    fun `popping back onto the tier list is its rise, not a sideways slide`() {
+        assertEquals(
+            PageEnterKind.TIER_RISE,
+            pageEnterKind(from = AppRoutes.DASHBOARD, to = AppRoutes.TIER_LIST)
+        )
+        assertEquals(
+            "Settings -> Tiers on Back must rise like a push onto the board " +
+                "does. This case was missing from popEnterPage, so the board " +
+                "slid in from the side while the leaving page faded - two " +
+                "directions in one frame",
+            PageEnterKind.TIER_RISE,
+            pageEnterKind(from = AppRoutes.SETTINGS, to = AppRoutes.TIER_LIST)
+        )
+    }
+
+    @Test
+    fun `leaving the tier list fades the arrival underneath, on a push and a pop`() {
+        assertEquals(
+            PageEnterKind.TIER_FADE,
+            pageEnterKind(from = AppRoutes.TIER_LIST, to = AppRoutes.DASHBOARD)
+        )
+        assertEquals(
+            PageEnterKind.SLIDE,
+            pageEnterKind(from = AppRoutes.DASHBOARD, to = AppRoutes.SETTINGS)
         )
     }
 
