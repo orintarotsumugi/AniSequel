@@ -46,6 +46,7 @@ import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.refresh.INDICATOR_TRAVEL
 import com.anisequel.ui.components.refresh.RefreshGifLoadState
+import com.anisequel.ui.components.refresh.REFRESH_SPIN_MILLIS
 import com.anisequel.ui.components.refresh.RefreshIndicator
 import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.theme.AniSequelTheme
@@ -91,7 +92,10 @@ internal fun RefreshAnimationPreview(
     val pull = remember(style) { Animatable(0f) }
     var refreshing by remember(style) { mutableStateOf(false) }
     var phase by remember(style) { mutableStateOf(RefreshPreviewPhase.READY) }
-    var gifLoadState by remember(gifSelection) {
+    // Keyed on the retry as well as the selection: a retry re-resolves the same
+    // file, so a state remembered on the selection alone kept showing "could
+    // not load" and its Retry button while the new attempt was already running.
+    var gifLoadState by remember(gifSelection, customGifRetryKey) {
         mutableStateOf(
             if (gifSelection == null) RefreshGifLoadState.NO_SELECTION
             else RefreshGifLoadState.LOADING
@@ -107,25 +111,38 @@ internal fun RefreshAnimationPreview(
         if (!resumed || !visible) return@LaunchedEffect
         refreshing = false
         phase = RefreshPreviewPhase.READY
-        pull.snapTo(0f)
+        // Settle to rest rather than snapping there. A replay tapped while the
+        // stage was mid-refresh used to jump the pill to rest in one frame:
+        // the pill disappeared from under the figure and the new run started
+        // from nothing, which reads as a flicker rather than as a replay.
+        if (pull.value > 0f) {
+            pull.animateTo(0f, ExpressiveMotion.FastSpatial)
+        } else {
+            pull.snapTo(0f)
+        }
         delay(PREVIEW_REST_MILLIS)
         phase = RefreshPreviewPhase.PULLING
         if (instant) {
             pull.snapTo(1f)
             phase = RefreshPreviewPhase.REFRESHING
             refreshing = true
-            delay(PREVIEW_REFRESH_MILLIS)
+            delay(REFRESH_SPIN_MILLIS.toLong())
             phase = RefreshPreviewPhase.SETTLING
             refreshing = false
-            pull.snapTo(0f)
+            pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
         } else {
             // Release from a little past the threshold, like a finger that
             // has crossed the trigger, then hold the same detent a real pull uses.
             pull.animateTo(1f + PREVIEW_OVERSHOOT, ExpressiveMotion.DefaultSpatial)
             phase = RefreshPreviewPhase.REFRESHING
-            refreshing = true
             pull.animateTo(1f, ExpressiveMotion.FastSpatial)
-            delay(PREVIEW_REFRESH_MILLIS)
+            // The clock is started *after* the detent settles, so its one loop
+            // is exactly the refreshing leg. Starting it first (as this did)
+            // put the settle's ~200ms inside the loop, so the figure was a
+            // tenth of a turn past rest when the settle began and snapped back
+            // to the still pose on the next frame.
+            refreshing = true
+            delay(REFRESH_SPIN_MILLIS.toLong())
             phase = RefreshPreviewPhase.SETTLING
             refreshing = false
             pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
@@ -529,4 +546,3 @@ private enum class RefreshPreviewPhase(val label: String) {
 
 private const val PREVIEW_OVERSHOOT = 0.22f
 private const val PREVIEW_REST_MILLIS = 350L
-private const val PREVIEW_REFRESH_MILLIS = 1_250L

@@ -114,6 +114,32 @@ fun RefreshAnimationRenderer(
     // short-circuit lets it through changes the composition shape between
     // refreshes. The gate is a value, never a conditional call.
     val resumed = rememberIsResumed()
+    if (stillPose != null) {
+        // Every still caller - the picker's twelve chips - comes here first,
+        // including the custom-GIF chip.
+        //
+        // It used to fall through to the GIF branch below, so a chip for
+        // "My GIF" decoded the reader's whole GIF and played it in an 18dp
+        // glyph, inside a scrolling column that draws its content every
+        // frame. That is a video decoder, a moving target and a per-frame
+        // redraw in a chip, and it contradicted what the chip is for: one
+        // picture of the figure at rest. A GIF has no still pose of its own,
+        // so its chip wears the morph silhouette every GIF fallback already
+        // uses, which is the figure the pill shows until the GIF is ready.
+        RefreshFigureCanvas(
+            style = if (style == RefreshAnimationStyle.CUSTOM_GIF) {
+                RefreshAnimationStyle.MORPH
+            } else {
+                style
+            },
+            progress = { stillPose },
+            refreshing = { false },
+            phaseDegrees = { 0f },
+            modifier = modifier,
+            stillPose = stillPose
+        )
+        return
+    }
     if (style == RefreshAnimationStyle.CUSTOM_GIF) {
         val config = LocalCustomRefreshGif.current
         val selection = config.selection
@@ -143,17 +169,6 @@ fun RefreshAnimationRenderer(
                 onLoadState = onCustomGifLoadState
             )
         }
-        return
-    }
-    if (stillPose != null) {
-        RefreshFigureCanvas(
-            style = style,
-            progress = { stillPose },
-            refreshing = { false },
-            phaseDegrees = { 0f },
-            modifier = modifier,
-            stillPose = stillPose
-        )
         return
     }
     val animated = refreshing() &&
@@ -317,9 +332,14 @@ private fun RefreshFigureCanvas(
     val detail = MaterialTheme.colorScheme.surface
     val highlight = MaterialTheme.colorScheme.tertiary
     val morph = remember(style) { morphFor(style) }
-    val path = remember { Path() }
-    val matrix = remember { Matrix() }
-    val bounds = remember { FloatArray(4) }
+    // Keyed on the style, not remembered bare: the buffers hold an outline
+    // written by `morph`, and `morph` is rebuilt when the style changes - so a
+    // bare `remember` left a path written by the previous figure, and a draw
+    // that had no reason to rewrite it would show the old shape. The style is
+    // a key here for the same reason it is part of `SilhouetteCache`'s key.
+    val path = remember(style) { Path() }
+    val matrix = remember(style) { Matrix() }
+    val bounds = remember(style) { FloatArray(4) }
     // Only a still pose can be cached: a pull's silhouette is a different
     // shape on every frame, so a cache there would save nothing and cost a
     // comparison. See `SilhouetteCache`.
@@ -371,14 +391,24 @@ private class SilhouetteCache {
     private var width = Float.NaN
     private var height = Float.NaN
     private var pose = Float.NaN
+    private var figure: RefreshAnimationStyle? = null
 
-    fun holds(size: Size, outlinePose: Float): Boolean =
-        width == size.width && height == size.height && pose == outlinePose
+    /**
+     * The style is part of the key: the path in the caller's canvas was
+     * written from *this* figure's morph, and a recycled composable - the
+     * picker's chips are positional siblings - could otherwise be handed the
+     * previous chip's outline at the same size and pose and draw the wrong
+     * figure, which is a bug no size or pose check can see.
+     */
+    fun holds(size: Size, outlinePose: Float, style: RefreshAnimationStyle): Boolean =
+        width == size.width && height == size.height &&
+            pose == outlinePose && figure == style
 
-    fun put(size: Size, outlinePose: Float) {
+    fun put(size: Size, outlinePose: Float, style: RefreshAnimationStyle) {
         width = size.width
         height = size.height
         pose = outlinePose
+        figure = style
     }
 }
 
@@ -395,6 +425,13 @@ private fun morphFor(style: RefreshAnimationStyle): Morph? = when (style) {
     RefreshAnimationStyle.SUNNY -> Morph(MaterialShapes.Sunny, MaterialShapes.Sunny)
     RefreshAnimationStyle.COOKIE -> Morph(MaterialShapes.Cookie4Sided, MaterialShapes.Cookie4Sided)
     RefreshAnimationStyle.FLOWER -> Morph(MaterialShapes.Flower, MaterialShapes.Flower)
+    // Four more of the library's own shapes. Each one is its own silhouette
+    // and its own motion (`FigureTempo`), so adding one here is half a figure
+    // and the other half is its tempo and its mark - never a recolour.
+    RefreshAnimationStyle.CLOVER -> Morph(MaterialShapes.Clover4Leaf, MaterialShapes.Clover4Leaf)
+    RefreshAnimationStyle.HEART -> Morph(MaterialShapes.Heart, MaterialShapes.Heart)
+    RefreshAnimationStyle.GEM -> Morph(MaterialShapes.Gem, MaterialShapes.Gem)
+    RefreshAnimationStyle.BOOM -> Morph(MaterialShapes.SoftBoom, MaterialShapes.SoftBoom)
     RefreshAnimationStyle.PIXEL_CAT,
     RefreshAnimationStyle.PIXEL_DOG,
     RefreshAnimationStyle.PIXEL_BALL,
@@ -434,8 +471,8 @@ private fun DrawScope.drawRefreshFigure(
     if (drawPixelRefreshFigure(style, motion, centre)) return
     val activeMorph = morph ?: return
     val outlinePose = silhouetteProgress(style, motion)
-    val silhouetteReady = stillCache?.holds(size, outlinePose) == true
-    if (stillCache != null && !silhouetteReady) stillCache.put(size, outlinePose)
+    val silhouetteReady = stillCache?.holds(size, outlinePose, style) == true
+    if (stillCache != null && !silhouetteReady) stillCache.put(size, outlinePose, style)
     drawFigureSilhouette(
         style,
         motion,
@@ -463,6 +500,10 @@ private fun seatedScale(style: RefreshAnimationStyle): Float = when (style) {
     RefreshAnimationStyle.SUNNY -> 0.9f
     RefreshAnimationStyle.COOKIE -> 0.92f
     RefreshAnimationStyle.FLOWER -> 0.94f
+    RefreshAnimationStyle.CLOVER -> 0.94f
+    RefreshAnimationStyle.HEART -> 0.92f
+    RefreshAnimationStyle.GEM -> 0.9f
+    RefreshAnimationStyle.BOOM -> 0.94f
     else -> 0.9f
 }
 
@@ -497,7 +538,12 @@ private fun DrawScope.drawFigureSilhouette(
     val tempo = FigureTempo.forStyle(style) ?: return
     val turn = figureTurns(motion, tempo)
     val degrees = turnsToDegrees(turn)
-    val scale = seatedScale(style) * motion.seated
+    // The style's own idle motion rides on top of the pull's arrival: a
+    // breathing scale and, for a couple of styles, a small lift. Both are
+    // exactly zero at rest, and both are transform-only, so the cached
+    // silhouette stays valid underneath them.
+    val scale = seatedScale(style) * motion.seated * figureScale(motion, tempo)
+    val lift = figureLift(motion, tempo) * size.minDimension
 
     if (!silhouetteReady) {
         morph.writeSilhouette(
@@ -510,6 +556,7 @@ private fun DrawScope.drawFigureSilhouette(
         )
     }
     withTransform({
+        translate(0f, -lift)
         rotate(degrees, centre)
         scale(scale, scale, centre)
     }) {
@@ -635,6 +682,82 @@ private fun DrawScope.drawFigureDetail(
             drawCircle(highlight, radius = jewel, center = centre)
             drawCircle(detail, radius = jewel * 0.42f, center = centre)
         }
+        // A clover reads as four leaves only if it carries the veins that
+        // separate them; without them it is a scalloped circle at chip size.
+        RefreshAnimationStyle.CLOVER -> {
+            val reach = radius * 0.26f * seat
+            for (corner in 0..3) {
+                val angle = (kotlin.math.PI / 4.0 + corner * kotlin.math.PI / 2.0).toFloat()
+                drawLine(
+                    color = highlight.copy(alpha = 0.5f),
+                    start = centre,
+                    end = Offset(
+                        centre.x + kotlin.math.cos(angle.toDouble()).toFloat() * reach,
+                        centre.y + kotlin.math.sin(angle.toDouble()).toFloat() * reach
+                    ),
+                    strokeWidth = radius * 0.03f * seat,
+                    cap = StrokeCap.Round
+                )
+            }
+            drawCircle(detail, radius = radius * 0.06f * seat, center = centre)
+        }
+        // The heart's whole animation: a thump on its upper-left glint and a
+        // ring that opens out of it, both quiet between beats.
+        RefreshAnimationStyle.HEART -> {
+            val thump = motion.beat
+            drawCircle(
+                color = highlight.copy(alpha = 0.35f + 0.5f * thump),
+                radius = radius * (0.09f + 0.05f * thump) * seat,
+                center = Offset(centre.x - radius * 0.17f * seat, centre.y - radius * 0.14f * seat)
+            )
+            if (thump > 0.02f) {
+                drawCircle(
+                    color = highlight.copy(alpha = 0.3f * (1f - thump)),
+                    radius = radius * (0.2f + 0.3f * thump) * seat,
+                    center = centre,
+                    style = Stroke(width = radius * 0.02f)
+                )
+            }
+        }
+        // The facet cross is what makes a rhombus read as a cut stone rather
+        // than as a diamond, and it is the only mark the body needs.
+        RefreshAnimationStyle.GEM -> {
+            val facet = radius * 0.58f * seat
+            val glint = 0.45f + 0.55f * motion.breath
+            for (side in -1..1 step 2) {
+                val s = side.toFloat()
+                drawLine(
+                    color = highlight.copy(alpha = 0.45f * glint),
+                    start = Offset(centre.x - facet, centre.y - s * facet * 0.55f),
+                    end = Offset(centre.x + facet, centre.y + s * facet * 0.55f),
+                    strokeWidth = radius * 0.025f
+                )
+            }
+            drawCircle(
+                detail,
+                radius = radius * 0.07f * seat,
+                center = Offset(centre.x, centre.y - radius * 0.06f * seat)
+            )
+        }
+        // Eight rays on the flat of the burst, growing with the breath so the
+        // figure flashes once per refresh instead of only turning.
+        RefreshAnimationStyle.BOOM -> {
+            val inner = radius * 0.17f * seat
+            val outer = radius * (0.29f + 0.1f * motion.breath) * seat
+            val alpha = 0.4f + 0.35f * motion.breath
+            for (ray in 0..7) {
+                val angle = (ray * kotlin.math.PI / 4.0).toFloat()
+                val dx = kotlin.math.cos(angle.toDouble()).toFloat()
+                val dy = kotlin.math.sin(angle.toDouble()).toFloat()
+                drawLine(
+                    color = highlight.copy(alpha = alpha),
+                    start = Offset(centre.x + dx * inner, centre.y + dy * inner),
+                    end = Offset(centre.x + dx * outer, centre.y + dy * outer),
+                    strokeWidth = radius * 0.035f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
         // A soft glint marks the morph's centre while its M3 outline changes.
         RefreshAnimationStyle.MORPH -> {
             drawCircle(
@@ -703,5 +826,11 @@ private const val FIGURE_OUTLINE_FRACTION = 0.035f
  * How long one refreshing turn takes. Named beside the drawing rather than
  * inline so the spin, the rock and the pixel bob - three readings of the
  * same phase - cannot drift to three different periods.
+ *
+ * Internal because the Settings stage times its refresh leg with it: it
+al * used to hold a round 1,250ms of its own, which is 100ms off one loop, so
+ * every preview ended a third of a turn past rest and the figure snapped
+ * back when the settle began. A preview that plays one whole loop ends
+ * exactly on the pose the still figure draws.
  */
-private const val REFRESH_SPIN_MILLIS = 1_150
+internal const val REFRESH_SPIN_MILLIS = 1_250

@@ -4,6 +4,22 @@
       "version": "3.1.9",
       "entries": [
         {
+          "title": "Four more Material 3 shapes join the refresh picker",
+          "detail": "Clover, Heart, Gem and Boom are drawn from the Material 3 Expressive shape set. Each one has its own motion, not only its own outline: the clover and the boom hop as they turn, the gem's cut facets catch a glint, and the heart beats in place instead of spinning."
+        },
+        {
+          "title": "The pull animation is rebuilt from one clock",
+          "detail": "Every figure reads the pull and the refresh clock once, and each style adds its own breathing scale, beat or hop on top of its turn. The live stage now plays exactly one whole turn per refresh, so it ends on the pose the figure rests at instead of snapping back."
+        },
+        {
+          "title": "The picker's My GIF chip no longer plays your GIF",
+          "detail": "That chip decoded and played your GIF inside an 18dp glyph in a scrolling row, which cost frames on every scroll and made the chip a moving target. It draws the still morph figure now, the same figure the pill shows until your GIF is ready."
+        },
+        {
+          "title": "The GIF panel stops reading the disk while you scroll",
+          "detail": "The saved-GIF state is read once, off the main thread, instead of during the page's composition. Remove now says when a file could not be deleted, and a bundled GIF that is no longer in this build says so instead of claiming it is playing."
+        },
+        {
           "title": "The pull-to-refresh page is drawn from the Material 3 shape set",
           "detail": "The page is rebuilt around one live preview card: a gem-shaped header tile, the phases as capsule labels on a pull, refresh and settle rail, the sample list in the theme's own row shapes, and the nine figures in a single tonal picker panel. Every surface takes its corners from the app's Material 3 shape steps rather than from a number written beside it."
         },

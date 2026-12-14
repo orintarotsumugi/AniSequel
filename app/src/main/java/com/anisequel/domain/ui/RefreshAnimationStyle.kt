@@ -6,10 +6,13 @@ package com.anisequel.domain.ui
  * One choice rather than a per-screen one: a list that rolls a cookie into
  * place and the next list that spins an arrow would read as two apps sharing
  * a launcher, and the reader chose a feel for the app, not for a page. The
- * four expressive shapes are drawn from the same Material shape library the
- * empty-state orb morphs between; the three pixel characters are original
- * grids drawn on a Canvas (see `RefreshAnimationRenderer`) - no franchise
- * artwork, no bundled bitmaps a density bucket could crush.
+ * eight expressive shapes are drawn from the same Material shape library the
+ * empty-state orb morphs between - morph, sunny, cookie, flower, clover,
+ * heart, gem and boom - and each has its own motion in `FigureTempo`, so two
+ * of them are never the same picture with a different outline; the three
+ * pixel characters are original grids drawn on a Canvas (see
+ * `RefreshAnimationRenderer`) - no franchise artwork, no bundled bitmaps a
+ * density bucket could crush.
  *
  * Stored by [storageValue] rather than ordinal, for the same reason every
  * other interface enum is: reordering the entries must not silently change
@@ -45,6 +48,30 @@ enum class RefreshAnimationStyle(
         displayName = "Flower",
         blurb = "Petals open as the pull grows - the harder you pull, the " +
             "fuller the bloom."
+    ),
+    CLOVER(
+        storageValue = "clover",
+        displayName = "Clover",
+        blurb = "A four-leaf clover turns with your pull and hops a little on " +
+            "every turn while the page refreshes."
+    ),
+    HEART(
+        storageValue = "heart",
+        displayName = "Heart",
+        blurb = "A heart grows with the pull and beats twice a loop while the " +
+            "page refreshes - it never spins."
+    ),
+    GEM(
+        storageValue = "gem",
+        displayName = "Gem",
+        blurb = "A faceted gem turns with the pull, its cut edges catching a " +
+            "glint on every refresh."
+    ),
+    BOOM(
+        storageValue = "boom",
+        displayName = "Boom",
+        blurb = "A soft burst that turns with the pull and flashes its rays " +
+            "white while the page refreshes."
     ),
     PIXEL_CAT(
         storageValue = "pixel_cat",

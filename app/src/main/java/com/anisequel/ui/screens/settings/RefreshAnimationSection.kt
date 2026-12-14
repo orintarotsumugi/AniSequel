@@ -87,12 +87,13 @@ import kotlin.math.roundToInt
  *
  * ## Why the chips hand the renderer a still pose
  *
- * Nine chips, each drawing a 18dp silhouette, sat inside a scrolling column -
+ * Twelve chips, each drawing an 18dp figure, sit inside a scrolling column -
  * and a `verticalScroll` column draws its whole content on every frame of a
  * scroll. The silhouette is the expensive half of that drawing (a polygon
  * morph, then a matrix transform), and it cannot change on a still pose. The
  * chips say so, and the renderer caches the outline it built. See
- * `SilhouetteCache` in the renderer.
+ * `SilhouetteCache` in the renderer. The same argument is why a chip for "My
+ * GIF" draws the morph stand-in instead of decoding the reader's GIF.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,7 +103,14 @@ internal fun RefreshAnimationSection(
     settings: ThemeSettings,
     scope: CoroutineScope
 ) {
-    val selected = settings.refreshAnimationStyle
+    val stored = settings.refreshAnimationStyle
+    // The style the page draws, which is the tapped one until the store says
+    // so. The write is a coroutine against the preferences file, so drawing
+    // `settings` directly meant the reader tapped a chip and watched the
+    // *previous* figure play for however long the write took - the stage is
+    // keyed on this value, and a chip that highlights something the stage has
+    // not started on is the same lie twice.
+    var selected by remember(stored) { mutableStateOf(stored) }
     val selection = settings.refreshGifSelection
     var scaleDraft by remember(settings.refreshGifScale) {
         mutableFloatStateOf(RefreshGifScale.clamp(settings.refreshGifScale))
@@ -153,7 +161,8 @@ internal fun RefreshAnimationSection(
         FigurePicker(
             selected = selected,
             onPick = { style ->
-                if (style != selected) {
+                selected = style
+                if (style != stored) {
                     scope.launch { themePreferences.setRefreshAnimationStyle(style) }
                 }
                 previewRun++
@@ -233,8 +242,8 @@ private fun CadenceNote(cadence: String) {
  *
  * A wrapping row for the reason the motion picker's is: a scrolling row hides
  * styles off the right edge on a phone, and "Pixel Dog was removed" is the bug
- * report that follows. Nine styles at chip width wrap to two or three rows -
- * all of them visible at once. Grouped on its own tonal surface with breathing
+ * report that follows. Twelve styles at chip width wrap to three or four rows
+ * - all of them visible at once. Grouped on its own tonal surface with breathing
  * room: loose chips straight against the stage read as overlapping the
  * neighbouring UI, glyphs and all.
  */
@@ -314,14 +323,29 @@ private fun RefreshGifControls(
     scope: CoroutineScope
 ) {
     val context = LocalContext.current
-    var hasImported by remember { mutableStateOf(CustomRefreshGifStore.hasImported(context)) }
-    var importedName by remember { mutableStateOf(CustomRefreshGifStore.importedName(context)) }
+    // Nothing here reads the disk during composition. `hasImported` and
+    // `importedName` used to be `remember { CustomRefreshGifStore... }`, which
+    // is a file `length()` and a preferences read on whatever thread composes
+    // the page - on this page that is the scroll thread, every time the
+    // section is first laid out. The reads happen once, off the main thread,
+    // and the panel appears when their answers land.
+    var hasImported by remember { mutableStateOf(false) }
+    var importedName by remember { mutableStateOf<String?>(null) }
     var bundled by remember { mutableStateOf<List<String>>(emptyList()) }
     var gifMessage by remember { mutableStateOf<String?>(null) }
     var gifMessageIsError by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        bundled = withContext(Dispatchers.IO) { CustomRefreshGifStore.bundledNames(context) }
+        val loaded = withContext(Dispatchers.IO) {
+            GifStoreSnapshot(
+                imported = CustomRefreshGifStore.hasImported(context),
+                name = CustomRefreshGifStore.importedName(context),
+                bundled = CustomRefreshGifStore.bundledNames(context)
+            )
+        }
+        hasImported = loaded.imported
+        importedName = loaded.name
+        bundled = loaded.bundled
     }
 
     val gifPicker = rememberLauncherForActivityResult(
@@ -368,7 +392,7 @@ private fun RefreshGifControls(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = gifStatusText(selection, importedName, hasImported),
+                text = gifStatusText(selection, importedName, hasImported, bundled),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -391,8 +415,21 @@ private fun RefreshGifControls(
                             // File deletion off the main thread; the state flips
                             // land when it completes, a beat later.
                             scope.launch {
-                                withContext(Dispatchers.IO) {
+                                val removed = withContext(Dispatchers.IO) {
                                     CustomRefreshGifStore.deleteImported(context)
+                                }
+                                // The store's answer, not an assumption. The
+                                // message used to say the GIF was removed even
+                                // when the delete had failed, so the file came
+                                // back on the next visit and the reader had been
+                                // told otherwise.
+                                val stillSaved = withContext(Dispatchers.IO) {
+                                    CustomRefreshGifStore.hasImported(context)
+                                }
+                                if (!removed && stillSaved) {
+                                    gifMessage = "That GIF could not be removed. It is still saved."
+                                    gifMessageIsError = true
+                                    return@launch
                                 }
                                 hasImported = false
                                 importedName = null
@@ -471,15 +508,33 @@ private fun RefreshGifControls(
     }
 }
 
+/**
+ * What the saved GIF is doing, in one line.
+ *
+ * The bundled arm checks the file is still shipped. A pick is stored by name,
+ * so a build that drops or renames a bundled GIF leaves a selection that
+ * resolves to nothing - and this line used to keep saying "Playing bundled
+ * GIF" while the stage beside it drew "GIF could not load". Two answers to one
+ * question, on one screen.
+ */
 private fun gifStatusText(
     selection: RefreshGifSelection?,
     importedName: String?,
-    hasImported: Boolean
+    hasImported: Boolean,
+    bundled: List<String>
 ): String = when (val current = selection) {
     RefreshGifSelection.Imported ->
-        "Playing your GIF${importedName?.let { " · $it" } ?: ""}"
+        if (hasImported) {
+            "Playing your GIF${importedName?.let { " · $it" } ?: ""}"
+        } else {
+            "Your saved GIF is missing — add it again, or pick a bundled one."
+        }
     is RefreshGifSelection.Asset ->
-        "Playing bundled GIF · ${bundledGifLabel(current.name)}"
+        if (bundled.contains(current.name)) {
+            "Playing bundled GIF · ${bundledGifLabel(current.name)}"
+        } else {
+            "That bundled GIF is not in this build — pick another one."
+        }
     null -> if (hasImported) {
         "Your GIF is saved — tap My GIF above to use it."
     } else {
@@ -553,3 +608,10 @@ private fun GifSizeControl(
 }
 
 private const val GIF_SIZE_STEPS = 11
+
+/** The three disk answers the GIF panel needs, read together off the main thread. */
+private data class GifStoreSnapshot(
+    val imported: Boolean,
+    val name: String?,
+    val bundled: List<String>
+)
