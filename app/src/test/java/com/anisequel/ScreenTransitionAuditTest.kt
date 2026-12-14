@@ -89,6 +89,54 @@ class ScreenTransitionAuditTest {
         )
     }
 
+    /**
+     * The tier shelf <-> board swap is a fixed-size swap on the fast spring.
+     *
+     * Both sides are `fillMaxSize()`, so the default `SizeTransform` measured
+     * both trees every frame to animate a size that never changes - the waste
+     * the profile tabs, Settings and `StateCrossfade` already dropped it for.
+     * The slide also rode `DefaultSpatialOffset`, the slow list-settle spring,
+     * so a second tap on a list landed while the first slide was still going.
+     * And the board's scale-in was bouncy: a full-screen page growing past
+     * 100% and shrinking back, the same overshoot the route transitions had.
+     * Route pages settle for the same reason, pinned here beside it.
+     */
+    @Test
+    fun `the tier shelf swap drops the size animation and settles instead of bouncing`() {
+        val tier = codeOnly(source(TIER_LIST_SCREEN))
+        assertTrue(
+            "the shelf/board swap must drop the default SizeTransform: both sides " +
+                "are fillMaxSize(), so it remeasured both trees for a size that " +
+                "never changes",
+            tier.contains("sizeTransform = null")
+        )
+        assertTrue(
+            "the shelf/board slide must ride the fast page token, not the slow " +
+                "list-settle spring a second tap outruns",
+            tier.contains("ExpressiveMotion.FastSpatialOffset")
+        )
+        assertFalse(
+            "DefaultSpatialOffset is the list-settle spring; a chained tap on a " +
+                "list lands while its slide is still travelling",
+            tier.contains("ExpressiveMotion.DefaultSpatialOffset")
+        )
+        assertFalse(
+            "a bouncy scale-in grows a full-screen board past the display",
+            tier.contains("ExpressiveMotion.BouncySpatial")
+        )
+
+        val pages = codeOnly(source(PAGE_TRANSITIONS))
+        assertTrue(
+            "route pages must settle onto the display, not bounce past it",
+            pages.contains("ExpressiveMotion.SettleSpatial")
+        )
+        assertFalse(
+            "BouncySpatial on a full-screen route scale-in overshoots past 100% " +
+                "on Chill and softer - the cover-viewer glitch, at route scale",
+            pages.contains("ExpressiveMotion.BouncySpatial")
+        )
+    }
+
     @Test
     fun `poster tabs and search results start at their own top`() {
         val panel = codeOnly(source(POSTER_PANEL))
@@ -215,6 +263,10 @@ class ScreenTransitionAuditTest {
             "app/src/main/java/com/anisequel/ui/screens/profile/ProfileTabsContent.kt"
         const val LOGIN =
             "app/src/main/java/com/anisequel/ui/screens/login/LoginScreen.kt"
+        const val TIER_LIST_SCREEN =
+            "app/src/main/java/com/anisequel/ui/screens/tier/TierListScreen.kt"
+        const val PAGE_TRANSITIONS =
+            "app/src/main/java/com/anisequel/ui/navigation/PageTransitions.kt"
         const val SETUP_WALK =
             "app/src/main/java/com/anisequel/ui/screens/login/FirstRunSetupWalk.kt"
         const val SEARCH =

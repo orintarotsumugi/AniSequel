@@ -3,11 +3,11 @@ package com.anisequel.ui.screens.tier
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -163,22 +163,56 @@ fun TierListScreen(
             } else {
                 AnimatedContentTransitionScope.SlideDirection.Right
             }
-            slideIntoContainer(
+            // Roles swap on the way back, as they do for a route pop: the board
+            // is the front page both ways (a sixth of the width, from 96%), the
+            // shelf the under page (a twelfth, to 98%). This used to keep the
+            // board's sixth-and-96% arrival on the close too, so returning to
+            // the shelf read as the shelf being pushed in from the left rather
+            // than uncovered under a board that was leaving.
+            val enterTravelDivisor = if (opening) 6 else 12
+            val enterInitialScale = if (opening) 0.96f else 0.98f
+            val exitTravelDivisor = if (opening) 12 else 6
+            val exitTargetScale = if (opening) 0.98f else 0.96f
+            // `FastSpatialOffset`, not the calm `DefaultSpatialOffset` this used
+            // to ride: that is the list-settle spring, slower than a second tap
+            // on a list, so the next open landed while the first slide was
+            // still travelling. The fast token is the one tab moves and chained
+            // taps use for exactly that reason, and the fade follows it
+            // (`FastEffects`, like the profile tabs) so the board is not still
+            // fading in after its slide has landed.
+            val enter = slideIntoContainer(
                 direction,
-                animationSpec = ExpressiveMotion.DefaultSpatialOffset,
+                animationSpec = ExpressiveMotion.FastSpatialOffset,
                 // A short travel rather than a whole page: the list expands out
                 // of the shelf it was tapped on, and the shelf recedes under it.
-                initialOffset = { fullWidth -> fullWidth / 6 }
-            ) + fadeIn(ExpressiveMotion.DefaultEffects) + scaleIn(
-                initialScale = 0.96f,
-                animationSpec = ExpressiveMotion.BouncySpatial
-            ) togetherWith slideOutOfContainer(
+                initialOffset = { fullWidth -> fullWidth / enterTravelDivisor }
+            ) + fadeIn(ExpressiveMotion.FastEffects) + scaleIn(
+                initialScale = enterInitialScale,
+                // `SettleSpatial`, not the bouncy token this arrived on: the
+                // board is full-screen, so overshoot carried it past the
+                // display edge and back - the route-transition glitch, here.
+                animationSpec = ExpressiveMotion.SettleSpatial
+            )
+            val exit = slideOutOfContainer(
                 direction,
-                animationSpec = ExpressiveMotion.DefaultSpatialOffset,
-                targetOffset = { fullWidth -> fullWidth / 12 }
-            ) + fadeOut(ExpressiveMotion.DefaultEffects) + scaleOut(
-                targetScale = 0.98f,
-                animationSpec = ExpressiveMotion.FastSpatial
+                animationSpec = ExpressiveMotion.FastSpatialOffset,
+                targetOffset = { fullWidth -> fullWidth / exitTravelDivisor }
+            ) + fadeOut(ExpressiveMotion.FastEffects) + scaleOut(
+                targetScale = exitTargetScale,
+                animationSpec = ExpressiveMotion.SettleSpatial
+            )
+            // `sizeTransform = null`: both sides are `fillMaxSize()`, so the
+            // default transform measured both trees every frame to animate a
+            // size that never changes - the waste the profile tabs, Settings
+            // and `StateCrossfade` already dropped it for, and this swap, the
+            // same shape, somehow kept. On a close the board also stays on
+            // top while it leaves (`targetContentZIndex = -1` on the shelf),
+            // so the shelf is uncovered rather than sliding over it.
+            ContentTransform(
+                targetContentEnter = enter,
+                initialContentExit = exit,
+                targetContentZIndex = if (opening) 0f else -1f,
+                sizeTransform = null
             )
         },
         label = "tier_library_board"

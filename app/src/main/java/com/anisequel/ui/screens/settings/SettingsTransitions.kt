@@ -1,0 +1,150 @@
+package com.anisequel.ui.screens.settings
+
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import com.anisequel.ui.components.expressive.ExpressiveMotion
+
+/**
+ * The motion of going one level deeper in Settings, of coming back out, and of
+ * hopping between pages at the same level.
+ *
+ * Split out of `SettingsScreen.kt` because it changes for a different reason:
+ * that file is the shelf and its pages, this one is how a level move reads. The
+ * screen itself reached the size ceiling AGENTS.md sets with the helper still
+ * inlined, and `ThemeTab` and the Interface shelf share the same helper, so it
+ * belongs to none of them.
+ *
+ * One definition rather than one per level: the Interface page opens its own
+ * sub-pages (`InterfaceTab`), and a page that pushed sideways into a part which
+ * then faded in place would read as two different navigations on the way in and
+ * back out of the same settings screen.
+ *
+ * Branched on the move rather than by negating one pair: a push travels
+ * sideways, a pop drops away, and a hop between two pages at the same depth is
+ * neither. The old single pair - and the `targetState != null` test that chose
+ * its halves - made Back a second push that happened to run the other way, and
+ * made every same-level hop (a search result jumping Appearance -> Account,
+ * both non-null) take the deeper animation. See [settingsLevelMove].
+ *
+ * Height snaps (`sizeTransform = null`) in every branch: a page settling its
+ * scroll while the container animated its height caused crashes in the past.
+ * These pages are scrollable columns whose size does not change between
+ * levels, so the default transform would remeasure both trees every frame for
+ * a height that never moves.
+ *
+ * Every scale settles ([ExpressiveMotion.SettleSpatial]) rather than bouncing:
+ * these pages are full-screen, so an overshooting scale-in crosses the display
+ * edge and shrinks back - the same failure the route transitions and the cover
+ * viewer already fixed with this token.
+ */
+internal enum class SettingsLevelMove { OPEN, CLOSE, PEER }
+
+/**
+ * Which kind of level move a pair of states is.
+ *
+ * Depth is a property of the *pair*, not of the destination: [SettingsLevelMove.OPEN]
+ * is null -> page, [SettingsLevelMove.CLOSE] is page -> null, and anything else
+ * - page -> other page, or null -> null, which `AnimatedContent` never animates
+ * because the content key is unchanged - is a [SettingsLevelMove.PEER] hop at
+ * one depth.
+ *
+ * This used to read `targetState != null`, which is true for a peer hop as well
+ * as for an opening, so a hop always took the push animation: the destination
+ * arrived as though it were a level deeper than the page it replaced, and the
+ * page it replaced left as though it had been covered, when neither happened.
+ * Pure over the two states so `SettingsTransitionsTest` can pin the table.
+ */
+internal fun settingsLevelMove(initialState: Any?, targetState: Any?): SettingsLevelMove = when {
+    initialState == null && targetState != null -> SettingsLevelMove.OPEN
+    initialState != null && targetState == null -> SettingsLevelMove.CLOSE
+    else -> SettingsLevelMove.PEER
+}
+
+/**
+ * The transition for [settingsLevelMove], at every depth the shelves share it.
+ *
+ * Going back is deliberately *not* the push reversed. A pop drops the page off
+ * the bottom edge as it fades while the shelf stays put, settling back to full
+ * size in place: the page is a sheet being lifted away, not a second card
+ * sliding in from the opposite side. A reversed horizontal pair - shelf in
+ * from the left, page out to the right - made Back look like another push that
+ * happened to be going the other way, which is the one thing a back gesture
+ * must never look like. This drop is the design the Settings KDoc always
+ * described; an earlier polish pass replaced it with the reversed pair and
+ * left the description behind, so both halves are restored here.
+ *
+ * The dropped page also stays *on top* while it leaves
+ * (`targetContentZIndex = -1` on the returning shelf): the shelf is what is
+ * being uncovered, so it must draw underneath the falling page and be revealed
+ * by it, not fade in over it. The push is the opposite - the arriving page is
+ * on top, which is the default.
+ */
+internal fun AnimatedContentTransitionScope<*>.settingsLevelTransition(): ContentTransform =
+    when (settingsLevelMove(initialState, targetState)) {
+        SettingsLevelMove.OPEN -> {
+            val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                slideInHorizontally(
+                    animationSpec = ExpressiveMotion.FastSpatialOffset
+                ) { width -> width / 4 } +
+                scaleIn(
+                    initialScale = 0.98f,
+                    animationSpec = ExpressiveMotion.SettleSpatial
+                )
+            val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
+                slideOutHorizontally(
+                    animationSpec = ExpressiveMotion.FastSpatialOffset
+                ) { width -> -width / 5 } +
+                scaleOut(
+                    targetScale = 0.99f,
+                    animationSpec = ExpressiveMotion.SettleSpatial
+                )
+            (enter togetherWith exit) using null
+        }
+        SettingsLevelMove.CLOSE -> {
+            // The shelf returns in place - no travel at all, only the settle
+            // back from the 99% it shrank to when the page covered it, which is
+            // the exact reverse of the push above. The page leaves downwards:
+            // the outgoing page falls a tenth of its height and fades, so only
+            // one surface is moving and the eye knows which one left.
+            val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                scaleIn(
+                    initialScale = 0.99f,
+                    animationSpec = ExpressiveMotion.SettleSpatial
+                )
+            val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
+                slideOutVertically(
+                    animationSpec = ExpressiveMotion.FastSpatialOffset
+                ) { height -> height / 10 }
+            ContentTransform(
+                targetContentEnter = enter,
+                initialContentExit = exit,
+                targetContentZIndex = -1f,
+                sizeTransform = null
+            )
+        }
+        SettingsLevelMove.PEER -> {
+            // Same depth, no stack direction to claim: neither page is deeper
+            // than the other, so neither pushes in nor drops away. A plain
+            // crossfade with a small settle says "replaced", which is the only
+            // true thing about the move.
+            val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                scaleIn(
+                    initialScale = 0.98f,
+                    animationSpec = ExpressiveMotion.SettleSpatial
+                )
+            val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
+                scaleOut(
+                    targetScale = 0.98f,
+                    animationSpec = ExpressiveMotion.SettleSpatial
+                )
+            (enter togetherWith exit) using null
+        }
+    }
