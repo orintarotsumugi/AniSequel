@@ -101,23 +101,7 @@ internal fun DantotsuCommentComposerSheet(
     // animated. `onDismissRequest` below stays raw - by the time Material fires
     // it the sheet is already hidden. See `rememberSheetDismissal`.
     val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
-    // A successful post leaves through the sheet's own exit. The host clears
-    // the draft and the targets when the store reports Posted (and no longer
-    // flips `composerOpen` itself, which unmounted the sheet on that frame -
-    // Cancel animated, success teleported). A posting run that ends with an
-    // empty draft and no error is that success; a failed run keeps its draft
-    // and its error, and the rules gate keeps both too.
-    var wasPosting by remember { mutableStateOf(false) }
-    LaunchedEffect(isPosting, postError, draft.text) {
-        if (isPosting) {
-            wasPosting = true
-            return@LaunchedEffect
-        }
-        if (wasPosting) {
-            wasPosting = false
-            if (postError == null && draft.text.isEmpty()) dismissSheet()
-        }
-    }
+    DismissOnPostSuccess(isPosting, postError, draft.text, dismissSheet)
     var pane by rememberSaveable { mutableIntStateOf(PANE_WRITE) }
     var showTagEditor by remember { mutableStateOf(false) }
 
@@ -331,6 +315,36 @@ private fun rememberComposerGifStore(): Pair<GifProvider, GifSearchStore> {
     }
     val store = remember(scope, api) { GifSearchStore(scope = scope, provider = api) }
     return provider to store
+}
+
+/**
+ * Dismisses the composer sheet after a successful post, through its own exit.
+ *
+ * The host clears the draft and the targets when the store reports Posted
+ * (and no longer flips `composerOpen` itself, which unmounted the sheet on
+ * that frame - Cancel animated, success teleported). A posting run that ends
+ * with an empty draft and no error is that success; a failed run keeps its
+ * draft and its error, and the rules gate keeps both too. Its own function
+ * because the branches pushed the sheet past the complexity gate.
+ */
+@Composable
+private fun DismissOnPostSuccess(
+    isPosting: Boolean,
+    postError: String?,
+    draftText: String,
+    dismissSheet: () -> Unit
+) {
+    var wasPosting by remember { mutableStateOf(false) }
+    LaunchedEffect(isPosting, postError, draftText) {
+        if (isPosting) {
+            wasPosting = true
+            return@LaunchedEffect
+        }
+        if (wasPosting) {
+            wasPosting = false
+            if (postError == null && draftText.isEmpty()) dismissSheet()
+        }
+    }
 }
 
 @Composable

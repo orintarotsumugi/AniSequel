@@ -798,7 +798,8 @@ class AnimationDisciplineTest {
     fun `the song player header close mirrors back in theater`() {
         val dialog = ui("components/detail/info/ThemeSongPlayerDialog.kt")
         assertTrue(
-            dialog.contains("onClose = { if (theater) onTheaterChange(false) else onDismiss() }")
+            dialog.contains("onClose = playerHeaderClose(theater, onTheaterChange, onDismiss)") &&
+                dialog.contains("{ onTheaterChange(false) }")
         )
     }
 
