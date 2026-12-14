@@ -87,6 +87,19 @@ fun InfoFloatingBar(
     onOpenAniList: () -> Unit,
     /** Opens the page's appearance editor; null removes the palette button. */
     onOpenAppearance: (() -> Unit)? = null,
+    /**
+     * The viewer's favourite state, and the write for it.
+     *
+     * Null removes the control, exactly as [onOpenAppearance] does: a reader with
+     * no session has nothing to write to, and the demo must not offer a heart that
+     * only changes its own copy. When it is present this is the same control the
+     * hero draws, from the same state - see [FavouriteButton] and `InfoPageArgs`.
+     */
+    onToggleFavourite: (() -> Unit)? = null,
+    isFavourite: Boolean = false,
+    isFavouriteBusy: Boolean = false,
+    /** False while the state is unknown, or when AniList blocks favouriting it. */
+    isFavouriteEnabled: Boolean = true,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -202,32 +215,42 @@ fun InfoFloatingBar(
                 shadowElevation = 6.dp
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // The favourite leads the row. The reader reaches this bar
+                    // one-handed at the bottom of the page, and the control they
+                    // are most likely to want after scrolling is the one that must
+                    // not need a second tap into anything.
+                    if (onToggleFavourite != null) {
+                        FavouriteButton(
+                            isFavourite = isFavourite,
+                            isBusy = isFavouriteBusy,
+                            enabled = isFavouriteEnabled,
+                            tint = onContainer,
+                            onClick = onToggleFavourite,
+                            modifier = Modifier.testTag("info_bar_favourite")
+                        )
+                        HeroDivider(onContainer)
+                    }
                     HeroIconButton(
                         icon = AppVectorIcons.OpenInBrowser,
                         label = "Open on AniList",
                         onClick = onOpenAniList,
                         tint = onContainer
                     )
+                    // One hairline, then the controls it separates, in that order.
+                    // The palette's divider used to be drawn inside this branch and the
+                    // close's outside it, so a bar with no palette ended on two 1dp
+                    // lines with nothing between them - a 2dp gap that read as a
+                    // rendering fault rather than as a divider.
+                    HeroDivider(onContainer)
                     if (onOpenAppearance != null) {
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(22.dp)
-                                .background(onContainer.copy(alpha = 0.18f))
-                        )
                         HeroIconButton(
                             icon = AppVectorIcons.SectionAppearance,
                             label = "Page appearance",
                             onClick = onOpenAppearance,
                             tint = onContainer
                         )
+                        HeroDivider(onContainer)
                     }
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(22.dp)
-                            .background(onContainer.copy(alpha = 0.18f))
-                    )
                     HeroIconButton(
                         icon = AppVectorIcons.InfoClose,
                         label = "Close",
@@ -238,6 +261,23 @@ fun InfoFloatingBar(
             }
         }
     }
+}
+
+/**
+ * The hairline between two actions in a glass capsule or a solid pill.
+ *
+ * One composable for both surfaces, because there were two: the hero's copy was
+ * white at 0.18 alpha and the docked bar's was its own ink at 0.18, drawn by two
+ * hand-written `Box`es. The tint is the argument - the alpha is the rule.
+ */
+@Composable
+internal fun HeroDivider(tint: Color) {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(22.dp)
+            .background(tint.copy(alpha = 0.18f))
+    )
 }
 
 /**

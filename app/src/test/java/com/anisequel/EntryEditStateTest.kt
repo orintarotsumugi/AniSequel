@@ -48,6 +48,15 @@ class EntryEditStateTest {
             result
 
         override suspend fun delete(entryId: Int): Result<Unit> = Result.success(Unit)
+
+        // Not exercised here: this test is about the entry form, not the heart.
+        override suspend fun setFavourite(
+            mediaId: Int,
+            mediaType: String?,
+            favourite: Boolean
+        ): Result<Unit> = Result.failure(
+            UnsupportedOperationException("this editor does not favourite")
+        )
     }
 
     private val entry = SimpleMediaListEntry(

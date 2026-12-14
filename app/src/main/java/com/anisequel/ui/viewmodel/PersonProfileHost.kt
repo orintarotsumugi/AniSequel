@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anisequel.data.model.PersonKind
 import com.anisequel.data.model.PersonProfileState
 import com.anisequel.data.model.ProfileAppearance
 import com.anisequel.data.repository.AniListRepository
@@ -59,6 +60,16 @@ class PersonProfileHost internal constructor(
         if (enabled) store::openStaff else null
 
     /**
+     * Writes a character's or a creator's favourite, or null when this host cannot.
+     *
+     * The same gate as the two callbacks above and for the same reason: a host with no
+     * repository - the demo dashboard - must not draw a heart at all, because the only
+     * thing it could do is fail. The sheet reads null as "no control".
+     */
+    val onSetFavourite: (suspend (PersonKind, Int, Boolean) -> Result<Unit>)? =
+        if (enabled) store::setFavourite else null
+
+    /**
      * Draws the profile sheet, if one is open.
      *
      * [onOpenAppearance] is what the host does with a tap on the titles row. It is
@@ -102,7 +113,8 @@ class PersonProfileHost internal constructor(
                 // very thing the reader just tapped their way to.
                 store.close()
                 onOpenAppearance(appearance)
-            }
+            },
+            onSetFavourite = onSetFavourite
         )
     }
 }

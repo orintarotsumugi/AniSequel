@@ -595,6 +595,10 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
         request: GraphQLRequest
     ): GraphQLResponse<DeleteMediaListEntryData> = notServed("deleteMediaListEntry")
 
+    override suspend fun toggleFavourite(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.ToggleFavouriteData> = notServed("toggleFavourite")
+
     override suspend fun getStudio(
         request: GraphQLRequest
     ): GraphQLResponse<StudioData> = notServed("getStudio")

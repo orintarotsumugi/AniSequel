@@ -147,6 +147,23 @@ internal fun NovaInfoPage(
     val context = LocalContext.current
     val immersive = LocalImmersiveMode.current
 
+    // The favourite, resolved once for both of the page's controls. They sit a
+    // screen apart - the heart is in the hero at the top and in the docked bar
+    // after the scroll - and the failure this prevents is the two disagreeing
+    // about one title after one tap.
+    //
+    // `isFavourite` on the args is the sheet's optimistic override or the server's
+    // answer; `pageMedia`'s copy is the store's node, which the repository patches
+    // when a write is confirmed. Either is a real answer; null is neither, and an
+    // unknown state disables the control rather than pretending to be "off".
+    val favourite = isFavourite ?: pageMedia.isFavourite
+    val favouriteKnown = favourite != null
+    val favouriteBusy = isFavouriteBusy || !favouriteKnown
+    val favouriteEnabled = favouriteKnown &&
+        !isFavouriteBusy &&
+        pageMedia.isFavouriteBlocked != true &&
+        pageMedia.type != null
+
     // The whole page takes its palette from the artwork it is already showing.
     // Before this, only the hero's shadow and the backdrop wash used the cover;
     // every card and control underneath still used the app's standing accent, so
@@ -289,6 +306,10 @@ internal fun NovaInfoPage(
                             onOpenPoster = args.onOpenPoster?.let { open ->
                                 { open(pageMedia) }
                             },
+                            isFavourite = favourite == true,
+                            isFavouriteBusy = favouriteBusy,
+                            isFavouriteEnabled = favouriteEnabled,
+                            onToggleFavourite = onToggleFavourite,
                             backdropSource = infoBackdropSource
                         )
                     }
@@ -320,6 +341,10 @@ internal fun NovaInfoPage(
                 onScrollToTop = { scope.launch { listState.animateScrollToItem(0) } },
                 onOpenAniList = openOnAniList,
                 onOpenAppearance = onOpenAppearance,
+                onToggleFavourite = onToggleFavourite,
+                isFavourite = favourite == true,
+                isFavouriteBusy = favouriteBusy,
+                isFavouriteEnabled = favouriteEnabled,
                 onClose = onClose,
                 modifier = Modifier
                     .align(Alignment.TopCenter)

@@ -688,7 +688,18 @@ sealed interface PersonProfileState {
          * this answers which *characters* a person voiced. Empty for a character,
          * and for staff who never performed.
          */
-        val voicedCharacters: List<VoicedCharacter> = emptyList()
+        val voicedCharacters: List<VoicedCharacter> = emptyList(),
+        /**
+         * Whether the signed-in viewer has this person in their favourites.
+         *
+         * Both profile queries already asked for `isFavourite` and nothing drew it -
+         * the field arrived on every character and staff answer and was dropped by
+         * [toLoadedState], so the sheet could not offer the one action AniList's own
+         * page leads with. Null is a real answer (a session that cannot write, or a
+         * response written before the field was read) and draws a disabled heart
+         * rather than an empty one.
+         */
+        val isFavourite: Boolean? = null
     ) : PersonProfileState
 
     data class Failed(
@@ -721,7 +732,8 @@ fun CharacterProfile.toLoadedState(): PersonProfileState.Loaded = PersonProfileS
     siteUrl = siteUrl,
     appearances = media?.titles.orEmpty(),
     nativeName = name?.native?.takeIf { it.isNotBlank() && it != name.full },
-    voiceActors = media?.voiceActorCredits.orEmpty()
+    voiceActors = media?.voiceActorCredits.orEmpty(),
+    isFavourite = isFavourite
 )
 
 /** Builds a [PersonProfileState.Loaded] from either payload. */
@@ -743,5 +755,6 @@ fun StaffProfile.toLoadedState(): PersonProfileState.Loaded = PersonProfileState
     occupations = primaryOccupations.orEmpty(),
     // A person is not voiced, so the character-side row stays empty here; what a
     // voice actor *performed* is the other connection and the other row.
-    voicedCharacters = characterMedia?.characters.orEmpty()
+    voicedCharacters = characterMedia?.characters.orEmpty(),
+    isFavourite = isFavourite
 )
