@@ -4,6 +4,14 @@
       "version": "3.2.0",
       "entries": [
         {
+          "title": "A double tap on the heart sends one write, not two",
+          "detail": "Two quick taps could each get past the \"one request at a time\" check before the request coroutine had started, so a favourite went out and an unfavourite followed it and the heart landed on the state you did not ask for. The check is now taken at the moment of the press, on the same thread, before the request exists."
+        },
+        {
+          "title": "A favourite stays put when you come back to the page",
+          "detail": "The confirmed state was written into the cached title and never announced to the screens that draw it, so closing a page and reopening it inside the same visit could show the heart from before the write. A successful write now reaches them without asking AniList a second time."
+        },
+        {
           "title": "Favourite a character, a creator and a studio",
           "detail": "The heart is now on a character's page, on a creator's page and on a studio's page, not only on a title's. Each one writes to your AniList account with the id that matches what you are looking at, and a page with no session to write with gets no heart at all."
         },
