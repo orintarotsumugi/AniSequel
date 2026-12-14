@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
@@ -97,7 +98,16 @@ fun RefreshAnimationRenderer(
     customGifScale: Float? = null,
     customGifRetryKey: Int = 0,
     customGifPlaybackEnabled: Boolean = true,
-    onCustomGifLoadState: ((RefreshGifLoadState) -> Unit)? = null
+    onCustomGifLoadState: ((RefreshGifLoadState) -> Unit)? = null,
+    /**
+     * A pose this figure is drawn at and never leaves, for a caller that only
+     * wants the arrived shape as a picture - a picker chip's glyph.
+     *
+     * It buys the draw-phase cache [SilhouetteCache] explains, which is what
+     * stops nine chips' silhouettes being rebuilt on every frame of a scroll.
+     * Null means "follow the pull", which is what every indicator wants.
+     */
+    stillPose: Float? = null
 ) {
     // Read unconditionally, before the branch below: `rememberIsResumed`
     // owns remembered state, and a `remember` reached only when the
@@ -133,6 +143,17 @@ fun RefreshAnimationRenderer(
                 onLoadState = onCustomGifLoadState
             )
         }
+        return
+    }
+    if (stillPose != null) {
+        RefreshFigureCanvas(
+            style = style,
+            progress = { stillPose },
+            refreshing = { false },
+            phaseDegrees = { 0f },
+            modifier = modifier,
+            stillPose = stillPose
+        )
         return
     }
     val animated = refreshing() &&
@@ -289,7 +310,8 @@ private fun RefreshFigureCanvas(
     progress: () -> Float,
     refreshing: () -> Boolean,
     phaseDegrees: () -> Float,
-    modifier: Modifier
+    modifier: Modifier,
+    stillPose: Float? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val detail = MaterialTheme.colorScheme.surface
@@ -298,12 +320,17 @@ private fun RefreshFigureCanvas(
     val path = remember { Path() }
     val matrix = remember { Matrix() }
     val bounds = remember { FloatArray(4) }
+    // Only a still pose can be cached: a pull's silhouette is a different
+    // shape on every frame, so a cache there would save nothing and cost a
+    // comparison. See `SilhouetteCache`.
+    val stillCache = remember { SilhouetteCache() }
+    val cache = if (stillPose != null) stillCache else null
 
     Canvas(modifier = modifier) {
         drawRefreshFigure(
             style = style,
-            pull = progress(),
-            refreshing = refreshing(),
+            pull = stillPose ?: progress(),
+            refreshing = stillPose == null && refreshing(),
             phaseDegrees = phaseDegrees(),
             accent = accent,
             detail = detail,
@@ -311,8 +338,47 @@ private fun RefreshFigureCanvas(
             morph = morph,
             path = path,
             matrix = matrix,
-            bounds = bounds
+            bounds = bounds,
+            stillCache = cache
         )
+    }
+}
+
+/**
+ * Remembers the one expensive half of a still figure's drawing: the silhouette.
+ *
+ * ## The failure this exists for
+ *
+ * `Morph.writeSilhouette` turns the pull into a polygon outline - `toPath`,
+ * `calculateBounds`, a matrix transform - and a Settings page draws nine of
+ * these at once, one per figure chip. A `verticalScroll` column places and
+ * draws its whole content on every frame of a scroll (there is no layer to
+ * translate), so every scroll frame rebuilt nine outlines from scratch, none
+ * of which had changed. That is the frame time the picker was spending while
+ * the reader's finger was on it.
+ *
+ * A still figure's outline depends on exactly two things - the box it is drawn
+ * in and the pose - so those are what this compares. When they match, the
+ * [Path] the canvas already holds is drawn again without being rewritten.
+ * The marks over it stay per-frame: they are a handful of circles and lines,
+ * and they read values that a moving pose does change.
+ *
+ * Only correct for a pose that does not change between draws. A caller with a
+ * finger on the screen must not pass one, which is why the renderer takes a
+ * `Float?` rather than a boolean.
+ */
+private class SilhouetteCache {
+    private var width = Float.NaN
+    private var height = Float.NaN
+    private var pose = Float.NaN
+
+    fun holds(size: Size, outlinePose: Float): Boolean =
+        width == size.width && height == size.height && pose == outlinePose
+
+    fun put(size: Size, outlinePose: Float) {
+        width = size.width
+        height = size.height
+        pose = outlinePose
     }
 }
 
@@ -323,7 +389,10 @@ private fun morphFor(style: RefreshAnimationStyle): Morph? = when (style) {
     // their curves map one to one. A fancier pairing (cookie into flower)
     // folds through itself mid-morph; the orb's note records that failure.
     RefreshAnimationStyle.MORPH -> Morph(MaterialShapes.Cookie9Sided, MaterialShapes.SoftBurst)
-    RefreshAnimationStyle.SUNNY -> Morph(MaterialShapes.Burst, MaterialShapes.Burst)
+    // The library's own sun rather than a generic burst: "Sunny" is the
+    // Expressive shape whose rays are drawn for a sun, and it is the one the
+    // picker's chip tile wears too.
+    RefreshAnimationStyle.SUNNY -> Morph(MaterialShapes.Sunny, MaterialShapes.Sunny)
     RefreshAnimationStyle.COOKIE -> Morph(MaterialShapes.Cookie4Sided, MaterialShapes.Cookie4Sided)
     RefreshAnimationStyle.FLOWER -> Morph(MaterialShapes.Flower, MaterialShapes.Flower)
     RefreshAnimationStyle.PIXEL_CAT,
@@ -353,7 +422,8 @@ private fun DrawScope.drawRefreshFigure(
     morph: Morph?,
     path: Path,
     matrix: Matrix,
-    bounds: FloatArray
+    bounds: FloatArray,
+    stillCache: SilhouetteCache? = null
 ) {
     val motion = refreshFigureMotion(pull, refreshing, phaseDegrees)
     // Nothing at all until the figure has somewhere to be. The pixel figures
@@ -363,6 +433,9 @@ private fun DrawScope.drawRefreshFigure(
     val centre = Offset(size.width / 2f, size.height / 2f)
     if (drawPixelRefreshFigure(style, motion, centre)) return
     val activeMorph = morph ?: return
+    val outlinePose = silhouetteProgress(style, motion)
+    val silhouetteReady = stillCache?.holds(size, outlinePose) == true
+    if (stillCache != null && !silhouetteReady) stillCache.put(size, outlinePose)
     drawFigureSilhouette(
         style,
         motion,
@@ -373,7 +446,8 @@ private fun DrawScope.drawRefreshFigure(
         path,
         matrix,
         bounds,
-        centre
+        centre,
+        silhouetteReady = silhouetteReady
     )
 }
 
@@ -416,21 +490,25 @@ private fun DrawScope.drawFigureSilhouette(
     path: Path,
     matrix: Matrix,
     bounds: FloatArray,
-    centre: Offset
+    centre: Offset,
+    /** The [path] already carries this pose, so it must not be rewritten. */
+    silhouetteReady: Boolean
 ) {
     val tempo = FigureTempo.forStyle(style) ?: return
     val turn = figureTurns(motion, tempo)
     val degrees = turnsToDegrees(turn)
     val scale = seatedScale(style) * motion.seated
 
-    morph.writeSilhouette(
-        progress = silhouetteProgress(style, motion),
-        size = size,
-        target = path,
-        matrix = matrix,
-        bounds = bounds,
-        scaleFraction = 0.94f
-    )
+    if (!silhouetteReady) {
+        morph.writeSilhouette(
+            progress = silhouetteProgress(style, motion),
+            size = size,
+            target = path,
+            matrix = matrix,
+            bounds = bounds,
+            scaleFraction = 0.94f
+        )
+    }
     withTransform({
         rotate(degrees, centre)
         scale(scale, scale, centre)

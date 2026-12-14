@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.CustomRefreshGifStore
@@ -40,9 +41,9 @@ import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.domain.ui.RefreshAnimationStyle
-import com.anisequel.domain.ui.bundledGifLabel
 import com.anisequel.domain.ui.RefreshGifScale
 import com.anisequel.domain.ui.RefreshGifSelection
+import com.anisequel.domain.ui.bundledGifLabel
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -71,9 +72,26 @@ import kotlin.math.roundToInt
  *
  * The stage is one-shot and replay-on-tap, never an infinite loop: a sample
  * that never stops is a screen that never settles, and leaving the page
- * disposes both the driver and the renderer's clock with it. Its own
- * behaviour - the pull past the threshold, the hold, the settle, and what
- * Instant motion does instead - is documented where it is drawn.
+ * disposes both the driver and the renderer's clock with it.
+ *
+ * ## The shape pass
+ *
+ * This page is a Material 3 Expressive surface now, and its parts are named
+ * rather than inlined: the section card is the theme's `extraLarge` step, the
+ * picker is one tonal panel with `extraLarge` corners, the figure chips are
+ * the shared [SettingsChoiceChip] capsules, and the cadence note is a capsule
+ * wearing the same token. The only `RoundedPolygon` on the page is the
+ * section's fixed 40dp icon tile, which is the one size the shape set is
+ * authored for.
+ *
+ * ## Why the chips hand the renderer a still pose
+ *
+ * Nine chips, each drawing a 18dp silhouette, sat inside a scrolling column -
+ * and a `verticalScroll` column draws its whole content on every frame of a
+ * scroll. The silhouette is the expensive half of that drawing (a polygon
+ * morph, then a matrix transform), and it cannot change on a still pose. The
+ * chips say so, and the renderer caches the outline it built. See
+ * `SilhouetteCache` in the renderer.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -110,7 +128,7 @@ internal fun RefreshAnimationSection(
         subtitle = "The figure every list refreshes with",
         iconContainer = MaterialTheme.colorScheme.secondaryContainer,
         iconContent = MaterialTheme.colorScheme.onSecondaryContainer,
-        iconShape = expressiveShape(ExpressiveShapes.cookie)
+        iconShape = expressiveShape(ExpressiveShapes.gem)
     ) {
         RefreshAnimationPreview(
             style = selected,
@@ -124,76 +142,22 @@ internal fun RefreshAnimationSection(
                 previewRun++
             }
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        interval?.let { cadence ->
-            Text(
-                text = "This only changes how a refresh looks. When your lists check " +
-                    "AniList on their own is set under Library in Settings — " +
-                    "currently ${cadence.displayName.lowercase(Locale.ROOT)}.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("refresh_cadence_note")
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "Choose your figure",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "Pick a style to see it in the live sample above.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(8.dp))
 
-        // A wrapping row for the reason the motion picker's is: a scrolling
-        // row hides styles off the right edge on a phone, and "Pixel Dog was
-        // removed" is the bug report that follows. Seven styles at chip
-        // width wrap to two or three rows - all of them visible at once.
-        // Grouped on its own tonal surface with breathing room: loose
-        // chips straight against the stage and the blurb read as
-        // overlapping the neighbouring UI, glyphs and all.
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.large)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(12.dp)
-                .testTag("refresh_animation_row"),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            RefreshAnimationStyle.entries.forEach { style ->
-                SettingsChoiceChip(
-                    label = style.displayName,
-                    selected = style == selected,
-                    glyph = {
-                        // The figure itself at rest, not a stand-in glyph: a
-                        // chip promising a cat must draw the cat the pill
-                        // will. Progress is pinned at the threshold so every
-                        // figure shows its arrived form, and there is no
-                        // refreshing clock in a chip.
-                        RefreshAnimationRenderer(
-                            style = style,
-                            progress = { 1f },
-                            refreshing = { false },
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    onClick = {
-                        if (style != selected) {
-                            scope.launch { themePreferences.setRefreshAnimationStyle(style) }
-                        }
-                        previewRun++
-                    },
-                    testTag = "refresh_style_${style.storageValue}",
-                    onClickLabel = "Use the ${style.displayName} pull-to-refresh animation"
-                )
-            }
+        Spacer(modifier = Modifier.height(12.dp))
+        interval?.let { cadence ->
+            CadenceNote(cadence.displayName.lowercase(Locale.ROOT))
         }
+
+        Spacer(modifier = Modifier.height(18.dp))
+        FigurePicker(
+            selected = selected,
+            onPick = { style ->
+                if (style != selected) {
+                    scope.launch { themePreferences.setRefreshAnimationStyle(style) }
+                }
+                previewRun++
+            }
+        )
 
         Spacer(modifier = Modifier.height(12.dp))
         Crossfade(
@@ -224,6 +188,121 @@ internal fun RefreshAnimationSection(
             themePreferences = themePreferences,
             scope = scope
         )
+    }
+}
+
+/**
+ * What the pull does *not* decide, in one capsule.
+ *
+ * The cadence used to be a paragraph of label text that read as a correction.
+ * It is a fact about the page beside this one, so it is drawn as such: an
+ * icon, a capsule, and the cadence in the reader's own words.
+ */
+@Composable
+private fun CadenceNote(cadence: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = ExpressiveShapes.pill,
+        color = scheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.4f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Checks AniList $cadence",
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(
+                text = "· this only changes the look",
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.testTag("refresh_cadence_note")
+            )
+        }
+    }
+}
+
+/**
+ * The figures, as one panel of capsules.
+ *
+ * A wrapping row for the reason the motion picker's is: a scrolling row hides
+ * styles off the right edge on a phone, and "Pixel Dog was removed" is the bug
+ * report that follows. Nine styles at chip width wrap to two or three rows -
+ * all of them visible at once. Grouped on its own tonal surface with breathing
+ * room: loose chips straight against the stage read as overlapping the
+ * neighbouring UI, glyphs and all.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FigurePicker(
+    selected: RefreshAnimationStyle,
+    onPick: (RefreshAnimationStyle) -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Choose your figure",
+            style = MaterialTheme.typography.titleSmall,
+            color = scheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "${RefreshAnimationStyle.entries.size} figures",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant
+        )
+    }
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = "Pick a style to see it in the live sample above.",
+        style = MaterialTheme.typography.bodySmall,
+        color = scheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(scheme.surfaceContainerLow)
+            .padding(12.dp)
+            .testTag("refresh_animation_row"),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        RefreshAnimationStyle.entries.forEach { style ->
+            SettingsChoiceChip(
+                label = style.displayName,
+                selected = style == selected,
+                glyph = {
+                    // The figure itself at rest, not a stand-in glyph: a
+                    // chip promising a cat must draw the cat the pill
+                    // will. The pose is fixed at the threshold, so the
+                    // renderer can cache the outline instead of rebuilding
+                    // it on every frame of a scroll, and there is no
+                    // refreshing clock in a chip.
+                    RefreshAnimationRenderer(
+                        style = style,
+                        progress = { 1f },
+                        refreshing = { false },
+                        modifier = Modifier.size(18.dp),
+                        stillPose = 1f
+                    )
+                },
+                onClick = { onPick(style) },
+                testTag = "refresh_style_${style.storageValue}",
+                onClickLabel = "Use the ${style.displayName} pull-to-refresh animation"
+            )
+        }
     }
 }
 
@@ -279,118 +358,123 @@ private fun RefreshGifControls(
         selection != null || hasImported || bundled.isNotEmpty()
     if (!showGifControls) return
 
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(16.dp))
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+        )
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-    Text(
-        text = "Personalize with a GIF",
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurface
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-        text = gifStatusText(selection, importedName, hasImported),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsButton(
-            text = "Add your GIF",
-            onClick = {
-                gifPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            Text(
+                text = "Your own GIF",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = gifStatusText(selection, importedName, hasImported),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsButton(
+                    text = "Add your GIF",
+                    onClick = {
+                        gifPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    modifier = Modifier.testTag("refresh_gif_add")
                 )
-            },
-            modifier = Modifier.testTag("refresh_gif_add")
-        )
-        if (hasImported) {
-            SettingsButton(
-                text = "Remove",
-                variant = SettingsButtonVariant.Text,
-                onClick = {
-                    // File deletion off the main thread; the state flips
-                    // land when it completes, a beat later.
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            CustomRefreshGifStore.deleteImported(context)
+                if (hasImported) {
+                    SettingsButton(
+                        text = "Remove",
+                        variant = SettingsButtonVariant.Text,
+                        onClick = {
+                            // File deletion off the main thread; the state flips
+                            // land when it completes, a beat later.
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    CustomRefreshGifStore.deleteImported(context)
+                                }
+                                hasImported = false
+                                importedName = null
+                                if (selection is RefreshGifSelection.Imported) {
+                                    themePreferences.setRefreshGifSelection(null)
+                                }
+                                gifMessage = "Your GIF was removed."
+                                gifMessageIsError = false
+                                onPreviewReplay()
+                            }
+                        },
+                        modifier = Modifier.testTag("refresh_gif_remove")
+                    )
+                }
+            }
+
+            if (hasImported) {
+                // The way back. Picking a bundled chip used to strand the imported
+                // GIF: the file stayed saved, but no control selected it again short
+                // of removing and re-adding. This chip is that control (and what
+                // the status line means by "tap My GIF").
+                Spacer(modifier = Modifier.height(10.dp))
+                SettingsChoiceChip(
+                    label = importedName ?: "My GIF",
+                    selected = selection is RefreshGifSelection.Imported,
+                    onClick = {
+                        scope.launch {
+                            themePreferences.setRefreshGifSelection(RefreshGifSelection.Imported)
+                            themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
                         }
-                        hasImported = false
-                        importedName = null
-                        if (selection is RefreshGifSelection.Imported) {
-                            themePreferences.setRefreshGifSelection(null)
-                        }
-                        gifMessage = "Your GIF was removed."
+                        gifMessage = "Using your GIF · ${importedName ?: "My GIF"}"
                         gifMessageIsError = false
                         onPreviewReplay()
-                    }
-                },
-                modifier = Modifier.testTag("refresh_gif_remove")
-            )
-        }
-    }
-
-    if (hasImported) {
-        // The way back. Picking a bundled chip used to strand the imported
-        // GIF: the file stayed saved, but no control selected it again short
-        // of removing and re-adding. This chip is that control (and what
-        // the status line means by "tap My GIF").
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsChoiceChip(
-            label = importedName ?: "My GIF",
-            selected = selection is RefreshGifSelection.Imported,
-            onClick = {
-                scope.launch {
-                    themePreferences.setRefreshGifSelection(RefreshGifSelection.Imported)
-                    themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
-                }
-                gifMessage = "Using your GIF · ${importedName ?: "My GIF"}"
-                gifMessageIsError = false
-                onPreviewReplay()
-            },
-            testTag = "refresh_gif_imported"
-        )
-    }
-
-    BundledGifChips(
-        bundled = bundled,
-        selection = selection,
-        onPick = { name ->
-            scope.launch {
-                themePreferences.setRefreshGifSelection(RefreshGifSelection.Asset(name))
-                themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
+                    },
+                    testTag = "refresh_gif_imported"
+                )
             }
-            gifMessage = "Using bundled GIF · ${bundledGifLabel(name)}"
-            gifMessageIsError = false
-            onPreviewReplay()
-        }
-    )
 
-    if (selection != null) {
-        GifSizeControl(
-            scaleDraft = scaleDraft,
-            onScaleDraftChange = onScaleDraftChange,
-            onScaleFinished = onScaleFinished
-        )
-    }
+            BundledGifChips(
+                bundled = bundled,
+                selection = selection,
+                onPick = { name ->
+                    scope.launch {
+                        themePreferences.setRefreshGifSelection(RefreshGifSelection.Asset(name))
+                        themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
+                    }
+                    gifMessage = "Using bundled GIF · ${bundledGifLabel(name)}"
+                    gifMessageIsError = false
+                    onPreviewReplay()
+                }
+            )
 
-    val message = gifMessage
-    if (message != null) {
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (gifMessageIsError) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.testTag("refresh_gif_message")
-        )
-    }
+            if (selection != null) {
+                GifSizeControl(
+                    scaleDraft = scaleDraft,
+                    onScaleDraftChange = onScaleDraftChange,
+                    onScaleFinished = onScaleFinished
+                )
+            }
+
+            val message = gifMessage
+            if (message != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (gifMessageIsError) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.testTag("refresh_gif_message")
+                )
+            }
         }
     }
 }
