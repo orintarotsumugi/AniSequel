@@ -285,7 +285,7 @@ private fun AnimatedContentTransitionScope<*>.tierBoardTransition(): ContentTran
     // same shape, somehow kept. On a close the board also stays on
     // top while it leaves (`targetContentZIndex = -1` on the shelf),
     // so the shelf is uncovered rather than sliding over it.
-    ContentTransform(
+    return ContentTransform(
         targetContentEnter = enter,
         initialContentExit = exit,
         targetContentZIndex = if (opening) 0f else -1f,
