@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -92,6 +94,7 @@ internal fun RefreshAnimationSection(
     // whose one-shot preview had already played unseen (the section sat
     // below the fold when the page opened) showed nothing at all.
     var previewRun by remember { mutableIntStateOf(0) }
+    var gifRetryKey by remember { mutableIntStateOf(0) }
     // How often lists check on their own, read from the one store the
     // Library settings card writes. Pull-to-refresh and the automatic check
     // are two halves of one setting that lived on two screens with nothing
@@ -114,7 +117,12 @@ internal fun RefreshAnimationSection(
             run = previewRun,
             onReplayRequest = { previewRun++ },
             customGifScale = if (selected == RefreshAnimationStyle.CUSTOM_GIF) scaleDraft else null,
-            gifSelection = selection
+            gifSelection = selection,
+            customGifRetryKey = gifRetryKey,
+            onGifRetryRequest = {
+                gifRetryKey++
+                previewRun++
+            }
         )
         Spacer(modifier = Modifier.height(8.dp))
         interval?.let { cadence ->
@@ -128,6 +136,18 @@ internal fun RefreshAnimationSection(
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "Choose your figure",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Pick a style to see it in the live sample above.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(8.dp))
 
         // A wrapping row for the reason the motion picker's is: a scrolling
         // row hides styles off the right edge on a phone, and "Pixel Dog was
@@ -260,8 +280,13 @@ private fun RefreshGifControls(
     if (!showGifControls) return
 
     Spacer(modifier = Modifier.height(14.dp))
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
     Text(
-        text = "My GIF",
+        text = "Personalize with a GIF",
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurface
     )
@@ -365,6 +390,8 @@ private fun RefreshGifControls(
             },
             modifier = Modifier.testTag("refresh_gif_message")
         )
+    }
+        }
     }
 }
 

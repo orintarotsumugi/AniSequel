@@ -143,7 +143,10 @@ internal fun RefreshIndicator(
     isRefreshing: Boolean,
     modifier: Modifier = Modifier,
     travel: Dp = INDICATOR_TRAVEL,
-    customGifScale: Float? = null
+    customGifScale: Float? = null,
+    customGifRetryKey: Int = 0,
+    customGifPlaybackEnabled: Boolean = true,
+    onCustomGifLoadState: ((RefreshGifLoadState) -> Unit)? = null
 ) {
     val travelPx = with(LocalDensity.current) { travel.toPx() }
     Box(
@@ -181,7 +184,10 @@ internal fun RefreshIndicator(
             progress = { if (isRefreshing) 1f else progress() },
             refreshing = { isRefreshing },
             modifier = Modifier.size(FIGURE_SIZE.dp),
-            customGifScale = customGifScale
+            customGifScale = customGifScale,
+            customGifRetryKey = customGifRetryKey,
+            customGifPlaybackEnabled = customGifPlaybackEnabled,
+            onCustomGifLoadState = onCustomGifLoadState
         )
     }
 }

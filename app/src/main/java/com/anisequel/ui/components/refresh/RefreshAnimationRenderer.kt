@@ -17,12 +17,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -92,7 +94,10 @@ fun RefreshAnimationRenderer(
     progress: () -> Float,
     refreshing: () -> Boolean,
     modifier: Modifier = Modifier,
-    customGifScale: Float? = null
+    customGifScale: Float? = null,
+    customGifRetryKey: Int = 0,
+    customGifPlaybackEnabled: Boolean = true,
+    onCustomGifLoadState: ((RefreshGifLoadState) -> Unit)? = null
 ) {
     // Read unconditionally, before the branch below: `rememberIsResumed`
     // owns remembered state, and a `remember` reached only when the
@@ -105,21 +110,28 @@ fun RefreshAnimationRenderer(
         // The null check stays beside the gate (not inside it) so `selection`
         // smart-casts for the figure below; shouldPlayCustomGif owns the
         // resumed/instant half of the decision and its fallback matrix.
-        if (selection != null && shouldPlayCustomGif(
+        when {
+            selection == null -> {
+                ReportCustomRefreshGifLoadState(RefreshGifLoadState.NO_SELECTION, onCustomGifLoadState)
+                StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
+            }
+            !customGifPlaybackEnabled || !shouldPlayCustomGif(
                 selection = selection,
                 resumed = resumed,
                 instantMotion = ExpressiveMotion.speed == MotionStyle.INSTANT
-            )
-        ) {
-            CustomRefreshGifFigure(
+            ) -> {
+                ReportCustomRefreshGifLoadState(RefreshGifLoadState.PAUSED, onCustomGifLoadState)
+                StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
+            }
+            else -> CustomRefreshGifFigure(
                 selection = selection,
                 userScale = customGifScale ?: config.scale,
                 progress = progress,
                 refreshing = refreshing,
-                modifier = modifier
+                modifier = modifier,
+                retryKey = customGifRetryKey,
+                onLoadState = onCustomGifLoadState
             )
-        } else {
-            StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
         }
         return
     }
@@ -130,6 +142,17 @@ fun RefreshAnimationRenderer(
         AnimatedRefreshFigure(style, progress, refreshing, modifier)
     } else {
         StaticRefreshFigure(style, progress, refreshing, modifier)
+    }
+}
+
+@Composable
+private fun ReportCustomRefreshGifLoadState(
+    loadState: RefreshGifLoadState,
+    onLoadState: ((RefreshGifLoadState) -> Unit)?
+) {
+    val currentCallback by rememberUpdatedState(onLoadState)
+    LaunchedEffect(loadState) {
+        currentCallback?.invoke(loadState)
     }
 }
 
@@ -173,41 +196,43 @@ private fun CustomRefreshGifFigure(
     userScale: Float,
     progress: () -> Float,
     refreshing: () -> Boolean,
-    modifier: Modifier
+    modifier: Modifier,
+    retryKey: Int,
+    onLoadState: ((RefreshGifLoadState) -> Unit)?
 ) {
     val context = LocalContext.current
-    var file by remember(selection) { mutableStateOf<File?>(null) }
-
-    LaunchedEffect(selection) {
-        file = CustomRefreshGifStore.resolveFile(context, selection)
+    var file by remember(selection, retryKey) { mutableStateOf<File?>(null) }
+    var loadState by remember(selection, retryKey) {
+        mutableStateOf(RefreshGifLoadState.LOADING)
     }
+
+    LaunchedEffect(selection, retryKey) {
+        loadState = RefreshGifLoadState.LOADING
+        val resolved = CustomRefreshGifStore.resolveFile(context, selection)
+        file = resolved
+        if (resolved == null) loadState = RefreshGifLoadState.FAILED
+    }
+    ReportCustomRefreshGifLoadState(loadState, onLoadState)
 
     val resolvedFile = file
-    // Keyed by the resolved file's identity, not just the selection: a
-    // selection-keyed failure stuck forever even after the file was
-    // replaced with a good one (re-import, or the re-copied bundled asset).
-    var failed by remember(selection, resolvedFile?.absolutePath, resolvedFile?.lastModified()) {
-        mutableStateOf(false)
-    }
-    if (failed || resolvedFile == null) {
+    if (loadState == RefreshGifLoadState.FAILED || resolvedFile == null) {
         StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
         return
     }
 
-    // Keyed by the file's path *and* modification time, with the same pair
-    // as the memory-cache key: re-importing a different GIF overwrites the
-    // same path, and a path-only request served the previous GIF from
-    // Coil's memory cache indefinitely - the pill kept playing the old
-    // figure while Settings insisted the new one was playing.
+    // Re-importing overwrites one path, and a path-only request served the
+    // previous GIF from Coil's memory cache indefinitely. Length also
+    // distinguishes same-tick replacements on filesystems with coarse mtimes.
     val version = resolvedFile.lastModified()
-    val request = remember(resolvedFile.absolutePath, version) {
+    val byteLength = resolvedFile.length()
+    val request = remember(resolvedFile.absolutePath, version, byteLength) {
         ImageRequest.Builder(context)
             .data(resolvedFile)
-            .memoryCacheKey("refresh-gif:${resolvedFile.absolutePath}:$version")
+            .memoryCacheKey("refresh-gif:${resolvedFile.absolutePath}:$version:$byteLength")
             .crossfade(false)
             .build()
     }
-    var loaded by remember(resolvedFile.absolutePath, version) { mutableStateOf(false) }
+    var loaded by remember(resolvedFile.absolutePath, version, byteLength) { mutableStateOf(false) }
     Box(modifier = modifier) {
         // The morph underneath until the GIF's first frame lands. Without
         // it the slot was empty for the whole decode - up to the preview's
@@ -235,8 +260,15 @@ private fun CustomRefreshGifFigure(
                 scaleX = scale
                 scaleY = scale
             },
-            onSuccess = { loaded = true },
-            onError = { failed = true }
+            onLoading = { loadState = RefreshGifLoadState.LOADING },
+            onSuccess = {
+                loaded = true
+                loadState = RefreshGifLoadState.READY
+            },
+            onError = {
+                loaded = false
+                loadState = RefreshGifLoadState.FAILED
+            }
         )
     }
 }
@@ -261,6 +293,7 @@ private fun RefreshFigureCanvas(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val detail = MaterialTheme.colorScheme.surface
+    val highlight = MaterialTheme.colorScheme.tertiary
     val morph = remember(style) { morphFor(style) }
     val path = remember { Path() }
     val matrix = remember { Matrix() }
@@ -274,6 +307,7 @@ private fun RefreshFigureCanvas(
             phaseDegrees = phaseDegrees(),
             accent = accent,
             detail = detail,
+            highlight = highlight,
             morph = morph,
             path = path,
             matrix = matrix,
@@ -315,6 +349,7 @@ private fun DrawScope.drawRefreshFigure(
     phaseDegrees: Float,
     accent: Color,
     detail: Color,
+    highlight: Color,
     morph: Morph?,
     path: Path,
     matrix: Matrix,
@@ -328,7 +363,18 @@ private fun DrawScope.drawRefreshFigure(
     val centre = Offset(size.width / 2f, size.height / 2f)
     if (drawPixelRefreshFigure(style, motion, centre)) return
     val activeMorph = morph ?: return
-    drawFigureSilhouette(style, motion, accent, detail, activeMorph, path, matrix, bounds, centre)
+    drawFigureSilhouette(
+        style,
+        motion,
+        accent,
+        detail,
+        highlight,
+        activeMorph,
+        path,
+        matrix,
+        bounds,
+        centre
+    )
 }
 
 /**
@@ -349,11 +395,15 @@ private fun seatedScale(style: RefreshAnimationStyle): Float = when (style) {
 /**
  * The shape, turned and grown, and the mark that sits on it.
  *
- * The mark is drawn in the *unrotated* frame, at canvas scale, so it stays
- * fixed to the figure's body instead of sliding outward as the figure grows.
- * Before, the marks were drawn inside the rotated frame: a cookie's chips
- * rode round with it and slid outward as it scaled, which made a rocking
- * cookie look like it was coming apart.
+ * The mark is drawn in the *unrotated* frame so a rocking figure cannot spin
+ * its own features, but it is still carried by the silhouette's *scale*: a
+ * mark placed in canvas units stays where a full-size figure would have it
+ * while the body is still a fraction of that, so for the first third of a pull
+ * the cookie's chips sat out in the empty canvas around a cookie too small to
+ * reach them. Before the scale was applied, the marks were drawn inside the
+ * rotated frame instead: a cookie's chips rode round with it and slid outward
+ * as it scaled, which made the rocking cookie look like it was coming apart.
+ * Rotation out, scale in.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun DrawScope.drawFigureSilhouette(
@@ -361,6 +411,7 @@ private fun DrawScope.drawFigureSilhouette(
     motion: RefreshFigureMotion,
     accent: Color,
     detail: Color,
+    highlight: Color,
     morph: Morph,
     path: Path,
     matrix: Matrix,
@@ -385,8 +436,23 @@ private fun DrawScope.drawFigureSilhouette(
         scale(scale, scale, centre)
     }) {
         drawPath(path, accent)
+        // A light inner edge gives the small M3 silhouettes a clean finish
+        // on both light and dark surfaces without changing their outline.
+        drawPath(
+            path,
+            detail.copy(alpha = 0.34f),
+            style = Stroke(width = size.minDimension * FIGURE_OUTLINE_FRACTION)
+        )
     }
-    drawFigureDetail(style, motion, detail, centre, size.minDimension)
+    drawFigureDetail(
+        style,
+        motion,
+        detail,
+        highlight,
+        centre,
+        size.minDimension,
+        bodyScale = scale
+    )
 }
 
 /** What shape a style is at this moment. Only the morph actually changes shape. */
@@ -411,26 +477,52 @@ private const val MORPH_BREATH = 0.22f
  * figure itself: ``seated`` (how far the pull has come) and the refresh
  * clock - that is the whole change from the five independent curves this
  * replaced.
+ *
+ * [bodyScale] is the scale the silhouette was just drawn at. A mark at the
+ * centre does not need it, an *offset* mark does: its place has to travel with
+ * the body, or a cookie still growing toward the line wears its chips out in
+ * the space around it. See [cookieChipPose].
  */
 private fun DrawScope.drawFigureDetail(
     style: RefreshAnimationStyle,
     motion: RefreshFigureMotion,
     detail: Color,
+    highlight: Color,
     centre: Offset,
-    radius: Float
+    radius: Float,
+    bodyScale: Float
 ) {
     val seat = motion.seated
     when (style) {
         // The sun's pupil, plus a halo that closes toward the sun as the
-        // finger nears the line. The burst alone turns for no reason the
-        // reader can see, which is what a modest halo fixes.
+        // finger nears the line. The M3 burst reads as a sun now because it
+        // carries a small, face-like center instead of an anonymous dot.
         RefreshAnimationStyle.SUNNY -> {
-            drawCircle(detail, radius = radius * 0.15f * seat, center = centre)
+            val eyeRadius = radius * 0.045f * seat
             drawCircle(
-                color = detail.copy(alpha = 0.3f + 0.25f * motion.breath),
-                radius = radius * (0.34f - 0.12f * seat) * seat,
+                detail,
+                radius = eyeRadius,
+                center = Offset(centre.x - radius * 0.15f * seat, centre.y - radius * 0.025f * seat)
+            )
+            drawCircle(
+                detail,
+                radius = eyeRadius,
+                center = Offset(centre.x + radius * 0.15f * seat, centre.y - radius * 0.025f * seat)
+            )
+            drawCircle(
+                color = highlight.copy(alpha = 0.35f + 0.3f * motion.breath),
+                radius = radius * 0.32f * seat,
                 center = centre,
-                style = Stroke(width = radius * 0.05f)
+                style = Stroke(width = radius * 0.035f)
+            )
+            drawArc(
+                color = detail,
+                startAngle = 25f,
+                sweepAngle = 130f,
+                useCenter = false,
+                topLeft = Offset(centre.x - radius * 0.15f * seat, centre.y - radius * 0.015f * seat),
+                size = androidx.compose.ui.geometry.Size(radius * 0.3f * seat, radius * 0.22f * seat),
+                style = Stroke(width = radius * 0.045f * seat, cap = StrokeCap.Round)
             )
         }
         // Three chips, fixed to the cookie. They appear one after another
@@ -438,30 +530,82 @@ private fun DrawScope.drawFigureDetail(
         // the third used to stop at a third of its radius, because each
         // chip's arrival was scaled by the whole pull rather than by the
         // step that chip belongs to.
-        RefreshAnimationStyle.COOKIE -> CookieChips.forEachIndexed { index, (dx, dy) ->
-            val appear = (seat * CookieChips.size - index).coerceIn(0f, 1f)
-            if (appear <= 0f) return@forEachIndexed
-            drawCircle(
-                detail,
-                radius = radius * CHIP_RADIUS * appear,
-                center = Offset(centre.x + dx * radius, centre.y + dy * radius)
+        RefreshAnimationStyle.COOKIE -> CookieChips.indices.forEach { index ->
+            val chip = cookieChipPose(
+                index = index,
+                seated = seat,
+                bodyScale = bodyScale,
+                canvasRadius = radius
+            ) ?: return@forEach
+            val mark = Offset(centre.x + chip.offsetX, centre.y + chip.offsetY)
+            val angle = CookieSprinkleAngles[index]
+            val halfLength = chip.radius * 1.45f
+            val dx = kotlin.math.cos(angle.toDouble()).toFloat() * halfLength
+            val dy = kotlin.math.sin(angle.toDouble()).toFloat() * halfLength
+            drawLine(
+                color = if (index == 1) highlight else detail,
+                start = Offset(mark.x - dx, mark.y - dy),
+                end = Offset(mark.x + dx, mark.y + dy),
+                strokeWidth = chip.radius * 1.25f,
+                cap = StrokeCap.Round
             )
         }
-        // The heart opens with the bloom and beats while the refresh runs.
-        RefreshAnimationStyle.FLOWER -> drawCircle(
-            detail,
-            radius = radius * (0.06f + 0.1f * seat) * (1f + 0.08f * motion.breath),
-            center = centre
-        )
-        // A breathing belly. The morph is already changing shape, so its
-        // mark only has to say the fetch is still alive.
-        RefreshAnimationStyle.MORPH -> drawCircle(
-            detail,
-            radius = radius * 0.09f * (0.75f + 0.25f * motion.breath) * seat,
-            center = centre
-        )
+        // The flower center grows into a jewel, with a small highlight that
+        // follows the same breathing pulse as the petals.
+        RefreshAnimationStyle.FLOWER -> {
+            val jewel = radius * (0.12f + 0.025f * motion.breath) * seat
+            drawCircle(highlight, radius = jewel, center = centre)
+            drawCircle(detail, radius = jewel * 0.42f, center = centre)
+        }
+        // A soft glint marks the morph's centre while its M3 outline changes.
+        RefreshAnimationStyle.MORPH -> {
+            drawCircle(
+                highlight.copy(alpha = 0.6f),
+                radius = radius * 0.1f * seat,
+                center = Offset(centre.x - radius * 0.08f * seat, centre.y - radius * 0.08f * seat)
+            )
+            drawCircle(
+                detail,
+                radius = radius * 0.035f * seat,
+                center = Offset(centre.x + radius * 0.1f * seat, centre.y + radius * 0.08f * seat)
+            )
+        }
         else -> Unit
     }
+}
+
+/** One cookie chip's place on the cookie, in canvas units from the figure's centre. */
+internal data class CookieChipPose(val offsetX: Float, val offsetY: Float, val radius: Float)
+
+/**
+ * Where a chip is at this pose of the pull, or null while it has not arrived.
+ *
+ * The offsets are fractions of the *figure's* radius and the radius that
+ * carries them is the scaled one, so the chips sit on the cookie at every
+ * frame of the pull rather than at the places a full-size cookie would have
+ * them. [seated] drives the arrivals - one chip per third of the pull - and
+ * [bodyScale] is `seatedScale * seated`, the transform the silhouette was
+ * drawn with.
+ *
+ * Pure and internal so the geometry has a test: a drawing that put a chip
+ * outside its own cookie is invisible to a compile and to a screenshot-less
+ * unit test, and that is how it stayed wrong.
+ */
+internal fun cookieChipPose(
+    index: Int,
+    seated: Float,
+    bodyScale: Float,
+    canvasRadius: Float
+): CookieChipPose? {
+    val (dx, dy) = CookieChips.getOrNull(index) ?: return null
+    val appear = (seated * CookieChips.size - index).coerceIn(0f, 1f)
+    if (appear <= 0f) return null
+    val body = canvasRadius * bodyScale
+    return CookieChipPose(
+        offsetX = dx * body,
+        offsetY = dy * body,
+        radius = body * CHIP_RADIUS * appear
+    )
 }
 
 /** Chip offsets, in fractions of the figure's radius, fixed to the cookie. */
@@ -471,7 +615,11 @@ private val CookieChips = listOf(
     0.06f to 0.2f
 )
 
+/** Sprinkle directions in radians, so the marks stay distinct as the cookie rocks. */
+private val CookieSprinkleAngles = listOf(-0.55f, 0.4f, -0.2f)
+
 private const val CHIP_RADIUS = 0.075f
+private const val FIGURE_OUTLINE_FRACTION = 0.035f
 
 /**
  * How long one refreshing turn takes. Named beside the drawing rather than
