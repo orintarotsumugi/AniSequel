@@ -4,6 +4,10 @@
       "version": "3.1.8",
       "entries": [
         {
+          "title": "Pull to refresh gets a clearer live preview",
+          "detail": "The preview now shows a sample anime and manga list, waits until it is on screen, and labels each pull, refresh and settle phase. GIFs report when they are loading, ready, paused or broken, with a retry action when decoding fails; concurrent bundled GIF loads no longer share a partial file."
+        },
+        {
           "title": "A pull stops losing a borrowed list",
           "detail": "Pulling down on somebody else's Library while their list was still downloading cancelled that download and asked for nothing in its place, so the page counted a list nobody was fetching and only leaving the tab asked again. The pull now re-issues the request it cancelled, and the grid fills with what it fetched."
         },

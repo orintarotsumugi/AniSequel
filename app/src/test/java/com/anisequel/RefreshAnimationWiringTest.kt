@@ -189,13 +189,34 @@ class RefreshAnimationWiringTest {
     /**
      * Re-importing overwrites one path; a path-only Coil request kept
      * serving the previous GIF from the memory cache. The request is keyed
-     * by path and modification time, and the cache key carries both.
+     * by path and modification time, and the cache key carries both. Byte
+     * length distinguishes same-tick replacements on coarse-mtime filesystems.
      */
     @Test
     fun `the custom gif request is versioned by the file it resolved`() {
         val renderer = source("ui/components/refresh/RefreshAnimationRenderer.kt")
         assertTrue(renderer.contains("memoryCacheKey(\"refresh-gif:"))
-        assertTrue(renderer.contains("remember(resolvedFile.absolutePath, version)"))
+        assertTrue(renderer.contains("remember(resolvedFile.absolutePath, version, byteLength)"))
+        assertTrue(renderer.contains(":\$version:\$byteLength\""))
+    }
+
+    @Test
+    fun `gif preview exposes load failures and retries the same selection`() {
+        val renderer = source("ui/components/refresh/RefreshAnimationRenderer.kt")
+        val preview = source("ui/screens/settings/RefreshAnimationPreview.kt")
+        val section = source("ui/screens/settings/RefreshAnimationSection.kt")
+        assertTrue(renderer.contains("onError = {"))
+        assertTrue(renderer.contains("RefreshGifLoadState.FAILED"))
+        assertTrue(preview.contains("GIF could not load"))
+        assertTrue(preview.contains("refresh_gif_retry"))
+        assertTrue(section.contains("gifRetryKey++"))
+    }
+
+    @Test
+    fun `bundled gif copies never share a partial file`() {
+        val store = source("data/repository/CustomRefreshGifStore.kt")
+        assertTrue(store.contains("File.createTempFile(\"refresh_gif_\", \".part\", cacheDirectory)"))
+        assertTrue(store.contains("catch (cancelled: kotlinx.coroutines.CancellationException)"))
     }
 
     /**

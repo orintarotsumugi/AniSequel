@@ -5954,6 +5954,19 @@ and the scale clamp; `RefreshAnimationWiringTest` pins that the pick
 reaches every indicator through the one store/prefs path, and
 `RefreshAnimationStyleTest` pins the eight figures.
 
+The first preview only showed Morph underneath while Coil resolved a GIF, then
+silently kept Morph if file resolution or decoding failed. That made a valid
+fallback indistinguishable from a broken selection, and there was no action to
+retry without changing the pick. The preview now reports loading, ready, paused
+and failed states, and retries the same selection; it waits until the stage is
+visible before starting and pauses its GIF while off screen. Bundled assets used
+one shared `.part` path, so two indicators resolving the same asset could rename
+the other's in-progress copy. Each copy now gets a private temporary sibling,
+and cancelled resolution propagates instead of being reported as a missing GIF.
+The sample uses a marked, fictional feed and the same indicator composable, so
+the reader can see both the list context and the live pull without mistaking it
+for account data.
+
 ### Diagnostics: main's session capture stays; this release feeds it
 
 The session capture this work adds to - frame health, dropped frames,
