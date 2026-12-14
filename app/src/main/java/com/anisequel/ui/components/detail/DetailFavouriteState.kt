@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.anisequel.data.model.MediaNode
-import com.anisequel.favouriteGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -40,9 +39,10 @@ import kotlinx.coroutines.launch
  * leave the reader looking at the state they asked *not* for, which is worse than an
  * ignored tap.
  *
- * The check and the rule it applies live in [com.anisequel.favouriteGuard], shared
- * with the pure kernel the unit tests press twice on one frame - a JVM test cannot
- * make a `launch` finish on the caller's thread - so the two cannot drift.
+ * The check and the rule it applies live in [favouriteGuard], shared with the pure
+ * kernel the unit tests press twice on one frame - a `runTest` cannot reproduce that
+ * window, because its `StandardTestDispatcher` never runs a coroutine on the
+ * caller's thread - so the two cannot drift.
  */
 internal class DetailFavouriteState {
 
