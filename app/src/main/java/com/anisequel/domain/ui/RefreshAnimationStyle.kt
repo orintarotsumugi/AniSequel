@@ -31,14 +31,14 @@ enum class RefreshAnimationStyle(
     SUNNY(
         storageValue = "sunny",
         displayName = "Sunny",
-        blurb = "A soft burst turns with your finger and keeps turning while " +
-            "the page refreshes."
+        blurb = "A little sun-face turns with your pull and keeps glowing " +
+            "while the page refreshes."
     ),
     COOKIE(
         storageValue = "cookie",
         displayName = "Cookie",
-        blurb = "A four-sided cookie rolls in with the pull and rocks to rest " +
-            "when the refresh finishes."
+        blurb = "A four-sided cookie rolls in with three bright sprinkles and " +
+            "rocks to rest while the page refreshes."
     ),
     FLOWER(
         storageValue = "flower",

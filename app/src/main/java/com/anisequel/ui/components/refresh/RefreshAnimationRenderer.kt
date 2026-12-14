@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -292,6 +293,7 @@ private fun RefreshFigureCanvas(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val detail = MaterialTheme.colorScheme.surface
+    val highlight = MaterialTheme.colorScheme.tertiary
     val morph = remember(style) { morphFor(style) }
     val path = remember { Path() }
     val matrix = remember { Matrix() }
@@ -305,6 +307,7 @@ private fun RefreshFigureCanvas(
             phaseDegrees = phaseDegrees(),
             accent = accent,
             detail = detail,
+            highlight = highlight,
             morph = morph,
             path = path,
             matrix = matrix,
@@ -346,6 +349,7 @@ private fun DrawScope.drawRefreshFigure(
     phaseDegrees: Float,
     accent: Color,
     detail: Color,
+    highlight: Color,
     morph: Morph?,
     path: Path,
     matrix: Matrix,
@@ -359,7 +363,18 @@ private fun DrawScope.drawRefreshFigure(
     val centre = Offset(size.width / 2f, size.height / 2f)
     if (drawPixelRefreshFigure(style, motion, centre)) return
     val activeMorph = morph ?: return
-    drawFigureSilhouette(style, motion, accent, detail, activeMorph, path, matrix, bounds, centre)
+    drawFigureSilhouette(
+        style,
+        motion,
+        accent,
+        detail,
+        highlight,
+        activeMorph,
+        path,
+        matrix,
+        bounds,
+        centre
+    )
 }
 
 /**
@@ -396,6 +411,7 @@ private fun DrawScope.drawFigureSilhouette(
     motion: RefreshFigureMotion,
     accent: Color,
     detail: Color,
+    highlight: Color,
     morph: Morph,
     path: Path,
     matrix: Matrix,
@@ -420,8 +436,23 @@ private fun DrawScope.drawFigureSilhouette(
         scale(scale, scale, centre)
     }) {
         drawPath(path, accent)
+        // A light inner edge gives the small M3 silhouettes a clean finish
+        // on both light and dark surfaces without changing their outline.
+        drawPath(
+            path,
+            detail.copy(alpha = 0.34f),
+            style = Stroke(width = size.minDimension * FIGURE_OUTLINE_FRACTION)
+        )
     }
-    drawFigureDetail(style, motion, detail, centre, size.minDimension, bodyScale = scale)
+    drawFigureDetail(
+        style,
+        motion,
+        detail,
+        highlight,
+        centre,
+        size.minDimension,
+        bodyScale = scale
+    )
 }
 
 /** What shape a style is at this moment. Only the morph actually changes shape. */
@@ -456,6 +487,7 @@ private fun DrawScope.drawFigureDetail(
     style: RefreshAnimationStyle,
     motion: RefreshFigureMotion,
     detail: Color,
+    highlight: Color,
     centre: Offset,
     radius: Float,
     bodyScale: Float
@@ -463,15 +495,34 @@ private fun DrawScope.drawFigureDetail(
     val seat = motion.seated
     when (style) {
         // The sun's pupil, plus a halo that closes toward the sun as the
-        // finger nears the line. The burst alone turns for no reason the
-        // reader can see, which is what a modest halo fixes.
+        // finger nears the line. The M3 burst reads as a sun now because it
+        // carries a small, face-like center instead of an anonymous dot.
         RefreshAnimationStyle.SUNNY -> {
-            drawCircle(detail, radius = radius * 0.15f * seat, center = centre)
+            val eyeRadius = radius * 0.045f * seat
             drawCircle(
-                color = detail.copy(alpha = 0.3f + 0.25f * motion.breath),
-                radius = radius * (0.34f - 0.12f * seat) * seat,
+                detail,
+                radius = eyeRadius,
+                center = Offset(centre.x - radius * 0.15f * seat, centre.y - radius * 0.025f * seat)
+            )
+            drawCircle(
+                detail,
+                radius = eyeRadius,
+                center = Offset(centre.x + radius * 0.15f * seat, centre.y - radius * 0.025f * seat)
+            )
+            drawCircle(
+                color = highlight.copy(alpha = 0.35f + 0.3f * motion.breath),
+                radius = radius * 0.32f * seat,
                 center = centre,
-                style = Stroke(width = radius * 0.05f)
+                style = Stroke(width = radius * 0.035f)
+            )
+            drawArc(
+                color = detail,
+                startAngle = 25f,
+                sweepAngle = 130f,
+                useCenter = false,
+                topLeft = Offset(centre.x - radius * 0.15f * seat, centre.y - radius * 0.015f * seat),
+                size = androidx.compose.ui.geometry.Size(radius * 0.3f * seat, radius * 0.22f * seat),
+                style = Stroke(width = radius * 0.045f * seat, cap = StrokeCap.Round)
             )
         }
         // Three chips, fixed to the cookie. They appear one after another
@@ -486,25 +537,39 @@ private fun DrawScope.drawFigureDetail(
                 bodyScale = bodyScale,
                 canvasRadius = radius
             ) ?: return@forEach
-            drawCircle(
-                detail,
-                radius = chip.radius,
-                center = Offset(centre.x + chip.offsetX, centre.y + chip.offsetY)
+            val mark = Offset(centre.x + chip.offsetX, centre.y + chip.offsetY)
+            val angle = CookieSprinkleAngles[index]
+            val halfLength = chip.radius * 1.45f
+            val dx = kotlin.math.cos(angle.toDouble()).toFloat() * halfLength
+            val dy = kotlin.math.sin(angle.toDouble()).toFloat() * halfLength
+            drawLine(
+                color = if (index == 1) highlight else detail,
+                start = Offset(mark.x - dx, mark.y - dy),
+                end = Offset(mark.x + dx, mark.y + dy),
+                strokeWidth = chip.radius * 1.25f,
+                cap = StrokeCap.Round
             )
         }
-        // The heart opens with the bloom and beats while the refresh runs.
-        RefreshAnimationStyle.FLOWER -> drawCircle(
-            detail,
-            radius = radius * (0.06f + 0.1f * seat) * (1f + 0.08f * motion.breath),
-            center = centre
-        )
-        // A breathing belly. The morph is already changing shape, so its
-        // mark only has to say the fetch is still alive.
-        RefreshAnimationStyle.MORPH -> drawCircle(
-            detail,
-            radius = radius * 0.09f * (0.75f + 0.25f * motion.breath) * seat,
-            center = centre
-        )
+        // The flower center grows into a jewel, with a small highlight that
+        // follows the same breathing pulse as the petals.
+        RefreshAnimationStyle.FLOWER -> {
+            val jewel = radius * (0.12f + 0.025f * motion.breath) * seat
+            drawCircle(highlight, radius = jewel, center = centre)
+            drawCircle(detail, radius = jewel * 0.42f, center = centre)
+        }
+        // A soft glint marks the morph's centre while its M3 outline changes.
+        RefreshAnimationStyle.MORPH -> {
+            drawCircle(
+                highlight.copy(alpha = 0.6f),
+                radius = radius * 0.1f * seat,
+                center = Offset(centre.x - radius * 0.08f * seat, centre.y - radius * 0.08f * seat)
+            )
+            drawCircle(
+                detail,
+                radius = radius * 0.035f * seat,
+                center = Offset(centre.x + radius * 0.1f * seat, centre.y + radius * 0.08f * seat)
+            )
+        }
         else -> Unit
     }
 }
@@ -550,7 +615,11 @@ private val CookieChips = listOf(
     0.06f to 0.2f
 )
 
+/** Sprinkle directions in radians, so the marks stay distinct as the cookie rocks. */
+private val CookieSprinkleAngles = listOf(-0.55f, 0.4f, -0.2f)
+
 private const val CHIP_RADIUS = 0.075f
+private const val FIGURE_OUTLINE_FRACTION = 0.035f
 
 /**
  * How long one refreshing turn takes. Named beside the drawing rather than

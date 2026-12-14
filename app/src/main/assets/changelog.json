@@ -5,7 +5,7 @@
       "entries": [
         {
           "title": "Pull to refresh gets a clearer live preview",
-          "detail": "The preview now shows a sample anime and manga list, waits until it is on screen, and labels each pull, refresh and settle phase. GIFs report when they are loading, ready, paused or broken, with a retry action when decoding fails; concurrent bundled GIF loads no longer share a partial file."
+          "detail": "The preview now shows a sample anime and manga list, waits until it is on screen, and labels each pull, refresh and settle phase. The Material figures have crisp inner edges and clearer sun, cookie and flower details. GIFs report when they are loading, ready, paused or broken, with a retry action when decoding fails; concurrent bundled GIF loads no longer share a partial file."
         },
         {
           "title": "A pull stops losing a borrowed list",
