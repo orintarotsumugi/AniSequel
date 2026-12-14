@@ -1,6 +1,7 @@
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,10 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.domain.ui.RefreshAnimationStyle
@@ -38,20 +42,42 @@ import com.anisequel.domain.ui.RefreshGifSelection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.expressiveShape
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.refresh.INDICATOR_TRAVEL
 import com.anisequel.ui.components.refresh.RefreshGifLoadState
+import com.anisequel.ui.components.refresh.REFRESH_SPIN_MILLIS
 import com.anisequel.ui.components.refresh.RefreshIndicator
 import com.anisequel.ui.components.rememberIsResumed
+import com.anisequel.ui.theme.AniSequelTheme
 import kotlinx.coroutines.delay
 
 /**
- * A sample feed with the same pill the app's refreshable lists use.
+ * The live stage: a sample list wearing the same pill every refreshable page
+ * draws.
  *
- * The stage waits until it is on screen before it runs, so a one-shot preview
- * cannot play below the fold and leave the reader with a still image. Leaving
- * the screen cancels the sequence and pauses a selected GIF; returning starts
- * a fresh pull. Replay is an explicit, accessible action rather than making the
- * whole sample card behave like an invisible button.
+ * ## What the shape work is doing here
+ *
+ * The stage is built from the Material 3 Expressive shape set rather than from
+ * inlined corner radii: the card is `shapes.extraLarge`, the sample rows are
+ * the theme's own `medium` and `large` steps, the phase labels are capsules
+ * ([ExpressiveShapes.pill]), and the header's tile is the fixed 40dp square the
+ * one decorative `RoundedPolygon` token ([ExpressiveShapes.gem]) is drawn in.
+ * Polygons stay on squares for the reason `ExpressiveShapes` records: a
+ * `RoundedPolygon` is authored on a square perimeter, so a wide surface drawn
+ * from one is a stretched ellipse, not a rounded panel.
+ *
+ * ## It must not restart while the reader scrolls
+ *
+ * The stage is only allowed to play while it is on screen, and the check that
+ * answers that runs on every layout pass - which, inside a scrolling column, is
+ * every frame of a scroll. It therefore writes its state **only when the answer
+ * changes**: a snapshot write per frame would restart the sequence (the write is
+ * an effect key) and the pill would snap back to rest under the finger.
+ *
+ * Leaving the screen cancels the sequence and pauses a selected GIF; returning
+ * starts a fresh pull. Replay is an explicit, accessible action rather than
+ * making the whole sample card behave like an invisible button.
  */
 @Composable
 internal fun RefreshAnimationPreview(
@@ -66,7 +92,10 @@ internal fun RefreshAnimationPreview(
     val pull = remember(style) { Animatable(0f) }
     var refreshing by remember(style) { mutableStateOf(false) }
     var phase by remember(style) { mutableStateOf(RefreshPreviewPhase.READY) }
-    var gifLoadState by remember(gifSelection) {
+    // Keyed on the retry as well as the selection: a retry re-resolves the same
+    // file, so a state remembered on the selection alone kept showing "could
+    // not load" and its Retry button while the new attempt was already running.
+    var gifLoadState by remember(gifSelection, customGifRetryKey) {
         mutableStateOf(
             if (gifSelection == null) RefreshGifLoadState.NO_SELECTION
             else RefreshGifLoadState.LOADING
@@ -76,30 +105,44 @@ internal fun RefreshAnimationPreview(
     val instant = ExpressiveMotion.speed == MotionStyle.INSTANT
     val view = LocalView.current
     var visible by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
 
     LaunchedEffect(style, run, resumed, instant, gifSelection, visible) {
         if (!resumed || !visible) return@LaunchedEffect
         refreshing = false
         phase = RefreshPreviewPhase.READY
-        pull.snapTo(0f)
+        // Settle to rest rather than snapping there. A replay tapped while the
+        // stage was mid-refresh used to jump the pill to rest in one frame:
+        // the pill disappeared from under the figure and the new run started
+        // from nothing, which reads as a flicker rather than as a replay.
+        if (pull.value > 0f) {
+            pull.animateTo(0f, ExpressiveMotion.FastSpatial)
+        } else {
+            pull.snapTo(0f)
+        }
         delay(PREVIEW_REST_MILLIS)
         phase = RefreshPreviewPhase.PULLING
         if (instant) {
             pull.snapTo(1f)
             phase = RefreshPreviewPhase.REFRESHING
             refreshing = true
-            delay(PREVIEW_REFRESH_MILLIS)
+            delay(REFRESH_SPIN_MILLIS.toLong())
             phase = RefreshPreviewPhase.SETTLING
             refreshing = false
-            pull.snapTo(0f)
+            pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
         } else {
             // Release from a little past the threshold, like a finger that
             // has crossed the trigger, then hold the same detent a real pull uses.
             pull.animateTo(1f + PREVIEW_OVERSHOOT, ExpressiveMotion.DefaultSpatial)
             phase = RefreshPreviewPhase.REFRESHING
-            refreshing = true
             pull.animateTo(1f, ExpressiveMotion.FastSpatial)
-            delay(PREVIEW_REFRESH_MILLIS)
+            // The clock is started *after* the detent settles, so its one loop
+            // is exactly the refreshing leg. Starting it first (as this did)
+            // put the settle's ~200ms inside the loop, so the figure was a
+            // tenth of a turn past rest when the settle began and snapped back
+            // to the still pose on the next frame.
+            refreshing = true
+            delay(REFRESH_SPIN_MILLIS.toLong())
             phase = RefreshPreviewPhase.SETTLING
             refreshing = false
             pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
@@ -108,54 +151,41 @@ internal fun RefreshAnimationPreview(
     }
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = scheme.surfaceContainerHigh,
+        // The emphasis rung, not an outline at an alpha: a settings divider is
+        // read on a light card, where `outlineVariant` at 0.4 is about 1.4:1 and
+        // looks like no line at all. `SettingsWiringTest` pins this.
+        border = BorderStroke(1.dp, AniSequelTheme.emphasis.divider),
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { coordinates ->
                 val bounds = coordinates.boundsInWindow()
-                val windowHeight = view.height.toFloat()
-                visible = coordinates.isAttached && windowHeight > 0f &&
-                    bounds.bottom > 0f && bounds.top < windowHeight
+                val onScreen = coordinates.isAttached && view.height > 0 &&
+                    bounds.bottom > 0f && bounds.top < view.height.toFloat()
+                // Written only on a crossing: see the note above the composable.
+                if (onScreen != visible) visible = onScreen
             }
             .testTag("refresh_animation_preview")
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "LIVE PREVIEW",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = "${style.displayName} · ${phase.label}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                IconButton(
-                    onClick = onReplayRequest,
-                    modifier = Modifier.testTag("refresh_animation_replay")
-                ) {
-                    Icon(
-                        imageVector = AppVectorIcons.Refresh,
-                        contentDescription = "Replay pull-to-refresh preview",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+            StageHeader(
+                style = style,
+                phase = phase,
+                onReplayRequest = onReplayRequest
+            )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            PhaseRail(phase = phase)
+
+            Spacer(modifier = Modifier.height(12.dp))
+            // The stage itself: a list's own top edge, and the pill emerging
+            // from it exactly as it does over a real list.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.large)
-                    .background(MaterialTheme.colorScheme.surface)
+                    .background(scheme.surface)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("refresh_animation_stage"),
                 contentAlignment = Alignment.TopCenter
@@ -171,19 +201,19 @@ internal fun RefreshAnimationPreview(
                         title = "Frieren: Beyond Journey's End",
                         detail = "Episode 18 · Updated today",
                         icon = AppVectorIcons.Movie,
-                        tint = MaterialTheme.colorScheme.primaryContainer
+                        tint = scheme.primaryContainer
                     )
                     RefreshPreviewFeedRow(
                         title = "Witch Hat Atelier",
                         detail = "Chapter 42 · Manga",
                         icon = AppVectorIcons.SourceBook,
-                        tint = MaterialTheme.colorScheme.tertiaryContainer
+                        tint = scheme.tertiaryContainer
                     )
                     RefreshPreviewFeedRow(
                         title = "Your watchlist",
                         detail = "Sample list · no account data",
                         icon = AppVectorIcons.BookmarkDone,
-                        tint = MaterialTheme.colorScheme.secondaryContainer
+                        tint = scheme.secondaryContainer
                     )
                 }
                 RefreshIndicator(
@@ -199,20 +229,183 @@ internal fun RefreshAnimationPreview(
                 )
             }
 
+            Spacer(modifier = Modifier.height(10.dp))
             if (style == RefreshAnimationStyle.CUSTOM_GIF) {
-                Spacer(modifier = Modifier.height(10.dp))
                 RefreshGifPreviewStatus(
                     state = gifLoadState,
                     onRetry = onGifRetryRequest
                 )
             } else {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Sample list · replay to watch pull, refresh, and settle",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                StageNote(
+                    icon = AppVectorIcons.Info,
+                    text = "Sample list · replay to watch pull, refresh and settle."
                 )
             }
+        }
+    }
+}
+
+/**
+ * The stage's title bar: a gem tile, what is playing, and the replay action.
+ *
+ * The tile is the one decorative Material shape on this surface, and it is
+ * drawn on the fixed 40dp square that makes a `RoundedPolygon` legitimate.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StageHeader(
+    style: RefreshAnimationStyle,
+    phase: RefreshPreviewPhase,
+    onReplayRequest: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(expressiveShape(ExpressiveShapes.gem))
+                .background(scheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = AppVectorIcons.Refresh,
+                contentDescription = null,
+                tint = scheme.onPrimaryContainer,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "LIVE PREVIEW",
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = style.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                color = scheme.onSurface,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        IconButton(
+            onClick = onReplayRequest,
+            modifier = Modifier.testTag("refresh_animation_replay")
+        ) {
+            Icon(
+                imageVector = AppVectorIcons.Refresh,
+                contentDescription = "Replay pull-to-refresh preview",
+                tint = scheme.primary
+            )
+        }
+    }
+    // The phase is stated once, in words, where a screen reader reaches it
+    // without having to read the rail's three capsules in order.
+    Text(
+        text = "Now ${phase.label}",
+        style = MaterialTheme.typography.labelSmall,
+        color = scheme.onSurfaceVariant
+    )
+}
+
+/**
+ * Pull, refresh, settle - as three capsules from the one shape token that may
+ * outline a wide, short control.
+ *
+ * The rail is the stage's legend: the same three words the release notes use,
+ * shown against the moment the pill is in. Colour is the only state, on the
+ * shared `rememberStateColor` helper, so a phase change eases rather than the
+ * label appearing on a fill the scheme never designed.
+ */
+@Composable
+private fun PhaseRail(phase: RefreshPreviewPhase) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        PhaseCapsule(
+            label = "Pull",
+            active = phase == RefreshPreviewPhase.PULLING,
+            modifier = Modifier.weight(1f)
+        )
+        PhaseCapsule(
+            label = "Refresh",
+            active = phase == RefreshPreviewPhase.REFRESHING,
+            modifier = Modifier.weight(1f)
+        )
+        PhaseCapsule(
+            label = "Settle",
+            active = phase == RefreshPreviewPhase.SETTLING,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun PhaseCapsule(
+    label: String,
+    active: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container = rememberStateColor(
+        active = active,
+        whenInactive = scheme.surfaceContainerLow,
+        whenActive = scheme.primaryContainer,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "refresh_phase_container"
+    )
+    val content = rememberStateColor(
+        active = active,
+        whenInactive = scheme.onSurfaceVariant,
+        whenActive = scheme.onPrimaryContainer,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "refresh_phase_content"
+    )
+    Surface(
+        modifier = modifier,
+        shape = ExpressiveShapes.pill,
+        color = container
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = content,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun StageNote(icon: ImageVector, text: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = scheme.surfaceContainerLow
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -221,14 +414,15 @@ internal fun RefreshAnimationPreview(
 private fun RefreshPreviewFeedRow(
     title: String,
     detail: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: androidx.compose.ui.graphics.Color
+    icon: ImageVector,
+    tint: Color
 ) {
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(scheme.surfaceContainerLow)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -241,7 +435,7 @@ private fun RefreshPreviewFeedRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = scheme.onSurface,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -251,14 +445,14 @@ private fun RefreshPreviewFeedRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = scheme.onSurface,
                 maxLines = 1
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = detail,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
                 maxLines = 1
             )
         }
@@ -337,10 +531,10 @@ private fun RefreshGifPreviewStatus(
 }
 
 private data class StatusContent(
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val icon: ImageVector,
     val label: String,
     val description: String,
-    val color: androidx.compose.ui.graphics.Color
+    val color: Color
 )
 
 private enum class RefreshPreviewPhase(val label: String) {
@@ -352,4 +546,3 @@ private enum class RefreshPreviewPhase(val label: String) {
 
 private const val PREVIEW_OVERSHOOT = 0.22f
 private const val PREVIEW_REST_MILLIS = 350L
-private const val PREVIEW_REFRESH_MILLIS = 1_250L
