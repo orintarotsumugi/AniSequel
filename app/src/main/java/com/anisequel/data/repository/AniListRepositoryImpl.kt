@@ -10,6 +10,7 @@ import com.anisequel.data.model.StaffProfile
 import com.anisequel.data.model.CharacterProfile
 import com.anisequel.data.model.EntityPreview
 import com.anisequel.data.model.EntityPreviewKey
+import com.anisequel.data.model.FavouriteSubject
 import com.anisequel.data.model.ActivityReply
 import com.anisequel.data.model.ActivityReplyWindow
 import com.anisequel.data.model.FollowRelationship
@@ -2309,14 +2310,71 @@ class AniListRepositoryImpl(
         // offers the control once the detail has supplied a type, so this is a guard
         // for a caller that did not, not the normal path.
         val manga = mediaType.equals(LIST_TYPE_MANGA, ignoreCase = true)
-        return execute(
+        return sendFavourite(
+            if (manga) FavouriteSubject.MANGA else FavouriteSubject.ANIME,
+            mediaId
+        ).onSuccess { patchFavourite(mediaId, mediaType, favourite) }
+    }
+
+    /**
+     * Favourites a character, a creator or a studio, and repairs the profile cache.
+     *
+     * One mutation for all five subjects - AniList's `ToggleFavourite` takes whichever
+     * id it is given and rejects a call that names two - so [sendFavourite] is the one
+     * place the document is built, and the three callers differ only in what they do
+     * with the confirmation.
+     *
+     * A person's confirmed flag is written into [personProfileCache] because that is
+     * the copy the sheet is re-opened with: without it the next open inside the cache
+     * window draws the heart from before the write. A studio's node is held by its own
+     * ViewModel, which patches its own copy - this cache never holds one.
+     */
+    override suspend fun setEntityFavourite(
+        subject: FavouriteSubject,
+        id: Int,
+        favourite: Boolean
+    ): Result<Unit> = sendFavourite(subject, id)
+        .onSuccess { patchEntityFavourite(subject, id, favourite) }
+
+    /**
+     * The one request all three favourite calls send.
+     *
+     * [FavouriteSubject] rather than a nullable pair of ids: the mutation is true when
+     * it succeeds, and the payload is never read - see [GraphQLQueries.toggleFavouriteQuery]
+     * for why asking it which favourites the account holds is the snap-back bug.
+     */
+    private suspend fun sendFavourite(subject: FavouriteSubject, id: Int): Result<Unit> =
+        execute(
             GraphQLRequest(
-                query = GraphQLQueries.toggleFavouriteQuery(isManga = manga),
-                variables = mapOf("mediaId" to mediaId)
+                query = GraphQLQueries.toggleFavouriteQuery(subject),
+                variables = mapOf("mediaId" to id)
             ),
             apiService::toggleFavourite
         ).map { }
-            .onSuccess { patchFavourite(mediaId, mediaType, favourite) }
+
+    /**
+     * Writes a confirmed person favourite into the cached profile.
+     *
+     * Only the two person subjects are cached here: a title's flag lives on its detail
+     * node ([patchFavourite] owns that one) and a studio's on its page's state. The
+     * knowledge is kept beside the cache rather than in one map per kind because the
+     * cache's key already carries the kind - `Character(1)` and `Staff(1)` are two
+     * different people.
+     */
+    private fun patchEntityFavourite(subject: FavouriteSubject, id: Int, favourite: Boolean) {
+        val key = when (subject) {
+            FavouriteSubject.CHARACTER -> PersonKind.CHARACTER to id
+            FavouriteSubject.STAFF -> PersonKind.STAFF to id
+            // A title and a studio are answered elsewhere; see this function's KDoc.
+            FavouriteSubject.ANIME, FavouriteSubject.MANGA, FavouriteSubject.STUDIO -> return
+        }
+        when (val cached = personProfileCache[key]) {
+            is CharacterProfile -> personProfileCache[key] = cached.copy(isFavourite = favourite)
+            is StaffProfile -> personProfileCache[key] = cached.copy(isFavourite = favourite)
+            // Evicted, or a profile no one has opened: the next read fetches it and
+            // AniList answers the flag the write just set.
+            else -> Unit
+        }
     }
 
     /**

@@ -7,6 +7,7 @@ import com.anisequel.data.model.ActivityReplyWindow
 import com.anisequel.data.model.CharacterProfile
 import com.anisequel.data.model.EntityPreview
 import com.anisequel.data.model.EntityPreviewKey
+import com.anisequel.data.model.FavouriteSubject
 import com.anisequel.data.model.FollowUser
 import com.anisequel.data.model.ProfileActivity
 import com.anisequel.data.model.MediaCover
@@ -329,6 +330,27 @@ interface AniListRepository {
         mediaType: String?,
         favourite: Boolean
     ): Result<Unit> = unsupported("setFavourite")
+
+    /**
+     * Adds or removes a character, a creator or a studio from the viewer's favourites.
+     *
+     * The same AniList mutation as [setFavourite], with the argument [subject] names:
+     * `characterId`, `staffId` or `studioId`. It is a separate call rather than a
+     * wider [setFavourite] because the two write into different places - a title's
+     * flag lives on its detail node, a person's on their profile, a studio's on the
+     * page's own state - and a single signature would have to guess which.
+     *
+     * [id] is an AniList id in the subject's own namespace: `Character(1)` and
+     * `Staff(1)` are different people.
+     *
+     * Defaulted to [unsupported] so the demo and every test double keep compiling and
+     * cannot pretend to have written to an account.
+     */
+    suspend fun setEntityFavourite(
+        subject: FavouriteSubject,
+        id: Int,
+        favourite: Boolean
+    ): Result<Unit> = unsupported("setEntityFavourite")
 
     /**
      * The favourite flags written this session, keyed by media namespace.

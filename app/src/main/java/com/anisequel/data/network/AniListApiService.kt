@@ -136,7 +136,7 @@ interface AniListApiService {
      * Abstract like every other endpoint here: Retrofit dispatches an abstract
      * method, while a default body would run instead of the request. See
      * [GraphQLQueries.toggleFavouriteQuery] for why the document names exactly one
-     * of `animeId` / `mangaId`.
+     * of `animeId` / `mangaId` / `characterId` / `staffId` / `studioId`.
      */
     @POST("/")
     @Headers("Content-Type: application/json", "Accept: application/json")

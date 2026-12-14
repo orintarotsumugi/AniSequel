@@ -77,7 +77,18 @@ internal fun FavouriteButton(
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    activeDisc: Boolean = false
+    activeDisc: Boolean = false,
+    /**
+     * A circle drawn behind the heart at rest, or null for a surface that already has
+     * one.
+     *
+     * The title page's hero and its docked bar put this control inside their own glass,
+     * so it draws nothing behind itself there. A person's or a studio's page draws it
+     * straight on artwork or on the app's own surface, and a white heart on a pale
+     * banner is invisible - the same argument the hero's chrome makes. It is a parameter
+     * rather than always-on for that reason.
+     */
+    container: Color? = null
 ) {
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -122,6 +133,11 @@ internal fun FavouriteButton(
             // press wash rather than only the glyph inside the layer.
             .graphicsLayer { alpha = if (isBusy) 0.6f else 1f }
             .clip(CircleShape)
+            // Every fill is inside the clip. The press wash used to be drawn before
+            // it - `Modifier.background` with no shape, above the clip - so a press
+            // painted a square behind a round control, one frame of a rectangle the
+            // size of the button showing at its corners.
+            .background(container ?: Color.Transparent)
             .background(pressContainer)
             .background(accent.copy(alpha = disc.coerceIn(0f, 1f)), CircleShape)
             .clickable(

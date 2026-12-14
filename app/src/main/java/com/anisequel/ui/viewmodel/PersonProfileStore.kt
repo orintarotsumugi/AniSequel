@@ -1,5 +1,6 @@
 package com.anisequel.ui.viewmodel
 
+import com.anisequel.data.model.FavouriteSubject
 import com.anisequel.data.model.MediaCoverImage
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.PersonKind
@@ -181,6 +182,48 @@ class PersonProfileStore(
                     )
                 }
             )
+        }
+    }
+
+    /**
+     * Writes this person's favourite to the signed-in account.
+     *
+     * ## Why the store and not the heart
+     *
+     * The sheet draws its own optimistic state - the heart fills on the press - but
+     * the two copies this store owns have to be repaired as well, or the next open
+     * shows the state from before the write: [remembered], which answers a re-open
+     * without a request, and [_state], which the sheet is drawing from. A read-back is
+     * not the answer for the same reason the title page does not read one: AniList can
+     * answer it from a copy that has not caught up with the write.
+     *
+     * Suspending and returning the failure rather than reporting it here, because the
+     * sheet already owns the "why it failed" message and the rollback: it showed the
+     * new state optimistically and is the only thing that knows what to put back.
+     *
+     * Refuses on a demo or a host with no repository, which is the same gate that
+     * removes the heart from those pages - a store that threw instead would crash a
+     * path a reader can reach.
+     */
+    suspend fun setFavourite(kind: PersonKind, id: Int, favourite: Boolean): Result<Unit> {
+        val repository = repository ?: return Result.failure(
+            IllegalStateException("This screen has no AniList connection to write with.")
+        )
+        if (isDemo) return Result.failure(
+            IllegalStateException("There is no ${kind.label()} to favourite in the demo.")
+        )
+        val subject = if (kind == PersonKind.CHARACTER) {
+            FavouriteSubject.CHARACTER
+        } else {
+            FavouriteSubject.STAFF
+        }
+        return repository.setEntityFavourite(subject, id, favourite).onSuccess {
+            val key = kind to id
+            remembered[key]?.let { cached -> remembered[key] = cached.copy(isFavourite = favourite) }
+            val shown = _state.value
+            if (shown is PersonProfileState.Loaded && shown.kind == kind && shown.id == id) {
+                _state.value = shown.copy(isFavourite = favourite)
+            }
         }
     }
 
