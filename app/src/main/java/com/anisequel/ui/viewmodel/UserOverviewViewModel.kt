@@ -587,6 +587,14 @@ class UserOverviewViewModel(
         loadJob?.cancel()
         // A fresh load supersedes any lazy library fetch for the previous page
         // state; letting it finish would publish its answer over this reload.
+        //
+        // A fetch cancelled here is a request this load still owes: the pull that
+        // began it was about the list too, and the borrowed Library tab asks for
+        // its list once per visit. Captured before the cancel because a cancelled
+        // job answers `isActive` with false, and handed to
+        // `shouldFetchProfileList` below so the request is re-issued instead of
+        // vanishing between "no list yet" and "no error either".
+        val listWasFetching = listJob?.isActive == true
         listJob?.cancel()
         // Who this screen is about, decided once from the two route arguments.
         //
@@ -638,7 +646,11 @@ class UserOverviewViewModel(
                 shouldFetchProfileList(
                     fetchEagerly = fetchListEagerly,
                     hasList = loadedList != null,
-                    libraryError = (_uiState.value as? UserOverviewUiState.Success)?.libraryError
+                    libraryError = (_uiState.value as? UserOverviewUiState.Success)?.libraryError,
+                    // The lazy fetch this load cancelled, above. Without it a pull
+                    // during a borrowed profile's first download dropped the only
+                    // request for that list - see the flag's own doc.
+                    fetchInFlight = listWasFetching
                 )
             ) async { fetchList(forceRefresh) } else null
 

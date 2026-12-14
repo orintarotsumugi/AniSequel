@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.1.8",
+      "entries": [
+        {
+          "title": "A pull stops losing a borrowed list",
+          "detail": "Pulling down on somebody else's Library while their list was still downloading cancelled that download and asked for nothing in its place, so the page counted a list nobody was fetching and only leaving the tab asked again. The pull now re-issues the request it cancelled, and the grid fills with what it fetched."
+        },
+        {
+          "title": "The cookie keeps its chips while it grows",
+          "detail": "The pull-to-refresh cookie's chips were placed for a full-size cookie, so through the first third of a pull they floated in the space around one too small to reach them. They now travel and grow with the figure and stay on it."
+        }
+      ]
+    },
+    {
       "version": "3.1.7",
       "entries": [
         {

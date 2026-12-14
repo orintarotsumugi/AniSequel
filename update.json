@@ -1,7 +1,7 @@
 {
-  "version": "3.1.7",
-  "version_code": 751,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.1.7",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.1.7/anisequel-universal.apk",
-  "notes": "- Setup starts from your real settings: First-run setup used to open on fixed defaults, so finishing it could quietly change settings you never touched - it turned the Search tab and the cover-colour feature on - while skipping changed nothing. The walk now seeds every page from what is stored, Finish and Skip agree, and a setup interrupted halfway reopens on the choices that did save instead of overwriting them with defaults.\n- Text size and Material You join setup: The Size page now sets text size beside display density, drawn live in the sample, and the Theme page gains the Material You switch. The shortcuts page also carries the search halves (anime and manga) and the notification bell, so the bar a new reader gets is the one they picked.\n- Setup pages travel the way you tapped: Moving forward and moving back now arrive differently instead of with the same fade - forward from smaller, back from larger - and choosing Instant motion snaps the walk itself, not just the preview. A failed save says so under the button and can be retried, and pressing Back on the welcome page no longer completes setup by accident.\n- Setup previews show your actual app: The preview cards used to hardcode Material You on, 100% text and the shipped card style. They now render in the palette, typeface, card design and library view already stored, so a re-shown walk describes the app on the phone rather than a stock one."
+  "version": "3.1.8",
+  "version_code": 752,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.1.8",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.1.8/anisequel-universal.apk",
+  "notes": "- A pull stops losing a borrowed list: Pulling down on somebody else's Library while their list was still downloading cancelled that download and asked for nothing in its place, so the page counted a list nobody was fetching and only leaving the tab asked again. The pull now re-issues the request it cancelled, and the grid fills with what it fetched.\n- The cookie keeps its chips while it grows: The pull-to-refresh cookie's chips were placed for a full-size cookie, so through the first third of a pull they floated in the space around one too small to reach them. They now travel and grow with the figure and stay on it."
 }

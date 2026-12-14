@@ -349,11 +349,15 @@ private fun seatedScale(style: RefreshAnimationStyle): Float = when (style) {
 /**
  * The shape, turned and grown, and the mark that sits on it.
  *
- * The mark is drawn in the *unrotated* frame, at canvas scale, so it stays
- * fixed to the figure's body instead of sliding outward as the figure grows.
- * Before, the marks were drawn inside the rotated frame: a cookie's chips
- * rode round with it and slid outward as it scaled, which made a rocking
- * cookie look like it was coming apart.
+ * The mark is drawn in the *unrotated* frame so a rocking figure cannot spin
+ * its own features, but it is still carried by the silhouette's *scale*: a
+ * mark placed in canvas units stays where a full-size figure would have it
+ * while the body is still a fraction of that, so for the first third of a pull
+ * the cookie's chips sat out in the empty canvas around a cookie too small to
+ * reach them. Before the scale was applied, the marks were drawn inside the
+ * rotated frame instead: a cookie's chips rode round with it and slid outward
+ * as it scaled, which made the rocking cookie look like it was coming apart.
+ * Rotation out, scale in.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun DrawScope.drawFigureSilhouette(
@@ -386,7 +390,7 @@ private fun DrawScope.drawFigureSilhouette(
     }) {
         drawPath(path, accent)
     }
-    drawFigureDetail(style, motion, detail, centre, size.minDimension)
+    drawFigureDetail(style, motion, detail, centre, size.minDimension, bodyScale = scale)
 }
 
 /** What shape a style is at this moment. Only the morph actually changes shape. */
@@ -411,13 +415,19 @@ private const val MORPH_BREATH = 0.22f
  * figure itself: ``seated`` (how far the pull has come) and the refresh
  * clock - that is the whole change from the five independent curves this
  * replaced.
+ *
+ * [bodyScale] is the scale the silhouette was just drawn at. A mark at the
+ * centre does not need it, an *offset* mark does: its place has to travel with
+ * the body, or a cookie still growing toward the line wears its chips out in
+ * the space around it. See [cookieChipPose].
  */
 private fun DrawScope.drawFigureDetail(
     style: RefreshAnimationStyle,
     motion: RefreshFigureMotion,
     detail: Color,
     centre: Offset,
-    radius: Float
+    radius: Float,
+    bodyScale: Float
 ) {
     val seat = motion.seated
     when (style) {
@@ -438,13 +448,17 @@ private fun DrawScope.drawFigureDetail(
         // the third used to stop at a third of its radius, because each
         // chip's arrival was scaled by the whole pull rather than by the
         // step that chip belongs to.
-        RefreshAnimationStyle.COOKIE -> CookieChips.forEachIndexed { index, (dx, dy) ->
-            val appear = (seat * CookieChips.size - index).coerceIn(0f, 1f)
-            if (appear <= 0f) return@forEachIndexed
+        RefreshAnimationStyle.COOKIE -> CookieChips.indices.forEach { index ->
+            val chip = cookieChipPose(
+                index = index,
+                seated = seat,
+                bodyScale = bodyScale,
+                canvasRadius = radius
+            ) ?: return@forEach
             drawCircle(
                 detail,
-                radius = radius * CHIP_RADIUS * appear,
-                center = Offset(centre.x + dx * radius, centre.y + dy * radius)
+                radius = chip.radius,
+                center = Offset(centre.x + chip.offsetX, centre.y + chip.offsetY)
             )
         }
         // The heart opens with the bloom and beats while the refresh runs.
@@ -462,6 +476,40 @@ private fun DrawScope.drawFigureDetail(
         )
         else -> Unit
     }
+}
+
+/** One cookie chip's place on the cookie, in canvas units from the figure's centre. */
+internal data class CookieChipPose(val offsetX: Float, val offsetY: Float, val radius: Float)
+
+/**
+ * Where a chip is at this pose of the pull, or null while it has not arrived.
+ *
+ * The offsets are fractions of the *figure's* radius and the radius that
+ * carries them is the scaled one, so the chips sit on the cookie at every
+ * frame of the pull rather than at the places a full-size cookie would have
+ * them. [seated] drives the arrivals - one chip per third of the pull - and
+ * [bodyScale] is `seatedScale * seated`, the transform the silhouette was
+ * drawn with.
+ *
+ * Pure and internal so the geometry has a test: a drawing that put a chip
+ * outside its own cookie is invisible to a compile and to a screenshot-less
+ * unit test, and that is how it stayed wrong.
+ */
+internal fun cookieChipPose(
+    index: Int,
+    seated: Float,
+    bodyScale: Float,
+    canvasRadius: Float
+): CookieChipPose? {
+    val (dx, dy) = CookieChips.getOrNull(index) ?: return null
+    val appear = (seated * CookieChips.size - index).coerceIn(0f, 1f)
+    if (appear <= 0f) return null
+    val body = canvasRadius * bodyScale
+    return CookieChipPose(
+        offsetX = dx * body,
+        offsetY = dy * body,
+        radius = body * CHIP_RADIUS * appear
+    )
 }
 
 /** Chip offsets, in fractions of the figure's radius, fixed to the cookie. */

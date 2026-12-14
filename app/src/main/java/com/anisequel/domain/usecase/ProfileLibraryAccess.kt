@@ -53,12 +53,22 @@ fun fetchProfileListEagerly(isOwnProfile: Boolean, isDemo: Boolean): Boolean =
  * overview refresh. That refresh used to leave a list it never had alone, so a
  * stranger's failed list was retried by nothing, and the error note stayed over the
  * grid until the reader left the tab and came back.
+ *
+ * [fetchInFlight] is the fourth, and the mirror of [libraryError]: the list is not
+ * in memory because it was *still being read* when the overview load began, and
+ * that load cancels it so its answer cannot be published over the newer page. The
+ * cancellation leaves neither a list nor an error, so without this flag the pull
+ * that caused it cancelled the only request for the list and asked for nothing in
+ * its place - the borrowed Library then counted a download nobody was making, and
+ * the tab's own ask only runs once per visit. Passing the cancelled request
+ * through here is what turns "cancelled" into "asked again" rather than "dropped".
  */
 fun shouldFetchProfileList(
     fetchEagerly: Boolean,
     hasList: Boolean,
-    libraryError: String?
-): Boolean = fetchEagerly || hasList || libraryError != null
+    libraryError: String?,
+    fetchInFlight: Boolean = false
+): Boolean = fetchEagerly || hasList || libraryError != null || fetchInFlight
 
 /**
  * Why this profile's manga list cannot be asked for, or null when it can.
