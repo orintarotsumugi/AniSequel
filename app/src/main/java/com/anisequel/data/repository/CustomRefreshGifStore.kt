@@ -78,6 +78,8 @@ object CustomRefreshGifStore {
                         importedFile(context).takeIf { it.length() > 0L }
                     is RefreshGifSelection.Asset -> copyAssetToCache(context, selection.name)
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (failure: OutOfMemoryError) {
                 null
             } catch (failure: Exception) {
@@ -89,14 +91,16 @@ object CustomRefreshGifStore {
         val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val cacheDirectory = File(context.cacheDir, DIRECTORY_NAME)
             .apply { if (!exists()) mkdirs() }
-        val target = File(cacheDirectory, safeName)
+        val target = File(cacheDirectory, "${name.hashCode()}_$safeName")
         // Always re-copy, via a .part sibling renamed into place. The early
         // "already cached" return this replaced served stale bytes forever
         // after an app update replaced the bundled asset under the same
         // name (cacheDir survives updates), and writing the target directly
-        // let a second reader decode a half-written file. The copy is a few
-        // hundred KB, once per figure.
-        val part = File(cacheDirectory, "$safeName.part")
+        // let a second reader decode a half-written file. Each resolver gets a
+        // private sibling: two indicators can request the same bundled GIF at
+        // once, and sharing one `.part` made one reader rename the other
+        // reader's bytes out from under it.
+        val part = File.createTempFile("refresh_gif_", ".part", cacheDirectory)
         val candidates = listOf("$ASSET_DIRECTORY/$name", name)
         for (candidate in candidates) {
             val copied = runCatching {
