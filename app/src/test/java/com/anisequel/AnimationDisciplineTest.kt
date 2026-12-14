@@ -455,10 +455,18 @@ class AnimationDisciplineTest {
         )
 
         val export = ui("screens/tier/TierBoardExportSheet.kt")
+        val exportSession = ui("screens/tier/TierExportDelivery.kt")
         assertTrue(
             "the export sheet cuts away on the return from a share again",
-            export.contains("TierExportSession(context, scope, request) { dismissSheet() }") &&
-                export.contains("onDismissRequest = { if (!session.busy) dismissSheet() }")
+            export.contains(") { dismissSheet() }") &&
+                export.contains("onDismissRequest = dismissSheet")
+        )
+        assertTrue(
+            "a dismissal attempted while busy must park and re-show on failure, " +
+                "not swallow into a composed-but-hidden sheet",
+            export.contains("dismissBlocked = true") &&
+                export.contains("sheetState.show()") &&
+                exportSession.contains("onFailure()")
         )
     }
 
@@ -490,21 +498,18 @@ class AnimationDisciplineTest {
      * A sheet handed no `sheetState` gets Material's default, which keeps a
      * `PartiallyExpanded` stop — half-open, with clipped content, over a
      * scrollable it then fights. Every sheet in this app wants the
-     * Hidden/Expanded pair `rememberFullHeightSheetState` publishes; the
-     * tier board's sheets are the outstanding exception, excluded here until
-     * their own pass gives them states too.
+     * Hidden/Expanded pair `rememberFullHeightSheetState` publishes.
+     *
+     * The tier board's sheets were the outstanding exception this test carved
+     * out; they have their states now (the display sheet's column was clipped
+     * at the half stop with its zoom reset below the fold), so the carve-out
+     * is gone and the whole tree is scanned.
      */
     @Test
-    fun `every sheet outside the tier board is handed its state`() {
-        val tierBoardSheets = setOf(
-            "TierBoardSheets.kt",
-            "TierBoardFilterSheet.kt",
-            "TierBoardZoomSheet.kt",
-            "TierPlacementSheets.kt"
-        )
+    fun `every sheet is handed its state`() {
         val offenders = mutableListOf<String>()
         File(root, "app/src/main/java/com/anisequel/ui").walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.name !in tierBoardSheets }
+            .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
                 val lines = codeOnly(file.readText()).lines()
                 lines.forEachIndexed { index, line ->
@@ -609,6 +614,215 @@ class AnimationDisciplineTest {
         assertTrue(
             "the bar's interactivity must follow its visibility flag",
             code.contains("interactive = barVisible")
+        )
+    }
+
+    /**
+     * The settled sheet value still says Hidden while the opening animation
+     * travels (it flips only on landing), and the target already says Hidden
+     * while a closing settle travels - so either single check skips the hide
+     * on a close tapped mid-travel and unmounts the sheet. Every "already
+     * settled?" check reads *both* values now: the shared dismissal funnel,
+     * the fling guard, and the activity composer's host.
+     */
+    @Test
+    fun `sheet settle checks read both values, not one settled snapshot`() {
+        val helper = ui("components/FullHeightSheetState.kt")
+        assertTrue(
+            "rememberSheetDismissal must hide a sheet that is still travelling",
+            helper.contains("sheetState.currentValue != SheetValue.Hidden") &&
+                helper.contains("sheetState.targetValue != SheetValue.Hidden")
+        )
+
+        val guard = ui("screens/profile/SheetGestureGuards.kt")
+        assertTrue(
+            "the fling guard must be active during the opening settle too",
+            guard.contains("sheetState.targetValue == SheetValue.Expanded")
+        )
+
+        val composer = ui("screens/profile/ActivityComposerSheet.kt")
+        assertTrue(
+            "the composer host must hide a composer cancelled mid-open",
+            composer.contains("sheetState.targetValue != SheetValue.Hidden")
+        )
+    }
+
+    /**
+     * The creation hub and the profile plus sheet flipped their host boolean in
+     * the same write as the chosen action - unmounting on the tap while their
+     * Cancel buttons animated. Both now park the action and run it in the
+     * dismissal callback, after the hide.
+     */
+    @Test
+    fun `hub and plus-sheet choices leave through the sheet exit`() {
+        val hub = ui("screens/profile/CreationHubSheet.kt")
+        assertTrue(
+            "a hub choice must park its action behind the dismissal",
+            hub.contains("pendingAction = { activityViewModel.openComposer() }") &&
+                hub.contains("pendingAction?.invoke()") &&
+                hub.contains("dismissAfterAction()")
+        )
+        assertFalse(
+            "startActivity must not flip the hub closed in the action's write",
+            hub.contains("activityViewModel.dismissCreationHub()\n        activityViewModel.openComposer()")
+        )
+
+        val actions = ui("screens/profile/ProfileSocialActions.kt")
+        assertTrue(
+            "a plus-sheet choice must park its action behind the dismissal",
+            actions.contains("pendingAction = onMessage") &&
+                actions.contains("pendingAction = onToggleFollow") &&
+                actions.contains("pendingAction?.invoke()")
+        )
+    }
+
+    /**
+     * A busy export sheet swiped away mid-render used to be left composed but
+     * hidden - its failure error invisible, and Export unable to re-open it
+     * because the host boolean was already true. Both export sheets park the
+     * dismissal and re-show on failure now.
+     */
+    @Test
+    fun `a busy export sheet re-shows itself with its failure`() {
+        val poster = ui("poster/PosterExportSheet.kt")
+        assertTrue(
+            "PosterExportSheet must park a busy dismissal and re-show on failure",
+            poster.contains("dismissBlocked = true") &&
+                poster.contains("sheetState.show()") &&
+                poster.contains("onFailure()")
+        )
+
+        val tier = ui("screens/tier/TierBoardExportSheet.kt")
+        assertTrue(
+            "TierBoardExportSheet must park a busy dismissal and re-show on failure",
+            tier.contains("dismissBlocked = true") &&
+                tier.contains("sheetState.show()")
+        )
+        assertTrue(
+            "the tier session must run on a request snapshot, refreshed only while idle - " +
+                "keying it on the live request recreated it mid-export",
+            tier.contains("sessionRequest") &&
+                tier.contains("if (!session.busy) sessionRequest = request")
+        )
+    }
+
+    /**
+     * Open-sheet state keyed on the themes list reset the moment a cache
+     * revalidation replaced that list - closing the browser/detail sheets and
+     * the player mid-use. The section keys on the title (`subjectKey`) now.
+     */
+    @Test
+    fun `theme song sheets are keyed on the title, not the volatile list`() {
+        val section = ui("components/detail/info/InfoThemeSongsSection.kt")
+        assertTrue(
+            "no open state may be keyed on the themes list",
+            section.contains("remember(state.subjectKey)") &&
+                section.contains("rememberSaveable(state.subjectKey)") &&
+                !section.contains("remember(themes)") &&
+                !section.contains("rememberSaveable(themes)")
+        )
+    }
+
+    /**
+     * The comment stores its draft and open flag saveably, so its reply/edit
+     * targets are saved by id too; unkeyed, a process restore reopened the
+     * composer with its text but no target, posting a duplicate as a new
+     * comment. A successful post leaves through the sheet's own exit now,
+     * not a boolean flip in the submit handler.
+     */
+    @Test
+    fun `comment composer targets survive restore and success exits animated`() {
+        val page = ui("components/detail/comments/MediaCommentsPage.kt")
+        assertTrue(
+            "reply/edit targets must be saveable ids resolved from loaded nodes",
+            page.contains("replyTargetId by rememberSaveable") &&
+                page.contains("editingTargetId by rememberSaveable") &&
+                page.contains("commentById(state, id)")
+        )
+        assertFalse(
+            "the submit handler must not flip composerOpen on success",
+            page.contains("composerOpen = false\n                }") &&
+                page.contains("DantotsuPostOutcome.Posted")
+        )
+
+        val sheet = ui("components/detail/comments/DantotsuCommentComposerSheet.kt")
+        assertTrue(
+            "the composer sheet must dismiss itself on the host's success signal",
+            sheet.contains("postSuccessSignal") &&
+                sheet.contains("DismissOnPostSuccess") &&
+                sheet.contains("dismissSheet()") &&
+                page.contains("postSuccessSignal++")
+        )
+    }
+
+    /**
+     * The poster dialog's panel state is saveable, so unkeyed it restored the
+     * previous title's open panels at the same slot; and a notice whose
+     * snackbar was cancelled by closing the dialog replayed stale on reopen.
+     */
+    @Test
+    fun `poster dialog panels are per-title and notices are consumed on cancel`() {
+        val dialog = ui("poster/PosterExporterDialog.kt")
+        assertTrue(
+            "panel state must be keyed on the media",
+            dialog.contains("rememberSaveable(media.namespaceKey)")
+        )
+        assertFalse(
+            "unkeyed saveable panel state leaks across titles",
+            dialog.contains("rememberSaveable { mutableStateOf(true) }")
+        )
+        assertTrue(
+            "a notice must be consumed even when its showing is cancelled",
+            dialog.contains("finally") && dialog.contains("consumeNotice(notice.id)")
+        )
+    }
+
+    /**
+     * A revealed spoiler transferred to the next document's spoiler at the
+     * same slot (relation hop swaps content under one call site), showing
+     * hidden content without a tap. Both spoiler composables key on the
+     * spoiler's own identity now.
+     */
+    @Test
+    fun `spoiler reveal state is keyed on the spoiler`() {
+        val blocks = ui("components/novamarkdown/NovaMarkdownBlocks.kt")
+        val expectedKey = "rememberSaveable(\"" + "$" + "{spoiler.label}#" +
+            "$" + "{spoiler.blocks.hashCode()}\")"
+        assertTrue(
+            "block spoiler reveal must be keyed",
+            blocks.contains(expectedKey)
+        )
+        val inline = ui("components/novamarkdown/NovaMarkdownView.kt")
+        assertTrue(
+            "inline spoiler reveal must be keyed",
+            inline.contains("spoiler.children.hashCode()")
+        )
+    }
+
+    /**
+     * The player dialog's header close ignored theater while Back stepped out
+     * of it first - two answers to one glyph. The header now mirrors Back.
+     */
+    @Test
+    fun `the song player header close mirrors back in theater`() {
+        val dialog = ui("components/detail/info/ThemeSongPlayerDialog.kt")
+        assertTrue(
+            dialog.contains("onClose = playerHeaderClose(theater, onTheaterChange, onDismiss)") &&
+                dialog.contains("{ onTheaterChange(false) }")
+        )
+    }
+
+    /**
+     * The recovery overlay trapped the reader for its full dwell: taps were
+     * swallowed and Back popped the page underneath it. A scrim tap or Back
+     * now dismisses it like its button does.
+     */
+    @Test
+    fun `the recovery overlay can be tapped and backed away`() {
+        val overlay = ui("components/ApiRecoveryOverlay.kt")
+        assertTrue(
+            overlay.contains("BackHandler(enabled = visible) { onFinished() }") &&
+                overlay.contains("detectTapGestures(onTap = { onFinished() })")
         )
     }
 

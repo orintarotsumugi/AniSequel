@@ -34,6 +34,12 @@ import androidx.compose.ui.unit.Velocity
  * Attach it above the scrolling list, with `Modifier.nestedScroll(...)`, inside
  * the sheet's content - above the sheet's own connection in the chain, so the
  * leftover is eaten before the anchored draggable sees it.
+ *
+ * The check reads both values: during the opening animation the settled
+ * value is still Hidden (so `currentValue` alone left the guard inactive
+ * exactly when the sheet arrives), and during a closing settle the target
+ * is already Hidden while the sheet is still travelling (so `targetValue`
+ * alone deactivated it mid-exit, letting an upward fling fight the settle).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,7 +47,10 @@ internal fun rememberSheetFlingGuard(sheetState: SheetState): NestedScrollConnec
     remember(sheetState) {
         object : NestedScrollConnection {
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-                if (available.y < 0f && sheetState.currentValue == SheetValue.Expanded) {
+                if (available.y < 0f &&
+                    (sheetState.currentValue == SheetValue.Expanded ||
+                        sheetState.targetValue == SheetValue.Expanded)
+                ) {
                     // Upward, and there is no further up. Spend it here rather than
                     // let the sheet's anchor spring fight it.
                     Velocity(0f, available.y)

@@ -231,8 +231,11 @@ internal fun SetupPage(
             // spring to the next page on the old style.
             val forward = targetState >= initialState
             val instant = MotionStyle.fromStorage(draft.motion) == MotionStyle.INSTANT
-            val enterSpec = if (instant) snap<Float>() else ExpressiveMotion.DefaultSpatial
-            val exitSpec = if (instant) snap<Float>() else ExpressiveMotion.FastSpatial
+            // Settle, not DefaultSpatial: that token overshoots on Chill and
+            // softer, and this is a full-screen page - the route-transition
+            // overshoot past the display, in miniature.
+            val enterSpec = if (instant) snap<Float>() else ExpressiveMotion.SettleSpatial
+            val exitSpec = if (instant) snap<Float>() else ExpressiveMotion.SettleSpatial
             val effectsSpec = if (instant) snap<Float>() else ExpressiveMotion.FastEffects
             val enter = scaleIn(
                 animationSpec = enterSpec,

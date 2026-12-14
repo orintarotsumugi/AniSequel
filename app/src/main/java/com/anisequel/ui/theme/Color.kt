@@ -25,9 +25,13 @@ val AniCyan = Color(0xFF00B8C4)
 
 // --- Semantic status colours ------------------------------------------------
 // Light theme: darker, so text/icon on a tinted chip stays legible.
-val StatusSuccessLight = Color(0xFF0F7A4A)
+// Success was #0F7A4A (4.31:1 on its container) and warning #9A5B00 (4.48:1) -
+// both a hair under the 4.5:1 the chips' labels need. Darkened ~4% and ~2%
+// respectively (#0E7547 / #975900, both >4.6:1); warning is also the brand
+// schemes' tertiary, so its `onTertiary` pairing gains the same headroom.
+val StatusSuccessLight = Color(0xFF0E7547)
 val StatusSuccessContainerLight = Color(0xFFC8EFDC)
-val StatusWarningLight = Color(0xFF9A5B00)
+val StatusWarningLight = Color(0xFF975900)
 val StatusWarningContainerLight = Color(0xFFFFE6C2)
 val StatusInfoLight = Color(0xFF1667B3)
 val StatusInfoContainerLight = Color(0xFFD5E8FF)

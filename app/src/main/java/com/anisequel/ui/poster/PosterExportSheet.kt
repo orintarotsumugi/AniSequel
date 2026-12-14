@@ -19,6 +19,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,18 +67,37 @@ internal fun PosterExportSheet(
     val scope = rememberCoroutineScope()
     val result = rememberUpdatedState(onResult)
     val sheetState = rememberFullHeightSheetState()
-    // A finished render settles the sheet before the host is told: the host
-    // unmounts the sheet on the result (`showExport = false`), so reporting
-    // straight away made the sheet vanish in one frame under its own scrim -
-    // the swipe path slides down and this one blinked. The shared dismissal
-    // helper already knows how to hide-then-report (a sheet the swipe has
-    // already hidden included), so the result parks here and rides it
-    // instead of keeping a second copy of the settlement.
+    // One dismissal funnel for every road out (see `dismissSheet` below):
+    // a finished render parks its result and rides the same hide-then-report
+    // the swipe path gets, instead of reporting straight away and vanishing
+    // in one frame under its own scrim. Two funnels on one sheet state could
+    // both call `hide()` in the same frame as a close tap raced a success -
+    // whichever coroutine won the mutator mutex cancelled the other, whose
+    // catch-all then reported anyway: double dispatch on one exit.
     var pendingResult by remember { mutableStateOf<String?>(null) }
-    val reportResult = rememberSheetDismissal(sheetState) {
-        pendingResult?.let { message ->
+    // A dismissal attempted while a render is in flight cannot be honoured -
+    // and cannot be refused either: a swipe has already hidden the sheet by
+    // the time `onDismissRequest` fires, guard or no guard. The old guard
+    // swallowed the callback and left the sheet composed-but-hidden forever:
+    // on failure its error sat in an invisible sheet, and reopening Export
+    // set a boolean that was already true, so the sheet could never come
+    // back. The attempt is parked instead, and a failure re-shows the sheet
+    // (see the session's onFailure) so the error is read where it belongs;
+    // a success reports through `reportResult` and unmounts as before.
+    var dismissBlocked by remember { mutableStateOf(false) }
+    // The session is remembered below and captures `dismissSheet`, so the
+    // funnel's callback reads the session through this holder (the tier
+    // export sheet's pattern), kept current by the SideEffect under it.
+    val sessionHolder = remember { mutableStateOf<PosterExportSession?>(null) }
+    val dismissSheet = rememberSheetDismissal(sheetState) {
+        val pending = pendingResult
+        if (pending != null) {
             pendingResult = null
-            result.value(message)
+            result.value(pending)
+        } else if (sessionHolder.value?.busy != true) {
+            onDismiss()
+        } else {
+            dismissBlocked = true
         }
     }
     val session = remember(composition, outputSize, baseName) {
@@ -86,19 +106,21 @@ internal fun PosterExportSheet(
             scope = scope,
             composition = composition,
             outputSize = outputSize,
-            baseName = baseName
+            baseName = baseName,
+            onFailure = {
+                if (dismissBlocked) {
+                    dismissBlocked = false
+                    scope.launch { sheetState.show() }
+                }
+            }
         ) { message ->
             pendingResult = message
-            reportResult()
+            dismissSheet()
         }
     }
+    SideEffect { sessionHolder.value = session }
     // The swipe arrives here already hidden, so the helper skips its own hide
-    // and only reports; the busy guard rides along so a render in flight
-    // cannot be dismissed out from under its own progress line.
-    val dismissSheet = rememberSheetDismissal(sheetState) {
-        if (!session.busy) onDismiss()
-    }
-
+    // and only reports through the same funnel (above).
     ModalBottomSheet(
         onDismissRequest = dismissSheet,
         sheetState = sheetState,
@@ -201,6 +223,7 @@ private class PosterExportSession(
     private val composition: PosterComposition,
     private val outputSize: PosterOutputSize,
     private val baseName: String,
+    private val onFailure: () -> Unit = {},
     private val onResult: (String) -> Unit
 ) {
     var busy by mutableStateOf(false)
@@ -225,6 +248,7 @@ private class PosterExportSession(
                 busy = false
                 error = "The poster could not be rendered. Try a smaller size or close " +
                     "other apps and try again."
+                onFailure()
                 return@launch
             }
             val delivered = try {
@@ -248,6 +272,7 @@ private class PosterExportSession(
                 onResult(action.success)
             } else {
                 error = action.failure
+                onFailure()
             }
         }
     }
