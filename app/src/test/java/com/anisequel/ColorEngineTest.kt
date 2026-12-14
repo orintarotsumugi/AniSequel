@@ -1,6 +1,7 @@
 package com.anisequel
 
 import com.anisequel.domain.color.ArgbHex
+import com.anisequel.domain.color.Contrast
 import com.anisequel.domain.color.CoverColorQuantizer
 import com.anisequel.domain.color.Hct
 import com.anisequel.domain.color.TonalPalette
@@ -63,6 +64,63 @@ class ColorEngineTest {
 
         val accent = CoverColorQuantizer.accent(histogram, seed = seedColor)
         assertTrue("the distant hue is the only acceptable accent", accent == far)
+    }
+
+    /**
+     * Non-finite inputs resolve to the neutral/tone-0 answer, not solver garbage.
+     *
+     * Every comparison against NaN is false, so a NaN chroma used to slip past
+     * the neutral branch into the gamut solver and come back as an arbitrary
+     * saturated colour, and a NaN tone as black by way of a clamped channel.
+     * Nothing in the app hands HCT a NaN today; the solver is the foundation
+     * every palette stands on, so its edges should not be the one place a
+     * poisoned preference turns into a colour nobody chose.
+     */
+    @Test
+    fun `non-finite HCT inputs resolve neutrally instead of through the solver`() {
+        val allNaN = Hct.from(Double.NaN, Double.NaN, Double.NaN)
+        assertEquals(0.0, allNaN.hue, 0.0001)
+        assertEquals(0.0, allNaN.chroma, 0.0001)
+        assertEquals(0.0, allNaN.tone, 0.0001)
+        assertEquals(0xFF000000.toInt(), allNaN.argb)
+
+        val grey = Hct.from(30.0, Double.NaN, 50.0)
+        assertEquals(
+            "a NaN chroma is no chroma: the neutral at the asked tone",
+            Hct.from(0.0, 0.0, 50.0).argb,
+            grey.argb
+        )
+    }
+
+    /**
+     * `dimmedTo` returns the *quietest* colour that still clears the floor:
+     * one more 5% step toward the background must fail (or already be the
+     * 90% cap). The step counter is an integer count because a summed
+     * `Double` step drifts past 0.90 and silently skips the last blend.
+     */
+    @Test
+    fun `dimmedTo stops within one step of the floor`() {
+        val cases = listOf(
+            Triple(0xFF51637A.toInt(), 0xFFFFFFFF.toInt(), 3.5),
+            Triple(0xFFE8EFF6.toInt(), 0xFF0A1017.toInt(), 4.5),
+            Triple(0xFF6750A4.toInt(), 0xFFFEF7FF.toInt(), 4.5)
+        )
+        cases.forEach { (fg, bg, floor) ->
+            val dimmed = Contrast.dimmedTo(fg, bg, floor)
+            assertTrue(
+                "dimmed %.2f must still clear %.2f".format(Contrast.ratio(dimmed, bg), floor),
+                Contrast.ratio(dimmed, bg) >= floor
+            )
+            val oneMore = Contrast.blend(dimmed, bg, 0.05f)
+            assertTrue(
+                "one more step toward the background (%.2f) must break the floor " +
+                    "or already be at the 90pc cap".format(Contrast.ratio(oneMore, bg)),
+                Contrast.ratio(oneMore, bg) < floor || dimmed == Contrast.blend(fg, bg, 0.90f)
+            )
+        }
+        // And a colour that already fails cannot be dimmed into compliance.
+        val failing = 0xFF9DB2CE.toInt()
+        assertEquals(failing, Contrast.dimmedTo(failing, 0xFFFFFFFF.toInt(), 4.5))
     }
 
     @Test

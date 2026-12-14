@@ -632,6 +632,65 @@ class ThemePreferencesTest {
      * it. A value this build has never heard of must not be fatal - a theme
      * preference is not worth refusing to start the app over.
      */
+    /**
+     * Turning Retain on with a junk stored marker must not resurrect the junk
+     * into the custom accent - overwriting a valid pick the reader made.
+     *
+     * The marker fallback used to be `normalize(it) ?: it`: with no live layer
+     * and a hand-edited marker of "not-a-colour", enabling Retain wrote that
+     * string into `custom_color_hex`, replacing a valid `#112233` - the read
+     * boundary then normalised it to null, so the accent simply vanished.
+     */
+    @Test
+    fun `retain-on does not resurrect a junk marker over a valid accent`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        preferences().reset()
+        context.themeDataStore.edit { prefs ->
+            prefs[androidx.datastore.preferences.core.stringPreferencesKey("custom_color_hex")] =
+                "#112233"
+            prefs[
+                androidx.datastore.preferences.core.stringPreferencesKey(
+                    "anime_theme_retained_color_hex"
+                )
+            ] = "not-a-colour"
+        }
+
+        preferences().setAnimeThemeRetainColor(true)
+
+        assertEquals(
+            "the reader's valid accent survives a junk marker",
+            "#112233",
+            preferences().settings.first().customColorHex
+        )
+        assertNull(preferences().settings.first().animeThemeRetainedColorHex)
+    }
+
+    /**
+     * The revert timer is one of the picker's three stops, whatever the file
+     * says: a stored 999999 became an eleven-day timer while the picker
+     * displayed its 5-minute fallback.
+     */
+    @Test
+    fun `the revert duration is clamped to the offered stops`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        preferences().reset()
+        context.themeDataStore.edit { prefs ->
+            prefs[androidx.datastore.preferences.core.intPreferencesKey("anime_theme_revert_duration")] =
+                999999
+        }
+        assertEquals(300, preferences().settings.first().animeThemeRevertDuration)
+
+        preferences().setAnimeThemeRevertDuration(999999)
+        assertEquals(600, preferences().settings.first().animeThemeRevertDuration)
+
+        preferences().setAnimeThemeRevertDuration(0)
+        assertEquals(
+            "Immediately is a real stop, not a fallback",
+            0,
+            preferences().settings.first().animeThemeRevertDuration
+        )
+    }
+
     @Test
     fun `an unrecognised stored value falls back to following the system`() {
         assertEquals(ThemeMode.SYSTEM, ThemeMode.fromStorage("sepia"))

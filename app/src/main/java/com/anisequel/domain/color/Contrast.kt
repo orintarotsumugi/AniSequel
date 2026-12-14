@@ -102,17 +102,18 @@ object Contrast {
         if (ratio(foreground, background) < floor) return foreground
         // Largest blend that still clears the floor. Scanned rather than solved:
         // the ratio is smooth and monotonic in the blend, so 5% steps land within
-        // a channel of the exact answer, and the search stays readable.
+        // a channel of the exact answer, and the search stays readable. The
+        // counter is an integer count of steps, not a running `Double` sum:
+        // 0.05 is not representable in binary, and eighteen additions drift the
+        // accumulated step just past 0.90, silently skipping the last - and
+        // quietest - blend this function exists to find.
         var best = foreground
-        // Stepped as a `Double` and narrowed at the blend: the floor is a ratio, so
-        // the arithmetic that decides it stays in `Double`, and only the colour
-        // maths - which is a fraction of a channel - is `Float`.
-        var step = 0.05
-        while (step <= 0.90) {
-            val candidate = blend(foreground, background, step.toFloat())
+        var stepIndex = 1
+        while (stepIndex <= 18) {
+            val candidate = blend(foreground, background, stepIndex / 20f)
             if (ratio(candidate, background) < floor) break
             best = candidate
-            step += 0.05
+            stepIndex++
         }
         return best
     }
@@ -129,11 +130,14 @@ object Contrast {
      */
     fun strengthenedTo(foreground: Int, anchor: Int, background: Int, floor: Double): Int {
         if (ratio(foreground, background) >= floor) return foreground
-        var step = 0.05
-        while (step < 1.0) {
-            val candidate = blend(foreground, anchor, step.toFloat())
+        // Integer steps for the same reason as [dimmedTo]: a summed `Double`
+        // step drifts, and the blend it skips is the one that first clears the
+        // floor.
+        var stepIndex = 1
+        while (stepIndex < 20) {
+            val candidate = blend(foreground, anchor, stepIndex / 20f)
             if (ratio(candidate, background) >= floor) return candidate
-            step += 0.05
+            stepIndex++
         }
         return anchor
     }

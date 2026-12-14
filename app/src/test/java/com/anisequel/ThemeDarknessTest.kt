@@ -58,6 +58,32 @@ class ThemeDarknessTest {
         }
     }
 
+    /**
+     * The accent card's status line names the retained colour as retained, not
+     * as a custom hue. The retained marker writes into the same stored key a
+     * picked hue uses, so the `customColorHex != null` arm fired for a kept
+     * title colour and told the reader it was their own pick - the mislabel
+     * the chip selection already guards against, one composable over.
+     */
+    @Test
+    fun `the accent status line names a retained colour as retained`() {
+        val code = source(
+            "app/src/main/java/com/anisequel/ui/screens/settings/AccentColourSection.kt"
+        )
+        val retainedArm = code.indexOf("settings.retainedAnimeColorHex != null ->")
+        val customArm = code.indexOf("settings.customColorHex != null ->")
+
+        assertTrue(
+            "the status line has no retained-colour arm",
+            retainedArm >= 0
+        )
+        assertTrue(
+            "the retained arm must be tested before the custom-hue arm, or a " +
+                "kept title colour is labelled as the reader's own hue",
+            customArm < 0 || retainedArm < customArm
+        )
+    }
+
     private fun findProjectRoot(): File {
         val start = File(System.getProperty("user.dir") ?: ".")
         var candidate: File? = start

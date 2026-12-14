@@ -116,24 +116,26 @@ object CoverColorRepository {
                 val result = context.imageLoader.execute(request)
                 if (result !is SuccessResult) return@withContext null
 
-                // Everything below this point is a definitive answer: the image
-                // decoded, so "no palette" will be the answer next time too.
                 val bitmap = result.drawable.toSoftwareBitmap()
                 if (bitmap == null) {
-                    misses.remember(url)
+                    // Not a definitive miss: an unreadable bitmap here is a
+                    // failed copy (OOM converting a hardware bitmap), not a
+                    // verdict on the artwork. Remembering it would pin "this
+                    // title has no colour" for the session on a transient cause
+                    // - the exact failure `CoverPaletteMisses` exists to avoid
+                    // for failed requests, one step later in the same function.
                     return@withContext null
                 }
                 val width = bitmap.width
                 val height = bitmap.height
-                if (width <= 0 || height <= 0) {
-                    misses.remember(url)
-                    return@withContext null
-                }
+                if (width <= 0 || height <= 0) return@withContext null
 
                 val pixels = IntArray(width * height)
                 bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
                 val palette = CoverColorQuantizer.paletteFrom(pixels)
                 if (palette == null) {
+                    // The one definitive answer: the image decoded and was read,
+                    // so "no palette" will be the answer next time too.
                     misses.remember(url)
                     return@withContext null
                 }
