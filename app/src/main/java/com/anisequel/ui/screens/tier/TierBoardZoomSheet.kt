@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.rememberBoundSliderState
+import com.anisequel.ui.components.rememberFullHeightSheetState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -52,8 +53,12 @@ internal fun TierZoomSheet(
     onResetZoom: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    // Full-height state: the default's PartiallyExpanded stop fights this
+    // sheet's own scroll column for the drag gesture.
+    val sheetState = rememberFullHeightSheetState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(

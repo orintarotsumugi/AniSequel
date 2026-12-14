@@ -80,13 +80,29 @@ internal fun PosterExportSheet(
             result.value(message)
         }
     }
+    // A dismissal attempted while a render is in flight cannot be honoured -
+    // and cannot be refused either: a swipe has already hidden the sheet by
+    // the time `onDismissRequest` fires, guard or no guard. The old guard
+    // swallowed the callback and left the sheet composed-but-hidden forever:
+    // on failure its error sat in an invisible sheet, and reopening Export
+    // set a boolean that was already true, so the sheet could never come
+    // back. The attempt is parked instead, and a failure re-shows the sheet
+    // (see the session's onFailure) so the error is read where it belongs;
+    // a success reports through `reportResult` and unmounts as before.
+    var dismissBlocked by remember { mutableStateOf(false) }
     val session = remember(composition, outputSize, baseName) {
         PosterExportSession(
             context = context,
             scope = scope,
             composition = composition,
             outputSize = outputSize,
-            baseName = baseName
+            baseName = baseName,
+            onFailure = {
+                if (dismissBlocked) {
+                    dismissBlocked = false
+                    scope.launch { sheetState.show() }
+                }
+            }
         ) { message ->
             pendingResult = message
             reportResult()
@@ -94,9 +110,9 @@ internal fun PosterExportSheet(
     }
     // The swipe arrives here already hidden, so the helper skips its own hide
     // and only reports; the busy guard rides along so a render in flight
-    // cannot be dismissed out from under its own progress line.
+    // parks the dismissal instead of losing it (above).
     val dismissSheet = rememberSheetDismissal(sheetState) {
-        if (!session.busy) onDismiss()
+        if (!session.busy) onDismiss() else dismissBlocked = true
     }
 
     ModalBottomSheet(
@@ -201,6 +217,7 @@ private class PosterExportSession(
     private val composition: PosterComposition,
     private val outputSize: PosterOutputSize,
     private val baseName: String,
+    private val onFailure: () -> Unit = {},
     private val onResult: (String) -> Unit
 ) {
     var busy by mutableStateOf(false)
@@ -225,6 +242,7 @@ private class PosterExportSession(
                 busy = false
                 error = "The poster could not be rendered. Try a smaller size or close " +
                     "other apps and try again."
+                onFailure()
                 return@launch
             }
             val delivered = try {
@@ -248,6 +266,7 @@ private class PosterExportSession(
                 onResult(action.success)
             } else {
                 error = action.failure
+                onFailure()
             }
         }
     }

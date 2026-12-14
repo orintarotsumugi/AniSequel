@@ -86,6 +86,15 @@ internal fun ThemeSongsState.hasThemeRail(): Boolean = when (this) {
 internal data class ThemeSongsUiState(
     val state: ThemeSongsState,
     /**
+     * The title this load belongs to, stable across a cache revalidation.
+     *
+     * The section keys its open-sheet state on this, not on the themes list:
+     * [state] is replaced wholesale when the network answer lands over a
+     * cached paint, and keying on that list closed an open browser/detail
+     * sheet (and cleared the filter and the playing selection) mid-use.
+     */
+    val subjectKey: String,
+    /**
      * The page's artwork as it is now, not as it was when the request left.
      *
      * A summary opens with a cover and the detail arrives with a banner, so the art
@@ -183,6 +192,7 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
     return remember(load, artwork, episodeCount, retry) {
         ThemeSongsUiState(
             state = load,
+            subjectKey = media.namespaceKey,
             artworkUrl = artwork,
             episodeCount = episodeCount,
             retry = retry

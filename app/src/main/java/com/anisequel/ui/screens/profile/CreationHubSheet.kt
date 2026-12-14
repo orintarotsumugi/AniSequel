@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,15 +73,23 @@ internal fun CreationHubSheetHost(
     if (!open) return
 
     val sheetState = rememberFullHeightSheetState()
-    val dismissSheet = rememberSheetDismissal(sheetState, activityViewModel::dismissCreationHub)
+    // Choosing a row leaves through the sheet's own exit first and only then
+    // reports: the old startActivity flipped the hub's boolean in the same
+    // write as opening the composer, which unmounted the hub on that frame -
+    // no exit, whatever the comment beside it claimed about dismissing first
+    // (a flow flip is not a hide). The chosen action parks here and runs in
+    // the dismissal callback, after the hide, beside the hub's own dismissal.
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val dismissAfterAction = rememberSheetDismissal(sheetState) {
+        pendingAction?.invoke()
+        pendingAction = null
+        activityViewModel.dismissCreationHub()
+    }
     var pickingRecipient by rememberSaveable { mutableStateOf(false) }
 
-    // The composer's own open is refused while a hub dismissal is still animating
-    // only in the sense that both write flows: dismiss first, then open, so the
-    // hub's exit and the composer's entrance do not fight over the same frame.
     fun startActivity() {
-        activityViewModel.dismissCreationHub()
-        activityViewModel.openComposer()
+        pendingAction = { activityViewModel.openComposer() }
+        dismissAfterAction()
     }
 
     ModalBottomSheet(
@@ -128,8 +137,8 @@ internal fun CreationHubSheetHost(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        activityViewModel.dismissCreationHub()
-                                        onPickRecipient(person)
+                                        pendingAction = { onPickRecipient(person) }
+                                        dismissAfterAction()
                                     }
                                     .padding(vertical = 8.dp)
                                     .testTag("creation_hub_recipient_${person.id}"),
@@ -174,7 +183,12 @@ internal fun CreationHubSheetHost(
                     onClick = { pickingRecipient = true }
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                TextButton(onClick = dismissSheet) {
+                TextButton(
+                    onClick = {
+                        pendingAction = null
+                        dismissAfterAction()
+                    }
+                ) {
                     Text("Cancel")
                 }
             }

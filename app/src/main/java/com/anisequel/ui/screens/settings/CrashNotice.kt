@@ -39,9 +39,9 @@ import kotlinx.coroutines.withContext
  * not ask for diagnostics on should not have to go hunting in Settings to
  * make the notice stop.
  *
- * Dismissing any other way (back, tapping outside) closes it for this
- * launch only and leaves the file — and the notice's return next launch —
- * intact. Only Copy and Delete are actions; Close is not one.
+ * Close (like back or tapping outside) closes it for this launch only and
+ * leaves the file — and the notice's return next launch — intact. Copy and
+ * Delete are the actions; Close is the labelled way to take neither.
  */
 @Composable
 internal fun CrashNoticeDialog() {
@@ -92,6 +92,11 @@ internal fun CrashNoticeDialog() {
             ) { Text("Copy report") }
         },
         dismissButton = {
+            // Close keeps the report for the diagnostics page (or the next
+            // launch's notice) and simply leaves. Without it the only ways
+            // out were Copy, Delete, or an undiscoverable back/outside tap -
+            // a reader who had read the notice had no labelled way to say so.
+            TextButton(onClick = { dismissed = true }) { Text("Close") }
             TextButton(
                 onClick = {
                     CrashReports.clear(context)

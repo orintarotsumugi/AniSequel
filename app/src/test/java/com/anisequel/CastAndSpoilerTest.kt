@@ -294,10 +294,14 @@ class CastAndSpoilerTest {
     @Test
     fun `the reveal survives a scroll and a rotation`() {
         val source = spoilerSource()
+        // Saveable, and keyed on the spoiler's own identity: saveable is what
+        // survives the LazyColumn disposal and the rotation; the key is what
+        // stops that survival transferring to another document's spoiler
+        // composed at the same slot.
         assertTrue(
             "`remember` would be discarded when a LazyColumn disposes the item, so " +
                 "a revealed spoiler re-hid itself on the way back up:\n$source",
-            source.contains("var revealed by rememberSaveable { mutableStateOf(false) }")
+            source.contains("var revealed by rememberSaveable(")
         )
     }
 

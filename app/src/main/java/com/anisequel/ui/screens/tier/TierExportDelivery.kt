@@ -91,6 +91,7 @@ internal class TierExportSession(
     private val context: Context,
     private val scope: CoroutineScope,
     private val request: TierExportRequest,
+    private val onFailure: () -> Unit = {},
     private val onDismiss: () -> Unit
 ) {
     var busy by mutableStateOf(false)
@@ -150,7 +151,10 @@ internal class TierExportSession(
                     ).show()
                     onDismiss()
                 }
-                else -> error = outcome.message
+                else -> {
+                    error = outcome.message
+                    onFailure()
+                }
             }
         }
     }
