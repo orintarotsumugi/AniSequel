@@ -101,7 +101,7 @@ class FavouriteToggleTest {
     fun `favouriting a person sends the id in that person's namespace`() = runTest {
         val service = FavouriteService(
             detail = { detail(isFavourite = false) },
-            toggle = { GraphQLResponse(ToggleFavouriteData(ToggleFavouritePayload("Favorites"))) }
+            toggle = { toggled() }
         )
         val repository = AniListRepositoryImpl(service)
 
@@ -131,12 +131,42 @@ class FavouriteToggleTest {
         assertFalse("the payload must not carry a favourites page", query.contains("pageInfo"))
     }
 
+    /**
+     * The heart on screen follows a confirmed write.
+     *
+     * This *was* broken in the first pass: the flag was published from a lambda
+     * inside `Result.onSuccess`, typed `Nothing` and never run, and it was keyed by
+     * the caller's raw type - so the write reached AniList, the detail cache was
+     * patched, and the store that draws the page kept the pre-write state until the
+     * title was closed and reopened. The repository is the real one and the API is
+     * the double: a double that inverts the request is what hid this from the first
+     * version of this test.
+     */
+    @Test
+    fun `a confirmed toggle reaches the store through the repository's own write`() = runTest {
+        val repository = AniListRepositoryImpl(
+            FavouriteService(
+                detail = { detail(isFavourite = false) },
+                toggle = { toggled() }
+            )
+        )
+        val key = MediaCoverKey("ANIME", 1)
+
+        assertTrue(repository.setFavourite(1, "ANIME", true).isSuccess)
+
+        assertEquals(
+            "the store's collector has nothing to apply unless the write publishes the flag",
+            mapOf(key to true),
+            repository.favouriteStates.value
+        )
+    }
+
     @Test
     fun `a payload with no favourite connection still confirms the toggle`() = runTest {
         // Exactly what the document asks for: a `Favorites` object and nothing in it.
         val service = FavouriteService(
             detail = { detail(isFavourite = false) },
-            toggle = { GraphQLResponse(ToggleFavouriteData(ToggleFavouritePayload("Favorites"))) }
+            toggle = { toggled() }
         )
         val repository = AniListRepositoryImpl(service)
 
@@ -157,7 +187,7 @@ class FavouriteToggleTest {
     fun `anime and manga with one number keep separate favourite state`() = runTest {
         val service = FavouriteService(
             detail = { detail(isFavourite = false) },
-            toggle = { GraphQLResponse(ToggleFavouriteData(ToggleFavouritePayload("Favorites"))) }
+            toggle = { toggled() }
         )
         val repository = AniListRepositoryImpl(service)
         repository.getMediaDetail(1, "ANIME").getOrThrow()
@@ -206,7 +236,7 @@ class FavouriteToggleTest {
 
     @Test
     fun `a confirmed favourite reaches the node the page is reopened with`() = runTest {
-        val repository = FavouriteRepository(MediaNode(id = 7, type = "ANIME", isFavourite = false))
+        val repository = favouriteRepository(MediaNode(id = 7, type = "ANIME", isFavourite = false))
         // Uncapped scope rather than the test's own: the store keeps a collector of
         // the repository's flags for its whole life, which is the point, and
         // `runTest` would wait for that collector forever.
@@ -274,6 +304,56 @@ class FavouriteToggleTest {
     }
 
     @Test
+    fun `two presses on one frame send one write`() {
+        // The frame, not a coroutine: see [FavouriteToggleKernel]. The request runs
+        // where it is called, so both presses are on the caller's thread and nothing
+        // has had a chance to complete between them - which is exactly the window the
+        // class used to leave open.
+        val sent = mutableListOf<Boolean>()
+        val kernel = FavouriteToggleKernel()
+
+        kernel.toggle(serverSays = false) { target -> sent += target; Result.success(Unit) }
+        kernel.toggle(serverSays = false) { target -> sent += target; Result.success(Unit) }
+
+        assertEquals("one press must send one write", listOf(true), sent)
+    }
+
+    @Test
+    fun `the page refuses a press on the same guard the kernel tests`() {
+        val state = DetailFavouriteState()
+
+        assertFalse("a page with no request out accepts a press", state.pressedMeanwhile())
+
+        state.toggle(MediaNode(id = 11, type = "ANIME", isFavourite = false), RecordingEditor {
+            Result.success(Unit)
+        }, CoroutineScope(Dispatchers.Unconfined)) {}
+        // The guard is taken by the press and not by the coroutine: this assertion
+        // runs on the test's thread, straight after the call returned.
+        assertTrue(
+            "the press, not the coroutine, has to take the guard",
+            state.pressedMeanwhile()
+        )
+
+        // And the rule itself: a press while one is out, or with nothing to invert,
+        // is refused synchronously.
+        assertFalse(favouriteGuard(inFlight = true, serverSays = false))
+        assertFalse(favouriteGuard(inFlight = false, serverSays = null))
+        assertTrue(favouriteGuard(inFlight = false, serverSays = false))
+    }
+
+    @Test
+    fun `an unknown state is never inverted, even with a write in flight`() {
+        val sent = mutableListOf<Boolean>()
+        val kernel = FavouriteToggleKernel()
+
+        kernel.toggle(serverSays = null) { target -> sent += target; Result.success(Unit) }
+
+        assertTrue("a heart with no answer has nothing to invert", sent.isEmpty())
+        assertNull(kernel.current(serverSays = null))
+        assertFalse(kernel.isBusy)
+    }
+
+    @Test
     fun `a failed toggle restores the previous state and reports why`() = runTest {
         val editor = RecordingEditor { Result.failure(IllegalStateException("No connection")) }
         val state = DetailFavouriteState()
@@ -334,6 +414,16 @@ class FavouriteToggleTest {
     )
 
     /**
+     * What AniList answers `ToggleFavourite` with.
+     *
+     * The endpoint is declared `GraphQLResponse<ToggleFavouriteData>`, so a double
+     * has to answer with that type. Returning an inferred `GraphQLResponse<T>` from a
+     * `{ ... }` lambda does not do - it is consistent with any `T`, and the suite it
+     * was written for silently folded every favourite write into the read path.
+     */
+    private fun toggled() = GraphQLResponse(ToggleFavouriteData(ToggleFavouritePayload("Favorites")))
+
+    /**
      * The two endpoints this test uses, on a proxy that refuses the other forty.
      *
      * The same shape `NextUpRepositoryPlanningTest` uses: an interface with forty
@@ -367,11 +457,13 @@ class FavouriteToggleTest {
         }
     }
 
-    /** A repository that only serves the detail read and the flag it publishes. */
-    private class FavouriteRepository(
-        private val node: MediaNode
-    ) : AniListRepository by unsupportedRepository() {
-
+    /**
+     * An unsupported repository, with only the detail read and the flag it publishes.
+     *
+     * Each test builds its own: a `StateFlow` here is state, and a shared instance is
+     * how one test's sign-out emptied the flags a test running beside it depended on.
+     */
+    private fun favouriteRepository(node: MediaNode) = object : FavouriteRepository {
         val flags = MutableStateFlow<Map<MediaCoverKey, Boolean>>(emptyMap())
 
         var detailCalls = 0
@@ -384,7 +476,27 @@ class FavouriteToggleTest {
             detailCalls++
             return Result.success(node)
         }
+
+        // The base interface delegates this to nothing, so a double that keeps its
+        // own flags has to empty them here or a sign-out in one test leaks into the
+        // next.
+        override fun favouriteStatesCleared() {
+            flags.value = emptyMap()
+        }
     }
+
+    /**
+     * The repository interface's own default bodies, with a proxy nowhere near them.
+     *
+     * `unsupportedRepository()` below answers through a Java `InvocationHandler`,
+     * and that is not a neutral shortcut for a double that is passed to the real
+     * `AniListRepositoryImpl`: the interface's default bodies are what a proxy
+     * calls, and the route a write takes through them is not the one these tests
+     * are about. Re-declaring the parent rebinds every default to the interface
+     * itself, so [FavouriteRepository] implements one method and inherits the rest
+     * from Kotlin source.
+     */
+    private interface FavouriteRepository : AniListRepository
 
     /** Records what the page asked for, and answers with [onFavourite]. */
     private class RecordingEditor(

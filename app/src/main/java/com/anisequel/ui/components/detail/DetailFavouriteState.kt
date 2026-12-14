@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.anisequel.data.model.MediaNode
+import com.anisequel.favouriteGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -38,6 +39,10 @@ import kotlinx.coroutines.launch
  * even created. Two requests for one press would toggle twice on the server and
  * leave the reader looking at the state they asked *not* for, which is worse than an
  * ignored tap.
+ *
+ * The check and the rule it applies live in [com.anisequel.favouriteGuard], shared
+ * with the pure kernel the unit tests press twice on one frame - a JVM test cannot
+ * make a `launch` finish on the caller's thread - so the two cannot drift.
  */
 internal class DetailFavouriteState {
 
@@ -54,8 +59,12 @@ internal class DetailFavouriteState {
      * A plain field rather than a snapshot-state read on purpose: this is checked on
      * the press, and must answer from the caller's own thread the instant the first
      * press set it. See the comment in [toggle].
+     *
+     * Internal rather than private so `FavouriteToggleKernelTest` can hand the same
+     * value to [favouriteGuard]: a test can write this field, but only a press can
+     * set it, which is the property being pinned.
      */
-    private var inFlight = false
+    internal var inFlight = false
 
     /**
      * The state to draw for [media]: the confirmed toggle if there is one this
@@ -80,9 +89,9 @@ internal class DetailFavouriteState {
         scope: CoroutineScope,
         onError: (String) -> Unit
     ) {
-        if (inFlight) return
-        val known = current(media) ?: return
-        val target = !known
+        val known = current(media)
+        if (!favouriteGuard(inFlight = inFlight, serverSays = known)) return
+        val target = known != true
         pending = target
         isBusy = true
         // Read once, at the press: a node that changes under the request must not

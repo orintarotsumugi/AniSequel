@@ -713,7 +713,19 @@ interface AniListRepository {
      * identifying things the app holds, and a sign-out that left them on disk
      * would hand them to the next account signed in on this device.
      */
-    suspend fun clearDetailCache() {}
+    suspend fun clearDetailCache() {
+        favouriteStatesCleared()
+    }
+
+    /**
+     * Drops the flags a double publishes in [favouriteStates], if it publishes any.
+     *
+     * Separate from [favouriteStates] rather than derived from it: a test double that
+     * keeps its own flow can empty it by overriding one function, without
+     * reimplementing this interface's default-argument methods - which the
+     * `InvocationHandler` proxy other doubles are built on cannot answer.
+     */
+    fun favouriteStatesCleared() {}
 
     /**
      * Titles matching [query] anywhere in AniList's catalogue.
