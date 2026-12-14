@@ -79,13 +79,17 @@ internal fun CreationHubSheetHost(
     // no exit, whatever the comment beside it claimed about dismissing first
     // (a flow flip is not a hide). The chosen action parks here and runs in
     // the dismissal callback, after the hide, beside the hub's own dismissal.
+    var pickingRecipient by rememberSaveable { mutableStateOf(false) }
     var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val dismissAfterAction = rememberSheetDismissal(sheetState) {
         pendingAction?.invoke()
         pendingAction = null
+        // Every exit lands back on the Create menu next time: the pane flag is
+        // saveable (it survives the host's early return below), so leaving
+        // from the picker used to reopen the hub straight on the picker.
+        pickingRecipient = false
         activityViewModel.dismissCreationHub()
     }
-    var pickingRecipient by rememberSaveable { mutableStateOf(false) }
 
     fun startActivity() {
         pendingAction = { activityViewModel.openComposer() }
@@ -93,7 +97,10 @@ internal fun CreationHubSheetHost(
     }
 
     ModalBottomSheet(
-        onDismissRequest = activityViewModel::dismissCreationHub,
+        onDismissRequest = {
+            pickingRecipient = false
+            activityViewModel.dismissCreationHub()
+        },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {

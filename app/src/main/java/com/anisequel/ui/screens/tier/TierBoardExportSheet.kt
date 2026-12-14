@@ -20,6 +20,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -203,11 +204,20 @@ internal fun TierExportSheet(
     val dismissSheet = rememberSheetDismissal(sheetState) {
         if (sessionHolder.value?.busy != true) onDismiss() else dismissBlocked = true
     }
-    val session = remember(request) {
+    // The session runs on a snapshot of the request, refreshed only while
+    // idle. Keying the session itself on the live request recreated it the
+    // moment a style control changed - including mid-export, where the new
+    // session read busy=false (progress vanished, actions re-enabled for a
+    // second concurrent render) while the old one kept running in the same
+    // scope and dismissed the sheet out from under the new one. The preview
+    // still follows the live request; the render keeps the snapshot it
+    // started with, and the next export picks the tweaks up.
+    var sessionRequest by remember { mutableStateOf(request) }
+    val session = remember(sessionRequest) {
         TierExportSession(
             context = context,
             scope = scope,
-            request = request,
+            request = sessionRequest,
             onFailure = {
                 if (dismissBlocked) {
                     dismissBlocked = false
@@ -217,6 +227,9 @@ internal fun TierExportSheet(
         ) { dismissSheet() }
     }
     SideEffect { sessionHolder.value = session }
+    LaunchedEffect(request, session.busy) {
+        if (!session.busy) sessionRequest = request
+    }
     // Placements whose title is no longer in the library are still in the
     // assignment so the board can keep the slot, but the exporter drops them -
     // there is no poster to draw - so the count here is a promise about the

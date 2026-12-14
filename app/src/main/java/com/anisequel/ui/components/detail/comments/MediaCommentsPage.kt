@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -99,6 +100,12 @@ internal fun MediaCommentsPage(
     var showFilterDialog by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var composerOpen by rememberSaveable { mutableStateOf(false) }
+    // Bumped on every successful post; the sheet dismisses itself through its
+    // own exit when it sees the change (see DantotsuCommentComposerSheet).
+    // A counter rather than a Boolean flip in this handler: the boolean
+    // unmounted the sheet on the success frame, and inferring success from
+    // "posting ended and the draft is empty" races the two state writes.
+    var postSuccessSignal by rememberSaveable { mutableIntStateOf(0) }
     var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
     }
@@ -126,23 +133,24 @@ internal fun MediaCommentsPage(
 
     fun submitDraft() {
         scope.launch {
-            val editing = editingTarget
-            if (editing != null) {
-                if (store.editComment(editing.id, draft.text)) {
+            // The saved ids, not the resolved comments: submitting against an
+            // id whose comment has since left the loaded nodes must still be
+            // an edit attempt (which fails honestly and keeps the draft),
+            // not a silent fall-through to posting a new top-level comment.
+            val editingId = editingTargetId
+            if (editingId != null) {
+                if (store.editComment(editingId, draft.text)) {
                     draft = TextFieldValue("")
                     editingTargetId = null
-                    // No composerOpen flip here: the sheet watches the cleared
-                    // draft after a posting run and leaves through its own
-                    // exit (see DantotsuCommentComposerSheet). Flipping the
-                    // boolean cut the sheet away on the success frame while
-                    // Cancel animated.
+                    postSuccessSignal++
                 }
                 return@launch
             }
-            when (store.submitComment(draft.text, parentCommentId = replyTarget?.id)) {
+            when (store.submitComment(draft.text, parentCommentId = replyTargetId)) {
                 DantotsuPostOutcome.Posted -> {
                     draft = TextFieldValue("")
                     replyTargetId = null
+                    postSuccessSignal++
                 }
                 DantotsuPostOutcome.NeedsRulesAcceptance -> showRulesGate = true
                 DantotsuPostOutcome.Failed -> Unit
@@ -183,6 +191,7 @@ internal fun MediaCommentsPage(
             },
             replyTarget = replyTarget,
             editingTarget = editingTarget,
+            postSuccessSignal = postSuccessSignal,
             isManga = state.isManga,
             composerTag = state.composerTag,
             autoTag = state.autoTag,
