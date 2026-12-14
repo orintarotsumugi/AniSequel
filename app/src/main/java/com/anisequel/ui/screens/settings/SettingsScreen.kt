@@ -2,15 +2,6 @@ package com.anisequel.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,68 +46,10 @@ import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.SeasonalPreferences
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.viewmodel.AuthViewModel
 import com.anisequel.ui.viewmodel.rememberApiStatusProbe
 /** The key the [rememberSaveableStateHolder] files the shelf under. */
 private const val HUB_SAVEABLE_KEY = "settings_hub"
-
-/**
- * The motion of going one level deeper, and of coming back out.
- *
- * One definition rather than one per level: the Interface page opens its own
- * sub-pages (`InterfaceTab`), and a page that pushed sideways into a part which
- * then faded in place would read as two different navigations on the way in and
- * back out of the same settings screen.
- *
- * Branched on direction rather than by negating one pair: a push travels sideways, a
- * pop drops away. The old single pair made Back a second push that happened to run
- * the other way, which is not what the gesture means.
- */
-internal fun AnimatedContentTransitionScope<*>.settingsLevelTransition(): ContentTransform {
-    val opening = targetState != null
-    return if (opening) {
-        val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
-            slideInHorizontally(
-                animationSpec = ExpressiveMotion.FastSpatialOffset
-            ) { width -> width / 4 } +
-            scaleIn(
-                initialScale = 0.98f,
-                animationSpec = ExpressiveMotion.FastSpatial
-            )
-        val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
-            slideOutHorizontally(
-                animationSpec = ExpressiveMotion.FastSpatialOffset
-            ) { width -> -width / 5 } +
-            scaleOut(
-                targetScale = 0.99f,
-                animationSpec = ExpressiveMotion.FastSpatial
-            )
-        (enter togetherWith exit) using null
-    } else {
-        // Back mirrors the push: the shelf returns from the left while the current
-        // page leaves to the right, so depth and direction stay clear. Height snaps
-        // (`using null`) because a page settling its scroll while the container
-        // animated its height caused crashes in the past.
-        val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
-            slideInHorizontally(
-                animationSpec = ExpressiveMotion.FastSpatialOffset
-            ) { width -> -width / 5 } +
-            scaleIn(
-                initialScale = 0.99f,
-                animationSpec = ExpressiveMotion.FastSpatial
-            )
-        val exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
-            slideOutHorizontally(
-                animationSpec = ExpressiveMotion.FastSpatialOffset
-            ) { width -> width / 4 } +
-            scaleOut(
-                targetScale = 0.98f,
-                animationSpec = ExpressiveMotion.FastSpatial
-            )
-        (enter togetherWith exit) using null
-    }
-}
 
 /**
  * The pages behind the Settings hub.
