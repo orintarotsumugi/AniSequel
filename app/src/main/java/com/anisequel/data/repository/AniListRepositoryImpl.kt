@@ -77,6 +77,7 @@ import com.anisequel.data.network.RequestCoalescer
 import com.anisequel.data.network.SystemNotices
 import com.anisequel.data.network.toAniListException
 import com.squareup.moshi.JsonDataException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -2359,7 +2360,7 @@ class AniListRepositoryImpl(
     private suspend fun favouriteAndPatch(
         subject: FavouriteSubject,
         id: Int,
-        patch: () -> Unit
+        patch: suspend () -> Unit
     ): Result<Unit> {
         val sent = execute(
             GraphQLRequest(
@@ -2369,7 +2370,13 @@ class AniListRepositoryImpl(
             apiService::toggleFavourite
         ).map { }
         if (sent.isSuccess) {
-            runCatching { patch() }.onFailure { error ->
+            try {
+                patch()
+            } catch (cancellation: CancellationException) {
+                // A cancelled request is not a cache failure; swallowing it here would
+                // keep the coroutine alive after its scope was torn down.
+                throw cancellation
+            } catch (error: Exception) {
                 Log.w(FAVOURITE_LOG_TAG, "Could not rewrite a cached favourite flag", error)
             }
         }
@@ -2379,13 +2386,14 @@ class AniListRepositoryImpl(
     /**
      * The [MediaCoverKey] the stores hold a title's node by, from a caller's type.
      *
-     * `MANGA` decides manga, and anything else - including the null a summary
-     * carries - is anime, the same rule `namespaceKey` applies to every node on
-     * screen. Publishing a flag under a key no store looks up would update the cache
-     * and leave the heart on screen exactly as it was.
+     * The caller's own type is the key - [MediaCoverKey] uppercases it - and a null
+     * falls back to [UNSPECIFIED_MEDIA_TYPE], which is the bucket `getMediaDetail`
+     * and [patchFavourite] use for a caller that did not know the type. The request
+     * still treats null as anime, through [favouriteSubject]; keying it as `ANIME`
+     * here would publish a flag under a key no untyped detail was ever stored under.
      */
     private fun favouriteNamespace(mediaType: String?, mediaId: Int): MediaCoverKey =
-        MediaCoverKey(favouriteSubject(mediaType), mediaId)
+        MediaCoverKey(mediaType ?: UNSPECIFIED_MEDIA_TYPE, mediaId)
 
     /**
      * [FavouriteSubject.MANGA] for a manga, [FavouriteSubject.ANIME] for everything

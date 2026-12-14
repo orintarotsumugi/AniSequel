@@ -3,6 +3,8 @@ package com.anisequel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.anisequel.ui.components.detail.DetailFavouriteState
+import com.anisequel.ui.components.detail.favouriteGuard
 
 /**
  * The press guard of `DetailFavouriteState`, with no Compose runtime in the way.
@@ -18,13 +20,13 @@ import androidx.compose.runtime.setValue
  * and one unfavourite. `runTest` cannot reproduce it: its `StandardTestDispatcher`
  * never runs a coroutine on the caller's thread.
  *
- * Here the request is a plain suspend lambda, `launch` is the synchronous run the
- * test asks for, and the taps are two calls in a row - so the window is simply
- * "between the two calls", which is exactly the frame.
+ * Here the request is a plain function and a press runs it on the calling thread, so
+ * the second press is made from inside the first request - while its write is still
+ * out - and that is exactly the frame.
  *
  * It is a copy, so it is a test of the rule and not of the class: [favouriteGuard]
- * below is what both ask - the real class's call to it, and the fact that it reads
- * a field the press itself sets, are pinned by `FavouriteToggleTest` instead.
+ * in `main` is what both ask - the real class's call to it, and the fact that it
+ * reads a field the press itself sets, are pinned by `FavouriteToggleTest` instead.
  */
 internal class FavouriteToggleKernel {
 
@@ -43,8 +45,8 @@ internal class FavouriteToggleKernel {
      */
     fun toggle(
         serverSays: Boolean?,
-        request: (Boolean) -> Result<Unit>,
-        onError: (String) -> Unit = {}
+        onError: (String) -> Unit = {},
+        request: (Boolean) -> Result<Unit>
     ) {
         if (!favouriteGuard(inFlight = inFlight, serverSays = current(serverSays))) return
         val target = !(current(serverSays) ?: return)
@@ -63,17 +65,6 @@ internal class FavouriteToggleKernel {
     }
 }
 
-/**
- * "May this press start a write": the one rule the kernel, the real class and this
- * file's test share.
- *
- * Both conditions are read synchronously on the caller's thread, and the refusal is
- * synchronous - an unknown state is never inverted, and a press while a request is
- * out is dropped rather than queued.
- */
-internal fun favouriteGuard(inFlight: Boolean, serverSays: Boolean?): Boolean =
-    !inFlight && serverSays != null
-
 // --------------------------------------------------------------------- guards
 
 /**
@@ -85,4 +76,4 @@ internal fun favouriteGuard(inFlight: Boolean, serverSays: Boolean?): Boolean =
  * request itself invalidates. The test sets the field itself; only a press can set
  * it in the app, so setting it here is not a shortcut past the behaviour under test.
  */
-fun DetailFavouriteState.pressedMeanwhile(): Boolean = this.inFlight
+internal fun DetailFavouriteState.pressedMeanwhile(): Boolean = this.inFlight

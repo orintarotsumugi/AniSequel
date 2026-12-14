@@ -7,20 +7,24 @@ import com.anisequel.data.model.GraphQLResponse
 import com.anisequel.data.model.MediaCoverKey
 import com.anisequel.data.model.MediaDetailData
 import com.anisequel.data.model.MediaEntryEdit
+import com.anisequel.data.model.MediaListCollection
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.data.model.ToggleFavouriteData
 import com.anisequel.data.model.ToggleFavouritePayload
+import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.network.AniListApiService
 import com.anisequel.data.network.GraphQLQueries
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.data.repository.AniListRepositoryImpl
 import com.anisequel.ui.components.detail.DetailFavouriteState
 import com.anisequel.ui.components.detail.EntryEditor
+import com.anisequel.ui.components.detail.favouriteGuard
 import com.anisequel.ui.viewmodel.MediaDetailStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -47,6 +51,7 @@ import java.lang.reflect.Proxy
  * reads the mutation's payload: the call's success is the confirmation, and these
  * tests pin that the state survives a payload with no connection in it at all.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class FavouriteToggleTest {
 
     // ---------------------------------------------------------------- documents
@@ -169,6 +174,12 @@ class FavouriteToggleTest {
             toggle = { toggled() }
         )
         val repository = AniListRepositoryImpl(service)
+
+        // The node has to be cached before the write: the point of the patch is that
+        // the title the reader has open is repaired in place, not re-bought. Without
+        // this read there is nothing to patch and the assertion below would be
+        // testing the double's answer instead of the write.
+        repository.getMediaDetail(1, "ANIME").getOrThrow()
 
         assertTrue(repository.setFavourite(1, "ANIME", true).isSuccess)
         assertEquals(1, service.toggleCalls)
@@ -300,20 +311,30 @@ class FavouriteToggleTest {
         advanceUntilIdle()
 
         assertEquals("one press must send one write", 1, editor.calls.size)
-        assertEquals(false, editor.calls.single().third)
+        assertEquals(
+            "and the only write is the one the first press asked for",
+            true,
+            editor.calls.single().third
+        )
     }
 
     @Test
     fun `two presses on one frame send one write`() {
         // The frame, not a coroutine: see [FavouriteToggleKernel]. The request runs
-        // where it is called, so both presses are on the caller's thread and nothing
-        // has had a chance to complete between them - which is exactly the window the
-        // class used to leave open.
+        // where it is called, so the second press below happens while the first write
+        // is still out - which is exactly the window the class used to leave open.
         val sent = mutableListOf<Boolean>()
         val kernel = FavouriteToggleKernel()
 
-        kernel.toggle(serverSays = false) { target -> sent += target; Result.success(Unit) }
-        kernel.toggle(serverSays = false) { target -> sent += target; Result.success(Unit) }
+        kernel.toggle(serverSays = false) { target ->
+            sent += target
+            // The other tap on the same frame, before this write returns.
+            kernel.toggle(serverSays = false) { other ->
+                sent += other
+                Result.success(Unit)
+            }
+            Result.success(Unit)
+        }
 
         assertEquals("one press must send one write", listOf(true), sent)
     }
@@ -321,18 +342,24 @@ class FavouriteToggleTest {
     @Test
     fun `the page refuses a press on the same guard the kernel tests`() {
         val state = DetailFavouriteState()
+        val gate = CompletableDeferred<Unit>()
 
         assertFalse("a page with no request out accepts a press", state.pressedMeanwhile())
 
         state.toggle(MediaNode(id = 11, type = "ANIME", isFavourite = false), RecordingEditor {
+            gate.await()
             Result.success(Unit)
         }, CoroutineScope(Dispatchers.Unconfined)) {}
-        // The guard is taken by the press and not by the coroutine: this assertion
-        // runs on the test's thread, straight after the call returned.
+        // The gate keeps the request out, so the coroutine has suspended and the
+        // launch has returned. The guard was taken by the press before that coroutine
+        // existed: this assertion runs on the test's thread, straight after the call.
         assertTrue(
             "the press, not the coroutine, has to take the guard",
             state.pressedMeanwhile()
         )
+
+        gate.complete(Unit)
+        assertFalse("the guard is released when the request ends", state.pressedMeanwhile())
 
         // And the rule itself: a press while one is out, or with nothing to invert,
         // is refused synchronously.
@@ -494,9 +521,36 @@ class FavouriteToggleTest {
      * calls, and the route a write takes through them is not the one these tests
      * are about. Re-declaring the parent rebinds every default to the interface
      * itself, so [FavouriteRepository] implements one method and inherits the rest
-     * from Kotlin source.
+     * from Kotlin source; the parent's few members with no default body are declared
+     * here and throw, so a test that reached one by accident fails loudly.
      */
-    private interface FavouriteRepository : AniListRepository
+    private interface FavouriteRepository : AniListRepository {
+        // The parent's members with no default body. A fake that omits one does not
+        // compile, so they are declared here and fail loudly rather than answering
+        // something this test never asked for.
+        override suspend fun getViewer(): Result<ViewerProfile> = unsupported()
+        override suspend fun getUserByName(userName: String): Result<ViewerProfile> =
+            unsupported()
+
+        override suspend fun getUserAnimeList(
+            userId: Int,
+            forceRefresh: Boolean
+        ): Result<MediaListCollection> = unsupported()
+
+        override suspend fun getUserAnimeListByUsername(
+            userName: String,
+            forceRefresh: Boolean
+        ): Result<MediaListCollection> = unsupported()
+
+        override suspend fun addToPlanning(mediaId: Int): Result<SimpleMediaListEntry> =
+            unsupported()
+
+        override fun getDemoProfile(): ViewerProfile = unsupported()
+        override fun getDemoAnimeList(): MediaListCollection = unsupported()
+
+        private fun <T> unsupported(): T =
+            throw UnsupportedOperationException("not used by this test")
+    }
 
     /** Records what the page asked for, and answers with [onFavourite]. */
     private class RecordingEditor(
