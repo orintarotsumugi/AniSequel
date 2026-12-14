@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -92,7 +93,10 @@ fun RefreshAnimationRenderer(
     progress: () -> Float,
     refreshing: () -> Boolean,
     modifier: Modifier = Modifier,
-    customGifScale: Float? = null
+    customGifScale: Float? = null,
+    customGifRetryKey: Int = 0,
+    customGifPlaybackEnabled: Boolean = true,
+    onCustomGifLoadState: ((RefreshGifLoadState) -> Unit)? = null
 ) {
     // Read unconditionally, before the branch below: `rememberIsResumed`
     // owns remembered state, and a `remember` reached only when the
@@ -105,21 +109,28 @@ fun RefreshAnimationRenderer(
         // The null check stays beside the gate (not inside it) so `selection`
         // smart-casts for the figure below; shouldPlayCustomGif owns the
         // resumed/instant half of the decision and its fallback matrix.
-        if (selection != null && shouldPlayCustomGif(
+        when {
+            selection == null -> {
+                ReportCustomRefreshGifLoadState(RefreshGifLoadState.NO_SELECTION, onCustomGifLoadState)
+                StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
+            }
+            !customGifPlaybackEnabled || !shouldPlayCustomGif(
                 selection = selection,
                 resumed = resumed,
                 instantMotion = ExpressiveMotion.speed == MotionStyle.INSTANT
-            )
-        ) {
-            CustomRefreshGifFigure(
+            ) -> {
+                ReportCustomRefreshGifLoadState(RefreshGifLoadState.PAUSED, onCustomGifLoadState)
+                StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
+            }
+            else -> CustomRefreshGifFigure(
                 selection = selection,
                 userScale = customGifScale ?: config.scale,
                 progress = progress,
                 refreshing = refreshing,
-                modifier = modifier
+                modifier = modifier,
+                retryKey = customGifRetryKey,
+                onLoadState = onCustomGifLoadState
             )
-        } else {
-            StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
         }
         return
     }
@@ -130,6 +141,17 @@ fun RefreshAnimationRenderer(
         AnimatedRefreshFigure(style, progress, refreshing, modifier)
     } else {
         StaticRefreshFigure(style, progress, refreshing, modifier)
+    }
+}
+
+@Composable
+private fun ReportCustomRefreshGifLoadState(
+    loadState: RefreshGifLoadState,
+    onLoadState: ((RefreshGifLoadState) -> Unit)?
+) {
+    val currentCallback by rememberUpdatedState(onLoadState)
+    LaunchedEffect(loadState) {
+        currentCallback?.invoke(loadState)
     }
 }
 
@@ -173,41 +195,43 @@ private fun CustomRefreshGifFigure(
     userScale: Float,
     progress: () -> Float,
     refreshing: () -> Boolean,
-    modifier: Modifier
+    modifier: Modifier,
+    retryKey: Int,
+    onLoadState: ((RefreshGifLoadState) -> Unit)?
 ) {
     val context = LocalContext.current
-    var file by remember(selection) { mutableStateOf<File?>(null) }
-
-    LaunchedEffect(selection) {
-        file = CustomRefreshGifStore.resolveFile(context, selection)
+    var file by remember(selection, retryKey) { mutableStateOf<File?>(null) }
+    var loadState by remember(selection, retryKey) {
+        mutableStateOf(RefreshGifLoadState.LOADING)
     }
+
+    LaunchedEffect(selection, retryKey) {
+        loadState = RefreshGifLoadState.LOADING
+        val resolved = CustomRefreshGifStore.resolveFile(context, selection)
+        file = resolved
+        if (resolved == null) loadState = RefreshGifLoadState.FAILED
+    }
+    ReportCustomRefreshGifLoadState(loadState, onLoadState)
 
     val resolvedFile = file
-    // Keyed by the resolved file's identity, not just the selection: a
-    // selection-keyed failure stuck forever even after the file was
-    // replaced with a good one (re-import, or the re-copied bundled asset).
-    var failed by remember(selection, resolvedFile?.absolutePath, resolvedFile?.lastModified()) {
-        mutableStateOf(false)
-    }
-    if (failed || resolvedFile == null) {
+    if (loadState == RefreshGifLoadState.FAILED || resolvedFile == null) {
         StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
         return
     }
 
-    // Keyed by the file's path *and* modification time, with the same pair
-    // as the memory-cache key: re-importing a different GIF overwrites the
-    // same path, and a path-only request served the previous GIF from
-    // Coil's memory cache indefinitely - the pill kept playing the old
-    // figure while Settings insisted the new one was playing.
+    // Re-importing overwrites one path, and a path-only request served the
+    // previous GIF from Coil's memory cache indefinitely. Length also
+    // distinguishes same-tick replacements on filesystems with coarse mtimes.
     val version = resolvedFile.lastModified()
-    val request = remember(resolvedFile.absolutePath, version) {
+    val byteLength = resolvedFile.length()
+    val request = remember(resolvedFile.absolutePath, version, byteLength) {
         ImageRequest.Builder(context)
             .data(resolvedFile)
-            .memoryCacheKey("refresh-gif:${resolvedFile.absolutePath}:$version")
+            .memoryCacheKey("refresh-gif:${resolvedFile.absolutePath}:$version:$byteLength")
             .crossfade(false)
             .build()
     }
-    var loaded by remember(resolvedFile.absolutePath, version) { mutableStateOf(false) }
+    var loaded by remember(resolvedFile.absolutePath, version, byteLength) { mutableStateOf(false) }
     Box(modifier = modifier) {
         // The morph underneath until the GIF's first frame lands. Without
         // it the slot was empty for the whole decode - up to the preview's
@@ -235,8 +259,15 @@ private fun CustomRefreshGifFigure(
                 scaleX = scale
                 scaleY = scale
             },
-            onSuccess = { loaded = true },
-            onError = { failed = true }
+            onLoading = { loadState = RefreshGifLoadState.LOADING },
+            onSuccess = {
+                loaded = true
+                loadState = RefreshGifLoadState.READY
+            },
+            onError = {
+                loaded = false
+                loadState = RefreshGifLoadState.FAILED
+            }
         )
     }
 }
