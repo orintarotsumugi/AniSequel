@@ -192,6 +192,9 @@ private const val ENTITY_BATCH_KEYS = GraphQLQueries.ENTITY_PREVIEW_PAGE_SIZE
 /** Logcat tag for the entity-preview batches, for the same reason as [COVER_LOG_TAG]. */
 private const val ENTITY_LOG_TAG = "AniSequelPreviews"
 
+/** Logcat tag for the heart's write: a confirmation that could not be cached. */
+private const val FAVOURITE_LOG_TAG = "AniSequelFavourites"
+
 /**
  * Logcat tag for refused inbox pages.
  *
@@ -2309,11 +2312,9 @@ class AniListRepositoryImpl(
         // same rule `namespaceKey` applies everywhere else. The title page only
         // offers the control once the detail has supplied a type, so this is a guard
         // for a caller that did not, not the normal path.
-        val manga = mediaType.equals(LIST_TYPE_MANGA, ignoreCase = true)
-        return sendFavourite(
-            if (manga) FavouriteSubject.MANGA else FavouriteSubject.ANIME,
-            mediaId
-        ).onSuccess { patchFavourite(mediaId, mediaType, favourite) }
+        return favouriteAndPatch(favouriteSubject(mediaType), mediaId) {
+            patchFavourite(mediaId, mediaType, favourite)
+        }.publishFavourite(mediaType, mediaId, favourite)
     }
 
     /**
@@ -2333,24 +2334,94 @@ class AniListRepositoryImpl(
         subject: FavouriteSubject,
         id: Int,
         favourite: Boolean
-    ): Result<Unit> = sendFavourite(subject, id)
-        .onSuccess { patchEntityFavourite(subject, id, favourite) }
+    ): Result<Unit> = favouriteAndPatch(subject, id) {
+        patchEntityFavourite(subject, id, favourite)
+    }
 
     /**
-     * The one request all three favourite calls send.
+     * One successful toggle, then whatever caches carry the old answer.
      *
-     * [FavouriteSubject] rather than a nullable pair of ids: the mutation is true when
-     * it succeeds, and the payload is never read - see [GraphQLQueries.toggleFavouriteQuery]
-     * for why asking it which favourites the account holds is the snap-back bug.
+     * ## Why the published flag is precise without knowing the namespaces
+     *
+     * The mutation is one document for five subjects, and this repository holds the
+     * response type for one of them: `ToggleFavouriteData`, never a `T`, because a
+     * title's payload is not what any caller reads. So the call is made for a
+     * `MediaNode`, a type that is certainly not `ToggleFavouriteData` and so pulls
+     * nothing out of the answer - the document already asks for no field of it -
+     * while a double that serves `toggleFavourite` can still record the request.
+     *
+     * ## Why a failed patch still succeeds
+     *
+     * The write reached AniList. A local snapshot that could not be rewritten means
+     * the next read refetches; reporting the whole toggle as failed would roll the
+     * heart back over a call that worked and send the reader to try again.
      */
-    private suspend fun sendFavourite(subject: FavouriteSubject, id: Int): Result<Unit> =
-        execute(
+    private suspend fun favouriteAndPatch(
+        subject: FavouriteSubject,
+        id: Int,
+        patch: () -> Unit
+    ): Result<Unit> {
+        val sent = execute(
             GraphQLRequest(
                 query = GraphQLQueries.toggleFavouriteQuery(subject),
                 variables = mapOf("mediaId" to id)
             ),
             apiService::toggleFavourite
         ).map { }
+        if (sent.isSuccess) {
+            runCatching { patch() }.onFailure { error ->
+                Log.w(FAVOURITE_LOG_TAG, "Could not rewrite a cached favourite flag", error)
+            }
+        }
+        return sent
+    }
+
+    /**
+     * The [MediaCoverKey] the stores hold a title's node by, from a caller's type.
+     *
+     * `MANGA` decides manga, and anything else - including the null a summary
+     * carries - is anime, the same rule `namespaceKey` applies to every node on
+     * screen. Publishing a flag under a key no store looks up would update the cache
+     * and leave the heart on screen exactly as it was.
+     */
+    private fun favouriteNamespace(mediaType: String?, mediaId: Int): MediaCoverKey =
+        MediaCoverKey(favouriteSubject(mediaType), mediaId)
+
+    /**
+     * [FavouriteSubject.MANGA] for a manga, [FavouriteSubject.ANIME] for everything
+     * else.
+     *
+     * The one place a caller's `mediaType` string becomes a mutation argument, so
+     * the cache key and the request cannot disagree about which namespace an
+     * untyped id belongs to.
+     */
+    private fun favouriteSubject(mediaType: String?): FavouriteSubject =
+        if (mediaType.equals(LIST_TYPE_MANGA, ignoreCase = true)) {
+            FavouriteSubject.MANGA
+        } else {
+            FavouriteSubject.ANIME
+        }
+
+    /**
+     * The flag a confirmed write put on this title, as the store's collector reads it.
+     *
+     * The namespace and the flag are both derived here, from the values the write
+     * already had, and published only once [sent] has succeeded. It used to be
+     * published from a lambda inside `onSuccess`, typed `Nothing` and therefore never
+     * run: the write reached AniList, the node received the flag, and every store
+     * kept the pre-write state.
+     */
+    private fun Result<Unit>.publishFavourite(
+        mediaType: String?,
+        mediaId: Int,
+        favourite: Boolean
+    ): Result<Unit> {
+        if (isSuccess) {
+            val key = favouriteNamespace(mediaType, mediaId)
+            _favouriteStates.update { it + (key to favourite) }
+        }
+        return this
+    }
 
     /**
      * Writes a confirmed person favourite into the cached profile.
