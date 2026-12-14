@@ -29,9 +29,9 @@ import kotlin.math.sin
  *    refresh starts from, and letting go never changes it.
  *  - [turns] is the whole rotation at this moment: the pull spends a share
  *    of one, the refresh spends it continuously on from there.
- *  - [breath] and [swing] start each loop at zero rather than halfway
+ *  - [breath], [swing] and [beat] start each loop at zero rather than halfway
  *    through a swing. A cosine starts at its resting value and a sine at
- *    its centre, so neither one jumps when the clock restarts at the end of
+ *    its centre, so none of them jumps when the clock restarts at the end of
  *    a loop - the pulse the figures used to have was a sine, and every loop
  *    began with a visible lurch.
  *
@@ -56,6 +56,21 @@ internal data class RefreshFigureMotion(
 
     /** -1 → 1 → -1 once per loop, for rocks and bobs. */
     val swing: Float get() = sin((clock * 2f * PI).toFloat())
+
+    /**
+     * Two soft thumps per loop, resting at exactly zero between them.
+     *
+     * A heart does not breathe - it beats, which is a fast attack and a rest,
+     * not a cosine. `sin^4` is that shape: two peaks a loop, tangent to zero
+     * between them, so the loop boundary is a beat that has already faded out
+     * rather than a thump cut in half.
+     */
+    val beat: Float
+        get() {
+            val wave = sin((clock * 4f * PI).toFloat())
+            val squared = wave * wave
+            return squared * squared
+        }
 }
 
 /**
@@ -105,7 +120,8 @@ internal fun refreshFigureMotion(
 }
 
 /**
- * How much each style turns, and whether it turns or rocks.
+ * How much each style turns, and whether it turns or rocks, plus the small
+ * motion it adds on top of the turn.
  *
  * The only per-figure numbers left. Everything that answers the finger
  * comes from [RefreshFigureMotion].
@@ -117,23 +133,60 @@ internal fun refreshFigureMotion(
  * rocking figures are the exception the other way - a cookie and a pixel
  * grid look the same after their own symmetry's share of a turn, so the
  * rock's small excursion is what makes them move at all.
+ *
+ * The three amounts below are the figure's own idle motion, all of them
+ * zero at rest (see the three clock functions on [RefreshFigureMotion]):
+ *
+ *  - [pulse] breathes the figure's scale, for a shape that should feel alive.
+ *  - [beat] thumps the scale twice a loop, for the heart.
+ *  - [hop] lifts the figure, as a share of its own height, for a shape that
+ *    should bob rather than only spin.
  */
 internal enum class FigureTempo(
     /** Whole turns per refresh loop, continuing from where the pull left it. */
     val turnsPerLoop: Float,
     /** Continuous turning, or a rock back and forth about the seated angle. */
-    val spins: Boolean
+    val spins: Boolean,
+    /** Breathing scale while the clock runs, as a share of the figure's size. */
+    val pulse: Float = 0f,
+    /** Two thumps per loop while the clock runs, as a share of the size. */
+    val beat: Float = 0f,
+    /** Vertical bob while the clock runs, as a share of the figure's height. */
+    val hop: Float = 0f,
+    /**
+     * Whether the pull itself turns the figure by its quarter of a turn.
+     *
+     * False for a shape whose pull should grow and beat but not pivot: a heart
+     * turned with the finger sits on its side at the line, which is a different
+     * picture rather than the same one further round.
+     */
+    val followsPull: Boolean = true
 ) {
-    MORPH(turnsPerLoop = 1f, spins = true),
-    SUNNY(turnsPerLoop = 1f, spins = true),
+    MORPH(turnsPerLoop = 1f, spins = true, pulse = 0.03f),
+    SUNNY(turnsPerLoop = 1f, spins = true, pulse = 0.05f),
     /** A cookie has four sides: past a quarter turn it is the same picture, so it rocks. */
-    COOKIE(turnsPerLoop = 0.25f, spins = false),
+    COOKIE(turnsPerLoop = 0.25f, spins = false, pulse = 0.04f),
     /**
      * A flower has five petals, so only a whole turn returns it to itself: a
      * half turn is 180° and thirty-six degrees off a petal, which is a visible
      * snap every time the clock restarts.
      */
-    FLOWER(turnsPerLoop = 1f, spins = true);
+    FLOWER(turnsPerLoop = 1f, spins = true, pulse = 0.06f),
+    /** A four-leaf clover is four-fold, so one turn reads as four ticks of it. */
+    CLOVER(turnsPerLoop = 1f, spins = true, pulse = 0.02f, hop = 0.03f),
+    /**
+     * A heart does not turn: a heart on its side is a different picture, not
+     * the same one further round. It beats in place instead.
+     */
+    HEART(turnsPerLoop = 0f, spins = false, beat = 0.09f, hop = 0.02f, followsPull = false),
+    /**
+     * A gem turns half a turn a loop - slower than the rest, because it is read
+     * by its facets and a fast spin loses them. Half a turn is the same picture
+     * for a rhombus, so the loop boundary still cannot snap.
+     */
+    GEM(turnsPerLoop = 0.5f, spins = true, pulse = 0.02f),
+    /** A boom flashes: its rays grow with the breath and the body hops a little. */
+    BOOM(turnsPerLoop = 1f, spins = true, pulse = 0.05f, hop = 0.02f);
 
     companion object {
         /**
@@ -147,6 +200,10 @@ internal enum class FigureTempo(
             RefreshAnimationStyle.SUNNY -> SUNNY
             RefreshAnimationStyle.COOKIE -> COOKIE
             RefreshAnimationStyle.FLOWER -> FLOWER
+            RefreshAnimationStyle.CLOVER -> CLOVER
+            RefreshAnimationStyle.HEART -> HEART
+            RefreshAnimationStyle.GEM -> GEM
+            RefreshAnimationStyle.BOOM -> BOOM
             RefreshAnimationStyle.PIXEL_CAT,
             RefreshAnimationStyle.PIXEL_DOG,
             RefreshAnimationStyle.PIXEL_BALL,
@@ -165,12 +222,32 @@ internal enum class FigureTempo(
  * four-sided cookie read as a different shape.
  */
 internal fun figureTurns(motion: RefreshFigureMotion, tempo: FigureTempo): Float {
-    if (!tempo.spins) {
-        val rock = motion.swing * ROCK_TURNS
-        return motion.spinBase + motion.clock * tempo.turnsPerLoop + rock
-    }
-    return motion.turns * tempo.turnsPerLoop
+    // Split the turn into the two halves it is made of, so a style can decline
+    // one of them and still keep the other continuous: the share the pull has
+    // spent, and the share the clock has added on top of it. `turns -
+    // spinBase` is the clock's part, and it is zero at rest.
+    val pullShare = if (tempo.followsPull) motion.spinBase else 0f
+    val clockShare = motion.turns - motion.spinBase
+    val rock = if (tempo.spins) 0f else motion.swing * ROCK_TURNS
+    return pullShare + clockShare * tempo.turnsPerLoop + rock
 }
+
+/**
+ * The scale multiplier a style adds to its seated scale at this moment.
+ *
+ * Always exactly 1 at rest, because [RefreshFigureMotion.breath] and `.beat`
+ * are both zero when the clock is, so a still pill draws the pose the pull
+ * arrived in and nothing else.
+ */
+internal fun figureScale(motion: RefreshFigureMotion, tempo: FigureTempo): Float =
+    1f + tempo.pulse * motion.breath + tempo.beat * motion.beat
+
+/**
+ * How far a style lifts itself, as a share of the figure's height, at this
+ * moment. Zero at rest for the same reason as [figureScale].
+ */
+internal fun figureLift(motion: RefreshFigureMotion, tempo: FigureTempo): Float =
+    tempo.hop * motion.swing
 
 /** How far a rocking figure swings either side of its seated angle. */
 private const val ROCK_TURNS = 0.035f

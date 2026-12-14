@@ -47,8 +47,8 @@ class RefreshAnimationStyleTest {
     fun `the offered figures are the ones the settings page promises`() {
         assertEquals(
             listOf(
-                "morph", "sunny", "cookie", "flower", "pixel_cat", "pixel_dog",
-                "pixel_ball", "custom_gif"
+                "morph", "sunny", "cookie", "flower", "clover", "heart", "gem",
+                "boom", "pixel_cat", "pixel_dog", "pixel_ball", "custom_gif"
             ),
             RefreshAnimationStyle.entries.map { it.storageValue }
         )
