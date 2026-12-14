@@ -5967,6 +5967,15 @@ The sample uses a marked, fictional feed and the same indicator composable, so
 the reader can see both the list context and the live pull without mistaking it
 for account data.
 
+The four Material figures still use the expressive library's actual silhouettes,
+but at 36dp their flat fills blurred together: Sunny read as a generic burst,
+Cookie as three dots, and Flower had no clear center. A thin surface edge now
+defines each shape, while the sun gets a face, Cookie gets short sprinkles that
+stay attached as it rocks, Flower gets a breathing jewel, and Morph gets a soft
+glint. These marks use theme roles and the same pull/refresh clock as the body,
+so the silhouettes stay recognizable in either theme without adding another
+animation loop.
+
 ### Diagnostics: main's session capture stays; this release feeds it
 
 The session capture this work adds to - frame health, dropped frames,
