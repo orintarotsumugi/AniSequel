@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
  *
  * ## The optimistic rule
  *
- * The tap sets [override] immediately and sends the write. On success the override
+ * The tap sets [pending] immediately and sends the write. On success the override
  * stays: the call succeeded, and that is the confirmation - not the mutation's
  * paginated `Favorites` payload, which can omit a title that was just added. On
  * failure the override is dropped, which restores whatever the server last said,
@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 internal class DetailFavouriteState {
 
     /** What the page should draw, before or after any write. Null means unknown. */
-    private var override by mutableStateOf<Boolean?>(null)
+    private var pending by mutableStateOf<Boolean?>(null)
 
     /** A toggle is on the wire. The control is not clickable while this is true. */
     var isBusy by mutableStateOf(false)
@@ -53,7 +53,7 @@ internal class DetailFavouriteState {
      * Null is a real answer here - the detail query has not landed - and the page
      * draws the control disabled rather than as an empty heart.
      */
-    fun current(media: MediaNode): Boolean? = override ?: media.isFavourite
+    fun current(media: MediaNode): Boolean? = pending ?: media.isFavourite
 
     /**
      * Sends the opposite of the current state.
@@ -72,7 +72,7 @@ internal class DetailFavouriteState {
         if (isBusy) return
         val known = current(media) ?: return
         val target = !known
-        override = target
+        pending = target
         isBusy = true
         // Read once, at the press: a node that changes under the request must not
         // change which argument the request was sent with.
@@ -89,7 +89,7 @@ internal class DetailFavouriteState {
                     // Back to the server's answer. Clearing, rather than assigning
                     // `known`, so a detail node that arrived during the request supplies
                     // the newest answer instead of this one's stale copy.
-                    override = null
+                    pending = null
                     onError(failure.message ?: "Could not update your AniList favourites.")
                 }
             } finally {
