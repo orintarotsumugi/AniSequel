@@ -5,6 +5,8 @@ import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.repository.AniListRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -116,6 +118,54 @@ class MediaDetailStore(
         if (_details.value[key] !== detail) {
             _details.value = LinkedHashMap(published)
         }
+    }
+
+    /**
+     * Applies a favourite the repository has confirmed to the node this store serves.
+     *
+     * ## Why the store and not the button
+     *
+     * `isFavourite` is viewer-scoped and travels on the detail node, so the one
+     * place that owns that node for the screens is where a write has to land. A
+     * button that patched only its own copy would be right until the sheet closed:
+     * reopening the same title is served from [cache], which still held the flag
+     * from before the toggle, and the heart would come back empty on a title the
+     * account had just favourited. The repository publishes the confirmed flag, and
+     * this store - and every store in the app - folds it in.
+     *
+     * ## What it never does
+     *
+     * It does not fetch. A read-back after a write is the thing that can overwrite a
+     * successful toggle with AniList's not-yet-updated copy, and the write is
+     * already the source of truth for this one boolean. It also does not touch the
+     * freshness stamps: a favourite is not evidence that the synopsis is newer.
+     */
+    init {
+        // A collector that never completes, so it is deliberately **not** a child of
+        // [scope]. As a child it made every `runTest` that builds a store with its own
+        // scope wait forever for a `favouriteStates` that never finishes, and it kept
+        // the scope's owner alive after its last screen had gone. A parentless job
+        // that is cancelled when the scope completes is the same observation without
+        // either: invisible to whoever waits for the scope, dead when the scope dies.
+        val parent = scope.coroutineContext[Job]
+        val observerScope = CoroutineScope(scope.coroutineContext + Job())
+        observerScope.launch {
+            repository.favouriteStates.collect { flags ->
+                if (flags.isEmpty()) return@collect
+                var republish = false
+                flags.forEach { (key, favourite) ->
+                    cache[key]?.takeIf { it.isFavourite != favourite }?.let { node ->
+                        cache[key] = node.copy(isFavourite = favourite)
+                    }
+                    published[key]?.takeIf { it.isFavourite != favourite }?.let { node ->
+                        published[key] = node.copy(isFavourite = favourite)
+                        republish = true
+                    }
+                }
+                if (republish) _details.value = LinkedHashMap(published)
+            }
+        }
+        parent?.invokeOnCompletion { observerScope.cancel() }
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.anisequel.data.network
 
 import com.anisequel.data.model.EntityPreviewKey
+import com.anisequel.data.model.FavouriteSubject
 import com.anisequel.data.model.MediaCoverKey
 import java.util.Locale
 
@@ -1194,6 +1195,43 @@ object GraphQLQueries {
     }
 
     /**
+     * Adds or removes one title from the viewer's favourites.
+     *
+     * ## One identifier, chosen by medium
+     *
+     * `ToggleFavourite` takes `animeId`, `mangaId`, `characterId`, `staffId` and
+     * `studioId`, and AniList rejects a call that names two of them. The document
+     * is therefore built from a [FavouriteSubject] rather than passing a nullable
+     * pair of arguments: an untyped id is ambiguous on this API (`anime/1` and
+     * `manga/1` are different titles, and `Character(1)` and `Staff(1)` are two
+     * different people), so the caller has to say which one it means. The argument
+     * name lives on the enum, so a studio is `studioId` in exactly one place.
+     *
+     * ## Why the selection is `__typename`
+     *
+     * The mutation answers with a `Favorites` object - the viewer's favourite
+     * connections, paginated. Asking for them and reading the result would be the
+     * snap-back bug: a title that was just added can be missing from the first page
+     * of a connection that now holds more than a page, and the heart would clear
+     * itself after a write that succeeded. A meta field keeps the payload tiny and
+     * leaves "did it work" to the call's own success, which is the only answer that
+     * is not an inference.
+     *
+     * The document starting with `mutation` is load-bearing: the repository
+     * classifies a request as a write by looking for that word, and a write that
+     * looked like a read would be folded into the request coalescer with a
+     * concurrent identical one - so a double tap would send one toggle instead of
+     * two.
+     */
+    fun toggleFavouriteQuery(subject: FavouriteSubject): String = """
+            mutation ToggleFavourite(${'$'}mediaId: Int) {
+              ToggleFavourite(${subject.argument}: ${'$'}mediaId) {
+                __typename
+              }
+            }
+    """.trimIndent()
+
+    /**
      * One more page of a title's recommendations, and nothing else.
      *
      * The detail query's first page is fixed at twelve; this is the follow-up the
@@ -1258,6 +1296,9 @@ object GraphQLQueries {
             name
             isAnimationStudio
             favourites
+            # The viewer's own flag, so the studio page can draw a filled heart. A
+            # studio's favourite is the same mutation a title's is, with `studioId`.
+            isFavourite
             siteUrl
             media(page: ${'$'}page, perPage: ${'$'}perPage, sort: [START_DATE_DESC]) {
               nodes {
@@ -1393,6 +1434,14 @@ object GraphQLQueries {
         meanScore
         popularity
         favourites
+        # The viewer's own favourite state, for the title page's heart. Asked for
+        # here and nowhere else: it is per-account, so it has no business on a
+        # relation edge, a recommendation or a library node, and adding it there
+        # would pay for a viewer resolution on every node of a large list.
+        # `isFavouriteBlocked` keeps an unavailable action from being offered as an
+        # enabled one - the mutation would be rejected without saying why.
+        isFavourite
+        isFavouriteBlocked
         stats {
           scoreDistribution { score amount }
           statusDistribution { status amount }

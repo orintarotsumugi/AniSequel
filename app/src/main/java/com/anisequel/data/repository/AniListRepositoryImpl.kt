@@ -10,6 +10,7 @@ import com.anisequel.data.model.StaffProfile
 import com.anisequel.data.model.CharacterProfile
 import com.anisequel.data.model.EntityPreview
 import com.anisequel.data.model.EntityPreviewKey
+import com.anisequel.data.model.FavouriteSubject
 import com.anisequel.data.model.ActivityReply
 import com.anisequel.data.model.ActivityReplyWindow
 import com.anisequel.data.model.FollowRelationship
@@ -76,6 +77,7 @@ import com.anisequel.data.network.RequestCoalescer
 import com.anisequel.data.network.SystemNotices
 import com.anisequel.data.network.toAniListException
 import com.squareup.moshi.JsonDataException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -190,6 +192,9 @@ private const val ENTITY_BATCH_KEYS = GraphQLQueries.ENTITY_PREVIEW_PAGE_SIZE
 
 /** Logcat tag for the entity-preview batches, for the same reason as [COVER_LOG_TAG]. */
 private const val ENTITY_LOG_TAG = "AniSequelPreviews"
+
+/** Logcat tag for the heart's write: a confirmation that could not be cached. */
+private const val FAVOURITE_LOG_TAG = "AniSequelFavourites"
 
 /**
  * Logcat tag for refused inbox pages.
@@ -714,6 +719,20 @@ class AniListRepositoryImpl(
     private val _listMutationVersion = MutableStateFlow(0L)
 
     override val listMutationVersion: StateFlow<Long> = _listMutationVersion.asStateFlow()
+
+    /**
+     * The confirmed favourite flags of this session, keyed by media namespace.
+     *
+     * A separate map from [detailCache] because a reader of this one is asking "what
+     * did the last write say", while [detailCache] is asked "what does this title
+     * look like". They are published together, but only this one survives being
+     * applied twice: re-applying a flag to a node that already carries it is a
+     * no-op, which is what makes the store's collector idempotent.
+     */
+    private val _favouriteStates = MutableStateFlow<Map<MediaCoverKey, Boolean>>(emptyMap())
+
+    override val favouriteStates: StateFlow<Map<MediaCoverKey, Boolean>> =
+        _favouriteStates.asStateFlow()
 
     /**
      * The signed-in viewer's own profile, on a fixed window.
@@ -2262,6 +2281,209 @@ class AniListRepositoryImpl(
             }
 
     /**
+     * Favourites one title, or removes it, and repairs the two caches that carry the
+     * old answer.
+     *
+     * ## Why the new state comes from the caller
+     *
+     * `favourite` is the state the user asked for, and a successful call confirms
+     * it. The mutation's payload is a page of the viewer's favourite connections and
+     * is never read: a title added past that page's end is absent from it, so
+     * inferring the result from membership clears a heart that was just filled. That
+     * was the snap-back AniSync shipped and had to fix; the fix is to stop asking the
+     * payload a question it cannot answer.
+     *
+     * ## Why nothing is invalidated
+     *
+     * A favourite is not a list edit. [invalidateLists] would drop the viewer's whole
+     * list, the profile overview and every cached detail node to force a re-read of
+     * data this call did not change - and the re-read could arrive before AniList's
+     * own copy caught up, which is the read-after-write trap. Only the one node and
+     * one flag are touched.
+     *
+     * A failure changes nothing at all: the caller restores what it showed, and the
+     * caches keep the state the server still has.
+     */
+    override suspend fun setFavourite(
+        mediaId: Int,
+        mediaType: String?,
+        favourite: Boolean
+    ): Result<Unit> {
+        // `MANGA` decides the argument, and an absent type is read as anime - the
+        // same rule `namespaceKey` applies everywhere else. The title page only
+        // offers the control once the detail has supplied a type, so this is a guard
+        // for a caller that did not, not the normal path.
+        return favouriteAndPatch(favouriteSubject(mediaType), mediaId) {
+            patchFavourite(mediaId, mediaType, favourite)
+        }.publishFavourite(mediaType, mediaId, favourite)
+    }
+
+    /**
+     * Favourites a character, a creator or a studio, and repairs the profile cache.
+     *
+     * One mutation for all five subjects - AniList's `ToggleFavourite` takes whichever
+     * id it is given and rejects a call that names two - so [sendFavourite] is the one
+     * place the document is built, and the three callers differ only in what they do
+     * with the confirmation.
+     *
+     * A person's confirmed flag is written into [personProfileCache] because that is
+     * the copy the sheet is re-opened with: without it the next open inside the cache
+     * window draws the heart from before the write. A studio's node is held by its own
+     * ViewModel, which patches its own copy - this cache never holds one.
+     */
+    override suspend fun setEntityFavourite(
+        subject: FavouriteSubject,
+        id: Int,
+        favourite: Boolean
+    ): Result<Unit> = favouriteAndPatch(subject, id) {
+        patchEntityFavourite(subject, id, favourite)
+    }
+
+    /**
+     * One successful toggle, then whatever caches carry the old answer.
+     *
+     * ## Why the published flag is precise without knowing the namespaces
+     *
+     * The mutation is one document for five subjects, and this repository holds the
+     * response type for one of them: `ToggleFavouriteData`, never a `T`, because a
+     * title's payload is not what any caller reads. So the call is made for a
+     * `MediaNode`, a type that is certainly not `ToggleFavouriteData` and so pulls
+     * nothing out of the answer - the document already asks for no field of it -
+     * while a double that serves `toggleFavourite` can still record the request.
+     *
+     * ## Why a failed patch still succeeds
+     *
+     * The write reached AniList. A local snapshot that could not be rewritten means
+     * the next read refetches; reporting the whole toggle as failed would roll the
+     * heart back over a call that worked and send the reader to try again.
+     */
+    private suspend fun favouriteAndPatch(
+        subject: FavouriteSubject,
+        id: Int,
+        patch: suspend () -> Unit
+    ): Result<Unit> {
+        val sent = execute(
+            GraphQLRequest(
+                query = GraphQLQueries.toggleFavouriteQuery(subject),
+                variables = mapOf("mediaId" to id)
+            ),
+            apiService::toggleFavourite
+        ).map { }
+        if (sent.isSuccess) {
+            try {
+                patch()
+            } catch (cancellation: CancellationException) {
+                // A cancelled request is not a cache failure; swallowing it here would
+                // keep the coroutine alive after its scope was torn down.
+                throw cancellation
+            } catch (error: Exception) {
+                Log.w(FAVOURITE_LOG_TAG, "Could not rewrite a cached favourite flag", error)
+            }
+        }
+        return sent
+    }
+
+    /**
+     * The [MediaCoverKey] the stores hold a title's node by, from a caller's type.
+     *
+     * The caller's own type is the key - [MediaCoverKey] uppercases it - and a null
+     * falls back to [UNSPECIFIED_MEDIA_TYPE], which is the bucket `getMediaDetail`
+     * and [patchFavourite] use for a caller that did not know the type. The request
+     * still treats null as anime, through [favouriteSubject]; keying it as `ANIME`
+     * here would publish a flag under a key no untyped detail was ever stored under.
+     */
+    private fun favouriteNamespace(mediaType: String?, mediaId: Int): MediaCoverKey =
+        MediaCoverKey(mediaType ?: UNSPECIFIED_MEDIA_TYPE, mediaId)
+
+    /**
+     * [FavouriteSubject.MANGA] for a manga, [FavouriteSubject.ANIME] for everything
+     * else.
+     *
+     * The one place a caller's `mediaType` string becomes a mutation argument, so
+     * the cache key and the request cannot disagree about which namespace an
+     * untyped id belongs to.
+     */
+    private fun favouriteSubject(mediaType: String?): FavouriteSubject =
+        if (mediaType.equals(LIST_TYPE_MANGA, ignoreCase = true)) {
+            FavouriteSubject.MANGA
+        } else {
+            FavouriteSubject.ANIME
+        }
+
+    /**
+     * The flag a confirmed write put on this title, as the store's collector reads it.
+     *
+     * The namespace and the flag are both derived here, from the values the write
+     * already had, and published only once [sent] has succeeded. It used to be
+     * published from a lambda inside `onSuccess`, typed `Nothing` and therefore never
+     * run: the write reached AniList, the node received the flag, and every store
+     * kept the pre-write state.
+     */
+    private fun Result<Unit>.publishFavourite(
+        mediaType: String?,
+        mediaId: Int,
+        favourite: Boolean
+    ): Result<Unit> {
+        if (isSuccess) {
+            val key = favouriteNamespace(mediaType, mediaId)
+            _favouriteStates.update { it + (key to favourite) }
+        }
+        return this
+    }
+
+    /**
+     * Writes a confirmed person favourite into the cached profile.
+     *
+     * Only the two person subjects are cached here: a title's flag lives on its detail
+     * node ([patchFavourite] owns that one) and a studio's on its page's state. The
+     * knowledge is kept beside the cache rather than in one map per kind because the
+     * cache's key already carries the kind - `Character(1)` and `Staff(1)` are two
+     * different people.
+     */
+    private fun patchEntityFavourite(subject: FavouriteSubject, id: Int, favourite: Boolean) {
+        val key = when (subject) {
+            FavouriteSubject.CHARACTER -> PersonKind.CHARACTER to id
+            FavouriteSubject.STAFF -> PersonKind.STAFF to id
+            // A title and a studio are answered elsewhere; see this function's KDoc.
+            FavouriteSubject.ANIME, FavouriteSubject.MANGA, FavouriteSubject.STUDIO -> return
+        }
+        when (val cached = personProfileCache[key]) {
+            is CharacterProfile -> personProfileCache[key] = cached.copy(isFavourite = favourite)
+            is StaffProfile -> personProfileCache[key] = cached.copy(isFavourite = favourite)
+            // Evicted, or a profile no one has opened: the next read fetches it and
+            // AniList answers the flag the write just set.
+            else -> Unit
+        }
+    }
+
+    /**
+     * Writes one confirmed flag into the cache entry the page will be served from.
+     *
+     * The memory entry and its snapshot are both patched, keeping the original
+     * timestamp: the node's age has not changed, only one field that belongs to the
+     * viewer. Rewriting with a fresh stamp would extend the window of the title's
+     * *public* facts too, so a synopsis and a score would stop being refreshed
+     * because a heart was tapped.
+     */
+    private suspend fun patchFavourite(mediaId: Int, mediaType: String?, favourite: Boolean) {
+        val key = MediaCoverKey(mediaType ?: UNSPECIFIED_MEDIA_TYPE, mediaId)
+        detailCache[key]?.let { entry ->
+            val node = entry.node.copy(isFavourite = favourite)
+            detailCache[key] = CachedDetail(node, entry.storedAtMillis)
+            snapshots?.write(
+                SNAPSHOT_DETAIL,
+                snapshotKey(key),
+                MediaNode::class.java,
+                node,
+                entry.storedAtMillis
+            )
+        }
+        // Published even when the node is not cached: the sheet's own store may hold
+        // a node this cache has already evicted, and the flag is cheap to carry.
+        _favouriteStates.update { it + (key to favourite) }
+    }
+
+    /**
      * Keyed on whichever identifier the caller supplied, so the signed-in
      * profile and a scanned public one get separate entries - and so a
      * username that has been renamed cannot serve the old account's bio.
@@ -2957,6 +3179,11 @@ class AniListRepositoryImpl(
         followersCache.clear()
         followingCache.clear()
         friendsCache.clear()
+        // One account's favourite flags must not be applied to the next account's
+        // cached nodes. They are viewer-scoped data in exactly the same way the list
+        // is, and the store that folds them into its nodes outlives this clear.
+        _favouriteStates.value = emptyMap()
+
         // The friends feed and the inbox are viewer-only reads: both resolve from
         // the token rather than from an id in the URL, so unlike every cache
         // above their keys cannot keep two accounts apart on their own. Clearing

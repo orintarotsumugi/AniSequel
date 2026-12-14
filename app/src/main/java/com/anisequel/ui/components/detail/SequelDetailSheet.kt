@@ -1,5 +1,6 @@
 package com.anisequel.ui.components.detail
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
@@ -295,6 +296,35 @@ fun SequelDetailSheet(
     val quickEditState = remember(shownSubject.media.namespaceKey) {
         quickEditStates.getOrPut(shownSubject.media.namespaceKey) { NovaQuickEditState() }
     }
+    // The favourite, per title and for the life of this window. One instance shared
+    // by the hero and the docked bar: they are the same action on the same title, and
+    // a state per control is how one ends up filled while the other stays outlined.
+    // Keyed by namespace so a relation hop cannot carry a favourite across to a title
+    // the reader has not touched - `anime/1` and `manga/1` are different names.
+    val favouriteStates = remember { mutableMapOf<String, DetailFavouriteState>() }
+    val favouriteState = remember(shownSubject.media.namespaceKey) {
+        favouriteStates.getOrPut(shownSubject.media.namespaceKey) { DetailFavouriteState() }
+    }
+    // Only a session that can write gets the control. `canWriteToAniList` is the
+    // page's existing answer to that question, and the editor is the thing that can
+    // actually send the mutation - so both are required, and a demo or a read-only
+    // sheet gets no heart at all rather than a button that cannot write.
+    val favouriteWriter: EntryEditor? = entryEditor.takeIf { canWriteToAniList }
+    val toggleFavourite: (() -> Unit)? = favouriteWriter?.let { writer ->
+        {
+            favouriteState.toggle(
+                media = media,
+                editor = writer,
+                scope = scope,
+                onError = { message ->
+                    // The same feedback the rest of the app uses for a failed action
+                    // with nowhere on the page to put it: the heart has already
+                    // rolled back, so the message only has to say why.
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
     // Same namespace as the state above: a null-to-ANIME fill used to re-run
     // this load and overwrite whatever the reader had typed into My Entry.
     LaunchedEffect(shownSubject.media.namespaceKey, entryEditor) {
@@ -509,6 +539,9 @@ fun SequelDetailSheet(
             onEditEntry = entryEditor?.let { { entrySheet.onShowChange(true) } },
             editState = editState,
             quickEditState = quickEditState,
+            isFavourite = favouriteState.current(media),
+            isFavouriteBusy = favouriteState.isBusy,
+            onToggleFavourite = toggleFavourite,
             showAppearance = showAppearance,
             onShowAppearanceChange = { showAppearance = it },
             showComments = showComments,

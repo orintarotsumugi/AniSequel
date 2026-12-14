@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,11 +35,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.mediaCoverKey
@@ -47,6 +50,7 @@ import com.anisequel.data.model.detailFor
 import com.anisequel.data.model.withSummaryProgress
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.ReadingPositions
+import com.anisequel.ui.components.detail.info.FavouriteButton
 import com.anisequel.ui.components.openExternalUrl
 import com.anisequel.ui.components.rememberStudioReadingState
 import com.anisequel.ui.components.detail.AnimeDetailSubject
@@ -153,6 +157,21 @@ fun StudioScreen(
 
     val context = LocalContext.current
     val success = state as? StudioViewModel.StudioUiState.Success
+
+    // The studio's favourite, resolved the way a title page resolves one: the session's
+    // own answer once the reader has tapped it, otherwise the flag the query carried.
+    // Null is "not known" - the page is still loading - and draws a disabled heart
+    // rather than an empty one that would invite a write the reader did not mean.
+    val favouriteOverride by viewModel.isFavourite.collectAsStateWithLifecycle()
+    val favouriteBusy by viewModel.favouriteBusy.collectAsStateWithLifecycle()
+    val favouriteError by viewModel.favouriteError.collectAsStateWithLifecycle()
+    val favourite = favouriteOverride ?: success?.studio?.isFavourite
+    LaunchedEffect(favouriteError) {
+        favouriteError?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.clearFavouriteError()
+        }
+    }
     // Resumed where this studio was left. A studio page is a destination that can
     // be popped and pushed again, and `rememberSaveable` does not outlive the
     // destination - see `ReadingPositions` for why this is process memory.
@@ -264,40 +283,23 @@ fun StudioScreen(
                         }
                     },
                     actions = {
-                        IconButton(
-                            onClick = { wallLayout = false },
-                            modifier = Modifier
-                                .testTag("studio_layout_shelves")
-                                .bouncyPress(pressedScale = 0.9f)
-                        ) {
-                            Icon(
-                                imageVector = AppVectorIcons.List,
-                                contentDescription = "Shelf layout",
-                                tint = if (!wallLayout) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                        IconButton(
-                            onClick = { wallLayout = true },
-                            modifier = Modifier
-                                .testTag("studio_layout_wall")
-                                .bouncyPress(pressedScale = 0.9f)
-                        ) {
-                            Icon(
-                                imageVector = AppVectorIcons.ViewGrid,
-                                contentDescription = "Wall layout",
-                                tint = if (wallLayout) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                        IconButton(
-                            onClick = {
+                        // The bar's four actions live beside this composable rather than
+                        // inside it: the page's own body already branches on three states,
+                        // and the actions inside it put this function over the complexity
+                        // the static check allows. `onToggleFavourite` carries the session
+                        // gate - null means there is nothing to write with.
+                        StudioActions(
+                            wallLayout = wallLayout,
+                            onWallLayout = { wallLayout = it },
+                            isFavourite = favourite == true,
+                            isFavouriteBusy = favouriteBusy,
+                            isFavouriteEnabled = favourite != null,
+                            onToggleFavourite = if (entryEditor != null) {
+                                viewModel::toggleFavourite
+                            } else {
+                                null
+                            },
+                            onOpenAniList = {
                                 // `siteUrl` when AniList sent one, derived from the id
                                 // otherwise - the field is nullable, and a button that
                                 // silently does nothing is worse than a guessed URL the
@@ -306,16 +308,8 @@ fun StudioScreen(
                                     context,
                                     success?.studio?.siteUrl ?: "https://anilist.co/studio/$studioId"
                                 )
-                            },
-                            modifier = Modifier
-                                .testTag("studio_anilist_button")
-                                .bouncyPress(pressedScale = 0.9f)
-                        ) {
-                            Icon(
-                                imageVector = AppVectorIcons.OpenInBrowser,
-                                contentDescription = "Open on AniList"
-                            )
-                        }
+                            }
+                        )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface
@@ -470,4 +464,92 @@ fun StudioScreen(
     // where you walked in from, so a tap on the titles row leaves you one step
     // further along it rather than stacking a third window on top.
     profiles.Sheet { appearance -> selectMedia(appearance.toMediaNode()) }
+}
+
+/**
+ * The studio bar's actions: the heart, the two layouts, and AniList's own page.
+ *
+ * Split out of [StudioScreen] for the reason the page's shelves live in
+ * `StudioSections`: the body already branches on three load states, and these four
+ * controls added enough branches to take the screen past the complexity a static
+ * check allows. `RowScope` rather than a `Row` of its own, so the controls stay in the
+ * top bar's own row and inherit its arrangement.
+ */
+@Composable
+private fun RowScope.StudioActions(
+    wallLayout: Boolean,
+    onWallLayout: (Boolean) -> Unit,
+    isFavourite: Boolean,
+    isFavouriteBusy: Boolean,
+    isFavouriteEnabled: Boolean,
+    onToggleFavourite: (() -> Unit)?,
+    onOpenAniList: () -> Unit
+) {
+    // Only with a session to write with. Null here is a demo or a signed-out page: a
+    // studio is readable without an account, and a heart that can only fail is the
+    // dead control this page keeps out.
+    if (onToggleFavourite != null) {
+        FavouriteButton(
+            isFavourite = isFavourite,
+            isBusy = isFavouriteBusy,
+            enabled = isFavouriteEnabled && !isFavouriteBusy,
+            tint = MaterialTheme.colorScheme.onSurface,
+            onClick = onToggleFavourite,
+            modifier = Modifier.testTag("studio_favourite")
+        )
+    }
+    StudioLayoutButton(
+        icon = AppVectorIcons.List,
+        label = "Shelf layout",
+        selected = !wallLayout,
+        tag = "studio_layout_shelves"
+    ) {
+        onWallLayout(false)
+    }
+    StudioLayoutButton(
+        icon = AppVectorIcons.ViewGrid,
+        label = "Wall layout",
+        selected = wallLayout,
+        tag = "studio_layout_wall"
+    ) {
+        onWallLayout(true)
+    }
+    IconButton(
+        onClick = onOpenAniList,
+        modifier = Modifier
+            .testTag("studio_anilist_button")
+            .bouncyPress(pressedScale = 0.9f)
+    ) {
+        Icon(
+            imageVector = AppVectorIcons.OpenInBrowser,
+            contentDescription = "Open on AniList"
+        )
+    }
+}
+
+/** One of the two layout choices, tinted by whether it is the one in use. */
+@Composable
+private fun StudioLayoutButton(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .testTag(tag)
+            .bouncyPress(pressedScale = 0.9f)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+    }
 }

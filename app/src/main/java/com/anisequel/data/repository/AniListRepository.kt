@@ -7,6 +7,7 @@ import com.anisequel.data.model.ActivityReplyWindow
 import com.anisequel.data.model.CharacterProfile
 import com.anisequel.data.model.EntityPreview
 import com.anisequel.data.model.EntityPreviewKey
+import com.anisequel.data.model.FavouriteSubject
 import com.anisequel.data.model.FollowUser
 import com.anisequel.data.model.ProfileActivity
 import com.anisequel.data.model.MediaCover
@@ -299,6 +300,72 @@ interface AniListRepository {
     /** Removes the entry with this list-entry id from the viewer's list. */
     suspend fun deleteMediaListEntry(entryId: Int): Result<Unit> =
         unsupported("deleteMediaListEntry")
+
+    /**
+     * Adds ([favourite] true) or removes ([favourite] false) one title from the
+     * signed-in viewer's AniList favourites.
+     *
+     * ## What it returns, and what it deliberately does not
+     *
+     * `Unit`. The mutation's own `Favorites` payload is a paginated connection, and
+     * deciding the new state from membership in it is what makes a heart snap back:
+     * a title added when the account already has more than a page of favourites can
+     * be missing from the page the mutation returns, and the control would clear
+     * itself after a write that succeeded. The call's success is the confirmation,
+     * and the caller keeps the state it already showed.
+     *
+     * ## The argument the caller must get right
+     *
+     * [mediaType] chooses `animeId` or `mangaId`: AniList ids are not unique across
+     * the two namespaces, and a call that named both is rejected. An absent type is
+     * read as anime, which is the same rule [com.anisequel.data.model.namespaceKey]
+     * uses; the title page only offers the control once the detail has supplied a
+     * type, so this fallback is a guard rather than a normal path.
+     *
+     * The default is [unsupported] for the demo and for test doubles, so a demo
+     * session cannot pretend to have written to an account.
+     */
+    suspend fun setFavourite(
+        mediaId: Int,
+        mediaType: String?,
+        favourite: Boolean
+    ): Result<Unit> = unsupported("setFavourite")
+
+    /**
+     * Adds or removes a character, a creator or a studio from the viewer's favourites.
+     *
+     * The same AniList mutation as [setFavourite], with the argument [subject] names:
+     * `characterId`, `staffId` or `studioId`. It is a separate call rather than a
+     * wider [setFavourite] because the two write into different places - a title's
+     * flag lives on its detail node, a person's on their profile, a studio's on the
+     * page's own state - and a single signature would have to guess which.
+     *
+     * [id] is an AniList id in the subject's own namespace: `Character(1)` and
+     * `Staff(1)` are different people.
+     *
+     * Defaulted to [unsupported] so the demo and every test double keep compiling and
+     * cannot pretend to have written to an account.
+     */
+    suspend fun setEntityFavourite(
+        subject: FavouriteSubject,
+        id: Int,
+        favourite: Boolean
+    ): Result<Unit> = unsupported("setEntityFavourite")
+
+    /**
+     * The favourite flags written this session, keyed by media namespace.
+     *
+     * Published by the write rather than fetched: it exists so a screen that keeps
+     * its own copy of a detail node - `MediaDetailStore` does, and serves it to the
+     * next open - can apply a confirmed toggle without asking AniList again. A
+     * read-back would be the other half of the snap-back bug, because AniList can
+     * answer it from a copy that has not caught up with the write.
+     *
+     * Viewer-scoped, so [AniListRepositoryImpl.clearDetailCache] empties it with the
+     * rest of the session's data: one account's flags must not survive a sign-out.
+     */
+    val favouriteStates: StateFlow<Map<MediaCoverKey, Boolean>>
+        get() = NoFavouriteStates
 
     /**
      * Bio, list statistics and favourites for the profile screen.
@@ -646,7 +713,19 @@ interface AniListRepository {
      * identifying things the app holds, and a sign-out that left them on disk
      * would hand them to the next account signed in on this device.
      */
-    suspend fun clearDetailCache() {}
+    suspend fun clearDetailCache() {
+        favouriteStatesCleared()
+    }
+
+    /**
+     * Drops the flags a double publishes in [favouriteStates], if it publishes any.
+     *
+     * Separate from [favouriteStates] rather than derived from it: a test double that
+     * keeps its own flow can empty it by overriding one function, without
+     * reimplementing this interface's default-argument methods - which the
+     * `InvocationHandler` proxy other doubles are built on cannot answer.
+     */
+    fun favouriteStatesCleared() {}
 
     /**
      * Titles matching [query] anywhere in AniList's catalogue.
@@ -725,6 +804,15 @@ private fun unsupported(operation: String): Nothing =
  * restart on every frame of a title sheet.
  */
 private val IdleListMutations = MutableStateFlow(0L)
+
+/**
+ * The never-changing [AniListRepository.favouriteStates] a double gets.
+ *
+ * Shared for the same reason [IdleListMutations] is: a `get()` that allocated would
+ * hand each collection a different flow and restart it.
+ */
+private val NoFavouriteStates: StateFlow<Map<MediaCoverKey, Boolean>> =
+    MutableStateFlow(emptyMap())
 
 /**
  * How many titles one studio page asks for.

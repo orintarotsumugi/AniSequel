@@ -62,5 +62,26 @@ internal data class InfoPageArgs(
     /** Opens the recommendation screen seeded with [MediaNode.id]; null hides the action. */
     val onFindSimilar: ((MediaNode) -> Unit)? = null,
     /** Opens the poster studio for this title; null hides both entry points. */
-    val onOpenPoster: ((MediaNode) -> Unit)? = null
+    val onOpenPoster: ((MediaNode) -> Unit)? = null,
+    /**
+     * The viewer's favourite state for this title, as the page should draw it.
+     *
+     * Null means "not known yet": the detail answer carries `isFavourite`, and a
+     * summary node has not been asked. The page draws the heart disabled in that
+     * case rather than as an empty one, because a heart that says "not a favourite"
+     * about an unanswered question would invite a tap that favourites a title the
+     * reader already has.
+     *
+     * The sheet owns this value - it is the same value the docked bar and the hero
+     * read, and it survives the scroll between them - so a confirmed toggle cannot
+     * be shown by one control and not the other.
+     */
+    val isFavourite: Boolean? = null,
+    /** A favourite toggle is on the wire; the control refuses a second tap. */
+    val isFavouriteBusy: Boolean = false,
+    /**
+     * Writes the toggle to AniList. Null on a read-only or demo page, which removes
+     * the heart instead of drawing one that cannot write.
+     */
+    val onToggleFavourite: (() -> Unit)? = null
 )

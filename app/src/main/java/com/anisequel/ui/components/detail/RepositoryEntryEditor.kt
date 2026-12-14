@@ -68,4 +68,18 @@ class RepositoryEntryEditor(
 
     override suspend fun delete(entryId: Int): Result<Unit> =
         repository.deleteMediaListEntry(entryId)
+
+    /**
+     * The title page's heart.
+     *
+     * No post-write refresh, for the reason this class has none for a save: the
+     * repository patches the cached detail node and publishes the confirmed flag, so
+     * the store behind the page applies it and every screen holding that title agrees
+     * without a request.
+     */
+    override suspend fun setFavourite(
+        mediaId: Int,
+        mediaType: String?,
+        favourite: Boolean
+    ): Result<Unit> = repository.setFavourite(mediaId, mediaType, favourite)
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -36,6 +37,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,6 +61,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -147,6 +151,20 @@ internal fun NovaInfoHero(
     canWriteToAniList: Boolean,
     onOpenStudio: (Int, String?) -> Unit,
     onOpenPoster: (() -> Unit)? = null,
+    /**
+     * The viewer's favourite state for this title, and the write for it.
+     *
+     * `isFavourite` is nullable at the source (a detail still in flight has not
+     * been told) and arrives here already resolved by the page: [isFavouriteEnabled]
+     * is false while the answer is unknown, when AniList blocks favouriting the
+     * title, or when this session cannot write. Null [onToggleFavourite] is a
+     * read-only or demo page and removes the control entirely rather than drawing
+     * a heart that cannot do anything.
+     */
+    isFavourite: Boolean = false,
+    isFavouriteBusy: Boolean = false,
+    isFavouriteEnabled: Boolean = true,
+    onToggleFavourite: (() -> Unit)? = null,
     backdropSource: InfoBackdropSource,
     modifier: Modifier = Modifier
 ) {
@@ -299,6 +317,10 @@ internal fun NovaInfoHero(
 
         HeroTopControls(
             immersive = immersive,
+            isFavourite = isFavourite,
+            isFavouriteBusy = isFavouriteBusy,
+            isFavouriteEnabled = isFavouriteEnabled,
+            onToggleFavourite = onToggleFavourite,
             onClose = onClose,
             onSearch = { openExternalUrlOrCopy(context, webSearchUrl(media)) },
             onOpenAniList = { openExternalUrlOrCopy(context, media.pageUrl) },
@@ -355,20 +377,48 @@ internal fun NovaInfoHero(
 }
 
 
+/**
+ * The two controls over the artwork: the way out, and the group of actions.
+ *
+ * ## One material, two shapes
+ *
+ * The close control is a circle and the actions are a capsule, and both are cut
+ * from the same glass: [HERO_CHROME], [HERO_CHROME_BORDER] and 6dp of elevation,
+ * named once. They used to carry four slightly different values between them
+ * (0.42/0.16/8dp against 0.44/0.18/6dp), which read as two unrelated materials
+ * sharing a hero. The darker, more opaque alpha is also what keeps the icons
+ * legible over a white sky: the artwork is the one thing here that cannot be
+ * trusted to provide contrast.
+ *
+ * ## The favourite leads the capsule
+ *
+ * It is the only action in the group that changes the account, so it is the one a
+ * reader looks for first, and it sits at the leading edge where the eye lands. The
+ * other four keep their order and their behaviour.
+ *
+ * ## Narrow screens
+ *
+ * Five actions and four hairlines need 244dp, and the close control owns the other
+ * 72dp of the row. On a screen too narrow for both, the capsule keeps the heart and
+ * folds search, AniList, poster and appearance into an overflow menu rather than
+ * clipping a column off the end - the heart is never the action that is hidden,
+ * and no working action is removed. The threshold is computed from the actions this
+ * page actually has, because a read-only page has one fewer.
+ */
 @Composable
 private fun BoxScope.HeroTopControls(
     immersive: Boolean,
+    isFavourite: Boolean,
+    isFavouriteBusy: Boolean,
+    isFavouriteEnabled: Boolean,
+    onToggleFavourite: (() -> Unit)?,
     onClose: () -> Unit,
     onSearch: () -> Unit,
     onOpenAniList: () -> Unit,
     onOpenAppearance: (() -> Unit)?,
     onOpenPoster: (() -> Unit)?
 ) {
-    Surface(
-        shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.44f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-        shadowElevation = 6.dp,
+    Box(
         modifier = Modifier
             .align(Alignment.TopStart)
             .statusBarsPadding()
@@ -376,63 +426,231 @@ private fun BoxScope.HeroTopControls(
             .padding(12.dp)
             .testTag("nova_detail_back")
     ) {
-        HeroIconButton(
-            icon = AppVectorIcons.InfoClose,
-            label = "Close",
-            onClick = onClose
-        )
+        HeroChrome(shape = CircleShape) {
+            HeroIconButton(
+                icon = AppVectorIcons.InfoClose,
+                label = "Close",
+                onClick = onClose
+            )
+        }
     }
 
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .align(Alignment.TopEnd)
             .statusBarsPadding()
             .immersiveDisplayInsets(immersive)
             .padding(12.dp)
     ) {
-        // The same glass as the back control across the top: one alpha, one
-        // hairline, one elevation. The two containers wore near-identical but
-        // different values (0.42/0.16/8dp against 0.44/0.18/6dp), which read
-        // as two unrelated materials sharing a hero rather than one set of
-        // controls over the artwork - and over a bright banner the lighter
-        // pill was also the harder of the two to read.
-        Surface(
-            shape = ExpressiveShapes.pill,
-            color = Color.Black.copy(alpha = 0.44f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-            shadowElevation = 6.dp,
-            modifier = Modifier.testTag("nova_detail_hero_actions")
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HeroIconButton(
-                    icon = AppVectorIcons.Search,
-                    label = "Search the web",
-                    onClick = onSearch
-                )
-                HeroDivider()
-                HeroIconButton(
-                    icon = AppVectorIcons.OpenInBrowser,
-                    label = "Open on AniList",
-                    onClick = onOpenAniList
-                )
-                if (onOpenPoster != null) {
-                    HeroDivider()
+        val actions = listOfNotNull(
+            onToggleFavourite,
+            onSearch,
+            onOpenAniList,
+            onOpenPoster,
+            onOpenAppearance
+        ).size
+        // 48dp per action, a 1dp hairline between each pair, and 72dp for the
+        // close control including its padding and the gap beside it.
+        val needed = actions * 48 + (actions - 1).coerceAtLeast(0) + HERO_CLOSE_RESERVE
+        if (maxWidth < needed.dp) {
+            HeroCompactActions(
+                isFavourite = isFavourite,
+                isFavouriteBusy = isFavouriteBusy,
+                isFavouriteEnabled = isFavouriteEnabled,
+                onToggleFavourite = onToggleFavourite,
+                onSearch = onSearch,
+                onOpenAniList = onOpenAniList,
+                onOpenAppearance = onOpenAppearance,
+                onOpenPoster = onOpenPoster
+            )
+        } else {
+            HeroChrome(
+                shape = ExpressiveShapes.pill,
+                modifier = Modifier.testTag("nova_detail_hero_actions")
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onToggleFavourite != null) {
+                        HeroFavourite(
+                            isFavourite = isFavourite,
+                            isBusy = isFavouriteBusy,
+                            enabled = isFavouriteEnabled,
+                            onClick = onToggleFavourite
+                        )
+                        HeroDivider(Color.White)
+                    }
                     HeroIconButton(
-                        icon = AppVectorIcons.Export,
-                        label = "Create a poster",
-                        onClick = onOpenPoster
+                        icon = AppVectorIcons.Search,
+                        label = "Search the web",
+                        onClick = onSearch
                     )
-                }
-                if (onOpenAppearance != null) {
-                    HeroDivider()
+                    HeroDivider(Color.White)
                     HeroIconButton(
-                        icon = AppVectorIcons.SectionAppearance,
-                        label = "Page appearance",
-                        onClick = onOpenAppearance
+                        icon = AppVectorIcons.OpenInBrowser,
+                        label = "Open on AniList",
+                        onClick = onOpenAniList
                     )
+                    if (onOpenPoster != null) {
+                        HeroDivider(Color.White)
+                        HeroIconButton(
+                            icon = AppVectorIcons.Export,
+                            label = "Create a poster",
+                            onClick = onOpenPoster
+                        )
+                    }
+                    if (onOpenAppearance != null) {
+                        HeroDivider(Color.White)
+                        HeroIconButton(
+                            icon = AppVectorIcons.SectionAppearance,
+                            label = "Page appearance",
+                            onClick = onOpenAppearance
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * The same capsule with the secondary actions behind a menu.
+ *
+ * The heart keeps its own slot: on the screens this exists for, a title page that
+ * hid its favourite action behind a menu would be a worse answer than the one the
+ * reader came from.
+ */
+@Composable
+private fun HeroCompactActions(
+    isFavourite: Boolean,
+    isFavouriteBusy: Boolean,
+    isFavouriteEnabled: Boolean,
+    onToggleFavourite: (() -> Unit)?,
+    onSearch: () -> Unit,
+    onOpenAniList: () -> Unit,
+    onOpenAppearance: (() -> Unit)?,
+    onOpenPoster: (() -> Unit)?
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    HeroChrome(
+        shape = ExpressiveShapes.pill,
+        modifier = Modifier.testTag("nova_detail_hero_actions")
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onToggleFavourite != null) {
+                HeroFavourite(
+                    isFavourite = isFavourite,
+                    isBusy = isFavouriteBusy,
+                    enabled = isFavouriteEnabled,
+                    onClick = onToggleFavourite
+                )
+                HeroDivider(Color.White)
+            }
+            Box {
+                HeroIconButton(
+                    icon = AppVectorIcons.ActivityManage,
+                    label = "More actions",
+                    onClick = { menuOpen = true }
+                )
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    HeroOverflowItem(
+                        label = "Search the web",
+                        icon = AppVectorIcons.Search,
+                        onClick = onSearch,
+                        onDismiss = { menuOpen = false }
+                    )
+                    HeroOverflowItem(
+                        label = "Open on AniList",
+                        icon = AppVectorIcons.OpenInBrowser,
+                        onClick = onOpenAniList,
+                        onDismiss = { menuOpen = false }
+                    )
+                    if (onOpenPoster != null) {
+                        HeroOverflowItem(
+                            label = "Create a poster",
+                            icon = AppVectorIcons.Export,
+                            onClick = onOpenPoster,
+                            onDismiss = { menuOpen = false }
+                        )
+                    }
+                    if (onOpenAppearance != null) {
+                        HeroOverflowItem(
+                            label = "Page appearance",
+                            icon = AppVectorIcons.SectionAppearance,
+                            onClick = onOpenAppearance,
+                            onDismiss = { menuOpen = false }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroOverflowItem(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    DropdownMenuItem(
+        text = { Text(text = label, style = MaterialTheme.typography.bodyLarge) },
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+        },
+        onClick = {
+            // Dismissed before the action runs, so a menu closing over a new page
+            // (the poster studio, the appearance editor) cannot be left open
+            // behind it.
+            onDismiss()
+            onClick()
+        }
+    )
+}
+
+/** The hero's favourite, on the shared glass. */
+@Composable
+private fun HeroFavourite(
+    isFavourite: Boolean,
+    isBusy: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    FavouriteButton(
+        isFavourite = isFavourite,
+        isBusy = isBusy,
+        enabled = enabled,
+        tint = Color.White,
+        onClick = onClick,
+        // The disc is what carries the state over arbitrary artwork: the heart is
+        // drawn in `onPrimary` on an accent circle, a contrast pair Material
+        // builds, so a filled heart cannot disappear into a bright banner.
+        activeDisc = true,
+        modifier = Modifier.testTag("nova_detail_hero_favourite")
+    )
+}
+
+/** One container of the hero's glass, so both controls are the same material. */
+@Composable
+private fun HeroChrome(
+    shape: androidx.compose.ui.graphics.Shape,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        shape = shape,
+        color = HERO_CHROME,
+        border = BorderStroke(1.dp, HERO_CHROME_BORDER),
+        shadowElevation = 6.dp,
+        modifier = modifier
+    ) {
+        content()
     }
 }
 
@@ -777,16 +995,17 @@ private fun BoxScope.HeroCopyConfirmation(visible: Boolean) {
     }
 }
 
-/** The hairline between two actions in a glass capsule. */
-@Composable
-private fun HeroDivider() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(22.dp)
-            .background(Color.White.copy(alpha = 0.18f))
-    )
-}
+/** The glass the hero's two controls are cut from. */
+private val HERO_CHROME = Color.Black.copy(alpha = 0.5f)
+
+/** One hairline for the glass, at the alpha both controls read the same through. */
+private val HERO_CHROME_BORDER = Color.White.copy(alpha = 0.22f)
+
+/**
+ * Width the close control claims from the same row as the action capsule: its own
+ * 48dp target, the 12dp of padding around it and a 12dp gap beside the capsule.
+ */
+private const val HERO_CLOSE_RESERVE = 72
 
 /**
  * Tall enough for a 116x174 poster, a three-line title at 200% type and the entry

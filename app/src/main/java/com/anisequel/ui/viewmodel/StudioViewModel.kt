@@ -3,6 +3,7 @@ package com.anisequel.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.anisequel.data.model.FavouriteSubject
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.StudioNode
 import com.anisequel.data.repository.AniListRepository
@@ -79,6 +80,65 @@ class StudioViewModel(
     // opened from a filmography a second cache beside the Library's and the
     // profile's - two answers to "what is this title". The navigation owns the one
     // store and passes it to the screen; see `MediaDetailHost`.
+
+    /**
+     * The favourite the reader asked for this session, or null for "ask the studio".
+     *
+     * An override beside [state] rather than a field on the node, because the node is
+     * replaced wholesale by the next page of the filmography - every append publishes a
+     * new [StudioUiState.Success] carrying the studio it was fetched with - and a flag
+     * written into it would be lost by a scroll. The screen resolves
+     * `isFavourite ?: studio.isFavourite`, the same precedence the title page uses.
+     */
+    private val _favourite = MutableStateFlow<Boolean?>(null)
+    val isFavourite: StateFlow<Boolean?> = _favourite.asStateFlow()
+
+    private val _favouriteBusy = MutableStateFlow(false)
+    /** True while this studio's favourite is on the wire; the heart is not tappable. */
+    val favouriteBusy: StateFlow<Boolean> = _favouriteBusy.asStateFlow()
+
+    private val _favouriteError = MutableStateFlow<String?>(null)
+    /** Why the last favourite failed, for the screen's toast; null when there is none. */
+    val favouriteError: StateFlow<String?> = _favouriteError.asStateFlow()
+
+    /** Clears [favouriteError] once the screen has shown it. */
+    fun clearFavouriteError() {
+        _favouriteError.value = null
+    }
+
+    /**
+     * Favourites this studio, or removes it, on the title page's optimistic rule.
+     *
+     * The new state is shown before the request and put back on failure, and a second
+     * tap is dropped while one is out - two requests for one press would toggle twice
+     * on the server and leave the reader looking at the state they asked *not* for.
+     * Nothing is refetched: the studio's counts and shelves do not depend on this flag.
+     */
+    fun toggleFavourite() {
+        if (_favouriteBusy.value) return
+        val known = _favourite.value
+            ?: (_state.value as? StudioUiState.Success)?.studio?.isFavourite
+            ?: return
+        val target = !known
+        _favourite.value = target
+        _favouriteBusy.value = true
+        viewModelScope.launch {
+            // `finally` so a cancelled scope cannot leave the heart dimmed forever.
+            try {
+                aniListRepository
+                    .setEntityFavourite(FavouriteSubject.STUDIO, studioId, target)
+                    .onFailure { failure ->
+                        // Back to the studio's own answer rather than the previous value:
+                        // a page that landed during the request is the newer truth.
+                        _favourite.value = null
+                        _favouriteError.value =
+                            failure.message ?: "Could not update your AniList favourites."
+                    }
+            } finally {
+                _favouriteBusy.value = false
+            }
+        }
+    }
 
     private var loadJob: Job? = null
     private var nextPage = 1

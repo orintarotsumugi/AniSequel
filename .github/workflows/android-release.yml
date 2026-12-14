@@ -596,10 +596,47 @@ jobs:
           # second has to re-run both compilers before R8 even starts. Passing the
           # resolved version here means the build step inherits this one's
           # compiled release classes instead of rebuilding them.
+          # Closed from a trap, not after the call: `bash -e` leaves the block on the
+          # failing command, so a red test run left this group open and the log folded
+          # everything after it - including the failing test's own name.
+          trap 'echo "::endgroup::"' EXIT
           ./gradlew test --stacktrace ${GRADLE_PROFILE:+"$GRADLE_PROFILE"} \
             -PanisequelVersionCode="${{ github.run_number }}" \
             -PanisequelVersionName="${{ steps.version.outputs.version_name }}"
-          echo "::endgroup::"
+
+      # The check run's only failure annotation is "Process completed with exit code
+      # 1", and the job log needs admin rights to download - so a red test step said
+      # nothing about *which* test failed to anyone reading the pull request from an
+      # API or a phone. The JUnit XML already names the class and the assertion;
+      # an `::error` annotation puts both on the check run, where they can be read.
+      - name: Name the tests that failed
+        if: failure()
+        run: |
+          # An array rather than an unquoted `$(find ...)`: word splitting is
+          # what the loop wants and what shellcheck refuses, and this step has to
+          # pass actionlint before it can report anything.
+          shopt -s nullglob
+          reports=(app/build/test-results/*/*.xml)
+          if [ ${#reports[@]} -eq 0 ]; then
+            echo "::error title=No test reports::the test task failed before any test ran - read the log"
+            exit 0
+          fi
+          for report in "${reports[@]}"; do
+            if grep -qE '<failure|<error' "$report"; then
+              echo "::error title=Failed test class::$(basename "$report" .xml)"
+            fi
+          done
+          # The first line of each assertion is the failure; the rest is a stack
+          # trace that belongs in the log, not in a check annotation.
+          #
+          # `|| true`: `grep` answers 1 when nothing matched, and this step runs
+          # under the runner's `bash -e`. The last report of a class that failed by
+          # throwing - no `<failure message=...>` anywhere - made the step red on its
+          # own, which is the one failure it must never report.
+          { grep -hoE '<failure message="[^"]{0,240}' "${reports[@]}" \
+            | sed 's/^<failure message="//' \
+            | sed 's/^/::error title=Assertion ::/' \
+            | head -20; } || true
 
       - name: Build APK for Review or Release
         env:

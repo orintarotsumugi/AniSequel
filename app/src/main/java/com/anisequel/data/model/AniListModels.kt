@@ -425,7 +425,31 @@ data class MediaNode(
      * is only ever parsed from the detail query, which selects the few fields the
      * row draws.
      */
-    val recommendations: MediaRecommendationConnection? = null
+    val recommendations: MediaRecommendationConnection? = null,
+    /**
+     * Whether the **signed-in viewer** has this title in their favourites.
+     *
+     * Deliberately nullable, and deliberately not defaulted to `false`: a media
+     * node built from the list query, a relation edge or a cached summary was
+     * never asked for this field, and "nobody asked" is not "not a favourite".
+     * The title page draws its heart only when this is non-null, so an unknown
+     * state cannot be shown as an empty one and the toggle cannot invert the
+     * wrong value.
+     *
+     * Viewer-scoped, unlike [favourites] (how many accounts have it). It is
+     * requested by the detail query only - see `MEDIA_DETAIL_FIELDS` - because it
+     * is the one field on this node whose answer is per-account.
+     */
+    val isFavourite: Boolean? = null,
+    /**
+     * AniList's refusal flag for this title's favourite action (adult content on a
+     * restricted session, for example).
+     *
+     * Null or false means the toggle may be offered. When it is true the heart is
+     * drawn disabled rather than sent and rejected: the failure would look like a
+     * network problem and change nothing.
+     */
+    val isFavouriteBlocked: Boolean? = null
 ) {
     /**
      * Overlay of the lazily-fetched detail onto this node.
@@ -488,6 +512,12 @@ data class MediaNode(
         rankings = detail.rankings ?: rankings,
         tags = detail.tags ?: tags,
         isAdult = isAdult || detail.isAdult,
+        // Viewer state, and the detail answer is the only source that carries it:
+        // a summary's null must not erase a flag the sheet already has (a relation
+        // hop re-merges the page it came from), and an unknown flag stays unknown
+        // rather than being read as "not a favourite".
+        isFavourite = detail.isFavourite ?: isFavourite,
+        isFavouriteBlocked = detail.isFavouriteBlocked ?: isFavouriteBlocked,
         characters = detail.characters ?: characters,
         staff = detail.staff ?: staff,
         relations = detail.relations ?: relations,
@@ -652,6 +682,14 @@ data class StudioNode(
     val isAnimationStudio: Boolean? = null,
     /** How many AniList users have this studio in their favourites. Studio page only. */
     val favourites: Int? = null,
+    /**
+     * Whether the signed-in viewer has this studio in their favourites.
+     *
+     * Viewer-scoped, unlike [favourites], and requested by the studio query alone.
+     * Null means the answer is unknown - a summary node, or a session that cannot
+     * write - and the page draws the heart disabled rather than as an empty one.
+     */
+    val isFavourite: Boolean? = null,
     val siteUrl: String? = null,
     /**
      * One page of this studio's work, newest first.
@@ -980,6 +1018,31 @@ data class SimpleMediaListEntry(
 @JsonClass(generateAdapter = true)
 data class SaveMediaListEntryData(
     @Json(name = "SaveMediaListEntry") val entry: SimpleMediaListEntry?
+)
+
+/**
+ * The answer to `ToggleFavourite`.
+ *
+ * The mutation's real payload is a `Favorites` object holding the viewer's
+ * favourite **connections**, and it is not read here on purpose. AniList's
+ * connections are paginated and the mutation returns a page of them; deriving
+ * "is this title now a favourite" from membership in that page is how a heart
+ * snaps back to empty after a successful add (a title added past the page's tail
+ * is absent from the answer). The document therefore asks for `__typename` only -
+ * a meta field, so no connection is fetched - and the caller treats a successful
+ * call as confirmation of the toggle it sent.
+ *
+ * `__typename` is read only to force Moshi to parse a non-empty object; the value
+ * itself is unused.
+ */
+@JsonClass(generateAdapter = true)
+data class ToggleFavouriteData(
+    @Json(name = "ToggleFavourite") val favourite: ToggleFavouritePayload? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ToggleFavouritePayload(
+    @Json(name = "__typename") val typeName: String? = null
 )
 
 @JsonClass(generateAdapter = true)
