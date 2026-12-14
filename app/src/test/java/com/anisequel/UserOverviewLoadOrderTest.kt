@@ -369,6 +369,57 @@ class UserOverviewLoadOrderTest {
         }
 
     /**
+     * The page pull must keep a borrowed list that was still downloading.
+     *
+     * The Library tab's own lazy fetch and the pull's page refresh are two
+     * different jobs. `refresh()` cancels the list job in flight - its answer
+     * would be published over the newer page - and the load then asks for the
+     * list only when it already holds one or when an error is on screen. A
+     * download that was still running is neither: it has no list yet and no
+     * error to show, so the pull *cancelled the only request for that list and
+     * never sent another*. The borrowed Library then sat on the "counting"
+     * flag with nothing counting, and the only thing that asked again was
+     * leaving the tab and coming back.
+     *
+     * The assertion is made on the request count rather than on the spinner,
+     * because the spinner is a consequence: a fix that only cleared
+     * `isLibraryLoading` would leave an empty grid claiming the person tracks
+     * nothing.
+     */
+    @Test
+    fun `a pull during a borrowed profile's first list download keeps the list`() =
+        runTest(testDispatcher) {
+            val gate = CompletableDeferred<Unit>()
+            val repository = GatedListRepository(listGate = gate)
+            val viewModel = UserOverviewViewModel(repository, userId = 1, isOwnProfile = false)
+            advanceUntilIdle()
+
+            // The borrowed Library tab opens: the list fetch is suspended here.
+            viewModel.loadAnimeLibrary()
+            advanceUntilIdle()
+            assertEquals(1, repository.listCalls)
+
+            // The reader pulls while that download is still running.
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertEquals(
+                "the pull cancels the download, so it has to ask for the list itself",
+                2,
+                repository.listCalls
+            )
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            val settled = viewModel.uiState.value as UserOverviewUiState.Success
+            assertFalse(
+                "a list nobody is fetching any more must not read as still counting",
+                settled.isLibraryLoading
+            )
+            assertEquals(11, settled.libraryAnime.single().media.id)
+        }
+
+    /**
      * A failed manga fetch must be distinguishable from an empty manga list.
      *
      * `loadMangaLibrary` used to `onFailure = { }`, which left `mangaLibrary`
