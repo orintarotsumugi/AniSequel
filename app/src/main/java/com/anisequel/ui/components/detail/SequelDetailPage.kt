@@ -1,11 +1,9 @@
 package com.anisequel.ui.components.detail
 
 import android.os.SystemClock
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clipToBounds
@@ -39,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -180,6 +179,13 @@ internal fun SequelDetailPage(
         immersive = immersive,
         navigationInset = navigationInset
     )
+    val pageStateHolder = rememberSaveableStateHolder()
+    val visibleTab = when {
+        showEntrySheet -> DetailPageTab.INFO
+        showWatchOrder && watchOrderEnabled -> DetailPageTab.WATCH_ORDER
+        showComments && commentsStore != null -> DetailPageTab.COMMENTS
+        else -> DetailPageTab.INFO
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -190,78 +196,77 @@ internal fun SequelDetailPage(
         val containerHeightPx = with(density) { maxHeight.toPx() }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            InfoPageHost(
-                args = InfoPageArgs(
-                    subject = subject,
-                    isDetailLoading = isDetailLoading,
-                    isFriendsLoading = isFriendsLoading,
-                    canWriteToAniList = canWriteToAniList,
-                    holdDurationSeconds = holdDurationSeconds,
-                    swipeEnabled = swipeEnabled,
-                    onAddToPlanning = onAddToPlanning,
-                    onAddToWatching = onAddToWatching,
-                    quickAddStatus = quickAddStatus,
-                    friends = friends,
-                    onAddMediaToPlanning = onAddMediaToPlanning,
-                    onAddMediaToWatching = onAddMediaToWatching,
-                    editState = editState,
-                    quickEditState = quickEditState,
-                    onClose = onDismiss,
-                    onOpenMedia = onOpenMedia,
-                    onOpenStudio = onOpenStudio,
-                    onOpenCharacter = onOpenCharacter,
-                    onOpenStaff = onOpenStaff,
-                    onEditEntry = onEditEntry,
-                    onFindSimilar = onFindSimilar,
-                    onOpenPoster = onOpenPoster
-                ),
-                onOpenAppearance = { onShowAppearanceChange(true) },
-                modifier = Modifier.fillMaxSize(),
-                listState = infoListState,
-                bottomContentPadding = navClearance,
-                infoBackdropSource = themeSettings.infoBackdropSource,
-                infoBackdropBlur = themeSettings.infoBackdropBlur,
-                infoBackdropTint = themeSettings.infoBackdropTint,
-                showInfoWatchTime = themeSettings.showInfoWatchTime
-            )
+            AnimatedContent(
+                targetState = visibleTab,
+                transitionSpec = { detailTabTransition() },
+                label = "detail_tab_transition",
+                modifier = Modifier.fillMaxSize()
+            ) { tab ->
+                // AnimatedContent removes a page after it leaves. Preserve its
+                // saveable disclosures and drafts under the title/tab pair so a
+                // return does not rebuild a different-looking copy of that page.
+                pageStateHolder.SaveableStateProvider("${media.namespaceKey}:${tab.name}") {
+                    when (tab) {
+                        DetailPageTab.INFO -> InfoPageHost(
+                            args = InfoPageArgs(
+                                subject = subject,
+                                isDetailLoading = isDetailLoading,
+                                isFriendsLoading = isFriendsLoading,
+                                canWriteToAniList = canWriteToAniList,
+                                holdDurationSeconds = holdDurationSeconds,
+                                swipeEnabled = swipeEnabled,
+                                onAddToPlanning = onAddToPlanning,
+                                onAddToWatching = onAddToWatching,
+                                quickAddStatus = quickAddStatus,
+                                friends = friends,
+                                onAddMediaToPlanning = onAddMediaToPlanning,
+                                onAddMediaToWatching = onAddMediaToWatching,
+                                editState = editState,
+                                quickEditState = quickEditState,
+                                onClose = onDismiss,
+                                onOpenMedia = onOpenMedia,
+                                onOpenStudio = onOpenStudio,
+                                onOpenCharacter = onOpenCharacter,
+                                onOpenStaff = onOpenStaff,
+                                onEditEntry = onEditEntry,
+                                onFindSimilar = onFindSimilar,
+                                onOpenPoster = onOpenPoster
+                            ),
+                            onOpenAppearance = { onShowAppearanceChange(true) },
+                            modifier = Modifier.fillMaxSize(),
+                            listState = infoListState,
+                            bottomContentPadding = navClearance,
+                            infoBackdropSource = themeSettings.infoBackdropSource,
+                            infoBackdropBlur = themeSettings.infoBackdropBlur,
+                            infoBackdropTint = themeSettings.infoBackdropTint,
+                            showInfoWatchTime = themeSettings.showInfoWatchTime
+                        )
 
-            AnimatedVisibility(
-                visible = showWatchOrder && watchOrderEnabled,
-                enter = fadeIn(ExpressiveMotion.FastEffects),
-                exit = fadeOut(ExpressiveMotion.FastEffects)
-            ) {
-                com.anisequel.ui.components.detail.info.WatchOrderPage(
-                    subject = media,
-                    // Opening an entry replaces this sheet's subject, the
-                    // relation hop. The order page closes first: keyed to the
-                    // old title, it would otherwise survive the hop and draw
-                    // the previous franchise over the new title's page.
-                    onOpenMedia = { node ->
-                        onShowWatchOrderChange(false)
-                        onOpenMedia(node)
-                    },
-                    onClose = { onShowWatchOrderChange(false) },
-                    entryEditor = entryEditor,
-                    immersive = immersive,
-                    bottomContentPadding = navClearance,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+                        DetailPageTab.WATCH_ORDER ->
+                            com.anisequel.ui.components.detail.info.WatchOrderPage(
+                                subject = media,
+                                // The destination is title-scoped. Let the new title
+                                // choose its own default tab while this one keeps its
+                                // Watch Order selection for the return trip.
+                                onOpenMedia = onOpenMedia,
+                                onClose = { onShowWatchOrderChange(false) },
+                                entryEditor = entryEditor,
+                                immersive = immersive,
+                                bottomContentPadding = navClearance,
+                                modifier = Modifier.fillMaxSize()
+                            )
 
-            AnimatedVisibility(
-                visible = showComments,
-                enter = fadeIn(ExpressiveMotion.FastEffects),
-                exit = fadeOut(ExpressiveMotion.FastEffects)
-            ) {
-                MediaCommentsPage(
-                    store = commentsStore,
-                    mediaTitle = media.displayName,
-                    immersive = immersive,
-                    bottomContentPadding = navClearance,
-                    onClose = { onShowCommentsChange(false) },
-                    listState = commentsListState,
-                    modifier = Modifier.fillMaxSize()
-                )
+                        DetailPageTab.COMMENTS -> MediaCommentsPage(
+                            store = commentsStore,
+                            mediaTitle = media.displayName,
+                            immersive = immersive,
+                            bottomContentPadding = navClearance,
+                            onClose = { onShowCommentsChange(false) },
+                            listState = commentsListState,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
             }
 
             SequelDetailDock(

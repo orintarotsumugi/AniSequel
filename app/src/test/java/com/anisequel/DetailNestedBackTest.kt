@@ -116,19 +116,59 @@ class DetailNestedBackTest {
     }
 
     @Test
-    fun `the Comments layer is keyed to the page it covers`() {
+    fun `the selected detail page is remembered for every title`() {
+        val watchOrder = page
+            .substringAfter("DetailPageTab.WATCH_ORDER ->")
+            .substringBefore("DetailPageTab.COMMENTS ->")
+        val openRelation = watchOrder
+            .substringAfter("onOpenMedia = onOpenMedia")
+            .substringBefore("onClose =")
         assertTrue(
-            "the Comments layer follows the host's subject instead of the page the " +
-                "dialog is drawing, so a relation can carry it onto the next title:\n$sheet",
-            sheet.contains(
-                "var showComments by rememberSaveable(shownSubject.media.namespaceKey)"
-            )
+            "tab selection is not held in a per-title state map:\n$sheet",
+            sheet.contains("remember { DetailPageTabMemory() }")
         )
-        assertFalse(
-            "the Comments layer is keyed to the host prop again:\n$sheet",
-            sheet.contains(
-                "var showComments by rememberSaveable(subject.media.namespaceKey)"
-            )
+        assertTrue(
+            "the current detail page is not selected from the drawn title's namespace:\n$sheet",
+            sheet.contains("selectedFor(shownSubject.media.namespaceKey)")
+        )
+        assertTrue(
+            "selecting Comments does not save it for the drawn title:\n$sheet",
+            sheet.contains("detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.COMMENTS)")
+        )
+        assertTrue(
+            "selecting Watch Order does not save it for the drawn title:\n$sheet",
+            sheet.contains("detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.WATCH_ORDER)")
+        )
+        assertTrue(
+            "the Watch Order relation hop clears the old title's saved tab:\n$openRelation",
+            watchOrder.contains("onOpenMedia = onOpenMedia") &&
+                !openRelation.contains("onShowWatchOrderChange(false)")
+        )
+    }
+
+    @Test
+    fun `detail tabs animate directionally and retain saveable state by title`() {
+        val transitions = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/detail/DetailPageTransitions.kt"
+        ).readText().replace(Regex("""/\*[\s\S]*?\*/"""), "")
+
+        assertTrue(
+            "the page swap has no directional animated-content transition:\n$page",
+            page.contains("targetState = visibleTab") && page.contains("detailTabTransition()")
+        )
+        assertTrue(
+            "each title and tab needs its own saved Compose state:\n$page",
+            page.contains("SaveableStateProvider(\"\${media.namespaceKey}:\${tab.name}\")")
+        )
+        assertTrue(
+            "tab movement must follow the app's shared fast motion tokens:\n$transitions",
+            transitions.contains("ExpressiveMotion.FastSpatialOffset") &&
+                transitions.contains("ExpressiveMotion.FastEffects")
+        )
+        assertTrue(
+            "the full-screen lists must not animate their measured height:\n$transitions",
+            transitions.contains("(enter togetherWith exit).using(null)")
         )
     }
 
