@@ -20,6 +20,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -186,10 +188,35 @@ internal fun TierExportSheet(
     // host's latest callback through its own updated state. See
     // `rememberSheetDismissal`.
     val sheetState = rememberFullHeightSheetState()
-    val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
-    val session = remember(request) {
-        TierExportSession(context, scope, request) { dismissSheet() }
+    // A dismissal attempted while an export is running parks instead of being
+    // honoured or swallowed: a swipe has already hidden the sheet by the time
+    // `onDismissRequest` fires, so the old `if (!busy)` guard left a composed-
+    // but-hidden sheet whose failure error nobody could ever see again (the
+    // host boolean was already true, so Export could not re-open it). On
+    // failure the sheet re-shows itself with its error; on success the
+    // session's own dismissal below reports and unmounts as before.
+    var dismissBlocked by remember { mutableStateOf(false) }
+    // The session is remembered below and captures `dismissSheet`, so the
+    // dismissal callback cannot read it directly; it reads the holder instead,
+    // kept current by the SideEffect under the session.
+    val sessionHolder = remember { mutableStateOf<TierExportSession?>(null) }
+    val dismissSheet = rememberSheetDismissal(sheetState) {
+        if (sessionHolder.value?.busy != true) onDismiss() else dismissBlocked = true
     }
+    val session = remember(request) {
+        TierExportSession(
+            context = context,
+            scope = scope,
+            request = request,
+            onFailure = {
+                if (dismissBlocked) {
+                    dismissBlocked = false
+                    scope.launch { sheetState.show() }
+                }
+            }
+        ) { dismissSheet() }
+    }
+    SideEffect { sessionHolder.value = session }
     // Placements whose title is no longer in the library are still in the
     // assignment so the board can keep the slot, but the exporter drops them -
     // there is no poster to draw - so the count here is a promise about the
@@ -251,7 +278,7 @@ internal fun TierExportSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = { if (!session.busy) dismissSheet() },
+        onDismissRequest = dismissSheet,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {

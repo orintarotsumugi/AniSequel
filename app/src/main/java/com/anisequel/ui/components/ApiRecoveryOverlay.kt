@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -58,9 +59,13 @@ private const val RECOVERY_OVERLAY_MILLIS = 2_400L
  *
  * The overlay covers a live screen with working buttons underneath. A tap that
  * fell through would open a detail sheet for a card the reader cannot see yet,
- * so an empty `detectTapGestures` swallows pointers without adding a click
- * action or a button role to the scrim. Dismissal is the explicit button, or
- * the automatic timer.
+ * so the scrim consumes pointers - and dismisses, like tapping a snackbar
+ * away: the card is a celebration with its content already loaded underneath,
+ * not a decision, so leaving early costs nothing and handing the reader their
+ * list back is the point. System Back dismisses too (`BackHandler` below):
+ * without it, Back popped the page underneath the overlay, spending the
+ * reader's place to wave away a toast. Dismissal is the button, a scrim tap,
+ * Back, or the automatic timer.
  *
  * The haptic fires once, on appearance, on the same [LocalHapticFeedback]
  * channel every other confirm gesture in the app uses.
@@ -96,6 +101,7 @@ fun ApiRecoveryOverlay(
         delay(RECOVERY_OVERLAY_MILLIS)
         onFinished()
     }
+    BackHandler(enabled = visible) { onFinished() }
 
     AnimatedVisibility(
         visible = visible,
@@ -107,7 +113,7 @@ fun ApiRecoveryOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f))
-                .pointerInput(Unit) { detectTapGestures { } }
+                .pointerInput(Unit) { detectTapGestures(onTap = { onFinished() }) }
                 .testTag("api_recovery_overlay"),
             contentAlignment = Alignment.Center
         ) {

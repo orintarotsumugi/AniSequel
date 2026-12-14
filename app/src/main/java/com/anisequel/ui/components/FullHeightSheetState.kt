@@ -69,11 +69,16 @@ internal fun rememberFullHeightSheetState(): SheetState = rememberBottomSheetSta
  * refused to close it.
  *
  * The swipe path funnels through here too when a host wires one callback to both
- * `onDismissRequest` and its buttons, so the already-[SheetValue.Hidden] check matters:
+ * `onDismissRequest` and its buttons, so the already-hidden check matters:
  * Material has finished the exit by the time it asks, and re-hiding would only replay
- * nothing for a frame. A hide cancelled by the host leaving composition still reports
- * the dismissal - the sheet is going away either way, and swallowing the callback
- * would leave the host's boolean claiming a sheet that is no longer there.
+ * nothing for a frame. That check reads `targetValue`, not `currentValue`: the
+ * settled value still says Hidden while the opening animation is travelling
+ * (it only flips when the sheet lands), so a close tapped during the entrance
+ * used to skip the hide and unmount the sheet mid-open - the teleport this
+ * helper exists to remove, on the fastest taps. A hide cancelled by the host
+ * leaving composition still reports the dismissal - the sheet is going away
+ * either way, and swallowing the callback would leave the host's boolean
+ * claiming a sheet that is no longer there.
  */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,7 +95,7 @@ internal fun rememberSheetDismissal(
                 hiding.value = true
                 scope.launch {
                     try {
-                        if (sheetState.currentValue != SheetValue.Hidden) {
+                        if (sheetState.targetValue != SheetValue.Hidden) {
                             sheetState.hide()
                         }
                     } catch (cancelled: CancellationException) {

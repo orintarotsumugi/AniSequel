@@ -141,9 +141,13 @@ internal fun PosterExporterDialog(
     val outputSize = state.design.outputSize()
     val baseName = "${media.displayName}-poster"
 
-    var showControls by rememberSaveable { mutableStateOf(true) }
-    var showExport by rememberSaveable { mutableStateOf(false) }
-    var showTemplates by rememberSaveable { mutableStateOf(false) }
+    // Keyed on the title: unkeyed saveable panel state restored the previous
+    // title's open export/templates panels when this dialog next composed at
+    // the same slot for a different media - the sheet arrived already open on
+    // a poster nobody had opened it for.
+    var showControls by rememberSaveable(media.namespaceKey) { mutableStateOf(true) }
+    var showExport by rememberSaveable(media.namespaceKey) { mutableStateOf(false) }
+    var showTemplates by rememberSaveable(media.namespaceKey) { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -154,8 +158,16 @@ internal fun PosterExporterDialog(
     val notice = state.notice
     LaunchedEffect(notice?.id) {
         if (notice != null) {
-            snackbarHostState.showSnackbar(notice.text)
-            viewModel.consumeNotice(notice.id)
+            try {
+                snackbarHostState.showSnackbar(notice.text)
+            } finally {
+                // Consumed however the showing ends - including the dialog
+                // closing mid-snackbar, which used to leave the notice
+                // pending and replay it stale on the next open. Safe on the
+                // replacement path too: `consumeNotice` only clears the
+                // notice whose id it is given.
+                viewModel.consumeNotice(notice.id)
+            }
         }
     }
 

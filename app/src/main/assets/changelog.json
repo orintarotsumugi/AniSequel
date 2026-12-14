@@ -24,6 +24,26 @@
           "detail": "Card placeholders parsed AniList's colour with a six-digit copy of the shared parser, so an eight-digit or padded spelling the preferences accept read as no colour on every card. There is now one parser, it rejects non-ASCII digits that used to parse as numbers, and a grey cover's own second hue is no longer rejected for sitting near the brand blue when the scheme falls back to it."
         },
         {
+          "title": "Sheets animate out however you close them",
+          "detail": "Several sheets unmounted on the frame they were dismissed from a button while a swipe away animated: choosing New activity or a recipient in the creation hub, either row in the profile plus sheet, and a comment composer after a successful post. Each now parks its action and leaves through the sheet's own exit first. The shared dismissal helper also read the sheet's settled value, so a close tapped during the opening animation skipped the exit entirely - it reads the target value now, as do the activity composer host and the sheet fling guard beside it."
+        },
+        {
+          "title": "Tier board sheets open all the way",
+          "detail": "The tier board's display, filter, zoom, add-titles and manage sheets were handed Material's default sheet state, which stops half-way: the display sheet's bottom rows sat below that half stop with no way to scroll them into view, and the scrollable sheets fought their own drag. All five now open to the full Hidden/Expanded pair every other sheet uses, and the display sheet scrolls within a bounded height on short windows."
+        },
+        {
+          "title": "Exports survive a swipe mid-render",
+          "detail": "Swiping the poster or tier export sheet away while a render was running hid it, and the busy guard then swallowed the dismissal - leaving an invisible sheet whose failure error could never be seen and which Export could not reopen, because its open flag was already true. A dismissal attempted while busy is now parked: a failure brings the sheet back with its error, and a success still closes it with its confirmation."
+        },
+        {
+          "title": "Open sheets stay open when the data refreshes",
+          "detail": "Theme song sheets were keyed on the songs list, so the network answer landing over a cached paint closed an open browser, detail sheet and player mid-use; they are keyed on the title now. The comment composer's reply/edit targets are saved by id alongside its draft, so a restored draft posts where it was written instead of as a new comment, and the poster exporter's panels and a revealed spoiler no longer carry across to the next title."
+        },
+        {
+          "title": "Overlays let you leave when you're ready",
+          "detail": "The API recovery celebration trapped input for its full dwell - taps were swallowed and system Back popped the page underneath it instead. A tap on the scrim or Back now dismisses it, like its button. The crash notice gains a Close button beside Copy and Delete, so keeping the report and leaving is a labelled choice instead of an undiscoverable gesture, and the theme song player's header close mirrors Back in theater mode instead of closing the whole player."
+        },
+        {
           "title": "Kept colours and timers survive odd stored values",
           "detail": "Turning Retain back on with a corrupted retained marker wrote the junk string over a valid custom accent, a hand-edited revert duration read back as an eleven-day timer while the picker showed five minutes, and a cover whose bitmap failed to copy once was remembered as colourless for the whole session. Stored colours and durations are now normalised at the boundary they are read on, and only an image that decoded and was read counts as a definitive miss."
         }

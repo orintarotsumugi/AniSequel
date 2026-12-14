@@ -34,6 +34,11 @@ import androidx.compose.ui.unit.Velocity
  * Attach it above the scrolling list, with `Modifier.nestedScroll(...)`, inside
  * the sheet's content - above the sheet's own connection in the chain, so the
  * leftover is eaten before the anchored draggable sees it.
+ *
+ * The settled check reads `targetValue`, not `currentValue`: during the opening
+ * animation the settled value is still Hidden, so an upward fling in that
+ * window leaked straight past the guard to the anchor spring - the bounce
+ * this exists to eat, during exactly the seconds after the sheet opens.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,7 +46,7 @@ internal fun rememberSheetFlingGuard(sheetState: SheetState): NestedScrollConnec
     remember(sheetState) {
         object : NestedScrollConnection {
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-                if (available.y < 0f && sheetState.currentValue == SheetValue.Expanded) {
+                if (available.y < 0f && sheetState.targetValue == SheetValue.Expanded) {
                     // Upward, and there is no further up. Spend it here rather than
                     // let the sheet's anchor spring fight it.
                     Velocity(0f, available.y)

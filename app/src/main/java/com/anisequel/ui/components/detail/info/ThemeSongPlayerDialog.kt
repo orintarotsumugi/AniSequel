@@ -357,7 +357,12 @@ private fun ThemeSongPlayerWindow(
                         } else {
                             null
                         },
-                        onClose = onDismiss,
+                        // The header's close mirrors Back: in theater it leaves
+                    // theater first, only closing the player outside it. The
+                    // glyph alone used to close the whole player from theater
+                    // while Back stepped down a level - two answers to the
+                    // same affordance on the same screen.
+                    onClose = { if (theater) onTheaterChange(false) else onDismiss() },
                         modifier = headerModifier
                     )
                 }

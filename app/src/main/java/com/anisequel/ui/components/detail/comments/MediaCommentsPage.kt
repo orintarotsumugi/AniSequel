@@ -102,10 +102,25 @@ internal fun MediaCommentsPage(
     var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
     }
-    var replyTarget by remember { mutableStateOf<DantotsuComment?>(null) }
-    var editingTarget by remember { mutableStateOf<DantotsuComment?>(null) }
+    // The composer targets are saved by id, resolved against the loaded nodes:
+    // `composerOpen` and the draft are saveable, so after process death the
+    // composer reopened with its text but an unkeyed target reset to null -
+    // a restored reply posted as a new top-level comment and a restored edit
+    // published a duplicate instead of editing. Delete/report stay unkeyed on
+    // purpose: a destructive confirmation closing on restore is the safe side.
+    var replyTargetId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var editingTargetId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val replyTarget = replyTargetId?.let { id -> commentById(state, id) }
+    val editingTarget = editingTargetId?.let { id -> commentById(state, id) }
     var deleteTarget by remember { mutableStateOf<DantotsuComment?>(null) }
     var reportTarget by remember { mutableStateOf<DantotsuComment?>(null) }
+    // The last status message, kept so the banner's exit animation has content
+    // to shrink: deriving it from `state.statusMessage` blanks the banner the
+    // frame it clears, and the shrink animates empty space.
+    var shownStatusMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.statusMessage) {
+        if (state.statusMessage != null) shownStatusMessage = state.statusMessage
+    }
 
     CommentsPaginationEffect(listState = listState, state = state, onLoadMore = store::loadMore)
 
@@ -115,16 +130,19 @@ internal fun MediaCommentsPage(
             if (editing != null) {
                 if (store.editComment(editing.id, draft.text)) {
                     draft = TextFieldValue("")
-                    editingTarget = null
-                    composerOpen = false
+                    editingTargetId = null
+                    // No composerOpen flip here: the sheet watches the cleared
+                    // draft after a posting run and leaves through its own
+                    // exit (see DantotsuCommentComposerSheet). Flipping the
+                    // boolean cut the sheet away on the success frame while
+                    // Cancel animated.
                 }
                 return@launch
             }
             when (store.submitComment(draft.text, parentCommentId = replyTarget?.id)) {
                 DantotsuPostOutcome.Posted -> {
                     draft = TextFieldValue("")
-                    replyTarget = null
-                    composerOpen = false
+                    replyTargetId = null
                 }
                 DantotsuPostOutcome.NeedsRulesAcceptance -> showRulesGate = true
                 DantotsuPostOutcome.Failed -> Unit
@@ -176,8 +194,8 @@ internal fun MediaCommentsPage(
             onSubmit = ::submitDraft,
             onDismiss = {
                 composerOpen = false
-                replyTarget = null
-                editingTarget = null
+                replyTargetId = null
+                editingTargetId = null
                 store.clearPostError()
             }
         )
@@ -223,7 +241,7 @@ internal fun MediaCommentsPage(
             exit = shrinkVertically(animationSpec = ExpressiveMotion.FastSpatialSize) +
                 fadeOut(animationSpec = ExpressiveMotion.FastEffects)
         ) {
-            state.statusMessage?.let { message ->
+            shownStatusMessage?.let { message ->
                 StatusBanner(message = message, onDismiss = store::clearStatusMessage)
             }
         }
@@ -244,20 +262,20 @@ internal fun MediaCommentsPage(
                 state = state,
                 store = store,
                 onOpenNewComment = {
-                    replyTarget = null
-                    editingTarget = null
+                    replyTargetId = null
+                    editingTargetId = null
                     store.clearPostError()
                     composerOpen = true
                 },
                 onReply = { parent ->
-                    replyTarget = parent
-                    editingTarget = null
+                    replyTargetId = parent.id
+                    editingTargetId = null
                     store.clearPostError()
                     composerOpen = true
                 },
                 onEdit = { comment ->
-                    replyTarget = null
-                    editingTarget = comment
+                    replyTargetId = null
+                    editingTargetId = comment.id
                     draft = TextFieldValue(comment.content, TextRange(comment.content.length))
                     store.clearPostError()
                     composerOpen = true
@@ -268,6 +286,20 @@ internal fun MediaCommentsPage(
         }
     }
 }
+
+/**
+ * The loaded comment with [id], top-level or a reply - or null when it has not
+ * loaded (or was deleted) since the composer target was saved. The composer
+ * treats null as a new top-level comment, which is the safe degradation for a
+ * reply whose parent is gone; the reverse (posting a restored draft against a
+ * target that silently became top-level *without* the id being saved) is the
+ * bug the saveable ids exist to prevent.
+ */
+private fun commentById(state: DantotsuCommentsUiState, id: Int): DantotsuComment? =
+    state.nodes.firstNotNullOfOrNull { node ->
+        if (node.comment.id == id) node.comment
+        else node.replies.firstOrNull { it.id == id }
+    }
 
 @Composable
 private fun CommentsUnavailablePlaceholder(
