@@ -1,7 +1,7 @@
 {
   "versions": [
     {
-      "version": "3.3.0",
+      "version": "3.2.0",
       "entries": [
         {
           "title": "Favourite a character, a creator and a studio",
@@ -26,12 +26,7 @@
         {
           "title": "A closed sheet can no longer leave the heart stuck",
           "detail": "If the page was closed while a favourite was still being sent, the control stayed dimmed and untappable for the rest of the session. The busy state is always cleared now, whatever happens to the request."
-        }
-      ]
-    },
-    {
-      "version": "3.2.0",
-      "entries": [
+        },
         {
           "title": "Favourite a title on AniList from its page",
           "detail": "The title page has a heart. It writes the favourite to your AniList account with AniList's own toggle, using the anime or manga id that matches the title, and never the title-tracking status. A signed-out or read-only page gets no heart at all rather than a button that cannot write, and a title AniList blocks from favouriting draws it disabled."

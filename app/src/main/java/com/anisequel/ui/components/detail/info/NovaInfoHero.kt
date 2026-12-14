@@ -451,7 +451,7 @@ private fun BoxScope.HeroTopControls(
         ).size
         // 48dp per action, a 1dp hairline between each pair, and 72dp for the
         // close control including its padding and the gap beside it.
-        val needed = (actions * 48 + (actions - 1).coerceAtLeast(0)) + HERO_CLOSE_RESERVE
+        val needed = actions * 48 + (actions - 1).coerceAtLeast(0) + HERO_CLOSE_RESERVE
         if (maxWidth < needed.dp) {
             HeroCompactActions(
                 isFavourite = isFavourite,

@@ -176,7 +176,7 @@ class FavouriteToggleTest {
             repository.getMediaDetail(1, "MANGA").getOrThrow().isFavourite
         )
         assertTrue(service.toggleQueries.single().contains("mangaId"))
-        assertEquals(1, (service.toggleVariables.single())["mediaId"])
+        assertEquals(1, service.toggleVariables.single()["mediaId"])
     }
 
     @Test

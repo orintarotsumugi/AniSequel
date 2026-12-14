@@ -97,12 +97,14 @@ internal fun FavouriteButton(
     val onAccent = MaterialTheme.colorScheme.onPrimary
 
     val ink by animateColorAsState(
-        targetValue = when {
-            !enabled -> tint.copy(alpha = 0.38f)
-            isFavourite && activeDisc -> onAccent
-            isFavourite -> accent
-            else -> tint
-        },
+        targetValue = favouriteInk(
+            enabled = enabled,
+            isFavourite = isFavourite,
+            activeDisc = activeDisc,
+            tint = tint,
+            accent = accent,
+            onAccent = onAccent
+        ),
         animationSpec = ExpressiveMotion.FastColorEffects,
         label = "favourite_ink"
     )
@@ -119,11 +121,7 @@ internal fun FavouriteButton(
         label = "favourite_disc"
     )
 
-    val label = when {
-        !enabled -> "Favourites are unavailable for this title"
-        isFavourite -> "Remove from favourites"
-        else -> "Add to favourites"
-    }
+    val label = favouriteLabel(enabled = enabled, isFavourite = isFavourite)
 
     Box(
         modifier = modifier
@@ -171,11 +169,15 @@ internal fun FavouriteButton(
             // is the whole animation: no particles, no loop, and it settles on the
             // frame after the state does.
             transitionSpec = {
-                (fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                // Named, because `a + b togetherWith c` groups as `a + (b togetherWith
+                // c)` - infix binds tighter than `+` - and the heart would cross-fade
+                // while the disc scaled.
+                val enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
                     scaleIn(
                         initialScale = 0.6f,
                         animationSpec = ExpressiveMotion.SuperBouncy
-                    )) togetherWith fadeOut(animationSpec = ExpressiveMotion.FastEffects)
+                    )
+                enter togetherWith fadeOut(animationSpec = ExpressiveMotion.FastEffects)
             },
             label = "favourite_icon"
         ) { favourite ->
@@ -193,4 +195,37 @@ internal fun FavouriteButton(
             )
         }
     }
+}
+
+/**
+ * The resting ink for a state, kept out of the composable.
+ *
+ * Three colours from four conditions, and every one of them is a contrast decision:
+ * the hero's disc pair is the only combination Material guarantees on arbitrary
+ * artwork, and a disabled heart has to read as "not available" rather than as "off".
+ */
+private fun favouriteInk(
+    enabled: Boolean,
+    isFavourite: Boolean,
+    activeDisc: Boolean,
+    tint: Color,
+    accent: Color,
+    onAccent: Color
+): Color = when {
+    !enabled -> tint.copy(alpha = 0.38f)
+    isFavourite && activeDisc -> onAccent
+    isFavourite -> accent
+    else -> tint
+}
+
+/**
+ * What the control is called, and what its tap does.
+ *
+ * Disabled is its own sentence: "Add to favourites" on a title AniList blocks, or on
+ * a page with no session to write with, would describe a tap that cannot happen.
+ */
+private fun favouriteLabel(enabled: Boolean, isFavourite: Boolean): String = when {
+    !enabled -> "Favourites are unavailable for this title"
+    isFavourite -> "Remove from favourites"
+    else -> "Add to favourites"
 }
