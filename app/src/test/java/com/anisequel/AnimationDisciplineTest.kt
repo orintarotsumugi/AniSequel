@@ -619,18 +619,19 @@ class AnimationDisciplineTest {
 
     /**
      * The settled sheet value still says Hidden while the opening animation
-     * travels (it flips only on landing), so a close tapped inside the
-     * entrance used to skip the hide and unmount the sheet mid-open. Every
-     * "already settled?" check on a sheet reads the *target* now: the shared
-     * dismissal funnel, the fling guard, and the activity composer's host.
+     * travels (it flips only on landing), and the target already says Hidden
+     * while a closing settle travels - so either single check skips the hide
+     * on a close tapped mid-travel and unmounts the sheet. Every "already
+     * settled?" check reads *both* values now: the shared dismissal funnel,
+     * the fling guard, and the activity composer's host.
      */
     @Test
-    fun `sheet settle checks read the target value, not the settled one`() {
+    fun `sheet settle checks read both values, not one settled snapshot`() {
         val helper = ui("components/FullHeightSheetState.kt")
         assertTrue(
-            "rememberSheetDismissal must hide a sheet that is still opening",
-            helper.contains("sheetState.targetValue != SheetValue.Hidden") &&
-                !helper.contains("sheetState.currentValue != SheetValue.Hidden")
+            "rememberSheetDismissal must hide a sheet that is still travelling",
+            helper.contains("sheetState.currentValue != SheetValue.Hidden") &&
+                helper.contains("sheetState.targetValue != SheetValue.Hidden")
         )
 
         val guard = ui("screens/profile/SheetGestureGuards.kt")
@@ -697,6 +698,12 @@ class AnimationDisciplineTest {
             tier.contains("dismissBlocked = true") &&
                 tier.contains("sheetState.show()")
         )
+        assertTrue(
+            "the tier session must run on a request snapshot, refreshed only while idle - " +
+                "keying it on the live request recreated it mid-export",
+            tier.contains("sessionRequest") &&
+                tier.contains("if (!session.busy) sessionRequest = request")
+        )
     }
 
     /**
@@ -740,9 +747,11 @@ class AnimationDisciplineTest {
 
         val sheet = ui("components/detail/comments/DantotsuCommentComposerSheet.kt")
         assertTrue(
-            "the composer sheet must dismiss itself on a successful post",
-            sheet.contains("wasPosting") &&
-                sheet.contains("dismissSheet()")
+            "the composer sheet must dismiss itself on the host's success signal",
+            sheet.contains("postSuccessSignal") &&
+                sheet.contains("DismissOnPostSuccess") &&
+                sheet.contains("dismissSheet()") &&
+                page.contains("postSuccessSignal++")
         )
     }
 

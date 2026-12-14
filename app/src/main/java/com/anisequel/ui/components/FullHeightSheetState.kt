@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -71,14 +70,19 @@ internal fun rememberFullHeightSheetState(): SheetState = rememberBottomSheetSta
  * The swipe path funnels through here too when a host wires one callback to both
  * `onDismissRequest` and its buttons, so the already-hidden check matters:
  * Material has finished the exit by the time it asks, and re-hiding would only replay
- * nothing for a frame. That check reads `targetValue`, not `currentValue`: the
- * settled value still says Hidden while the opening animation is travelling
- * (it only flips when the sheet lands), so a close tapped during the entrance
- * used to skip the hide and unmount the sheet mid-open - the teleport this
- * helper exists to remove, on the fastest taps. A hide cancelled by the host
- * leaving composition still reports the dismissal - the sheet is going away
- * either way, and swallowing the callback would leave the host's boolean
- * claiming a sheet that is no longer there.
+ * nothing for a frame. That check reads *both* values: the settled value still
+ * says Hidden while the opening animation is travelling (it flips only when
+ * the sheet lands), so checking only `currentValue` skipped the hide for a
+ * close tapped during the entrance and unmounted the sheet mid-open; and the
+ * target alone says Hidden while a swipe settle is still travelling down, so
+ * checking only it skipped the hide for a button tapped during that settle
+ * and unmounted likewise. Either value non-Hidden means the sheet is
+ * visibly somewhere and must be asked to leave. A hide that fails for any
+ * reason - cancelled by the host leaving composition, or refused by the
+ * sheet state - still reports the dismissal: the sheet is going away either
+ * way, and swallowing the callback would leave the host's boolean claiming a
+ * sheet that is no longer there (and the guard latched, refusing every
+ * later dismissal too).
  */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,13 +99,15 @@ internal fun rememberSheetDismissal(
                 hiding.value = true
                 scope.launch {
                     try {
-                        if (sheetState.targetValue != SheetValue.Hidden) {
+                        if (sheetState.currentValue != SheetValue.Hidden ||
+                            sheetState.targetValue != SheetValue.Hidden
+                        ) {
                             sheetState.hide()
                         }
-                    } catch (cancelled: CancellationException) {
-                        // The host left composition mid-hide. The sheet is being
-                        // disposed regardless; fall through and report the dismissal
-                        // so no host is left believing its sheet is still open.
+                    } catch (_: Exception) {
+                        // The host left composition mid-hide, or the sheet state
+                        // refused the animation. Either way the sheet is going
+                        // away; fall through and report, and reset the guard.
                     }
                     hiding.value = false
                     currentOnDismissed()

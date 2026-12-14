@@ -189,7 +189,10 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
         }
     }
     val episodeCount = media.episodes
-    return remember(load, artwork, episodeCount, retry) {
+    // Keyed on the namespace too: load/artwork/episodeCount can all compare
+    // equal across two titles, and a remembered-anyway UiState would then
+    // carry the previous title's subjectKey into the next title's section.
+    return remember(media.namespaceKey, load, artwork, episodeCount, retry) {
         ThemeSongsUiState(
             state = load,
             subjectKey = media.namespaceKey,
