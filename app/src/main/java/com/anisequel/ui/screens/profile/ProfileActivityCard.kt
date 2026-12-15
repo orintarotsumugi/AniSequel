@@ -353,7 +353,7 @@ private fun ActivityPoster(coverUrl: String?, isManga: Boolean) {
         model = coverUrl,
         contentDescription = null,
         modifier = Modifier
-            .detailCoverPressOrigin(coverUrl)
+            .detailCoverPressOrigin(coverUrl, MaterialTheme.shapes.medium)
             .width(96.dp)
             .aspectRatio(POSTER_ASPECT)
             .clip(MaterialTheme.shapes.medium)

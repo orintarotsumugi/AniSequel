@@ -92,7 +92,7 @@ fun StudioTitleCard(
                 .fillMaxWidth()
                 .aspectRatio(STUDIO_POSTER_RATIO)
                 .clip(MaterialTheme.shapes.medium)
-                .detailCoverPressOrigin(posterUrl)
+                .detailCoverPressOrigin(posterUrl, MaterialTheme.shapes.medium)
                 .background(coverColor ?: MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {

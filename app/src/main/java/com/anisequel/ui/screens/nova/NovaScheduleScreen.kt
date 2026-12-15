@@ -405,7 +405,7 @@ private fun ScheduleRow(
                     .width(84.dp)
                     .height(120.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .detailCoverPressOrigin(posterUrl)
+                    .detailCoverPressOrigin(posterUrl, RoundedCornerShape(18.dp))
             ) {
                 PosterPlaceholder(
                     title = entry.title,
