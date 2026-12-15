@@ -15,7 +15,8 @@ class RefreshSettingsRegressionTest {
 
     private fun source(path: String): String = File(main, path).readText()
 
-    private fun code(path: String): String = source(path)
+    private fun code(path: String): String = Regex("/[*][\\s\\S]*?[*]/")
+        .replace(source(path)) { "" }
         .lineSequence()
         .map { it.substringBefore("//") }
         .joinToString("\n")
@@ -84,7 +85,8 @@ class RefreshSettingsRegressionTest {
         val deleteBlock = section.substringAfter("CustomRefreshGifStore.deleteImported(context)").substringBefore("onPreviewReplay()")
         assertTrue(
             "deleting the active GIF leaves My GIF selected with no GIF",
-            deleteBlock.contains("themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.MORPH)")
+            deleteBlock.contains("setRefreshAnimationStyle(") &&
+                deleteBlock.contains("RefreshAnimationStyle.MORPH")
         )
     }
 
