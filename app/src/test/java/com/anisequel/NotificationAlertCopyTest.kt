@@ -1,10 +1,15 @@
 package com.anisequel
 
+import com.anisequel.domain.notifications.ActivityNotification
+import com.anisequel.domain.notifications.AiringNotification
 import com.anisequel.domain.notifications.CharacterSubmissionNotification
+import com.anisequel.domain.notifications.FollowNotification
 import com.anisequel.domain.notifications.InboxNotification
 import com.anisequel.domain.notifications.NotificationActor
 import com.anisequel.domain.notifications.NotificationAlertTone
 import com.anisequel.domain.notifications.NotificationDestinations
+import com.anisequel.domain.notifications.NotificationKind
+import com.anisequel.domain.notifications.NotificationMedia
 import com.anisequel.domain.notifications.StaffSubmissionNotification
 import com.anisequel.domain.notifications.buildNotificationAlertDraft
 import com.anisequel.domain.notifications.groupNotifications
@@ -102,5 +107,76 @@ class NotificationAlertCopyTest {
         assertNotNull(alert)
         assertEquals("Your staff submission was updated.", alert!!.text)
         assertNull(alert.expandedText)
+    }
+
+    @Test
+    fun `an airing alert carries the title cover`() {
+        val alert = draft(
+            AiringNotification(
+                id = 41,
+                createdAt = 1_700_000_000,
+                episode = 12,
+                media = NotificationMedia(
+                    id = 5,
+                    title = "Frieren",
+                    coverUrl = "https://img.example/frieren.jpg",
+                    type = "ANIME"
+                )
+            )
+        )
+        assertNotNull(alert)
+        assertEquals("https://img.example/frieren.jpg", alert!!.imageUrl)
+    }
+
+    @Test
+    fun `an activity alert prefers the title cover over the actor avatar`() {
+        val alert = draft(
+            ActivityNotification(
+                id = 42,
+                kind = NotificationKind.ACTIVITY_LIKE,
+                createdAt = 1_700_000_000,
+                actor = NotificationActor(9, "Ana", "https://img.example/ana.jpg"),
+                activityId = 7,
+                context = "liked your activity",
+                activityText = null,
+                activityUrl = null,
+                media = NotificationMedia(
+                    id = 5,
+                    title = "Frieren",
+                    coverUrl = "https://img.example/frieren.jpg",
+                    type = "ANIME"
+                )
+            )
+        )
+        assertNotNull(alert)
+        assertEquals("https://img.example/frieren.jpg", alert!!.imageUrl)
+    }
+
+    @Test
+    fun `a social alert falls back to the actor avatar when there is no cover`() {
+        val alert = draft(
+            FollowNotification(
+                id = 43,
+                createdAt = 1_700_000_000,
+                actor = NotificationActor(9, "Ana", "https://img.example/ana.jpg"),
+                context = null
+            )
+        )
+        assertNotNull(alert)
+        assertEquals("https://img.example/ana.jpg", alert!!.imageUrl)
+    }
+
+    @Test
+    fun `a blank cover url is omitted rather than posted`() {
+        val alert = draft(
+            AiringNotification(
+                id = 44,
+                createdAt = 1_700_000_000,
+                episode = 1,
+                media = NotificationMedia(5, "Frieren", "  ", "ANIME")
+            )
+        )
+        assertNotNull(alert)
+        assertNull(alert!!.imageUrl)
     }
 }

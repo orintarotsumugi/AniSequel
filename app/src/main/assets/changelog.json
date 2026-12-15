@@ -50,6 +50,18 @@
         {
           "title": "Poster Studio switches and genre chips announce what they do",
           "detail": "Each extra-text line's switch had no label, so TalkBack read an unqualified on or off beside the delete button; it now names the line it shows. Visible genre chips wired both tap and long-press to the same hide, so the screen reader announced two actions for one; they are now plain checkboxes matched to the hidden-genre chips."
+        },
+        {
+          "title": "Notifications show the cover",
+          "detail": "A system alert now carries the title's cover as the collapsed large icon and the expanded picture, falling back to the actor's avatar for social events and to text when the image cannot be fetched. The test post shows the app icon so the large-icon slot is visible."
+        },
+        {
+          "title": "Notification settings can be configured before alerts are on",
+          "detail": "The background category switches and the check-interval chips were disabled or hidden until the master switch was on, so a reader could not choose what to be alerted about first. They now stay available while the master switch is off, and the Settings hub row reports when background alerts are on."
+        },
+        {
+          "title": "Notification settings are searchable",
+          "detail": "Settings search had no entries for the Notifications page beyond its title, so \"background alerts\", \"notification permission\" and \"unread dots\" found nothing. The page now carries its keywords and four results that open it."
         }
       ]
     },

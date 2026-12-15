@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.BuildConfig
+import com.anisequel.data.notifications.NotificationAlertStore
+import com.anisequel.domain.notifications.NotificationAlertPreferences
 import com.anisequel.data.repository.AppLockPreferences
 import com.anisequel.data.repository.InterfacePreferences
 import com.anisequel.data.repository.JokePreferences
@@ -58,7 +60,7 @@ internal data class SettingsSummaries(
     val jokes: String? = null,
     /** "Off", or the effect covering the app. */
     val seasonal: String? = null,
-    /** "Local", or the number of categories that are on. */
+    /** "Background alerts on", "Unread dots off", or the number of inbox categories that are on. */
     val notifications: String? = null,
     /** Whether the app asks for the device lock. */
     val device: String? = null,
@@ -83,7 +85,8 @@ internal fun rememberSettingsSummaries(
     jokePreferences: JokePreferences,
     seasonalPreferences: SeasonalPreferences,
     appLockPreferences: AppLockPreferences,
-    notificationPreferencesStore: NotificationPreferencesStore
+    notificationPreferencesStore: NotificationPreferencesStore,
+    notificationAlertStore: NotificationAlertStore
 ): SettingsSummaries {
     val theme by themePreferences.settings.collectAsStateWithLifecycle(initialValue = null)
     val cardStyle by interfacePreferences.cardStyle.collectAsStateWithLifecycle(initialValue = null)
@@ -93,6 +96,9 @@ internal fun rememberSettingsSummaries(
     val appLock by appLockPreferences.enabled.collectAsStateWithLifecycle(initialValue = null)
     val notifications by notificationPreferencesStore.preferences.collectAsStateWithLifecycle(
         initialValue = null
+    )
+    val alertPreferences by notificationAlertStore.preferences.collectAsStateWithLifecycle(
+        initialValue = null as NotificationAlertPreferences?
     )
 
     return SettingsSummaries(
@@ -110,21 +116,28 @@ internal fun rememberSettingsSummaries(
         seasonal = seasonal?.let { settings ->
             if (!settings.enabled) "Off" else settings.effect.displayName
         },
-        notifications = notifications?.let { settings ->
-            if (!settings.trackingEnabled) {
-                "Unread dots off"
-            } else {
-                val on = listOf(
-                    settings.airing,
-                    settings.likes,
-                    settings.replies,
-                    settings.mentions,
-                    settings.messages,
-                    settings.follows,
-                    settings.mediaUpdates,
-                    settings.submissions
-                ).count { it }
-                if (on == 8) "All categories" else "$on of 8"
+        notifications = run {
+            val inbox = notifications
+            when {
+                // Background alerts are the part of this page that wakes the phone,
+                // so they win the one-line summary when they are on. The inbox
+                // switches still describe the page when they are off.
+                alertPreferences?.enabled == true -> "Background alerts on"
+                inbox == null -> null
+                !inbox.trackingEnabled -> "Unread dots off"
+                else -> {
+                    val on = listOf(
+                        inbox.airing,
+                        inbox.likes,
+                        inbox.replies,
+                        inbox.mentions,
+                        inbox.messages,
+                        inbox.follows,
+                        inbox.mediaUpdates,
+                        inbox.submissions
+                    ).count { it }
+                    if (on == 8) "All categories" else "$on of 8"
+                }
             }
         },
         device = appLock?.let { if (it) "Lock on" else "Lock off" },
