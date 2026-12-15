@@ -22,6 +22,22 @@
         {
           "title": "Swiping a watch-order entry asks before completing it",
           "detail": "A swipe used to write COMPLETED and the episode or chapter total immediately, so a stray gesture during scrolling could finish a title. Releasing the swipe now opens a confirmation naming the title and what will be saved; only accepting writes, with the in-flight and failure states kept on the row."
+        },
+        {
+          "title": "Seasons card keeps to two balanced rows",
+          "detail": "A series with a long tail of direct sequels used to push the Seasons card as tall as a second watch-order list. The card now shows at most two rows: one previous season beside one next season when both exist, or two on whichever side exists. Extra direct candidates stay in franchise relationships, and the ambiguity note says so instead of implying every candidate is on the card."
+        },
+        {
+          "title": "Where to Watch and External Links get a Material 3 makeover",
+          "detail": "Both outbound sections now use tonal link tiles with leading icon vessels, a 52dp touch target, a press spring and the same card shell. Where to Watch leads with play or reading icons, External Links sits in its own card instead of a bare heading, and both keep friendlier copy that says what opens and where the link goes. Their cards animate height changes so a title swap does not jump."
+        },
+        {
+          "title": "Info cards and backdrop read more clearly",
+          "detail": "Info cards sit on a slightly stronger surface with an explicit on-surface ink and a tonal icon badge behind each section heading. The backdrop tint is now a soft top-to-bottom grade that keeps the title's colour near the art and lets it recede under the denser lower scrim, with the surface scrim eased from 24% to 86% so busy banners no longer fight the text."
+        },
+        {
+          "title": "Watch order builds in under a row-shaped skeleton",
+          "detail": "Waiting for the complete franchise graph used to be a lone spinner centered in an empty page, then the list appeared all at once. The Watch order page now reserves the poster lockup and three entry-shaped shimmer rows while it loads, says what it is doing, and fades into the loaded order with a short crossfade instead of a hard swap."
         }
       ]
     },
