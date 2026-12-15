@@ -588,6 +588,58 @@ class PosterContentTest {
         assertEquals("Poster 3", next)
     }
 
+    /**
+     * A template is applied shape and all, so its row has to be able to say which
+     * shape that is. "Portrait" alone was the name of a preset, not the ratio, and
+     * every Custom template read just "Custom" - the box the reader typed into,
+     * with the proportion they typed nowhere in the row.
+     */
+    @Test
+    fun `a design names its shape, ratio and all`() {
+        assertEquals(
+            "Square 1:1",
+            PosterDesign(preset = PosterDimensionPreset.SQUARE).shapeLabel
+        )
+        assertEquals(
+            "Portrait 4:5",
+            PosterDesign(preset = PosterDimensionPreset.PORTRAIT).shapeLabel
+        )
+        assertEquals(
+            "Story 9:16",
+            PosterDesign(preset = PosterDimensionPreset.STORY).shapeLabel
+        )
+        assertEquals(
+            "Landscape 16:9",
+            PosterDesign(preset = PosterDimensionPreset.LANDSCAPE).shapeLabel
+        )
+        // A preset owns its sides, so a stale pair beside it must not leak into
+        // the label: the row has to name the shape the poster will actually be.
+        assertEquals(
+            "Landscape 16:9",
+            PosterDesign(
+                preset = PosterDimensionPreset.LANDSCAPE,
+                width = 1600,
+                height = 2000
+            ).shapeLabel
+        )
+        // The label and the file agree: a Story template labelled 9:16 has to
+        // export a 9:16 file, not the pair its enum happens to store.
+        val story = PosterDesign(
+            preset = PosterDimensionPreset.STORY,
+            export = PosterExportResolution.ULTRA
+        ).outputSize()
+        assertEquals(2160, story.width)
+        assertEquals(3840, story.height)
+        assertEquals(
+            "Custom 1600 × 2000",
+            PosterDesign(
+                preset = PosterDimensionPreset.CUSTOM,
+                width = 1600,
+                height = 2000
+            ).shapeLabel
+        )
+    }
+
     @Test
     fun `overrides win over stored metadata and hidden genres are filtered`() {
         val content = resolvePosterContent(
