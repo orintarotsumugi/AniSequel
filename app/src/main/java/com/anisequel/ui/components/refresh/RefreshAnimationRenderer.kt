@@ -75,11 +75,12 @@ import java.io.File
  * ## The spin is a branch, not a conditional clock
  *
  * While a refresh runs, SUNNY keeps turning, COOKIE rocks and the pixel
- * figures bob. That phase comes from a `rememberInfiniteTransition`, and a
- * transition cannot be started conditionally inside one composable - the
- * composition shape would change whenever the refresh toggles. So this is
- * two composables, [StaticRefreshFigure] and [AnimatedRefreshFigure], chosen
- * at this level, exactly as the empty orb splits its still and morphing
+ * figures bob with their own tempo. That phase comes from a
+ * `rememberInfiniteTransition`, and a transition cannot be started
+ * conditionally inside one composable - the composition shape would change
+ * whenever the refresh toggles. So this is two composables,
+ * [StaticRefreshFigure] and [AnimatedRefreshFigure], chosen at this level,
+ * exactly as the empty orb splits its still and morphing
  * forms: heading for the background or picking Instant motion swaps the
  * animated branch for the static one and *deallocates* the clock instead of
  * pausing work nobody can see. The static branch still reads pull progress,
@@ -104,8 +105,9 @@ fun RefreshAnimationRenderer(
      * wants the arrived shape as a picture - a picker chip's glyph.
      *
      * It buys the draw-phase cache [SilhouetteCache] explains, which is what
-     * stops nine chips' silhouettes being rebuilt on every frame of a scroll.
-     * Null means "follow the pull", which is what every indicator wants.
+     * stops the picker's chips rebuilding their silhouettes on every frame of
+     * a scroll. Null means "follow the pull", which is what every indicator
+     * wants.
      */
     stillPose: Float? = null
 ) {
@@ -370,10 +372,10 @@ private fun RefreshFigureCanvas(
  * ## The failure this exists for
  *
  * `Morph.writeSilhouette` turns the pull into a polygon outline - `toPath`,
- * `calculateBounds`, a matrix transform - and a Settings page draws nine of
+ * `calculateBounds`, a matrix transform - and a Settings page draws twelve of
  * these at once, one per figure chip. A `verticalScroll` column places and
  * draws its whole content on every frame of a scroll (there is no layer to
- * translate), so every scroll frame rebuilt nine outlines from scratch, none
+ * translate), so every scroll frame rebuilt twelve outlines from scratch, none
  * of which had changed. That is the frame time the picker was spending while
  * the reader's finger was on it.
  *
@@ -787,14 +789,19 @@ private fun DrawScope.drawFigureDetail(
             drawCircle(highlight, radius = radius * 0.07f * seat, center = Offset(centre.x, centre.y + radius * 0.11f * seat))
         }
         RefreshAnimationStyle.PIXEL_BALL -> {
+            // Arc bounds stay inside the silhouette: the full canvas radius
+            // here is the figure's diameter, not its half-width, so the first
+            // version drew a smile wider than the pill and clipped it.
+            val arcWidth = radius * 0.52f * seat
+            val arcHeight = radius * 0.4f * seat
             drawArc(
                 color = detail,
                 startAngle = 20f,
                 sweepAngle = 140f,
                 useCenter = false,
-                topLeft = Offset(centre.x - radius * 0.55f * seat, centre.y - radius * 0.25f * seat),
-                size = androidx.compose.ui.geometry.Size(radius * 1.1f * seat, radius * 0.9f * seat),
-                style = Stroke(width = radius * 0.045f, cap = StrokeCap.Round)
+                topLeft = Offset(centre.x - arcWidth / 2f, centre.y - radius * 0.08f * seat),
+                size = androidx.compose.ui.geometry.Size(arcWidth, arcHeight),
+                style = Stroke(width = radius * 0.045f * seat, cap = StrokeCap.Round)
             )
             drawCircle(
                 highlight.copy(alpha = 0.85f),
@@ -868,11 +875,11 @@ private const val FIGURE_OUTLINE_FRACTION = 0.035f
 
 /**
  * How long one refreshing turn takes. Named beside the drawing rather than
- * inline so the spin, the rock and the pixel bob - three readings of the
- * same phase - cannot drift to three different periods.
+ * inline so the spin, the rock and the bob - three readings of the same
+ * phase - cannot drift to three different periods.
  *
  * Internal because the Settings stage times its refresh leg with it: it
-al * used to hold a round 1,250ms of its own, which is 100ms off one loop, so
+ * used to hold a round 1,250ms of its own, which is 100ms off one loop, so
  * every preview ended a third of a turn past rest and the figure snapped
  * back when the settle began. A preview that plays one whole loop ends
  * exactly on the pose the still figure draws.

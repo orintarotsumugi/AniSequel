@@ -130,9 +130,9 @@ internal fun refreshFigureMotion(
  * because the clock restarts at the end of every loop: a figure that turns
  * one and a half times is one half-turn further round when the loop starts
  * again, and a burst or a flower snaps by whatever that half-turn is. The
- * rocking figures are the exception the other way - a cookie and a pixel
- * grid look the same after their own symmetry's share of a turn, so the
- * rock's small excursion is what makes them move at all.
+ * rocking figure is the exception the other way - a cookie looks the same
+ * after its own symmetry's quarter turn, so the rock's small excursion is
+ * what makes it move at all.
  *
  * The three amounts below are the figure's own idle motion, all of them
  * zero at rest (see the three clock functions on [RefreshFigureMotion]):
@@ -194,10 +194,9 @@ internal enum class FigureTempo(
 
     companion object {
         /**
-         * The tempo for a silhouette style, or null for the pixel figures and
-         * a custom GIF. Nothing is rotated there: pixel art comes off its grid
-         * the moment it turns, and a GIF is the reader's own picture, so both
-         * read [RefreshFigureMotion] directly (bob, tilt, blink) instead.
+         * The tempo for a silhouette style, or null for a custom GIF. A GIF is
+         * the reader's own picture, drawn by its own branch rather than
+         * rotated from a polygon.
          */
         fun forStyle(style: RefreshAnimationStyle): FigureTempo? = when (style) {
             RefreshAnimationStyle.MORPH -> MORPH
