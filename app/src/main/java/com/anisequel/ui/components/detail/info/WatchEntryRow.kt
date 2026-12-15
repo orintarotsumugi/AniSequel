@@ -52,6 +52,7 @@ import com.anisequel.data.model.seasonLabel
 import com.anisequel.domain.franchise.WatchEntry
 import com.anisequel.domain.franchise.isCompletedEntry
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -181,6 +182,9 @@ internal fun WatchEntryRow(
                     modifier = Modifier
                         .width(52.dp)
                         .height(70.dp)
+                        // The row opens the entry's title page, so the pressed
+                        // poster is the flight's origin.
+                        .detailCoverPressOrigin(cardPosterUrl(node), MaterialTheme.shapes.medium)
                         .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 )

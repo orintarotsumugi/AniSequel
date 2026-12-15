@@ -108,6 +108,45 @@ class NotificationLivenessTest {
         )
     }
 
+    @Test
+    fun `a posted alert carries its cover when one is available`() {
+        val alerts = source("app/src/main/java/com/anisequel/data/notifications/NotificationAlerts.kt")
+        assertTrue(
+            "the alert never loads the draft's image, so the tray has no cover",
+            alerts.contains("loadCover(draft.imageUrl)")
+        )
+        assertTrue(
+            "the cover is not set as the collapsed large icon",
+            alerts.contains("setLargeIcon(cover)")
+        )
+        assertTrue(
+            "the cover is not shown as the expanded picture",
+            alerts.contains("BigPictureStyle()") && alerts.contains("bigPicture(cover)")
+        )
+        assertFalse(
+            "the image client carries the AniList auth interceptor, which must never " +
+                "see a public CDN request",
+            alerts.contains("AuthInterceptor")
+        )
+    }
+
+    @Test
+    fun `notification settings can be configured before alerts are on`() {
+        assertTrue(
+            "the background category switches are disabled until the master switch is on",
+            settings.contains("enabled = enabledForAccount")
+        )
+        assertFalse(
+            "the schedule chips are hidden until alerts are on, so the page cannot be " +
+                "configured before enabling",
+            settings.contains("Turn background alerts on to choose a schedule")
+        )
+        assertTrue(
+            "the schedule chips are not drawn at all",
+            settings.contains("NotificationAlertPreferences.INTERVAL_CHOICES.forEach")
+        )
+    }
+
     private fun source(path: String): String =
         Regex("""/[*][\s\S]*?[*]/""")
             .replace(File(findProjectRoot(), path).readText()) { "" }

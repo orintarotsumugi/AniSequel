@@ -127,7 +127,7 @@ private fun AppearanceCard(appearance: ProfileAppearance, onOpen: (ProfileAppear
                 // floating over the window instead of growing out of the poster
                 // under the finger. Recorded here, like every other poster that
                 // opens a title.
-                .detailCoverPressOrigin(coverUrl)
+                .detailCoverPressOrigin(coverUrl, MaterialTheme.shapes.extraSmall)
                 // A cover, not a capsule. This was `ExpressiveShapes.pill`, which on a
                 // 120x168 box is an ellipse: every poster on the row had its corners
                 // rounded away and read as a placeholder. The corner is now
@@ -297,7 +297,7 @@ private fun AppearanceYearRow(
                 // Same reason as the horizontal card above: this row opens the
                 // title page too, and a press with no rectangle left the flight
                 // with nothing to start from.
-                .detailCoverPressOrigin(coverUrl)
+                .detailCoverPressOrigin(coverUrl, MaterialTheme.shapes.extraSmall)
                 // The same cover corner as every other poster in the app - and at
                 // 66dp wide it is the one that shows `medium` at its worst: 20dp of
                 // radius on a 66dp poster is a lozenge, not a cover. See the note on

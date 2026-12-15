@@ -45,6 +45,7 @@ import com.anisequel.data.model.lengthLabel
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.progressTotalUnits
+import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import com.anisequel.data.model.statusLabel
 import com.anisequel.domain.franchise.FranchiseRelation
 import com.anisequel.domain.franchise.SeasonPosition
@@ -184,6 +185,9 @@ private fun SeasonCardRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(138.dp)
+            // The season card opens the neighbour's title page, so the pressed
+            // cover is the flight's origin.
+            .detailCoverPressOrigin(cardPosterUrl(node), MaterialTheme.shapes.medium)
             .clip(MaterialTheme.shapes.medium)
             .background(
                 node.posterColor.toCoverColorOrNull()
@@ -410,6 +414,9 @@ private fun FranchiseRelationTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(144.dp)
+                // The relation tile opens the neighbour's title page, so the
+                // pressed cover is the flight's origin.
+                .detailCoverPressOrigin(cardPosterUrl(node), MaterialTheme.shapes.medium)
                 .clip(MaterialTheme.shapes.medium)
                 .background(
                     node.posterColor.toCoverColorOrNull()

@@ -29,6 +29,10 @@ internal val settingsPageKeywords = mapOf(
         "density speed quality particles",
     SettingsPage.LIBRARY to "dashboard refresh arriving list grid search bar " +
         "interval staleness sync cache manual always",
+    SettingsPage.NOTIFICATIONS to "notifications alerts inbox unread read history " +
+        "background periodic check interval schedule permission channel test " +
+        "categories likes replies mentions messages follows airing media updates " +
+        "submissions battery optimisation",
     SettingsPage.DEVICE to "device phone performance cache lock full screen " +
         "frame rate diagnostics dpi",
     SettingsPage.ACCOUNT to "anilist account sign in login oauth client id " +

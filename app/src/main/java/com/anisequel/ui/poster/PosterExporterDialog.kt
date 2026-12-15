@@ -552,9 +552,9 @@ private fun PosterTopBar(
             Icon(
                 imageVector = AppVectorIcons.Library,
                 contentDescription = if (hasTemplates) {
-                    "Saved posters"
+                    "Saved templates"
                 } else {
-                    "Saved posters, none yet"
+                    "Saved templates, none yet"
                 }
             )
         }

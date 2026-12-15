@@ -1,9 +1,8 @@
 package com.anisequel.ui.poster
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -35,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
@@ -84,7 +84,7 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
     ControlSection(
         title = "On the poster",
         hint = "Only what this title actually has is offered. The line under the " +
-            "title is its own switch because it is a second spelling of the same name."
+            "title has its own switch."
     ) {
         PosterElementGroup.entries.forEach { group ->
             val elements = PosterElement.entries.filter {
@@ -157,7 +157,13 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
                         Spacer(modifier = Modifier.width(4.dp))
                         Switch(
                             checked = text.visible,
-                            onCheckedChange = { viewModel.setCustomTextVisible(text.id, it) }
+                            onCheckedChange = { viewModel.setCustomTextVisible(text.id, it) },
+                            // The switch has no visible label beside it, so without
+                            // this TalkBack announced an unqualified "on" in a card
+                            // whose only other named control deletes the line.
+                            modifier = Modifier.semantics {
+                                contentDescription = "Show line ${index + 1} on the poster"
+                            }
                         )
                         IconButton(onClick = { viewModel.removeCustomText(text.id) }) {
                             Icon(
@@ -213,7 +219,7 @@ internal fun ContentTab(state: PosterExporterUiState, viewModel: PosterExporterV
  * sentence - no selected state, no switch role, nothing announcing the tap
  * would hide rather than select.
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GenrePicker(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
     val content = state.content ?: return
@@ -353,44 +359,64 @@ private fun TaglineEditor(state: PosterExporterUiState, viewModel: PosterExporte
     LaunchedEffect(state.edits.taglineOverride, blankTagline, focused) {
         if (!focused) draft = state.edits.taglineOverride ?: blankTagline
     }
-    OutlinedTextField(
-        value = draft,
-        onValueChange = {
-            draft = it.take(MAX_TAGLINE_OVERRIDE_LENGTH)
-            viewModel.setTaglineOverride(it)
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .testTag("poster_tagline"),
-        label = { Text("Line under the title") },
-        placeholder = { Text("A line of your own under the title") },
-        supportingText = {
-            val fallback = if (blankTagline.isBlank()) {
-                "Blank leaves the slot empty - this title has no other spelling."
-            } else {
-                "Blank shows \"$blankTagline\". Only shown when Other title is on above."
-            }
-            Text("${draft.length} / $MAX_TAGLINE_OVERRIDE_LENGTH · $fallback")
-        },
-        singleLine = true,
-        maxLines = 1,
-        trailingIcon = {
-            if (state.edits.taglineOverride != null) {
-                IconButton(
-                    onClick = {
-                        viewModel.setTaglineOverride(null)
-                        draft = blankTagline
+    // The tagline shares the subtitle slot, and that slot is its own element
+    // switch ("Other title") which starts off - so a reader could type a line,
+    // see it counted in the box, and watch it never appear on the poster, with
+    // nothing on screen saying why. The field's own supporting text used to
+    // mention the switch in one clause; once they have actually written a line
+    // the reason deserves to be a notice they can act on from here, not a note
+    // to take away and match to a chip in a section above.
+    val taglineTyped = state.edits.taglineOverride?.isNotBlank() == true
+    val slotOff = PosterElement.SUBTITLE in content.elements &&
+        PosterElement.SUBTITLE !in state.design.visibleElements
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = draft,
+            onValueChange = {
+                val next = it.take(MAX_TAGLINE_OVERRIDE_LENGTH)
+                draft = next
+                viewModel.setTaglineOverride(next)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { focused = it.isFocused }
+                .testTag("poster_tagline"),
+            label = { Text("Line under the title") },
+            placeholder = { Text("A line of your own under the title") },
+            supportingText = {
+                val fallback = if (blankTagline.isBlank()) {
+                    "Blank leaves the slot empty - this title has no other spelling."
+                } else {
+                    "Blank shows \"$blankTagline\"."
+                }
+                Text("${draft.length} / $MAX_TAGLINE_OVERRIDE_LENGTH · $fallback")
+            },
+            singleLine = true,
+            maxLines = 1,
+            trailingIcon = {
+                if (state.edits.taglineOverride != null) {
+                    IconButton(
+                        onClick = {
+                            viewModel.setTaglineOverride(null)
+                            draft = blankTagline
+                        }
+                    ) {
+                        Icon(
+                            imageVector = AppVectorIcons.Refresh,
+                            contentDescription = "Clear the tagline"
+                        )
                     }
-                ) {
-                    Icon(
-                        imageVector = AppVectorIcons.Refresh,
-                        contentDescription = "Clear the tagline"
-                    )
                 }
             }
+        )
+        if (taglineTyped && slotOff) {
+            ControlNotice(
+                text = "Not on the poster yet: the Other title switch is off above.",
+                actionLabel = "Turn on",
+                onAction = { viewModel.toggleElement(PosterElement.SUBTITLE) }
+            )
         }
-    )
+    }
 }
 
 @Composable
@@ -430,10 +456,16 @@ private fun SynopsisEditor(state: PosterExporterUiState, viewModel: PosterExport
                     IconButton(
                         onClick = {
                             viewModel.setSynopsisOverride(null)
-                            // Same as the title, from the same place: the stored
-                            // synopsis, not the resolved one that still carries the
-                            // override being cleared.
-                            draft = state.media?.synopsis.orEmpty()
+                            // The stored story with its notes taken off - the text
+                            // the poster draws once the override is gone, and the
+                            // text this field resyncs to when it loses focus.
+                            // Taking the raw stored synopsis put AniList's "Note:
+                            // ..." preamble back in the box while the poster went
+                            // on drawing the stripped body, and the field snapped
+                            // to a different string on the next blur. The resolved
+                            // `content.synopsis` cannot be used either: it still
+                            // carries the override being cleared.
+                            draft = PosterSynopsis.recognize(state.media?.synopsis).body
                         }
                     ) {
                         Icon(
@@ -574,16 +606,23 @@ private fun SignalChip(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GenreChip(label: String, onClick: () -> Unit) {
+    // A plain clickable chip, not a `combinedClickable` with its long-press
+    // wired to the same hide: TalkBack read out "double tap to hide" and "long
+    // press to hide" for one action, and the tag went through the generic click
+    // role rather than the checkbox one the hidden genres below already use.
+    // `clickable` rather than `selectable` because only the former carries
+    // `onClickLabel`; the checkbox role and the selected state are set here.
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onClick,
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
                 onClickLabel = "Hide $label",
-                onLongClickLabel = "Hide $label"
+                role = Role.Checkbox,
+                onClick = onClick
             )
             .semantics { selected = true }
             .testTag("poster_genre_$label"),

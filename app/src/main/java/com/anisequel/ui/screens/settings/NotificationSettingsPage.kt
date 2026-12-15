@@ -578,40 +578,33 @@ private fun BackgroundAlertsCard(
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(Modifier.height(6.dp))
-        if (enabled) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                NotificationAlertPreferences.INTERVAL_CHOICES.forEach { minutes ->
-                    ExpressiveStateChip(
-                        label = intervalLabel(minutes),
-                        selected = intervalMinutes == minutes,
-                        onClick = { onInterval(minutes) },
-                        minTouchTargetHeight = 44.dp,
-                        role = Role.RadioButton,
-                        onClickLabel = "Check every ${intervalLabel(minutes)}"
-                    )
-                }
+        // The schedule and the categories are stored preferences, not effects: a
+        // reader can choose them before turning the master switch on, and the
+        // choice is what the first check uses. Hiding or disabling them while the
+        // switch was off made the page look broken to anyone configuring it first.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            NotificationAlertPreferences.INTERVAL_CHOICES.forEach { minutes ->
+                ExpressiveStateChip(
+                    label = intervalLabel(minutes),
+                    selected = intervalMinutes == minutes,
+                    onClick = { onInterval(minutes) },
+                    minTouchTargetHeight = 44.dp,
+                    role = Role.RadioButton,
+                    onClickLabel = "Check every ${intervalLabel(minutes)}"
+                )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Android's minimum is 15 minutes. Longer intervals save battery and spend fewer AniList requests.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            // The chips are hidden rather than drawn disabled: a control that
-            // looks tappable and does nothing is the failure mode this page was
-            // rewritten to remove. The interval is remembered either way.
-            Text(
-                text = "Turn background alerts on to choose a schedule. Android's minimum is 15 minutes.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Android's minimum is 15 minutes. Longer intervals save battery and spend fewer AniList requests.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(10.dp))
         DeliveryStatusLine(
             enabled = enabled,
@@ -654,7 +647,7 @@ private fun BackgroundAlertsCard(
             title = "Airing",
             subtitle = "A new episode of an anime you follow.",
             checked = airing,
-            enabled = enabled,
+            enabled = enabledForAccount,
             onCheckedChange = onAiring
         )
         Spacer(Modifier.height(8.dp))
@@ -662,7 +655,7 @@ private fun BackgroundAlertsCard(
             title = "Activity likes",
             subtitle = "Likes on your activity, replies and thread comments.",
             checked = likes,
-            enabled = enabled,
+            enabled = enabledForAccount,
             onCheckedChange = onLikes
         )
         Spacer(Modifier.height(8.dp))
@@ -670,7 +663,7 @@ private fun BackgroundAlertsCard(
             title = "Replies",
             subtitle = "Replies to your activity, or to a thread you follow.",
             checked = replies,
-            enabled = enabled,
+            enabled = enabledForAccount,
             onCheckedChange = onReplies
         )
         Spacer(Modifier.height(8.dp))
@@ -678,7 +671,7 @@ private fun BackgroundAlertsCard(
             title = "Mentions",
             subtitle = "Activity posts and thread comments that name you.",
             checked = mentions,
-            enabled = enabled,
+            enabled = enabledForAccount,
             onCheckedChange = onMentions
         )
         Spacer(Modifier.height(8.dp))
@@ -686,7 +679,7 @@ private fun BackgroundAlertsCard(
             title = "Messages",
             subtitle = "A message AniList reports as a notification.",
             checked = messages,
-            enabled = enabled,
+            enabled = enabledForAccount,
             onCheckedChange = onMessages
         )
         Spacer(Modifier.height(8.dp))
@@ -694,7 +687,7 @@ private fun BackgroundAlertsCard(
             title = "Follows",
             subtitle = "A new follower.",
             checked = follows,
-            enabled = enabled,
+            enabled = enabledForAccount,
             onCheckedChange = onFollows
         )
         Spacer(Modifier.height(8.dp))
@@ -702,7 +695,7 @@ private fun BackgroundAlertsCard(
             title = "Media updates",
             subtitle = "Related titles, data changes, merges and deletions.",
             checked = mediaUpdates,
-            enabled = enabled,
+            enabled = enabledForAccount,
             onCheckedChange = onMediaUpdates
         )
         Spacer(Modifier.height(8.dp))
@@ -710,7 +703,7 @@ private fun BackgroundAlertsCard(
             title = "Submission updates",
             subtitle = "A result on a media submission you sent.",
             checked = submissions,
-            enabled = enabled,
+            enabled = enabledForAccount,
             onCheckedChange = onSubmissions
         )
     }
