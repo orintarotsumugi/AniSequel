@@ -327,7 +327,8 @@ fun SettingsScreen(
         jokePreferences = jokePreferences,
         seasonalPreferences = seasonalPreferences,
         appLockPreferences = appLockPreferences,
-        notificationPreferencesStore = notificationPreferencesStore
+        notificationPreferencesStore = notificationPreferencesStore,
+        notificationAlertStore = notificationAlertStore
     )
     val connectionLabel = when {
         apiUi.isChecking -> "checking"
