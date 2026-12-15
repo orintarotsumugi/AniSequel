@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,8 +49,6 @@ import com.anisequel.domain.ui.RefreshGifSelection
 import com.anisequel.domain.ui.bundledGifLabel
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
-import com.anisequel.ui.components.expressive.ExpressiveShapes
-import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.refresh.RefreshAnimationRenderer
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.theme.AniSequelTheme
@@ -95,7 +96,7 @@ import kotlin.math.roundToInt
  * `SilhouetteCache` in the renderer. The same argument is why a chip for "My
  * GIF" draws the morph stand-in instead of decoding the reader's GIF.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun RefreshAnimationSection(
     themePreferences: ThemePreferences,
@@ -110,10 +111,23 @@ internal fun RefreshAnimationSection(
     // *previous* figure play for however long the write took - the stage is
     // keyed on this value, and a chip that highlights something the stage has
     // not started on is the same lie twice.
-    var selected by remember(stored) { mutableStateOf(stored) }
+    var selected by remember { mutableStateOf(stored) }
+    // A pending local pick wins over the preference echo. `remember(stored)`
+    // used to reset the chip the reader just tapped back to the previous style
+    // whenever a write completed, so tapping twice quickly visibly jumped back.
+    var pendingStyle by remember { mutableStateOf<RefreshAnimationStyle?>(null) }
+    LaunchedEffect(stored) {
+        if (pendingStyle == null) selected = stored
+    }
     val selection = settings.refreshGifSelection
-    var scaleDraft by remember(settings.refreshGifScale) {
+    var scaleDraft by remember {
         mutableFloatStateOf(RefreshGifScale.clamp(settings.refreshGifScale))
+    }
+    // Same race as the style chips: a write echo carrying the old scale used to
+    // snap the slider thumb back while the reader was still dragging.
+    var pendingScale by remember { mutableStateOf(false) }
+    LaunchedEffect(settings.refreshGifScale) {
+        if (!pendingScale) scaleDraft = RefreshGifScale.clamp(settings.refreshGifScale)
     }
     // Every chip tap replays the stage — including tapping the style that
     // is already selected. Tapping the current chip used to be a no-op
@@ -137,7 +151,7 @@ internal fun RefreshAnimationSection(
         subtitle = "The figure every list refreshes with",
         iconContainer = MaterialTheme.colorScheme.secondaryContainer,
         iconContent = MaterialTheme.colorScheme.onSecondaryContainer,
-        iconShape = expressiveShape(ExpressiveShapes.gem)
+        iconShape = MaterialShapes.Gem.toShape()
     ) {
         RefreshAnimationPreview(
             style = selected,
@@ -162,8 +176,14 @@ internal fun RefreshAnimationSection(
             selected = selected,
             onPick = { style ->
                 selected = style
+                pendingStyle = style
                 if (style != stored) {
-                    scope.launch { themePreferences.setRefreshAnimationStyle(style) }
+                    scope.launch {
+                        themePreferences.setRefreshAnimationStyle(style)
+                        if (pendingStyle == style) pendingStyle = null
+                    }
+                } else {
+                    pendingStyle = null
                 }
                 previewRun++
             }
@@ -183,12 +203,18 @@ internal fun RefreshAnimationSection(
         }
 
         RefreshGifControls(
-            selected = selected,
             selection = selection,
             scaleDraft = scaleDraft,
-            onScaleDraftChange = { scaleDraft = RefreshGifScale.clamp(it) },
+            onScaleDraftChange = {
+                pendingScale = true
+                scaleDraft = RefreshGifScale.clamp(it)
+            },
             onScaleFinished = {
-                scope.launch { themePreferences.setRefreshGifScale(scaleDraft) }
+                val settled = scaleDraft
+                scope.launch {
+                    themePreferences.setRefreshGifScale(settled)
+                    pendingScale = false
+                }
             },
             // A GIF pick is a preview event too: adding or tapping a GIF
             // while the style is already My GIF changed nothing the stage
@@ -212,7 +238,7 @@ internal fun RefreshAnimationSection(
 private fun CadenceNote(cadence: String) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = ExpressiveShapes.pill,
+        shape = MaterialTheme.shapes.extraLarge,
         color = scheme.surfaceContainerLow,
         border = BorderStroke(1.dp, AniSequelTheme.emphasis.boundary)
     ) {
@@ -313,7 +339,6 @@ private fun FigurePicker(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RefreshGifControls(
-    selected: RefreshAnimationStyle,
     selection: RefreshGifSelection?,
     scaleDraft: Float,
     onScaleDraftChange: (Float) -> Unit,
@@ -332,6 +357,7 @@ private fun RefreshGifControls(
     var hasImported by remember { mutableStateOf(false) }
     var importedName by remember { mutableStateOf<String?>(null) }
     var bundled by remember { mutableStateOf<List<String>>(emptyList()) }
+    var snapshotLoaded by remember { mutableStateOf(false) }
     var gifMessage by remember { mutableStateOf<String?>(null) }
     var gifMessageIsError by remember { mutableStateOf(false) }
 
@@ -346,6 +372,7 @@ private fun RefreshGifControls(
         hasImported = loaded.imported
         importedName = loaded.name
         bundled = loaded.bundled
+        snapshotLoaded = true
     }
 
     val gifPicker = rememberLauncherForActivityResult(
@@ -373,10 +400,9 @@ private fun RefreshGifControls(
         }
     }
 
-    val showGifControls = selected == RefreshAnimationStyle.CUSTOM_GIF ||
-        selection != null || hasImported || bundled.isNotEmpty()
-    if (!showGifControls) return
-
+    // The panel stays mounted while the disk snapshot loads instead of
+    // disappearing and popping back in (or being absent until a saved GIF
+    // answered). Its status line says it is checking until the answer lands.
     Spacer(modifier = Modifier.height(16.dp))
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
@@ -392,7 +418,7 @@ private fun RefreshGifControls(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = gifStatusText(selection, importedName, hasImported, bundled),
+                text = gifStatusText(selection, importedName, hasImported, bundled, snapshotLoaded),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -435,6 +461,12 @@ private fun RefreshGifControls(
                                 importedName = null
                                 if (selection is RefreshGifSelection.Imported) {
                                     themePreferences.setRefreshGifSelection(null)
+                                    // Removing the selected GIF used to leave
+                                    // My GIF chosen with nothing behind it, so
+                                    // the preview fell to "No GIF selected".
+                                    themePreferences.setRefreshAnimationStyle(
+                                        RefreshAnimationStyle.MORPH
+                                    )
                                 }
                                 gifMessage = "Your GIF was removed."
                                 gifMessageIsError = false
@@ -521,8 +553,11 @@ private fun gifStatusText(
     selection: RefreshGifSelection?,
     importedName: String?,
     hasImported: Boolean,
-    bundled: List<String>
-): String = when (val current = selection) {
+    bundled: List<String>,
+    snapshotLoaded: Boolean
+): String = if (!snapshotLoaded) {
+    "Checking your saved GIFs…"
+} else when (val current = selection) {
     RefreshGifSelection.Imported ->
         if (hasImported) {
             "Playing your GIF${importedName?.let { " · $it" } ?: ""}"

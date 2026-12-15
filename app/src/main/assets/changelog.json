@@ -4,6 +4,22 @@
       "version": "3.2.3",
       "entries": [
         {
+          "title": "Pull-to-refresh settings and figures rebuilt in Material 3 shapes",
+          "detail": "The refresh picker, stage and panels now use the theme's own shapes and Material's Gem polygon on its fixed square tile, with no custom shape tokens. Cat, Dog and Ball were hand-drawn pixel grids; they now draw Material's Bun, Puffy and PixelCircle shapes with matching motion while keeping their saved pixel_* preferences."
+        },
+        {
+          "title": "GIF settings panel no longer flickers while checking saved files",
+          "detail": "The Your own GIF panel stays mounted while the disk snapshot loads and its status line says it is checking instead of claiming no GIF or a missing bundled file. Style and size writes also no longer snap the selected chip or slider thumb back when the preference echo arrives."
+        },
+        {
+          "title": "Refresh preview resets cleanly when hidden or cancelled",
+          "detail": "Scrolling the stage off screen, backgrounding the app or replaying mid-run now clears refreshing and the phase rail in a finally block, so returning never shows a stale refresh state."
+        },
+        {
+          "title": "Removing the active imported GIF falls back to Morph",
+          "detail": "Deleting the imported GIF while it was selected used to leave My GIF chosen with nothing to show; it now switches back to the Morph figure."
+        },
+        {
           "title": "Nested Info pages stop flashing on the way in and back",
           "detail": "Opening another Info page over one and backing out reset the sheet entrance on every title hop and every Back, fading the whole page from transparent over the list behind it. The entrance now belongs to the dialog window and stays settled while titles change inside it. A restored scrolled page also starts with its section stagger closed instead of replaying card fades on the first frame after Back."
         },

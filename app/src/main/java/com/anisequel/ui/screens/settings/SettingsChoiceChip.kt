@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.components.expressive.ExpressiveMotion
-import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.bouncyPress
 
@@ -62,10 +61,10 @@ import com.anisequel.ui.components.expressive.bouncyPress
  *   `bouncyPress` given none installs its own pointer loop beside the clickable's,
  *   and a finger that lands on a chip and starts to scroll leaves the chip squashed
  *   for the whole drag.
- * - **`RoundedCornerShape(percent = 50)`'s token, not a Material shape.** A
+ * - **The theme's `extraLarge` shape, not a stretched polygon.** A
  *   `RoundedPolygon` is authored on a square and stretched to its `Size`, so
- *   `MaterialShapes.Pill` on a wide chip is an ellipse. See `ExpressiveShapes.pill`
- *   and `ExpressiveShapesTest`.
+ *   `MaterialShapes.Pill` on a wide chip is an ellipse. The theme's 24dp corner
+ *   gives a 48dp chip a true capsule from Material's own shape scale.
  * - **Every animated value is drawn, not laid out.** The settle scale and the icon
  *   scale are read inside `graphicsLayer`, so a row of chips settling at once is one
  *   draw-phase invalidation each instead of a relayout per frame per chip. The
@@ -180,9 +179,9 @@ internal fun SettingsChoiceChip(
                 scaleY = settleScale
             }
             .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
-            .clip(ExpressiveShapes.pill)
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(container)
-            .border(BorderStroke(width = borderWidth, color = borderColor), ExpressiveShapes.pill)
+            .border(BorderStroke(width = borderWidth, color = borderColor), MaterialTheme.shapes.extraLarge)
             // 48dp rather than what the padding alone gives: a chip is the whole of
             // a choice, so it is a primary target and not a tag.
             .defaultMinSize(minHeight = 48.dp)
