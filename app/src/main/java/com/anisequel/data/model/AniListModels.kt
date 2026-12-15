@@ -218,6 +218,25 @@ data class MediaDetailData(
 )
 
 /**
+ * Payload of the batched relation-graph query: one media page whose nodes each
+ * carry their own `relations` connection.
+ *
+ * Separate from [MediaCoversData] because the watch order needs the relations,
+ * season facts and list entries alongside the title, even though both wrap a
+ * single `Page.media` connection. A connection rather than aliased roots also
+ * keeps one deleted id from costing the whole batch a 404.
+ */
+@JsonClass(generateAdapter = true)
+data class MediaRelationGraphPage(
+    val media: List<MediaNode>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MediaRelationGraphData(
+    @Json(name = "Page") val page: MediaRelationGraphPage? = null
+)
+
+/**
  * Payload of the paged recommendation query.
  *
  * A separate name from [MediaDetailData] even though the JSON shape is the same

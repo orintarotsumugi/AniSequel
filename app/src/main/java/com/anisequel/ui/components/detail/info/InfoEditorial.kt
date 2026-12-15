@@ -25,11 +25,12 @@ import androidx.compose.ui.unit.dp
  * ## Why this exists beside [com.anisequel.ui.components.detail.SectionHeading]
  *
  * That one is an icon-and-label for a *row* of artwork that bleeds to the screen
- * edge. The reference for the redesigned page heads Categories, External Links and
- * Openings & Endings with a filled accent bar and a sub-line ("2 openings · 2
- * endings"), sitting directly on the page rather than inside a card. Both are
- * headings and both carry the heading semantic; only the dressing differs, which is
- * why this is a second composable rather than a parameter on the first.
+ * edge. The reference for the redesigned page heads Categories and Openings &
+ * Endings with a filled accent bar and a sub-line ("2 openings · 2 endings"),
+ * sitting directly on the page rather than inside a card. (External Links now uses
+ * the shared card shell and tonal link tiles instead.) Both are headings and both
+ * carry the heading semantic; only the dressing differs, which is why this is a
+ * second composable rather than a parameter on the first.
  *
  * The bar is a plain rounded `Box`, not a `RoundedPolygon`: the shapes rule in
  * AGENTS.md applies to capsules, and a stretched polygon at 3dp wide is exactly the

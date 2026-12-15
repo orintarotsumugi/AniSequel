@@ -9,10 +9,10 @@ package com.anisequel.domain.ui
  * eight expressive shapes are drawn from the same Material shape library the
  * empty-state orb morphs between - morph, sunny, cookie, flower, clover,
  * heart, gem and boom - and each has its own motion in `FigureTempo`, so two
- * of them are never the same picture with a different outline; the three
- * pixel characters are original grids drawn on a Canvas (see
- * `RefreshAnimationRenderer`) - no franchise artwork, no bundled bitmaps a
- * density bucket could crush.
+ * of them are never the same picture with a different outline. The three
+ * former pixel characters are Material 3 shapes too (Bun, Puffy and
+ * PixelCircle) and keep their historical `pixel_*` storage keys so existing
+ * installs keep their pick.
  *
  * Stored by [storageValue] rather than ordinal, for the same reason every
  * other interface enum is: reordering the entries must not silently change
@@ -75,21 +75,21 @@ enum class RefreshAnimationStyle(
     ),
     PIXEL_CAT(
         storageValue = "pixel_cat",
-        displayName = "Pixel Cat",
-        blurb = "An original pixel cat watches the pull and blinks happily " +
+        displayName = "Cat",
+        blurb = "Material's Bun shape turns with your pull and breathes " +
             "while your lists refresh."
     ),
     PIXEL_DOG(
         storageValue = "pixel_dog",
-        displayName = "Pixel Dog",
-        blurb = "An original pixel pup trots in with the pull, ears bouncing " +
-            "until the refresh lands."
+        displayName = "Dog",
+        blurb = "Material's Puffy shape hops in with the pull and settles " +
+            "into a happy bounce during refresh."
     ),
     PIXEL_BALL(
         storageValue = "pixel_ball",
-        displayName = "Pixel Ball",
-        blurb = "A hand-drawn collectible ball with its own colours - an " +
-            "original design, not borrowed artwork."
+        displayName = "Ball",
+        blurb = "Material's PixelCircle shape rolls in with the pull and " +
+            "keeps turning while the page refreshes."
     ),
     CUSTOM_GIF(
         storageValue = "custom_gif",

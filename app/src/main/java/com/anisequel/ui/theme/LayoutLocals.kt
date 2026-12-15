@@ -53,15 +53,15 @@ val LocalShowContinueRail = staticCompositionLocalOf { true }
 /**
  * Whether the title page's capsule carries the Watch Order destination.
  *
- * Dynamic like [LocalProgressBarStyle]: the toggle that writes it sits in
- * that same capsule, several layers below the preferences owner, and a
- * static local would rebuild the app root's content on every flip for a
- * value only the detail dock and the info page's franchise cards read.
- * Written only through [LocalSetWatchOrderEnabled].
+ * Dynamic like [LocalProgressBarStyle]: the switch that writes it sits in the
+ * Details appearance page, several layers below the preferences owner, and a
+ * static local would rebuild the app root's content on every flip for a value
+ * only the detail dock and the detail page read. Written only through
+ * [LocalSetWatchOrderEnabled].
  */
 val LocalWatchOrderEnabled = compositionLocalOf { true }
 
-/** Writes [LocalWatchOrderEnabled]; the Details editing page's switch and the watch-order page's own hide switch are the writers. */
+/** Writes [LocalWatchOrderEnabled]; the Details appearance page's Watch order switch is the only writer. */
 val LocalSetWatchOrderEnabled = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 /**

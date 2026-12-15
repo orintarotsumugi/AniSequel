@@ -75,11 +75,12 @@ import java.io.File
  * ## The spin is a branch, not a conditional clock
  *
  * While a refresh runs, SUNNY keeps turning, COOKIE rocks and the pixel
- * figures bob. That phase comes from a `rememberInfiniteTransition`, and a
- * transition cannot be started conditionally inside one composable - the
- * composition shape would change whenever the refresh toggles. So this is
- * two composables, [StaticRefreshFigure] and [AnimatedRefreshFigure], chosen
- * at this level, exactly as the empty orb splits its still and morphing
+ * figures bob with their own tempo. That phase comes from a
+ * `rememberInfiniteTransition`, and a transition cannot be started
+ * conditionally inside one composable - the composition shape would change
+ * whenever the refresh toggles. So this is two composables,
+ * [StaticRefreshFigure] and [AnimatedRefreshFigure], chosen at this level,
+ * exactly as the empty orb splits its still and morphing
  * forms: heading for the background or picking Instant motion swaps the
  * animated branch for the static one and *deallocates* the clock instead of
  * pausing work nobody can see. The static branch still reads pull progress,
@@ -104,8 +105,9 @@ fun RefreshAnimationRenderer(
      * wants the arrived shape as a picture - a picker chip's glyph.
      *
      * It buys the draw-phase cache [SilhouetteCache] explains, which is what
-     * stops nine chips' silhouettes being rebuilt on every frame of a scroll.
-     * Null means "follow the pull", which is what every indicator wants.
+     * stops the picker's chips rebuilding their silhouettes on every frame of
+     * a scroll. Null means "follow the pull", which is what every indicator
+     * wants.
      */
     stillPose: Float? = null
 ) {
@@ -370,10 +372,10 @@ private fun RefreshFigureCanvas(
  * ## The failure this exists for
  *
  * `Morph.writeSilhouette` turns the pull into a polygon outline - `toPath`,
- * `calculateBounds`, a matrix transform - and a Settings page draws nine of
+ * `calculateBounds`, a matrix transform - and a Settings page draws twelve of
  * these at once, one per figure chip. A `verticalScroll` column places and
  * draws its whole content on every frame of a scroll (there is no layer to
- * translate), so every scroll frame rebuilt nine outlines from scratch, none
+ * translate), so every scroll frame rebuilt twelve outlines from scratch, none
  * of which had changed. That is the frame time the picker was spending while
  * the reader's finger was on it.
  *
@@ -432,9 +434,13 @@ private fun morphFor(style: RefreshAnimationStyle): Morph? = when (style) {
     RefreshAnimationStyle.HEART -> Morph(MaterialShapes.Heart, MaterialShapes.Heart)
     RefreshAnimationStyle.GEM -> Morph(MaterialShapes.Gem, MaterialShapes.Gem)
     RefreshAnimationStyle.BOOM -> Morph(MaterialShapes.SoftBoom, MaterialShapes.SoftBoom)
-    RefreshAnimationStyle.PIXEL_CAT,
-    RefreshAnimationStyle.PIXEL_DOG,
-    RefreshAnimationStyle.PIXEL_BALL,
+    // The three former hand-drawn pixel grids are Material 3 shapes now too:
+    // Bun's pair of soft ears reads as a cat, Puffy's scalloped silhouette as a
+    // pup, and PixelCircle is the library's own pixel-step round ball. The
+    // storage keys stay `pixel_*` so existing installs keep their pick.
+    RefreshAnimationStyle.PIXEL_CAT -> Morph(MaterialShapes.Bun, MaterialShapes.Bun)
+    RefreshAnimationStyle.PIXEL_DOG -> Morph(MaterialShapes.Puffy, MaterialShapes.Puffy)
+    RefreshAnimationStyle.PIXEL_BALL -> Morph(MaterialShapes.PixelCircle, MaterialShapes.PixelCircle)
     RefreshAnimationStyle.CUSTOM_GIF -> null
 }
 
@@ -443,9 +449,8 @@ private fun morphFor(style: RefreshAnimationStyle): Morph? = when (style) {
  * finger's share of the threshold (0 at rest, 1 at the trigger, past 1 on an
  * eager pull), [phaseDegrees] the refreshing clock's angle.
  *
- * Three functions rather than one long routine: [refreshFigureMotion] reads
- * the pull and the clock once, [drawFigureSilhouette] draws the shape and
- * its marks, [drawPixelRefreshFigure] draws the original pixel figures.
+ * [refreshFigureMotion] reads the pull and the clock once, and
+ * [drawFigureSilhouette] draws the Material shape and its marks.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun DrawScope.drawRefreshFigure(
@@ -468,7 +473,6 @@ private fun DrawScope.drawRefreshFigure(
     // shrinking away from the finger.
     if (motion.approach <= 0f) return
     val centre = Offset(size.width / 2f, size.height / 2f)
-    if (drawPixelRefreshFigure(style, motion, centre)) return
     val activeMorph = morph ?: return
     val outlinePose = silhouetteProgress(style, motion)
     val silhouetteReady = stillCache?.holds(size, outlinePose, style) == true
@@ -504,6 +508,9 @@ private fun seatedScale(style: RefreshAnimationStyle): Float = when (style) {
     RefreshAnimationStyle.HEART -> 0.92f
     RefreshAnimationStyle.GEM -> 0.9f
     RefreshAnimationStyle.BOOM -> 0.94f
+    RefreshAnimationStyle.PIXEL_CAT -> 0.9f
+    RefreshAnimationStyle.PIXEL_DOG -> 0.92f
+    RefreshAnimationStyle.PIXEL_BALL -> 0.9f
     else -> 0.9f
 }
 
@@ -758,6 +765,50 @@ private fun DrawScope.drawFigureDetail(
                 )
             }
         }
+        // Cat and Dog keep a minimal face on their Material silhouettes - two
+        // eyes and, for the cat, whiskers - so the shapes read as figures.
+        RefreshAnimationStyle.PIXEL_CAT -> {
+            val eye = radius * 0.055f * seat
+            for (side in -1..1 step 2) {
+                val s = side.toFloat()
+                drawCircle(detail, radius = eye, center = Offset(centre.x + s * radius * 0.16f * seat, centre.y - radius * 0.04f * seat))
+                drawLine(
+                    color = detail.copy(alpha = 0.75f),
+                    start = Offset(centre.x + s * radius * 0.26f * seat, centre.y + radius * 0.1f * seat),
+                    end = Offset(centre.x + s * radius * 0.42f * seat, centre.y + radius * 0.06f * seat),
+                    strokeWidth = radius * 0.025f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+        RefreshAnimationStyle.PIXEL_DOG -> {
+            val eye = radius * 0.05f * seat
+            for (side in -1..1 step 2) {
+                drawCircle(detail, radius = eye, center = Offset(centre.x + side * radius * 0.17f * seat, centre.y - radius * 0.07f * seat))
+            }
+            drawCircle(highlight, radius = radius * 0.07f * seat, center = Offset(centre.x, centre.y + radius * 0.11f * seat))
+        }
+        RefreshAnimationStyle.PIXEL_BALL -> {
+            // Arc bounds stay inside the silhouette: the full canvas radius
+            // here is the figure's diameter, not its half-width, so the first
+            // version drew a smile wider than the pill and clipped it.
+            val arcWidth = radius * 0.52f * seat
+            val arcHeight = radius * 0.4f * seat
+            drawArc(
+                color = detail,
+                startAngle = 20f,
+                sweepAngle = 140f,
+                useCenter = false,
+                topLeft = Offset(centre.x - arcWidth / 2f, centre.y - radius * 0.08f * seat),
+                size = androidx.compose.ui.geometry.Size(arcWidth, arcHeight),
+                style = Stroke(width = radius * 0.045f * seat, cap = StrokeCap.Round)
+            )
+            drawCircle(
+                highlight.copy(alpha = 0.85f),
+                radius = radius * 0.09f * seat,
+                center = Offset(centre.x - radius * 0.23f * seat, centre.y - radius * 0.25f * seat)
+            )
+        }
         // A soft glint marks the morph's centre while its M3 outline changes.
         RefreshAnimationStyle.MORPH -> {
             drawCircle(
@@ -824,11 +875,11 @@ private const val FIGURE_OUTLINE_FRACTION = 0.035f
 
 /**
  * How long one refreshing turn takes. Named beside the drawing rather than
- * inline so the spin, the rock and the pixel bob - three readings of the
- * same phase - cannot drift to three different periods.
+ * inline so the spin, the rock and the bob - three readings of the same
+ * phase - cannot drift to three different periods.
  *
  * Internal because the Settings stage times its refresh leg with it: it
-al * used to hold a round 1,250ms of its own, which is 100ms off one loop, so
+ * used to hold a round 1,250ms of its own, which is 100ms off one loop, so
  * every preview ended a third of a turn past rest and the figure snapped
  * back when the settle began. A preview that plays one whole loop ends
  * exactly on the pose the still figure draws.

@@ -303,22 +303,35 @@ fun franchiseGroups(
  * not an entry that airs directly before it, so a side story keeps its parent
  * in the franchise relationships row.
  *
- * ## More than one candidate
+ * ## More than one candidate, and the two-row ceiling
  *
- * AniList can attach two works directly in one direction (a TV sequel and a
- * film, two specials, a split cour). The verified spine constraints then
- * decide: a candidate that another candidate must air *after* is not the
- * nearer one. When the constraints do not separate them - parallel sequels, or
- * a cycle - every remaining candidate is returned and [ambiguous] says so,
- * rather than release dates or AniList's response order quietly choosing.
+ * AniList can attach several works directly in one direction (a TV sequel, a
+ * film, a split cour, or a season page that lists every later season). The
+ * verified spine constraints first decide: a candidate that another candidate
+ * must air *after* is not the nearer one. When the constraints do not separate
+ * them - parallel sequels, or a cycle - [ambiguous] says so rather than release
+ * dates or AniList's response order quietly choosing.
+ *
+ * The card still shows at most two rows, because a title with a long tail was
+ * turning the Seasons card into a second watch-order list. One previous season
+ * is kept when either side exists, so the visible pair is a prequel and a
+ * sequel when both exist, two sequels when there is no previous season, or two
+ * prequels when there is no next season. Any further direct candidates stay in
+ * the franchise relationships row (they are not in the immediate keys), which
+ * is where the extended sequence already lives; [hiddenCount] tells the card
+ * that its ambiguity note needs to mention the rest.
  */
 data class ImmediateSeasons(
     val previous: List<WatchEntry> = emptyList(),
     val next: List<WatchEntry> = emptyList(),
-    val ambiguous: Boolean = false
+    val ambiguous: Boolean = false,
+    val hiddenCount: Int = 0
 ) {
     val hasAny: Boolean get() = previous.isNotEmpty() || next.isNotEmpty()
 }
+
+/** The card's two-row ceiling: at most one season on each side, or two on one side. */
+private const val MAX_IMMEDIATE_SEASONS = 2
 
 /** One direct adjacency before the ambiguity pass. */
 private data class SeasonCandidate(
@@ -392,10 +405,27 @@ fun immediateSeasons(
 
     val resolvedPrevious = resolveImmediate(previous, subject, graph, nearestIsLatest = true)
     val resolvedNext = resolveImmediate(next, subject, graph, nearestIsLatest = false)
+    val balanced = resolvedPrevious.first.isNotEmpty() && resolvedNext.first.isNotEmpty()
+    // Previous candidates are sorted oldest first by resolveImmediate; the latest
+    // entries are the ones nearest the subject. Next candidates are sorted earliest
+    // first, so the first entries are nearest. This is only the tie-break after the
+    // verified spine constraints have run, never a replacement for them.
+    val shownPrevious = if (balanced) {
+        resolvedPrevious.first.takeLast(1)
+    } else {
+        resolvedPrevious.first.takeLast(MAX_IMMEDIATE_SEASONS)
+    }
+    val shownNext = if (balanced) {
+        resolvedNext.first.take(1)
+    } else {
+        resolvedNext.first.take(MAX_IMMEDIATE_SEASONS)
+    }
     return ImmediateSeasons(
-        previous = resolvedPrevious.first.map { it.toEntry(subject) },
-        next = resolvedNext.first.map { it.toEntry(subject) },
-        ambiguous = resolvedPrevious.second || resolvedNext.second
+        previous = shownPrevious.map { it.toEntry(subject) },
+        next = shownNext.map { it.toEntry(subject) },
+        ambiguous = resolvedPrevious.second || resolvedNext.second,
+        hiddenCount = resolvedPrevious.first.size - shownPrevious.size +
+            resolvedNext.first.size - shownNext.size
     )
 }
 

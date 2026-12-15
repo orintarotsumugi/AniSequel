@@ -222,6 +222,19 @@ interface AniListRepository {
     suspend fun getMediaDetail(mediaId: Int, mediaType: String? = null): Result<MediaNode>
 
     /**
+     * The relations and season facts for many same-medium media in one batch.
+     *
+     * Used by the watch order to walk a complete franchise without spending one
+     * request per season; keyed by id because [mediaType] fixes the namespace.
+     * A default that refuses, like every optional read, so demo and test doubles
+     * keep their existing single-title path.
+     */
+    suspend fun getMediaRelationGraph(
+        mediaType: String,
+        mediaIds: List<Int>
+    ): Result<List<MediaNode>> = unsupported("getMediaRelationGraph")
+
+    /**
      * One more page of a title's AniList recommendations.
      *
      * The detail response carries the first twelve edges, because that is what

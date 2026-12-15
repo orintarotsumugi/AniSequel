@@ -602,6 +602,11 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
     override suspend fun getStudio(
         request: GraphQLRequest
     ): GraphQLResponse<StudioData> = notServed("getStudio")
+    override suspend fun getMediaRelationGraph(
+        request: GraphQLRequest
+    ): GraphQLResponse<com.anisequel.data.model.MediaRelationGraphData> =
+        notServed("getMediaRelationGraph")
+
 
     override suspend fun getMediaCovers(
         request: GraphQLRequest

@@ -98,10 +98,12 @@ internal fun InfoAppearanceEditor(
     blur: InfoBackdropBlur,
     tint: InfoBackdropTint,
     showWatchTime: Boolean,
+    showWatchOrder: Boolean,
     onSelectSource: (InfoBackdropSource) -> Unit,
     onSelectBlur: (InfoBackdropBlur) -> Unit,
     onSelectTint: (InfoBackdropTint) -> Unit,
     onShowWatchTimeChange: (Boolean) -> Unit,
+    onShowWatchOrderChange: (Boolean) -> Unit,
     onReset: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -300,6 +302,41 @@ internal fun InfoAppearanceEditor(
                             checked = showWatchTime,
                             onCheckedChange = onShowWatchTimeChange,
                             modifier = Modifier.testTag("info_appearance_watch_time_switch")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                AppearanceGroup(
+                    title = "Watch order",
+                    subtitle = "The Watch Order page and its tab in the title capsule."
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("info_appearance_watch_order"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (showWatchOrder) "Shown" else "Hidden",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (showWatchOrder) {
+                                    "Watch Order opens from the title capsule and shows the full franchise sequence."
+                                } else {
+                                    "The Watch Order tab is hidden. Turn it back on here any time."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = showWatchOrder,
+                            onCheckedChange = onShowWatchOrderChange,
+                            modifier = Modifier.testTag("info_appearance_watch_order_switch")
                         )
                     }
                 }
