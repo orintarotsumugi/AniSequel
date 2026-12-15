@@ -21,6 +21,7 @@ import com.anisequel.data.model.MediaListCollectionData
 import com.anisequel.data.model.MediaListEntryData
 import com.anisequel.data.model.MediaDetailData
 import com.anisequel.data.model.MediaRecommendationsData
+import com.anisequel.data.model.MediaRelationGraphData
 import com.anisequel.data.model.MediaSearchData
 import com.anisequel.data.model.NotificationsData
 import com.anisequel.data.model.PlanningMediaData
@@ -150,6 +151,18 @@ interface AniListApiService {
     suspend fun getMediaDetail(
         @Body request: GraphQLRequest
     ): GraphQLResponse<MediaDetailData>
+
+    /**
+     * Relations for a wave of same-medium seasons in one request.
+     *
+     * Abstract like every endpoint here so Retrofit dispatches it; the watch
+     * order uses it instead of one detail request per season.
+     */
+    @POST("/")
+    @Headers("Content-Type: application/json", "Accept: application/json")
+    suspend fun getMediaRelationGraph(
+        @Body request: GraphQLRequest
+    ): GraphQLResponse<MediaRelationGraphData>
 
     /**
      * One more page of a title's AniList recommendations.

@@ -172,8 +172,9 @@ class InterfacePreferences(private val context: Context) {
         /**
          * Whether the detail capsule offers the Watch Order destination.
          *
-         * On by default for every install that has never touched the toggle,
-         * which is every install before the key existed.
+         * On by default for every install that has never touched the switch,
+         * which is every install before the key existed. The Details appearance
+         * page is the only writer.
          */
         val watchOrderEnabled: Boolean = true,
         /**
@@ -417,8 +418,8 @@ class InterfacePreferences(private val context: Context) {
     /**
      * Shows or hides the Watch Order destination in the title page's capsule.
      *
-     * Written only by that capsule's own toggle button, so the button and the
-     * destination can never describe different states.
+     * Written only by the Details appearance page's Watch order switch, so the
+     * switch and the destination can never describe different states.
      */
     suspend fun setWatchOrderEnabled(enabled: Boolean) {
         context.interfaceDataStore.edit { preferences ->
