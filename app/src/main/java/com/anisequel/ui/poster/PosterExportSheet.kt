@@ -140,22 +140,21 @@ internal fun PosterExportSheet(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "${outputSize.width} × ${outputSize.height} px · PNG · one image",
+                text = "${outputSize.width} × ${outputSize.height} px · PNG",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
                 text = "${composition.design.theme.label} · ${composition.design.layout.label} · " +
-                    "${composition.design.preset.label} · ${composition.design.export.label}",
+                    "${composition.design.shapeLabel} · ${composition.design.export.label}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "The file is rendered at this resolution, not captured from the " +
-                    "preview - it is the same plan the preview drew, scaled. Artwork " +
-                    "that has not loaded is the designed stand-in tile, exactly as " +
-                    "the preview showed it.",
+                text = "Drawn at this size from the same plan as the preview, not " +
+                    "captured from it, so the file is as sharp as the resolution says. " +
+                    "Missing artwork uses the stand-in tile the preview showed.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

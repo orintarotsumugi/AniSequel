@@ -159,7 +159,7 @@ private fun NovaContinueCard(
                 .fillMaxWidth()
                 .height(158.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .detailCoverPressOrigin(posterUrl)
+                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(12.dp))
         ) {
             // `coverTint ?: Color.Transparent` was a hole on a cold start: the rail is
             // the first thing Home draws, its covers are a disk read (or a round trip)
@@ -250,7 +250,7 @@ fun NovaSequelRow(
                     .width(62.dp)
                     .height(92.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .detailCoverPressOrigin(sequel.sequelCoverUrl)
+                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(10.dp))
             ) {
                 PosterPlaceholder(
                     title = sequel.sequelTitle,
@@ -376,7 +376,7 @@ fun NovaSequelCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(176.dp)
-                    .detailCoverPressOrigin(sequel.sequelCoverUrl)
+                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(18.dp))
             ) {
                 PosterPlaceholder(
                     title = sequel.sequelTitle,

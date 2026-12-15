@@ -49,6 +49,7 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterUrl
 import com.anisequel.ui.components.cards.PosterPlaceholder
+import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
@@ -303,6 +304,9 @@ private fun RecommendationCard(
             modifier = Modifier
                 .width(108.dp)
                 .height(154.dp)
+                // The recommendation row opens another title page, so the pressed
+                // poster is the flight's origin like every grid card.
+                .detailCoverPressOrigin(media.posterUrl, RecommendationPosterShape)
                 .clip(RecommendationPosterShape)
         ) {
             PosterPlaceholder(title = media.displayName, modifier = Modifier.fillMaxSize())

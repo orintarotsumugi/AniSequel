@@ -772,6 +772,60 @@ internal object SettingsSearch {
 
         add(
             searchResult(
+                id = "notification_background",
+                page = SettingsPage.NOTIFICATIONS,
+                title = "Background alerts",
+                subtitle = "Periodic AniList checks that post Android notifications",
+                eyebrow = "Notifications",
+                icon = AppVectorIcons.Notifications,
+                keywords = "background alerts periodic check interval schedule " +
+                    "airing likes replies mentions messages follows media updates " +
+                    "submissions",
+                priority = 35
+            )
+        )
+        add(
+            searchResult(
+                id = "notification_permission",
+                page = SettingsPage.NOTIFICATIONS,
+                title = "Android notification permission",
+                subtitle = "Allow alerts, send a test and open the system channel",
+                eyebrow = "Notifications",
+                icon = AppVectorIcons.Notifications,
+                keywords = "permission allow test channel system settings blocked " +
+                    "silenced android 13",
+                priority = 30
+            )
+        )
+        add(
+            searchResult(
+                id = "notification_inbox",
+                page = SettingsPage.NOTIFICATIONS,
+                title = "Inbox categories and unread tracking",
+                subtitle = "Which events appear in the notification centre",
+                eyebrow = "Notifications",
+                icon = AppVectorIcons.MessageReceived,
+                keywords = "inbox unread dots read history mark read categories " +
+                    "likes replies mentions messages follows airing media updates " +
+                    "submissions",
+                priority = 25
+            )
+        )
+        add(
+            searchResult(
+                id = "notification_battery",
+                page = SettingsPage.NOTIFICATIONS,
+                title = "Battery optimisation",
+                subtitle = "Keep periodic checks from being delayed by the system",
+                eyebrow = "Notifications",
+                icon = AppVectorIcons.BatteryBolt,
+                keywords = "battery optimisation doze background restriction delay",
+                priority = 15
+            )
+        )
+
+        add(
+            searchResult(
                 id = "whats_new",
                 page = SettingsPage.UPDATES,
                 title = "What's new",

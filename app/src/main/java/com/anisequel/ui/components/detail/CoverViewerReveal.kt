@@ -2,14 +2,17 @@ package com.anisequel.ui.components.detail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.util.lerp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.anisequel.ui.components.cards.unseamedCover
@@ -48,7 +51,9 @@ import com.anisequel.ui.components.cards.unseamedCover
  * the corners matched. The pager's artwork is now square and full bleed (see
  * [CoverArtwork]), and a rounded flying copy would visibly round its corners off at
  * the exact frame the hand-off happens - the one frame where the illusion has to be
- * perfect. No clip at all: both are rectangles of the same size at the same place.
+ * perfect. The copy now starts at the pressed poster's own corner and lerps to
+ * square as it lands, so the take-off matches the rounded hero poster and the
+ * landing matches the square pager frame.
  *
  * [progress] is a lambda so the value is read inside the layout block. Passing the
  * `Float` would recompose this composable - and ask Coil for a painter again -
@@ -60,12 +65,22 @@ internal fun CoverRevealOverlay(
     coverBg: Color,
     origin: Rect,
     target: Rect,
-    progress: () -> Float
+    progress: () -> Float,
+    /** The pressed poster's corner radius in px, or null to keep the copy square. */
+    originCornerPx: Float? = null
 ) {
     if (target.width <= 0f || target.height <= 0f) return
     Box(
         modifier = Modifier
             .coverTravelBounds(origin = origin, target = target, progress = progress)
+            .graphicsLayer {
+                val start = originCornerPx
+                if (start != null) {
+                    val p = progress().coerceIn(0f, 1f)
+                    shape = RoundedCornerShape(lerp(start, 0f, p))
+                    clip = true
+                }
+            }
             .background(coverBg)
             .testTag("cover_reveal_artwork")
     ) {

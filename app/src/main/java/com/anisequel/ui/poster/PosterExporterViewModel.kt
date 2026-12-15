@@ -170,7 +170,12 @@ class PosterExporterViewModel(
 
     fun updateDesign(change: (PosterDesign) -> PosterDesign) {
         val next = change(_state.value.design).normalized()
-        _state.update { it.copy(design = next) }
+        // Any change to the look means this is no longer the saved template it was
+        // applied from - the library's row marked itself as current and went on
+        // saying so after a theme, layout or shape change, so the row that was
+        // highlighted and the poster on screen could disagree. Applying or updating
+        // a template writes `activeTemplateId` back after this.
+        _state.update { it.copy(design = next, activeTemplateId = null) }
         designSaveJob?.cancel()
         designSaveJob = viewModelScope.launch {
             delay(250)
@@ -353,7 +358,10 @@ class PosterExporterViewModel(
         }
         persistDesign(template.design)
         persistEditsNow(edits)
-        showNotice("Applied ${template.name} to this title.")
+        // The shape is named because applying a template changes it: a Story
+        // template turns the square poster on screen into a Story one, and the
+        // confirmation used to say only that a look had been applied.
+        showNotice("Applied ${template.name} (${template.design.shapeLabel}) to this title.")
     }
 
     fun saveAsTemplate(name: String) {
@@ -371,7 +379,18 @@ class PosterExporterViewModel(
         )
         viewModelScope.launch {
             val saved = templates.save(template)
-            _state.update { it.copy(activeTemplateId = saved.id) }
+            _state.update { current ->
+                // The mark means "this template is the look on screen". If the
+                // reader changed the look while the write was in flight, the
+                // template just saved is not what they are looking at, and
+                // marking it current would be the same lie as keeping the mark
+                // after an edit.
+                if (current.design == state.design) {
+                    current.copy(activeTemplateId = saved.id)
+                } else {
+                    current
+                }
+            }
             showNotice("Saved ${saved.name}.")
         }
     }
@@ -386,7 +405,15 @@ class PosterExporterViewModel(
         )
         viewModelScope.launch {
             templates.save(updated)
-            _state.update { it.copy(activeTemplateId = id) }
+            _state.update { current ->
+                // Same rule as `saveAsTemplate`: only mark the template when the
+                // design it was written from is still the design on screen.
+                if (current.design == state.design) {
+                    current.copy(activeTemplateId = id)
+                } else {
+                    current
+                }
+            }
             showNotice("Updated ${existing.name}.")
         }
     }

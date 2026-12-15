@@ -1,6 +1,7 @@
 # AniSequel
 
 [![DeepWiki](https://img.shields.io/badge/DeepWiki-Architecture%20guide-5B5BD6)](https://deepwiki.com/orintarotsumugi/AniSequel)
+[![Release](https://img.shields.io/github/v/release/orintarotsumugi/AniSequel?label=release&color=6E56CF)](https://github.com/orintarotsumugi/AniSequel/releases/latest)
 
 **Find the next chapter of your anime journey.** AniSequel connects to AniList,
 looks at the anime and manga you've watched or read, follows each title's franchise
@@ -13,12 +14,12 @@ build tier boards and keep your AniList activity in sync - all in one Android ap
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203%20Expressive-4285F4?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-12%2B%20(API%2031)-3DDC84?logo=android&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-294%20JVM%20classes-6E56CF)
+![Tests](https://img.shields.io/badge/tests-341%20JVM%20classes-6E56CF)
 
 Not on the Play Store. Every release is a signed universal APK on
 [GitHub Releases](https://github.com/orintarotsumugi/AniSequel/releases), with a
 self-contained updater in the app - no Play Services, no AniSequel account, no
-middleman server. The current release is **2.8.6**.
+middleman server. The current release is **3.2.4**.
 
 **Jump to:** [Features](#features) | [Install](#install) |
 [Build](#build-it) | [How it works](#how-it-works) | [Docs](#documentation) |
@@ -77,6 +78,16 @@ middleman server. The current release is **2.8.6**.
 - **Comments from the Dantotsu Comment DB** on a title, beside AniList's own
   activity: quote, attach a photo, search GIFs, and reply from the thread.
 - **Long titles scroll** instead of being cut, on cards, captions and activity rows.
+- **Cover flights follow the design you chose.** Opening a title grows its poster
+  out of the card you pressed - from the card's own corner radius and proportions
+  to the title page's hero - and every poster that opens a title (recommendations,
+  franchise seasons, watch order, person credits, studio filmography) flies from
+  where it was tapped. The full-screen artwork viewer starts at the hero poster's
+  corner and lands square on its pager frame.
+- **Poster Studio.** Design a shareable poster from a title's cover: templates,
+  custom sizes and shapes, title and tagline, score and episode styling, accent
+  colours, and an export at 1080, 2160 or 3840 pixels wide - rendered from the
+  same composition the preview draws, not a screenshot of the screen.
 
 ### Keep your list
 
@@ -293,7 +304,7 @@ AniSequel/
 │       │   │   └── ui/            screens, components, theme, viewmodel, widget
 │       │   ├── assets/            changelog.json
 │       │   └── res/               widget layouts and XML, adaptive icon, strings
-│       └── test/                  294 JVM test classes (there is no androidTest/)
+│       └── test/                  341 JVM test classes (there is no androidTest/)
 ├── gradle/libs.versions.toml      every version, with its reasoning inline
 ├── update.json                    what the updater reads from the release asset
 ├── LICENSE                        MIT - use it, keep the notice

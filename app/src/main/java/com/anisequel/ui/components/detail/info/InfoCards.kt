@@ -56,6 +56,7 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.studioCredits
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -566,6 +567,12 @@ fun InfoParentCard(
                         // row centres it against the two lines of text.
                         .width(48.dp)
                         .aspectRatio(2f / 3f)
+                        // The card opens the parent's title page, so the pressed
+                        // cover is the flight's origin.
+                        .detailCoverPressOrigin(
+                            sequel.parentCoverUrl,
+                            MaterialTheme.shapes.extraSmall
+                        )
                         .clip(MaterialTheme.shapes.extraSmall)
                         .background(
                             sequel.parentCoverColor.toCoverColorOrNull()

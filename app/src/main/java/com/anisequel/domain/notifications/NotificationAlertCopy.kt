@@ -26,7 +26,14 @@ data class NotificationAlertDraft(
     val tone: NotificationAlertTone = NotificationAlertTone.SOCIAL,
     val timestampSeconds: Int? = null,
     val route: String = NotificationDestinations.INBOX,
-    val notificationIds: List<Int> = emptyList()
+    val notificationIds: List<Int> = emptyList(),
+    /**
+     * The artwork the tray should show for this alert: the title's cover when the
+     * event is about a title, otherwise the actor's avatar. Null when the payload
+     * carried neither, so the poster is simply omitted rather than replaced by a
+     * generic placeholder.
+     */
+    val imageUrl: String? = null
 )
 
 /**
@@ -66,9 +73,31 @@ fun buildNotificationAlertDraft(group: NotificationGroup): NotificationAlertDraf
         tone = newest.alertTone(),
         timestampSeconds = newest.createdAt,
         route = NotificationDestinations.forTarget(newest.target),
-        notificationIds = ids
+        notificationIds = ids,
+        imageUrl = newest.coverImageUrl()
     )
 }
+
+/**
+ * The picture a tray alert can show for this event.
+ *
+ * A title event uses the title's cover; a social event has no cover, so the
+ * actor's avatar is the only honest image. The newest member of a folded group
+ * decides, matching the copy: a like on a media activity shows the title, a
+ * follow shows the person.
+ */
+private fun InboxNotification.coverImageUrl(): String? = when (this) {
+    is AiringNotification -> media?.coverUrl
+    is ActivityNotification -> media?.coverUrl ?: actor?.avatarUrl
+    is ThreadNotification -> actor?.avatarUrl
+    is MessageNotification -> actor?.avatarUrl
+    is FollowNotification -> actor?.avatarUrl
+    is MediaUpdateNotification -> media?.coverUrl
+    is SubmissionNotification -> media?.coverUrl
+    is StaffSubmissionNotification -> actor?.avatarUrl
+    is CharacterSubmissionNotification -> actor?.avatarUrl
+    is UnknownNotification -> null
+}?.takeIf(String::isNotBlank)
 
 private data class AlertCopy(val title: String, val text: String, val expanded: String? = null)
 
