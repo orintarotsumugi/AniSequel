@@ -170,6 +170,10 @@ class AniListErrorMappingTest {
 
         override suspend fun getMediaDetail(request: GraphQLRequest): GraphQLResponse<MediaDetailData> =
             GraphQLResponse(null)
+        override suspend fun getMediaRelationGraph(
+            request: GraphQLRequest
+        ): GraphQLResponse<com.anisequel.data.model.MediaRelationGraphData> =
+            notServed("getMediaRelationGraph")
         // Added to AniListApiService for the markdown preview covers. These tests
         // cover error classification, which this endpoint takes no part in, so it
         // answers with no data rather than growing a fake that can drift.
@@ -533,6 +537,10 @@ class RequestCoalescingPolicyTest {
 
         override suspend fun getMediaDetail(request: GraphQLRequest): GraphQLResponse<MediaDetailData> =
             GraphQLResponse(null)
+        override suspend fun getMediaRelationGraph(
+            request: GraphQLRequest
+        ): GraphQLResponse<com.anisequel.data.model.MediaRelationGraphData> =
+            notServed("getMediaRelationGraph")
 
         // Added to AniListApiService for the markdown preview covers. These tests
         // cover error classification, which this endpoint takes no part in, so it
