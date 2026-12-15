@@ -4,6 +4,14 @@
       "version": "3.2.4",
       "entries": [
         {
+          "title": "Cover flights start from the card's own shape",
+          "detail": "The flying copy clipped to the title page's corner from its first frame, so a card saved with a different corner radius in Settings took off with the hero's corners and a capsule card snapped square. The copy now lerps from the pressed cover's corner to the page's, and the hairline is drawn along the travelling shape instead of a fixed one. Every card surface passes the shape it clips with, and the full-screen artwork viewer starts at the hero poster's corner and lands square on its pager frame, so each flight matches the design the reader chose."
+        },
+        {
+          "title": "Every cover that opens a title now flies",
+          "detail": "Recommendation cards, franchise season and relation tiles, the parent card and watch-order rows opened a title page without recording the pressed poster, so the page faded in instead of growing out of the cover. They now record the rectangle and corner of the pressed poster, as do the studio and creator pages, so the flight starts where the finger was."
+        },
+        {
           "title": "Poster Studio sliders get their full track back",
           "detail": "Label, percentage and Reset all sat in one row beside each spacing and text-size slider, leaving the track about half the panel wide on a phone - not enough travel to land on a step of the 13-step headline slider. The label and percentage now share the line above the track, and Reset sits alone at the end, so the slider spans the width it takes to drag accurately."
         },

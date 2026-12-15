@@ -24,9 +24,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,6 +57,7 @@ import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.AnimeRankingsSection
 import com.anisequel.ui.components.detail.DetailActionRow
 import com.anisequel.ui.components.detail.FullScreenCoverViewer
+import com.anisequel.ui.components.detail.cornerRadiusPx
 import com.anisequel.ui.components.detail.toParentSummary
 import com.anisequel.ui.components.detail.toSimpleEntry
 import com.anisequel.ui.components.detail.EntryDraft
@@ -253,10 +256,17 @@ internal fun NovaInfoPage(
     // of that rectangle; null keeps the plain fade for the Extras card, which has no
     // poster to grow from.
     var coverOrigin by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
+    // The hero poster's corner, so the viewer's copy takes off with the rounded
+    // poster the reader pressed instead of a square one. Read from the same shape
+    // the hero draws, so the two cannot drift.
+    val heroCornerPx = with(LocalDensity.current) {
+        MaterialTheme.shapes.large.cornerRadiusPx(Size.Zero, this)
+    }
     if (showCover) {
         FullScreenCoverViewer(
             media = media,
             origin = coverOrigin,
+            originCornerPx = heroCornerPx,
             onDismiss = { showCover = false }
         )
     }

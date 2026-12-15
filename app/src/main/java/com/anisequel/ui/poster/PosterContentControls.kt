@@ -1,5 +1,6 @@
 package com.anisequel.ui.poster
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
@@ -607,16 +608,20 @@ private fun SignalChip(
 
 @Composable
 private fun GenreChip(label: String, onClick: () -> Unit) {
-    // A plain selectable chip, not a `combinedClickable` with its long-press
+    // A plain clickable chip, not a `combinedClickable` with its long-press
     // wired to the same hide: TalkBack read out "double tap to hide" and "long
     // press to hide" for one action, and the tag went through the generic click
     // role rather than the checkbox one the hidden genres below already use.
+    // `clickable` rather than `selectable` because only the former carries
+    // `onClickLabel`; the checkbox role and the selected state are set here.
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
-            .selectable(
-                selected = true,
-                role = Role.Checkbox,
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
                 onClickLabel = "Hide $label",
+                role = Role.Checkbox,
                 onClick = onClick
             )
             .semantics { selected = true }

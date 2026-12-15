@@ -675,7 +675,10 @@ private fun SearchResultCard(media: MediaNode, onOpen: () -> Unit) {
                     .fillMaxWidth()
                     .aspectRatio(0.68f)
                     .background(coverColor)
-                    .detailCoverPressOrigin(posterUrl)
+                    .detailCoverPressOrigin(
+                        posterUrl,
+                        RoundedCornerShape(ExpressiveShapes.MediumCorner)
+                    )
             ) {
                 AsyncImage(
                     model = posterUrl,
