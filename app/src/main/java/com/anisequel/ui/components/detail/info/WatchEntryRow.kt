@@ -7,8 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.formatLabel
 import com.anisequel.data.model.isManga
@@ -93,7 +96,8 @@ internal fun WatchEntryRow(
     // would restart the detector mid-drag exactly when the tick lands); the
     // current callback is read through updated state instead.
     val currentTick by rememberUpdatedState(onTickRequest)
-    val swipeModifier = if (onTickRequest != null && !tickInFlight) {
+    val swipeEnabled = onTickRequest != null && !tickInFlight
+    val swipeModifier = if (swipeEnabled) {
         Modifier.pointerInput(node.namespaceKey) {
             detectHorizontalDragGestures(
                 onDragStart = { swipeScope.launch { swipeOffset.stop() } },
@@ -129,25 +133,12 @@ internal fun WatchEntryRow(
         // What the swipe reveals: the check and the tint, growing with the
         // finger. Read in the draw phase, so a drag invalidates this layer
         // and nothing else on the page.
-        if (onTickRequest != null && !tickInFlight) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(MaterialTheme.shapes.large)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .graphicsLayer {
-                        alpha = (swipeOffset.value / tickThresholdPx).coerceIn(0f, 1f)
-                    }
-                    .padding(start = 16.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Icon(
-                    imageVector = AppVectorIcons.CheckCircle,
-                    contentDescription = "Confirm $doneLabel",
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
+        if (swipeEnabled) {
+            SwipeCompletionReveal(
+                swipeOffset = swipeOffset,
+                tickThresholdPx = tickThresholdPx,
+                doneLabel = doneLabel
+            )
         }
         Surface(
             shape = MaterialTheme.shapes.large,
@@ -194,61 +185,13 @@ internal fun WatchEntryRow(
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = node.displayName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = node.watchMetaLine(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val relationLabels = watchRelationLabels(entry, unconfirmed)
-                    if (relationLabels.isNotEmpty()) {
-                        Text(
-                            text = relationLabels.joinToString(" · "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    // The viewer's standing, only when an entry was actually
-                    // asked about: signed out, the row says nothing rather
-                    // than claiming every entry is unlisted. While a save is
-                    // in flight the line says so instead of the old standing,
-                    // so the row never claims a state the save has not
-                    // confirmed yet.
-                    if (tickInFlight) {
-                        Text(
-                            text = if (read) "Marking read…" else "Marking watched…",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    } else if (listEntry?.status != null) {
-                        Text(
-                            text = node.watchStatusLine(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("watch_entry_status_${node.id}")
-                        )
-                    }
-                }
+                WatchEntryDetails(
+                    entry = entry,
+                    listEntry = listEntry,
+                    read = read,
+                    unconfirmed = unconfirmed,
+                    tickInFlight = tickInFlight
+                )
                 if (completed) {
                     Icon(
                         imageVector = AppVectorIcons.CheckCircle,
@@ -271,6 +214,97 @@ internal fun WatchEntryRow(
                     modifier = Modifier.size(20.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.SwipeCompletionReveal(
+    swipeOffset: Animatable<Float, *>,
+    tickThresholdPx: Float,
+    doneLabel: String
+) {
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .graphicsLayer {
+                alpha = (swipeOffset.value / tickThresholdPx).coerceIn(0f, 1f)
+            }
+            .padding(start = 16.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Icon(
+            imageVector = AppVectorIcons.CheckCircle,
+            contentDescription = "Confirm $doneLabel",
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(26.dp)
+        )
+    }
+}
+
+@Composable
+private fun RowScope.WatchEntryDetails(
+    entry: WatchEntry,
+    listEntry: SimpleMediaListEntry?,
+    read: Boolean,
+    unconfirmed: Boolean,
+    tickInFlight: Boolean
+) {
+    val node = entry.node
+    Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = node.displayName,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = node.watchMetaLine(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        val relationLabels = watchRelationLabels(entry, unconfirmed)
+        if (relationLabels.isNotEmpty()) {
+            Text(
+                text = relationLabels.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        // The viewer's standing, only when an entry was actually asked
+        // about: signed out, the row says nothing rather than claiming every
+        // entry is unlisted. While a save is in flight the line says so
+        // instead of the old standing, so the row never claims a state the
+        // save has not confirmed yet.
+        if (tickInFlight) {
+            Text(
+                text = if (read) "Marking read…" else "Marking watched…",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        } else if (listEntry?.status != null) {
+            Text(
+                text = node.watchStatusLine(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("watch_entry_status_${node.id}")
+            )
         }
     }
 }

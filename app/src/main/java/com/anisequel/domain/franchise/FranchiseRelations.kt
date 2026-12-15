@@ -424,8 +424,8 @@ fun immediateSeasons(
         previous = shownPrevious.map { it.toEntry(subject) },
         next = shownNext.map { it.toEntry(subject) },
         ambiguous = resolvedPrevious.second || resolvedNext.second,
-        hiddenCount = (resolvedPrevious.first.size - shownPrevious.size) +
-            (resolvedNext.first.size - shownNext.size)
+        hiddenCount = resolvedPrevious.first.size - shownPrevious.size +
+            resolvedNext.first.size - shownNext.size
     )
 }
 
