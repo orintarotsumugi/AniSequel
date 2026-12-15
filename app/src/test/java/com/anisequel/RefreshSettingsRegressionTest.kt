@@ -50,24 +50,50 @@ class RefreshSettingsRegressionTest {
         assertTrue(section.contains("snapshotLoaded = true"))
         assertTrue(section.contains("if (!snapshotLoaded)"))
         assertTrue(section.contains("Checking your saved GIFs"))
+        assertTrue(
+            "re-importing the same selection must bump the renderer retry key",
+            section.contains("onGifReload = { gifRetryKey++ }")
+        )
+        assertTrue(section.contains("onGifReload()"))
     }
 
     @Test
     fun `style pick is not clobbered by a preference write echo`() {
         val section = code("ui/screens/settings/RefreshAnimationSection.kt")
         assertTrue(section.contains("var pendingStyle by remember"))
+        assertTrue(section.contains("LaunchedEffect(stored, pendingStyle)"))
         assertTrue(section.contains("if (pendingStyle == null) selected = stored"))
-        assertTrue(section.contains("if (pendingStyle == style) pendingStyle = null"))
+        assertTrue(section.contains("var styleWriteToken by remember"))
+        assertTrue(section.contains("val writeToken = ++styleWriteToken"))
+        assertTrue(
+            "an older write must not clear the pending guard for a newer tap",
+            section.contains("if (styleWriteToken == writeToken)")
+        )
         assertFalse("selected is keyed on stored again", section.contains("remember(stored) { mutableStateOf(stored) }"))
+        assertFalse(
+            "a pick equal to the stale stored value must still be written",
+            section.contains("if (style != stored) {")
+        )
     }
 
     @Test
     fun `scale slider draft is not reset by a preference write echo`() {
         val section = code("ui/screens/settings/RefreshAnimationSection.kt")
         assertTrue(section.contains("var pendingScale by remember"))
+        assertTrue(section.contains("LaunchedEffect(settings.refreshGifScale, pendingScale)"))
         assertTrue(section.contains("if (!pendingScale) scaleDraft = RefreshGifScale.clamp(settings.refreshGifScale)"))
         assertTrue(section.contains("pendingScale = true"))
         assertTrue(section.contains("val settled = scaleDraft"))
+        assertTrue(section.contains("var scaleWriteToken by remember"))
+        assertTrue(section.contains("var scaleDraftRevision by remember"))
+        assertTrue(section.contains("scaleDraftRevision++"))
+        assertTrue(section.contains("val revision = scaleDraftRevision"))
+        assertTrue(
+            "an older scale write must not release the pending guard while a newer drag is live",
+            section.contains(
+                "if (scaleWriteToken == writeToken && scaleDraftRevision == revision)"
+            )
+        )
     }
 
     @Test
@@ -88,6 +114,7 @@ class RefreshSettingsRegressionTest {
             deleteBlock.contains("setRefreshAnimationStyle(") &&
                 deleteBlock.contains("RefreshAnimationStyle.MORPH")
         )
+        assertTrue("removing a GIF must also reload the renderer", deleteBlock.contains("onGifReload()"))
     }
 
     private fun findRoot(): File {

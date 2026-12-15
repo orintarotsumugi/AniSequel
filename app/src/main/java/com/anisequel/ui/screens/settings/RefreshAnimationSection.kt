@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,7 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.refresh.RefreshAnimationRenderer
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.theme.AniSequelTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -116,7 +118,15 @@ internal fun RefreshAnimationSection(
     // used to reset the chip the reader just tapped back to the previous style
     // whenever a write completed, so tapping twice quickly visibly jumped back.
     var pendingStyle by remember { mutableStateOf<RefreshAnimationStyle?>(null) }
-    LaunchedEffect(stored) {
+    // Every tap gets its own write token. Clearing `pendingStyle` from the
+    // `finally` of a coroutine that an older tap started used to release the
+    // guard while the newest write was still in flight, letting that older
+    // write's echo or failure flip the chip under the reader.
+    var styleWriteToken by remember { mutableIntStateOf(0) }
+    val latestStored by rememberUpdatedState(stored)
+    // Keyed on both so clearing the guard settles the chip to whatever the
+    // store holds, including an echo that arrived while the write was failing.
+    LaunchedEffect(stored, pendingStyle) {
         if (pendingStyle == null) selected = stored
     }
     val selection = settings.refreshGifSelection
@@ -126,7 +136,14 @@ internal fun RefreshAnimationSection(
     // Same race as the style chips: a write echo carrying the old scale used to
     // snap the slider thumb back while the reader was still dragging.
     var pendingScale by remember { mutableStateOf(false) }
-    LaunchedEffect(settings.refreshGifScale) {
+    var scaleWriteToken by remember { mutableIntStateOf(0) }
+    // Counts every draft edit. A write that started before a newer drag must
+    // neither roll the slider back nor release the pending guard under that
+    // drag when it finishes - the write token alone only sees other writes,
+    // not a finger that has moved on since the last release.
+    var scaleDraftRevision by remember { mutableIntStateOf(0) }
+    val latestGifScale by rememberUpdatedState(settings.refreshGifScale)
+    LaunchedEffect(settings.refreshGifScale, pendingScale) {
         if (!pendingScale) scaleDraft = RefreshGifScale.clamp(settings.refreshGifScale)
     }
     // Every chip tap replays the stage — including tapping the style that
@@ -177,13 +194,25 @@ internal fun RefreshAnimationSection(
             onPick = { style ->
                 selected = style
                 pendingStyle = style
-                if (style != stored) {
-                    scope.launch {
+                val writeToken = ++styleWriteToken
+                // Always write, even when the stale `stored` still equals the
+                // tapped style: tapping back to the stored figure while an
+                // earlier write is in flight must win over that older write's
+                // echo, not skip the write and let the echo flip the chip back.
+                scope.launch {
+                    try {
                         themePreferences.setRefreshAnimationStyle(style)
-                        if (pendingStyle == style) pendingStyle = null
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        if (styleWriteToken == writeToken) {
+                            selected = latestStored
+                        }
+                    } finally {
+                        if (styleWriteToken == writeToken) {
+                            pendingStyle = null
+                        }
                     }
-                } else {
-                    pendingStyle = null
                 }
                 previewRun++
             }
@@ -207,13 +236,27 @@ internal fun RefreshAnimationSection(
             scaleDraft = scaleDraft,
             onScaleDraftChange = {
                 pendingScale = true
+                scaleDraftRevision++
                 scaleDraft = RefreshGifScale.clamp(it)
             },
             onScaleFinished = {
                 val settled = scaleDraft
+                val revision = scaleDraftRevision
+                val writeToken = ++scaleWriteToken
                 scope.launch {
-                    themePreferences.setRefreshGifScale(settled)
-                    pendingScale = false
+                    try {
+                        themePreferences.setRefreshGifScale(settled)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        if (scaleWriteToken == writeToken && scaleDraftRevision == revision) {
+                            scaleDraft = RefreshGifScale.clamp(latestGifScale)
+                        }
+                    } finally {
+                        if (scaleWriteToken == writeToken && scaleDraftRevision == revision) {
+                            pendingScale = false
+                        }
+                    }
                 }
             },
             // A GIF pick is a preview event too: adding or tapping a GIF
@@ -221,6 +264,7 @@ internal fun RefreshAnimationSection(
             // played (its effect keys on style), so the new figure sat
             // unseen until the stage happened to be tapped.
             onPreviewReplay = { previewRun++ },
+            onGifReload = { gifRetryKey++ },
             themePreferences = themePreferences,
             scope = scope
         )
@@ -344,6 +388,7 @@ private fun RefreshGifControls(
     onScaleDraftChange: (Float) -> Unit,
     onScaleFinished: () -> Unit,
     onPreviewReplay: () -> Unit,
+    onGifReload: () -> Unit,
     themePreferences: ThemePreferences,
     scope: CoroutineScope
 ) {
@@ -390,6 +435,7 @@ private fun RefreshGifControls(
                     themePreferences.setRefreshAnimationStyle(RefreshAnimationStyle.CUSTOM_GIF)
                     gifMessage = "Added $name — it plays inside the pill, at the size below."
                     gifMessageIsError = false
+                    onGifReload()
                     onPreviewReplay()
                 },
                 onFailure = { failure ->
@@ -470,6 +516,7 @@ private fun RefreshGifControls(
                                 }
                                 gifMessage = "Your GIF was removed."
                                 gifMessageIsError = false
+                                onGifReload()
                                 onPreviewReplay()
                             }
                         },
@@ -494,6 +541,7 @@ private fun RefreshGifControls(
                         }
                         gifMessage = "Using your GIF · ${importedName ?: "My GIF"}"
                         gifMessageIsError = false
+                        onGifReload()
                         onPreviewReplay()
                     },
                     testTag = "refresh_gif_imported"
@@ -510,6 +558,7 @@ private fun RefreshGifControls(
                     }
                     gifMessage = "Using bundled GIF · ${bundledGifLabel(name)}"
                     gifMessageIsError = false
+                    onGifReload()
                     onPreviewReplay()
                 }
             )
