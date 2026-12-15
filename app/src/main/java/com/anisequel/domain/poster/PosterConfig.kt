@@ -24,11 +24,16 @@ import kotlin.math.sqrt
 enum class PosterTheme(val label: String, val blurb: String) {
     MINIMAL(
         label = "Minimal",
-        blurb = "Warm paper, quiet serif type and a single hairline rule."
+        // "A single hairline rule" was the schematic, not the poster: the frame
+        // draws one above the type and one below it, whatever the layout.
+        blurb = "Warm paper, quiet serif type and a pair of hairline rules."
     ),
     CINEMATIC(
         label = "Cinematic",
-        blurb = "Near-black paper, letterbox bars and a title in gold."
+        // The headline is the theme's ink, not its accent - "a title in gold"
+        // described a poster this theme has never drawn, and the gold is only
+        // the default accent frame on a title with no cover colour.
+        blurb = "Near-black paper, letterbox bars and a hairline accent frame."
     ),
     COLORFUL(
         label = "Colorful",
@@ -100,7 +105,9 @@ enum class PosterExportResolution(
     val longSide: Int
 ) {
     STANDARD("1080p", "Phone screens and chat apps", 1080),
-    HIGH("2K", "Retina phones and tablets", 2560),
+    // Not "Retina": this is an Android app, and the word names another
+    // manufacturer's display rather than the pixel density it means here.
+    HIGH("2K", "High-density phones and tablets", 2560),
     ULTRA("4K", "Monitors, TV walls and printing", 3840);
 }
 
@@ -282,6 +289,21 @@ data class PosterDesign(
     private val custom: Boolean get() = preset == PosterDimensionPreset.CUSTOM
     private val shapeWidth: Int get() = if (custom) width else preset.width
     private val shapeHeight: Int get() = if (custom) height else preset.height
+
+    /**
+     * The shape in words, for a row that has no room to draw it.
+     *
+     * "Portrait" alone said nothing about the ratio, and every Custom template
+     * read just "Custom" - the name of the box the reader typed into, not the
+     * proportion that template gives the poster when it is applied. A template
+     * is applied shape and all, so its row names the shape it brings.
+     */
+    val shapeLabel: String
+        get() = if (custom) {
+            "Custom $width × $height"
+        } else {
+            "${preset.label} ${preset.ratioLabel}"
+        }
 
     // The stored pair, not `resolvedWidth`: for Custom those fields *are* the
     // shape, so asking the resolved getters here read one number twice and laid

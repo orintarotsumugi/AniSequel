@@ -47,7 +47,7 @@ internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterVi
     val output = state.design.outputSize()
     ControlSection(
         title = "Resolution",
-        hint = "How many pixels the file is drawn at - never captured from the preview."
+        hint = "How many pixels the file is drawn at."
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -131,15 +131,15 @@ internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterVi
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "${state.design.preset.label} · ${state.design.export.label} · " +
+                text = "${state.design.shapeLabel} · ${state.design.export.label} · " +
                     "saved to Pictures/AniSequel or sent through the share sheet. " +
                     "No storage permission is requested.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "Artwork and metadata come from the page already on screen. " +
-                    "Missing facts are left out rather than filled with placeholders.",
+                text = "Artwork and facts come from this title's page; anything " +
+                    "missing is left out rather than filled with placeholders.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -155,8 +155,13 @@ internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterVi
 @Composable
 private fun CustomSizeFields(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
     val focus = LocalFocusManager.current
-    var widthText by remember { mutableStateOf(state.design.resolvedWidth.toString()) }
-    var heightText by remember { mutableStateOf(state.design.resolvedHeight.toString()) }
+    // The shape, not the resolved file: these boxes hold the proportion and the
+    // resolution derives the pixels from it. Starting them at `resolvedWidth`
+    // showed the file's side for the frame before the effect below replaced it
+    // with the shape, and on a 4K Custom poster that flash read "3840 x 3840"
+    // for a 1080 x 1080 shape.
+    var widthText by remember { mutableStateOf(state.design.width.toString()) }
+    var heightText by remember { mutableStateOf(state.design.height.toString()) }
     /**
      * Takes what is in the boxes, and shows what the poster actually got.
      *

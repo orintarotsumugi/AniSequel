@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -199,15 +200,18 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
             )
         }
     } else if (state.content?.episodeCount != null) {
-        Text(
-            text = "Episode count styling appears once Episodes is on in Content.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        // A bare sentence stood here saying styling appears once Episodes is on,
+        // pointing the reader at a switch in another tab without a way to reach
+        // it. The notice carries the switch instead.
+        ControlNotice(
+            text = "Episode count styling appears once Episodes is switched on in Content.",
+            actionLabel = "Show Episodes",
+            onAction = { viewModel.toggleElement(PosterElement.EPISODES) }
         )
     }
     ControlSection(
         title = "Text size",
-        hint = "All of it, and then the headline on its own."
+        hint = "Every line, then the headline on its own."
     ) {
         PercentSlider(
             label = "All text",
@@ -323,22 +327,35 @@ private fun PercentSlider(
     val slider = rememberBoundSliderState(value = value, steps = steps, trackRange = range)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // The label and the percentage share the line above the track. All four
+            // pieces used to sit in one row - label, track, percentage, Reset - and
+            // the track was what gave way: about half the panel wide on a phone,
+            // which is not enough travel to land on a step of a 13-step slider
+            // without dragging past the value twice. The percentage belongs with
+            // the name it describes, not on the far side of the control.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "${(value * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Slider(state = slider, onValueChange = onChange)
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = "${(value * 100).roundToInt()}%",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Spacer(modifier = Modifier.width(4.dp))
         // Disabled rather than absent: a button that appears on the first drag
         // narrows the slider under the reader's thumb, mid-gesture.
-        TextButton(onClick = { onChange(1f) }, enabled = value != 1f) { Text("Reset") }
+        TextButton(
+            onClick = { onChange(1f) },
+            enabled = value != 1f,
+            contentPadding = PaddingValues(horizontal = 10.dp)
+        ) { Text("Reset") }
     }
 }
 
