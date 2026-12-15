@@ -9,6 +9,8 @@ import com.anisequel.data.repository.InfoBackdropSource
 import com.anisequel.data.repository.InfoBackdropTint
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
+import com.anisequel.ui.theme.LocalSetWatchOrderEnabled
+import com.anisequel.ui.theme.LocalWatchOrderEnabled
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -29,12 +31,15 @@ internal fun DetailAppearanceLayer(
     scope: CoroutineScope,
     onClose: () -> Unit
 ) {
+    val showWatchOrder = LocalWatchOrderEnabled.current
+    val setWatchOrderEnabled = LocalSetWatchOrderEnabled.current
     InfoAppearanceEditor(
         media = media,
         source = settings.infoBackdropSource,
         blur = settings.infoBackdropBlur,
         tint = settings.infoBackdropTint,
         showWatchTime = settings.showInfoWatchTime,
+        showWatchOrder = showWatchOrder,
         onSelectSource = { chosen ->
             scope.launch { preferences.setInfoBackdropSource(chosen) }
         },
@@ -47,6 +52,9 @@ internal fun DetailAppearanceLayer(
         onShowWatchTimeChange = { show ->
             scope.launch { preferences.setShowInfoWatchTime(show) }
         },
+        onShowWatchOrderChange = { shown ->
+            setWatchOrderEnabled(shown)
+        },
         onReset = {
             scope.launch {
                 preferences.setInfoBackdropSource(InfoBackdropSource.DEFAULT)
@@ -54,6 +62,7 @@ internal fun DetailAppearanceLayer(
                 preferences.setInfoBackdropTint(InfoBackdropTint.DEFAULT)
                 preferences.setShowInfoWatchTime(true)
             }
+            setWatchOrderEnabled(true)
         },
         onClose = onClose,
         modifier = Modifier.fillMaxSize()

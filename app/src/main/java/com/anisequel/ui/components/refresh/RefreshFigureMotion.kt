@@ -130,9 +130,9 @@ internal fun refreshFigureMotion(
  * because the clock restarts at the end of every loop: a figure that turns
  * one and a half times is one half-turn further round when the loop starts
  * again, and a burst or a flower snaps by whatever that half-turn is. The
- * rocking figures are the exception the other way - a cookie and a pixel
- * grid look the same after their own symmetry's share of a turn, so the
- * rock's small excursion is what makes them move at all.
+ * rocking figure is the exception the other way - a cookie looks the same
+ * after its own symmetry's quarter turn, so the rock's small excursion is
+ * what makes it move at all.
  *
  * The three amounts below are the figure's own idle motion, all of them
  * zero at rest (see the three clock functions on [RefreshFigureMotion]):
@@ -186,14 +186,17 @@ internal enum class FigureTempo(
      */
     GEM(turnsPerLoop = 0.5f, spins = true, pulse = 0.02f),
     /** A boom flashes: its rays grow with the breath and the body hops a little. */
-    BOOM(turnsPerLoop = 1f, spins = true, pulse = 0.05f, hop = 0.02f);
+    BOOM(turnsPerLoop = 1f, spins = true, pulse = 0.05f, hop = 0.02f),
+    /** Former pixel figures now ride Material shapes with their own gentle tempos. */
+    PIXEL_CAT(turnsPerLoop = 1f, spins = true, pulse = 0.03f),
+    PIXEL_DOG(turnsPerLoop = 1f, spins = true, pulse = 0.04f, hop = 0.02f),
+    PIXEL_BALL(turnsPerLoop = 0.5f, spins = true, pulse = 0.03f);
 
     companion object {
         /**
-         * The tempo for a silhouette style, or null for the pixel figures and
-         * a custom GIF. Nothing is rotated there: pixel art comes off its grid
-         * the moment it turns, and a GIF is the reader's own picture, so both
-         * read [RefreshFigureMotion] directly (bob, tilt, blink) instead.
+         * The tempo for a silhouette style, or null for a custom GIF. A GIF is
+         * the reader's own picture, drawn by its own branch rather than
+         * rotated from a polygon.
          */
         fun forStyle(style: RefreshAnimationStyle): FigureTempo? = when (style) {
             RefreshAnimationStyle.MORPH -> MORPH
@@ -204,9 +207,9 @@ internal enum class FigureTempo(
             RefreshAnimationStyle.HEART -> HEART
             RefreshAnimationStyle.GEM -> GEM
             RefreshAnimationStyle.BOOM -> BOOM
-            RefreshAnimationStyle.PIXEL_CAT,
-            RefreshAnimationStyle.PIXEL_DOG,
-            RefreshAnimationStyle.PIXEL_BALL,
+            RefreshAnimationStyle.PIXEL_CAT -> PIXEL_CAT
+            RefreshAnimationStyle.PIXEL_DOG -> PIXEL_DOG
+            RefreshAnimationStyle.PIXEL_BALL -> PIXEL_BALL
             RefreshAnimationStyle.CUSTOM_GIF -> null
         }
     }

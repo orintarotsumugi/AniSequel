@@ -276,6 +276,22 @@ internal fun rememberHeroBottom(listState: LazyListState): State<Float> =
     }
 
 /**
+ * Whether a title's list is still at its opening frame when it is composed.
+ *
+ * A new [LazyListState] for a new title starts at zero, so the section stagger
+ * opens. But `SequelDetailSheet` keeps one state per namespace, and Back from a
+ * relation restores a state that is still wherever the reader left it. The
+ * entrance gate has to read that position instead of assuming every fresh
+ * composition is a fresh opening; otherwise the first frame after Back treats a
+ * scrolled page's newly composed cards as an entrance and fades them in under
+ * the reader.
+ */
+internal fun infoEntranceStartsOpen(
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int
+): Boolean = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
+
+/**
  * Whether the docked bar has crossed its threshold, as its own `Boolean`.
  *
  * The bar is the one thing on this page derived *in composition* rather than in the

@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.toShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,8 +43,6 @@ import com.anisequel.domain.ui.RefreshAnimationStyle
 import com.anisequel.domain.ui.RefreshGifSelection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
-import com.anisequel.ui.components.expressive.ExpressiveShapes
-import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.refresh.INDICATOR_TRAVEL
 import com.anisequel.ui.components.refresh.RefreshGifLoadState
@@ -61,8 +61,8 @@ import kotlinx.coroutines.delay
  * The stage is built from the Material 3 Expressive shape set rather than from
  * inlined corner radii: the card is `shapes.extraLarge`, the sample rows are
  * the theme's own `medium` and `large` steps, the phase labels are capsules
- * ([ExpressiveShapes.pill]), and the header's tile is the fixed 40dp square the
- * one decorative `RoundedPolygon` token ([ExpressiveShapes.gem]) is drawn in.
+ * ([MaterialTheme.shapes.extraLarge]), and the header's tile is the fixed 40dp
+ * square Material's own [MaterialShapes.Gem] is drawn in.
  * Polygons stay on squares for the reason `ExpressiveShapes` records: a
  * `RoundedPolygon` is authored on a square perimeter, so a wide surface drawn
  * from one is a stretched ellipse, not a rounded panel.
@@ -109,45 +109,54 @@ internal fun RefreshAnimationPreview(
 
     LaunchedEffect(style, run, resumed, instant, gifSelection, visible) {
         if (!resumed || !visible) return@LaunchedEffect
-        refreshing = false
-        phase = RefreshPreviewPhase.READY
-        // Settle to rest rather than snapping there. A replay tapped while the
-        // stage was mid-refresh used to jump the pill to rest in one frame:
-        // the pill disappeared from under the figure and the new run started
-        // from nothing, which reads as a flicker rather than as a replay.
-        if (pull.value > 0f) {
-            pull.animateTo(0f, ExpressiveMotion.FastSpatial)
-        } else {
-            pull.snapTo(0f)
-        }
-        delay(PREVIEW_REST_MILLIS)
-        phase = RefreshPreviewPhase.PULLING
-        if (instant) {
-            pull.snapTo(1f)
-            phase = RefreshPreviewPhase.REFRESHING
-            refreshing = true
-            delay(REFRESH_SPIN_MILLIS.toLong())
-            phase = RefreshPreviewPhase.SETTLING
+        try {
             refreshing = false
-            pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
-        } else {
-            // Release from a little past the threshold, like a finger that
-            // has crossed the trigger, then hold the same detent a real pull uses.
-            pull.animateTo(1f + PREVIEW_OVERSHOOT, ExpressiveMotion.DefaultSpatial)
-            phase = RefreshPreviewPhase.REFRESHING
-            pull.animateTo(1f, ExpressiveMotion.FastSpatial)
-            // The clock is started *after* the detent settles, so its one loop
-            // is exactly the refreshing leg. Starting it first (as this did)
-            // put the settle's ~200ms inside the loop, so the figure was a
-            // tenth of a turn past rest when the settle began and snapped back
-            // to the still pose on the next frame.
-            refreshing = true
-            delay(REFRESH_SPIN_MILLIS.toLong())
-            phase = RefreshPreviewPhase.SETTLING
+            phase = RefreshPreviewPhase.READY
+            // Settle to rest rather than snapping there. A replay tapped while the
+            // stage was mid-refresh used to jump the pill to rest in one frame:
+            // the pill disappeared from under the figure and the new run started
+            // from nothing, which reads as a flicker rather than as a replay.
+            if (pull.value > 0f) {
+                pull.animateTo(0f, ExpressiveMotion.FastSpatial)
+            } else {
+                pull.snapTo(0f)
+            }
+            delay(PREVIEW_REST_MILLIS)
+            phase = RefreshPreviewPhase.PULLING
+            if (instant) {
+                pull.snapTo(1f)
+                phase = RefreshPreviewPhase.REFRESHING
+                refreshing = true
+                delay(REFRESH_SPIN_MILLIS.toLong())
+                phase = RefreshPreviewPhase.SETTLING
+                refreshing = false
+                pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
+            } else {
+                // Release from a little past the threshold, like a finger that
+                // has crossed the trigger, then hold the same detent a real pull uses.
+                pull.animateTo(1f + PREVIEW_OVERSHOOT, ExpressiveMotion.DefaultSpatial)
+                phase = RefreshPreviewPhase.REFRESHING
+                pull.animateTo(1f, ExpressiveMotion.FastSpatial)
+                // The clock is started *after* the detent settles, so its one loop
+                // is exactly the refreshing leg. Starting it first (as this did)
+                // put the settle's ~200ms inside the loop, so the figure was a
+                // tenth of a turn past rest when the settle began and snapped back
+                // to the still pose on the next frame.
+                refreshing = true
+                delay(REFRESH_SPIN_MILLIS.toLong())
+                phase = RefreshPreviewPhase.SETTLING
+                refreshing = false
+                pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
+            }
+            phase = RefreshPreviewPhase.READY
+        } finally {
+            // Cancellation happens on scroll-out, backgrounding or a re-keyed
+            // replay. Without resetting here the stage kept `refreshing = true`
+            // and the mid-run phase, so the first frame after returning drew a
+            // refresh that was no longer running under the wrong rail label.
             refreshing = false
-            pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
+            phase = RefreshPreviewPhase.READY
         }
-        phase = RefreshPreviewPhase.READY
     }
 
     Surface(
@@ -266,7 +275,7 @@ private fun StageHeader(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(expressiveShape(ExpressiveShapes.gem))
+                .clip(MaterialShapes.Gem.toShape())
                 .background(scheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
@@ -369,7 +378,7 @@ private fun PhaseCapsule(
     )
     Surface(
         modifier = modifier,
-        shape = ExpressiveShapes.pill,
+        shape = MaterialTheme.shapes.extraLarge,
         color = container
     ) {
         Text(

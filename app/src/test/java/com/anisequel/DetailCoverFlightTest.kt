@@ -273,7 +273,6 @@ class DetailCoverFlightTest {
             "the page's entrance is not held for the flight, so it fades in behind " +
                 "a rectangle that is still decoding",
             page.contains("released = coverFlight.entranceGate") &&
-                page.contains("entranceKey = shownSubject.media.namespaceKey") &&
                 page.contains("flightKey = shownSubject.media.namespaceKey")
         )
     }
