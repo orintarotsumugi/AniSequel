@@ -186,7 +186,11 @@ internal enum class FigureTempo(
      */
     GEM(turnsPerLoop = 0.5f, spins = true, pulse = 0.02f),
     /** A boom flashes: its rays grow with the breath and the body hops a little. */
-    BOOM(turnsPerLoop = 1f, spins = true, pulse = 0.05f, hop = 0.02f);
+    BOOM(turnsPerLoop = 1f, spins = true, pulse = 0.05f, hop = 0.02f),
+    /** Former pixel figures now ride Material shapes with their own gentle tempos. */
+    PIXEL_CAT(turnsPerLoop = 1f, spins = true, pulse = 0.03f),
+    PIXEL_DOG(turnsPerLoop = 1f, spins = true, pulse = 0.04f, hop = 0.02f),
+    PIXEL_BALL(turnsPerLoop = 0.5f, spins = true, pulse = 0.03f);
 
     companion object {
         /**
@@ -204,9 +208,9 @@ internal enum class FigureTempo(
             RefreshAnimationStyle.HEART -> HEART
             RefreshAnimationStyle.GEM -> GEM
             RefreshAnimationStyle.BOOM -> BOOM
-            RefreshAnimationStyle.PIXEL_CAT,
-            RefreshAnimationStyle.PIXEL_DOG,
-            RefreshAnimationStyle.PIXEL_BALL,
+            RefreshAnimationStyle.PIXEL_CAT -> PIXEL_CAT
+            RefreshAnimationStyle.PIXEL_DOG -> PIXEL_DOG
+            RefreshAnimationStyle.PIXEL_BALL -> PIXEL_BALL
             RefreshAnimationStyle.CUSTOM_GIF -> null
         }
     }
