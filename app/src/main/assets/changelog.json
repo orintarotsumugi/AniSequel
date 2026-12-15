@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.2.3",
+      "entries": [
+        {
+          "title": "Nested Info pages stop flashing on the way in and back",
+          "detail": "Opening another Info page over one and backing out reset the sheet entrance on every title hop and every Back, fading the whole page from transparent over the list behind it. The entrance now belongs to the dialog window and stays settled while titles change inside it. A restored scrolled page also starts with its section stagger closed instead of replaying card fades on the first frame after Back."
+        },
+        {
+          "title": "Every Info page keeps its own backdrop, palette and rail",
+          "detail": "The backdrop crossfade, the animated title palette and the recommendation rail's horizontal scroll were shared across titles in the same dialog, so hopping between info pages could show a ghost of the previous artwork, tint the new page from the old palette and open the recommendation row at the previous title's offset. Each is now scoped to the title, so a new page starts on its own state and Back lands on the palette and scroll position it left."
+        }
+      ]
+    },
+    {
       "version": "3.2.2",
       "entries": [
         {

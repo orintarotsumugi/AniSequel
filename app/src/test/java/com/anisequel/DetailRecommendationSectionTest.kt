@@ -78,6 +78,21 @@ class DetailRecommendationSectionTest {
     }
 
     @Test
+    fun theRailScrollFollowsThePagesNamespace() {
+        assertTrue(
+            "the recommendation rail's horizontal scroll state is not keyed on the " +
+                "title, so a relation hop opens the next title's row at the previous " +
+                "title's offset",
+            section.contains("key(namespace) { rememberLazyListState() }")
+        )
+        assertTrue(
+            "the end-of-row trigger must be rebuilt with the list state it reads",
+            section.contains("remember(listState) {") &&
+                section.contains("derivedStateOf")
+        )
+    }
+
+    @Test
     fun theFilterFollowsThePagesNamespace() {
         assertTrue(
             section.contains("val wantedType = if (isManga) \"MANGA\" else \"ANIME\"")
