@@ -1,8 +1,8 @@
 package com.anisequel.ui.components.detail.info
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,7 +50,7 @@ import com.anisequel.domain.franchise.isCompletedEntry
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.detail.EntryEditor
-import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 
 /**
@@ -138,39 +137,33 @@ internal fun WatchOrderPage(
                 }
             }
 
-            when {
-                order == null -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            ExpressiveLoadingIndicator(modifier = Modifier.size(32.dp))
-                            Text(
-                                text = "Working out the order…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                else -> {
+            // Crossfade on the loaded boolean, not the order itself: ticking a row
+            // rebuilds the order data and must not replay the page transition. The
+            // loading skeleton and the real list share one slot, so the hand-off is
+            // a fade instead of a hard swap from spinner to full page.
+            val loadedOrder = order
+            Crossfade(
+                targetState = loadedOrder != null,
+                animationSpec = ExpressiveMotion.FastEffects,
+                label = "watch_order_loading",
+                modifier = Modifier.weight(1f)
+            ) { loaded ->
+                if (!loaded || loadedOrder == null) {
+                    WatchOrderLoading(
+                        subject = subject,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
                     WatchOrderBody(
                         subject = subject,
                         mode = mode,
                         onModeChange = { mode = it },
                         filter = filter,
                         onFilterChange = { filter = it },
-                        entries = order.entries,
-                        unconfirmed = order.unconfirmed,
-                        completedCount = order.completedCount,
-                        fraction = order.fraction,
+                        entries = loadedOrder.entries,
+                        unconfirmed = loadedOrder.unconfirmed,
+                        completedCount = loadedOrder.completedCount,
+                        fraction = loadedOrder.fraction,
                         failed = failed,
                         tickError = ticks.error,
                         canTick = entryEditor != null,
@@ -178,7 +171,7 @@ internal fun WatchOrderPage(
                         onRequestTick = ticks.onRequestTick,
                         onOpenMedia = onOpenMedia,
                         bottomContentPadding = bottomContentPadding,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }

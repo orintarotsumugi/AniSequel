@@ -25,7 +25,10 @@ import org.junit.Test
  * These tests pin the resolution in both directions: the subject's own
  * PREQUEL/SEQUEL edges, a neighbour that declares the edge from its side, and
  * the case where AniList attaches more than one direct neighbour and the app
- * must explain the ambiguity instead of picking one by release date.
+ * must explain the ambiguity instead of picking one by release date. They also
+ * pin the two-row ceiling: a long tail of direct sequels must not turn the
+ * Info page's Seasons card into a second watch-order list, while the previous
+ * season still keeps its place beside one sequel.
  */
 class ImmediateSeasonsTest {
 
@@ -158,6 +161,51 @@ class ImmediateSeasonsTest {
             resolved.ambiguous
         )
         assertTrue(resolved.previous.isEmpty())
+    }
+
+    @Test
+    fun `three direct sequels show the nearest two and leave the rest to relationships`() {
+        val subject = season(2, 2021).withRelations(
+            "SEQUEL" to season(3, 2022),
+            "SEQUEL" to season(4, 2023),
+            "SEQUEL" to season(5, 2024)
+        )
+
+        val resolved = immediateSeasons(subject)
+
+        assertEquals(
+            "the two-row card shows two sequels, not three or more",
+            listOf(3, 4),
+            resolved.next.map { it.node.id }
+        )
+        assertTrue(resolved.previous.isEmpty())
+        assertTrue("three direct sequels are still ambiguous", resolved.ambiguous)
+        assertEquals("the third sequel is outside the two-row card", 1, resolved.hiddenCount)
+        assertTrue(
+            "the hidden sequel remains reachable in franchise relationships",
+            franchiseSideRelations(subject).any { it.node.id == 5 }
+        )
+    }
+
+    @Test
+    fun `a previous season keeps its slot beside one sequel`() {
+        val subject = season(2, 2021).withRelations(
+            "PREQUEL" to season(1, 2020),
+            "SEQUEL" to season(3, 2022),
+            "SEQUEL" to season(4, 2023),
+            "SEQUEL" to season(5, 2024)
+        )
+
+        val resolved = immediateSeasons(subject)
+
+        assertEquals(listOf(1), resolved.previous.map { it.node.id })
+        assertEquals(
+            "the card keeps one sequel when the previous season takes the other row",
+            listOf(3),
+            resolved.next.map { it.node.id }
+        )
+        assertEquals("one previous plus one sequel is the two-row ceiling", 2, resolved.hiddenCount)
+        assertTrue(resolved.ambiguous)
     }
 
     @Test
