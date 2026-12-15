@@ -408,7 +408,6 @@ fun SequelDetailSheet(
     val sheetClosing = remember { mutableStateOf(false) }
     val entrance = rememberSheetEntrance(
         released = coverFlight.entranceGate,
-        entranceKey = shownSubject.media.namespaceKey,
         closing = sheetClosing.value
     )
     val handleDismiss = rememberSheetClose(

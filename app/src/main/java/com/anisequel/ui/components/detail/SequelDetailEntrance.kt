@@ -62,15 +62,16 @@ private const val SCRIM_ALPHA = 0.6f
 @Composable
 internal fun rememberSheetEntrance(
     released: Boolean = true,
-    entranceKey: Any? = null,
     closing: Boolean = false
 ): Animatable<Float, AnimationVector1D> {
-    // Keyed on the title: the dialog slot survives a relation hop, and an
-    // unkeyed Animatable kept the previous title's settled 1f, so the next
-    // title's page was visible at full strength while its flight was still
-    // waiting to decode - the gated entrance the flight exists for, undone
-    // from the second title on.
-    val entrance = remember(entranceKey) { Animatable(0f) }
+    // Unkeyed on purpose. This used to take the title as a key so a nested
+    // title's cover flight could hold its entrance at 0; keying it also meant
+    // every relation hop and every Back that popped one recreated the Animatable
+    // at 0, fading the whole page out and in over the list behind it. That is
+    // the flicker on Back. The entrance belongs to the dialog opening, which
+    // happens once per window; a title replaced inside the open window keeps the
+    // settled value. The flight still gates the first open through `released`.
+    val entrance = remember { Animatable(0f) }
     // `closing` is a key, so the close itself cancels this spring: the effect
     // relaunches and returns, and the exit's `animateTo(0)` then owns the
     // value. Without the guard the only thing stopping an entrance released
