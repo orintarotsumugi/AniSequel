@@ -143,7 +143,7 @@ private fun NovaContinueCard(
 
     Column(
         modifier = modifier
-            .width(126.dp)
+            .width(132.dp)
             .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
             .clickable(
                 interactionSource = interactionSource,
@@ -158,8 +158,8 @@ private fun NovaContinueCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.70f)
-                .clip(RoundedCornerShape(18.dp))
-                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(16.dp))
         ) {
             // `coverTint ?: Color.Transparent` was a hole on a cold start: the rail is
             // the first thing Home draws, its covers are a disk read (or a round trip)
@@ -260,8 +260,13 @@ private fun continueProgressFor(entry: MediaListEntryItem): ContinueProgress {
     }
     val clamped = watched.coerceIn(0, unitTotal)
     val remaining = unitTotal - clamped
+    val repeating = entry.status.equals("repeating", ignoreCase = true)
     val remainingLabel = when {
         remaining > 0 -> "$remaining left"
+        // A rewatch sits at its finished progress while the status still says
+        // REPEATING. "Done" there would tell the reader the opposite of what
+        // the entry records, so the count line says what is actually happening.
+        repeating -> "Rewatching"
         else -> "Done"
     }
     return ContinueProgress(
@@ -281,7 +286,7 @@ private fun ContinueProgressBar(fraction: Float?) {
         modifier = Modifier
             .fillMaxWidth()
             .height(4.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(ExpressiveShapes.pill)
             .background(track)
             .then(
                 if (fraction != null) {
@@ -298,7 +303,7 @@ private fun ContinueProgressBar(fraction: Float?) {
                 modifier = Modifier
                     .fillMaxWidth(value)
                     .height(4.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(ExpressiveShapes.pill)
                     .background(fill)
             )
         }
@@ -311,17 +316,20 @@ private fun ContinueProgressPill(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
-        maxLines = 1,
+    Surface(
+        shape = ExpressiveShapes.pill,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
         modifier = modifier
-            .clip(ExpressiveShapes.pill)
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    )
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
 }
 
 /**

@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.translate
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -130,9 +131,15 @@ fun rememberShimmerPhase(
 @Composable
 private fun Modifier.shimmerBackground(phase: State<Float>): Modifier {
     val high = MaterialTheme.colorScheme.surfaceContainerHigh
-    val lowest = MaterialTheme.colorScheme.surfaceContainerLowest
-    val colors = remember(high, lowest) {
-        listOf(high, lowest.copy(alpha = 0.8f), high)
+    // The highlight moves toward the foreground colour instead of toward
+    // surfaceContainerLowest. The old band was darker than its own base in the
+    // dark theme, so the sweep read as a shadow crossing the skeleton rather
+    // than a highlight. Lerping toward onSurface gives a lighter band in dark
+    // mode and a darker one in light mode - visible in both, which is what a
+    // shimmer is for.
+    val highlight = lerp(high, MaterialTheme.colorScheme.onSurface, 0.12f)
+    val colors = remember(high, highlight) {
+        listOf(high, highlight, high)
     }
 
     return drawWithCache {
