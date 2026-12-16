@@ -210,7 +210,9 @@ fun NovaHomeScreen(
                 count = state.missedSequels.size,
                 modifier = Modifier
                     .widthIn(max = maxWidth)
-                    .padding(horizontal = 20.dp)
+                    // NovaSectionHeading's own 4dp inset brings the title to 20dp,
+                    // the same edge the rail cards and the rest of Home use.
+                    .padding(horizontal = 16.dp)
             )
         }
 
