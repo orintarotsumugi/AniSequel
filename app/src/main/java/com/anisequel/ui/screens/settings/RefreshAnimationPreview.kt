@@ -3,6 +3,9 @@ package com.anisequel.ui.screens.settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -45,16 +50,27 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.refresh.INDICATOR_TRAVEL
+import com.anisequel.ui.components.refresh.REFRESH_PREVIEW_MILLIS
 import com.anisequel.ui.components.refresh.RefreshGifLoadState
-import com.anisequel.ui.components.refresh.REFRESH_SPIN_MILLIS
 import com.anisequel.ui.components.refresh.RefreshIndicator
 import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.theme.AniSequelTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The live stage: a sample list wearing the same pill every refreshable page
  * draws.
+ *
+ * ## It is a real preview, not a looping animation
+ *
+ * The stage is the actual [RefreshIndicator] and the actual figure renderer,
+ * so what plays here is what every list draws. On top of the one-shot replay
+ * the reader can drag the sample list down with a finger: the pill follows
+ * the drag exactly as it does over a real list, waits at the threshold, and
+ * releasing past it runs the same refreshing leg. Both routes go through the
+ * same state, so the preview cannot promise a gesture the real container does
+ * not make.
  *
  * ## What the shape work is doing here
  *
@@ -92,6 +108,10 @@ internal fun RefreshAnimationPreview(
     val pull = remember(style) { Animatable(0f) }
     var refreshing by remember(style) { mutableStateOf(false) }
     var phase by remember(style) { mutableStateOf(RefreshPreviewPhase.READY) }
+    // True while the one-shot auto-play owns the pill. Drag is disabled during
+    // it, and re-enabled once the stage settles, so the two drivers never
+    // fight over the same Animatable.
+    var autoPlaying by remember(style) { mutableStateOf(false) }
     // Keyed on the retry as well as the selection: a retry re-resolves the same
     // file, so a state remembered on the selection alone kept showing "could
     // not load" and its Retry button while the new attempt was already running.
@@ -106,48 +126,65 @@ internal fun RefreshAnimationPreview(
     val view = LocalView.current
     var visible by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val dragThresholdPx = with(LocalDensity.current) { PREVIEW_PULL_DP.toPx() }
 
     LaunchedEffect(style, run, resumed, instant, gifSelection, visible) {
         if (!resumed || !visible) return@LaunchedEffect
-        refreshing = false
-        phase = RefreshPreviewPhase.READY
-        // Settle to rest rather than snapping there. A replay tapped while the
-        // stage was mid-refresh used to jump the pill to rest in one frame:
-        // the pill disappeared from under the figure and the new run started
-        // from nothing, which reads as a flicker rather than as a replay.
-        if (pull.value > 0f) {
-            pull.animateTo(0f, ExpressiveMotion.FastSpatial)
-        } else {
-            pull.snapTo(0f)
-        }
-        delay(PREVIEW_REST_MILLIS)
-        phase = RefreshPreviewPhase.PULLING
-        if (instant) {
-            pull.snapTo(1f)
-            phase = RefreshPreviewPhase.REFRESHING
-            refreshing = true
-            delay(REFRESH_SPIN_MILLIS.toLong())
-            phase = RefreshPreviewPhase.SETTLING
+        autoPlaying = true
+        try {
             refreshing = false
-            pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
-        } else {
-            // Release from a little past the threshold, like a finger that
-            // has crossed the trigger, then hold the same detent a real pull uses.
-            pull.animateTo(1f + PREVIEW_OVERSHOOT, ExpressiveMotion.DefaultSpatial)
-            phase = RefreshPreviewPhase.REFRESHING
-            pull.animateTo(1f, ExpressiveMotion.FastSpatial)
-            // The clock is started *after* the detent settles, so its one loop
-            // is exactly the refreshing leg. Starting it first (as this did)
-            // put the settle's ~200ms inside the loop, so the figure was a
-            // tenth of a turn past rest when the settle began and snapped back
-            // to the still pose on the next frame.
-            refreshing = true
-            delay(REFRESH_SPIN_MILLIS.toLong())
-            phase = RefreshPreviewPhase.SETTLING
+            phase = RefreshPreviewPhase.READY
+            // Settle to rest rather than snapping there. A replay tapped while the
+            // stage was mid-refresh used to jump the pill to rest in one frame:
+            // the pill disappeared from under the figure and the new run started
+            // from nothing, which reads as a flicker rather than as a replay.
+            if (pull.value > 0f) {
+                pull.animateTo(0f, ExpressiveMotion.FastSpatial)
+            } else {
+                pull.snapTo(0f)
+            }
+            delay(PREVIEW_REST_MILLIS)
+            phase = RefreshPreviewPhase.PULLING
+            if (instant) {
+                pull.snapTo(1f)
+                phase = RefreshPreviewPhase.REFRESHING
+                refreshing = true
+                delay(REFRESH_PREVIEW_MILLIS)
+                phase = RefreshPreviewPhase.SETTLING
+                refreshing = false
+                pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
+            } else {
+                // Release from a little past the threshold, like a finger that
+                // has crossed the trigger, then hold the same detent a real pull uses.
+                pull.animateTo(1f + PREVIEW_OVERSHOOT, ExpressiveMotion.DefaultSpatial)
+                phase = RefreshPreviewPhase.REFRESHING
+                pull.animateTo(1f, ExpressiveMotion.FastSpatial)
+                // The clock is started *after* the detent settles, so its one loop
+                // is exactly the refreshing leg. Starting it first put the settle
+                // inside the loop and ended the preview part-way through a turn.
+                refreshing = true
+                delay(REFRESH_PREVIEW_MILLIS)
+                phase = RefreshPreviewPhase.SETTLING
+                refreshing = false
+                pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
+            }
+            phase = RefreshPreviewPhase.READY
+        } finally {
             refreshing = false
-            pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
+            autoPlaying = false
         }
-        phase = RefreshPreviewPhase.READY
+    }
+
+    val canDrag = !autoPlaying && !refreshing && resumed
+    val dragState = rememberDraggableState { delta ->
+        if (canDrag) {
+            val next = (pull.value + delta / dragThresholdPx)
+                .coerceIn(0f, 1f + PREVIEW_OVERSHOOT)
+            // Animatable's mutators are suspending; a snap is the right move
+            // for a finger-driven value - each drag delta replaces the last.
+            scope.launch { pull.snapTo(next) }
+        }
     }
 
     Surface(
@@ -180,12 +217,41 @@ internal fun RefreshAnimationPreview(
 
             Spacer(modifier = Modifier.height(12.dp))
             // The stage itself: a list's own top edge, and the pill emerging
-            // from it exactly as it does over a real list.
+            // from it exactly as it does over a real list. Dragging it down
+            // drives the pill with a real finger; the stage notes say so.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.large)
                     .background(scheme.surface)
+                    .draggable(
+                        state = dragState,
+                        orientation = Orientation.Vertical,
+                        enabled = canDrag,
+                        onDragStarted = { _ ->
+                            if (phase == RefreshPreviewPhase.READY ||
+                                phase == RefreshPreviewPhase.SETTLING
+                            ) {
+                                phase = RefreshPreviewPhase.PULLING
+                            }
+                        },
+                        onDragStopped = { _ ->
+                            if (pull.value >= 1f) {
+                                phase = RefreshPreviewPhase.REFRESHING
+                                pull.animateTo(1f, ExpressiveMotion.FastSpatial)
+                                refreshing = true
+                                delay(REFRESH_PREVIEW_MILLIS)
+                                phase = RefreshPreviewPhase.SETTLING
+                                refreshing = false
+                                pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
+                                phase = RefreshPreviewPhase.READY
+                            } else {
+                                phase = RefreshPreviewPhase.SETTLING
+                                pull.animateTo(0f, ExpressiveMotion.FastSpatial)
+                                phase = RefreshPreviewPhase.READY
+                            }
+                        }
+                    )
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("refresh_animation_stage"),
                 contentAlignment = Alignment.TopCenter
@@ -238,7 +304,7 @@ internal fun RefreshAnimationPreview(
             } else {
                 StageNote(
                     icon = AppVectorIcons.Info,
-                    text = "Sample list · replay to watch pull, refresh and settle."
+                    text = "Drag the sample list down, or tap replay, to watch pull, refresh and settle."
                 )
             }
         }
@@ -546,3 +612,6 @@ private enum class RefreshPreviewPhase(val label: String) {
 
 private const val PREVIEW_OVERSHOOT = 0.22f
 private const val PREVIEW_REST_MILLIS = 350L
+
+/** Finger travel that spans the pull threshold, in dp, for the drag preview. */
+private val PREVIEW_PULL_DP = 120.dp
