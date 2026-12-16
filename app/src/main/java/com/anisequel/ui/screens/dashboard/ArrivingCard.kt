@@ -38,6 +38,7 @@ import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.cards.SequelStatusChip
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
+import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.nova.NovaSurface
@@ -47,10 +48,11 @@ import com.anisequel.ui.theme.AniSequelTheme
  * Standard card for an airing or announced anime in "Currently arriving".
  *
  * Sits in the horizontal LazyRow when arriving section is in regular mode. It
- * wears the same rounded [NovaSurface] shell, portrait cover and title reserve as
- * the rest of Home's rails, with the status chip and countdown riding on the
- * artwork so the text block stays two clean lines and every card in the row is
- * the same height.
+ * shares the Continue rail's poster-forward card: the same width, cover ratio,
+ * corner radius and two-line title reserve, with the status chip and countdown
+ * riding on the artwork so the text block stays two clean lines and every card
+ * in the row is the same height. The outer surface was removed so both Home
+ * rails read as one shelf instead of two different card designs.
  */
 @Composable
 fun ArrivingCard(
@@ -82,10 +84,10 @@ fun ArrivingCard(
     )
     val countdown = entry.nextAiringCountdown(nowMillis)
 
-    NovaSurface(
+    Column(
         modifier = modifier
-            .width(148.dp)
-            .bouncyPress(pressedScale = 0.97f, interactionSource = interactionSource)
+            .width(132.dp)
+            .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -93,90 +95,76 @@ fun ArrivingCard(
                 onClickLabel = "Open ${entry.title}",
                 onClick = onClick
             )
-            .testTag("arriving_card_${entry.mediaId}"),
-        shape = RoundedCornerShape(18.dp),
-        tonalElevation = true,
-        // The group, not the card type: an airing card and an upcoming card keep
-        // the same shape and cover; the airing tone is the one container colour
-        // difference the row needs to show which half is already running.
-        containerColor = if (entry.isAiring) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f)
-        } else {
-            null
-        }
+            .testTag("arriving_card_${entry.namespaceKey}")
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.72f)
-            ) {
-                PosterPlaceholder(
-                    title = entry.title,
-                    tint = placeholderTint,
-                    modifier = Modifier.matchParentSize()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.70f)
+                .clip(RoundedCornerShape(16.dp))
+                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(16.dp))
+        ) {
+            PosterPlaceholder(
+                title = entry.title,
+                tint = placeholderTint,
+                modifier = Modifier.matchParentSize()
+            )
+            posterUrl?.let { url ->
+                PosterImage(
+                    url = url,
+                    // The title below names the card, so the artwork does not
+                    // read the same name twice to TalkBack.
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
-                posterUrl?.let { url ->
-                    PosterImage(
-                        url = url,
-                        // The title below names the card, so the artwork does not
-                        // read the same name twice to TalkBack.
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+            }
+            SequelStatusChip(
+                status = entry.status,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+            )
+            if (countdown != null) {
+                Surface(
+                    shape = ExpressiveShapes.pill,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        text = countdown,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
-                SequelStatusChip(
-                    status = entry.status,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                )
-                if (countdown != null) {
-                    Surface(
-                        shape = ExpressiveShapes.pill,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(8.dp)
-                    ) {
-                        Text(
-                            text = countdown,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
-            ) {
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    // Two lines reserved on every card, so a one-line title does not
-                    // make its tile shorter than the one beside it.
-                    minLines = 2,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = arrivalMeta(entry),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
+        Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = entry.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            // Two lines reserved on every card, so a one-line title does not
+            // sit shorter than the one beside it.
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = arrivalMeta(entry),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
     }
 }
 
@@ -242,7 +230,7 @@ private fun CompactArrivingRow(
                 onClickLabel = "Open ${entry.title}",
                 onClick = onClick
             )
-            .testTag("arriving_compact_row_${entry.mediaId}"),
+            .testTag("arriving_compact_row_${entry.namespaceKey}"),
         shape = RoundedCornerShape(16.dp)
     ) {
         Row(

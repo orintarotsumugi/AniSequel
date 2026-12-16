@@ -167,5 +167,5 @@ internal fun NovaSequelSpotlight(
     }
 }
 
-/** Width over height of a [NovaSequelSpotlight]'s artwork. */
-private const val SpotlightArtAspect = 1.6f
+/** Width over height of a [NovaSequelSpotlight]'s artwork. Shared with the Home skeleton. */
+internal const val SpotlightArtAspect = 1.6f
