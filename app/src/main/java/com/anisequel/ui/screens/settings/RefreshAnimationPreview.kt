@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.toShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,8 +48,6 @@ import com.anisequel.domain.ui.RefreshAnimationStyle
 import com.anisequel.domain.ui.RefreshGifSelection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
-import com.anisequel.ui.components.expressive.ExpressiveShapes
-import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.refresh.INDICATOR_TRAVEL
 import com.anisequel.ui.components.refresh.REFRESH_PREVIEW_MILLIS
@@ -77,8 +77,8 @@ import kotlinx.coroutines.launch
  * The stage is built from the Material 3 Expressive shape set rather than from
  * inlined corner radii: the card is `shapes.extraLarge`, the sample rows are
  * the theme's own `medium` and `large` steps, the phase labels are capsules
- * ([ExpressiveShapes.pill]), and the header's tile is the fixed 40dp square the
- * one decorative `RoundedPolygon` token ([ExpressiveShapes.gem]) is drawn in.
+ * ([MaterialTheme.shapes.extraLarge]), and the header's tile is the fixed 40dp
+ * square Material's own [MaterialShapes.Gem] is drawn in.
  * Polygons stay on squares for the reason `ExpressiveShapes` records: a
  * `RoundedPolygon` is authored on a square perimeter, so a wide surface drawn
  * from one is a stretched ellipse, not a rounded panel.
@@ -171,7 +171,12 @@ internal fun RefreshAnimationPreview(
             }
             phase = RefreshPreviewPhase.READY
         } finally {
+            // Cancellation happens on scroll-out, backgrounding or a re-keyed
+            // replay. Without resetting here the stage kept `refreshing = true`
+            // and the mid-run phase, so the first frame after returning drew a
+            // refresh that was no longer running under the wrong rail label.
             refreshing = false
+            phase = RefreshPreviewPhase.READY
             autoPlaying = false
         }
     }
@@ -332,7 +337,7 @@ private fun StageHeader(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(expressiveShape(ExpressiveShapes.gem))
+                .clip(MaterialShapes.Gem.toShape())
                 .background(scheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
@@ -435,7 +440,7 @@ private fun PhaseCapsule(
     )
     Surface(
         modifier = modifier,
-        shape = ExpressiveShapes.pill,
+        shape = MaterialTheme.shapes.extraLarge,
         color = container
     ) {
         Text(

@@ -15,11 +15,11 @@ import java.util.Locale
 /**
  * Everything the watch-order page needs that the subject's own page did not carry.
  *
- * [graphEdges] is the verified graph - the subject's edges, one bounded level of
- * fetched neighbours, and any search candidate whose own page verified it - and
- * the page derives both orderings from it with the pure builder, so switching
- * Recommended/Release never reloads. [unconfirmed] travelled separately by
- * design: it is the half that must never be sequenced.
+ * [graphEdges] is the verified graph - the subject's edges, every same-medium
+ * spine season reachable from it, and any search candidate whose own page
+ * verified it - and the page derives both orderings from it with the pure
+ * builder, so switching Recommended/Release never reloads. [unconfirmed]
+ * travelled separately by design: it is the half that must never be sequenced.
  */
 data class WatchOrderData(
     val subject: MediaNode,
@@ -28,7 +28,7 @@ data class WatchOrderData(
 )
 
 /**
- * Loads a watch order: the subject's direct edges, then a bounded breadth-first
+ * Loads a watch order: the subject's direct edges, then a complete breadth-first
  * walk of the verified season spine, and a single searched alias only when the
  * direct edges leave the spine unverified.
  *
@@ -51,7 +51,7 @@ internal fun watchOrderLoader(repository: AniListRepository): WatchOrderLoader {
 }
 
 /**
- * The bounded expansion the info page's relationships card reads.
+ * The complete expansion the info page's relationships card reads.
  *
  * A separate interface from [WatchOrderLoader] because the two callers ask
  * different questions, even though they now share the same spine walk. The order
@@ -79,7 +79,7 @@ internal fun franchiseGraphLoader(repository: AniListRepository): FranchiseGraph
 }
 
 /**
- * The fetch: bounded, sequential, and deliberately uncached here.
+ * The fetch: complete, batched by frontier, and deliberately uncached here.
  *
  * Caching was tried and removed on re-read, for two compounding reasons: the
  * adapter built a fresh fetcher per call, so the cache never survived a single
@@ -87,27 +87,38 @@ internal fun franchiseGraphLoader(repository: AniListRepository): FranchiseGraph
  * status and progress at first resolution, so marking a sequel complete in its
  * own page and coming back would still show the old standing. The repository
  * already coalesces and caches detail fetches (`knownDetail`), which is the
- * right layer for both jobs - this loader's only work is deciding which few
- * requests a franchise is worth.
+ * right layer for both jobs - this loader's only work is deciding which requests
+ * a franchise is worth.
  *
- * Depth is the budget, stated plainly: the subject's own edges (already paid
- * for by the detail query), then details for up to [MAX_SPINE_FETCHES]
- * verified spine neighbours, then - only if no verified spine edge exists at
- * all - one search and up to [MAX_CANDIDATE_FETCHES] verification fetches. Every
- * request is sequential, so the page adds a bounded walk on top of the
- * repository's own coalescing rather than a fan-out against the rate limit.
- * Cancellation is never swallowed into a failure result: a page the reader has
- * left must stop spending requests, not report an error nobody will see.
+ * The walk used to stop after four neighbour fetches, which silently dropped
+ * the fifth season of a long franchise and any side material owned by the
+ * seasons past the cap. It now follows every verified same-medium spine edge,
+ * fetching each breadth-first frontier through `getMediaRelationGraph` in one
+ * batched request per wave. The order page still waits for the whole walk before
+ * showing entries, so the visible order is complete at first paint.
+ *
+ * A neighbour whose page fails to load contributes no edges and does not fail
+ * the page. Cancellation is rethrown so a page the reader has left stops
+ * spending requests, not report an error nobody will see.
  */
 private class WatchOrderFetcher(
     private val repository: AniListRepository
 ) {
     suspend fun fetch(subject: MediaNode): Result<WatchOrderData> = try {
         val edges = expandSpine(subject)
-        val unconfirmed = if (!edges.hasVerifiedSpine(subject)) {
-            searchCandidates(subject, edges)
-        } else {
-            emptyList()
+        var unconfirmed = emptyList<MediaNode>()
+        if (!edges.hasVerifiedSpine(subject)) {
+            val search = searchCandidates(subject, edges)
+            unconfirmed = search.unconfirmed
+            if (search.verified.isNotEmpty()) {
+                // A verified search candidate is a real page for an adjacent
+                // season. Continue the same breadth-first walk through it so a
+                // franchise AniList did not wire back from the subject still
+                // arrives complete instead of stopping at the verified title.
+                val knownOwners = edges.mapTo(mutableSetOf()) { it.owner.franchiseKeyOf() }
+                knownOwners += subject.franchiseKeyOf()
+                walkSpine(subject, edges, search.verified, knownOwners)
+            }
         }
         // A candidate one fetch verified can also arrive inside another
         // candidate's edges; any node the verified graph now contains belongs
@@ -128,21 +139,15 @@ private class WatchOrderFetcher(
     }
 
     /**
-     * The bounded spine walk: the subject's edges, then one page each for its
-     * verified season neighbours, breadth first.
+     * The complete spine walk: the subject's edges, then every reachable
+     * verified season neighbour, breadth first.
      *
      * Only `PREQUEL` and `SEQUEL` neighbours are followed (plus the subject's
-     * own `PARENT`, when the subject is a side story). `SIDE_STORY`,
-     * `SPIN_OFF`, `ALTERNATIVE`, `SUMMARY` and the cross-medium
-     * `SOURCE`/`ADAPTATION` pair are not traversal gateways: following them is
-     * how every incidental relation node became another season. The budget is
-     * a count of fetches rather than a depth, so a four-season chain is walked
-     * fully while a forty-season franchise still costs four requests.
-     *
-     * A neighbour whose detail fails to load contributes no edges and does not
-     * fail the page. Cancellation is rethrown by the caller, so a page the
-     * reader has left stops spending requests instead of reporting an error
-     * nobody will see.
+     * own `PARENT`, when the subject is a side story). `SIDE_STORY`, `SPIN_OFF`,
+     * `ALTERNATIVE`, `SUMMARY` and the cross-medium `SOURCE`/`ADAPTATION` pair
+     * are not traversal gateways: following them is how every incidental relation
+     * node became another season. The side material attached to every fetched
+     * season is already in that season's edges, with its real owner preserved.
      */
     private suspend fun expandSpine(subject: MediaNode): MutableList<WatchGraphEdge> {
         val subjectKey = subject.franchiseKeyOf()
@@ -151,26 +156,82 @@ private class WatchOrderFetcher(
                 this += WatchGraphEdge(subject, edge)
             }
         }
-        val fetched = mutableSetOf(subjectKey)
-        val scheduled = mutableSetOf(subjectKey)
-        val queue = ArrayDeque<MediaNode>()
-        enqueueSpine(subject, subject, edges, fetched, scheduled, queue)
-
-        var fetches = 0
-        while (queue.isNotEmpty() && fetches < MAX_SPINE_FETCHES) {
-            val neighbour = queue.removeFirst()
-            val key = neighbour.franchiseKeyOf()
-            if (key in fetched) continue
-            fetched += key
-            fetches++
-            val detail = repository.getMediaDetail(neighbour.id, neighbour.type)
-                .getOrNull() ?: continue
-            detail.relations?.edges.orEmpty().forEach { edge ->
-                edges += WatchGraphEdge(detail, edge)
-            }
-            enqueueSpine(subject, detail, edges, fetched, scheduled, queue)
-        }
+        walkSpine(
+            subject = subject,
+            edges = edges,
+            seeds = listOf(subject),
+            alreadyFetched = setOf(subjectKey)
+        )
         return edges
+    }
+
+    /**
+     * Fetches each breadth-first frontier in one batch, then queues the next.
+     *
+     * [alreadyFetched] holds every page whose edges are already in [edges] -
+     * including the subject and any search-verified page - so the walk neither
+     * refetches them nor loops forever on a cyclic relation graph.
+     */
+    private suspend fun walkSpine(
+        subject: MediaNode,
+        edges: MutableList<WatchGraphEdge>,
+        seeds: List<MediaNode>,
+        alreadyFetched: Set<Pair<String, Int>>
+    ) {
+        val fetched = alreadyFetched.toMutableSet()
+        val scheduled = alreadyFetched.toMutableSet()
+        val queue = ArrayDeque<MediaNode>()
+        seeds.forEach { owner ->
+            enqueueSpine(subject, owner, edges, fetched, scheduled, queue)
+        }
+
+        while (queue.isNotEmpty()) {
+            val frontier = mutableListOf<MediaNode>()
+            while (queue.isNotEmpty()) {
+                val neighbour = queue.removeFirst()
+                val key = neighbour.franchiseKeyOf()
+                if (key in fetched) continue
+                fetched += key
+                frontier += neighbour
+            }
+            if (frontier.isEmpty()) break
+            val pages = fetchPages(frontier).associateBy { it.franchiseKeyOf() }
+            frontier.forEach { neighbour ->
+                val detail = pages[neighbour.franchiseKeyOf()] ?: return@forEach
+                detail.relations?.edges.orEmpty().forEach { edge ->
+                    edges += WatchGraphEdge(detail, edge)
+                }
+                enqueueSpine(subject, detail, edges, fetched, scheduled, queue)
+            }
+        }
+    }
+
+    /**
+     * One frontier's pages from the batched relation query.
+     *
+     * The batch is one `Page.media(id_in:, type:)` request; if a repository does
+     * not serve that endpoint (demo, previews, an older test double), every node
+     * falls back to `getMediaDetail` so the walk still completes. A failure in
+     * either path skips that node rather than failing the whole order.
+     */
+    private suspend fun fetchPages(nodes: List<MediaNode>): List<MediaNode> {
+        if (nodes.isEmpty()) return emptyList()
+        val type = if (nodes.first().isManga) "MANGA" else "ANIME"
+        val ids = nodes.map { it.id }.distinct()
+        val batched = try {
+            repository.getMediaRelationGraph(type, ids)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Throwable) {
+            null
+        }
+        if (batched != null && batched.isSuccess) {
+            val byId = batched.getOrNull().orEmpty().associateBy { it.id }
+            return nodes.mapNotNull { byId[it.id] }
+        }
+        return nodes.mapNotNull { node ->
+            repository.getMediaDetail(node.id, node.type).getOrNull()
+        }
     }
 
     /**
@@ -219,7 +280,7 @@ private class WatchOrderFetcher(
     }
 
     /**
-     * The card's walk: the same bounded spine expansion as the order.
+     * The card's walk: the same complete spine expansion as the order.
      *
      * The card used to follow almost every direct relation except `CHARACTER`,
      * which made an adaptation, spin-off or side story a gateway into another
@@ -236,6 +297,11 @@ private class WatchOrderFetcher(
         Result.failure(throwable)
     }
 
+    private data class CandidateSearch(
+        val unconfirmed: List<MediaNode>,
+        val verified: List<MediaNode>
+    )
+
     /**
      * The alias fallback, for a franchise AniList never wired together.
      *
@@ -250,8 +316,9 @@ private class WatchOrderFetcher(
     private suspend fun searchCandidates(
         subject: MediaNode,
         edges: MutableList<WatchGraphEdge>
-    ): List<MediaNode> {
-        val query = subject.titleAliases().firstOrNull() ?: return emptyList()
+    ): CandidateSearch {
+        val query = subject.titleAliases().firstOrNull()
+            ?: return CandidateSearch(emptyList(), emptyList())
         val searchType = if (subject.isManga) MediaSearchType.MANGA else MediaSearchType.ANIME
         val found = repository.searchMedia(query, searchType).getOrNull().orEmpty()
         val known = edges.mapTo(mutableSetOf()) { it.edge.node.franchiseKeyOf() } +
@@ -266,18 +333,21 @@ private class WatchOrderFetcher(
             .map { it.first }
             .take(MAX_CANDIDATE_FETCHES)
 
+        val pages = fetchPages(shortlist).associateBy { it.id }
         val unconfirmed = mutableListOf<MediaNode>()
+        val verified = mutableListOf<MediaNode>()
         for (candidate in shortlist) {
-            val detail = repository.getMediaDetail(candidate.id, candidate.type).getOrNull()
+            val detail = pages[candidate.id]
             if (detail != null && detail.hasVerifiedSpineLinkTo(subject)) {
                 detail.relations?.edges.orEmpty().forEach { edge ->
                     edges += WatchGraphEdge(detail, edge)
                 }
+                verified += detail
             } else {
                 unconfirmed += candidate
             }
         }
-        return unconfirmed
+        return CandidateSearch(unconfirmed, verified)
     }
 
     /** Whether any direct edge already proves a spine through the subject. */
@@ -301,14 +371,10 @@ private class WatchOrderFetcher(
 
     private companion object {
         /**
-         * Verified spine-only neighbour fetches per load.
-         *
-         * The budget is unchanged from the old depth-two walk; what changed is
-         * which neighbours may spend it. Four reaches the season before, the
-         * season after, and the two beyond those in a normal franchise while a
-         * forty-season series still costs one page open plus four requests.
+         * Verified search candidates fetched when the subject has no spine edge.
+         * Kept small because this is the fallback for a franchise page that is
+         * not wired at all, not the main walk.
          */
-        const val MAX_SPINE_FETCHES = 4
         const val MAX_CANDIDATE_FETCHES = 3
         const val MIN_CANDIDATE_SIMILARITY = 0.5f
     }

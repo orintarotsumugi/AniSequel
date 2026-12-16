@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +45,7 @@ import com.anisequel.domain.tier.TierTitleLength
 import com.anisequel.domain.tier.TierTitlePosition
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.rememberBoundSliderState
+import com.anisequel.ui.components.rememberFullHeightSheetState
 import kotlin.math.roundToInt
 
 /**
@@ -70,13 +74,22 @@ internal fun TierDisplaySheet(
     onResetZoom: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    // Full-height state like every other sheet: the default keeps a
+    // PartiallyExpanded stop, and this sheet's column does not scroll - at
+    // the half stop its bottom rows (the zoom reset) were below the fold with
+    // nothing to scroll them into view. Bounded and scrollable now for short
+    // landscape windows, the same shape the filter and zoom sheets use.
+    val sheetState = rememberFullHeightSheetState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .testTag("tier_display_sheet")

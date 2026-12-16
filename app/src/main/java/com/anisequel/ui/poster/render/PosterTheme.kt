@@ -1,6 +1,8 @@
 package com.anisequel.ui.poster.render
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.anisequel.domain.color.Contrast
 import com.anisequel.domain.poster.PosterTheme
 import com.anisequel.ui.theme.DynamicThemeBuilder
 import kotlin.math.abs
@@ -63,14 +65,19 @@ fun posterThemeSpec(theme: PosterTheme, accentArgb: Int?): PosterThemeSpec {
     val palette = when (theme) {
         PosterTheme.MINIMAL -> {
             val paper = Color(0xFFF6F1E8)
-            val accent = seed?.let { DynamicThemeBuilder.accentColor(it, dark = true) }
+            // Tone 40 (the light scheme's primary), not tone 80: this paper is
+            // light, and a tone-80 pastel darkened in RGB still measured only
+            // 2.87:1 against it - the accent is the poster's own colour, so it
+            // has to be able to be read on the paper it prints on.
+            val accent = seed?.let { DynamicThemeBuilder.accentColor(it, dark = false) }
                 ?: Color(0xFF9A5B3C)
+            val printed = ensureOnPaper(darken(accent, 0.72f), paper, Color(0xFF1C1915))
             PosterPaletteSpec(
                 paper = paper,
                 ink = Color(0xFF1C1915),
                 inkMuted = Color(0xFF6F6558),
-                accent = darken(accent, 0.72f),
-                accentInk = paper,
+                accent = printed,
+                accentInk = readableInk(printed),
                 panel = Color(0xFFEFE8DB),
                 hairline = Color(0xFF1C1915).copy(alpha = 0.16f),
                 isDark = false
@@ -80,12 +87,18 @@ fun posterThemeSpec(theme: PosterTheme, accentArgb: Int?): PosterThemeSpec {
             val paper = Color(0xFF0B0B0D)
             val accent = seed?.let { DynamicThemeBuilder.accentColor(it, dark = false) }
                 ?: Color(0xFFC9A15A)
+            // Lightened further than the 0.82 this used to be (18% toward white):
+            // at 18% the warmest hues sat at 4.29:1 against both the paper and
+            // the dark ink on them, under the 4.5:1 a headline needs. 40%
+            // toward white clears both pairs for every hue (see the poster
+            // contrast sweep in PosterThemeContrastTest).
+            val printed = ensureDarkInkReadable(lighten(accent, 0.60f))
             PosterPaletteSpec(
                 paper = paper,
                 ink = Color(0xFFF4F1EA),
                 inkMuted = Color(0xFFB3B0A8),
-                accent = lighten(accent, 0.82f),
-                accentInk = paper,
+                accent = printed,
+                accentInk = readableInk(printed),
                 panel = Color(0xFF15151A),
                 hairline = Color.White.copy(alpha = 0.18f),
                 isDark = true
@@ -93,9 +106,12 @@ fun posterThemeSpec(theme: PosterTheme, accentArgb: Int?): PosterThemeSpec {
         }
         PosterTheme.COLORFUL -> {
             val paper = Color(0xFFFDF7EE)
-            val accent = seed?.let { DynamicThemeBuilder.accentColor(it, dark = true) }
+            // Tone 40, as MINIMAL: the tone-80 pastel this saturated measured as
+            // low as 1.59:1 against this paper (a blue-violet headline on cream
+            // was a watermark, not a headline).
+            val accent = seed?.let { DynamicThemeBuilder.accentColor(it, dark = false) }
                 ?: Color(0xFF2F6BFF)
-            val pop = saturated(accent)
+            val pop = ensureOnPaper(saturated(accent), paper, Color(0xFF101014))
             PosterPaletteSpec(
                 paper = paper,
                 ink = Color(0xFF101014),
@@ -125,12 +141,17 @@ fun posterThemeSpec(theme: PosterTheme, accentArgb: Int?): PosterThemeSpec {
             val paper = Color(0xFF101114)
             val accent = seed?.let { DynamicThemeBuilder.accentColor(it, dark = false) }
                 ?: Color(0xFFE2483D)
+            val printed = ensureDarkInkReadable(brightest(accent))
             PosterPaletteSpec(
                 paper = paper,
                 ink = Color(0xFFF7F5F0),
                 inkMuted = Color(0xFF9A9CA3),
-                accent = brightest(accent),
-                accentInk = paper,
+                accent = printed,
+                // Not always the dark paper: `brightest` caps the *channel*
+                // value, and a saturated blue at full value is still dark in
+                // luminance (0.0722 weight), so dark ink on it measured 1.70:1
+                // where the light ink reads at over 8:1. Measured, as elsewhere.
+                accentInk = readableInk(printed),
                 panel = Color(0xFF1B1C21),
                 hairline = Color.White.copy(alpha = 0.14f),
                 isDark = true
@@ -138,9 +159,16 @@ fun posterThemeSpec(theme: PosterTheme, accentArgb: Int?): PosterThemeSpec {
         }
         PosterTheme.ZINE -> {
             val paper = Color(0xFFF2EFE6)
-            val accent = seed?.let { DynamicThemeBuilder.accentColor(it, dark = true) }
+            // Tone 40, as MINIMAL: the flattened tone-80 pastel measured 1.01:1
+            // against this paper for yellow-green covers - the second ink was
+            // the same colour as the page.
+            val accent = seed?.let { DynamicThemeBuilder.accentColor(it, dark = false) }
                 ?: Color(0xFF1B4FD8)
-            val pigment = if (isInkless(accent)) Color(0xFF1B4FD8) else flatten(accent)
+            val pigment = ensureOnPaper(
+                if (isInkless(accent)) Color(0xFF1B4FD8) else flatten(accent),
+                paper,
+                Color(0xFF141414)
+            )
             PosterPaletteSpec(
                 paper = paper,
                 ink = Color(0xFF141414),
@@ -221,8 +249,19 @@ private fun typeSpecFor(theme: PosterTheme): PosterTypeSpec = when (theme) {
 
 /** Whether white or near-black reads better on [background]. */
 fun readableInk(background: Color): Color {
-    val luminance = 0.299f * background.red + 0.587f * background.green + 0.114f * background.blue
-    return if (luminance > 0.62f) Color(0xFF101014) else Color(0xFFFDF7EE)
+    // Measured contrast, not a luminance threshold: the old weighted sum ran
+    // on *encoded* channel values with a 0.62 cutoff, which reads a saturated
+    // green (encoded 0.587, WCAG luminance 0.7152) as "dark" and put near-
+    // white ink on it at 2.10:1 where the dark ink reads at 8.49:1. Picking
+    // the candidate with the higher measured ratio cannot lose to either.
+    val dark = Color(0xFF101014)
+    val light = Color(0xFFFDF7EE)
+    val bg = background.toArgb()
+    return if (Contrast.ratio(light.toArgb(), bg) >= Contrast.ratio(dark.toArgb(), bg)) {
+        light
+    } else {
+        dark
+    }
 }
 
 /** Noir's own accent, for a cover that has no colour to lend it. */
@@ -297,18 +336,72 @@ private fun lighten(color: Color, amount: Float): Color = Color(
  * an HCT tone for a grey poster is a grey rule. The hue is scaled rather than
  * replaced, so a blue stays blue.
  */
-private fun saturated(color: Color): Color {
+internal fun saturated(color: Color): Color {
     val max = maxOf(color.red, color.green, color.blue)
     val min = minOf(color.red, color.green, color.blue)
-    val lightness = (max + min) / 2f
     if (abs(max - min) > 0.18f) return color
-    val boost = if (lightness > 0.5f) -0.18f else 0.18f
+    val lightness = (max + min) / 2f
+    // Scale each channel's distance from lightness: saturation is that
+    // distance, so this widens it without moving any channel across another.
+    // The old form added to red and subtracted from blue (reversed for dark
+    // colours), which is a hue rotation toward blue/red - a washed warm
+    // accent came out blue-dominant, a different colour rather than the
+    // cover's at more strength.
+    val boost = 1.8f
+    fun channel(value: Float): Float =
+        (lightness + (value - lightness) * boost).coerceIn(0.05f, 0.95f)
     return Color(
-        red = (color.red + boost).coerceIn(0.05f, 0.95f),
-        green = color.green.coerceIn(0.05f, 0.95f),
-        blue = (color.blue - boost).coerceIn(0.05f, 0.95f)
+        red = channel(color.red),
+        green = channel(color.green),
+        blue = channel(color.blue)
     )
 }
+
+/**
+ * Darkens [accent] toward [ink] until it holds 4.5:1 on [paper].
+ *
+ * A light paper's accent is printed *ink* - headlines and rules on the page -
+ * and several derivations above can land it a full step too light for the
+ * paper (a flattened yellow pigment measured 1.01:1 on cream). Mixing toward
+ * the theme's own ink keeps the hue's direction and only spends the lightness
+ * the paper cannot afford; bounded because the ink itself reads on the paper
+ * by a wide margin.
+ */
+private fun ensureOnPaper(accent: Color, paper: Color, ink: Color): Color {
+    var result = accent
+    var steps = 0
+    while (Contrast.ratio(result.toArgb(), paper.toArgb()) < 4.5 && steps < 12) {
+        result = mixColors(result, ink, 0.12f)
+        steps++
+    }
+    return result
+}
+
+/**
+ * Lightens [accent] toward white until dark ink holds 4.5:1 on it.
+ *
+ * A dark paper's accent is read two ways at once: as ink on the paper, and as
+ * a fill under dark ink. Both are the same luminance condition (the paper and
+ * the ink are both near-black), and neither a channel-value lift (`brightest`)
+ * nor a fixed lightening guarantees it - a saturated blue at full channel
+ * value is still only 0.0722 in luminance. Toward white is the only direction
+ * that raises every hue's luminance, and the loop stops as soon as the floor
+ * is met, so accents that already read are untouched.
+ */
+private fun ensureDarkInkReadable(accent: Color): Color {
+    var result = accent
+    var steps = 0
+    // 4.6, not 4.5: the themes' papers are a shade lighter than the ink, so a
+    // result that barely clears 4.5 against the ink measured 4.49:1 against
+    // the paper it is actually printed on.
+    while (Contrast.ratio(DARK_INK_ARGB, result.toArgb()) < 4.6 && steps < 16) {
+        result = mixColors(result, Color.White, 0.12f)
+        steps++
+    }
+    return result
+}
+
+private const val DARK_INK_ARGB = 0xFF101014.toInt()
 
 /** Mixes [from] toward [to] by [amount], which is how the tints are derived. */
 fun mixColors(from: Color, to: Color, amount: Float): Color {

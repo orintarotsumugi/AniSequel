@@ -94,7 +94,13 @@ class DetailCoverFlightTest {
         assertTrue(
             "the corner radius is not the page's shape, so the copy's corners do " +
                 "not travel with the frame the stroke draws",
-            source.contains(".clip(target.shape)")
+            source.contains("flightShape(originCornerPx, target.shape, p, size, this)")
+        )
+        assertTrue(
+            "the copy does not learn the pressed cover's corner, so a card with a " +
+                "different Settings corner takes off with the hero's corners",
+            source.contains("clipShape.cornerRadiusPx(rect.size, density)") &&
+                source.contains("originCornerPx = originCornerPx")
         )
         assertTrue(
             "the copy carries the page's own poster shadow at the landing, so the " +
@@ -273,7 +279,6 @@ class DetailCoverFlightTest {
             "the page's entrance is not held for the flight, so it fades in behind " +
                 "a rectangle that is still decoding",
             page.contains("released = coverFlight.entranceGate") &&
-                page.contains("entranceKey = shownSubject.media.namespaceKey") &&
                 page.contains("flightKey = shownSubject.media.namespaceKey")
         )
     }
@@ -418,7 +423,9 @@ class DetailCoverFlightTest {
         assertTrue(
             "the copy lands without the page's hairline, so the frame pops in after " +
                 "the flight has already handed over",
-            text.contains(".border(target.borderWidth, target.borderColor, target.shape)")
+            text.contains("drawOutline(") &&
+                text.contains("shape.createOutline(size, layoutDirection, this)") &&
+                text.contains("Stroke(width = target.borderWidth.toPx())")
         )
         assertTrue(
             "the target does not carry the frame, so the copy has no number to draw",

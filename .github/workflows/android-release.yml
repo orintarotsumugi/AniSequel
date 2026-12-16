@@ -1228,6 +1228,13 @@ jobs:
           sed -i -E "s/^val BASELINE_VERSION_NAME = .*/val BASELINE_VERSION_NAME = \"${VERSION_NAME}\"/" app/build.gradle.kts
           sed -i -E "s/^val BASELINE_VERSION_CODE = .*/val BASELINE_VERSION_CODE = ${GITHUB_RUN_NUMBER}/" app/build.gradle.kts
 
+          # The README names the current release in prose, and it used to be
+          # updated by hand - which is how it still said 2.8.6 while the app was
+          # on 3.2.4. The release badge at the top reads the latest GitHub
+          # release directly, but the sentence is what a reader sees first, so
+          # the same commit that publishes the manifest brings it forward.
+          sed -i -E "s/The current release is \*\*[^*]+\*\*\./The current release is **${VERSION_NAME}**./" README.md
+
           # Refuse to publish a state the next run would fail on. Cheaper than
           # discovering it as a red build on someone else's pull request.
           if ! grep -qE "^val BASELINE_VERSION_NAME = \"${VERSION_NAME}\"$" app/build.gradle.kts \
@@ -1236,13 +1243,19 @@ jobs:
                  "VersionBaselineTest will fail on the next build."
             exit 1
           fi
+          if ! grep -qF "The current release is **${VERSION_NAME}**." README.md; then
+            echo "::error::Could not sync the current-release line in README.md;" \
+                 "the README will keep naming an older release."
+            exit 1
+          fi
 
           cat update.json
           grep '^anisequelVersion' gradle.properties
           grep '^val BASELINE_VERSION' app/build.gradle.kts
+          grep -F 'The current release is' README.md
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add update.json gradle.properties app/build.gradle.kts
+          git add update.json gradle.properties app/build.gradle.kts README.md
           # The manifest is published as an asset on the release itself, and it is
           # what UPDATE_MANIFEST_URL in the app reads. This is the only write in
           # the job that actually reaches users, so it is allowed to fail loudly:
@@ -1266,7 +1279,7 @@ jobs:
           # green step, which is exactly how a stale manifest stayed invisible.
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add update.json gradle.properties app/build.gradle.kts
+          git add update.json gradle.properties app/build.gradle.kts README.md
           git commit --quiet -m "Update manifest for ${TAG}" \
             || echo "Nothing to commit; the manifest was already current."
           if git push --quiet origin "HEAD:${GITHUB_REF_NAME}"; then
@@ -1275,6 +1288,7 @@ jobs:
             echo "::warning title=Manifest not committed to ${GITHUB_REF_NAME}::" \
                  "The release asset is published and is what the app reads, so updates" \
                  "are unaffected. The branch is protected and rejects pushes made with" \
-                 "GITHUB_TOKEN, so gradle.properties and update.json will trail the" \
-                 "published release until someone commits them by hand."
+                 "GITHUB_TOKEN, so gradle.properties, update.json and the README's" \
+                 "current-release line will trail the published release until someone" \
+                 "commits them by hand."
           fi

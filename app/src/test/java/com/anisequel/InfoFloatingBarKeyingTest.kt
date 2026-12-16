@@ -3,6 +3,7 @@ package com.anisequel
 import com.anisequel.ui.components.detail.info.DOCKED_BAR_AT
 import com.anisequel.ui.components.detail.info.LOCKUP_FADE_FROM
 import com.anisequel.ui.components.detail.info.LOCKUP_FADE_TO
+import com.anisequel.ui.components.detail.info.infoEntranceStartsOpen
 import com.anisequel.ui.components.detail.info.lockupAlpha
 import com.anisequel.ui.components.detail.info.sectionRevealStart
 import org.junit.Assert.assertEquals
@@ -177,6 +178,37 @@ class InfoFloatingBarKeyingTest {
                 "fade constants are dead again and the title will sit behind the " +
                 "docked bar.",
             infoHero.readText().contains("lockupAlpha(collapse())")
+        )
+    }
+
+    /**
+     * Back to a scrolled title must not reopen the entrance gate.
+     *
+     * The sheet remembers one `LazyListState` per title, so returning from a
+     * relation composes the page against a state that is still down the list.
+     * Initialising the gate to `true` for every new composition let the first
+     * frame after Back treat that restored offset as an opening and replay the
+     * card fades.
+     */
+    @Test
+    fun `a restored scrolled title does not reopen its entrance gate`() {
+        assertTrue(
+            "a brand-new title list starts at its top and should stagger its sections",
+            infoEntranceStartsOpen(0, 0)
+        )
+        assertTrue(
+            "a restored title whose saved state is past the top must start closed, " +
+                "so cards composed on the first frame after Back do not fade and rise",
+            !infoEntranceStartsOpen(3, 0) && !infoEntranceStartsOpen(0, 180)
+        )
+        assertTrue("could not read ${infoListPage.path}", infoListPage.isFile)
+        val source = infoListPage.readText()
+        assertTrue(
+            "the entrance gate is initialised from the list's own position again, " +
+                "so Back to a scrolled title lets sections replay their entrance",
+            source.contains("infoEntranceStartsOpen(") &&
+                source.contains("listState.firstVisibleItemIndex") &&
+                source.contains("listState.firstVisibleItemScrollOffset")
         )
     }
 

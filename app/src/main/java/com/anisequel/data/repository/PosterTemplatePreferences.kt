@@ -92,6 +92,12 @@ class PosterTemplatePreferences(private val context: Context) {
             ?.templates
             ?.map { it.toDomain() }
             ?.filter { it.id.isNotBlank() && it.name.isNotBlank() }
+            // One row per id. The library keys its list on the id, and a document
+            // that somehow carried the same id twice crashed it with a duplicate
+            // key before the reader saw a single row. A duplicate is not a record
+            // either way, so the first copy wins and the file is rewritten clean
+            // on the next save.
+            ?.distinctBy { it.id }
             ?.sortedByDescending { it.updatedAt }
             ?: emptyList()
     }

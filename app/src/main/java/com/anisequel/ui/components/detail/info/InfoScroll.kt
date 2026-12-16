@@ -86,6 +86,15 @@ internal fun ThemeSongsState.hasThemeRail(): Boolean = when (this) {
 internal data class ThemeSongsUiState(
     val state: ThemeSongsState,
     /**
+     * The title this load belongs to, stable across a cache revalidation.
+     *
+     * The section keys its open-sheet state on this, not on the themes list:
+     * [state] is replaced wholesale when the network answer lands over a
+     * cached paint, and keying on that list closed an open browser/detail
+     * sheet (and cleared the filter and the playing selection) mid-use.
+     */
+    val subjectKey: String,
+    /**
      * The page's artwork as it is now, not as it was when the request left.
      *
      * A summary opens with a cover and the detail arrives with a banner, so the art
@@ -180,9 +189,13 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
         }
     }
     val episodeCount = media.episodes
-    return remember(load, artwork, episodeCount, retry) {
+    // Keyed on the namespace too: load/artwork/episodeCount can all compare
+    // equal across two titles, and a remembered-anyway UiState would then
+    // carry the previous title's subjectKey into the next title's section.
+    return remember(media.namespaceKey, load, artwork, episodeCount, retry) {
         ThemeSongsUiState(
             state = load,
+            subjectKey = media.namespaceKey,
             artworkUrl = artwork,
             episodeCount = episodeCount,
             retry = retry
@@ -261,6 +274,22 @@ internal fun rememberHeroBottom(listState: LazyListState): State<Float> =
             }
         }
     }
+
+/**
+ * Whether a title's list is still at its opening frame when it is composed.
+ *
+ * A new [LazyListState] for a new title starts at zero, so the section stagger
+ * opens. But `SequelDetailSheet` keeps one state per namespace, and Back from a
+ * relation restores a state that is still wherever the reader left it. The
+ * entrance gate has to read that position instead of assuming every fresh
+ * composition is a fresh opening; otherwise the first frame after Back treats a
+ * scrolled page's newly composed cards as an entrance and fades them in under
+ * the reader.
+ */
+internal fun infoEntranceStartsOpen(
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int
+): Boolean = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
 
 /**
  * Whether the docked bar has crossed its threshold, as its own `Boolean`.

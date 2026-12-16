@@ -1019,6 +1019,40 @@ object GraphQLQueries {
     }
 
     /**
+     * The batched franchise query: every spine neighbour's own relations in one
+     * request per frontier.
+     *
+     * The watch-order loader used to spend one `getMediaDetail` per season, capped
+     * at four, so a long franchise stopped partway through and every season past
+     * the cap was silently missing from both the watch order and the franchise
+     * card. A `Page.media(id_in:, type:)` connection returns the same relation
+     * fields for a whole wave of neighbouring seasons in one rate-limit unit - and
+     * wraps the ids in a connection rather than one aliased root, so one stale id
+     * is absent from the list instead of failing the entire request with 404.
+     *
+     * `type` is a variable because AniList media ids collide across anime and
+     * manga; the watch order only ever asks for the subject's own medium.
+     */
+    fun getMediaRelationGraphQuery(): String = """
+        query MediaRelationGraph(${'$'}ids: [Int], ${'$'}type: MediaType) {
+          Page(page: 1, perPage: $RELATION_GRAPH_PAGE_SIZE) {
+            media(id_in: ${'$'}ids, type: ${'$'}type) {
+              $RELATED_NODE_FIELDS
+              relations {
+                edges {
+                  relationType(version: 2)
+                  node { $RELATED_NODE_FIELDS }
+                }
+              }
+            }
+          }
+        }
+    """.trimIndent()
+
+    /** How many season pages one relation-graph batch can carry. */
+    const val RELATION_GRAPH_PAGE_SIZE = 50
+
+    /**
      * AniList's documented `perPage` ceiling for any connection.
      *
      * A document that asks for more than the server allows is silently truncated

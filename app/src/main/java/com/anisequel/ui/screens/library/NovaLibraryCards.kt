@@ -623,7 +623,10 @@ private fun NovaPoster(
                     }
                 )
                 .clip(RoundedCornerShape(if (compact) 12.dp else 16.dp))
-                .detailCoverPressOrigin(tileCoverOrigin(hero, wide, posterUrl))
+                .detailCoverPressOrigin(
+                    tileCoverOrigin(hero, wide, posterUrl),
+                    RoundedCornerShape(if (compact) 12.dp else 16.dp)
+                )
         ) {
             // The grid is what a cold start opens on, and `Color.Transparent` meant a
             // poster with no dominant colour in its data had nothing at all behind it
@@ -802,7 +805,7 @@ private fun NovaLibraryRow(
                     .width(48.dp)
                     .height(68.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .detailCoverPressOrigin(posterUrl)
+                    .detailCoverPressOrigin(posterUrl, RoundedCornerShape(11.dp))
             ) {
                 PosterPlaceholder(
                     title = media.displayName,

@@ -332,11 +332,22 @@ object MaterialColorSchemes {
     private fun accentPalette(
         accentArgb: Int?,
         hue: Double,
-        primaryChroma: Double
+        primaryChroma: Double,
+        seedChroma: Double
     ): TonalPalette? {
         val accent = accentArgb?.let { Hct.fromInt(it) } ?: return null
         if (accent.chroma < MIN_ACCENT_CHROMA) return null
-        if (angularDistance(accent.hue, hue) < MIN_ACCENT_HUE_DISTANCE) return null
+        // The distance rule measures against the seed's own hue - but [hue] here
+        // is the *primary palette's* hue, which for an achromatic seed is the
+        // brand substitute (see `primaryPalette`). A grey cover with a vivid blue
+        // accent was therefore rejected for sitting near the brand blue it was
+        // never sampled beside, and tertiary fell back to the +60 rotation: the
+        // quantizer already refuses to filter accents by a hue-less seed, and
+        // the scheme builder has to make the same exception or the two disagree
+        // about one picture.
+        if (seedChroma >= MIN_USABLE_CHROMA &&
+            angularDistance(accent.hue, hue) < MIN_ACCENT_HUE_DISTANCE
+        ) return null
         return TonalPalette(
             accent.hue,
             accent.chroma.coerceIn(MIN_PRIMARY_CHROMA, MAX_TERTIARY_CHROMA)
@@ -452,7 +463,7 @@ object MaterialColorSchemes {
             maxOf(primaryChroma - 32.0, primaryChroma * 0.5)
         )
 
-        val tertiary = accentPalette(accentArgb, hue, primaryChroma) ?: TonalPalette(
+        val tertiary = accentPalette(accentArgb, hue, primaryChroma, seed.chroma) ?: TonalPalette(
             ColorMath.sanitizeDegrees(hue + 60.0),
             primaryChroma.coerceIn(MIN_PRIMARY_CHROMA, MAX_TERTIARY_CHROMA)
         )

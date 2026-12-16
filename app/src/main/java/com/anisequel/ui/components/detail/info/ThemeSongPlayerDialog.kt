@@ -357,7 +357,7 @@ private fun ThemeSongPlayerWindow(
                         } else {
                             null
                         },
-                        onClose = onDismiss,
+                        onClose = playerHeaderClose(theater, onTheaterChange, onDismiss),
                         modifier = headerModifier
                     )
                 }
@@ -522,6 +522,23 @@ private fun ThemeSongPlayerDetails(
  * button is last and always present: the hint does not cover a dialog, and the
  * back gesture has to commit to an exit even mid-landscape.
  */
+/**
+ * The header's close action: mirrors Back, leaving theater first and only
+ * closing the player outside it. The glyph alone used to close the whole
+ * player from theater while Back stepped down a level - two answers to the
+ * same affordance on the same screen. Extracted because the branch itself
+ * pushed the dialog function past the complexity gate.
+ */
+internal fun playerHeaderClose(
+    theater: Boolean,
+    onTheaterChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+): () -> Unit = if (theater) {
+    { onTheaterChange(false) }
+} else {
+    onDismiss
+}
+
 @Composable
 private fun ThemeSongPlayerHeader(
     themeLabel: String,

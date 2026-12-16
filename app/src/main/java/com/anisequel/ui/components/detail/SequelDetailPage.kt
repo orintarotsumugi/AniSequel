@@ -150,8 +150,8 @@ internal fun SequelDetailPage(
     // Info stays composed underneath My Entry. The editor is a real overlay,
     // not a second destination: its draft and the Info page's scroll state both
     // remain alive while the reader moves the sheet.
-    // The watch-order section's own switch, read here because the capsule,
-    // the overlay gate and the info page's cards all take their cue from it.
+    // The Watch order switch lives on the Details appearance page; the capsule
+    // and the overlay gate both take their cue from the same preference.
     val watchOrderEnabled =
         com.anisequel.ui.theme.LocalWatchOrderEnabled.current
     val destinations = detailDestinations(
@@ -368,9 +368,9 @@ internal fun SequelDetailPage(
  * Watch order sits second, directly after Info, because it is reached from the
  * info page's franchise cards and is the second question a reader asks about a
  * series ("what exists", then "in what order"); Comments and My Entry follow
- * when their stores back them. Watch order appears only while its nav-bar
- * toggle is on - the toggle stays in the bar either way, which is how it is
- * brought back.
+ * when their stores back them. Watch order appears only while its Details-page
+ * visibility switch is on - the Details page stays reachable from Info either
+ * way, which is how it is brought back.
  */
 private fun detailDestinations(
     hasWatchOrder: Boolean,

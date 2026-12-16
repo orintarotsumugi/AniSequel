@@ -45,6 +45,7 @@ import com.anisequel.domain.tier.studioFacetOptions
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.components.rememberFullHeightSheetState
 
 /**
  * Which list and airing statuses are on the board, and which genres and studios
@@ -95,8 +96,12 @@ internal fun TierFilterSheet(
     val matches = remember(candidates, filter) { candidates.count(filter::allows) }
     val focusManager = LocalFocusManager.current
 
+    // Full-height state: the default's PartiallyExpanded stop fights this
+    // sheet's own scroll column for the drag gesture.
+    val sheetState = rememberFullHeightSheetState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(

@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterUrl
 import com.anisequel.ui.components.cards.PosterPlaceholder
+import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
@@ -90,9 +92,14 @@ internal fun DetailRecommendationSection(
     var isLoadingMore by remember(namespace, media.recommendations) { mutableStateOf(false) }
     var loadFailed by remember(namespace, media.recommendations) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    // Per title, like the page list: the rail was remembered once for the
+    // lifetime of the dialog, so a relation hop opened the next title's
+    // Recommendation row at the previous title's horizontal scroll offset - and
+    // near the end that offset could immediately request page two of the new
+    // title's recommendations.
+    val listState = key(namespace) { rememberLazyListState() }
     val items = (firstPage + extraPages).distinctBy { it.id }
-    val nearEnd by remember {
+    val nearEnd by remember(listState) {
         derivedStateOf {
             val layout = listState.layoutInfo
             val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
@@ -297,6 +304,9 @@ private fun RecommendationCard(
             modifier = Modifier
                 .width(108.dp)
                 .height(154.dp)
+                // The recommendation row opens another title page, so the pressed
+                // poster is the flight's origin like every grid card.
+                .detailCoverPressOrigin(media.posterUrl, RecommendationPosterShape)
                 .clip(RecommendationPosterShape)
         ) {
             PosterPlaceholder(title = media.displayName, modifier = Modifier.fillMaxSize())
