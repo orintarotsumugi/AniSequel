@@ -1005,8 +1005,10 @@ fun AppNavigation(
             // One door to a person's profile, supplied above the graph so the
             // title page's friends row - drawn inside a dialog window - reaches
             // the same destination as any other face in the app.
-            LocalOpenUserProfile provides { userId: Int, name: String ->
-                navController.navigateSingle(ProfileRoutes.byId(userId, name))
+            LocalOpenUserProfile provides remember(navController) {
+                { userId: Int, name: String ->
+                    navController.navigateSingle(ProfileRoutes.byId(userId, name))
+                }
             },
             LocalRecommendationServices provides recommendationServices,
             LocalMainBarLift provides animatedBarLift,

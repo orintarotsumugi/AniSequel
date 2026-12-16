@@ -301,12 +301,12 @@ private fun HomeContinueSkeleton(phase: State<Float>, maxWidth: Dp) {
 private fun ContinueCardSkeleton(phase: State<Float>) {
     // Mirrors the poster-forward Continue card: rounded cover with the episode
     // capsule, two title lines, the thin progress track and the count row.
-    Column(modifier = Modifier.width(126.dp)) {
+    Column(modifier = Modifier.width(132.dp)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.70f)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(16.dp))
         ) {
             ShimmerBox(
                 modifier = Modifier.fillMaxSize(),
@@ -323,13 +323,20 @@ private fun ContinueCardSkeleton(phase: State<Float>) {
             )
         }
         Spacer(Modifier.height(7.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 14.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 12.dp, RoundedCornerShape(6.dp))
         Spacer(Modifier.height(8.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 14.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 12.dp, RoundedCornerShape(6.dp))
         Spacer(Modifier.height(12.dp))
         SkeletonBar(phase, Modifier.fillMaxWidth(), 4.dp, RoundedCornerShape(50))
         Spacer(Modifier.height(8.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 10.dp, RoundedCornerShape(5.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(5.dp))
+            Spacer(Modifier.width(8.dp))
+            SkeletonBar(phase, Modifier.width(30.dp), 10.dp, RoundedCornerShape(5.dp))
+        }
     }
 }
 
@@ -403,51 +410,43 @@ private fun HomeArrivingSkeleton(
 
 @Composable
 private fun ArrivingCardSkeleton(phase: State<Float>) {
-    NovaSurface(
-        modifier = Modifier.width(148.dp),
-        shape = RoundedCornerShape(18.dp),
-        tonalElevation = true
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
+    // The same poster-forward shell as ContinueCardSkeleton: the two Home rails
+    // share one card geometry, so their placeholders must too.
+    Column(modifier = Modifier.width(132.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.70f)
+                .clip(RoundedCornerShape(16.dp))
+        ) {
+            ShimmerBox(
+                modifier = Modifier.fillMaxSize(),
+                shape = RectangleShape,
+                phase = phase
+            )
+            ShimmerBox(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.72f)
-            ) {
-                ShimmerBox(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RectangleShape,
-                    phase = phase
-                )
-                ShimmerBox(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .size(width = 60.dp, height = 20.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    phase = phase
-                )
-                ShimmerBox(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
-                        .size(width = 62.dp, height = 22.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    phase = phase
-                )
-            }
-            Column(
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .size(width = 54.dp, height = 20.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                phase = phase
+            )
+            ShimmerBox(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
-            ) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(), 14.dp, RoundedCornerShape(6.dp))
-                Spacer(Modifier.height(12.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 14.dp, RoundedCornerShape(6.dp))
-                Spacer(Modifier.height(4.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 12.dp, RoundedCornerShape(6.dp))
-            }
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .size(width = 62.dp, height = 22.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                phase = phase
+            )
         }
+        Spacer(Modifier.height(7.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 12.dp, RoundedCornerShape(6.dp))
+        Spacer(Modifier.height(8.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 12.dp, RoundedCornerShape(6.dp))
+        Spacer(Modifier.height(8.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 10.dp, RoundedCornerShape(5.dp))
     }
 }
 
