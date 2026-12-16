@@ -95,7 +95,7 @@ fun ArrivingCard(
                 onClickLabel = "Open ${entry.title}",
                 onClick = onClick
             )
-            .testTag("arriving_card_${entry.mediaId}")
+            .testTag("arriving_card_${entry.namespaceKey}")
     ) {
         Box(
             modifier = Modifier
@@ -230,7 +230,7 @@ private fun CompactArrivingRow(
                 onClickLabel = "Open ${entry.title}",
                 onClick = onClick
             )
-            .testTag("arriving_compact_row_${entry.mediaId}"),
+            .testTag("arriving_compact_row_${entry.namespaceKey}"),
         shape = RoundedCornerShape(16.dp)
     ) {
         Row(

@@ -306,6 +306,9 @@ private fun continueProgressFor(entry: MediaListEntryItem): ContinueProgress {
     val remaining = unitTotal - clamped
     val repeating = entry.status.equals("repeating", ignoreCase = true)
     val remainingLabel = when {
+        // A completed entry whose progress is behind its total is still finished;
+        // "12 left" would tell the reader the opposite of what the status records.
+        finished -> "Done"
         remaining > 0 -> "$remaining left"
         // A rewatch sits at its finished progress while the status still says
         // REPEATING. "Done" there would tell the reader the opposite of what
@@ -365,7 +368,7 @@ private fun ContinueProgressPill(
     Surface(
         shape = ExpressiveShapes.pill,
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
-        modifier = modifier
+        modifier = modifier.widthIn(max = 116.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -383,7 +386,8 @@ private fun ContinueProgressPill(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

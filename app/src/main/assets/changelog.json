@@ -30,6 +30,10 @@
         {
           "title": "Continue Watching progress fixes",
           "detail": "A rewatch that sits at its finished progress now says Rewatching instead of Done, and the progress track uses the app's capsule shape. The friend-profile callback is remembered once instead of being rebuilt on every app recomposition."
+        },
+        {
+          "title": "Refresh-rate setting follows the panel",
+          "detail": "The screen's refresh-rate reading was cached at first composition and only re-read on resume, so picking Auto or a cap could leave the resolved rate on the old mode until the app restarted. The overlay host, Device Manager and Seasonal page now share one reading that refreshes on resume and on every display change. Continue and Arriving cards also use namespace-qualified test tags, a completed entry with progress behind its total says Done instead of a remaining count, and the loading skeletons reserve the same title heights as the cards they replace."
         }
       ]
     },

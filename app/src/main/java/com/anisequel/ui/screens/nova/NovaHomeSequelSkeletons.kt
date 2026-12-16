@@ -109,11 +109,11 @@ private fun HomeSequelRowSkeleton(phase: State<Float>, modifier: Modifier) {
                         phase = phase
                     )
                 }
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 14.dp, RoundedCornerShape(6.dp))
-                Spacer(Modifier.height(6.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 14.dp, RoundedCornerShape(6.dp))
-                Spacer(Modifier.height(6.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 10.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 16.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(8.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 16.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(2.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 16.dp, RoundedCornerShape(5.dp))
                 Spacer(Modifier.height(8.dp))
                 ShimmerBox(
                     modifier = Modifier
@@ -144,11 +144,11 @@ private fun HomeSequelShelfSkeleton(phase: State<Float>, modifier: Modifier) {
                 phase = phase
             )
             Column(modifier = Modifier.weight(1f)) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 11.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(5.dp))
                 Spacer(Modifier.height(4.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 16.dp, RoundedCornerShape(6.dp))
-                Spacer(Modifier.height(6.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 16.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 20.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(8.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 20.dp, RoundedCornerShape(6.dp))
                 Spacer(Modifier.height(6.dp))
                 ShimmerBox(
                     modifier = Modifier
@@ -187,11 +187,11 @@ private fun HomeSequelTicketSkeleton(phase: State<Float>, modifier: Modifier) {
                     .weight(1f)
                     .padding(start = 12.dp, top = 14.dp, bottom = 12.dp)
             ) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 11.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(5.dp))
                 Spacer(Modifier.height(5.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 16.dp, RoundedCornerShape(6.dp))
-                Spacer(Modifier.height(6.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 16.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 20.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(8.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 20.dp, RoundedCornerShape(6.dp))
                 Spacer(Modifier.height(10.dp))
                 ShimmerBox(
                     modifier = Modifier
@@ -256,11 +256,11 @@ private fun HomeSequelCardSkeleton(phase: State<Float>, modifier: Modifier) {
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
             ) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 16.dp, RoundedCornerShape(6.dp))
-                Spacer(Modifier.height(6.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 16.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 20.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(8.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 20.dp, RoundedCornerShape(6.dp))
                 Spacer(Modifier.height(3.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 10.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 16.dp, RoundedCornerShape(5.dp))
                 Spacer(Modifier.height(10.dp))
                 ShimmerBox(
                     modifier = Modifier
@@ -300,9 +300,8 @@ private fun HomeSequelPolaroidSkeleton(phase: State<Float>, modifier: Modifier) 
                     phase = phase
                 )
                 Spacer(Modifier.height(10.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.8f), 14.dp, RoundedCornerShape(6.dp))
-                Spacer(Modifier.height(4.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 10.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.8f), 20.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 16.dp, RoundedCornerShape(5.dp))
             }
             Spacer(Modifier.height(10.dp))
             ShimmerBox(
@@ -340,9 +339,9 @@ private fun HomeSequelBannerSkeleton(phase: State<Float>, modifier: Modifier) {
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.36f), 10.dp, RoundedCornerShape(5.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 18.dp, RoundedCornerShape(6.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.62f), 18.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.36f), 16.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 28.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.62f), 28.dp, RoundedCornerShape(6.dp))
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -406,19 +405,19 @@ private fun HomeSequelDeckSkeleton(phase: State<Float>, modifier: Modifier) {
                         SkeletonBar(
                             phase,
                             Modifier.fillMaxWidth(0.36f),
-                            10.dp,
+                            16.dp,
                             RoundedCornerShape(5.dp)
                         )
                         SkeletonBar(
                             phase,
                             Modifier.fillMaxWidth(0.86f),
-                            18.dp,
+                            24.dp,
                             RoundedCornerShape(6.dp)
                         )
                         SkeletonBar(
                             phase,
                             Modifier.fillMaxWidth(0.62f),
-                            18.dp,
+                            24.dp,
                             RoundedCornerShape(6.dp)
                         )
                     }
@@ -477,19 +476,19 @@ private fun HomeSequelFilmstripSkeleton(phase: State<Float>, modifier: Modifier)
                         SkeletonBar(
                             phase,
                             Modifier.fillMaxWidth(0.36f),
-                            10.dp,
+                            16.dp,
                             RoundedCornerShape(5.dp)
                         )
                         SkeletonBar(
                             phase,
                             Modifier.fillMaxWidth(0.86f),
-                            16.dp,
+                            20.dp,
                             RoundedCornerShape(6.dp)
                         )
                         SkeletonBar(
                             phase,
                             Modifier.fillMaxWidth(0.62f),
-                            16.dp,
+                            20.dp,
                             RoundedCornerShape(6.dp)
                         )
                     }
@@ -554,19 +553,19 @@ private fun HomeSequelSpotlightSkeleton(phase: State<Float>, modifier: Modifier)
                     SkeletonBar(
                         phase,
                         Modifier.fillMaxWidth(0.36f),
-                        10.dp,
+                        16.dp,
                         RoundedCornerShape(5.dp)
                     )
                     SkeletonBar(
                         phase,
                         Modifier.fillMaxWidth(0.86f),
-                        18.dp,
+                        28.dp,
                         RoundedCornerShape(6.dp)
                     )
                     SkeletonBar(
                         phase,
                         Modifier.fillMaxWidth(0.62f),
-                        18.dp,
+                        28.dp,
                         RoundedCornerShape(6.dp)
                     )
                 }
