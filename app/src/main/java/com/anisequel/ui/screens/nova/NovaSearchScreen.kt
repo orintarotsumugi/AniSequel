@@ -75,7 +75,6 @@ import com.anisequel.data.repository.QuickAddPreferences
 import com.anisequel.domain.jokes.JokeMoment
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.JokeMomentBus
-import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
@@ -85,7 +84,6 @@ import com.anisequel.ui.components.expressive.SegmentedOption
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.nova.NovaBackdrop
 import com.anisequel.ui.components.nova.NovaSurface
-import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.navigation.mainBarClearance
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.detailCoverPressOrigin
@@ -755,48 +753,6 @@ private fun SearchNote(text: String) {
     }
 }
 
-/** The shape of the results that are on the wire, drawn with the app's shimmer. */
-@Composable
-private fun SearchSkeleton() {
-    // One clock for this screen. The skeleton used to put a Material loading
-    // indicator above the shimmering cards, so a wait that is already animated ran
-    // two independent loops and the smaller one was the only thing moving. The
-    // shimmer is the state; the spinner above it said the same thing twice.
-    val phase = rememberShimmerPhase()
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
-            .testTag("nova_search_skeleton"),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        userScrollEnabled = false
-    ) {
-        items(count = 6, key = { "search_skeleton_$it" }, contentType = { "search_skeleton" }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        MaterialTheme.colorScheme.surfaceContainerLow,
-                        RoundedCornerShape(ExpressiveShapes.MediumCorner)
-                    )
-                    .padding(7.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(0.68f),
-                    shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
-                    phase = phase
-                )
-                ShimmerBox(modifier = Modifier.fillMaxWidth(0.9f).height(13.dp), phase = phase)
-                ShimmerBox(modifier = Modifier.fillMaxWidth(0.62f).height(10.dp), phase = phase)
-            }
-        }
-    }
-}
 
 /**
  * A failed search, said in one line, with the one control that can change it.

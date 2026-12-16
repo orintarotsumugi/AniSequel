@@ -1,18 +1,12 @@
 package com.anisequel.ui.screens.library
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.anisequel.ui.components.refresh.AniSequelPullToRefreshBox
 import com.anisequel.ui.components.refresh.pullFromStaticBody
@@ -24,9 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -37,10 +29,8 @@ import com.anisequel.domain.library.LibraryAdvancedFilters
 import com.anisequel.domain.library.filterLibraryAdvanced
 import com.anisequel.domain.library.libraryReleaseYears
 import com.anisequel.domain.ui.LibraryViewMode
-import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.rememberSheetDismissal
-import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.screens.nova.NovaEmptyNote
 import com.anisequel.ui.screens.profile.LibraryFilter
 import com.anisequel.ui.screens.profile.LibrarySort
@@ -410,121 +400,10 @@ private fun NovaLibraryBody(
 
 @Composable
 private fun NovaLibraryResolving() {
-    // The shape of the library that is coming, matched to the selected view mode so
-    // covers/rows replace placeholders in place instead of jumping from a generic grid.
-    val phase = rememberShimmerPhase()
-    val viewMode = LocalLibraryViewMode.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(2) {
-                ShimmerBox(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp),
-                    shape = RoundedCornerShape(percent = 50),
-                    phase = phase
-                )
-            }
-        }
-        when (viewMode) {
-            LibraryViewMode.LIST,
-            LibraryViewMode.TABLE,
-            LibraryViewMode.GROUPED -> {
-                repeat(if (viewMode == LibraryViewMode.TABLE) 6 else 7) { index ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ShimmerBox(
-                            modifier = Modifier.size(width = 40.dp, height = 56.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            phase = phase
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            ShimmerBox(
-                                modifier = Modifier
-                                    .fillMaxWidth(if (index % 2 == 0) 0.72f else 0.56f)
-                                    .height(12.dp),
-                                phase = phase
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            ShimmerBox(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.38f)
-                                    .height(10.dp),
-                                phase = phase
-                            )
-                        }
-                        if (viewMode == LibraryViewMode.TABLE) {
-                            ShimmerBox(
-                                modifier = Modifier.size(width = 34.dp, height = 10.dp),
-                                phase = phase
-                            )
-                        }
-                    }
-                }
-            }
-            else -> {
-                // The *narrowed* count the real grid will use, not the mode's
-                // nominal one. On a 360dp phone a five-across shelf is drawn three
-                // across, so the skeleton used to promise five covers a row for the
-                // length of the fetch and then reflow into three - the exact jump
-                // the mode-shaped skeleton exists to prevent.
-                val width = LocalConfiguration.current.screenWidthDp.dp - 32.dp
-                val columns = libraryColumns(viewMode, width)
-                val showCaptions = viewMode != LibraryViewMode.COVERS &&
-                    viewMode != LibraryViewMode.SHELF
-                if (viewMode == LibraryViewMode.MOSAIC) {
-                    // Mosaic opens with its wide anchor cell, so the placeholder does
-                    // too; without it the first real frame collapsed the row above it.
-                    ShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(MOSAIC_HERO_ASPECT),
-                        shape = RoundedCornerShape(16.dp),
-                        phase = phase
-                    )
-                }
-                val rows = if (columns >= 4) 3 else 2
-                repeat(rows) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        repeat(columns.coerceAtMost(5)) { index ->
-                            Column(modifier = Modifier.weight(1f)) {
-                                ShimmerBox(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(
-                                            when {
-                                                viewMode == LibraryViewMode.CARDS -> 0.66f
-                                                viewMode.usesWideStill -> SPOTLIGHT_ASPECT
-                                                else -> 0.68f
-                                            }
-                                        ),
-                                    shape = RoundedCornerShape(16.dp),
-                                    phase = phase
-                                )
-                                if (showCaptions) {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    ShimmerBox(
-                                        modifier = Modifier
-                                            .fillMaxWidth(if (index % 3 == 0) 0.82f else 0.62f)
-                                            .height(10.dp),
-                                        phase = phase
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    // The shape of the library that is coming, matched to the selected view mode
+    // and card design so covers, rows, headings and captions replace placeholders
+    // in place instead of reflowing when the first real frame arrives.
+    LibraryBodySkeleton(viewMode = LocalLibraryViewMode.current)
 }
 
 @Composable
