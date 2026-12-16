@@ -223,7 +223,15 @@ class ThemePreferences(context: Context) {
             animeThemeAccentHex = layer?.accentHex?.let { ArgbHex.normalize(it) },
             animeThemeRetainColor = preferences[Keys.ANIME_THEME_RETAIN_COLOR] ?: true,
             retainedTint = RetainedTint.fromStorage(preferences[Keys.ANIME_THEME_RETAINED_TINT]),
-            animeThemeRevertDuration = preferences[Keys.ANIME_THEME_REVERT_DURATION] ?: 300,
+            // Normalised to the picker's three stops: a hand-edited or older
+            // file can hold any int (999999 was read back verbatim and became
+            // an eleven-day timer), and the picker displays a fallback for
+            // unknown values - the timer has to be the value on screen.
+            animeThemeRevertDuration = when (preferences[Keys.ANIME_THEME_REVERT_DURATION]) {
+                0 -> 0
+                600 -> 600
+                else -> 300
+            },
             appBackgroundColor = preferences[Keys.APP_BACKGROUND_COLOR]
                 ?.let { ArgbHex.normalize(it) },
             // `?: false`: the bars are the default, and only an explicit true -
@@ -635,8 +643,12 @@ class ThemePreferences(context: Context) {
         appContext.themeDataStore.edit { preferences ->
             preferences[Keys.ANIME_THEME_RETAIN_COLOR] = retain
             if (retain) {
+                // Normalise-or-nothing: the marker can hold junk an older build
+                // or a hand-edited file wrote, and falling back to the raw string
+                // resurrected it into `CUSTOM_COLOR_HEX` - overwriting a valid
+                // accent the reader picked with a spelling `ArgbHex` rejects.
                 val color = (liveHex ?: preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX])
-                    ?.let { ArgbHex.normalize(it) ?: it }
+                    ?.let { ArgbHex.normalize(it) }
                 if (color != null) {
                     preferences[Keys.CUSTOM_COLOR_HEX] = color
                     preferences[Keys.ANIME_THEME_RETAINED_COLOR_HEX] = color
@@ -666,7 +678,10 @@ class ThemePreferences(context: Context) {
 
     suspend fun setAnimeThemeRevertDuration(durationSeconds: Int) {
         appContext.themeDataStore.edit { preferences ->
-            preferences[Keys.ANIME_THEME_REVERT_DURATION] = durationSeconds
+            // Clamped to the offered range; the read side normalises anything
+            // outside the three stops to the 5-minute default.
+            preferences[Keys.ANIME_THEME_REVERT_DURATION] =
+                durationSeconds.coerceIn(0, 600)
         }
     }
 

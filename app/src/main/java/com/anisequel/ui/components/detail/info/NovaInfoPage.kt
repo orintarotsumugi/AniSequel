@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,9 +24,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,6 +57,7 @@ import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.AnimeRankingsSection
 import com.anisequel.ui.components.detail.DetailActionRow
 import com.anisequel.ui.components.detail.FullScreenCoverViewer
+import com.anisequel.ui.components.detail.cornerRadiusPx
 import com.anisequel.ui.components.detail.toParentSummary
 import com.anisequel.ui.components.detail.toSimpleEntry
 import com.anisequel.ui.components.detail.EntryDraft
@@ -216,7 +220,16 @@ internal fun NovaInfoPage(
         // standing scheme was a no-op there, and this has to stay one.
         if (coverSeed == null) derivedScheme else correctPageScheme(cover = derivedScheme)
     }
-    val pageScheme = rememberAnimatedColorScheme(correctedScheme)
+    // The colour crossfade belongs to the title's own palette resolving, not to a
+    // hop between two titles. Unkeyed, relation hops and Back ran 48 colour
+    // springs from the previous title's scheme to the next one while the content
+    // had already swapped - a cross-title tint flash, and 48 recompositions of
+    // the whole page per hop. Keyed on the namespace, each title starts at its
+    // target scheme (or animates from the standing scheme while its cover seed
+    // is still being read) and a Back lands on the same palette it left.
+    val pageScheme = key(media.namespaceKey) {
+        rememberAnimatedColorScheme(correctedScheme)
+    }
 
     val themeSongs = rememberThemeSongs(media)
     // Scroll-derived values from the shared helpers: the backdrop hand-off and the
@@ -243,10 +256,17 @@ internal fun NovaInfoPage(
     // of that rectangle; null keeps the plain fade for the Extras card, which has no
     // poster to grow from.
     var coverOrigin by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
+    // The hero poster's corner, so the viewer's copy takes off with the rounded
+    // poster the reader pressed instead of a square one. Read from the same shape
+    // the hero draws, so the two cannot drift.
+    val heroCornerPx = with(LocalDensity.current) {
+        MaterialTheme.shapes.large.cornerRadiusPx(Size.Zero, this)
+    }
     if (showCover) {
         FullScreenCoverViewer(
             media = media,
             origin = coverOrigin,
+            originCornerPx = heroCornerPx,
             onDismiss = { showCover = false }
         )
     }
@@ -268,8 +288,22 @@ internal fun NovaInfoPage(
             // the page kept animating under the finger and a normal scroll looked
             // like a reload. Closed on the first scroll and never reopened: returning
             // to the top must not restart an entrance the reader already watched.
-            var entranceOpen by remember(listState) { mutableStateOf(true) }
+            // A restored title can come back already scrolled (Back from a
+            // relation lands on the card the reader left). Starting the gate at
+            // true for every new LazyListState let the first frame after Back
+            // treat the page as freshly opened, so sections composed at that
+            // offset began a fade-and-rise until the effect closed the gate.
+            // The initial answer is the state's own position instead.
+            var entranceOpen by remember(listState) {
+                mutableStateOf(
+                    infoEntranceStartsOpen(
+                        listState.firstVisibleItemIndex,
+                        listState.firstVisibleItemScrollOffset
+                    )
+                )
+            }
             LaunchedEffect(listState) {
+                if (!entranceOpen) return@LaunchedEffect
                 snapshotFlow {
                     listState.firstVisibleItemIndex > 0 ||
                         listState.firstVisibleItemScrollOffset > 0

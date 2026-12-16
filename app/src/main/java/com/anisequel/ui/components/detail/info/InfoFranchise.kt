@@ -1,5 +1,6 @@
 package com.anisequel.ui.components.detail.info
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import com.anisequel.data.model.lengthLabel
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.progressTotalUnits
+import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import com.anisequel.data.model.statusLabel
 import com.anisequel.domain.franchise.FranchiseRelation
 import com.anisequel.domain.franchise.SeasonPosition
@@ -56,6 +58,7 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.ScoreBadge
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import java.util.Locale
@@ -70,10 +73,12 @@ import java.util.Locale
  * before, which directly after" - or "what else belongs to this title" - side
  * stories, spin-offs, alternative versions and the source work. The seasons
  * card used to draw the whole verified spine, so a fourth season two links away
- * was presented as the second season's next thing to watch. It now draws only
- * the direct previous and next seasons; the extended sequence remains the
- * watch-order page's job, and the rest of the franchise stays in the
- * relationships row.
+ * was presented as the second season's next thing to watch. It now draws at most
+ * two rows - one previous and one next when both exist, otherwise two on the
+ * available side - and the extended sequence remains the watch-order page's job,
+ * with the rest of the franchise staying in the relationships row. When the
+ * relation graph finishes loading after first paint, the card resizes with a
+ * spring instead of snapping its neighbour list into place.
  *
  * Everything else is one sideways row of posters, each tile carrying its own
  * relation pill - no category chips, no headings, no watch-order block under it.
@@ -101,7 +106,9 @@ internal fun FranchiseSeasonsCard(
     if (!seasons.hasAny) return
     val count = seasons.previous.size + seasons.next.size
     InfoCard(
-        modifier = modifier.testTag("franchise_seasons_card"),
+        modifier = modifier
+            .animateContentSize(animationSpec = ExpressiveMotion.FastSpatialSize)
+            .testTag("franchise_seasons_card"),
         title = if (media.isManga) "Reading sequence" else "Seasons",
         icon = AppVectorIcons.FranchiseBranch,
         trailing = {
@@ -138,9 +145,15 @@ internal fun FranchiseSeasonsCard(
             }
             if (seasons.ambiguous) {
                 Text(
-                    text = "AniList lists more than one direct neighbour in this " +
-                        "direction, and the verified spine cannot order them, so " +
-                        "every direct candidate is shown.",
+                    text = if (seasons.hiddenCount > 0) {
+                        "AniList lists more direct neighbours here than the two " +
+                            "rows can show, and the verified spine cannot order " +
+                            "them. The closest two are shown; the rest stay in " +
+                            "franchise relationships."
+                    } else {
+                        "AniList lists more than one direct neighbour here and " +
+                            "the verified spine cannot order them, so both are shown."
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("franchise_season_ambiguity")
@@ -172,6 +185,9 @@ private fun SeasonCardRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(138.dp)
+            // The season card opens the neighbour's title page, so the pressed
+            // cover is the flight's origin.
+            .detailCoverPressOrigin(cardPosterUrl(node), MaterialTheme.shapes.medium)
             .clip(MaterialTheme.shapes.medium)
             .background(
                 node.posterColor.toCoverColorOrNull()
@@ -318,7 +334,9 @@ internal fun FranchiseRelationshipsCard(
 ) {
     val relations = remember(media, related) { franchiseSideRelations(media, related) }
     InfoCard(
-        modifier = modifier.testTag("franchise_card"),
+        modifier = modifier
+            .animateContentSize(animationSpec = ExpressiveMotion.FastSpatialSize)
+            .testTag("franchise_card"),
         title = if (media.isManga) "Relations" else "Franchise relationships",
         icon = AppVectorIcons.FranchiseBranch,
         trailing = {
@@ -396,6 +414,9 @@ private fun FranchiseRelationTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(144.dp)
+                // The relation tile opens the neighbour's title page, so the
+                // pressed cover is the flight's origin.
+                .detailCoverPressOrigin(cardPosterUrl(node), MaterialTheme.shapes.medium)
                 .clip(MaterialTheme.shapes.medium)
                 .background(
                     node.posterColor.toCoverColorOrNull()

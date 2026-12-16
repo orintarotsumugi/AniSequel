@@ -80,6 +80,23 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun `notification settings are searchable`() {
+        val background = SettingsSearch.search("background alerts").first()
+        assertEquals("Background alerts", background.title)
+        assertEquals(SettingsPage.NOTIFICATIONS, background.page)
+        assertTrue(
+            "notification permission should reach the Notifications page",
+            SettingsSearch.search("notification permission").any {
+                it.page == SettingsPage.NOTIFICATIONS
+            }
+        )
+        assertTrue(
+            "unread dots should reach the Notifications page",
+            SettingsSearch.search("unread dots").any { it.page == SettingsPage.NOTIFICATIONS }
+        )
+    }
+
+    @Test
     fun `hyphenated and compact spellings find the same setting`() {
         assertTrue(
             "fullscreen should find Full-screen mode through the compact pass",

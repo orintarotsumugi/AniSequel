@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ import coil.request.ImageRequest
 import coil.size.Dimension
 import coil.size.Size as CoilSize
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.data.repository.InfoBackdropBlur
 import com.anisequel.data.repository.InfoBackdropSource
@@ -76,12 +78,14 @@ import com.anisequel.ui.theme.LocalAppDarkTheme
  *
  * ## Why the cards still read
  *
- * The cards are `surfaceContainer` at 78% alpha: they are meant to sit on the app's
+ * The cards are `surfaceContainer` at 86% alpha: they are meant to sit on the app's
  * background, not on a photograph. Two things keep the page legible without turning
  * the backdrop off. The blur (see [InfoBackdropBlur]) removes the high-frequency
  * detail that competes with text, and the scrim below is the scheme's own `surface`
  * at increasing alpha - the same role the page body uses, so a light theme gets a
  * light wash and a dark theme a dark one, instead of one hard-coded black overlay.
+ * The edges are a little lighter than the old 30%-88% ramp so the hero's art still
+ * shows through near the top while the dense lower cards keep the extra contrast.
  *
  * ## The parallax
  *
@@ -150,64 +154,71 @@ internal fun InfoPageBackdrop(
             .testTag("info_page_backdrop")
     ) {
         if (artwork != null) {
-            Crossfade(
-                targetState = artwork,
-                animationSpec = ExpressiveMotion.FastEffects,
-                label = "info_page_backdrop_artwork",
-                modifier = Modifier.fillMaxSize()
-            ) { active ->
-                AsyncImage(
-                    model = remember(active, decodeWidthPx, context) {
-                        // A `String` when there is no cap, so the no-blur path is the
-                        // same request Coil built before this existed.
-                        decodeWidthPx?.let { width ->
-                            ImageRequest.Builder(context)
-                                .data(active)
-                                // Width only: Coil scales the height to keep the
-                                // artwork's aspect, which is what stops the
-                                // `ContentScale.Crop` below from squashing faces.
-                                .size(CoilSize(width, Dimension.Undefined))
-                                .build()
-                        } ?: active
-                    },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    // Top-anchored for the same reason as the hero: a wide banner's
-                    // useful pixels are its top edge, and a centred crop cuts the
-                    // same faces twice.
-                    alignment = Alignment.TopCenter,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val scroll = collapse()
-                            // A gentle drift, not the hero's full travel: this is
-                            // already behind the whole page, and moving it as far as
-                            // the hero does would expose the surface at its bottom
-                            // edge during a long scroll. The scale grows with the
-                            // shift: at 1.01 the top over-cover of a full-screen
-                            // box is a few pixels against a 38dp shift, so the
-                            // flat surface showed as a band along the top edge
-                            // once the hero had collapsed; see `parallaxCoverScale`.
-                            val shift = scroll * BACKDROP_PARALLAX.toPx()
-                            translationY = shift
-                            val coverScale =
-                                parallaxCoverScale(BACKDROP_SCALE, shift, size.height)
-                            scaleX = coverScale
-                            scaleY = coverScale
-                            // Crisp is radius 0: no render effect, so "off" costs
-                            // no offscreen layer - the same rule `Modifier.blur`
-                            // needed a branch for, kept here by leaving the effect
-                            // unset. The coerce is the floor the spring can
-                            // overshoot through on its way to a smaller radius.
-                            val blurRadius = radius.value.coerceAtLeast(0.dp).toPx()
-                            renderEffect = if (blurRadius > 0f) {
-                                BlurEffect(blurRadius, blurRadius, TileMode.Clamp)
-                            } else {
-                                null
+            // Keyed on the title so the crossfade only covers the same title's
+            // artwork improving (AniList cover -> banner). Unkeyed, a relation hop
+            // or a Back crossfaded the previous title's backdrop under the new
+            // page's instant content - a ghost of the other show's art - and kept
+            // two full-screen bitmaps live through the swap.
+            key(media.namespaceKey) {
+                Crossfade(
+                    targetState = artwork,
+                    animationSpec = ExpressiveMotion.FastEffects,
+                    label = "info_page_backdrop_artwork",
+                    modifier = Modifier.fillMaxSize()
+                ) { active ->
+                    AsyncImage(
+                        model = remember(active, decodeWidthPx, context) {
+                            // A `String` when there is no cap, so the no-blur path is the
+                            // same request Coil built before this existed.
+                            decodeWidthPx?.let { width ->
+                                ImageRequest.Builder(context)
+                                    .data(active)
+                                    // Width only: Coil scales the height to keep the
+                                    // artwork's aspect, which is what stops the
+                                    // `ContentScale.Crop` below from squashing faces.
+                                    .size(CoilSize(width, Dimension.Undefined))
+                                    .build()
+                            } ?: active
+                        },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        // Top-anchored for the same reason as the hero: a wide banner's
+                        // useful pixels are its top edge, and a centred crop cuts the
+                        // same faces twice.
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val scroll = collapse()
+                                // A gentle drift, not the hero's full travel: this is
+                                // already behind the whole page, and moving it as far as
+                                // the hero does would expose the surface at its bottom
+                                // edge during a long scroll. The scale grows with the
+                                // shift: at 1.01 the top over-cover of a full-screen
+                                // box is a few pixels against a 38dp shift, so the
+                                // flat surface showed as a band along the top edge
+                                // once the hero had collapsed; see `parallaxCoverScale`.
+                                val shift = scroll * BACKDROP_PARALLAX.toPx()
+                                translationY = shift
+                                val coverScale =
+                                    parallaxCoverScale(BACKDROP_SCALE, shift, size.height)
+                                scaleX = coverScale
+                                scaleY = coverScale
+                                // Crisp is radius 0: no render effect, so "off" costs
+                                // no offscreen layer - the same rule `Modifier.blur`
+                                // needed a branch for, kept here by leaving the effect
+                                // unset. The coerce is the floor the spring can
+                                // overshoot through on its way to a smaller radius.
+                                val blurRadius = radius.value.coerceAtLeast(0.dp).toPx()
+                                renderEffect = if (blurRadius > 0f) {
+                                    BlurEffect(blurRadius, blurRadius, TileMode.Clamp)
+                                } else {
+                                    null
+                                }
                             }
-                        }
-                        .unseamedCover()
-                )
+                            .unseamedCover()
+                    )
+                }
             }
 
             // The theme's colour, under the legibility scrim. Tinted is a wash of
@@ -226,7 +237,17 @@ internal fun InfoPageBackdrop(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(wash.copy(alpha = 0.18f))
+                        // A slow top-to-bottom falloff instead of a flat 18% film:
+                        // the tint is strongest where the hero's art is still the
+                        // subject and recedes under the denser surface scrim below,
+                        // so the page keeps the title's colour without going muddy.
+                        .background(
+                            Brush.verticalGradient(
+                                0f to wash.copy(alpha = 0.24f),
+                                0.55f to wash.copy(alpha = 0.16f),
+                                1f to wash.copy(alpha = 0.08f)
+                            )
+                        )
                         .testTag("info_page_backdrop_tint")
                 )
             }
@@ -282,9 +303,9 @@ internal fun InfoPageBackdrop(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to surface.copy(alpha = 0.30f),
-                            0.35f to surface.copy(alpha = 0.62f),
-                            1f to surface.copy(alpha = 0.88f)
+                            0f to surface.copy(alpha = 0.24f),
+                            0.35f to surface.copy(alpha = 0.58f),
+                            1f to surface.copy(alpha = 0.86f)
                         )
                     )
             )
@@ -326,7 +347,7 @@ private val HERO_HANDOFF_FADE = 200.dp
  * ## What the full-size decode was costing
  *
  * The backdrop is a full-screen decoration under an 18dp blur and a scrim that runs
- * from 30% to 88% of `surface`. It was decoded at the panel's own resolution - on a
+ * from 24% to 86% of `surface`. It was decoded at the panel's own resolution - on a
  * 1080x2400 phone that is a ~10MB bitmap held against a 1900px-wide source, and two
  * of them are live while the artwork crossfades from the AniList cover to the banner
  * the detail response brings. None of that detail can be seen: the blur removes it,

@@ -1708,6 +1708,39 @@ class AniListRepositoryImpl(
         }
     }
 
+    override suspend fun getMediaRelationGraph(
+        mediaType: String,
+        mediaIds: List<Int>
+    ): Result<List<MediaNode>> {
+        if (mediaIds.isEmpty()) return Result.success(emptyList())
+        val type = mediaType.uppercase(Locale.ROOT)
+        val requested = mediaIds.distinct()
+        val byId = LinkedHashMap<Int, MediaNode>()
+        for (batch in requested.chunked(GraphQLQueries.RELATION_GRAPH_PAGE_SIZE)) {
+            val result = execute(
+                GraphQLRequest(
+                    query = GraphQLQueries.getMediaRelationGraphQuery(),
+                    variables = mapOf(
+                        "ids" to batch,
+                        "type" to type
+                    )
+                ),
+                apiService::getMediaRelationGraph
+            )
+            if (result.isFailure) {
+                return Result.failure(
+                    result.exceptionOrNull() ?: IllegalStateException("Relation graph failed")
+                )
+            }
+            val rows = result.getOrThrow().page?.media.orEmpty()
+            val requestedIds = batch.toSet()
+            rows.forEach { node ->
+                if (node.id in requestedIds) byId[node.id] = node
+            }
+        }
+        return Result.success(requested.mapNotNull { byId[it] })
+    }
+
     override suspend fun getMediaRecommendations(
         mediaId: Int,
         mediaType: String?,

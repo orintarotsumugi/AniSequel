@@ -93,7 +93,8 @@ internal fun DantotsuCommentComposerSheet(
     postError: String?,
     onChangeTag: (Int?) -> Unit,
     onSubmit: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    postSuccessSignal: Int = 0
 ) {
     val sheetState = rememberFullHeightSheetState()
     // Cancel goes through the sheet's own exit: reporting the dismissal straight
@@ -101,6 +102,7 @@ internal fun DantotsuCommentComposerSheet(
     // animated. `onDismissRequest` below stays raw - by the time Material fires
     // it the sheet is already hidden. See `rememberSheetDismissal`.
     val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
+    DismissOnPostSuccess(postSuccessSignal, dismissSheet)
     var pane by rememberSaveable { mutableIntStateOf(PANE_WRITE) }
     var showTagEditor by remember { mutableStateOf(false) }
 
@@ -314,6 +316,33 @@ private fun rememberComposerGifStore(): Pair<GifProvider, GifSearchStore> {
     }
     val store = remember(scope, api) { GifSearchStore(scope = scope, provider = api) }
     return provider to store
+}
+
+/**
+ * Dismisses the composer sheet after a successful post, through its own exit.
+ *
+ * The host bumps [postSuccessSignal] when the store reports Posted (and no
+ * longer flips `composerOpen` itself, which unmounted the sheet on that
+ * frame - Cancel animated, success teleported). A counter, not an inference
+ * from "posting ended and the draft is empty": the store clears `isPosting`
+ * a beat before the host clears the draft, and inferring success from that
+ * pair consumed the detection in the gap and stranded the sheet open.
+ * The first signal seen at composition is the baseline, so a sheet reopened
+ * after a success does not dismiss itself on arrival. Its own function
+ * because the branches pushed the sheet past the complexity gate.
+ */
+@Composable
+private fun DismissOnPostSuccess(
+    postSuccessSignal: Int,
+    dismissSheet: () -> Unit
+) {
+    var seenSignal by remember { mutableIntStateOf(postSuccessSignal) }
+    LaunchedEffect(postSuccessSignal) {
+        if (postSuccessSignal != seenSignal) {
+            seenSignal = postSuccessSignal
+            dismissSheet()
+        }
+    }
 }
 
 @Composable

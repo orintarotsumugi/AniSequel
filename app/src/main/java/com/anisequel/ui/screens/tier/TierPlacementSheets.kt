@@ -169,8 +169,12 @@ internal fun TierAddTitlesSheet(
     var pickingId by remember { mutableStateOf<Int?>(null) }
     val picking = pickingId?.let { id -> unranked.firstOrNull { it.mediaId == id } }
 
+    // Full-height state like the place sheet above: the default's
+    // PartiallyExpanded stop fights this sheet's LazyColumn for the drag.
+    val sheetState = rememberFullHeightSheetState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         if (picking == null) {
@@ -385,8 +389,11 @@ internal fun TierManageSheet(
         scoreFloor = onScoreFloor
     )
 
+    // Full-height state, as above: no half stop for the list to fight.
+    val sheetState = rememberFullHeightSheetState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         LazyColumn(

@@ -6,9 +6,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 
 /**
  * A title's palette is generated once, not once per open.
@@ -81,6 +83,36 @@ class PaletteCacheTest {
             "the accent changed but the tertiary palette did not",
             plain.first.tertiary,
             accented.first.tertiary
+        )
+    }
+
+    /**
+     * Only a decoded-and-read image with no palette is a definitive miss.
+     *
+     * A bitmap that cannot be made software-readable (a failed OOM copy) used
+     * to be remembered as one, pinning "this title has no colour" for the
+     * session on a transient failure - the failure mode `CoverPaletteMisses`
+     * documents for network errors, one step later. Pinned at the source: the
+     * repository has exactly one `misses.remember` call site, on the
+     * palette==null branch after the pixels were read.
+     */
+    @Test
+    fun `only a read image with no palette is remembered as a miss`() {
+        var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (!File(dir, "gradle.properties").isFile) {
+            dir = dir.parentFile ?: error("could not locate project root")
+        }
+        val code = File(
+            dir,
+            "app/src/main/java/com/anisequel/data/repository/CoverColorRepository.kt"
+        ).readText()
+            .replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
+            .replace(Regex("//[^\\n]*"), "")
+
+        assertEquals(
+            "misses.remember must be called only for a decoded image with no palette",
+            1,
+            Regex("misses\\.remember\\(url\\)").findAll(code).count()
         )
     }
 

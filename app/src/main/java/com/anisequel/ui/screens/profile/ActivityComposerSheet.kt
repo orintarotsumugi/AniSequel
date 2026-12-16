@@ -260,7 +260,13 @@ internal fun ActivityComposerSheetHost(activityViewModel: UserActivityViewModel)
     }
     LaunchedEffect(composer) {
         if (composer == null && shown != null) {
-            if (sheetState.currentValue != SheetValue.Hidden) {
+            // Both values, as in `rememberSheetDismissal`: a Cancel tapped
+            // during the opening animation still reads Hidden settled, and
+            // one during a closing settle reads Hidden targeted, and either
+            // single check skipped the hide there and unmounted mid-travel.
+            if (sheetState.currentValue != SheetValue.Hidden ||
+                sheetState.targetValue != SheetValue.Hidden
+            ) {
                 sheetState.hide()
             }
             // Reached only when the hide above was not cancelled — a reopen

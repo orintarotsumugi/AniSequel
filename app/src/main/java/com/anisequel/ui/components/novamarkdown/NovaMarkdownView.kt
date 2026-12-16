@@ -336,7 +336,11 @@ private fun NovaInlineSpoiler(
     align: NovaAlign,
     italic: Boolean
 ) {
-    var revealed by rememberSaveable { mutableStateOf(false) }
+    // Keyed on the spoiler itself, as NovaSpoiler: unkeyed, a revealed state
+    // transferred to the next document's inline spoiler at the same slot.
+    var revealed by rememberSaveable(
+        "${spoiler.label}#${spoiler.text}#${spoiler.children.hashCode()}"
+    ) { mutableStateOf(false) }
     val action = if (revealed) "Hide spoiler" else "Show spoiler"
     val label = if (spoiler.label.isNullOrBlank()) {
         action

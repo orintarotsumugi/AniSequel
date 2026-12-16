@@ -5,9 +5,10 @@ import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -16,11 +17,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -29,15 +33,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.foundation.Image
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
+import com.anisequel.ui.components.cards.LocalCardDesign
 import com.anisequel.ui.components.cards.unseamedCover
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import kotlinx.coroutines.withTimeoutOrNull
@@ -93,16 +101,21 @@ internal object DetailCoverFlight {
     private const val RECENT_MILLIS = 750L
     private const val CAPACITY = 24
 
-    private class Origin(val rect: Rect, val atMillis: Long)
+    internal class Origin(
+        val rect: Rect,
+        /** The pressed cover's own corner radius in px; null when its shape is not a rounded rect. */
+        val cornerRadiusPx: Float?,
+        val atMillis: Long
+    )
 
     private val origins = LinkedHashMap<String, Origin>()
 
-    fun record(url: String?, rect: Rect) {
+    fun record(url: String?, rect: Rect, cornerRadiusPx: Float? = null) {
         if (url.isNullOrBlank() || rect.width <= 0f || rect.height <= 0f) return
         val now = SystemClock.uptimeMillis()
         synchronized(origins) {
             origins.entries.removeAll { now - it.value.atMillis > FRESH_MILLIS }
-            origins[url] = Origin(rect, now)
+            origins[url] = Origin(rect, cornerRadiusPx, now)
             while (origins.size > CAPACITY) {
                 val oldest = origins.entries.minByOrNull { it.value.atMillis } ?: break
                 origins.remove(oldest.key)
@@ -118,14 +131,14 @@ internal object DetailCoverFlight {
      * btttr's rendering of the same poster. Either rectangle is the right place
      * to fly from - the picture's composition is unchanged.
      */
-    fun take(urls: List<String?>): Rect? = synchronized(origins) {
+    fun take(urls: List<String?>): Origin? = synchronized(origins) {
         val now = SystemClock.uptimeMillis()
         val keys = urls.filterNotNull()
         val exact = keys.firstNotNullOfOrNull { key ->
             origins[key]?.takeIf { now - it.atMillis <= FRESH_MILLIS }
         }
         keys.forEach { origins.remove(it) }
-        if (exact != null) return@synchronized exact.rect
+        if (exact != null) return@synchronized exact
 
         // A btttr cover is resolved a frame or two after the list draws, so the
         // page can still be holding the AniList URL the card was *not* keyed on
@@ -138,8 +151,44 @@ internal object DetailCoverFlight {
             .maxByOrNull { it.value.atMillis }
             ?: return@synchronized null
         origins.remove(recent.key)
-        recent.value.rect
+        recent.value
     }
+}
+
+/**
+ * The corner radius a shape draws, in pixels, or null for a shape that is not a
+ * rounded rectangle.
+ *
+ * The flight used to clip to the page's shape from its first frame, so a card
+ * saved with the settings' 0dp corner took off with an 18dp corner and a 28dp
+ * capsule took off with an 18dp one too: the copy was never quite the card it
+ * came from. Reading the corner out of the shapes both ends already use is what
+ * lets the copy start as the card and land as the hero without a second
+ * per-corner setting to keep in sync.
+ */
+internal fun Shape.cornerRadiusPx(size: Size, density: Density): Float? = when (this) {
+    is RoundedCornerShape -> topStart.toPx(size, density)
+    is AbsoluteRoundedCornerShape -> topStart.toPx(size, density)
+    else -> null
+}
+
+/**
+ * The shape the copy draws on this frame: the card's corner at take-off, the
+ * page's at the landing, and the straight line between them in between.
+ *
+ * Falls back to the target shape when either end is not a rounded rectangle, so
+ * an unknown shape keeps the old behaviour rather than snapping to a square.
+ */
+private fun flightShape(
+    startCornerPx: Float?,
+    targetShape: Shape,
+    progress: Float,
+    size: Size,
+    density: Density
+): Shape {
+    val start = startCornerPx ?: return targetShape
+    val end = targetShape.cornerRadiusPx(size, density) ?: return targetShape
+    return RoundedCornerShape(lerp(start, end, progress.coerceIn(0f, 1f)))
 }
 
 /**
@@ -271,13 +320,18 @@ internal fun toWindowRect(rect: Rect, windowOrigin: IntOffset): Rect =
  * at click is what makes the rectangle still be here when the dialog - a window
  * added a frame later - asks for it.
  */
-internal fun Modifier.detailCoverPressOrigin(url: String?): Modifier {
+internal fun Modifier.detailCoverPressOrigin(url: String?, shape: Shape? = null): Modifier {
     if (url.isNullOrBlank()) return this
     return composed {
         val view = LocalView.current
-        val bounds = remember(url) { PressBounds() }
+        val density = LocalDensity.current
+        // The card's own corner is the default because every grid card draws
+        // `LocalCardDesign.cornerRadius`; a surface that clips with a different
+        // shape passes it so the copy takes off with the corners the reader saw.
+        val clipShape = shape ?: RoundedCornerShape(LocalCardDesign.current.cornerRadius.dp)
+        val bounds = remember(url, clipShape) { PressBounds() }
         onGloballyPositioned { bounds.rect = it.boundsInWindow() }
-            .pointerInput(url) {
+            .pointerInput(url, clipShape) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -288,7 +342,8 @@ internal fun Modifier.detailCoverPressOrigin(url: String?): Modifier {
                                 // spends it is another window. See `screenOffset`.
                                 DetailCoverFlight.record(
                                     url,
-                                    toScreenRect(rect, view.screenOffset())
+                                    toScreenRect(rect, view.screenOffset()),
+                                    clipShape.cornerRadiusPx(rect.size, density)
                                 )
                             }
                         }
@@ -316,8 +371,9 @@ internal fun Modifier.detailCoverPressOrigin(url: String?): Modifier {
  * *is* the hero at the other. The measurement is in the layout phase (see
  * [coverTravelBounds]), so a flight still never recomposes the page behind it.
  *
- * The rounded corner is the page's shape and the clip is outside the picture, so
- * the corners travel with it; a card with a different radius gets its own corners
+ * The rounded corner is the pressed cover's shape at take-off and the page's at
+ * the landing, and the clip is the layer's shape, so the corners travel with the
+ * frame the stroke draws; a card with a different radius gets its own corners
  * back when the copy is removed, which is a corner rather than a picture.
  */
 @Composable
@@ -325,6 +381,12 @@ internal fun SheetCoverFlight(
     url: String,
     origin: Rect,
     target: DetailCoverTarget,
+    /**
+     * The pressed cover's own corner radius in px, or null when its shape is not
+     * a rounded rectangle. The copy starts at this corner and lands on the
+     * page's, so the flight matches whatever corner the reader chose in Settings.
+     */
+    originCornerPx: Float? = null,
     /**
      * False while the copy is only warming its picture up.
      *
@@ -376,18 +438,37 @@ internal fun SheetCoverFlight(
                 // is that artwork, not an object hovering above it.
                 shadowElevation =
                     target.elevation.toPx() * p + 6.dp.toPx() * sin(p * PI).toFloat()
-                shape = target.shape
+                // The corner is a shape decision the reader made in Settings, and
+                // it changed under the flight: the copy used to clip to the hero's
+                // corner from the first frame, so a hard-edged grid card's corners
+                // appeared rounded on take-off and a capsule card's corners snapped
+                // square. Both ends are shapes the app already draws; the copy
+                // lerps between them.
+                shape = flightShape(originCornerPx, target.shape, p, size, this)
+                clip = true
             }
-            .clip(target.shape)
             .background(target.tint)
             // The page's hairline, carried for the whole flight. The copy used to
             // land without one, so the hero's frame appeared a frame after the
             // poster did - a flash of the only edge the flight did not draw. It is
-            // drawn at the travelling rectangle now, which is where a one-dp stroke
-            // is also what the card draws: a stroke that scaled with the old layer
-            // went thinner than a hairline over the list, on the frames the
-            // hand-off happens on.
-            .border(target.borderWidth, target.borderColor, target.shape)
+            // drawn at the travelling rectangle and the travelling corner now, and
+            // faded in with the spring so the card's own edge is not framed by a
+            // line it never drew.
+            .drawWithContent {
+                drawContent()
+                if (target.borderWidth > 0.dp && target.borderColor.alpha > 0f) {
+                    val p = progress().coerceIn(0f, 1f)
+                    if (p > 0f) {
+                        val shape = flightShape(originCornerPx, target.shape, p, size, this)
+                        drawOutline(
+                            outline = shape.createOutline(size, layoutDirection, this),
+                            color = target.borderColor,
+                            alpha = p,
+                            style = Stroke(width = target.borderWidth.toPx())
+                        )
+                    }
+                }
+            }
             .testTag("detail_cover_flight")
     ) {
         if (url.isNotBlank()) {
@@ -447,7 +528,13 @@ internal class DetailCoverFlightState(
      */
     private val screenOrigin: Rect?,
     private val target: DetailCoverTarget,
-    private val progress: Animatable<Float, AnimationVector1D>
+    private val progress: Animatable<Float, AnimationVector1D>,
+    /**
+     * The pressed cover's own corner radius in px, or null when its shape is not
+     * a rounded rectangle. Carried to [SheetCoverFlight] so the copy takes off
+     * with the corners the reader saw, whatever the Settings corner is.
+     */
+    private val originCornerPx: Float? = null
 ) {
     private val onStage = mutableStateOf(false)
 
@@ -671,6 +758,7 @@ internal class DetailCoverFlightState(
             url = url,
             origin = start,
             target = target,
+            originCornerPx = originCornerPx,
             visible = onStage.value && painting.value,
             onReady = ::onCopyReady,
             onFailed = ::onCopyFailed,
@@ -749,7 +837,9 @@ internal fun rememberDetailCoverFlight(
     // 1 is "landed": a page with no origin starts settled, so every reader below
     // sees the poster on its first frame instead of a hidden one.
     val progress = remember(flightKey) { Animatable(if (origin == null) 1f else 0f) }
-    val state = remember(flightKey, origin) { DetailCoverFlightState(origin, target, progress) }
+    val state = remember(flightKey, origin) {
+        DetailCoverFlightState(origin?.rect, target, progress, origin?.cornerRadiusPx)
+    }
     LaunchedEffect(state) {
         if (origin == null) return@LaunchedEffect
         if (!awaitFlightBudget(TARGET_WAIT_MILLIS) { target.filled }) {

@@ -218,7 +218,7 @@ internal fun NovaSequelShelfCard(
                     // The page opens on this picture. Only the portrait covers fly:
                     // a full-width banner is a different crop of the same poster, and
                     // scaling it into a portrait would stretch it on the way in.
-                    .detailCoverPressOrigin(sequel.sequelCoverUrl)
+                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(13.dp))
             ) {
                 PosterPlaceholder(
                     title = sequel.sequelTitle,
@@ -325,7 +325,7 @@ internal fun NovaSequelTicket(
                     .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
                     .size(width = 76.dp, height = 108.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .detailCoverPressOrigin(sequel.sequelCoverUrl)
+                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(10.dp))
             ) {
                 PosterPlaceholder(
                     title = sequel.sequelTitle,
@@ -471,7 +471,7 @@ internal fun NovaSequelPolaroid(
                         .fillMaxWidth()
                         .aspectRatio(0.76f)
                         .clip(RoundedCornerShape(2.dp))
-                        .detailCoverPressOrigin(sequel.sequelCoverUrl)
+                        .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(2.dp))
                 ) {
                     PosterPlaceholder(
                         title = sequel.sequelTitle,

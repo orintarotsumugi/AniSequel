@@ -165,7 +165,7 @@ internal fun LibraryListRow(
                 .height(56.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(coverColor ?: MaterialTheme.colorScheme.surfaceContainerHighest)
-                .detailCoverPressOrigin(posterUrl)
+                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(10.dp))
         ) {
             AsyncImage(
                 model = posterUrl,

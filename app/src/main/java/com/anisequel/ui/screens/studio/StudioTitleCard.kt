@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.anisequel.data.model.namespaceKey
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +68,10 @@ fun StudioTitleCard(
 ) {
     val coverColor = media.posterColor.toCoverColorOrNull()
     val posterUrl = cardPosterUrl(media)
-    var showArtwork by remember { mutableStateOf(false) }
+    // Keyed on the title: the packed wall lays cards out positionally with no
+    // item keys, so an unkeyed state could attach to whichever title lands in
+    // the slot after the list changes.
+    var showArtwork by remember(media.namespaceKey) { mutableStateOf(false) }
 
     if (showArtwork) {
         FullScreenCoverViewer(media = media, onDismiss = { showArtwork = false })
@@ -88,7 +92,7 @@ fun StudioTitleCard(
                 .fillMaxWidth()
                 .aspectRatio(STUDIO_POSTER_RATIO)
                 .clip(MaterialTheme.shapes.medium)
-                .detailCoverPressOrigin(posterUrl)
+                .detailCoverPressOrigin(posterUrl, MaterialTheme.shapes.medium)
                 .background(coverColor ?: MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {

@@ -16,7 +16,13 @@ object ArgbHex {
         if (hex.isNullOrBlank()) return null
         val clean = hex.trim().removePrefix("#")
         if (clean.length != 6 && clean.length != 8) return null
-        if (!clean.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) return null
+        // ASCII ranges, not `isDigit()`: that predicate accepts every Unicode
+        // digit (fullwidth, Arabic-Indic, …), and `toLongOrNull(16)` resolves
+        // those through `Character.digit` too - so "#１２３４５６" parsed as a
+        // real colour. A stored spelling is ASCII or it is not this colour.
+        if (!clean.all {
+                it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F'
+            }) return null
         return clean.toLongOrNull(16)?.let { value ->
             if (clean.length == 6) (0xFF000000L or value).toInt() else value.toInt()
         }

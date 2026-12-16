@@ -168,6 +168,12 @@ fun FullScreenCoverViewer(
      * Null keeps the old fade, because there is nothing to grow out of.
      */
     origin: Rect? = null,
+    /**
+     * The pressed poster's corner radius in px, or null when the origin is not a
+     * rounded poster. The travelling copy starts at this corner and lands square
+     * on the pager's frame.
+     */
+    originCornerPx: Float? = null,
     onDismiss: () -> Unit
 ) {
     // Scale, pan and the measured frame live in one holder: the double-tap, the
@@ -545,7 +551,8 @@ fun FullScreenCoverViewer(
                     coverBg = coverBg,
                     origin = start,
                     target = target,
-                    progress = { reveal.value }
+                    progress = { reveal.value },
+                    originCornerPx = originCornerPx
                 )
             }
         }

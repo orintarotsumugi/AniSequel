@@ -78,6 +78,30 @@ class InfoPageAnimationTest {
     }
 
     @Test
+    fun `the backdrop crossfades only within one title`() {
+        val backdrop = codeOnly(source(BACKDROP))
+        assertTrue(
+            "the backdrop crossfade is not reset per title, so a relation hop " +
+                "crossfades the previous title's artwork under the new page and " +
+                "keeps both full-screen bitmaps live",
+            backdrop.contains("key(media.namespaceKey)") &&
+                backdrop.contains("Crossfade(")
+        )
+    }
+
+    @Test
+    fun `the page palette does not spring across a title hop`() {
+        val page = codeOnly(source(PAGE))
+        assertTrue(
+            "the 48-role colour scheme is animated across subjects again, so every " +
+                "relation hop and every Back recomposes the page painting a mixed " +
+                "palette while content has already swapped",
+            page.contains("key(media.namespaceKey)") &&
+                page.contains("rememberAnimatedColorScheme(correctedScheme)")
+        )
+    }
+
+    @Test
     fun `the cover seed follows the poster it was read from`() {
         val page = codeOnly(source(PAGE))
         assertTrue(

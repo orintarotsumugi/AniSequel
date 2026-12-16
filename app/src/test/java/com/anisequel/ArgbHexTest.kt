@@ -84,6 +84,17 @@ class ArgbHexTest {
     }
 
     @Test
+    fun `rejects non-ASCII digits even though they parse as numbers`() {
+        // `Char.isDigit()` accepts fullwidth and Arabic-Indic digits, and
+        // `toLongOrNull(16)` resolves them via `Character.digit` - so both of
+        // these used to parse as #123456. A stored spelling is ASCII or it is
+        // not this colour.
+        assertNull(ArgbHex.parse("#\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16"))
+        assertNull(ArgbHex.parse("#\u0661\u0662\u0663\u0664\u0665\u0666"))
+        assertNull(ArgbHex.normalize("\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16"))
+    }
+
+    @Test
     fun `accepts alpha and rejects junk`() {
         assertEquals(0xFF123456.toInt(), ArgbHex.parse("123456"))
         assertEquals(0x80123456.toInt(), ArgbHex.parse("#80123456"))

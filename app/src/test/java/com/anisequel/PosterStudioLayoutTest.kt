@@ -508,6 +508,128 @@ class PosterStudioLayoutTest {
         assertEquals(1, planned.blocksOf(PosterBlock.SCORE_VALUE).size)
     }
 
+    /**
+     * A tagline the reader typed used to vanish from the poster with no word of
+     * why: the line under the title shares the subtitle slot, whose own switch
+     * ("Other title") starts off, and the only mention of that was one clause in
+     * the field's supporting text. The field now says so in place, with the
+     * action that turns the slot on.
+     */
+    @Test
+    fun `a typed tagline says when its slot is off`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterContentControls.kt")
+        assertTrue(
+            "the tagline field no longer warns that Other title is off, so a line " +
+                "typed there can silently never print",
+            code.contains("ControlNotice(") &&
+                code.contains("toggleElement(PosterElement.SUBTITLE)") &&
+                code.contains("PosterElement.SUBTITLE !in state.design.visibleElements")
+        )
+    }
+
+    /**
+     * Clearing a synopsis override used to refill the field with the *raw* stored
+     * blurb, notes and all, while the poster went on drawing the recogniser's
+     * stripped body - and the field snapped to the body on the next blur. The
+     * reset has to land on the one string the poster draws.
+     */
+    @Test
+    fun `clearing a synopsis shows the story the poster draws`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterContentControls.kt")
+        assertTrue(
+            "clearing the synopsis no longer lands on the recogniser's stored body",
+            code.contains("draft = PosterSynopsis.recognize(state.media?.synopsis).body")
+        )
+        assertFalse(
+            "clearing the synopsis refills the field with the raw AniList blurb again",
+            code.contains("draft = state.media?.synopsis.orEmpty()")
+        )
+    }
+
+    /**
+     * The custom size boxes hold the shape - the proportion the resolution scales
+     * - not the resolved file. They were initialised from `resolvedWidth`, so a
+     * 4K Custom square briefly read its file size (3840) before the effect put
+     * the shape back.
+     */
+    @Test
+    fun `the custom size boxes start from the shape`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterOutputControls.kt")
+        assertTrue(
+            "the custom size boxes start from the stored shape again, not the " +
+                "resolved file size",
+            code.contains("mutableStateOf(state.design.width.toString())") &&
+                code.contains("mutableStateOf(state.design.height.toString())")
+        )
+        assertFalse(
+            "the resolved file width is back as the boxes' first value",
+            code.contains("mutableStateOf(state.design.resolvedWidth.toString())")
+        )
+    }
+
+    /**
+     * The rename field capped at a literal 48 while the domain stores names up to
+     * MAX_TEMPLATE_NAME_LENGTH (60), so an existing name was cut on the way into
+     * Rename for no rule the app had written.
+     */
+    @Test
+    fun `the template name field uses the domain cap`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterTemplateLibrary.kt")
+        assertTrue(
+            "the rename field is not using MAX_TEMPLATE_NAME_LENGTH",
+            code.contains("take(MAX_TEMPLATE_NAME_LENGTH)")
+        )
+        assertFalse(
+            "the rename field is back to a hardcoded 48",
+            code.contains("take(48)")
+        )
+    }
+
+    /**
+     * A template is a shape as well as a look, and the library said neither where
+     * the row drew it (one square 64dp well for every ratio, with the poster's own
+     * ratio inside it) nor what the row would do to the poster's shape (the design
+     * summary named only "Custom" for a Custom template). Its miniature now fits
+     * one shared frame at the plan's ratio, and the row names the ratio it brings.
+     */
+    @Test
+    fun `template rows draw and name the poster's shape`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterTemplateLibrary.kt")
+        assertTrue(
+            "the template thumbnail no longer derives both sides from the plan's ratio",
+            code.contains("plan.size.width * fit") &&
+                code.contains("plan.size.height * fit")
+        )
+        assertTrue(
+            "the template row no longer names the shape it applies",
+            code.contains("template.design.shapeLabel")
+        )
+        assertFalse(
+            "the template thumbnail is back to one square 64dp box for every shape",
+            code.contains("size(64.dp)")
+        )
+    }
+
+    /**
+     * Renaming a template to a name another one already has was refused by the
+     * view model with a snackbar, and the library dialog's scrim covered the
+     * snackbar: the rename dialog closed and the rename appeared to do nothing.
+     * The dialog has to decide it in the field, before it closes.
+     */
+    @Test
+    fun `a taken template name is refused in the rename field`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterTemplateLibrary.kt")
+        assertTrue(
+            "the rename dialog no longer checks the name against the library",
+            code.contains("isNameTaken = { candidate ->") &&
+                code.contains("saved.name.equals(candidate, ignoreCase = true)")
+        )
+        assertTrue(
+            "Rename can still be confirmed on a name that is already taken",
+            code.contains("enabled = trimmed.isNotEmpty() && !taken")
+        )
+    }
+
     private fun findProjectRoot(): File {
         var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (!File(candidate, "gradle.properties").isFile) {

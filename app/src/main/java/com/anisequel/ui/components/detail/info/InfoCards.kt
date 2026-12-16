@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,11 +15,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,6 +56,7 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.studioCredits
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -83,9 +87,15 @@ fun InfoCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         // 0.55 was see-through enough that a retained cover tint showed *through*
-        // the card and fought the body text. The card is the reading surface; the
-        // page's backdrop is what should carry the colour.
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
+        // the card and fought the body text; 0.78 still let busy banner edges
+        // compete in light themes. 0.86 keeps the card's own surface rhythm while
+        // the backdrop's tinted wash carries the title colour. The explicit
+        // `onSurface` content colour is the other half: a custom alpha colour is
+        // not an exact scheme role, so `contentColorFor` cannot be relied on to
+        // resolve the matching text tone for every card caller.
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.86f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 1.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -94,20 +104,35 @@ fun InfoCard(
             verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             if (title != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     if (icon != null) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f),
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         // A page of a dozen cards is exactly what heading
                         // navigation is for: without this, every card title is
                         // one more stop in a linear read rather than a landmark.
@@ -542,6 +567,12 @@ fun InfoParentCard(
                         // row centres it against the two lines of text.
                         .width(48.dp)
                         .aspectRatio(2f / 3f)
+                        // The card opens the parent's title page, so the pressed
+                        // cover is the flight's origin.
+                        .detailCoverPressOrigin(
+                            sequel.parentCoverUrl,
+                            MaterialTheme.shapes.extraSmall
+                        )
                         .clip(MaterialTheme.shapes.extraSmall)
                         .background(
                             sequel.parentCoverColor.toCoverColorOrNull()

@@ -96,6 +96,17 @@ class DetailSheetEntranceTest {
                 "replays the whole open",
             page.contains("remember(subject.mediaId, subject.media.type) { Animatable(0f) }")
         )
+        assertFalse(
+            "the entrance is keyed by the shown title again, so every relation hop " +
+                "and every Back recreates it at 0 and fades the whole page out " +
+                "and in over the list behind it",
+            page.contains("entranceKey = shownSubject.media.namespaceKey") ||
+                page.contains("remember(entranceKey) { Animatable(0f) }")
+        )
+        assertTrue(
+            "the entrance must live for the whole dialog window, not per title",
+            source(entrance).contains("val entrance = remember { Animatable(0f) }")
+        )
         assertTrue(
             "the close is not keyed by its own flag, so a relation tapped during " +
                 "the exit can cancel it",
@@ -110,8 +121,7 @@ class DetailSheetEntranceTest {
         assertTrue(
             "the page starts fading in before the copy has its picture, so the two " +
                 "halves of the open arrive at different times",
-            page.contains("released = coverFlight.entranceGate") &&
-                page.contains("entranceKey = shownSubject.media.namespaceKey")
+            page.contains("released = coverFlight.entranceGate")
         )
         assertTrue(
             "the page still scales and rises under the flying poster, so the " +

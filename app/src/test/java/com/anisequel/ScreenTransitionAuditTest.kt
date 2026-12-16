@@ -38,16 +38,17 @@ class ScreenTransitionAuditTest {
         // rides the same helper the swipe path uses, instead of keeping a
         // second copy of the settlement that can drift from the first.
         assertTrue(
-            "the result rides the shared dismissal settlement",
-            sheet.contains("val reportResult = rememberSheetDismissal(sheetState)")
+            "the result rides the single shared dismissal settlement",
+            sheet.contains("val dismissSheet = rememberSheetDismissal(sheetState)") &&
+                !sheet.contains("val reportResult")
         )
         assertTrue(
             "the result is parked before the settlement is run",
-            sheet.indexOf("pendingResult = message") < sheet.indexOf("reportResult()")
+            sheet.indexOf("pendingResult = message") < sheet.indexOf("dismissSheet()")
         )
         assertTrue(
             "the host is told from inside the settlement, after the hide",
-            sheet.indexOf("result.value(message)") > sheet.indexOf("val reportResult")
+            sheet.indexOf("result.value(pending)") > sheet.indexOf("val dismissSheet")
         )
         assertFalse(
             "no second copy of the hide settlement in this sheet",
