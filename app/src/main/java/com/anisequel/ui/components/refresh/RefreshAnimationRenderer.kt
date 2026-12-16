@@ -1,10 +1,13 @@
 package com.anisequel.ui.components.refresh
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationEndReason
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -15,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -25,7 +30,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -45,6 +49,10 @@ import com.anisequel.ui.components.expressive.writeSilhouette
 import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.theme.LocalCustomRefreshGif
 import java.io.File
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Draws the chosen pull-to-refresh figure itself - no pill, no list, no
@@ -60,32 +68,31 @@ import java.io.File
  * read in `Canvas`'s draw block it invalidates only the draw pass, which is
  * the pass that consumes it. The caller hands over `state.distanceFraction`
  * (or a preview's `Animatable`) behind a lambda for exactly that reason, the
- * same shape `WavyProgressBar`'s progress lambda already uses.
+ * same shape `WavyProgressBar`'s progress lambda already uses. The refresh
+ * clock is passed the same way: see [RefreshClock].
  *
- * ## One reading of the pull, one clock
+ * ## One reading of the pull, one Material 3 clock
  *
- * The figures used to each invent their own rules - Sunny turned from the
- * first pixel of a pull, the pixel figures sat at 68% before anyone touched
- * them, Morph jumped at the release, Cookie's chips slid off the cookie as it
- * grew. All of that now comes from `RefreshFigureMotion`, which reads the
- * finger and the refresh clock exactly once, and `FigureTempo`, which is the
- * only per-style number left (how much a style turns). Add a figure by
- * choosing a tempo, not by writing a third set of rules.
+ * All figures get their pull reading from `RefreshFigureMotion`, and while a
+ * refresh runs their rotation follows Material 3's `LoadingIndicator`: a
+ * spring morph step every 650ms (a quarter turn wound on per completed step)
+ * over a continuous 4,666ms global rotation. [AnimatedRefreshFigure] is that
+ * clock; [StaticRefreshFigure] is the zero clock, used at rest and under
+ * Instant motion.
  *
  * ## The spin is a branch, not a conditional clock
  *
- * While a refresh runs, SUNNY keeps turning, COOKIE rocks and the pixel
- * figures bob with their own tempo. That phase comes from a
- * `rememberInfiniteTransition`, and a transition cannot be started
- * conditionally inside one composable - the composition shape would change
- * whenever the refresh toggles. So this is two composables,
- * [StaticRefreshFigure] and [AnimatedRefreshFigure], chosen at this level,
- * exactly as the empty orb splits its still and morphing
- * forms: heading for the background or picking Instant motion swaps the
- * animated branch for the static one and *deallocates* the clock instead of
- * pausing work nobody can see. The static branch still reads pull progress,
- * so a pull under Instant motion moves the figure with the finger and stops
- * dead at rest - which is what Instant means everywhere else in the app.
+ * While a refresh runs, the figures turn. That phase comes from a
+ * `rememberInfiniteTransition` plus the step coroutine, and a transition
+ * cannot be started conditionally inside one composable - the composition
+ * shape would change whenever the refresh toggles. So this is two
+ * composables, [StaticRefreshFigure] and [AnimatedRefreshFigure], chosen at
+ * this level, exactly as the empty orb splits its still and morphing forms:
+ * heading for the background or picking Instant motion swaps the animated
+ * branch for the static one and *deallocates* the clock instead of pausing
+ * work nobody can see. The static branch still reads pull progress, so a pull
+ * under Instant motion moves the figure with the finger and stops dead at
+ * rest - which is what Instant means everywhere else in the app.
  *
  * [refreshing] is read in composition only to pick the branch; a toggle is
  * one recomposition of a 36dp figure, not a per-frame cost.
@@ -105,9 +112,8 @@ fun RefreshAnimationRenderer(
      * wants the arrived shape as a picture - a picker chip's glyph.
      *
      * It buys the draw-phase cache [SilhouetteCache] explains, which is what
-     * stops the picker's chips rebuilding their silhouettes on every frame of
-     * a scroll. Null means "follow the pull", which is what every indicator
-     * wants.
+     * stops the chips' silhouettes being rebuilt on every frame of a scroll.
+     * Null means "follow the pull", which is what every indicator wants.
      */
     stillPose: Float? = null
 ) {
@@ -117,17 +123,12 @@ fun RefreshAnimationRenderer(
     // refreshes. The gate is a value, never a conditional call.
     val resumed = rememberIsResumed()
     if (stillPose != null) {
-        // Every still caller - the picker's twelve chips - comes here first,
+        // Every still caller - the picker's chips - comes here first,
         // including the custom-GIF chip.
         //
-        // It used to fall through to the GIF branch below, so a chip for
-        // "My GIF" decoded the reader's whole GIF and played it in an 18dp
-        // glyph, inside a scrolling column that draws its content every
-        // frame. That is a video decoder, a moving target and a per-frame
-        // redraw in a chip, and it contradicted what the chip is for: one
-        // picture of the figure at rest. A GIF has no still pose of its own,
-        // so its chip wears the morph silhouette every GIF fallback already
-        // uses, which is the figure the pill shows until the GIF is ready.
+        // A GIF has no still pose of its own, so its chip wears the morph
+        // silhouette every GIF fallback already uses, which is the figure the
+        // pill shows until the GIF is ready.
         RefreshFigureCanvas(
             style = if (style == RefreshAnimationStyle.CUSTOM_GIF) {
                 RefreshAnimationStyle.MORPH
@@ -136,7 +137,7 @@ fun RefreshAnimationRenderer(
             },
             progress = { stillPose },
             refreshing = { false },
-            phaseDegrees = { 0f },
+            clock = StillClock,
             modifier = modifier,
             stillPose = stillPose
         )
@@ -183,6 +184,30 @@ fun RefreshAnimationRenderer(
     }
 }
 
+/**
+ * The refreshing clock, read only inside `Canvas`'s draw block.
+ *
+ * Every member is a lambda over snapshot state rather than a value, for the
+ * same reason [RefreshAnimationRenderer] takes `progress` as a lambda: a step
+ * or a frame must invalidate the draw pass, not recompose the figure.
+ */
+internal data class RefreshClock(
+    val pulseDegrees: () -> Float,
+    val step: () -> Int,
+    val stepProgress: () -> Float,
+    val stepDegrees: () -> Float,
+    val globalDegrees: () -> Float
+)
+
+/** The zero clock: no pulse, first step, no rotation. */
+private val StillClock = RefreshClock(
+    pulseDegrees = { 0f },
+    step = { 0 },
+    stepProgress = { 0f },
+    stepDegrees = { 0f },
+    globalDegrees = { 0f }
+)
+
 @Composable
 private fun ReportCustomRefreshGifLoadState(
     loadState: RefreshGifLoadState,
@@ -201,9 +226,24 @@ private fun StaticRefreshFigure(
     refreshing: () -> Boolean,
     modifier: Modifier
 ) {
-    RefreshFigureCanvas(style, progress, refreshing, phaseDegrees = { 0f }, modifier)
+    RefreshFigureCanvas(style, progress, refreshing, StillClock, modifier)
 }
 
+/**
+ * Material 3's loading-indicator clock, reproduced from the library's own
+ * `LoadingIndicator`:
+ *
+ *  - the morph spring advances every [REFRESH_MORPH_INTERVAL_MILLIS] with
+ *    `dampingRatio = 0.6f`, `stiffness = 200f`, `visibilityThreshold = 0.1f`;
+ *  - a completed spring winds a quarter turn onto the step angle and resets
+ *    the spring, leaving the total angle unchanged;
+ *  - a global rotation turns once per [REFRESH_GLOBAL_ROTATION_MILLIS], linear;
+ *  - the pulse clock runs one loop per [REFRESH_PULSE_MILLIS] for breathing,
+ *    hopping and the heart's beat.
+ *
+ * The state values are read only through the [RefreshClock] lambdas, so the
+ * per-frame writes invalidate the draw pass and not composition.
+ */
 @Composable
 private fun AnimatedRefreshFigure(
     style: RefreshAnimationStyle,
@@ -211,21 +251,80 @@ private fun AnimatedRefreshFigure(
     refreshing: () -> Boolean,
     modifier: Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "refresh_figure_phase")
-    // The `State` itself, not a delegated read: reading `phase` here, while
+    val pulseTransition = rememberInfiniteTransition(label = "refresh_figure_pulse")
+    // The `State` itself, not a delegated read: reading `pulse` here, while
     // building the lambda below, subscribed this composable to every frame of
     // the loop. The canvas reads `.value` in its draw lambda, which is the
     // only place a frame of this clock should invalidate.
-    val phase = transition.animateFloat(
+    val pulse = pulseTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = REFRESH_SPIN_MILLIS, easing = LinearEasing),
+            animation = tween(
+                durationMillis = REFRESH_PULSE_MILLIS.toInt(),
+                easing = LinearEasing
+            ),
             repeatMode = RepeatMode.Restart
         ),
-        label = "refresh_figure_spin"
+        label = "refresh_figure_pulse_phase"
     )
-    RefreshFigureCanvas(style, progress, refreshing, phaseDegrees = { phase.value }, modifier)
+    val morphProgress = remember { Animatable(0f) }
+    val globalRotation = remember { Animatable(0f) }
+    var step by remember { mutableIntStateOf(0) }
+    var stepDegrees by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(Unit) {
+        launch {
+            // Material's morph loop: launch the spring, wait the step
+            // interval, then await it. The interval is the period of the
+            // rhythm; the spring is short enough to finish inside it.
+            while (isActive) {
+                val deferred = async {
+                    val result = morphProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.6f,
+                            stiffness = 200f,
+                            visibilityThreshold = 0.1f
+                        )
+                    )
+                    if (result.endReason == AnimationEndReason.Finished) {
+                        step = (step + 1) % REFRESH_STEP_COUNT
+                        stepDegrees = (stepDegrees + REFRESH_STEP_DEGREES) % 360f
+                        morphProgress.snapTo(0f)
+                    }
+                }
+                delay(REFRESH_MORPH_INTERVAL_MILLIS)
+                deferred.await()
+            }
+        }
+        launch {
+            while (isActive) {
+                globalRotation.snapTo(0f)
+                globalRotation.animateTo(
+                    targetValue = 360f,
+                    animationSpec = tween(
+                        durationMillis = REFRESH_GLOBAL_ROTATION_MILLIS.toInt(),
+                        easing = LinearEasing
+                    )
+                )
+            }
+        }
+    }
+
+    RefreshFigureCanvas(
+        style = style,
+        progress = progress,
+        refreshing = refreshing,
+        clock = RefreshClock(
+            pulseDegrees = { pulse.value },
+            step = { step },
+            stepProgress = { morphProgress.value },
+            stepDegrees = { stepDegrees },
+            globalDegrees = { globalRotation.value }
+        ),
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -326,7 +425,7 @@ private fun RefreshFigureCanvas(
     style: RefreshAnimationStyle,
     progress: () -> Float,
     refreshing: () -> Boolean,
-    phaseDegrees: () -> Float,
+    clock: RefreshClock,
     modifier: Modifier,
     stillPose: Float? = null
 ) {
@@ -353,7 +452,11 @@ private fun RefreshFigureCanvas(
             style = style,
             pull = stillPose ?: progress(),
             refreshing = stillPose == null && refreshing(),
-            phaseDegrees = phaseDegrees(),
+            pulseDegrees = if (stillPose == null) clock.pulseDegrees() else 0f,
+            step = if (stillPose == null) clock.step() else 0,
+            stepProgress = if (stillPose == null) clock.stepProgress() else 0f,
+            stepDegrees = if (stillPose == null) clock.stepDegrees() else 0f,
+            globalDegrees = if (stillPose == null) clock.globalDegrees() else 0f,
             accent = accent,
             detail = detail,
             highlight = highlight,
@@ -372,10 +475,10 @@ private fun RefreshFigureCanvas(
  * ## The failure this exists for
  *
  * `Morph.writeSilhouette` turns the pull into a polygon outline - `toPath`,
- * `calculateBounds`, a matrix transform - and a Settings page draws twelve of
+ * `calculateBounds`, a matrix transform - and a Settings page draws a dozen of
  * these at once, one per figure chip. A `verticalScroll` column places and
  * draws its whole content on every frame of a scroll (there is no layer to
- * translate), so every scroll frame rebuilt twelve outlines from scratch, none
+ * translate), so every scroll frame rebuilt the outlines from scratch, none
  * of which had changed. That is the frame time the picker was spending while
  * the reader's finger was on it.
  *
@@ -427,37 +530,38 @@ private fun morphFor(style: RefreshAnimationStyle): Morph? = when (style) {
     RefreshAnimationStyle.SUNNY -> Morph(MaterialShapes.Sunny, MaterialShapes.Sunny)
     RefreshAnimationStyle.COOKIE -> Morph(MaterialShapes.Cookie4Sided, MaterialShapes.Cookie4Sided)
     RefreshAnimationStyle.FLOWER -> Morph(MaterialShapes.Flower, MaterialShapes.Flower)
-    // Four more of the library's own shapes. Each one is its own silhouette
-    // and its own motion (`FigureTempo`), so adding one here is half a figure
-    // and the other half is its tempo and its mark - never a recolour.
+    // Each one is its own Material shape silhouette and its own motion
+    // (`FigureTempo`), so adding one here is half a figure and the other half
+    // is its tempo and its mark - never a recolour.
     RefreshAnimationStyle.CLOVER -> Morph(MaterialShapes.Clover4Leaf, MaterialShapes.Clover4Leaf)
     RefreshAnimationStyle.HEART -> Morph(MaterialShapes.Heart, MaterialShapes.Heart)
     RefreshAnimationStyle.GEM -> Morph(MaterialShapes.Gem, MaterialShapes.Gem)
     RefreshAnimationStyle.BOOM -> Morph(MaterialShapes.SoftBoom, MaterialShapes.SoftBoom)
-    // The three former hand-drawn pixel grids are Material 3 shapes now too:
-    // Bun's pair of soft ears reads as a cat, Puffy's scalloped silhouette as a
-    // pup, and PixelCircle is the library's own pixel-step round ball. The
-    // storage keys stay `pixel_*` so existing installs keep their pick.
-    RefreshAnimationStyle.PIXEL_CAT -> Morph(MaterialShapes.Bun, MaterialShapes.Bun)
-    RefreshAnimationStyle.PIXEL_DOG -> Morph(MaterialShapes.Puffy, MaterialShapes.Puffy)
-    RefreshAnimationStyle.PIXEL_BALL -> Morph(MaterialShapes.PixelCircle, MaterialShapes.PixelCircle)
+    RefreshAnimationStyle.CLAMSHELL -> Morph(MaterialShapes.ClamShell, MaterialShapes.ClamShell)
+    RefreshAnimationStyle.GHOST -> Morph(MaterialShapes.Ghostish, MaterialShapes.Ghostish)
+    RefreshAnimationStyle.BUN -> Morph(MaterialShapes.Bun, MaterialShapes.Bun)
+    RefreshAnimationStyle.PUFFY -> Morph(MaterialShapes.Puffy, MaterialShapes.Puffy)
+    RefreshAnimationStyle.FAN -> Morph(MaterialShapes.Fan, MaterialShapes.Fan)
+    RefreshAnimationStyle.ARCH -> Morph(MaterialShapes.Arch, MaterialShapes.Arch)
     RefreshAnimationStyle.CUSTOM_GIF -> null
 }
 
 /**
  * The one drawing routine, read entirely in the draw pass: [pull] is the
  * finger's share of the threshold (0 at rest, 1 at the trigger, past 1 on an
- * eager pull), [phaseDegrees] the refreshing clock's angle.
- *
- * [refreshFigureMotion] reads the pull and the clock once, and
- * [drawFigureSilhouette] draws the Material shape and its marks.
+ * eager pull), the `*Degrees` / `stepProgress` values are the Material 3
+ * loading-indicator clock.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun DrawScope.drawRefreshFigure(
     style: RefreshAnimationStyle,
     pull: Float,
     refreshing: Boolean,
-    phaseDegrees: Float,
+    pulseDegrees: Float,
+    step: Int,
+    stepProgress: Float,
+    stepDegrees: Float,
+    globalDegrees: Float,
     accent: Color,
     detail: Color,
     highlight: Color,
@@ -467,10 +571,16 @@ private fun DrawScope.drawRefreshFigure(
     bounds: FloatArray,
     stillCache: SilhouetteCache? = null
 ) {
-    val motion = refreshFigureMotion(pull, refreshing, phaseDegrees)
-    // Nothing at all until the figure has somewhere to be. The pixel figures
-    // used to sit at 68% the moment the pill appeared, which read as them
-    // shrinking away from the finger.
+    val motion = refreshFigureMotion(
+        pull = pull,
+        refreshing = refreshing,
+        pulseDegrees = pulseDegrees,
+        step = step,
+        stepProgress = stepProgress,
+        stepDegrees = stepDegrees,
+        globalDegrees = globalDegrees
+    )
+    // Nothing at all until the figure has somewhere to be.
     if (motion.approach <= 0f) return
     val centre = Offset(size.width / 2f, size.height / 2f)
     val activeMorph = morph ?: return
@@ -508,10 +618,13 @@ private fun seatedScale(style: RefreshAnimationStyle): Float = when (style) {
     RefreshAnimationStyle.HEART -> 0.92f
     RefreshAnimationStyle.GEM -> 0.9f
     RefreshAnimationStyle.BOOM -> 0.94f
-    RefreshAnimationStyle.PIXEL_CAT -> 0.9f
-    RefreshAnimationStyle.PIXEL_DOG -> 0.92f
-    RefreshAnimationStyle.PIXEL_BALL -> 0.9f
-    else -> 0.9f
+    RefreshAnimationStyle.CLAMSHELL -> 0.92f
+    RefreshAnimationStyle.GHOST -> 0.92f
+    RefreshAnimationStyle.BUN -> 0.92f
+    RefreshAnimationStyle.PUFFY -> 0.94f
+    RefreshAnimationStyle.FAN -> 0.94f
+    RefreshAnimationStyle.ARCH -> 0.9f
+    RefreshAnimationStyle.CUSTOM_GIF -> 0.9f
 }
 
 /**
@@ -587,301 +700,32 @@ private fun DrawScope.drawFigureSilhouette(
     )
 }
 
-/** What shape a style is at this moment. Only the morph actually changes shape. */
+/**
+ * What shape a style is at this moment.
+ *
+ * Only [RefreshAnimationStyle.MORPH] changes shape: the pull takes it from
+ * the nine-sided cookie to the soft burst, and while a refresh runs it plays
+ * Material 3's own two-shape sequence - one shape into the other on each
+ * morph step - so the silhouette keeps changing instead of sitting on one
+ * pose. The parity of [RefreshFigureMotion.step] keeps the hand-off
+ * continuous: step 0 starts where the pull ended (the soft burst, progress 1)
+ * and steps into the cookie; step 1 starts at the cookie (progress 0) and
+ * steps back into the burst.
+ *
+ * The spring's overshoot is clamped for the path: the spring is allowed to
+ * overshoot for the rotation, but a morph past either endpoint folds through
+ * itself (the empty orb's note records that failure).
+ */
 private fun silhouetteProgress(style: RefreshAnimationStyle, motion: RefreshFigureMotion): Float =
     when (style) {
-        // Out to the second shape with the pull, then breathing *back* from
-        // it while the refresh runs - both ends of one morph, so the breath
-        // never folds through itself. The breath is a cosine starting at
-        // zero, so the first frame of the refresh is exactly the pose the
-        // release arrived in rather than a shape that snaps smaller.
-        RefreshAnimationStyle.MORPH ->
-            if (motion.clock > 0f) 1f - MORPH_BREATH * motion.breath else motion.seated
+        RefreshAnimationStyle.MORPH -> when {
+            motion.refreshing -> {
+                val progress = motion.stepProgress.coerceIn(0f, 1f)
+                if (motion.step % 2 == 0) 1f - progress else progress
+            }
+            else -> motion.seated
+        }
         else -> 0f
     }
 
-/** How far the morph breathes back from the second shape, as a share of the morph. */
-private const val MORPH_BREATH = 0.22f
-
-/**
- * The mark inside each silhouette figure, sized from the canvas so it stays
- * fixed to the figure's body, and answering the same two things as the
- * figure itself: ``seated`` (how far the pull has come) and the refresh
- * clock - that is the whole change from the five independent curves this
- * replaced.
- *
- * [bodyScale] is the scale the silhouette was just drawn at. A mark at the
- * centre does not need it, an *offset* mark does: its place has to travel with
- * the body, or a cookie still growing toward the line wears its chips out in
- * the space around it. See [cookieChipPose].
- */
-private fun DrawScope.drawFigureDetail(
-    style: RefreshAnimationStyle,
-    motion: RefreshFigureMotion,
-    detail: Color,
-    highlight: Color,
-    centre: Offset,
-    radius: Float,
-    bodyScale: Float
-) {
-    val seat = motion.seated
-    when (style) {
-        // The sun's pupil, plus a halo that closes toward the sun as the
-        // finger nears the line. The M3 burst reads as a sun now because it
-        // carries a small, face-like center instead of an anonymous dot.
-        RefreshAnimationStyle.SUNNY -> {
-            val eyeRadius = radius * 0.045f * seat
-            drawCircle(
-                detail,
-                radius = eyeRadius,
-                center = Offset(centre.x - radius * 0.15f * seat, centre.y - radius * 0.025f * seat)
-            )
-            drawCircle(
-                detail,
-                radius = eyeRadius,
-                center = Offset(centre.x + radius * 0.15f * seat, centre.y - radius * 0.025f * seat)
-            )
-            drawCircle(
-                color = highlight.copy(alpha = 0.35f + 0.3f * motion.breath),
-                radius = radius * 0.32f * seat,
-                center = centre,
-                style = Stroke(width = radius * 0.035f)
-            )
-            drawArc(
-                color = detail,
-                startAngle = 25f,
-                sweepAngle = 130f,
-                useCenter = false,
-                topLeft = Offset(centre.x - radius * 0.15f * seat, centre.y - radius * 0.015f * seat),
-                size = androidx.compose.ui.geometry.Size(radius * 0.3f * seat, radius * 0.22f * seat),
-                style = Stroke(width = radius * 0.045f * seat, cap = StrokeCap.Round)
-            )
-        }
-        // Three chips, fixed to the cookie. They appear one after another
-        // as the cookie arrives, and all three are full size at the line -
-        // the third used to stop at a third of its radius, because each
-        // chip's arrival was scaled by the whole pull rather than by the
-        // step that chip belongs to.
-        RefreshAnimationStyle.COOKIE -> CookieChips.indices.forEach { index ->
-            val chip = cookieChipPose(
-                index = index,
-                seated = seat,
-                bodyScale = bodyScale,
-                canvasRadius = radius
-            ) ?: return@forEach
-            val mark = Offset(centre.x + chip.offsetX, centre.y + chip.offsetY)
-            val angle = CookieSprinkleAngles[index]
-            val halfLength = chip.radius * 1.45f
-            val dx = kotlin.math.cos(angle.toDouble()).toFloat() * halfLength
-            val dy = kotlin.math.sin(angle.toDouble()).toFloat() * halfLength
-            drawLine(
-                color = if (index == 1) highlight else detail,
-                start = Offset(mark.x - dx, mark.y - dy),
-                end = Offset(mark.x + dx, mark.y + dy),
-                strokeWidth = chip.radius * 1.25f,
-                cap = StrokeCap.Round
-            )
-        }
-        // The flower center grows into a jewel, with a small highlight that
-        // follows the same breathing pulse as the petals.
-        RefreshAnimationStyle.FLOWER -> {
-            val jewel = radius * (0.12f + 0.025f * motion.breath) * seat
-            drawCircle(highlight, radius = jewel, center = centre)
-            drawCircle(detail, radius = jewel * 0.42f, center = centre)
-        }
-        // A clover reads as four leaves only if it carries the veins that
-        // separate them; without them it is a scalloped circle at chip size.
-        RefreshAnimationStyle.CLOVER -> {
-            val reach = radius * 0.26f * seat
-            for (corner in 0..3) {
-                val angle = (kotlin.math.PI / 4.0 + corner * kotlin.math.PI / 2.0).toFloat()
-                drawLine(
-                    color = highlight.copy(alpha = 0.5f),
-                    start = centre,
-                    end = Offset(
-                        centre.x + kotlin.math.cos(angle.toDouble()).toFloat() * reach,
-                        centre.y + kotlin.math.sin(angle.toDouble()).toFloat() * reach
-                    ),
-                    strokeWidth = radius * 0.03f * seat,
-                    cap = StrokeCap.Round
-                )
-            }
-            drawCircle(detail, radius = radius * 0.06f * seat, center = centre)
-        }
-        // The heart's whole animation: a thump on its upper-left glint and a
-        // ring that opens out of it, both quiet between beats.
-        RefreshAnimationStyle.HEART -> {
-            val thump = motion.beat
-            drawCircle(
-                color = highlight.copy(alpha = 0.35f + 0.5f * thump),
-                radius = radius * (0.09f + 0.05f * thump) * seat,
-                center = Offset(centre.x - radius * 0.17f * seat, centre.y - radius * 0.14f * seat)
-            )
-            if (thump > 0.02f) {
-                drawCircle(
-                    color = highlight.copy(alpha = 0.3f * (1f - thump)),
-                    radius = radius * (0.2f + 0.3f * thump) * seat,
-                    center = centre,
-                    style = Stroke(width = radius * 0.02f)
-                )
-            }
-        }
-        // The facet cross is what makes a rhombus read as a cut stone rather
-        // than as a diamond, and it is the only mark the body needs.
-        RefreshAnimationStyle.GEM -> {
-            val facet = radius * 0.58f * seat
-            val glint = 0.45f + 0.55f * motion.breath
-            for (side in -1..1 step 2) {
-                val s = side.toFloat()
-                drawLine(
-                    color = highlight.copy(alpha = 0.45f * glint),
-                    start = Offset(centre.x - facet, centre.y - s * facet * 0.55f),
-                    end = Offset(centre.x + facet, centre.y + s * facet * 0.55f),
-                    strokeWidth = radius * 0.025f
-                )
-            }
-            drawCircle(
-                detail,
-                radius = radius * 0.07f * seat,
-                center = Offset(centre.x, centre.y - radius * 0.06f * seat)
-            )
-        }
-        // Eight rays on the flat of the burst, growing with the breath so the
-        // figure flashes once per refresh instead of only turning.
-        RefreshAnimationStyle.BOOM -> {
-            val inner = radius * 0.17f * seat
-            val outer = radius * (0.29f + 0.1f * motion.breath) * seat
-            val alpha = 0.4f + 0.35f * motion.breath
-            for (ray in 0..7) {
-                val angle = (ray * kotlin.math.PI / 4.0).toFloat()
-                val dx = kotlin.math.cos(angle.toDouble()).toFloat()
-                val dy = kotlin.math.sin(angle.toDouble()).toFloat()
-                drawLine(
-                    color = highlight.copy(alpha = alpha),
-                    start = Offset(centre.x + dx * inner, centre.y + dy * inner),
-                    end = Offset(centre.x + dx * outer, centre.y + dy * outer),
-                    strokeWidth = radius * 0.035f,
-                    cap = StrokeCap.Round
-                )
-            }
-        }
-        // Cat and Dog keep a minimal face on their Material silhouettes - two
-        // eyes and, for the cat, whiskers - so the shapes read as figures.
-        RefreshAnimationStyle.PIXEL_CAT -> {
-            val eye = radius * 0.055f * seat
-            for (side in -1..1 step 2) {
-                val s = side.toFloat()
-                drawCircle(detail, radius = eye, center = Offset(centre.x + s * radius * 0.16f * seat, centre.y - radius * 0.04f * seat))
-                drawLine(
-                    color = detail.copy(alpha = 0.75f),
-                    start = Offset(centre.x + s * radius * 0.26f * seat, centre.y + radius * 0.1f * seat),
-                    end = Offset(centre.x + s * radius * 0.42f * seat, centre.y + radius * 0.06f * seat),
-                    strokeWidth = radius * 0.025f,
-                    cap = StrokeCap.Round
-                )
-            }
-        }
-        RefreshAnimationStyle.PIXEL_DOG -> {
-            val eye = radius * 0.05f * seat
-            for (side in -1..1 step 2) {
-                drawCircle(detail, radius = eye, center = Offset(centre.x + side * radius * 0.17f * seat, centre.y - radius * 0.07f * seat))
-            }
-            drawCircle(highlight, radius = radius * 0.07f * seat, center = Offset(centre.x, centre.y + radius * 0.11f * seat))
-        }
-        RefreshAnimationStyle.PIXEL_BALL -> {
-            // Arc bounds stay inside the silhouette: the full canvas radius
-            // here is the figure's diameter, not its half-width, so the first
-            // version drew a smile wider than the pill and clipped it.
-            val arcWidth = radius * 0.52f * seat
-            val arcHeight = radius * 0.4f * seat
-            drawArc(
-                color = detail,
-                startAngle = 20f,
-                sweepAngle = 140f,
-                useCenter = false,
-                topLeft = Offset(centre.x - arcWidth / 2f, centre.y - radius * 0.08f * seat),
-                size = androidx.compose.ui.geometry.Size(arcWidth, arcHeight),
-                style = Stroke(width = radius * 0.045f * seat, cap = StrokeCap.Round)
-            )
-            drawCircle(
-                highlight.copy(alpha = 0.85f),
-                radius = radius * 0.09f * seat,
-                center = Offset(centre.x - radius * 0.23f * seat, centre.y - radius * 0.25f * seat)
-            )
-        }
-        // A soft glint marks the morph's centre while its M3 outline changes.
-        RefreshAnimationStyle.MORPH -> {
-            drawCircle(
-                highlight.copy(alpha = 0.6f),
-                radius = radius * 0.1f * seat,
-                center = Offset(centre.x - radius * 0.08f * seat, centre.y - radius * 0.08f * seat)
-            )
-            drawCircle(
-                detail,
-                radius = radius * 0.035f * seat,
-                center = Offset(centre.x + radius * 0.1f * seat, centre.y + radius * 0.08f * seat)
-            )
-        }
-        else -> Unit
-    }
-}
-
-/** One cookie chip's place on the cookie, in canvas units from the figure's centre. */
-internal data class CookieChipPose(val offsetX: Float, val offsetY: Float, val radius: Float)
-
-/**
- * Where a chip is at this pose of the pull, or null while it has not arrived.
- *
- * The offsets are fractions of the *figure's* radius and the radius that
- * carries them is the scaled one, so the chips sit on the cookie at every
- * frame of the pull rather than at the places a full-size cookie would have
- * them. [seated] drives the arrivals - one chip per third of the pull - and
- * [bodyScale] is `seatedScale * seated`, the transform the silhouette was
- * drawn with.
- *
- * Pure and internal so the geometry has a test: a drawing that put a chip
- * outside its own cookie is invisible to a compile and to a screenshot-less
- * unit test, and that is how it stayed wrong.
- */
-internal fun cookieChipPose(
-    index: Int,
-    seated: Float,
-    bodyScale: Float,
-    canvasRadius: Float
-): CookieChipPose? {
-    val (dx, dy) = CookieChips.getOrNull(index) ?: return null
-    val appear = (seated * CookieChips.size - index).coerceIn(0f, 1f)
-    if (appear <= 0f) return null
-    val body = canvasRadius * bodyScale
-    return CookieChipPose(
-        offsetX = dx * body,
-        offsetY = dy * body,
-        radius = body * CHIP_RADIUS * appear
-    )
-}
-
-/** Chip offsets, in fractions of the figure's radius, fixed to the cookie. */
-private val CookieChips = listOf(
-    -0.2f to -0.12f,
-    0.16f to -0.2f,
-    0.06f to 0.2f
-)
-
-/** Sprinkle directions in radians, so the marks stay distinct as the cookie rocks. */
-private val CookieSprinkleAngles = listOf(-0.55f, 0.4f, -0.2f)
-
-private const val CHIP_RADIUS = 0.075f
 private const val FIGURE_OUTLINE_FRACTION = 0.035f
-
-/**
- * How long one refreshing turn takes. Named beside the drawing rather than
- * inline so the spin, the rock and the bob - three readings of the same
- * phase - cannot drift to three different periods.
- *
- * Internal because the Settings stage times its refresh leg with it: it
- * used to hold a round 1,250ms of its own, which is 100ms off one loop, so
- * every preview ended a third of a turn past rest and the figure snapped
- * back when the settle began. A preview that plays one whole loop ends
- * exactly on the pose the still figure draws.
- */
-internal const val REFRESH_SPIN_MILLIS = 1_250

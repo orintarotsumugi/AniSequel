@@ -36,9 +36,13 @@ class RefreshSettingsRegressionTest {
         assertTrue(section.contains("MaterialTheme.shapes.extraLarge"))
         assertTrue(preview.contains("MaterialTheme.shapes.extraLarge"))
         assertTrue(chip.contains("MaterialTheme.shapes.extraLarge"))
-        assertTrue(renderer.contains("RefreshAnimationStyle.PIXEL_CAT -> Morph(MaterialShapes.Bun"))
-        assertTrue(renderer.contains("RefreshAnimationStyle.PIXEL_DOG -> Morph(MaterialShapes.Puffy"))
-        assertTrue(renderer.contains("RefreshAnimationStyle.PIXEL_BALL -> Morph(MaterialShapes.PixelCircle"))
+        assertTrue(renderer.contains("RefreshAnimationStyle.CLAMSHELL -> Morph(MaterialShapes.ClamShell"))
+        assertTrue(renderer.contains("RefreshAnimationStyle.GHOST -> Morph(MaterialShapes.Ghostish"))
+        assertTrue(renderer.contains("RefreshAnimationStyle.BUN -> Morph(MaterialShapes.Bun"))
+        assertTrue(renderer.contains("RefreshAnimationStyle.PUFFY -> Morph(MaterialShapes.Puffy"))
+        assertTrue(renderer.contains("RefreshAnimationStyle.FAN -> Morph(MaterialShapes.Fan"))
+        assertTrue(renderer.contains("RefreshAnimationStyle.ARCH -> Morph(MaterialShapes.Arch"))
+        assertFalse("the removed pixel figures are back", renderer.contains("PIXEL_CAT"))
         assertFalse("hand-drawn pixel grid file is back", File(main, "ui/components/refresh/RefreshPixelFigures.kt").exists())
     }
 

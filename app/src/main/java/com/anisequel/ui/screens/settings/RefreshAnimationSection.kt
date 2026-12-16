@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,7 @@ import com.anisequel.domain.ui.bundledGifLabel
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.refresh.RefreshAnimationRenderer
+import com.anisequel.ui.components.refresh.RefreshGifPreviewTile
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.theme.AniSequelTheme
 import kotlinx.coroutines.CancellationException
@@ -90,7 +92,7 @@ import kotlin.math.roundToInt
  *
  * ## Why the chips hand the renderer a still pose
  *
- * Twelve chips, each drawing an 18dp figure, sit inside a scrolling column -
+ * Fifteen chips, each drawing an 18dp figure, sit inside a scrolling column -
  * and a `verticalScroll` column draws its whole content on every frame of a
  * scroll. The silhouette is the expensive half of that drawing (a polygon
  * morph, then a matrix transform), and it cannot change on a still pose. The
@@ -264,6 +266,7 @@ internal fun RefreshAnimationSection(
             // played (its effect keys on style), so the new figure sat
             // unseen until the stage happened to be tapped.
             onPreviewReplay = { previewRun++ },
+            previewRun = previewRun,
             onGifReload = { gifRetryKey++ },
             themePreferences = themePreferences,
             scope = scope
@@ -311,11 +314,11 @@ private fun CadenceNote(cadence: String) {
  * The figures, as one panel of capsules.
  *
  * A wrapping row for the reason the motion picker's is: a scrolling row hides
- * styles off the right edge on a phone, and "Pixel Dog was removed" is the bug
- * report that follows. Twelve styles at chip width wrap to three or four rows
- * - all of them visible at once. Grouped on its own tonal surface with breathing
- * room: loose chips straight against the stage read as overlapping the
- * neighbouring UI, glyphs and all.
+ * styles off the right edge on a phone, and a reader whose figure sat off
+ * screen never found it. The fifteen styles at chip width wrap to a few rows
+ * - all of them visible at once. Grouped on its own tonal surface with
+ * breathing room: loose chips straight against the stage read as overlapping
+ * the neighbouring UI, glyphs and all.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -388,6 +391,7 @@ private fun RefreshGifControls(
     onScaleDraftChange: (Float) -> Unit,
     onScaleFinished: () -> Unit,
     onPreviewReplay: () -> Unit,
+    previewRun: Int,
     onGifReload: () -> Unit,
     themePreferences: ThemePreferences,
     scope: CoroutineScope
@@ -456,18 +460,36 @@ private fun RefreshGifControls(
         border = BorderStroke(1.dp, AniSequelTheme.emphasis.boundary)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-            Text(
-                text = "Your own GIF",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = gifStatusText(selection, importedName, hasImported, bundled, snapshotLoaded),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // The preview goes beside the status line: adding a custom GIF
+            // used to only change a sentence until the stage above happened
+            // to replay. The tile resolves the same file the pill will and
+            // plays it, so the new GIF is visible the moment it is saved.
+            val previewSelection = selection
+                ?: if (hasImported) RefreshGifSelection.Imported else null
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (previewSelection != null) {
+                    RefreshGifPreviewTile(
+                        selection = previewSelection,
+                        reloadKey = previewRun,
+                        modifier = Modifier.testTag("refresh_gif_preview_tile")
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Your own GIF",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = gifStatusText(selection, importedName, hasImported, bundled, snapshotLoaded),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingsButton(
