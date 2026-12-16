@@ -14,6 +14,10 @@
         {
           "title": "Compact arriving rows adopt the same surface style",
           "detail": "The artwork-free compact setting now draws each currently arriving title as its own rounded surface row carrying the status chip and schedule line, instead of flat rows split by dividers, so turning compact on reduces image work without looking like a different screen."
+        },
+        {
+          "title": "Loading skeletons mirror the layouts they replace",
+          "detail": "Home, Library, Search and Notifications now shimmer in the shape of the screen that is about to load. Home follows the chosen section order, Continue and Arriving cards, card styles and recommendation rail; Library shares one skeleton between its resolving state and loading shell across List, Table, Grouped, Mosaic and the selected card design; Search matches the result card cover ratio, badge and caption block; Notifications mirror both the media and social card layouts. Made for You placeholders shimmer on the page's single clock instead of sitting as flat boxes."
         }
       ]
     },

@@ -406,7 +406,10 @@ fun DashboardScreen(
                 label = "dashboard_state",
             ) { state ->
                 when (state) {
-                    is DashboardUiState.Loading -> NovaHomeSkeleton()
+                    is DashboardUiState.Loading -> NovaHomeSkeleton(
+                        arrivingEnabled = arrivingEnabled,
+                        arrivingCompact = arrivingCompact
+                    )
 
                     is DashboardUiState.Error -> {
                         // Seed the strip from the failure, and probe only when the

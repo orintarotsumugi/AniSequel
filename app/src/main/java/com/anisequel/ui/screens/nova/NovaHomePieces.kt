@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -45,7 +44,6 @@ import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.displayName
 import com.anisequel.data.model.posterColor
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.cards.QuickAddPlanningButton
@@ -57,8 +55,6 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.nova.NovaSurface
-import com.anisequel.ui.components.rememberShimmerPhase
-import com.anisequel.ui.navigation.mainBarClearance
 import com.anisequel.ui.screens.profile.libraryProgressLabel
 
 /**
@@ -517,136 +513,6 @@ fun NovaSequelCard(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-        }
-    }
-}
-
-/**
- * What the new Home draws while its first answer is in flight.
- *
- * The skeleton mirrors the shelf: the centred greeting, the two shortcut cards,
- * the continue rail and the rows below. A generic dashboard skeleton - a stats
- * banner, a search field, five sequel cards - described a page that no longer
- * exists and put the top bar over different geometry.
- *
- * One shimmer clock for the whole page, and no scrolling - there is nothing to
- * scroll to yet, and a skeleton that can be dragged implies content behind it.
- */
-@Composable
-fun NovaHomeSkeleton(modifier: Modifier = Modifier) {
-    val phase = rememberShimmerPhase()
-    val maxWidth = 640.dp
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("nova_home_skeleton"),
-        contentPadding = PaddingValues(top = 8.dp, bottom = mainBarClearance() + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        userScrollEnabled = false
-    ) {
-        item(key = "skeleton_greeting") {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.58f)
-                        .height(28.dp),
-                    phase = phase
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.44f)
-                        .height(24.dp),
-                    phase = phase
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .height(14.dp),
-                    phase = phase
-                )
-            }
-        }
-
-        item(key = "skeleton_shortcuts") {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    repeat(2) {
-                        ShimmerBox(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(NovaShortcutHeight),
-                            shape = RoundedCornerShape(18.dp),
-                            phase = phase
-                        )
-                    }
-                }
-                // The Other door is part of the same block, so the skeleton must
-                // reserve it too - a two-row skeleton put the Continue rail 76dp
-                // too high and it jumped down when the real content arrived.
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(NovaOtherShortcutHeight),
-                    shape = RoundedCornerShape(18.dp),
-                    phase = phase
-                )
-            }
-        }
-
-        item(key = "skeleton_rail") {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-            ) {
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.42f)
-                        .height(20.dp),
-                    phase = phase
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    repeat(3) {
-                        ShimmerBox(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(150.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            phase = phase
-                        )
-                    }
-                }
-            }
-        }
-
-        items(count = 3, key = { "skeleton_row_$it" }) {
-            ShimmerBox(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .height(104.dp),
-                shape = RoundedCornerShape(18.dp),
-                phase = phase
-            )
         }
     }
 }
