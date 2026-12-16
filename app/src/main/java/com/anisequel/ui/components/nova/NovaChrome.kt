@@ -69,10 +69,16 @@ fun NovaSurface(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = NovaSurfaceShape,
     tonalElevation: Boolean = false,
+    /**
+     * Overrides the default translucent shelf tone for cards whose group has its
+     * own container colour - Currently arriving's airing cards. Null keeps the
+     * standard surface so every other shelf stays one material.
+     */
+    containerColor: Color? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val container = MaterialTheme.colorScheme.surfaceContainerLow
-    val tint = if (tonalElevation) {
+    val tint = containerColor ?: if (tonalElevation) {
         container.copy(alpha = 0.94f)
     } else {
         container.copy(alpha = 0.78f)

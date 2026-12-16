@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.2.6",
+      "entries": [
+        {
+          "title": "Continue Watching shows episode numbers again",
+          "detail": "The thin fill bar under each Continue Watching card is gone. The card now carries the same 'Ep 12/24' style capsule the Library uses, so episode count and total - or just the watched count when AniList has no announced total - are readable at a glance. Every card keeps one cover size and a two-line title reserve, so the rail no longer drifts out of alignment, and the Continue heading lines up with the cards and the sections below."
+        },
+        {
+          "title": "Continue Watching and Currently arriving cards share Home's card design",
+          "detail": "Both rails now use the app's rounded translucent card surface with portrait posters, the shared placeholder and cover loading, badges over the artwork, and bold titles. Currently arriving keeps its status chip and live countdown on the cover, keeps the upcoming airing tone on its card, and puts the next-episode or start-date line under the title. The Continue heading, both card rows and the arriving header all sit on the same 20dp edge."
+        },
+        {
+          "title": "Compact arriving rows adopt the same surface style",
+          "detail": "The artwork-free compact setting now draws each currently arriving title as its own rounded surface row carrying the status chip and schedule line, instead of flat rows split by dividers, so turning compact on reduces image work without looking like a different screen."
+        }
+      ]
+    },
+    {
       "version": "3.2.5",
       "entries": [
         {
