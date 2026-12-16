@@ -764,6 +764,15 @@ private fun NovaLibraryRow(
     // same helper, so the two pages cannot print different numbers for one entry.
     val score = libraryRating(entry, ListOwner.MINE)
     val progressLabel = libraryProgressLabel(entry)
+    val total = (if (isManga) media.chapters else media.episodes)?.takeIf { it > 0 }
+    val completed = entry.status.equals("COMPLETED", ignoreCase = true)
+    val progress = entry.progress ?: if (completed) total else null
+    val fraction = if (total != null && progress != null) {
+        (progress.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    } else {
+        null
+    }
+    val (statusContainer, statusContent) = libraryStatusTone(entry.status)
     val coverTint = remember(media.coverImage?.color) {
         media.coverImage?.color.toCoverColorOrNull()
     }
@@ -824,13 +833,14 @@ private fun NovaLibraryRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
-                        shape = ExpressiveShapes.pill,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = statusContainer
                     ) {
                         Text(
                             text = ListStatuses.label(entry.status, isManga),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusContent,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             maxLines = 1
                         )
@@ -844,15 +854,26 @@ private fun NovaLibraryRow(
                         )
                     }
                 }
+                if (fraction != null) {
+                    Spacer(modifier = Modifier.height(5.dp))
+                    LibraryProgressBar(fraction = fraction)
+                }
             }
             val design = LocalCardDesign.current
             if (score != null && design.showScores) {
-                Text(
-                    text = "★ ${score.label}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Surface(
+                    shape = ExpressiveShapes.pill,
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "★ ${score.label}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

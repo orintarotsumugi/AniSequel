@@ -1,13 +1,16 @@
 package com.anisequel.ui.screens.settings
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -16,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -23,6 +27,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.theme.AniSequelTheme
 
@@ -88,7 +94,6 @@ fun SettingsButton(
     // undercut the floor outright - and where two text buttons stack (Show /
     // Delete in Diagnostics) the targets sat 4dp apart.
     val heightModifier = Modifier.heightIn(min = 48.dp)
-    val shape = MaterialTheme.shapes.large
 
     // Shared with `bouncyPress` so the press comes from each button's own
     // `clickable` - which cancels the moment the gesture is claimed as a drag -
@@ -96,6 +101,20 @@ fun SettingsButton(
     // control down on the first pointer-down and holds it for the whole of a
     // scroll. One source for all four variants, since only one is ever drawn.
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    // The same Material 3 Expressive press morph the primary button uses: a
+    // rounded rectangle at rest that rounds into a capsule under the finger.
+    // Driven from the button's own interaction source, not a pointer loop.
+    val cornerRadius by animateDpAsState(
+        targetValue = if (pressed) {
+            ExpressiveShapes.PillCorner
+        } else {
+            ExpressiveShapes.LargeCorner
+        },
+        animationSpec = ExpressiveMotion.FastSpatialDp,
+        label = "settings_button_corner_radius"
+    )
+    val shape = RoundedCornerShape(cornerRadius)
     val baseModifier = modifier
         .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
         .then(heightModifier)

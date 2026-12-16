@@ -29,10 +29,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.posterColor
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.cards.QuickAddPlanningButton
 import com.anisequel.ui.components.cards.toCoverColorOrNull
@@ -81,12 +81,14 @@ internal fun NovaSequelSpotlight(
                     tint = sequel.sequelMedia.posterColor.toCoverColorOrNull(),
                     modifier = Modifier.matchParentSize()
                 )
-                AsyncImage(
-                    model = sequel.sequelCoverUrl,
-                    contentDescription = sequel.sequelTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                sequel.sequelCoverUrl?.let { url ->
+                    PosterImage(
+                        url = url,
+                        contentDescription = sequel.sequelTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 // The title is the only thing over the picture, and the scrim is
                 // what makes it readable over artwork of any brightness.
                 Box(
@@ -97,6 +99,12 @@ internal fun NovaSequelSpotlight(
                                 listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
                             )
                         )
+                )
+                SequelArtBadges(
+                    sequel = sequel,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
                 )
                 Column(
                     modifier = Modifier

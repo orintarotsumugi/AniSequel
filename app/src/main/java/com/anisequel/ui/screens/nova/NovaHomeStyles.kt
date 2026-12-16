@@ -44,8 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.PosterPlaceholder
-import coil.compose.AsyncImage
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.posterColor
 import com.anisequel.ui.components.AppVectorIcons
@@ -95,12 +95,14 @@ internal fun NovaSequelBanner(
                     tint = sequel.sequelMedia.posterColor.toCoverColorOrNull(),
                     modifier = Modifier.matchParentSize()
                 )
-                AsyncImage(
-                    model = sequel.sequelCoverUrl,
-                    contentDescription = sequel.sequelTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                sequel.sequelCoverUrl?.let { url ->
+                    PosterImage(
+                        url = url,
+                        contentDescription = sequel.sequelTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -109,6 +111,12 @@ internal fun NovaSequelBanner(
                                 listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)
                             )
                         )
+                )
+                SequelArtBadges(
+                    sequel = sequel,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp)
                 )
             }
             Column(
@@ -217,12 +225,14 @@ internal fun NovaSequelShelfCard(
                     tint = sequel.sequelMedia.posterColor.toCoverColorOrNull(),
                     modifier = Modifier.matchParentSize()
                 )
-                AsyncImage(
-                    model = sequel.sequelCoverUrl,
-                    contentDescription = sequel.sequelTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                sequel.sequelCoverUrl?.let { url ->
+                    PosterImage(
+                        url = url,
+                        contentDescription = sequel.sequelTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -322,12 +332,14 @@ internal fun NovaSequelTicket(
                     tint = sequel.sequelMedia.posterColor.toCoverColorOrNull(),
                     modifier = Modifier.matchParentSize()
                 )
-                AsyncImage(
-                    model = sequel.sequelCoverUrl,
-                    contentDescription = sequel.sequelTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                sequel.sequelCoverUrl?.let { url ->
+                    PosterImage(
+                        url = url,
+                        contentDescription = sequel.sequelTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
             Column(
                 modifier = Modifier
@@ -454,19 +466,31 @@ internal fun NovaSequelPolaroid(
                     .background(paper)
                     .padding(8.dp)
             ) {
-                Box(modifier = Modifier.detailCoverPressOrigin(sequel.sequelCoverUrl)) {
-                    AsyncImage(
-                        model = sequel.sequelCoverUrl,
-                        contentDescription = sequel.sequelTitle,
-                        contentScale = ContentScale.Crop,
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(0.76f)
+                        .clip(RoundedCornerShape(2.dp))
+                        .detailCoverPressOrigin(sequel.sequelCoverUrl)
+                ) {
+                    PosterPlaceholder(
+                        title = sequel.sequelTitle,
+                        tint = sequel.sequelMedia.posterColor.toCoverColorOrNull(),
+                        modifier = Modifier.matchParentSize()
+                    )
+                    sequel.sequelCoverUrl?.let { url ->
+                        PosterImage(
+                            url = url,
+                            contentDescription = sequel.sequelTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    SequelArtBadges(
+                        sequel = sequel,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(0.76f)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(
-                                sequel.sequelMedia.posterColor.toCoverColorOrNull()
-                                    ?: Color(0xFFD9D3C7)
-                            )
+                            .align(Alignment.BottomStart)
+                            .padding(4.dp)
                     )
                     IconButton(
                         onClick = onHide,
@@ -588,12 +612,14 @@ internal fun NovaSequelDeck(
                         tint = sequel.sequelMedia.posterColor.toCoverColorOrNull(),
                         modifier = Modifier.matchParentSize()
                     )
-                    AsyncImage(
-                        model = sequel.sequelCoverUrl,
-                        contentDescription = sequel.sequelTitle,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    sequel.sequelCoverUrl?.let { url ->
+                        PosterImage(
+                            url = url,
+                            contentDescription = sequel.sequelTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -605,6 +631,12 @@ internal fun NovaSequelDeck(
                                     )
                                 )
                             )
+                    )
+                    SequelArtBadges(
+                        sequel = sequel,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
                     )
                     Column(
                         modifier = Modifier
@@ -727,12 +759,14 @@ internal fun NovaSequelFilmstrip(
                         tint = sequel.sequelMedia.posterColor.toCoverColorOrNull(),
                         modifier = Modifier.matchParentSize()
                     )
-                    AsyncImage(
-                        model = sequel.sequelCoverUrl,
-                        contentDescription = sequel.sequelTitle,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    sequel.sequelCoverUrl?.let { url ->
+                        PosterImage(
+                            url = url,
+                            contentDescription = sequel.sequelTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -741,6 +775,12 @@ internal fun NovaSequelFilmstrip(
                                     listOf(Color.Black.copy(alpha = 0.86f), Color.Transparent)
                                 )
                             )
+                    )
+                    SequelArtBadges(
+                        sequel = sequel,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
                     )
                     Column(
                         modifier = Modifier

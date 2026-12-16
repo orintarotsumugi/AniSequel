@@ -24,7 +24,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,7 +42,6 @@ import com.anisequel.ui.components.cards.LocalCardDesign
 import com.anisequel.ui.components.cards.MediaPosterCell
 import com.anisequel.ui.components.cards.POSTER_ASPECT
 import com.anisequel.ui.components.cards.cardPosterUrl
-import com.anisequel.ui.components.cards.cardRatingStyle
 import com.anisequel.ui.components.cards.libraryRating
 import com.anisequel.ui.components.cards.toAlignment
 import com.anisequel.ui.components.cards.toCoverColorOrNull
@@ -669,26 +667,29 @@ private fun PreviewProgressPill(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    val design = LocalCardDesign.current
+    // The same tone the real poster wears (`NovaProgressPill`): a
+    // primaryContainer capsule, not a scrim badge that only matched the
+    // dashboard's score capsule.
     Row(
         modifier = modifier
             .padding(5.dp)
             .clip(ExpressiveShapes.pill)
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f))
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f))
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = AppVectorIcons.Play,
             contentDescription = null,
-            tint = Color.White,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.size(9.dp)
         )
         Spacer(modifier = Modifier.width(3.dp))
         Text(
             text = label,
-            style = cardRatingStyle(design),
-            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
             maxLines = 1
         )
     }

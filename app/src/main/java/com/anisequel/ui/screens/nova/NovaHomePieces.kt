@@ -33,15 +33,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anisequel.ui.components.cards.PosterPlaceholder
-import coil.compose.AsyncImage
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.displayName
@@ -49,7 +46,10 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.posterColor
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.ShimmerBox
+import com.anisequel.ui.components.cards.PosterImage
+import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.cards.QuickAddPlanningButton
+import com.anisequel.ui.components.cards.SequelStatusChip
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.detailCoverPressOrigin
@@ -134,6 +134,11 @@ private fun NovaContinueCard(
     // reads the same list, so it must not disagree with the shelf behind it.
     val completed = entry.status.equals("COMPLETED", ignoreCase = true)
     val progress = entry.progress ?: if (completed) total else null
+    val fraction = if (total != null && total > 0 && progress != null) {
+        (progress.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    } else {
+        null
+    }
     val interactionSource = remember { MutableInteractionSource() }
     // Hex parsed once per card, not once per recomposition of the rail.
     val coverTint = remember(media.coverImage?.color) {
@@ -170,14 +175,16 @@ private fun NovaContinueCard(
                 tint = coverTint,
                 modifier = Modifier.matchParentSize()
             )
-            AsyncImage(
-                model = posterUrl,
-                // The caption below names the card; a description on the artwork
-                // too made TalkBack read every title twice in the rail.
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            posterUrl?.let { url ->
+                PosterImage(
+                    url = url,
+                    // The caption below names the card; a description on the artwork
+                    // too made TalkBack read every title twice in the rail.
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             if (progress != null) {
                 NovaProgressPill(
                     progress = progress,
@@ -198,6 +205,24 @@ private fun NovaContinueCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+        if (fraction != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(ExpressiveShapes.pill)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(3.dp)
+                        .clip(ExpressiveShapes.pill)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+        }
     }
 }
 
@@ -257,12 +282,14 @@ fun NovaSequelRow(
                     tint = sequel.sequelMedia.posterColor.toCoverColorOrNull(),
                     modifier = Modifier.matchParentSize()
                 )
-                AsyncImage(
-                    model = sequel.sequelCoverUrl,
-                    contentDescription = sequel.sequelTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                sequel.sequelCoverUrl?.let { url ->
+                    PosterImage(
+                        url = url,
+                        contentDescription = sequel.sequelTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
 
             Column(modifier = Modifier.weight(1f)) {
@@ -275,6 +302,14 @@ fun NovaSequelRow(
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
+                    sequel.sequelMedia.status
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { status ->
+                            SequelStatusChip(
+                                status = status,
+                                modifier = Modifier.padding(end = 4.dp)
+                            )
+                        }
                     IconButton(
                         onClick = onHide,
                         interactionSource = hideSource,
@@ -383,11 +418,19 @@ fun NovaSequelCard(
                     tint = coverTint,
                     modifier = Modifier.matchParentSize()
                 )
-                AsyncImage(
-                    model = sequel.sequelCoverUrl,
-                    contentDescription = sequel.sequelTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                sequel.sequelCoverUrl?.let { url ->
+                    PosterImage(
+                        url = url,
+                        contentDescription = sequel.sequelTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                SequelArtBadges(
+                    sequel = sequel,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
                 )
 
                 Row(

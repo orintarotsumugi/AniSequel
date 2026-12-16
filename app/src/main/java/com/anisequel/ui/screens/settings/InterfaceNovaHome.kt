@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -131,7 +133,9 @@ internal fun InterfaceNovaHomeSection(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(SectionRowHeight - 8.dp)
+                            // A floor, not a fixed height: the row used to pin 76dp
+                            // and clip a two-line subtitle at a large reading scale.
+                            .heightIn(min = SectionRowHeight - 8.dp)
                             .zIndex(if (isDragging) 1f else 0f)
                             .graphicsLayer {
                                 translationY = if (isDragging) dragOffset else 0f
@@ -170,7 +174,7 @@ internal fun InterfaceNovaHomeSection(
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
@@ -332,7 +336,7 @@ private fun NovaSectionPreview(
                             MiniProgressPill(
                                 label = label,
                                 modifier = Modifier
-                                    .align(Alignment.BottomStart)
+                                    .align(Alignment.TopStart)
                                     .padding(2.dp)
                             )
                         }
@@ -457,22 +461,85 @@ private fun MissedSequelThumb(style: HomeSequelStyle, entry: MediaListEntryItem?
                 }
             }
         }
-        HomeSequelStyle.CARDS,
-        HomeSequelStyle.BANNER,
-        HomeSequelStyle.SPOTLIGHT,
-        HomeSequelStyle.DECK,
-        HomeSequelStyle.FILMSTRIP -> Box(modifier = Modifier.fillMaxSize()) {
+        HomeSequelStyle.CARDS -> Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
+                MiniSequelHide(
+                    onArt = true,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(2.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            NovaThumbBar(alpha = 0.55f)
+            Spacer(modifier = Modifier.height(2.dp))
+            NovaThumbBar(alpha = 0.3f, widthFraction = 0.62f)
+        }
+        HomeSequelStyle.BANNER -> Box(modifier = Modifier.fillMaxSize()) {
             MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .height(10.dp)
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
+                    .height(12.dp)
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f))
+            )
+            MiniSequelHide(
+                onArt = true,
+                modifier = Modifier.align(Alignment.TopEnd).padding(2.dp)
             )
         }
-        HomeSequelStyle.SHELF,
-        HomeSequelStyle.TICKET -> Row(
+        HomeSequelStyle.SPOTLIGHT -> Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
+                MiniSequelHide(
+                    onArt = true,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(2.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            NovaThumbBar(alpha = 0.5f, widthFraction = 0.85f)
+        }
+        HomeSequelStyle.DECK -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 4.dp, top = 4.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(end = 3.dp, bottom = 3.dp)
+            ) {
+                MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
+            }
+        }
+        HomeSequelStyle.FILMSTRIP -> Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color(0xFF16151A))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 5.dp, vertical = 4.dp)
+            ) {
+                MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .background(Color(0xFF16151A))
+            )
+        }
+        HomeSequelStyle.SHELF -> Row(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -486,18 +553,59 @@ private fun MissedSequelThumb(style: HomeSequelStyle, entry: MediaListEntryItem?
                 Spacer(modifier = Modifier.height(2.dp))
                 NovaThumbBar(alpha = 0.3f, widthFraction = 0.7f)
             }
+            MiniSequelHide(onArt = false)
+        }
+        HomeSequelStyle.TICKET -> Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            MiniCover(
+                entry = entry,
+                modifier = Modifier.width(20.dp).fillMaxHeight()
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                NovaThumbBar(alpha = 0.5f)
+                Spacer(modifier = Modifier.height(2.dp))
+                NovaThumbBar(alpha = 0.3f, widthFraction = 0.7f)
+            }
+            Column(
+                modifier = Modifier.fillMaxHeight().width(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceEvenly
+            ) {
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .size(2.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.outlineVariant)
+                    )
+                }
+            }
         }
         HomeSequelStyle.POLAROID -> Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            MiniCover(
-                entry = entry,
+            Column(
                 modifier = Modifier
-                    .width(26.dp)
-                    .fillMaxHeight()
+                    .width(30.dp)
+                    .height(42.dp)
                     .graphicsLayer { rotationZ = -2f }
-            )
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFFF7F3EA))
+                    .padding(3.dp)
+            ) {
+                MiniCover(entry = entry, modifier = Modifier.fillMaxWidth().weight(1f))
+                Spacer(modifier = Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(Color(0xFF23211F).copy(alpha = 0.5f))
+                )
+            }
         }
     }
 }
