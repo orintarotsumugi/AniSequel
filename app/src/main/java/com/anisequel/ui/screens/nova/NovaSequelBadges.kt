@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MissedSequel
+import com.anisequel.data.model.scoreLabel
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.SequelStatusChip
 import com.anisequel.ui.components.expressive.ExpressiveShapes
