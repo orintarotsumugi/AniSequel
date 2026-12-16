@@ -1,6 +1,7 @@
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -133,43 +134,12 @@ internal fun RefreshAnimationPreview(
         if (!resumed || !visible) return@LaunchedEffect
         autoPlaying = true
         try {
-            refreshing = false
-            phase = RefreshPreviewPhase.READY
-            // Settle to rest rather than snapping there. A replay tapped while the
-            // stage was mid-refresh used to jump the pill to rest in one frame:
-            // the pill disappeared from under the figure and the new run started
-            // from nothing, which reads as a flicker rather than as a replay.
-            if (pull.value > 0f) {
-                pull.animateTo(0f, ExpressiveMotion.FastSpatial)
-            } else {
-                pull.snapTo(0f)
-            }
-            delay(PREVIEW_REST_MILLIS)
-            phase = RefreshPreviewPhase.PULLING
-            if (instant) {
-                pull.snapTo(1f)
-                phase = RefreshPreviewPhase.REFRESHING
-                refreshing = true
-                delay(REFRESH_PREVIEW_MILLIS)
-                phase = RefreshPreviewPhase.SETTLING
-                refreshing = false
-                pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
-            } else {
-                // Release from a little past the threshold, like a finger that
-                // has crossed the trigger, then hold the same detent a real pull uses.
-                pull.animateTo(1f + PREVIEW_OVERSHOOT, ExpressiveMotion.DefaultSpatial)
-                phase = RefreshPreviewPhase.REFRESHING
-                pull.animateTo(1f, ExpressiveMotion.FastSpatial)
-                // The clock is started *after* the detent settles, so its one loop
-                // is exactly the refreshing leg. Starting it first put the settle
-                // inside the loop and ended the preview part-way through a turn.
-                refreshing = true
-                delay(REFRESH_PREVIEW_MILLIS)
-                phase = RefreshPreviewPhase.SETTLING
-                refreshing = false
-                pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
-            }
-            phase = RefreshPreviewPhase.READY
+            playPreviewSequence(
+                pull = pull,
+                instant = instant,
+                setRefreshing = { refreshing = it },
+                setPhase = { phase = it }
+            )
         } finally {
             // Cancellation happens on scroll-out, backgrounding or a re-keyed
             // replay. Without resetting here the stage kept `refreshing = true`
@@ -241,20 +211,11 @@ internal fun RefreshAnimationPreview(
                             }
                         },
                         onDragStopped = { _ ->
-                            if (pull.value >= 1f) {
-                                phase = RefreshPreviewPhase.REFRESHING
-                                pull.animateTo(1f, ExpressiveMotion.FastSpatial)
-                                refreshing = true
-                                delay(REFRESH_PREVIEW_MILLIS)
-                                phase = RefreshPreviewPhase.SETTLING
-                                refreshing = false
-                                pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
-                                phase = RefreshPreviewPhase.READY
-                            } else {
-                                phase = RefreshPreviewPhase.SETTLING
-                                pull.animateTo(0f, ExpressiveMotion.FastSpatial)
-                                phase = RefreshPreviewPhase.READY
-                            }
+                            finishPreviewDrag(
+                                pull = pull,
+                                setRefreshing = { refreshing = it },
+                                setPhase = { phase = it }
+                            )
                         }
                     )
                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -313,6 +274,80 @@ internal fun RefreshAnimationPreview(
                 )
             }
         }
+    }
+}
+
+/**
+ * The one-shot pull-refresh-settle sequence the stage plays on replay.
+ *
+ * Extracted from the composable so the stage's own body stays a layout: the
+ * sequence has enough branches (instant motion, a mid-run replay, the detent)
+ * that inlining it pushed the composable past CodeFactor's complexity limit.
+ */
+private suspend fun playPreviewSequence(
+    pull: Animatable<Float, AnimationVector1D>,
+    instant: Boolean,
+    setRefreshing: (Boolean) -> Unit,
+    setPhase: (RefreshPreviewPhase) -> Unit
+) {
+    setRefreshing(false)
+    setPhase(RefreshPreviewPhase.READY)
+    // Settle to rest rather than snapping there. A replay tapped while the
+    // stage was mid-refresh used to jump the pill to rest in one frame:
+    // the pill disappeared from under the figure and the new run started
+    // from nothing, which reads as a flicker rather than as a replay.
+    if (pull.value > 0f) {
+        pull.animateTo(0f, ExpressiveMotion.FastSpatial)
+    } else {
+        pull.snapTo(0f)
+    }
+    delay(PREVIEW_REST_MILLIS)
+    setPhase(RefreshPreviewPhase.PULLING)
+    if (instant) {
+        pull.snapTo(1f)
+        setPhase(RefreshPreviewPhase.REFRESHING)
+        setRefreshing(true)
+        delay(REFRESH_PREVIEW_MILLIS)
+        setPhase(RefreshPreviewPhase.SETTLING)
+        setRefreshing(false)
+        pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
+    } else {
+        // Release from a little past the threshold, like a finger that
+        // has crossed the trigger, then hold the same detent a real pull uses.
+        pull.animateTo(1f + PREVIEW_OVERSHOOT, ExpressiveMotion.DefaultSpatial)
+        setPhase(RefreshPreviewPhase.REFRESHING)
+        pull.animateTo(1f, ExpressiveMotion.FastSpatial)
+        // The clock is started *after* the detent settles, so its one loop
+        // is exactly the refreshing leg. Starting it first put the settle
+        // inside the loop and ended the preview part-way through a turn.
+        setRefreshing(true)
+        delay(REFRESH_PREVIEW_MILLIS)
+        setPhase(RefreshPreviewPhase.SETTLING)
+        setRefreshing(false)
+        pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
+    }
+    setPhase(RefreshPreviewPhase.READY)
+}
+
+/** The release half of a finger drag on the stage: refresh past the line, else settle. */
+private suspend fun finishPreviewDrag(
+    pull: Animatable<Float, AnimationVector1D>,
+    setRefreshing: (Boolean) -> Unit,
+    setPhase: (RefreshPreviewPhase) -> Unit
+) {
+    if (pull.value >= 1f) {
+        setPhase(RefreshPreviewPhase.REFRESHING)
+        pull.animateTo(1f, ExpressiveMotion.FastSpatial)
+        setRefreshing(true)
+        delay(REFRESH_PREVIEW_MILLIS)
+        setPhase(RefreshPreviewPhase.SETTLING)
+        setRefreshing(false)
+        pull.animateTo(0f, ExpressiveMotion.DefaultSpatial)
+        setPhase(RefreshPreviewPhase.READY)
+    } else {
+        setPhase(RefreshPreviewPhase.SETTLING)
+        pull.animateTo(0f, ExpressiveMotion.FastSpatial)
+        setPhase(RefreshPreviewPhase.READY)
     }
 }
 
