@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.2.7",
+      "entries": [
+        {
+          "title": "Continue Watching cards redrawn poster-forward",
+          "detail": "Each card is now a rounded cover with the episode capsule on it, the title under the cover, a thin progress bar showing how far through the title you are, and a count line with episodes watched/total on the left and how many are left on the right. Every card reserves two title lines and the same bar and count block, so the rail stays aligned even for long titles, unknown totals and completed entries. The skeleton matches the new card."
+        },
+        {
+          "title": "Tap a friend to open their profile",
+          "detail": "The Friends on this title row now makes each friend a button. Tapping their avatar or name opens that person's profile page from the title page."
+        },
+        {
+          "title": "Continue Watching rail key fix",
+          "detail": "A rail entry is now keyed by media namespace instead of bare id, so an anime and a manga sharing an id cannot collide."
+        }
+      ]
+    },
+    {
       "version": "3.2.6",
       "entries": [
         {

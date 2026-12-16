@@ -2,6 +2,8 @@ package com.anisequel.ui.components.detail.info
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,8 +27,11 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.theme.LocalOpenUserProfile
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,12 +59,13 @@ import java.util.Locale
  * and the reason the card sits next to the viewer's own progress rather than at
  * the end of the page.
  *
- * ## Why it is not clickable
+ * ## Tapping a friend
  *
- * Opening a friend's profile from here would mean threading a user-navigation
- * callback through four hosts that each own their own profile sheet, for a row
- * that is a glance rather than a destination. The row is drawn as content, not as
- * a button, so it does not promise a tap it cannot honour.
+ * Each friend is a button that opens that person's profile page. It used to be
+ * deliberately inert: the sheet had no user-navigation callback and threading one
+ * through every host would have meant a dozen copies. The callback now arrives via
+ * [LocalOpenUserProfile], provided once above the navigation graph, so every host
+ * that draws the title page gets the same destination.
  *
  * ## Why the card is never drawn empty
  *
@@ -88,6 +95,7 @@ fun InfoFriendsCard(
     // The friend's entry carries no length; the media does. Unknown reads as
     // "12 eps" rather than "12 / null".
     val total = if (isManga) media.chapters else media.episodes
+    val openProfile = LocalOpenUserProfile.current
 
     InfoCard(
         modifier = modifier.testTag("info_friends_card"),
@@ -115,7 +123,12 @@ fun InfoFriendsCard(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 items(friends, key = { it.userId }) { friend ->
-                    FriendEntry(friend = friend, isManga = isManga, total = total)
+                    FriendEntry(
+                        friend = friend,
+                        isManga = isManga,
+                        total = total,
+                        onOpen = { openProfile(friend.userId, friend.name) }
+                    )
                 }
             }
         }
@@ -187,9 +200,11 @@ private fun FriendsLoadingRows() {
 private fun FriendEntry(
     friend: MediaFriend,
     isManga: Boolean,
-    total: Int?
+    total: Int?,
+    onOpen: () -> Unit
 ) {
     val rating = friend.scoreLabel
+    val interactionSource = remember { MutableInteractionSource() }
 
     // Watching leads, a plan is a quieter promise, and a dropped entry is the one
     // the row should not make look like a failure of the title - it is a fact
@@ -205,6 +220,16 @@ private fun FriendEntry(
     Column(
         modifier = Modifier
             .width(92.dp)
+            // Clickable before the cleared semantics so the tap survives: the
+            // whole column, face included, is the target the reader aims at.
+            .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = "Open ${friend.name}'s profile",
+                onClick = onOpen
+            )
             .clearAndSetSemantics {
                 contentDescription = friend.spokenLabel(isManga, total)
             },

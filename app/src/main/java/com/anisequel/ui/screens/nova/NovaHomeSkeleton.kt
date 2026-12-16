@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
@@ -298,41 +299,37 @@ private fun HomeContinueSkeleton(phase: State<Float>, maxWidth: Dp) {
 
 @Composable
 private fun ContinueCardSkeleton(phase: State<Float>) {
-    NovaSurface(
-        modifier = Modifier.width(122.dp),
-        shape = RoundedCornerShape(18.dp),
-        tonalElevation = true
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
+    // Mirrors the poster-forward Continue card: rounded cover with the episode
+    // capsule, two title lines, the thin progress track and the count row.
+    Column(modifier = Modifier.width(126.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.70f)
+                .clip(RoundedCornerShape(18.dp))
+        ) {
+            ShimmerBox(
+                modifier = Modifier.fillMaxSize(),
+                shape = RectangleShape,
+                phase = phase
+            )
+            ShimmerBox(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.72f)
-            ) {
-                ShimmerBox(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RectangleShape,
-                    phase = phase
-                )
-                ShimmerBox(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .size(width = 52.dp, height = 20.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    phase = phase
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
-            ) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 14.dp, RoundedCornerShape(6.dp))
-                Spacer(Modifier.height(12.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 14.dp, RoundedCornerShape(6.dp))
-            }
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .size(width = 52.dp, height = 20.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                phase = phase
+            )
         }
+        Spacer(Modifier.height(7.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 14.dp, RoundedCornerShape(6.dp))
+        Spacer(Modifier.height(8.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 14.dp, RoundedCornerShape(6.dp))
+        Spacer(Modifier.height(12.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(), 4.dp, RoundedCornerShape(50))
+        Spacer(Modifier.height(8.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 10.dp, RoundedCornerShape(5.dp))
     }
 }
 
