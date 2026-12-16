@@ -18,6 +18,18 @@
         {
           "title": "Your GIF previews the moment you add it",
           "detail": "Adding or picking a GIF now shows a live thumbnail beside the status line, playing the same file the indicator resolves, so the new figure is visible immediately instead of waiting for the stage to replay."
+        },
+        {
+          "title": "Home and Library covers settle in and carry their badges",
+          "detail": "Every Home sequel style and the Continue rail now draw covers through the shared measured, crossfading poster path over a placeholder tile, including the Polaroid's print. Airing status, community score, Library status chips and thin progress bars now sit on the cards with the app's harmonised status colours."
+        },
+        {
+          "title": "Settings buttons round into a capsule under the press",
+          "detail": "The shared Settings button now uses the same Material 3 Expressive press morph as the primary button, rounding from its card corner into a capsule while pressed and settling back on release, on all four variants."
+        },
+        {
+          "title": "Settings previews match the cards they describe",
+          "detail": "The card-design preview's progress capsule matches the Library's own tone, the Home shelf reorder rows grow with large text instead of clipping it, and each Missed Sequels style thumbnail now draws its own shape rather than a shared cover bar."
         }
       ]
     },
