@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -42,10 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.displayName
-import com.anisequel.data.model.isManga
 import com.anisequel.data.model.posterColor
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.cards.QuickAddPlanningButton
@@ -56,10 +54,8 @@ import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
-import com.anisequel.ui.components.nova.NovaProgressPill
 import com.anisequel.ui.components.nova.NovaSurface
-import com.anisequel.ui.components.rememberShimmerPhase
-import com.anisequel.ui.navigation.mainBarClearance
+import com.anisequel.ui.screens.profile.libraryProgressLabel
 
 /**
  * The pieces the new Home is assembled from.
@@ -73,9 +69,11 @@ import com.anisequel.ui.navigation.mainBarClearance
 /**
  * A horizontal poster rail of the entries the viewer is currently on.
  *
- * The progress capsule sits on the cover's top-left, which is the corner AniList's
- * own art leaves free; the title is below rather than over the image, because a
- * cover is the series' own typography and a caption on top of it is unreadable.
+ * Every card is the same rounded surface with a portrait cover and a two-line
+ * title reserve, so the rail reads as one shelf and the row under it lines up
+ * with the other Home sections. The progress label rides on the cover's top-left
+ * - the same `Ep 12/24` wording the Library uses - rather than a separate bar
+ * under the title that made short titles and unknown totals ragged.
  */
 @Composable
 fun NovaContinueRail(
@@ -90,12 +88,14 @@ fun NovaContinueRail(
         com.anisequel.ui.components.nova.NovaSectionHeading(
             title = title,
             count = entries.size,
-            modifier = Modifier.padding(horizontal = 20.dp)
+            // `NovaSectionHeading` adds its own 4dp inset; 16 + 4 lines the text up
+            // with the 20dp card row instead of leaving it indented beside it.
+            modifier = Modifier.padding(horizontal = 16.dp)
         )
         Spacer(modifier = Modifier.height(8.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(
                 items = entries,
@@ -125,20 +125,11 @@ private fun NovaContinueCard(
     modifier: Modifier = Modifier
 ) {
     val media = entry.media
-    val isManga = media.isManga
-    val total = if (isManga) media.chapters else media.episodes
-    // AniList leaves `progress` null on a completed entry, which is the common
-    // case rather than an edge: the rail therefore dropped its badge exactly when
-    // a title had been finished. The total is the honest number to show, and the
-    // library grid already falls back to it - this rail is the other surface that
-    // reads the same list, so it must not disagree with the shelf behind it.
-    val completed = entry.status.equals("COMPLETED", ignoreCase = true)
-    val progress = entry.progress ?: if (completed) total else null
-    val fraction = if (total != null && total > 0 && progress != null) {
-        (progress.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-    } else {
-        null
-    }
+    // The same label the Library and the Settings shelf thumb print: "Ep 12/24"
+    // for a known total, "Ep 12" when the total is unannounced, and the completed
+    // fallback AniList's missing progress needs. The rail no longer invents its
+    // own `12 | 24` format or a fill bar that only existed for some cards.
+    val progressLabel = libraryProgressLabel(entry)
     val interactionSource = remember { MutableInteractionSource() }
     // Hex parsed once per card, not once per recomposition of the rail.
     val coverTint = remember(media.coverImage?.color) {
@@ -146,9 +137,9 @@ private fun NovaContinueCard(
     }
     val posterUrl = cardPosterUrl(media)
 
-    Column(
+    NovaSurface(
         modifier = modifier
-            .width(118.dp)
+            .width(122.dp)
             .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
             .clickable(
                 interactionSource = interactionSource,
@@ -157,73 +148,78 @@ private fun NovaContinueCard(
                 onClickLabel = "Open ${media.displayName}",
                 onClick = onOpen
             )
-            .testTag("nova_continue_card_${media.id}")
+            .testTag("nova_continue_card_${media.id}"),
+        shape = RoundedCornerShape(18.dp),
+        tonalElevation = true
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(158.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(12.dp))
-        ) {
-            // `coverTint ?: Color.Transparent` was a hole on a cold start: the rail is
-            // the first thing Home draws, its covers are a disk read (or a round trip)
-            // away, and a title whose cover carries no dominant colour had nothing
-            // behind it at all. The initials land on the first frame instead.
-            PosterPlaceholder(
-                title = media.displayName,
-                tint = coverTint,
-                modifier = Modifier.matchParentSize()
-            )
-            posterUrl?.let { url ->
-                PosterImage(
-                    url = url,
-                    // The caption below names the card; a description on the artwork
-                    // too made TalkBack read every title twice in the rail.
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            if (progress != null) {
-                NovaProgressPill(
-                    progress = progress,
-                    total = total,
-                    isManga = isManga,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = media.displayName,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (fraction != null) {
-            Spacer(modifier = Modifier.height(4.dp))
+        Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(ExpressiveShapes.pill)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .aspectRatio(0.72f)
+                    .detailCoverPressOrigin(posterUrl, RoundedCornerShape(18.dp))
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(3.dp)
-                        .clip(ExpressiveShapes.pill)
-                        .background(MaterialTheme.colorScheme.primary)
+                // `coverTint ?: Color.Transparent` was a hole on a cold start: the rail is
+                // the first thing Home draws, its covers are a disk read (or a round trip)
+                // away, and a title whose cover carries no dominant colour had nothing
+                // behind it at all. The initials land on the first frame instead.
+                PosterPlaceholder(
+                    title = media.displayName,
+                    tint = coverTint,
+                    modifier = Modifier.matchParentSize()
                 )
+                posterUrl?.let { url ->
+                    PosterImage(
+                        url = url,
+                        // The caption below names the card; a description on the artwork
+                        // too made TalkBack read every title twice in the rail.
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                if (progressLabel != null) {
+                    ContinueProgressPill(
+                        label = progressLabel,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                    )
+                }
             }
+            Text(
+                text = media.displayName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                // Two lines are reserved on every card so a one-line title does not
+                // make its surface shorter than the one beside it.
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
+            )
         }
     }
+}
+
+/** The `Ep 12/24` capsule on a Continue card, matching the Library's badge tone. */
+@Composable
+private fun ContinueProgressPill(
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        maxLines = 1,
+        modifier = modifier
+            .clip(ExpressiveShapes.pill)
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    )
 }
 
 /**
@@ -517,136 +513,6 @@ fun NovaSequelCard(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-        }
-    }
-}
-
-/**
- * What the new Home draws while its first answer is in flight.
- *
- * The skeleton mirrors the shelf: the centred greeting, the two shortcut cards,
- * the continue rail and the rows below. A generic dashboard skeleton - a stats
- * banner, a search field, five sequel cards - described a page that no longer
- * exists and put the top bar over different geometry.
- *
- * One shimmer clock for the whole page, and no scrolling - there is nothing to
- * scroll to yet, and a skeleton that can be dragged implies content behind it.
- */
-@Composable
-fun NovaHomeSkeleton(modifier: Modifier = Modifier) {
-    val phase = rememberShimmerPhase()
-    val maxWidth = 640.dp
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("nova_home_skeleton"),
-        contentPadding = PaddingValues(top = 8.dp, bottom = mainBarClearance() + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        userScrollEnabled = false
-    ) {
-        item(key = "skeleton_greeting") {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.58f)
-                        .height(28.dp),
-                    phase = phase
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.44f)
-                        .height(24.dp),
-                    phase = phase
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .height(14.dp),
-                    phase = phase
-                )
-            }
-        }
-
-        item(key = "skeleton_shortcuts") {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    repeat(2) {
-                        ShimmerBox(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(NovaShortcutHeight),
-                            shape = RoundedCornerShape(18.dp),
-                            phase = phase
-                        )
-                    }
-                }
-                // The Other door is part of the same block, so the skeleton must
-                // reserve it too - a two-row skeleton put the Continue rail 76dp
-                // too high and it jumped down when the real content arrived.
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(NovaOtherShortcutHeight),
-                    shape = RoundedCornerShape(18.dp),
-                    phase = phase
-                )
-            }
-        }
-
-        item(key = "skeleton_rail") {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-            ) {
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.42f)
-                        .height(20.dp),
-                    phase = phase
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    repeat(3) {
-                        ShimmerBox(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(150.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            phase = phase
-                        )
-                    }
-                }
-            }
-        }
-
-        items(count = 3, key = { "skeleton_row_$it" }) {
-            ShimmerBox(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .height(104.dp),
-                shape = RoundedCornerShape(18.dp),
-                phase = phase
-            )
         }
     }
 }

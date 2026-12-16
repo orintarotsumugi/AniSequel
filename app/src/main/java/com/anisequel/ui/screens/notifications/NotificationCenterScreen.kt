@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -39,7 +38,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import com.anisequel.ui.components.refresh.AniSequelPullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -63,10 +61,8 @@ import com.anisequel.domain.notifications.NotificationSection
 import com.anisequel.domain.notifications.NotificationSectionSlice
 import com.anisequel.domain.notifications.buildNotificationSections
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.expressive.ExpressiveEmptyOrb
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
-import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.rememberShimmerPhase
@@ -793,52 +789,5 @@ private fun LoadMoreError(message: String, onRetry: () -> Unit) {
             modifier = Modifier.weight(1f)
         )
         TextButton(onClick = onRetry) { Text("Retry") }
-    }
-}
-
-@Composable
-private fun SkeletonSectionHeader(phase: State<Float>) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ShimmerBox(Modifier.width(78.dp).height(12.dp), CircleShape, phase)
-        Spacer(Modifier.width(8.dp))
-        ShimmerBox(Modifier.size(26.dp, 14.dp), CircleShape, phase)
-        Spacer(Modifier.weight(1f))
-        ShimmerBox(Modifier.width(72.dp).height(12.dp), CircleShape, phase)
-    }
-}
-
-@Composable
-private fun SkeletonCard(media: Boolean, phase: State<Float>) {
-    Surface(
-        shape = ExpressiveShapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-            ShimmerBox(
-                modifier = Modifier.size(
-                    width = if (media) 64.dp else 44.dp,
-                    height = if (media) 90.dp else 44.dp
-                ),
-                shape = if (media) RoundedCornerShape(13.dp) else CircleShape,
-                phase = phase
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShimmerBox(Modifier.fillMaxWidth(0.30f).height(9.dp), CircleShape, phase)
-                ShimmerBox(Modifier.fillMaxWidth(0.92f).height(16.dp), CircleShape, phase)
-                ShimmerBox(Modifier.fillMaxWidth(0.68f).height(12.dp), CircleShape, phase)
-                if (media) {
-                    ShimmerBox(
-                        Modifier.fillMaxWidth().height(30.dp),
-                        RoundedCornerShape(10.dp),
-                        phase
-                    )
-                }
-            }
-        }
     }
 }

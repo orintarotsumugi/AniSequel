@@ -1,0 +1,796 @@
+package com.anisequel.ui.screens.nova
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.anisequel.domain.ui.HomeSequelStyle
+import com.anisequel.domain.ui.NovaHomeSection
+import com.anisequel.ui.components.ShimmerBox
+import com.anisequel.ui.components.nova.NovaSurface
+import com.anisequel.ui.components.rememberShimmerPhase
+import com.anisequel.ui.navigation.mainBarClearance
+import com.anisequel.ui.screens.recommend.MadeForYouPlaceholders
+import com.anisequel.ui.theme.LocalHomeSequelStyle
+import com.anisequel.ui.theme.LocalMadeForYouStyle
+import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
+import com.anisequel.ui.theme.LocalShowContinueRail
+import com.anisequel.ui.theme.LocalShowRecommendationRail
+
+/**
+ * What the new Home draws while its first answer is in flight.
+ *
+ * The skeleton follows the same section order, visibility switches, selected
+ * sequel style and selected recommendation style as the loaded page. The old
+ * placeholder was a greeting with no vertical padding, two flat shortcut bars,
+ * one anonymous rail and three identical rows; when the new Continue and
+ * Arriving cards landed it described a different page and the whole shelf
+ * jumped down at once. Every block here uses the real card's shell, cover
+ * ratio, inset and caption reserve so the first answer replaces placeholders
+ * in place.
+ *
+ * One shimmer clock for the whole page, and no scrolling - there is nothing to
+ * scroll to yet, and a skeleton that can be dragged implies content behind it.
+ */
+@Composable
+fun NovaHomeSkeleton(
+    arrivingEnabled: Boolean = true,
+    arrivingCompact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val phase = rememberShimmerPhase()
+    val maxWidth = 640.dp
+    val sectionOrder = LocalNovaHomeSectionOrder.current
+    val showContinueRail = LocalShowContinueRail.current
+    val showRecommendationRail = LocalShowRecommendationRail.current
+    val sequelStyle = LocalHomeSequelStyle.current
+    val madeForYouStyle = LocalMadeForYouStyle.current
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("nova_home_skeleton"),
+        contentPadding = PaddingValues(top = 8.dp, bottom = mainBarClearance() + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        userScrollEnabled = false
+    ) {
+        item(key = "skeleton_greeting") {
+            HomeGreetingSkeleton(phase = phase, maxWidth = maxWidth)
+        }
+        item(key = "skeleton_shortcuts") {
+            HomeShortcutsSkeleton(phase = phase, maxWidth = maxWidth)
+        }
+
+        sectionOrder.forEach { section ->
+            when (section) {
+                NovaHomeSection.CONTINUE_WATCHING -> {
+                    if (showContinueRail) {
+                        item(key = "skeleton_continue") {
+                            HomeContinueSkeleton(phase = phase, maxWidth = maxWidth)
+                        }
+                    }
+                }
+
+                NovaHomeSection.ARRIVING -> {
+                    if (arrivingEnabled) {
+                        item(key = "skeleton_arriving") {
+                            HomeArrivingSkeleton(
+                                phase = phase,
+                                maxWidth = maxWidth,
+                                compact = arrivingCompact
+                            )
+                        }
+                    }
+                }
+
+                NovaHomeSection.MISSED_SEQUELS -> {
+                    item(key = "skeleton_sequels_header") {
+                        SkeletonSectionHeading(
+                            phase = phase,
+                            maxWidth = maxWidth,
+                            titleWidth = 142.dp
+                        )
+                    }
+                    item(key = "skeleton_sequels_search") {
+                        HomeSearchRowSkeleton(phase = phase, maxWidth = maxWidth)
+                    }
+                    item(key = "skeleton_sequels_filters") {
+                        HomeFilterBarSkeleton(phase = phase, maxWidth = maxWidth)
+                    }
+                    items(
+                        count = 3,
+                        key = { "skeleton_sequel_$it" }
+                    ) {
+                        HomeSequelSkeleton(
+                            phase = phase,
+                            maxWidth = maxWidth,
+                            style = sequelStyle
+                        )
+                    }
+                }
+
+                NovaHomeSection.RECOMMENDATIONS -> {
+                    if (showRecommendationRail) {
+                        item(key = "skeleton_recommendations") {
+                            HomeRecommendationsSkeleton(
+                                phase = phase,
+                                maxWidth = maxWidth,
+                                style = madeForYouStyle
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeGreetingSkeleton(phase: State<Float>, maxWidth: Dp) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.58f), 30.dp, RoundedCornerShape(8.dp))
+        Spacer(Modifier.height(4.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.44f), 26.dp, RoundedCornerShape(8.dp))
+        Spacer(Modifier.height(8.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 14.dp, RoundedCornerShape(6.dp))
+        Spacer(Modifier.height(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.62f), 14.dp, RoundedCornerShape(6.dp))
+    }
+}
+
+@Composable
+private fun HomeShortcutsSkeleton(phase: State<Float>, maxWidth: Dp) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(2) {
+                NovaSurface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(NovaShortcutHeight),
+                    tonalElevation = true
+                ) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SkeletonBar(
+                                    phase,
+                                    Modifier.size(12.dp),
+                                    12.dp,
+                                    RoundedCornerShape(50)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(5.dp))
+                                Spacer(Modifier.width(2.dp))
+                                SkeletonBar(
+                                    phase,
+                                    Modifier.size(12.dp),
+                                    12.dp,
+                                    RoundedCornerShape(50)
+                                )
+                            }
+                            SkeletonBar(
+                                phase,
+                                Modifier.fillMaxWidth(0.66f),
+                                16.dp,
+                                RoundedCornerShape(6.dp)
+                            )
+                        }
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(0.35f),
+                            shape = RectangleShape,
+                            phase = phase
+                        )
+                    }
+                }
+            }
+        }
+        NovaSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(NovaOtherShortcutHeight),
+            tonalElevation = false
+        ) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(5.dp))
+                        Spacer(Modifier.width(4.dp))
+                        SkeletonBar(
+                            phase,
+                            Modifier.size(12.dp),
+                            12.dp,
+                            RoundedCornerShape(50)
+                        )
+                    }
+                    SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(6.dp))
+                }
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(0.33f),
+                    shape = RectangleShape,
+                    phase = phase
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeContinueSkeleton(phase: State<Float>, maxWidth: Dp) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+    ) {
+        SkeletonSectionHeading(phase = phase, titleWidth = 140.dp)
+        Spacer(Modifier.height(8.dp))
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            userScrollEnabled = false
+        ) {
+            items(count = 3, key = { "skeleton_continue_card_$it" }) {
+                ContinueCardSkeleton(phase)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueCardSkeleton(phase: State<Float>) {
+    NovaSurface(
+        modifier = Modifier.width(122.dp),
+        shape = RoundedCornerShape(18.dp),
+        tonalElevation = true
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.72f)
+            ) {
+                ShimmerBox(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RectangleShape,
+                    phase = phase
+                )
+                ShimmerBox(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .size(width = 52.dp, height = 20.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    phase = phase
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
+            ) {
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 14.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(12.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 14.dp, RoundedCornerShape(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeArrivingSkeleton(
+    phase: State<Float>,
+    maxWidth: Dp,
+    compact: Boolean
+) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp)
+                .height(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SkeletonBar(phase, Modifier.width(148.dp), 16.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.width(8.dp))
+                SkeletonBar(
+                    phase,
+                    Modifier.size(width = 28.dp, height = 20.dp),
+                    20.dp,
+                    MaterialTheme.shapes.extraLarge
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SkeletonBar(phase, Modifier.width(86.dp), 12.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.width(4.dp))
+                ShimmerBox(
+                    modifier = Modifier.size(24.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    phase = phase
+                )
+            }
+        }
+        if (compact) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                repeat(3) { index ->
+                    CompactArrivingRowSkeleton(
+                        phase = phase,
+                        titleFraction = if (index % 2 == 0) 0.68f else 0.54f
+                    )
+                }
+            }
+        } else {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                userScrollEnabled = false
+            ) {
+                items(count = 3, key = { "skeleton_arriving_card_$it" }) {
+                    ArrivingCardSkeleton(phase)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArrivingCardSkeleton(phase: State<Float>) {
+    NovaSurface(
+        modifier = Modifier.width(148.dp),
+        shape = RoundedCornerShape(18.dp),
+        tonalElevation = true
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.72f)
+            ) {
+                ShimmerBox(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RectangleShape,
+                    phase = phase
+                )
+                ShimmerBox(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .size(width = 60.dp, height = 20.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    phase = phase
+                )
+                ShimmerBox(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                        .size(width = 62.dp, height = 22.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    phase = phase
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
+            ) {
+                SkeletonBar(phase, Modifier.fillMaxWidth(), 14.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(12.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 14.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(4.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 12.dp, RoundedCornerShape(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactArrivingRowSkeleton(phase: State<Float>, titleFraction: Float) {
+    NovaSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ShimmerBox(
+                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(12.dp),
+                phase = phase
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                SkeletonBar(
+                    phase,
+                    Modifier.fillMaxWidth(titleFraction),
+                    14.dp,
+                    RoundedCornerShape(6.dp)
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SkeletonBar(
+                        phase,
+                        Modifier.width(58.dp),
+                        18.dp,
+                        MaterialTheme.shapes.extraLarge
+                    )
+                    SkeletonBar(
+                        phase,
+                        Modifier.weight(1f),
+                        10.dp,
+                        RoundedCornerShape(5.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonSectionHeading(
+    phase: State<Float>,
+    maxWidth: Dp = 0.dp,
+    titleWidth: Dp
+) {
+    val widthModifier = if (maxWidth > 0.dp) {
+        Modifier.widthIn(max = maxWidth).fillMaxWidth()
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Row(
+        modifier = widthModifier
+            .padding(horizontal = 20.dp, vertical = 2.dp)
+            .height(24.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SkeletonBar(phase, Modifier.width(titleWidth), 16.dp, RoundedCornerShape(6.dp))
+        Spacer(Modifier.width(8.dp))
+        SkeletonBar(
+            phase,
+            Modifier.size(width = 26.dp, height = 20.dp),
+            20.dp,
+            MaterialTheme.shapes.extraLarge
+        )
+    }
+}
+
+@Composable
+private fun HomeSearchRowSkeleton(phase: State<Float>, maxWidth: Dp) {
+    Row(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ShimmerBox(
+            modifier = Modifier
+                .weight(1f)
+                .height(56.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            phase = phase
+        )
+        ShimmerBox(
+            modifier = Modifier.size(48.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            phase = phase
+        )
+    }
+}
+
+@Composable
+private fun HomeFilterBarSkeleton(phase: State<Float>, maxWidth: Dp) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            repeat(4) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    shape = MaterialTheme.shapes.medium,
+                    phase = phase
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSequelSkeleton(
+    phase: State<Float>,
+    maxWidth: Dp,
+    style: HomeSequelStyle
+) {
+    val modifier = Modifier
+        .widthIn(max = maxWidth)
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+    when (style) {
+        HomeSequelStyle.ROWS,
+        HomeSequelStyle.SHELF,
+        HomeSequelStyle.TICKET -> HomeSequelRowSkeleton(phase, modifier)
+
+        HomeSequelStyle.CARDS,
+        HomeSequelStyle.POLAROID -> HomeSequelPosterSkeleton(phase, modifier)
+
+        HomeSequelStyle.BANNER,
+        HomeSequelStyle.DECK,
+        HomeSequelStyle.FILMSTRIP,
+        HomeSequelStyle.SPOTLIGHT -> HomeSequelWideSkeleton(phase, modifier)
+    }
+}
+
+@Composable
+private fun HomeSequelRowSkeleton(phase: State<Float>, modifier: Modifier) {
+    NovaSurface(
+        modifier = modifier,
+        tonalElevation = true
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ShimmerBox(
+                modifier = Modifier.size(width = 62.dp, height = 92.dp),
+                shape = RoundedCornerShape(10.dp),
+                phase = phase
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(28.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SkeletonBar(
+                        phase,
+                        Modifier.fillMaxWidth(0.42f),
+                        11.dp,
+                        RoundedCornerShape(5.dp)
+                    )
+                    Spacer(Modifier.weight(1f))
+                    ShimmerBox(
+                        modifier = Modifier.size(28.dp),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        phase = phase
+                    )
+                }
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 14.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 14.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 10.dp, RoundedCornerShape(5.dp))
+                Spacer(Modifier.height(8.dp))
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    phase = phase
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSequelPosterSkeleton(phase: State<Float>, modifier: Modifier) {
+    NovaSurface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = true
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(176.dp),
+                shape = RectangleShape,
+                phase = phase
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp)
+            ) {
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.34f), 10.dp, RoundedCornerShape(5.dp))
+                Spacer(Modifier.height(8.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 16.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(8.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 10.dp, RoundedCornerShape(5.dp))
+                Spacer(Modifier.height(12.dp))
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    phase = phase
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSequelWideSkeleton(phase: State<Float>, modifier: Modifier) {
+    NovaSurface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = true
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(176.dp)
+            ) {
+                ShimmerBox(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RectangleShape,
+                    phase = phase
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(0.72f)
+                        .padding(14.dp)
+                ) {
+                    SkeletonBar(phase, Modifier.fillMaxWidth(0.36f), 10.dp, RoundedCornerShape(5.dp))
+                    Spacer(Modifier.height(8.dp))
+                    SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 18.dp, RoundedCornerShape(6.dp))
+                    Spacer(Modifier.height(8.dp))
+                    SkeletonBar(phase, Modifier.fillMaxWidth(0.62f), 18.dp, RoundedCornerShape(6.dp))
+                }
+            }
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .height(44.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                phase = phase
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeRecommendationsSkeleton(
+    phase: State<Float>,
+    maxWidth: Dp,
+    style: com.anisequel.domain.ui.MadeForYouStyle
+) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .height(48.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(6.dp))
+                Spacer(Modifier.height(4.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.58f), 11.dp, RoundedCornerShape(5.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            ShimmerBox(
+                modifier = Modifier.size(width = 82.dp, height = 32.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                phase = phase
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        MadeForYouPlaceholders(style = style, phase = phase)
+    }
+}
+
+@Composable
+private fun SkeletonBar(
+    phase: State<Float>,
+    modifier: Modifier,
+    height: Dp,
+    shape: Shape
+) {
+    ShimmerBox(
+        modifier = modifier.height(height),
+        shape = shape,
+        phase = phase
+    )
+}

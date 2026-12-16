@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +34,9 @@ import com.anisequel.domain.recommend.DatasetAnime
 import com.anisequel.domain.recommend.RecommendationResult
 import com.anisequel.domain.recommend.RecommendationText
 import com.anisequel.domain.ui.MadeForYouStyle
+import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.cards.PosterPlaceholder
+import com.anisequel.ui.components.rememberShimmerPhase
 
 /**
  * The three small shapes of the Home recommendation rail.
@@ -231,7 +234,14 @@ private fun MatchBadge(
 }
 
 @Composable
-internal fun MadeForYouPlaceholders(style: MadeForYouStyle) {
+internal fun MadeForYouPlaceholders(
+    style: MadeForYouStyle,
+    // Hoisted by Home's page skeleton so the rail shares its single clock;
+    // a standalone Loading shelf gets its own driver through the default.
+    phase: State<Float> = rememberShimmerPhase()
+) {
+    // These placeholders used to be flat colour boxes with no shimmer at all, so
+    // the recommendations looked frozen while the rest of Home waited correctly.
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 20.dp),
@@ -240,27 +250,109 @@ internal fun MadeForYouPlaceholders(style: MadeForYouStyle) {
     ) {
         items(if (style == MadeForYouStyle.ROWS) 2 else 4) {
             when (style) {
-                MadeForYouStyle.ROWS -> Box(
+                MadeForYouStyle.ROWS -> Row(
                     modifier = Modifier
                         .width(208.dp)
                         .height(84.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                )
-                MadeForYouStyle.COMPACT -> Box(
-                    modifier = Modifier
-                        .width(96.dp)
-                        .height(136.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                )
-                MadeForYouStyle.MINI -> Box(
-                    modifier = Modifier
-                        .width(72.dp)
-                        .height(102.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                )
+                        .padding(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .width(54.dp)
+                            .height(72.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        phase = phase
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.92f)
+                                .height(11.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            phase = phase
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.68f)
+                                .height(11.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            phase = phase
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.52f)
+                                .height(9.dp),
+                            shape = RoundedCornerShape(5.dp),
+                            phase = phase
+                        )
+                    }
+                }
+
+                MadeForYouStyle.COMPACT -> Column(modifier = Modifier.width(96.dp)) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .width(96.dp)
+                            .height(136.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        phase = phase
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .height(12.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        phase = phase
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.74f)
+                            .height(12.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        phase = phase
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.56f)
+                            .height(10.dp),
+                        shape = RoundedCornerShape(5.dp),
+                        phase = phase
+                    )
+                }
+
+                MadeForYouStyle.MINI -> Column(modifier = Modifier.width(72.dp)) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .width(72.dp)
+                            .height(102.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        phase = phase
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.9f)
+                            .height(10.dp),
+                        shape = RoundedCornerShape(5.dp),
+                        phase = phase
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.68f)
+                            .height(10.dp),
+                        shape = RoundedCornerShape(5.dp),
+                        phase = phase
+                    )
+                }
             }
         }
     }
