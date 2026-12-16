@@ -6643,3 +6643,51 @@ candidates, the directly listed grandparent and the omitted card.
 3.1.3, code 747, one past 3.1.2/746 in all three places, with its changelog
 block at the head of `assets/changelog.json` and `update.json` regenerated from
 it.
+
+## 3.2.2: pull to refresh wears Material's clock and shapes
+
+The refresh figures had two private inventions that disagreed with everything
+else on the screen. The spin was a 1,250ms linear loop at whatever rate each
+style picked; Material 3's `LoadingIndicator` does something more deliberate,
+and material3 1.5's own source is the specification: a spring morph step every
+650ms (`dampingRatio = 0.6`, `stiffness = 200`, `visibilityThreshold = 0.1f`),
+a 90° quarter turn wound on whenever that spring completes, and a continuous
+4,666ms global rotation underneath. `RefreshFigureMotion` now reads that clock
+for every style, and the renderer's `AnimatedRefreshFigure` is those two
+coroutines. The continuity is arithmetic: the spring progress resets to zero
+at the same instant the target angle advances 90°, so `progress * 90 + target`
+does not move across the boundary, and the global loop wraps a whole turn.
+`RefreshM3MotionTest` pins the constants and the boundary. The Morph figure
+now plays a real two-shape material loop while refreshing instead of holding
+its second pose and breathing, with step parity keeping the hand-off from the
+pull's final frame continuous. The pulse clock (breathing, the heart's beat,
+the hop) runs on two morph steps so it stays readable at Material's rotation
+pace.
+
+The second invention was the pixel family - Cat, Dog and Ball - which were the
+only figures not drawn from `MaterialShapes`, and the sun's drawn eyes and
+smile, which made a Material shape into a face. Both are removed: the pixel
+grid file is deleted, an install that had one of those stored falls back to
+Morph through the existing `fromStorage` rule, and Sunny keeps only a halo
+ring. Six more library shapes joined the picker - Clamshell, Ghost, Bun,
+Puffy, Fan and Arch - each with its own `FigureTempo` and no added marks.
+
+The Settings preview is now a real pull: the stage is `draggable`, so a finger
+on the sample list moves the actual `RefreshIndicator` through the same
+threshold the lists use, and releasing past it runs the same refreshing leg.
+The one-shot replay and the interactive drag share one `Animatable` and are
+never enabled at the same time (`autoPlaying` gates the drag). The refreshing
+leg is timed to one full quarter-turn cycle (4 × 650ms) so the auto-play ends
+where a real loop wraps.
+
+And the GIF picker finally shows the picture: `RefreshGifPreviewTile` resolves
+the selected bundled or imported GIF through `CustomRefreshGifStore` and plays
+it beside the status line, keyed on path, mtime and byte length like the pill
+does, so adding a custom GIF previews it immediately instead of only changing a
+sentence.
+
+### Version
+
+3.2.2, code 756, one past 3.2.1/755 in all three places, with its changelog
+block at the head of `assets/changelog.json` and `update.json` regenerated from
+it.
