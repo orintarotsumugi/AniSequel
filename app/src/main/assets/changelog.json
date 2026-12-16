@@ -1,6 +1,43 @@
 {
   "versions": [
     {
+      "version": "3.2.7",
+      "entries": [
+        {
+          "title": "Continue Watching cards redrawn poster-forward",
+          "detail": "Each card is now a rounded cover with the episode capsule on it, the title under the cover, a thin progress bar showing how far through the title you are, and a count line with episodes watched/total on the left and how many are left on the right. The cover carries a hairline, a soft lift and a top scrim behind the capsule, and the capsule now shows the media icon; the count line prints the bare watched/total pair so it does not repeat the capsule. Every card reserves two title lines and the same bar and count block, so the rail stays aligned even for long titles, unknown totals and completed entries."
+        },
+        {
+          "title": "Home skeleton follows every sequel style",
+          "detail": "The loading page now draws a placeholder in the shape of the chosen Missed Sequels style - a row, shelf, ticket, poster card, Polaroid, banner, deck, film strip or Spotlight - instead of collapsing nine styles into three shapes, so the first answer replaces placeholders in place."
+        },
+        {
+          "title": "Tap a friend to open their profile",
+          "detail": "The Friends on this title row now makes each friend a button. Tapping their avatar or name opens that person's profile page from the title page."
+        },
+        {
+          "title": "Continue Watching rail key fix",
+          "detail": "A rail entry is now keyed by media namespace instead of bare id, so an anime and a manga sharing an id cannot collide."
+        },
+        {
+          "title": "Home poster cards share one design",
+          "detail": "Continue Watching and Currently arriving now use the same poster-forward card: the same width, cover ratio, corner radius and two-line title reserve. Made for You posters use the shared measured cover path and corner radius too, so every poster rail on Home reads as one shelf."
+        },
+        {
+          "title": "Shimmer loading reads as a highlight in both themes",
+          "detail": "The skeleton sweep used to move toward surfaceContainerLowest, which made it a dark band in the dark theme. It now moves toward the foreground colour, so the highlight is visible in light and dark mode. The Continue and Arriving skeletons mirror the new poster-forward cards, including the progress bar and count row."
+        },
+        {
+          "title": "Continue Watching progress fixes",
+          "detail": "A rewatch that sits at its finished progress now says Rewatching instead of Done, and the progress track uses the app's capsule shape. The friend-profile callback is remembered once instead of being rebuilt on every app recomposition."
+        },
+        {
+          "title": "Refresh-rate setting follows the panel",
+          "detail": "The screen's refresh-rate reading was cached at first composition and only re-read on resume, so picking Auto or a cap could leave the resolved rate on the old mode until the app restarted. The overlay host, Device Manager and Seasonal page now share one reading that refreshes on resume and on every display change. Continue and Arriving cards also use namespace-qualified test tags, a completed entry with progress behind its total says Done instead of a remaining count, and the loading skeletons reserve the same title heights as the cards they replace."
+        }
+      ]
+    },
+    {
       "version": "3.2.6",
       "entries": [
         {

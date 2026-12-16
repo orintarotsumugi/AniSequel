@@ -29,12 +29,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.anisequel.domain.recommend.DatasetAnime
 import com.anisequel.domain.recommend.RecommendationResult
 import com.anisequel.domain.recommend.RecommendationText
 import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.ui.components.ShimmerBox
+import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.rememberShimmerPhase
 
@@ -109,7 +109,7 @@ private fun MadeForYouPosterCard(
     Column(
         modifier = Modifier
             .width(width)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("made_for_you_card")
     ) {
@@ -117,15 +117,17 @@ private fun MadeForYouPosterCard(
             modifier = Modifier
                 .width(width)
                 .height(height)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(16.dp))
         ) {
             PosterPlaceholder(title = anime.displayTitle, modifier = Modifier.fillMaxSize())
-            AsyncImage(
-                model = anime.poster(),
-                contentDescription = anime.displayTitle,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            anime.poster()?.let { url ->
+                PosterImage(
+                    url = url,
+                    contentDescription = anime.displayTitle,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             MatchBadge(
                 percentage = result.percentage,
                 modifier = Modifier
@@ -178,12 +180,14 @@ private fun MadeForYouRowCard(
                 .clip(RoundedCornerShape(10.dp))
         ) {
             PosterPlaceholder(title = anime.displayTitle, modifier = Modifier.fillMaxSize())
-            AsyncImage(
-                model = anime.poster(),
-                contentDescription = anime.displayTitle,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            anime.poster()?.let { url ->
+                PosterImage(
+                    url = url,
+                    contentDescription = anime.displayTitle,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             MatchBadge(
                 percentage = result.percentage,
                 modifier = Modifier
@@ -299,7 +303,7 @@ internal fun MadeForYouPlaceholders(
                         modifier = Modifier
                             .width(96.dp)
                             .height(136.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         phase = phase
                     )
                     Spacer(Modifier.height(5.dp))
@@ -333,7 +337,7 @@ internal fun MadeForYouPlaceholders(
                         modifier = Modifier
                             .width(72.dp)
                             .height(102.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         phase = phase
                     )
                     Spacer(Modifier.height(5.dp))
