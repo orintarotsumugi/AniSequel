@@ -221,3 +221,14 @@ data class CustomRefreshGifConfig(
 
 val LocalCustomRefreshGif = compositionLocalOf { CustomRefreshGifConfig() }
 
+/**
+ * Opens another user's profile page by AniList id and display name.
+ *
+ * Provided once at the app root so the title page's friends row can open a
+ * profile from inside its dialog window. The row used to say it could not be
+ * tapped because opening a profile would mean threading a callback through every
+ * host that draws the sheet; a local is the one wiring that reaches all of them
+ * at once. The default no-op keeps previews and demo hosts inert.
+ */
+val LocalOpenUserProfile = staticCompositionLocalOf<(Int, String) -> Unit> { { _, _ -> } }
+

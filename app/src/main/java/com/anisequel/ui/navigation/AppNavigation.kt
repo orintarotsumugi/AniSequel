@@ -85,6 +85,7 @@ import com.anisequel.ui.theme.LocalProgressBarStyle
 import com.anisequel.ui.theme.LocalSetProgressBarStyle
 import com.anisequel.ui.theme.LocalMainBarLift
 import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
+import com.anisequel.ui.theme.LocalOpenUserProfile
 import com.anisequel.ui.theme.LocalShowContinueRail
 import com.anisequel.ui.theme.LocalWatchOrderEnabled
 import com.anisequel.ui.theme.LocalSetWatchOrderEnabled
@@ -1001,6 +1002,12 @@ fun AppNavigation(
             LocalMadeForYouStyle provides interfaceSettings.madeForYouStyle,
             LocalNovaHomeSectionOrder provides interfaceSettings.novaHomeSectionOrder,
             LocalHomeSequelStyle provides interfaceSettings.homeSequelStyle,
+            // One door to a person's profile, supplied above the graph so the
+            // title page's friends row - drawn inside a dialog window - reaches
+            // the same destination as any other face in the app.
+            LocalOpenUserProfile provides { userId: Int, name: String ->
+                navController.navigateSingle(ProfileRoutes.byId(userId, name))
+            },
             LocalRecommendationServices provides recommendationServices,
             LocalMainBarLift provides animatedBarLift,
             LocalConfirmPlanningAdd provides quickAddSettings.confirmAdds,

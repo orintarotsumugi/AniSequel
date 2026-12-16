@@ -35,13 +35,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.displayName
+import com.anisequel.data.model.isManga
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterColor
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.PosterImage
@@ -69,11 +74,12 @@ import com.anisequel.ui.screens.profile.libraryProgressLabel
 /**
  * A horizontal poster rail of the entries the viewer is currently on.
  *
- * Every card is the same rounded surface with a portrait cover and a two-line
- * title reserve, so the rail reads as one shelf and the row under it lines up
- * with the other Home sections. The progress label rides on the cover's top-left
- * - the same `Ep 12/24` wording the Library uses - rather than a separate bar
- * under the title that made short titles and unknown totals ragged.
+ * Every card is a portrait cover with the `Ep 12/24` capsule on it, the title
+ * under it, then a thin progress bar and a count line (watched/total on the left,
+ * what is left on the right). The card is poster-forward like the rest of the
+ * rails instead of the old boxed surface: no outer card competes with the cover.
+ * A two-line title reserve, a fixed-width card and one bar/count block on every
+ * entry keep all cards level even when a title wraps or the total is unknown.
  */
 @Composable
 fun NovaContinueRail(
@@ -99,7 +105,9 @@ fun NovaContinueRail(
         ) {
             items(
                 items = entries,
-                key = { entry -> entry.media.id },
+                // Namespace-qualified so an anime and a manga sharing an id
+                // cannot collide on the rail's key.
+                key = { entry -> entry.media.namespaceKey },
                 contentType = { "continue_card" }
             ) { entry ->
                 NovaContinueCard(
@@ -125,11 +133,7 @@ private fun NovaContinueCard(
     modifier: Modifier = Modifier
 ) {
     val media = entry.media
-    // The same label the Library and the Settings shelf thumb print: "Ep 12/24"
-    // for a known total, "Ep 12" when the total is unannounced, and the completed
-    // fallback AniList's missing progress needs. The rail no longer invents its
-    // own `12 | 24` format or a fill bar that only existed for some cards.
-    val progressLabel = libraryProgressLabel(entry)
+    val progress = remember(entry) { continueProgressFor(entry) }
     val interactionSource = remember { MutableInteractionSource() }
     // Hex parsed once per card, not once per recomposition of the rail.
     val coverTint = remember(media.coverImage?.color) {
@@ -137,9 +141,9 @@ private fun NovaContinueCard(
     }
     val posterUrl = cardPosterUrl(media)
 
-    NovaSurface(
+    Column(
         modifier = modifier
-            .width(122.dp)
+            .width(126.dp)
             .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
             .clickable(
                 interactionSource = interactionSource,
@@ -148,56 +152,154 @@ private fun NovaContinueCard(
                 onClickLabel = "Open ${media.displayName}",
                 onClick = onOpen
             )
-            .testTag("nova_continue_card_${media.id}"),
-        shape = RoundedCornerShape(18.dp),
-        tonalElevation = true
+            .testTag("nova_continue_card_${media.id}")
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.70f)
+                .clip(RoundedCornerShape(18.dp))
+                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(18.dp))
+        ) {
+            // `coverTint ?: Color.Transparent` was a hole on a cold start: the rail is
+            // the first thing Home draws, its covers are a disk read (or a round trip)
+            // away, and a title whose cover carries no dominant colour had nothing
+            // behind it at all. The initials land on the first frame instead.
+            PosterPlaceholder(
+                title = media.displayName,
+                tint = coverTint,
+                modifier = Modifier.matchParentSize()
+            )
+            posterUrl?.let { url ->
+                PosterImage(
+                    url = url,
+                    // The caption below names the card; a description on the artwork
+                    // too made TalkBack read every title twice in the rail.
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            if (progress.label != null) {
+                ContinueProgressPill(
+                    label = progress.label,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = media.displayName,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            // Two lines are reserved on every card so a one-line title does not
+            // sit shorter than the one beside it.
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        ContinueProgressBar(fraction = progress.fraction)
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = progress.label.orEmpty(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            progress.remainingLabel?.let { remaining ->
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = remaining,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** What a Continue card prints under its cover: badge, fill fraction, what is left. */
+private data class ContinueProgress(
+    val label: String?,
+    val fraction: Float?,
+    val remainingLabel: String?
+)
+
+/**
+ * The number behind one Continue card, derived once per entry.
+ *
+ * The label keeps the Library's wording (`Ep 12/24`, `Ch 142`, the completed
+ * fallback, and the repeating percentage). The fraction and the "N left" line
+ * need both a real total and a real progress count; when AniList has not
+ * announced a total the track stays empty and no remaining count is invented.
+ */
+private fun continueProgressFor(entry: MediaListEntryItem): ContinueProgress {
+    val media = entry.media
+    val isManga = media.isManga
+    val unitTotal = (if (isManga) media.chapters else media.episodes)?.takeIf { it > 0 }
+    val finished = entry.status.equals("completed", ignoreCase = true)
+    val watched = entry.progress ?: if (finished) unitTotal else null
+    val label = libraryProgressLabel(entry)
+    if (unitTotal == null || watched == null) {
+        return ContinueProgress(label = label, fraction = null, remainingLabel = null)
+    }
+    val clamped = watched.coerceIn(0, unitTotal)
+    val remaining = unitTotal - clamped
+    val remainingLabel = when {
+        remaining > 0 -> "$remaining left"
+        else -> "Done"
+    }
+    return ContinueProgress(
+        label = label,
+        fraction = clamped.toFloat() / unitTotal.toFloat(),
+        remainingLabel = remainingLabel
+    )
+}
+
+/** The thin fill under a Continue card: watched share on a quiet track. */
+@Composable
+private fun ContinueProgressBar(fraction: Float?) {
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val fill = MaterialTheme.colorScheme.primary
+    val value = fraction?.coerceIn(0f, 1f) ?: 0f
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(RoundedCornerShape(50))
+            .background(track)
+            .then(
+                if (fraction != null) {
+                    Modifier.semantics {
+                        progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+                    }
+                } else {
+                    Modifier
+                }
+            )
+    ) {
+        if (value > 0f) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.72f)
-                    .detailCoverPressOrigin(posterUrl, RoundedCornerShape(18.dp))
-            ) {
-                // `coverTint ?: Color.Transparent` was a hole on a cold start: the rail is
-                // the first thing Home draws, its covers are a disk read (or a round trip)
-                // away, and a title whose cover carries no dominant colour had nothing
-                // behind it at all. The initials land on the first frame instead.
-                PosterPlaceholder(
-                    title = media.displayName,
-                    tint = coverTint,
-                    modifier = Modifier.matchParentSize()
-                )
-                posterUrl?.let { url ->
-                    PosterImage(
-                        url = url,
-                        // The caption below names the card; a description on the artwork
-                        // too made TalkBack read every title twice in the rail.
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                if (progressLabel != null) {
-                    ContinueProgressPill(
-                        label = progressLabel,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
-                    )
-                }
-            }
-            Text(
-                text = media.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                // Two lines are reserved on every card so a one-line title does not
-                // make its surface shorter than the one beside it.
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
+                    .fillMaxWidth(value)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(fill)
             )
         }
     }
