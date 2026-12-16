@@ -48,7 +48,8 @@ class RefreshAnimationStyleTest {
         assertEquals(
             listOf(
                 "morph", "sunny", "cookie", "flower", "clover", "heart", "gem",
-                "boom", "pixel_cat", "pixel_dog", "pixel_ball", "custom_gif"
+                "boom", "clamshell", "ghost", "bun", "puffy", "fan", "arch",
+                "custom_gif"
             ),
             RefreshAnimationStyle.entries.map { it.storageValue }
         )
@@ -57,5 +58,20 @@ class RefreshAnimationStyleTest {
         // drawing without changing its language.
         assertEquals(RefreshAnimationStyle.MORPH, RefreshAnimationStyle.DEFAULT)
         assertTrue(RefreshAnimationStyle.entries.all { it.blurb.isNotBlank() })
+    }
+
+    /**
+     * The removed pixel figures must land on the default rather than crash a
+     * stored preference. They were three of the offered styles, so an install
+     * that had picked one still has its storage string on disk.
+     */
+    @Test
+    fun `removed pixel figures fall back to the default`() {
+        listOf("pixel_cat", "pixel_dog", "pixel_ball").forEach { removed ->
+            assertEquals(
+                RefreshAnimationStyle.DEFAULT,
+                RefreshAnimationStyle.fromStorage(removed)
+            )
+        }
     }
 }

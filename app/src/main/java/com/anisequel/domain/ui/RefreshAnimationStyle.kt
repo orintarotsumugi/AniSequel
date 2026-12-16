@@ -5,14 +5,23 @@ package com.anisequel.domain.ui
  *
  * One choice rather than a per-screen one: a list that rolls a cookie into
  * place and the next list that spins an arrow would read as two apps sharing
- * a launcher, and the reader chose a feel for the app, not for a page. The
- * eight expressive shapes are drawn from the same Material shape library the
- * empty-state orb morphs between - morph, sunny, cookie, flower, clover,
- * heart, gem and boom - and each has its own motion in `FigureTempo`, so two
- * of them are never the same picture with a different outline; the three
- * pixel characters are original grids drawn on a Canvas (see
- * `RefreshAnimationRenderer`) - no franchise artwork, no bundled bitmaps a
- * density bucket could crush.
+ * a launcher, and the reader chose a feel for the app, not for a page. Every
+ * figure is a silhouette from Material 3's own shape set (`MaterialShapes`),
+ * drawn through the same `writeSilhouette` the empty-state orb uses - morph,
+ * sunny, cookie, flower, clover, heart, gem, boom, clamshell, ghost, bun,
+ * puffy, fan and arch - and each has its own motion in `FigureTempo`, so two
+ * of them are never the same picture with a different outline.
+ *
+ * The three pixel characters (cat, dog, ball) are gone: they were the only
+ * figures not built from the Material shape library, and the request was to
+ * dress every choice in Material's shapes. Existing installs that had one
+ * stored fall back to [DEFAULT] through `fromStorage`, which is the same
+ * forward-compatibility rule every other value follows.
+ *
+ * The refreshing motion is Material 3's loading-indicator motion rather than a
+ * private loop: a morph step every 650ms with a low-damping spring, a quarter
+ * turn wound on at each step, and a slow global rotation underneath - see
+ * `RefreshFigureMotion`.
  *
  * Stored by [storageValue] rather than ordinal, for the same reason every
  * other interface enum is: reordering the entries must not silently change
@@ -28,14 +37,15 @@ enum class RefreshAnimationStyle(
     MORPH(
         storageValue = "morph",
         displayName = "Morph",
-        blurb = "The shape melts from one expressive silhouette into the next " +
-            "as you pull, and settles back when the refresh lands."
+        blurb = "Material's own loading-indicator shapes melt from one " +
+            "silhouette into the next as you pull and keep morphing while the " +
+            "page refreshes."
     ),
     SUNNY(
         storageValue = "sunny",
         displayName = "Sunny",
-        blurb = "A little sun-face turns with your pull and keeps glowing " +
-            "while the page refreshes."
+        blurb = "A little sun turns with your pull and keeps turning while the " +
+            "page refreshes."
     ),
     COOKIE(
         storageValue = "cookie",
@@ -71,25 +81,43 @@ enum class RefreshAnimationStyle(
         storageValue = "boom",
         displayName = "Boom",
         blurb = "A soft burst that turns with the pull and flashes its rays " +
-            "white while the page refreshes."
+            "while the page refreshes."
     ),
-    PIXEL_CAT(
-        storageValue = "pixel_cat",
-        displayName = "Pixel Cat",
-        blurb = "An original pixel cat watches the pull and blinks happily " +
-            "while your lists refresh."
+    CLAMSHELL(
+        storageValue = "clamshell",
+        displayName = "Clamshell",
+        blurb = "A fan-shell shape opens with the pull and turns through the " +
+            "refresh."
     ),
-    PIXEL_DOG(
-        storageValue = "pixel_dog",
-        displayName = "Pixel Dog",
-        blurb = "An original pixel pup trots in with the pull, ears bouncing " +
-            "until the refresh lands."
+    GHOST(
+        storageValue = "ghost",
+        displayName = "Ghost",
+        blurb = "A friendly ghost silhouette floats up with the pull and " +
+            "bobs while the page refreshes."
     ),
-    PIXEL_BALL(
-        storageValue = "pixel_ball",
-        displayName = "Pixel Ball",
-        blurb = "A hand-drawn collectible ball with its own colours - an " +
-            "original design, not borrowed artwork."
+    BUN(
+        storageValue = "bun",
+        displayName = "Bun",
+        blurb = "A soft bun rolls in with the pull and kneads its way through " +
+            "the refresh."
+    ),
+    PUFFY(
+        storageValue = "puffy",
+        displayName = "Puffy",
+        blurb = "A puffy cloud puff breathes open with the pull and pulses " +
+            "while the page refreshes."
+    ),
+    FAN(
+        storageValue = "fan",
+        displayName = "Fan",
+        blurb = "A folding fan shape sweeps open as you pull and turns through " +
+            "the refresh."
+    ),
+    ARCH(
+        storageValue = "arch",
+        displayName = "Arch",
+        blurb = "A rounded arch rises with your pull and sways through the " +
+            "refresh."
     ),
     CUSTOM_GIF(
         storageValue = "custom_gif",
