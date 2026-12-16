@@ -27,6 +27,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -480,73 +481,126 @@ private fun LibraryPosterSkeleton(
 ) {
     val large = viewMode == LibraryViewMode.CARDS || hero || viewMode.usesWideStill
     val compact = viewMode == LibraryViewMode.COMPACT || viewMode == LibraryViewMode.SHELF
-    val aspect = when {
-        hero -> MOSAIC_HERO_ASPECT
-        viewMode.usesWideStill -> SPOTLIGHT_ASPECT
-        else -> cardCoverAspect(if (large) 0.74f else 0.68f, design)
-    }
+    val aspect = posterAspect(viewMode, design, large, hero)
     val coverShape = RoundedCornerShape(if (compact) 12.dp else 16.dp)
     Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(aspect)
-        ) {
-            ShimmerBox(
-                modifier = Modifier.fillMaxSize(),
-                shape = coverShape,
-                phase = phase
-            )
-            ShimmerBox(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(5.dp)
-                    .size(width = 38.dp, height = 18.dp),
-                shape = ExpressiveShapes.pill,
-                phase = phase
-            )
-        }
+        LibraryPosterCoverSkeleton(
+            phase = phase,
+            aspect = aspect,
+            coverShape = coverShape
+        )
         if (showCaptions) {
-            Spacer(Modifier.height(5.dp))
-            if (design.showTitles) {
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(if (index % 3 == 0) 0.84f else 0.66f)
-                        .height(if (large) 14.dp else 12.dp),
-                    shape = RoundedCornerShape(6.dp),
-                    phase = phase
-                )
-                if (!titleAnimates) {
-                    Spacer(Modifier.height(4.dp))
-                    ShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(0.58f)
-                            .height(if (large) 14.dp else 12.dp),
-                        shape = RoundedCornerShape(6.dp),
-                        phase = phase
-                    )
-                }
-            }
-            if (design.showScores) {
-                if (design.showTitles) Spacer(Modifier.height(2.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .width(42.dp)
-                        .height(10.dp),
-                    shape = RoundedCornerShape(5.dp),
-                    phase = phase
-                )
-            }
-            if (large) {
-                Spacer(Modifier.height(3.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.54f)
-                        .height(10.dp),
-                    shape = RoundedCornerShape(5.dp),
-                    phase = phase
-                )
-            }
+            LibraryPosterCaptionSkeleton(
+                phase = phase,
+                design = design,
+                large = large,
+                titleAnimates = titleAnimates,
+                index = index
+            )
         }
+    }
+}
+
+private fun posterAspect(
+    viewMode: LibraryViewMode,
+    design: CardDesign,
+    large: Boolean,
+    hero: Boolean
+): Float = when {
+    hero -> MOSAIC_HERO_ASPECT
+    viewMode.usesWideStill -> SPOTLIGHT_ASPECT
+    else -> cardCoverAspect(if (large) 0.74f else 0.68f, design)
+}
+
+@Composable
+private fun LibraryPosterCoverSkeleton(
+    phase: State<Float>,
+    aspect: Float,
+    coverShape: Shape
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(aspect)
+    ) {
+        ShimmerBox(
+            modifier = Modifier.fillMaxSize(),
+            shape = coverShape,
+            phase = phase
+        )
+        ShimmerBox(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(5.dp)
+                .size(width = 38.dp, height = 18.dp),
+            shape = ExpressiveShapes.pill,
+            phase = phase
+        )
+    }
+}
+
+@Composable
+private fun LibraryPosterCaptionSkeleton(
+    phase: State<Float>,
+    design: CardDesign,
+    large: Boolean,
+    titleAnimates: Boolean,
+    index: Int
+) {
+    Spacer(Modifier.height(5.dp))
+    if (design.showTitles) {
+        LibraryPosterTitleSkeleton(
+            phase = phase,
+            large = large,
+            titleAnimates = titleAnimates,
+            index = index
+        )
+    }
+    if (design.showScores) {
+        if (design.showTitles) Spacer(Modifier.height(2.dp))
+        ShimmerBox(
+            modifier = Modifier
+                .width(42.dp)
+                .height(10.dp),
+            shape = RoundedCornerShape(5.dp),
+            phase = phase
+        )
+    }
+    if (large) {
+        Spacer(Modifier.height(3.dp))
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth(0.54f)
+                .height(10.dp),
+            shape = RoundedCornerShape(5.dp),
+            phase = phase
+        )
+    }
+}
+
+@Composable
+private fun LibraryPosterTitleSkeleton(
+    phase: State<Float>,
+    large: Boolean,
+    titleAnimates: Boolean,
+    index: Int
+) {
+    val titleHeight = if (large) 14.dp else 12.dp
+    ShimmerBox(
+        modifier = Modifier
+            .fillMaxWidth(if (index % 3 == 0) 0.84f else 0.66f)
+            .height(titleHeight),
+        shape = RoundedCornerShape(6.dp),
+        phase = phase
+    )
+    if (!titleAnimates) {
+        Spacer(Modifier.height(4.dp))
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth(0.58f)
+                .height(titleHeight),
+            shape = RoundedCornerShape(6.dp),
+            phase = phase
+        )
     }
 }

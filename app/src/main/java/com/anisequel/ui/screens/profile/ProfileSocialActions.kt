@@ -1,6 +1,5 @@
 package com.anisequel.ui.screens.profile
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -325,7 +324,7 @@ private fun ProfilePlusSheet(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(12.dp))
-            PlusSheetRow(
+            SheetActionRow(
                 icon = AppVectorIcons.ProfileMessages,
                 title = "Message $username",
                 description = "Start a conversation - choose private or public before sending.",
@@ -335,7 +334,7 @@ private fun ProfilePlusSheet(
                     dismissAfterAction()
                 }
             )
-            PlusSheetRow(
+            SheetActionRow(
                 icon = if (isFollowing) {
                     AppVectorIcons.FollowingPerson
                 } else {
@@ -366,42 +365,3 @@ private fun ProfilePlusSheet(
     }
 }
 
-/** One executable option in the plus sheet: glyph, title, consequence, tap. */
-@Composable
-private fun PlusSheetRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    description: String,
-    tag: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp)
-            .testTag(tag),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.width(14.dp))
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
