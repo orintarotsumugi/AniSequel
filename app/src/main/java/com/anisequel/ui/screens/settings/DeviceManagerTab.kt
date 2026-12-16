@@ -30,7 +30,7 @@ import com.anisequel.domain.seasonal.seasonalFrameHz
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.components.seasonal.detectSeasonalQualityTier
-import com.anisequel.ui.components.seasonal.detectSeasonalScreen
+import com.anisequel.ui.components.seasonal.rememberSeasonalScreen
 import kotlinx.coroutines.launch
 
 /**
@@ -87,14 +87,14 @@ fun DeviceManagerTab(
     )
     val ceiling by devicePreferences.ceiling.collectAsStateWithLifecycle()
 
-    // Re-read on resume, the same way the card did on the Seasonal page: a reader
-    // who unlocks a higher refresh rate in the system settings should find the pill
-    // waiting on the way back in, and the cache figure only moves with downloads.
+    // Re-read on resume and on every display change, the same way the Seasonal
+    // page does: a reader who unlocks a higher refresh rate in the system settings
+    // should find the pill waiting on the way back in, and a mode change while the
+    // app is open must not leave the resolved rate on the old reading.
     val resumed = rememberIsResumed()
-    var screen by remember { mutableStateOf(detectSeasonalScreen(context)) }
+    val screen = rememberSeasonalScreen()
     var usedBytes by remember { mutableStateOf(context.coverCacheBytes()) }
     LaunchedEffect(resumed) {
-        screen = detectSeasonalScreen(context)
         usedBytes = context.coverCacheBytes()
     }
 

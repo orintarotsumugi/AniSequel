@@ -330,9 +330,9 @@ private fun ContinueCardSkeleton(phase: State<Float>) {
             )
         }
         Spacer(Modifier.height(7.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 12.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 14.dp, RoundedCornerShape(6.dp))
         Spacer(Modifier.height(8.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 12.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 14.dp, RoundedCornerShape(6.dp))
         Spacer(Modifier.height(12.dp))
         SkeletonBar(phase, Modifier.fillMaxWidth(), 4.dp, RoundedCornerShape(50))
         Spacer(Modifier.height(8.dp))
@@ -341,7 +341,7 @@ private fun ContinueCardSkeleton(phase: State<Float>) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(5.dp))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
             SkeletonBar(phase, Modifier.width(30.dp), 10.dp, RoundedCornerShape(5.dp))
         }
     }
@@ -449,11 +449,12 @@ private fun ArrivingCardSkeleton(phase: State<Float>) {
             )
         }
         Spacer(Modifier.height(7.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 12.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 16.dp, RoundedCornerShape(6.dp))
         Spacer(Modifier.height(8.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 12.dp, RoundedCornerShape(6.dp))
-        Spacer(Modifier.height(8.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 10.dp, RoundedCornerShape(5.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 16.dp, RoundedCornerShape(6.dp))
+        Spacer(Modifier.height(4.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 12.dp, RoundedCornerShape(5.dp))
+        Spacer(Modifier.height(4.dp))
     }
 }
 

@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +62,7 @@ import com.anisequel.ui.components.rememberIsResumed
 import com.anisequel.ui.components.seasonal.SeasonalEffectGlyph
 import com.anisequel.ui.components.seasonal.SeasonalParticleLayer
 import com.anisequel.ui.components.seasonal.detectSeasonalQualityTier
-import com.anisequel.ui.components.seasonal.detectSeasonalScreen
+import com.anisequel.ui.components.seasonal.rememberSeasonalScreen
 import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -111,16 +110,12 @@ fun SeasonalSettingsTab(
         settings.quality.resolve(detected)
     }
 
-    // The panel's own numbers, re-read when the app comes back to the foreground.
-    // A reader who goes to the system display settings to unlock 120 Hz and returns
+    // The panel's own numbers, re-read on resume and on every display change. A
+    // reader who goes to the system display settings to unlock 120 Hz and returns
     // should find the preview pacing itself at the rate the panel reports now - a
     // value taken once at first composition would keep it hidden until the app
-    // restarted.
-    val resumed = rememberIsResumed()
-    var screen by remember { mutableStateOf(detectSeasonalScreen(context)) }
-    LaunchedEffect(resumed) {
-        screen = detectSeasonalScreen(context)
-    }
+    // restarted, and a mode change while the app is open would leave it stale.
+    val screen = rememberSeasonalScreen()
     val previewFrameHz = seasonalFrameHz(
         rate = settings.frameRate,
         deviceHz = screen.peakHz()
