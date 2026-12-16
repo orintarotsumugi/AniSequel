@@ -1,6 +1,7 @@
 package com.anisequel.ui.screens.nova
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -152,13 +156,23 @@ private fun NovaContinueCard(
                 onClickLabel = "Open ${media.displayName}",
                 onClick = onOpen
             )
-            .testTag("nova_continue_card_${media.id}")
+            .testTag("nova_continue_card_${media.namespaceKey}")
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.70f)
+                // A hairline and a soft lift keep the cover from dissolving into
+                // the page on either palette, the same edge the Nova surfaces
+                // carry. The shadow is drawn outside the clip so the rounded
+                // corners cast it rather than a square.
+                .shadow(2.dp, RoundedCornerShape(16.dp), clip = false)
                 .clip(RoundedCornerShape(16.dp))
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(16.dp)
+                )
                 .detailCoverPressOrigin(posterUrl, RoundedCornerShape(16.dp))
         ) {
             // `coverTint ?: Color.Transparent` was a hole on a cold start: the rail is
@@ -180,9 +194,22 @@ private fun NovaContinueCard(
                     modifier = Modifier.fillMaxSize()
                 )
             }
+            // A short top scrim gives the episode capsule a quiet bed over bright
+            // artwork; the capsule itself stays the Library's primaryContainer tone.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent)
+                        )
+                    )
+            )
             if (progress.label != null) {
                 ContinueProgressPill(
                     label = progress.label,
+                    isManga = media.isManga,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp)
@@ -212,7 +239,7 @@ private fun NovaContinueCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = progress.label.orEmpty(),
+                text = progress.countLabel.orEmpty(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -233,9 +260,10 @@ private fun NovaContinueCard(
     }
 }
 
-/** What a Continue card prints under its cover: badge, fill fraction, what is left. */
+/** What a Continue card prints under its cover: badge, count, fill fraction, what is left. */
 private data class ContinueProgress(
     val label: String?,
+    val countLabel: String?,
     val fraction: Float?,
     val remainingLabel: String?
 )
@@ -244,7 +272,9 @@ private data class ContinueProgress(
  * The number behind one Continue card, derived once per entry.
  *
  * The label keeps the Library's wording (`Ep 12/24`, `Ch 142`, the completed
- * fallback, and the repeating percentage). The fraction and the "N left" line
+ * fallback, and the repeating percentage). The count line below the cover is
+ * the bare watched/total pair so the capsule on the artwork and the line under
+ * it do not say the same sentence twice. The fraction and the "N left" line
  * need both a real total and a real progress count; when AniList has not
  * announced a total the track stays empty and no remaining count is invented.
  */
@@ -255,10 +285,24 @@ private fun continueProgressFor(entry: MediaListEntryItem): ContinueProgress {
     val finished = entry.status.equals("completed", ignoreCase = true)
     val watched = entry.progress ?: if (finished) unitTotal else null
     val label = libraryProgressLabel(entry)
-    if (unitTotal == null || watched == null) {
-        return ContinueProgress(label = label, fraction = null, remainingLabel = null)
+    if (watched == null) {
+        return ContinueProgress(
+            label = label,
+            countLabel = null,
+            fraction = null,
+            remainingLabel = null
+        )
     }
-    val clamped = watched.coerceIn(0, unitTotal)
+    val clamped = unitTotal?.let { watched.coerceIn(0, it) }
+    val countLabel = if (clamped != null) "$clamped/$unitTotal" else watched.toString()
+    if (unitTotal == null || clamped == null) {
+        return ContinueProgress(
+            label = label,
+            countLabel = countLabel,
+            fraction = null,
+            remainingLabel = null
+        )
+    }
     val remaining = unitTotal - clamped
     val repeating = entry.status.equals("repeating", ignoreCase = true)
     val remainingLabel = when {
@@ -271,6 +315,7 @@ private fun continueProgressFor(entry: MediaListEntryItem): ContinueProgress {
     }
     return ContinueProgress(
         label = label,
+        countLabel = countLabel,
         fraction = clamped.toFloat() / unitTotal.toFloat(),
         remainingLabel = remainingLabel
     )
@@ -314,6 +359,7 @@ private fun ContinueProgressBar(fraction: Float?) {
 @Composable
 private fun ContinueProgressPill(
     label: String,
+    isManga: Boolean,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -321,14 +367,25 @@ private fun ContinueProgressPill(
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
         modifier = modifier
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isManga) AppVectorIcons.SourceBook else AppVectorIcons.Play,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(11.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1
+            )
+        }
     }
 }
 

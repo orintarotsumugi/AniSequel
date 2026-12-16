@@ -411,8 +411,8 @@ internal fun NovaSequelTicket(
     }
 }
 
-/** Width of the torn-off end of a [NovaSequelTicket]. */
-private val TicketStubWidth = 56.dp
+/** Width of the torn-off end of a [NovaSequelTicket]. Shared with the Home skeleton. */
+internal val TicketStubWidth = 56.dp
 
 /** The small tilts a print is pinned at. Indexed by the sequel so it never jitters. */
 private val PolaroidTilts = listOf(-1.4f, 0.9f, -0.6f)
@@ -702,8 +702,8 @@ internal fun NovaSequelDeck(
     }
 }
 
-/** Width of one sprocket gutter of a [NovaSequelFilmstrip]. */
-private val FilmSprocketWidth = 14.dp
+/** Width of one sprocket gutter of a [NovaSequelFilmstrip]. Shared with the Home skeleton. */
+internal val FilmSprocketWidth = 14.dp
 
 /**
  * A missed sequel drawn as one frame of a film strip.

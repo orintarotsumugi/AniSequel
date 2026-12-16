@@ -5,7 +5,11 @@
       "entries": [
         {
           "title": "Continue Watching cards redrawn poster-forward",
-          "detail": "Each card is now a rounded cover with the episode capsule on it, the title under the cover, a thin progress bar showing how far through the title you are, and a count line with episodes watched/total on the left and how many are left on the right. Every card reserves two title lines and the same bar and count block, so the rail stays aligned even for long titles, unknown totals and completed entries. The skeleton matches the new card."
+          "detail": "Each card is now a rounded cover with the episode capsule on it, the title under the cover, a thin progress bar showing how far through the title you are, and a count line with episodes watched/total on the left and how many are left on the right. The cover carries a hairline, a soft lift and a top scrim behind the capsule, and the capsule now shows the media icon; the count line prints the bare watched/total pair so it does not repeat the capsule. Every card reserves two title lines and the same bar and count block, so the rail stays aligned even for long titles, unknown totals and completed entries."
+        },
+        {
+          "title": "Home skeleton follows every sequel style",
+          "detail": "The loading page now draws a placeholder in the shape of the chosen Missed Sequels style - a row, shelf, ticket, poster card, Polaroid, banner, deck, film strip or Spotlight - instead of collapsing nine styles into three shapes, so the first answer replaces placeholders in place."
         },
         {
           "title": "Tap a friend to open their profile",
