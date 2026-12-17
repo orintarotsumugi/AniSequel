@@ -95,7 +95,6 @@ internal fun TypeDisplayTab(
                     sections = TypeSection.entries,
                     onOpen = onOpen
                 )
-                Spacer(modifier = Modifier.height(24.dp))
             }
         },
         body = { section ->

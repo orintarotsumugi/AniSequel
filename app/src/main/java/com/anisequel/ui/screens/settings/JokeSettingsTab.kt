@@ -187,7 +187,6 @@ internal fun JokeSettingsTab(
                     onOpen = onOpen
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
             }
         },
         body = { section ->
@@ -212,27 +211,21 @@ internal fun JokeSettingsTab(
                         }
                     )
                     PersonaCard(settings = settings, scope = scope, preferences = jokePreferences)
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 JokeSection.TEXT_EFFECT -> SettingsScrollColumn {
                     TextEffectCard(settings = settings, scope = scope, preferences = jokePreferences)
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 JokeSection.PACE -> SettingsScrollColumn {
                     PaceCard(settings = settings, scope = scope, preferences = jokePreferences)
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 JokeSection.PLACEMENT -> SettingsScrollColumn {
                     PlacementCard(settings = settings, scope = scope, preferences = jokePreferences)
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 JokeSection.MOMENTS -> SettingsScrollColumn {
                     MomentsCard(settings = settings, scope = scope, preferences = jokePreferences)
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 JokeSection.TONES -> SettingsScrollColumn {
                     TonesCard(settings = settings, scope = scope, preferences = jokePreferences)
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 JokeSection.SAVED -> SettingsScrollColumn {
                     JokeFavouritesCard(
@@ -241,7 +234,6 @@ internal fun JokeSettingsTab(
                         onRemove = { line -> scope.launch { jokePreferences.toggleFavourite(line) } },
                         onClear = { scope.launch { jokePreferences.clearFavourites() } }
                     )
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }
@@ -295,7 +287,7 @@ internal fun JokePillPreview(
     // reader turned off is previewing a pool that cannot speak. Keyed on the
     // tone set for the same reason the live host redraws from it.
     val sampleLine = remember(settings.activeTones) {
-        AppJokes.poolFor(settings.activeTones).firstOrNull()?.text
+        AppJokes.poolFor(settings.activeTones).randomOrNull()?.text
             ?: "A backlog is a load-bearing word."
     }
     Box(
@@ -461,8 +453,10 @@ private fun TextEffectCard(
                 // the one sample that would throw on an empty pool.
                 key(replay, settings.activeTones) {
                     JokeLineText(
-                        line = AppJokes.poolFor(settings.activeTones).firstOrNull()?.text
-                            ?: "A backlog is a load-bearing word.",
+                        line = remember(replay, settings.activeTones) {
+                            AppJokes.poolFor(settings.activeTones).randomOrNull()?.text
+                                ?: "A backlog is a load-bearing word."
+                        },
                         effect = settings.textEffect,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -911,5 +905,4 @@ private fun PreviewAndReset(
         }
     }
 
-    Spacer(modifier = Modifier.height(24.dp))
 }

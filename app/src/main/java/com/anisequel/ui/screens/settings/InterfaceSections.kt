@@ -163,7 +163,6 @@ internal fun InterfaceLayoutSection(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -218,7 +217,6 @@ internal fun InterfaceSequelSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -313,7 +311,6 @@ internal fun InterfaceLibrarySection(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -451,7 +448,6 @@ internal fun CardShapeSection(
                 }
             }
         )
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -514,7 +510,6 @@ internal fun CardTextSection(
             },
             onCommit = commit
         )
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -580,7 +575,6 @@ internal fun CardPosterSection(
                 scope.launch { interfacePreferences.setCardDesign(updated) }
             }
         )
-        Spacer(modifier = Modifier.height(24.dp))
     }
 
     val switch = pendingPosterSwitch

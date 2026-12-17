@@ -14,6 +14,10 @@
         {
           "title": "Settings buttons use Material 3 Expressive",
           "detail": "Every Settings action now uses the Material 3 Expressive button overloads with shape morphs, including the shared filled, tonal, outlined and text variants, dialog actions, preview buttons and icon buttons. The 48dp touch floor and existing test tags are unchanged."
+        },
+        {
+          "title": "More jokes and cleaner Settings previews",
+          "detail": "The joke pool gains new lines across every tone and golden register, and the Settings previews now fill their widest frames with the reader's own covers instead of leaving the fourth and later slots empty. The Library preview uses the real filter labels, the real list rows and the card design's cover proportions, and trailing blank space at the bottom of Settings pages is gone."
         }
       ]
     },

@@ -581,7 +581,7 @@ fun SettingsScrollColumn(
                 .widthIn(max = MaxSettingsContentWidth)
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp)
-                .padding(top = 12.dp, bottom = 32.dp),
+                .padding(top = 12.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
             content = content
         )

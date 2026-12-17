@@ -140,7 +140,6 @@ internal fun LibrarySettingsTab(
                 LibraryViewCard(libraryPreferences)
                 ListRefreshCard(refreshIntervalPreferences)
                 ArrivingSectionCard(arrivingPreferences)
-                Spacer(modifier = Modifier.height(24.dp))
             }
         },
         body = { section ->
@@ -151,7 +150,6 @@ internal fun LibrarySettingsTab(
                     TopBarSectionCard(mainTabPreferences)
                     BottomBarSectionCard(mainTabPreferences)
                     SearchPageSectionCard(mainTabPreferences)
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }

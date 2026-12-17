@@ -44,11 +44,11 @@ class PreviewCoverSamplingTest {
 
     @Test
     fun `sample entries fill the widest frame without repeating`() {
-        val slots = (0..5).map { previewEntry(emptyList(), it) }
+        val slots = (0..9).map { previewEntry(emptyList(), it) }
         assertTrue(slots.all { it != null })
         val ids = slots.filterNotNull().map { it.media.id }
-        assertEquals(6, ids.distinct().size)
-        assertNull(previewEntry(emptyList(), 6))
+        assertEquals(10, ids.distinct().size)
+        assertNull(previewEntry(emptyList(), 10))
     }
 
     @Test

@@ -333,7 +333,6 @@ private fun InterfaceHub(
             onOpen = onOpen
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -400,7 +399,6 @@ private fun InterfaceSectionBody(
                 settings = themeSettings,
                 scope = scope
             )
-            Spacer(modifier = Modifier.height(24.dp))
         }
         InterfaceSection.PULL_TO_REFRESH -> SettingsScrollColumn {
             RefreshAnimationSection(
@@ -409,11 +407,9 @@ private fun InterfaceSectionBody(
                 settings = themeSettings,
                 scope = scope
             )
-            Spacer(modifier = Modifier.height(24.dp))
         }
         InterfaceSection.GESTURES -> SettingsScrollColumn {
             QuickAddSectionCard(quickAddPreferences = quickAddPreferences)
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }

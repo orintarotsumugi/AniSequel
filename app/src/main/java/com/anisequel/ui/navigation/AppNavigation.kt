@@ -740,7 +740,7 @@ fun AppNavigation(
     // destination, so `rememberIsResumed` flips only when the Activity does.
     val appResumed = rememberIsResumed()
 
-    // The three dashboard values the Library and Settings graphs read.
+    // The dashboard values the Library and Settings graphs read.
     //
     // They used to be handed the whole state instead, which put a read of it in
     // the root composition: every publish - including one per keystroke in the
@@ -758,10 +758,10 @@ fun AppNavigation(
         derivedStateOf { (dashboardState as? DashboardUiState.Success)?.totalMissedCount }
     }
 
-    // The three entries Settings' card preview draws. Derived for the same reason
+    // The entries Settings' card preview draws. Derived for the same reason
     // as the counts above: `uiState` is replaced on every recompute, and a plain
     // read here would subscribe the app root to all of them to discover that the
-    // same three covers are still on screen. `cardPreviewEntries` is memoised on
+    // same covers are still on screen. `cardPreviewEntries` is memoised on
     // the collection, so this only changes when the library actually changes.
     val cardPreview by remember(dashboardFlow) {
         derivedStateOf { (dashboardState as? DashboardUiState.Success)?.cardPreview.orEmpty() }
