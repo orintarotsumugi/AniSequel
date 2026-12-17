@@ -1,25 +1,26 @@
 package com.anisequel.ui.screens.settings
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonShapes
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButtonShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -27,7 +28,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.theme.AniSequelTheme
@@ -46,6 +46,36 @@ enum class SettingsButtonVariant {
     /** Tertiary: a link out, or something easily repeated. */
     Text
 }
+
+/**
+ * The M3 Expressive shape pair every Settings button morphs between.
+ *
+ * The expressive Button overloads own the shape animation; this only names the
+ * two endpoints so the settings family keeps the app's large-corner rest and
+ * capsule press instead of M3's default pill-to-small-corner pair.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun settingsButtonShapes(): ButtonShapes =
+    ButtonDefaults.shapes(
+        shape = ExpressiveShapes.large,
+        pressedShape = ExpressiveShapes.pill
+    )
+
+/** Smaller preview buttons keep the same press morph at the small corner. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun settingsSmallButtonShapes(): ButtonShapes =
+    ButtonDefaults.shapes(
+        shape = ExpressiveShapes.small,
+        pressedShape = ExpressiveShapes.pill
+    )
+
+/** M3 Expressive icon-button shape morph for Settings' icon actions. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun settingsIconButtonShapes(): IconButtonShapes =
+    IconButtonDefaults.shapes()
 
 /**
  * The button every Settings action is drawn with.
@@ -67,6 +97,7 @@ enum class SettingsButtonVariant {
  * `ExpressivePrimaryButton` already uses - so a settings action and a card
  * action now read as one control family across the app.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsButton(
     text: String,
@@ -101,20 +132,15 @@ fun SettingsButton(
     // control down on the first pointer-down and holds it for the whole of a
     // scroll. One source for all four variants, since only one is ever drawn.
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    // The same Material 3 Expressive press morph the primary button uses: a
-    // rounded rectangle at rest that rounds into a capsule under the finger.
-    // Driven from the button's own interaction source, not a pointer loop.
-    val cornerRadius by animateDpAsState(
-        targetValue = if (pressed) {
-            ExpressiveShapes.PillCorner
-        } else {
-            ExpressiveShapes.LargeCorner
-        },
-        animationSpec = ExpressiveMotion.FastSpatialDp,
-        label = "settings_button_corner_radius"
+    // M3 Expressive's own Button overloads animate the shape morph from the
+    // interaction source; the app only names the two endpoints. This replaced a
+    // hand-rolled `animateDpAsState` corner radius, which duplicated the
+    // library's morph and could drift from its motion tokens.
+    val shapes = settingsButtonShapes()
+    val contentPadding = ButtonDefaults.contentPaddingFor(
+        buttonHeight = 48.dp,
+        hasStartIcon = icon != null
     )
-    val shape = RoundedCornerShape(cornerRadius)
     val baseModifier = modifier
         .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
         .then(heightModifier)
@@ -160,27 +186,29 @@ fun SettingsButton(
             onClick = onClick,
             enabled = enabled,
             modifier = baseModifier,
-            interactionSource = interactionSource,
-            shape = shape,
+            shapes = shapes,
             colors = ButtonDefaults.buttonColors(
                 disabledContainerColor = disabledContainer,
                 disabledContentColor = disabledContent
             ),
+            contentPadding = contentPadding,
+            interactionSource = interactionSource,
             content = label
         )
 
-        SettingsButtonVariant.Tonal -> Button(
+        SettingsButtonVariant.Tonal -> FilledTonalButton(
             onClick = onClick,
             enabled = enabled,
             modifier = baseModifier,
-            interactionSource = interactionSource,
-            shape = shape,
-            colors = ButtonDefaults.buttonColors(
+            shapes = shapes,
+            colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 disabledContainerColor = disabledContainer,
                 disabledContentColor = disabledContent
             ),
+            contentPadding = contentPadding,
+            interactionSource = interactionSource,
             content = label
         )
 
@@ -188,8 +216,7 @@ fun SettingsButton(
             onClick = onClick,
             enabled = enabled,
             modifier = baseModifier,
-            interactionSource = interactionSource,
-            shape = shape,
+            shapes = shapes,
             // The boundary rung, not M3's `outlineVariant` border: on the
             // `surfaceContainerLow` cards these buttons sit in, the plain
             // outline measured ~1.4:1 and the button's edge vanished - the
@@ -200,6 +227,8 @@ fun SettingsButton(
             colors = ButtonDefaults.outlinedButtonColors(
                 disabledContentColor = disabledContent
             ),
+            contentPadding = contentPadding,
+            interactionSource = interactionSource,
             content = label
         )
 
@@ -207,8 +236,7 @@ fun SettingsButton(
             onClick = onClick,
             enabled = enabled,
             modifier = baseModifier,
-            interactionSource = interactionSource,
-            shape = shape,
+            shapes = shapes,
             colors = ButtonDefaults.textButtonColors(
                 contentColor = MaterialTheme.colorScheme.primary,
                 // The other three variants name their disabled colours; this one
@@ -217,6 +245,8 @@ fun SettingsButton(
                 // family reading as two different kinds of dead.
                 disabledContentColor = disabledContent
             ),
+            contentPadding = contentPadding,
+            interactionSource = interactionSource,
             content = label
         )
     }

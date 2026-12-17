@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -588,20 +591,26 @@ internal fun CardPosterSection(
             title = { Text(prompt.title) },
             text = { Text(prompt.body) },
             confirmButton = {
-                TextButton(onClick = {
-                    // The clear deletes Coil's disk cache; doing it on the click
-                    // frame froze the dialog while the files went. The dialog
-                    // closes at once and the delete finishes off the main thread.
-                    scope.launch {
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            context.clearCoverCache()
+                TextButton(
+                    onClick = {
+                        // The clear deletes Coil's disk cache; doing it on the click
+                        // frame froze the dialog while the files went. The dialog
+                        // closes at once and the delete finishes off the main thread.
+                        scope.launch {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                context.clearCoverCache()
+                            }
                         }
-                    }
-                    pendingPosterSwitch = null
-                }) { Text("Clear saved art") }
+                        pendingPosterSwitch = null
+                    },
+                    shapes = settingsButtonShapes()
+                ) { Text("Clear saved art") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingPosterSwitch = null }) {
+                TextButton(
+                    onClick = { pendingPosterSwitch = null },
+                    shapes = settingsButtonShapes()
+                ) {
                     Text("Keep saved art")
                 }
             }

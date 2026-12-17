@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.animation.core.Animatable
@@ -401,6 +403,7 @@ private fun StageHeader(
         }
         IconButton(
             onClick = onReplayRequest,
+            shapes = settingsIconButtonShapes(),
             modifier = Modifier.testTag("refresh_animation_replay")
         ) {
             Icon(
