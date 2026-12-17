@@ -130,64 +130,85 @@ private fun collapseNovaTagLineBreaks(source: String): String {
     var inFence = false
     var pending: StringBuilder? = null
 
-    fun scan(segment: String, appendNewline: Boolean) {
-        var cursor = 0
-        while (cursor < segment.length) {
-            val lt = segment.indexOf('<', cursor)
-            if (lt < 0) {
-                out.append(segment, cursor, segment.length)
-                break
-            }
-            val next = segment.getOrNull(lt + 1)
-            val looksLikeTagStart = next != null && (next.isLetter() || next == '/' || next == '!')
-            if (!looksLikeTagStart) {
-                out.append(segment, cursor, lt + 1)
-                cursor = lt + 1
-                continue
-            }
-            val end = findNovaHtmlTagEnd(segment, lt)
-            if (end < 0) {
-                out.append(segment, cursor, lt)
-                pending = StringBuilder().append(segment.substring(lt))
-                return
-            }
-            out.append(segment, cursor, end + 1)
-            cursor = end + 1
-        }
-        if (appendNewline) out.append('\n')
-    }
-
     for ((index, line) in lines.withIndex()) {
         val hasNewline = index < lines.lastIndex
-        val trimmed = line.trimStart()
-        if (pending == null) {
-            if (trimmed.startsWith("```")) {
-                inFence = !inFence
-                out.append(line)
-                if (hasNewline) out.append('\n')
-                continue
-            }
-            if (inFence) {
-                out.append(line)
-                if (hasNewline) out.append('\n')
-                continue
-            }
-            scan(line, hasNewline)
-        } else {
-            val open = pending
-            if (open == null) continue
-            open.append(' ').append(line.trim())
-            val buffered = open.toString()
-            val end = findNovaHtmlTagEnd(buffered, 0)
-            if (end < 0) continue
-            val suffix = buffered.substring(end + 1)
-            out.append(buffered, 0, end + 1)
-            pending = null
-            if (suffix.isNotEmpty()) scan(suffix, hasNewline) else if (hasNewline) out.append('\n')
+        val open = pending
+        if (open != null) {
+            pending = resumeNovaPendingTag(open, line, hasNewline, out)
+            continue
         }
+        val trimmed = line.trimStart()
+        if (trimmed.startsWith("```")) {
+            inFence = !inFence
+            appendNovaLine(out, line, hasNewline)
+            continue
+        }
+        if (inFence) {
+            appendNovaLine(out, line, hasNewline)
+            continue
+        }
+        pending = scanNovaTagLine(line, hasNewline, out)
     }
     pending?.let { out.append(it) }
     return out.toString()
+}
+
+private fun appendNovaLine(out: StringBuilder, line: String, hasNewline: Boolean) {
+    out.append(line)
+    if (hasNewline) out.append('\n')
+}
+
+private fun looksLikeNovaTagStart(segment: String, lt: Int): Boolean {
+    val next = segment.getOrNull(lt + 1) ?: return false
+    return next.isLetter() || next == '/' || next == '!'
+}
+
+private fun scanNovaTagLine(
+    segment: String,
+    appendNewline: Boolean,
+    out: StringBuilder
+): StringBuilder? {
+    var cursor = 0
+    while (cursor < segment.length) {
+        val lt = segment.indexOf('<', cursor)
+        if (lt < 0) {
+            out.append(segment, cursor, segment.length)
+            break
+        }
+        if (!looksLikeNovaTagStart(segment, lt)) {
+            out.append(segment, cursor, lt + 1)
+            cursor = lt + 1
+            continue
+        }
+        val end = findNovaHtmlTagEnd(segment, lt)
+        if (end < 0) {
+            out.append(segment, cursor, lt)
+            return StringBuilder().append(segment.substring(lt))
+        }
+        out.append(segment, cursor, end + 1)
+        cursor = end + 1
+    }
+    if (appendNewline) out.append('\n')
+    return null
+}
+
+private fun resumeNovaPendingTag(
+    open: StringBuilder,
+    line: String,
+    hasNewline: Boolean,
+    out: StringBuilder
+): StringBuilder? {
+    open.append(' ').append(line.trim())
+    val buffered = open.toString()
+    val end = findNovaHtmlTagEnd(buffered, 0)
+    if (end < 0) return open
+    out.append(buffered, 0, end + 1)
+    val suffix = buffered.substring(end + 1)
+    if (suffix.isNotEmpty()) {
+        return scanNovaTagLine(suffix, hasNewline, out)
+    }
+    if (hasNewline) out.append('\n')
+    return null
 }
 
 private fun decodeNovaEntities(text: String): String {
