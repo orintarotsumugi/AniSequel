@@ -683,7 +683,16 @@ private object NovaHtmlConverter {
     }
 
     private fun inlineImage(element: Element): NovaInline.Image? {
-        val src = element.absUrl("src").takeIf { it.isNotEmpty() } ?: return null
+        // Jsoup's absUrl returns "" for a data: URI because java.net.URL has no
+        // handler for the data protocol. Keep the raw attribute for those so a
+        // base64 GIF in an HTML bio is not silently dropped before the renderer
+        // can decode it.
+        val rawSrc = element.attr("src").trim()
+        val src = if (rawSrc.startsWith("data:", ignoreCase = true)) {
+            rawSrc
+        } else {
+            element.absUrl("src").takeIf { it.isNotEmpty() } ?: return null
+        }
         if (!isSafeMediaUrl(src)) return null
         return NovaInline.Image(
             url = src,

@@ -12,6 +12,7 @@ import com.anisequel.ui.components.novamarkdown.isNovaSvgUrl
 import com.anisequel.ui.components.novamarkdown.loadNovaImage
 import com.anisequel.ui.components.novamarkdown.loadNovaSvg
 import com.anisequel.ui.components.novamarkdown.nestedInlines
+import com.anisequel.ui.components.novamarkdown.novaDataUriBytes
 import com.anisequel.ui.components.novamarkdown.novaDisplayDocument
 import com.anisequel.ui.components.novamarkdown.novaImageSourceKind
 import com.anisequel.ui.components.novamarkdown.novaSvgLooksLikeDocument
@@ -420,6 +421,30 @@ class ProfileBioRegressionTest {
         assertTrue(webpResult is NovaImageLoadResult.Raster)
         assertEquals("image/webp", (webpResult as NovaImageLoadResult.Raster).mimeType)
         assertTrue(webpResult.bytes!!.contentEquals(webp))
+    }
+
+    @Test
+    fun `base64 gif data uris survive html parsing and decode to bytes for coil`() {
+        val gif = "GIF89a".toByteArray() + byteArrayOf(0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x3b)
+        val encoded = java.util.Base64.getEncoder().encodeToString(gif)
+        val dataUri = "data:image/gif;base64,$encoded"
+
+        val htmlImage = imagesIn(
+            NovaHtml.parse("<p><img src='$dataUri' alt='party'></p>")
+        ).single()
+        assertEquals(dataUri, htmlImage.url)
+        assertEquals("party", htmlImage.alt)
+
+        val markdownImage = NovaMarkdown.parseInlines("![party]($dataUri)")
+            .filterIsInstance<NovaInline.Image>().single()
+        assertEquals(dataUri, markdownImage.url)
+
+        assertTrue(
+            "a base64 GIF must reach Coil as bytes, not as an unfetchable data: string",
+            novaDataUriBytes(dataUri)!!.contentEquals(gif)
+        )
+        assertNull(novaDataUriBytes("https://media1.tenor.com/m/party/tenor.gif"))
+        assertNull(novaDataUriBytes("data:image/gif;base64,not base64!"))
     }
 
     @Test

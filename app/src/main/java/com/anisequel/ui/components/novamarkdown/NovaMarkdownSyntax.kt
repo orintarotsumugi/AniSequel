@@ -212,6 +212,26 @@ internal fun isNovaSafeMediaUrl(url: String): Boolean {
     }
 }
 
+/**
+ * Decodes a raster `data:image/...;base64,` URI into the bytes it carries.
+ *
+ * Coil 2.7 has no data-URI fetcher, so a base64 GIF in a bio reached Coil as a
+ * string and failed with "Unable to create a fetcher for data:...". Decoding
+ * here hands Coil the same bytes a network response would, which keeps the
+ * platform ImageDecoder (and GIF animation) in the path.
+ */
+internal fun novaDataUriBytes(url: String): ByteArray? {
+    val trimmed = url.trim()
+    if (!trimmed.startsWith("data:image/", ignoreCase = true)) return null
+    val comma = trimmed.indexOf(',')
+    if (comma <= 0 || comma == trimmed.lastIndex) return null
+    val header = trimmed.substring(0, comma).lowercase(Locale.ROOT)
+    if (!header.contains(";base64")) return null
+    val payload = trimmed.substring(comma + 1)
+    if (payload.isEmpty() || payload.any { it.isWhitespace() || it.isISOControl() }) return null
+    return runCatching { java.util.Base64.getDecoder().decode(payload) }.getOrNull()
+}
+
 /** The host of an HTTP(S) (or protocol-relative) address, lower-cased, or null. */
 internal fun novaUrlHost(url: String): String? {
     val trimmed = url.trim()
