@@ -126,6 +126,25 @@ class ProfileBioCollapseTest {
             )
         }
     }
+
+    @Test
+    fun `a bio that embeds a video or preview card is never collapsible`() {
+        val filler = "filler ".repeat(80)
+        assertTrue(
+            "the same text without media is long enough to collapse",
+            isBioCollapsible(filler, NovaMarkdown.parse(filler))
+        )
+        listOf(
+            "youtube(abc1234)\n\n$filler",
+            "webm(https://x/a.webm)\n\n$filler",
+            "https://anilist.co/anime/128893\n\n$filler"
+        ).forEach { bio ->
+            assertFalse(
+                "a video or preview card is dropped by the collapsed block limit",
+                isBioCollapsible(bio, NovaMarkdown.parse(bio))
+            )
+        }
+    }
 }
 
 /**

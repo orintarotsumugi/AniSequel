@@ -96,24 +96,38 @@ object NovaHtml {
  * the ones the drawn document's cards need; choosing in two places is
  * how a card ends up on its placeholder.
  */
-internal fun novaDisplayBlocks(markdown: String?, html: String?): List<NovaBlock> {
+internal data class NovaDisplayDocument(
+    val blocks: List<NovaBlock>,
+    /** The selected representation's source text (no identity prefix). */
+    val source: String,
+    /** Stable identity of the representation actually selected. */
+    val key: String
+)
+
+internal fun novaDisplayBlocks(markdown: String?, html: String?): List<NovaBlock> =
+    novaDisplayDocument(markdown, html).blocks
+
+internal fun novaDisplayDocument(markdown: String?, html: String?): NovaDisplayDocument {
     val htmlSource = html?.takeIf { it.isNotBlank() }
     if (htmlSource != null) {
         val parsed = NovaHtml.parse(htmlSource)
         if (parsed.isNotEmpty() && !parsed.hasUnconvertedMarkdownResidue()) {
-            return parsed
+            return NovaDisplayDocument(parsed, htmlSource, "html:$htmlSource")
         }
     }
-    return NovaMarkdown.parse(markdown.orEmpty())
+    val markdownSource = markdown.orEmpty()
+    return NovaDisplayDocument(NovaMarkdown.parse(markdownSource), markdownSource, "md:$markdownSource")
 }
 
 /**
  * Does this document's text still speak Markdown?
  *
  * The tells are unambiguous in running text and vanishingly rare in prose
- * that was actually converted: an ATX heading marker at a line start, a
- * `[label](https://…)` link, or a paired `__`. Code blocks are exempt -
- * Markdown inside a fence is content, not residue.
+ * that was actually converted: heading/list/fence markers at a line start,
+ * links and media shorthands, spoilers and paired emphasis. Code blocks and
+ * inline code are exempt - Markdown inside code is literal content, not
+ * residue (an HTML `<code># x</code>` must not send a valid document back
+ * through the Markdown parser).
  */
 private fun List<NovaBlock>.hasUnconvertedMarkdownResidue(): Boolean {
     val texts = mutableListOf<String>()
@@ -121,19 +135,21 @@ private fun List<NovaBlock>.hasUnconvertedMarkdownResidue(): Boolean {
         for (inline in inlines) {
             when (inline) {
                 is NovaInline.Text -> into.append(inline.text)
-                is NovaInline.Code -> into.append(inline.code)
+                // Code is literal by definition: `# x` inside `<code>` is the
+                // author's text, not an unconverted heading.
+                is NovaInline.Code -> Unit
+                is NovaInline.Mono -> Unit
                 is NovaInline.Bold -> collectInlineText(inline.children, into)
                 is NovaInline.Italic -> collectInlineText(inline.children, into)
                 is NovaInline.BoldItalic -> collectInlineText(inline.children, into)
                 is NovaInline.Underline -> collectInlineText(inline.children, into)
                 is NovaInline.Strike -> collectInlineText(inline.children, into)
-                is NovaInline.Mono -> collectInlineText(inline.children, into)
                 is NovaInline.Accent -> collectInlineText(inline.children, into)
                 is NovaInline.Link -> collectInlineText(inline.children, into)
                 is NovaInline.Spoiler -> collectInlineText(inline.children, into)
-                is NovaInline.MediaLink -> into.append(inline.label)
+                is NovaInline.MediaLink -> Unit
                 is NovaInline.Mention -> into.append(inline.username)
-                is NovaInline.Image -> into.append(inline.alt.orEmpty())
+                is NovaInline.Image -> Unit
             }
         }
     }
@@ -143,6 +159,7 @@ private fun List<NovaBlock>.hasUnconvertedMarkdownResidue(): Boolean {
             when (block) {
                 is NovaBlock.Paragraph -> texts += buildString { collectInlineText(block.inlines, this) }
                 is NovaBlock.Heading -> texts += buildString { collectInlineText(block.inlines, this) }
+                is NovaBlock.Subtext -> texts += buildString { collectInlineText(block.inlines, this) }
                 is NovaBlock.BulletList -> block.items.forEach { collect(it.blocks) }
                 is NovaBlock.Quote -> collect(block.blocks)
                 is NovaBlock.Spoiler -> collect(block.blocks)
@@ -151,21 +168,48 @@ private fun List<NovaBlock>.hasUnconvertedMarkdownResidue(): Boolean {
                         texts += buildString { collectInlineText(cell.inlines, this) }
                     }
                 }
-                else -> Unit
+                // A code block, image, video, preview or rule carries no
+                // markdown prose that could be left unconverted.
+                is NovaBlock.Code,
+                is NovaBlock.Image,
+                is NovaBlock.Video,
+                is NovaBlock.Preview,
+                NovaBlock.Rule -> Unit
             }
         }
     }
     collect(this)
     return texts.any { text ->
         RESIDUE_HEADING.containsMatchIn(text) ||
+            RESIDUE_FENCE.containsMatchIn(text) ||
             RESIDUE_LINK.containsMatchIn(text) ||
-            RESIDUE_BOLD.containsMatchIn(text)
+            RESIDUE_SIZED_IMAGE.containsMatchIn(text) ||
+            RESIDUE_MEDIA_SHORTHAND.containsMatchIn(text) ||
+            RESIDUE_SPOILER.containsMatchIn(text) ||
+            RESIDUE_BOLD.containsMatchIn(text) ||
+            RESIDUE_STRIKE.containsMatchIn(text) ||
+            RESIDUE_EMPHASIS.containsMatchIn(text) ||
+            RESIDUE_LIST_OR_QUOTE.containsMatchIn(text) ||
+            RESIDUE_SETEXT.containsMatchIn(text)
     }
 }
 
-private val RESIDUE_HEADING = Regex("(?m)^\\s{0,3}#{1,6}\\s")
-private val RESIDUE_LINK = Regex("\\]\\(https?://", RegexOption.IGNORE_CASE)
-private val RESIDUE_BOLD = Regex("__[^_\\n]+__")
+private val RESIDUE_HEADING = Regex("(?m)^ {0,3}#{1,6}[ \\t]+\\S")
+private val RESIDUE_FENCE = Regex("(?m)^ {0,3}(?:`{3,}|~{3,})")
+private val RESIDUE_LINK = Regex("\\]\\(\\s*[^\\s)]")
+private val RESIDUE_SIZED_IMAGE =
+    Regex("(?i)\\bimg\\d*%?\\(\\s*(?:https?://|//|/|data:image/)")
+private val RESIDUE_MEDIA_SHORTHAND =
+    Regex("(?i)\\b(?:youtube|webm)\\(\\s*(?:https?://|//|[A-Za-z0-9_-]{3,})\\s*\\)")
+private val RESIDUE_SPOILER = Regex("~![^\\n]+?!~|\\|\\|[^|\\n]+\\|\\|")
+private val RESIDUE_BOLD =
+    Regex("\\*\\*[^*\\n]+\\*\\*|(?<![A-Za-z0-9_])__[^_\\n]+__(?![A-Za-z0-9_])")
+private val RESIDUE_STRIKE = Regex("~~[^~\\n]+~~")
+private val RESIDUE_EMPHASIS =
+    Regex("(?<![A-Za-z0-9_*])\\*(?!\\s|\\*)[^*\\n]*[^\\s*]\\*(?![A-Za-z0-9_*])")
+private val RESIDUE_LIST_OR_QUOTE =
+    Regex("(?m)^ {0,3}(?:[-*+]|\\d{1,9}[.)])[ \\t]+\\S|^ {0,3}>[ \\t]?\\S")
+private val RESIDUE_SETEXT = Regex("(?m)^ {0,3}(?:=+|-{2,})[ \\t]*$")
 
 private object NovaHtmlConverter {
 
@@ -305,7 +349,7 @@ private object NovaHtmlConverter {
             "div" -> when {
                 isSpoiler(element) -> listOf(
                     NovaBlock.Spoiler(
-                        label = null,
+                        label = spoilerLabel(element),
                         blocks = convertBlocks(element.childNodes(), align, depth + 1),
                         align = align
                     )
@@ -327,7 +371,7 @@ private object NovaHtmlConverter {
 
             "iframe" -> {
                 val src = element.absUrl("src")
-                if (src.isNotEmpty() && isYouTubeUrl(src)) {
+                if (src.isNotEmpty() && isNovaYouTubeUrl(src)) {
                     listOf(NovaBlock.Video(url = src, youtube = true, align = align))
                 } else {
                     emptyList()
@@ -380,11 +424,11 @@ private object NovaHtmlConverter {
     }
 
     private fun youtubeBlock(element: Element, align: NovaAlign): List<NovaBlock> {
-        val videoId = element.attr("data-video-id").takeIf { it.isNotBlank() }
-            ?: element.getElementsByTag("iframe").firstOrNull()?.absUrl("src")
-                ?.substringAfterLast('/')
-                ?.substringBefore('?')
-                ?.takeIf { it.isNotBlank() }
+        val iframe = element.getElementsByTag("iframe").firstOrNull()
+        val iframeSrc = iframe?.absUrl("src")
+            ?.takeIf { it.isNotEmpty() && isNovaYouTubeUrl(it) }
+        val videoId = validNovaYouTubeId(element.attr("data-video-id"))
+            ?: iframeSrc?.let(::novaYouTubeId)
             ?: return emptyList()
         return listOf(
             NovaBlock.Video(
@@ -535,7 +579,8 @@ private object NovaHtmlConverter {
                     listOf(
                         NovaInline.Spoiler(
                             text = flattenInlines(children),
-                            children = children
+                            children = children,
+                            label = spoilerLabel(element)
                         )
                     )
                 } else {
@@ -606,12 +651,11 @@ private object NovaHtmlConverter {
             }
         }
         val entity = parseNovaEntityUrl(absolute)
-        // An anchor whose only payload is a picture is a linked image, not
-        // a card: the media-link label would be empty and the wrapped
-        // picture would vanish. Kept as a plain link, [liftRun] still
-        // lifts a lone one to an image block carrying this target.
-        val onlyImage = children.trimmedInlines().singleOrNull()
-        if (entity != null && onlyImage !is NovaInline.Image) {
+        // An anchor whose payload includes a picture is a linked image, not
+        // a card: flattening it into a MediaLink label would drop the image.
+        // Kept as a plain link, [liftRun] still lifts a lone one to an image
+        // block carrying this target.
+        if (entity != null && !children.containsNovaImage()) {
             val label = flattenInlines(children).trim()
                 .takeIf { it.isNotEmpty() }
                 ?: novaTitleFromSlug(entity.second, entity.first, entity.third)
@@ -706,21 +750,27 @@ private object NovaHtmlConverter {
 
     // -- misc ---------------------------------------------------------------------
 
-    private fun isSpoiler(element: Element): Boolean =
-        element.attr("rel").split(' ').any { it.equals("spoiler", ignoreCase = true) }
+    private fun isSpoiler(element: Element): Boolean {
+        if (element.attr("rel").split(whitespaceRun)
+                .any { it.equals("spoiler", ignoreCase = true) }
+        ) {
+            return true
+        }
+        return element.attr("class").split(whitespaceRun).any { token ->
+            token.equals("markdown-spoiler", ignoreCase = true) ||
+                token.equals("markdown_spoiler", ignoreCase = true)
+        }
+    }
+
+    private fun spoilerLabel(element: Element): String? =
+        sanitizeNovaSpoilerLabel(element.attr("data-label"))
 
     private fun novaText(raw: String): NovaInline =
         NovaInline.Text(raw.replace(whitespaceRun, " "))
 
-    private fun isSafeLinkUrl(url: String): Boolean =
-        url.startsWith("https://", ignoreCase = true) ||
-            url.startsWith("http://", ignoreCase = true)
+    private fun isSafeLinkUrl(url: String): Boolean = isNovaSafeLinkUrl(url)
 
-    private fun isSafeMediaUrl(url: String): Boolean =
-        isSafeLinkUrl(url) || url.startsWith("data:image/", ignoreCase = true)
-
-    private fun isYouTubeUrl(url: String): Boolean =
-        "youtube.com" in url || "youtube-nocookie.com" in url || "youtu.be" in url
+    private fun isSafeMediaUrl(url: String): Boolean = isNovaSafeMediaUrl(url)
 
     private fun flattenText(nodes: List<Node>): String = buildString {
         for (node in nodes) {

@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.anisequel.data.model.FollowUser
-import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.mediaCoverKey
 import com.anisequel.data.model.detailFor
 import com.anisequel.data.model.withSummaryProgress
@@ -57,6 +56,7 @@ import com.anisequel.ui.components.StateCrossfade
 import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.components.detail.SequelDetailSheet
 import com.anisequel.ui.viewmodel.MediaDetailHost
+import com.anisequel.ui.viewmodel.rememberDetailSelection
 import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
 import com.anisequel.ui.components.detail.AnimeDetailSubject
@@ -319,7 +319,7 @@ fun UserProfileScreen(
     // The activity row that was tapped, as the row's own media node so the
     // sheet has something to draw on the first frame. The fetched detail
     // supersedes it once it lands.
-    var selectedMedia by remember { mutableStateOf<MediaNode?>(null) }
+    var selectedMedia by rememberDetailSelection(viewModelKey)
 
     val selectedSubject = selectedMedia?.let { summary ->
         AnimeDetailSubject.Media(detailNodes.detailFor(summary)?.withSummaryProgress(summary) ?: summary)

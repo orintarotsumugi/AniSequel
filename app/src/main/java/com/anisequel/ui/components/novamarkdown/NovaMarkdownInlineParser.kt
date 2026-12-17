@@ -15,8 +15,7 @@ import java.util.Locale
 // Inline parser
 // ---------------------------------------------------------------------------
 
-/** AniList's `imgNN%(...)` image-call label, tested per link the scanner meets. Hoisted with [TAG_NAME_PATTERN]: both were recompiled on every call in the hottest loop in the markdown renderer. */
-private val IMG_LABEL_PATTERN = Regex("""^img\d*%?\(""", RegexOption.IGNORE_CASE)
+/** Hoisted so it is not recompiled on every call in the hottest loop in the markdown renderer. */
 private val TAG_NAME_PATTERN = Regex("""^([A-Za-z][A-Za-z0-9]*)\b(.*)$""", RegexOption.DOT_MATCHES_ALL)
 
 internal fun parseNovaInlineLine(source: String): List<NovaInline> =
@@ -286,32 +285,38 @@ private fun readNovaSizedImage(text: String, start: Int): Pair<NovaInline, Int>?
     // picture - the same boundary the mention reader keeps.
     if (start > 0 && (text[start - 1].isLetterOrDigit() || text[start - 1] == '_')) return null
     if (!text.regionMatches(start, "img", 0, 3, ignoreCase = true)) return null
-    var i = start + 3
-    val sizeStart = i
-    while (i < text.length && text[i].isDigit()) i++
-    if (i < text.length && text[i] == '%') i++
-    if (i >= text.length || text[i] != '(') return null
-    val size = text.substring(sizeStart, i)
-    i = skipNovaWhitespace(text, i + 1)
+    val (size, afterOpen) = readNovaSizedImageSize(text, start + 3) ?: return null
+    var i = skipNovaWhitespace(text, afterOpen)
     val urlStart = i
     while (i < text.length && !text[i].isWhitespace() && text[i] != ')') i++
     val url = novaAbsoluteUrl(text.substring(urlStart, i).trim())
-    if (url.isBlank()) return null
+    if (url.isBlank() || !isNovaSafeMediaUrl(url)) return null
     i = skipNovaWhitespace(text, i)
     if (i >= text.length || text[i] != ')') return null
     return NovaInline.Image(url, width = normalizeNovaImageWidth(size)) to i + 1
 }
 
-private fun readNovaInlineImage(text: String, start: Int): Pair<NovaInline.Image, Int>? {
+private fun readNovaSizedImageSize(text: String, sizeStart: Int): Pair<String, Int>? {
+    var i = sizeStart
+    while (i < text.length && text[i].isDigit()) i++
+    if (i < text.length && text[i] == '%') i++
+    if (i >= text.length || text[i] != '(') return null
+    return text.substring(sizeStart, i) to i + 1
+}
+
+private fun readNovaInlineImage(text: String, start: Int): Pair<NovaInline?, Int>? {
     val closeBracket = findClosingBracket(text, start + 1)
     if (closeBracket < 0 || closeBracket + 1 >= text.length || text[closeBracket + 1] != '(') {
         return null
     }
     val destination = readNovaDestination(text, closeBracket + 1) ?: return null
     val url = novaAbsoluteUrl(destination.first)
-    if (url.isBlank()) return null
     val alt = unescapeNovaAltText(text.substring(start + 2, closeBracket)).trim()
         .takeIf { it.isNotEmpty() }
+    if (url.isBlank()) return null
+    if (!isNovaSafeMediaUrl(url)) {
+        return (alt?.let(NovaInline::Text) ?: NovaInline.Text("")) to destination.second
+    }
     return NovaInline.Image(url, alt) to destination.second
 }
 
@@ -336,12 +341,19 @@ private fun unescapeNovaAltText(raw: String): String {
     return out.toString()
 }
 
+/** Keeps an unsafe scheme's label readable without making it tappable. */
+private fun unwrapUnsafeNovaLink(children: List<NovaInline>): NovaInline? = when (children.size) {
+    0 -> null
+    1 -> children.single()
+    else -> NovaInline.Accent(children)
+}
+
 private fun readNovaInlineLink(
     text: String,
     start: Int,
     depth: Int,
     spoilerDepth: Int
-): Pair<NovaInline, Int>? {
+): Pair<NovaInline?, Int>? {
     val closeBracket = findClosingBracket(text, start)
     if (closeBracket < 0 || closeBracket + 1 >= text.length || text[closeBracket + 1] != '(') {
         return null
@@ -352,13 +364,13 @@ private fun readNovaInlineLink(
 
     val labelSource = text.substring(start + 1, closeBracket)
     val children = parseNovaInlinesAt(labelSource, depth + 1, spoilerDepth)
-    val labelIsImage = labelSource.trimStart().let {
-        it.startsWith("![") ||
-            IMG_LABEL_PATTERN.containsMatchIn(it)
+    if (!isNovaSafeLinkUrl(url)) {
+        return unwrapUnsafeNovaLink(children) to destination.second
     }
+    val labelHasImage = children.containsNovaImage()
 
     val entity = parseNovaEntityUrl(url)
-    if (entity != null && !labelIsImage) {
+    if (entity != null && !labelHasImage) {
         val label = children.novaPlainText().trim()
             .ifEmpty { novaTitleFromSlug(entity.second, entity.first, entity.third) }
         return NovaInline.MediaLink(
@@ -538,6 +550,7 @@ private fun readNovaAngleAutolink(raw: String): NovaInline? {
     if (!isHttp && !isBare) return null
 
     val url = if (isHttp) novaAbsoluteUrl(autoLink) else "https://$autoLink"
+    if (!isNovaSafeLinkUrl(url)) return null
     val entity = parseNovaEntityUrl(url)
     return if (entity != null) {
         NovaInline.MediaLink(
@@ -580,7 +593,7 @@ private fun readNovaAngleAnchor(
     attrs: String,
     depth: Int,
     spoilerDepth: Int
-): Pair<NovaInline, Int>? {
+): Pair<NovaInline?, Int>? {
     val end = findClosingTag(text, "a", close + 1) ?: return null
     val children = parseNovaInlinesAt(
         text.substring(close + 1, end.first),
@@ -591,25 +604,32 @@ private fun readNovaAngleAnchor(
     // AniList, as on the site; left bare they matched no entity and
     // opened nothing.
     val href = novaHtmlAttribute(attrs, "href")?.trim()?.let(::novaAbsoluteUrl)
-    val token: NovaInline = if (href.isNullOrBlank()) {
+    val token: NovaInline? = if (href.isNullOrBlank()) {
         // `<a>text</a>` with no href is AniList's coloured text, not a link.
         // Drawing it as a link would make tapping it do nothing.
         NovaInline.Accent(children)
+    } else if (!isNovaSafeLinkUrl(href)) {
+        unwrapUnsafeNovaLink(children)
     } else {
         val entity = parseNovaEntityUrl(href)
-        // An anchor whose only payload is a picture is a linked image, not
-        // a card: the media-link label would be empty and the picture the
-        // author wrapped would vanish into a card title at best.
-        val onlyImage = children.singleOrNull()
-        if (entity != null && onlyImage !is NovaInline.Image) {
+        // An anchor whose payload includes a picture stays a link: turning it
+        // into a card would flatten the children to text and drop the image.
+        val hasImage = children.containsNovaImage()
+        if (entity != null && !hasImage) {
+            val label = children.novaPlainText().trim()
+                .takeIf { it.isNotEmpty() }
+                ?: novaTitleFromSlug(entity.second, entity.first, entity.third)
             NovaInline.MediaLink(
-                label = children.novaPlainText().trim(),
+                label = label,
                 url = novaEntityAbsoluteUrl(href),
                 type = entity.first,
                 id = entity.third
             )
         } else {
-            NovaInline.Link(novaAbsoluteUrl(href), children)
+            NovaInline.Link(
+                url = if (entity != null) novaEntityAbsoluteUrl(href) else href,
+                children = children.ifEmpty { listOf(NovaInline.Text(href)) }
+            )
         }
     }
     return token to end.last + 1
@@ -744,6 +764,7 @@ private fun readNovaBareUrl(text: String, start: Int): Pair<NovaInline, Int>? {
     } else {
         "https://$url"
     }
+    if (!isNovaSafeLinkUrl(absolute)) return null
     val entity = parseNovaEntityUrl(absolute)
     val token: NovaInline = when {
         entity != null -> NovaInline.MediaLink(

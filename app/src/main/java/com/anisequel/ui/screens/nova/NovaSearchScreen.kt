@@ -89,6 +89,7 @@ import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import com.anisequel.ui.components.detail.SequelDetailSheet
 import com.anisequel.ui.viewmodel.MediaDetailHost
+import com.anisequel.ui.viewmodel.rememberDetailSelection
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
 import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.toMediaNode
@@ -187,7 +188,7 @@ fun NovaSearchScreen(
     var searchedType by remember { mutableStateOf<MediaSearchType?>(null) }
     var isSearching by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var selectedMedia by remember { mutableStateOf<MediaNode?>(null) }
+    var selectedMedia by rememberDetailSelection()
     var requestGeneration by remember { mutableIntStateOf(0) }
     val details by detailHost.details.collectAsStateWithLifecycle()
     val loadingDetailIds by detailHost.loading.collectAsStateWithLifecycle()

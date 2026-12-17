@@ -179,12 +179,8 @@ class ScreenTransitionAuditTest {
         )
         val studio = codeOnly(source(STUDIO))
         assertTrue(
-            "the studio sheet's id is saved beside its node",
-            studio.contains("var selectedMediaId by rememberSaveable(studioId)")
-        )
-        assertTrue(
-            "the node is re-resolved from the shelves after a turn",
-            studio.contains("shelf.titles.firstOrNull")
+            "the studio sheet's selection is retained on the destination ViewModel across a turn",
+            studio.contains("var selectedMedia by rememberDetailSelection(studioId)")
         )
     }
 

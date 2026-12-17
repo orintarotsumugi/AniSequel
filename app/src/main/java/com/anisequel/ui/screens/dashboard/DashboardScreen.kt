@@ -66,6 +66,7 @@ import com.anisequel.ui.viewmodel.DashboardEvent
 import com.anisequel.ui.viewmodel.DashboardUiState
 import com.anisequel.ui.viewmodel.DashboardViewModel
 import com.anisequel.ui.viewmodel.rememberApiStatusProbe
+import com.anisequel.ui.viewmodel.rememberDetailSelection
 import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
 import com.anisequel.ui.viewmodel.toMediaNode
@@ -318,7 +319,7 @@ fun DashboardScreen(
     // no credits, and the relations row gone after a single hop - because the
     // detail the sheet fetched was never read by the subject it drew from. The
     // resolution below is what turns the summary into the same full page.
-    var navigatedRelation by remember { mutableStateOf<MediaNode?>(null) }
+    var navigatedRelation by rememberDetailSelection()
 
     val selectedSubject = remember(
         selectedSequelKey,
