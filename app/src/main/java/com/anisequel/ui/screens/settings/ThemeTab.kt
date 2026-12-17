@@ -226,7 +226,6 @@ private fun ThemeSectionBody(
                 settings = settings,
                 scope = scope
             )
-            Spacer(modifier = Modifier.height(24.dp))
         }
         ThemeSection.ACCENT -> SettingsScrollColumn {
             AccentColourSection(
@@ -234,7 +233,6 @@ private fun ThemeSectionBody(
                 settings = settings,
                 scope = scope
             )
-            Spacer(modifier = Modifier.height(24.dp))
         }
         ThemeSection.ARTWORK -> SettingsScrollColumn {
             AnimeColourSection(
@@ -242,7 +240,6 @@ private fun ThemeSectionBody(
                 settings = settings,
                 scope = scope
             )
-            Spacer(modifier = Modifier.height(24.dp))
         }
         ThemeSection.PAGES -> SettingsScrollColumn {
             InfoBackdropSection(
@@ -250,7 +247,6 @@ private fun ThemeSectionBody(
                 settings = settings,
                 scope = scope
             )
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
@@ -406,7 +402,6 @@ private fun ThemeHub(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

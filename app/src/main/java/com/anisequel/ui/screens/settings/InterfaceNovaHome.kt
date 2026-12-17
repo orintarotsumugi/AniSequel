@@ -252,7 +252,6 @@ internal fun InterfaceNovaHomeSection(
                 modifier = Modifier.testTag("show_recommendation_rail_switch")
             )
         }
-        Spacer(modifier = Modifier.height(24.dp))
         SectionCard(
             title = "Made for You style",
             icon = AppVectorIcons.ViewGrid,
@@ -291,7 +290,6 @@ internal fun InterfaceNovaHomeSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

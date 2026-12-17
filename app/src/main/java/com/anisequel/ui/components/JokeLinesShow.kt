@@ -273,6 +273,17 @@ internal object JokeLinesShow {
         "The key animation list for the finale reads like a closing credits.",
         "The show uses silence where the manga used a caption.",
         "The character design simplifies with age and you only notice on rewatch.",
-        "The storyboard leaves the frame empty so the entrance can own it."
+        "The storyboard leaves the frame empty so the entrance can own it.",
+        "The opening's last frame is a promise the episode keeps.",
+        "The composer let one instrument carry the whole finale.",
+        "The storyboard put the empty chair in the middle of the frame.",
+        "The colour script turns colder when the character stops pretending.",
+        "The sound team recorded a real train and you can hear the platform.",
+        "The key animator drew a hand and the scene became a memory.",
+        "The adaptation cut the explanation and trusted the audience.",
+        "The background artist put a light on in a window nobody visits.",
+        "The episode's best line is delivered to somebody's back.",
+        "The ending theme changes key and you feel it before you hear it.",
+        "The director held the shot until the silence became the point."
     )
 }

@@ -243,7 +243,6 @@ private fun LogoLandingColumn(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(Modifier.height(24.dp))
         SectionCard(
             title = "How it works",
             icon = AppVectorIcons.SectionAbout
@@ -263,7 +262,6 @@ private fun LogoLandingColumn(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 

@@ -65,11 +65,11 @@ fun NavGraphBuilder.settingsDestinations(
     totalWatchedCount: Int?,
     totalMissedCount: Int?,
     /**
-     * Three of the viewer's own entries, for the Interface page's card preview.
+     * The viewer's own entries, for the Interface page's card preview.
      *
      * Values rather than the dashboard state, for the same reason as the two
      * counts above: this graph should not be subscribed to every recompute just
-     * to find out that the same three covers are still there.
+     * to find out that the same covers are still there.
      */
     cardPreview: List<MediaListEntryItem>,
     signedInViewer: ViewerProfile?

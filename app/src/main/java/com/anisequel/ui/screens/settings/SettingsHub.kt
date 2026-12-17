@@ -689,7 +689,7 @@ fun SettingsVersionFooter(versionName: String, versionCode: Int) {
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 28.dp, bottom = 32.dp)
+            .padding(top = 20.dp, bottom = 16.dp)
             .testTag("settings_version_footer")
     )
 }

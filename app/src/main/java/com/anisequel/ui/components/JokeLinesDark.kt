@@ -566,6 +566,17 @@ internal object JokeLinesDark {
         "That spin-off died in development hell, survived by its merchandise line.",
         "Every cancelled sequel leaves behind one unfinished opening theme, humbling the nation.",
         "The studio said 'no current plans', which is show-business for 'the grave is dug'.",
-        "Your dropped show finished without you. It sends its regards through spoilers."
+        "Your dropped show finished without you. It sends its regards through spoilers.",
+        "The sequel was announced with a teaser made entirely of old footage.",
+        "The author's health update is a hiatus announcement wearing a cardigan.",
+        "The final season was split into two parts and the second part is a rumour.",
+        "The studio's anniversary stream spent ten minutes on a show it cancelled.",
+        "The character's memorial art has a limited pre-order window and a countdown.",
+        "The manga's final volume includes a bonus chapter set before the tragedy.",
+        "The remake's first episode is a shot-for-shot tribute and a warning.",
+        "The show's last episode aired opposite a sports final and lost the timeline.",
+        "The author's next series is about grief and the publisher is thrilled.",
+        "The cancelled sequel's soundtrack is complete and unreleased.",
+        "The fandom's memorial thread is pinned and updated every anniversary."
     )
 }

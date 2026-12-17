@@ -754,10 +754,15 @@ private fun NovaPosterCaption(
  * rather than the page.
  */
 @Composable
-private fun NovaLibraryRow(
+internal fun NovaLibraryRow(
     entry: MediaListEntryItem,
     isManga: Boolean,
-    onClick: () -> Unit,
+    /**
+     * Null when the row is an illustration, not a control - the settings
+     * card-design preview passes null, so a preview row does not press, ripple
+     * or announce an action it cannot perform.
+     */
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val media = entry.media
@@ -784,11 +789,18 @@ private fun NovaLibraryRow(
     NovaSurface(
         modifier = modifier
             .fillMaxWidth()
-            .bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = onClick
+                        )
+                } else {
+                    Modifier
+                }
             )
             .testTag("nova_library_row"),
         shape = RoundedCornerShape(18.dp)

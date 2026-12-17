@@ -157,6 +157,33 @@ class SettingsPreviewFidelityTest {
     private val settingsDir =
         "app/src/main/java/com/anisequel/ui/screens/settings"
 
+    @Test
+    fun `the card preview uses the library's filters and rows`() {
+        val card = code("$settingsDir/CardDesignPreview.kt")
+        assertTrue(
+            "the card preview invented its own filter labels again",
+            card.contains("LibraryFilter.entries") &&
+                card.contains("filter == LibraryFilter.ALL")
+        )
+        assertTrue(
+            "the card preview drew the profile table row for List and Grouped",
+            card.contains("NovaLibraryRow(")
+        )
+        assertTrue(
+            "the card preview stopped naming the Library page it draws",
+            card.contains("Anime List")
+        )
+        assertTrue(
+            "the layout preview stopped applying the card design's cover proportions",
+            code("$settingsDir/LibraryLayoutPreview.kt").contains("cardCoverAspect(")
+        )
+        assertTrue(
+            "the dashboard stopped handing Settings enough covers for the widest frame",
+            code("app/src/main/java/com/anisequel/ui/viewmodel/DashboardViewModel.kt")
+                .contains(".take(10)")
+        )
+    }
+
     /**
      * The layout preview reads its column counts off the mode.
      *

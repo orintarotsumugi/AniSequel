@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.ui.components.cards.ListOwner
+import com.anisequel.ui.components.cards.LocalCardDesign
+import com.anisequel.ui.components.cards.cardCoverAspect
 import com.anisequel.ui.components.cards.libraryRating
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 
@@ -102,7 +104,8 @@ internal fun LibraryViewPreview(
                             LibraryViewMode.SHELF -> MiniGrid(
                                 entries,
                                 current.columns,
-                                current.showsCaption
+                                current.showsCaption,
+                                large = current == LibraryViewMode.CARDS
                             )
                             LibraryViewMode.LIST -> MiniList(entries)
                             LibraryViewMode.GROUPED -> MiniGrouped(entries)
@@ -176,7 +179,13 @@ private fun LibraryPreviewHeader(mode: LibraryViewMode, sample: Boolean) {
  * read on a Big cards one.
  */
 @Composable
-private fun MiniGrid(entries: List<MediaListEntryItem>, columns: Int, showTitle: Boolean) {
+private fun MiniGrid(
+    entries: List<MediaListEntryItem>,
+    columns: Int,
+    showTitle: Boolean,
+    large: Boolean
+) {
+    val design = LocalCardDesign.current
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -196,7 +205,11 @@ private fun MiniGrid(entries: List<MediaListEntryItem>, columns: Int, showTitle:
                 ) {
                     MiniCover(
                         entry = entry,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(0.68f)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(
+                                cardCoverAspect(if (large) 0.74f else 0.68f, design)
+                            )
                     )
                     // The entry's own progress, in the Library's own wording:
                     // the pill used to print `index + 1 of 24`, a number off the
@@ -510,6 +523,7 @@ private fun MiniList(entries: List<MediaListEntryItem>) {
  */
 @Composable
 private fun MiniMosaic(entries: List<MediaListEntryItem>, columns: Int) {
+    val design = LocalCardDesign.current
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -571,7 +585,9 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>, columns: Int) {
                     ) {
                         MiniCover(
                             entry = entry,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(0.68f)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(cardCoverAspect(0.68f, design))
                         )
                         previewProgressLabel(entry)?.let { label ->
                             MiniProgressPill(
@@ -609,6 +625,7 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>, columns: Int) {
  */
 @Composable
 private fun MiniGroupedCovers(entries: List<MediaListEntryItem>, columns: Int) {
+    val design = LocalCardDesign.current
     val groups = previewGroups(entries)
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -655,7 +672,9 @@ private fun MiniGroupedCovers(entries: List<MediaListEntryItem>, columns: Int) {
                         ) {
                             MiniCover(
                                 entry = entry,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(0.68f)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(cardCoverAspect(0.68f, design))
                             )
                             previewProgressLabel(entry)?.let { label ->
                                 MiniProgressPill(
