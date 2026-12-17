@@ -500,9 +500,66 @@ internal fun NovaBlock.Preview.entityPreviewKeyOrNull(): EntityPreviewKey? {
 }
 
 /** The kind of SVG that needs a real browser rather than AndroidSVG. */
-private val NOVA_SVG_URL = Regex(
-    """(?i)\.svg(?:[?#].*)?$|[?&]format=svg(?:&.*)?$""",
+private val NOVA_SVG_EXTENSION = Regex("""(?i)\.svg(?:[?#].*)?$""")
+private val NOVA_SVG_FORMAT = Regex("""(?i)[?&]format=svg(?:[&#]|$)""")
+private val NOVA_RASTER_EXTENSION = Regex(
+    """(?i)\.(?:png|jpe?g|gif|webp|bmp|avif|ico|heic|heif)(?:[?#].*)?$""",
 )
 
-internal fun isNovaSvgUrl(url: String): Boolean =
-    NOVA_SVG_URL.containsMatchIn(url)
+/**
+ * Dynamic SVG services whose endpoint has no `.svg` suffix.
+ *
+ * These are known generators: `capsule-render` writes a profile banner and
+ * `readme-typing-svg` animates a line of text. Both answer `image/svg+xml`
+ * from a bare `/api` or root path, so the old extension-only check sent them
+ * to Coil/AndroidSVG, which cannot render their embedded fonts and animations.
+ * The list is deliberately exact hosts, not "any extensionless image": a CDN
+ * route like `/image/123` may serve a PNG or WebP and must stay on Coil.
+ */
+private val NOVA_KNOWN_DYNAMIC_SVG_HOSTS = setOf(
+    "capsule-render.vercel.app",
+    "readme-typing-svg.demolab.com",
+    "readme-typing-svg.herokuapp.com",
+    "github-readme-stats.vercel.app",
+    "github-readme-streak-stats.herokuapp.com",
+    "streak-stats.demolab.com",
+    "github-readme-activity-graph.vercel.app",
+    "github-profile-trophy.vercel.app",
+)
+
+internal enum class NovaImageSourceKind {
+    Svg,
+    Raster,
+    /** No conventional extension and not a known host: one bounded probe decides. */
+    Probe,
+}
+
+internal fun isNovaSvgUrl(url: String): Boolean {
+    val trimmed = url.trim()
+    if (NOVA_SVG_EXTENSION.containsMatchIn(trimmed) ||
+        NOVA_SVG_FORMAT.containsMatchIn(trimmed)
+    ) {
+        return true
+    }
+    val host = novaUrlHost(trimmed)?.lowercase(Locale.ROOT) ?: return false
+    return host in NOVA_KNOWN_DYNAMIC_SVG_HOSTS
+}
+
+/**
+ * How the image renderer should route [url] before any bytes are fetched.
+ *
+ * A known raster extension is allowed to stay on Coil without a probe. An
+ * extensionless endpoint that is not a known generator is ambiguous - it could
+ * be an SVG or a raster - and gets one bounded fetch whose result is reused for
+ * either path instead of asking the server twice.
+ */
+internal fun novaImageSourceKind(url: String): NovaImageSourceKind {
+    if (isNovaSvgUrl(url)) return NovaImageSourceKind.Svg
+    val trimmed = url.trim()
+    if (NOVA_RASTER_EXTENSION.containsMatchIn(trimmed)) return NovaImageSourceKind.Raster
+    return if (isNovaSafeLinkUrl(trimmed) || trimmed.startsWith("//")) {
+        NovaImageSourceKind.Probe
+    } else {
+        NovaImageSourceKind.Raster
+    }
+}

@@ -49,6 +49,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okio.Buffer
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -98,7 +99,7 @@ import java.util.concurrent.TimeUnit
  * view is disabled so it cannot swallow a scroll or a tap meant for its parent.
  */
 
-private const val MAX_SVG_BYTES = 2L * 1024 * 1024
+internal const val MAX_SVG_BYTES = 2L * 1024 * 1024
 
 /**
  * The markup cache budget, in bytes of the `String` that is retained.
@@ -178,15 +179,40 @@ private val svgMarkup = NovaByteCache<NovaSvgAsset>(MAX_SVG_MARKUP_BYTES) { it.m
 private val svgRasters = NovaByteCache<Bitmap>(MAX_SVG_RASTER_BYTES) { it.allocationByteCount }
 
 /**
+ * Bounded cache for the bytes of an ambiguous extensionless image that turned
+ * out to be a raster.
+ *
+ * The probe already paid for the download; handing the same bytes to Coil
+ * avoids fetching the URL a second time. It is deliberately small and only
+ * holds probe results - extension-based rasters never touch it and stay on
+ * Coil's normal URL pipeline. The bytes are untouched so animated GIF and WebP
+ * still reach Coil's platform ImageDecoder instead of being flattened to a
+ * still frame.
+ */
+private const val MAX_SVG_PROBE_RASTER_BYTES = 4 * 1024 * 1024
+private data class NovaProbedRaster(val bytes: ByteArray, val mimeType: String?)
+
+private val rasterProbeCache = NovaByteCache<NovaProbedRaster>(MAX_SVG_PROBE_RASTER_BYTES) {
+    it.bytes.size
+}
+
+/** The outcome of one bounded image request. Failed results are never cached. */
+internal sealed interface NovaImageLoadResult {
+    data class Svg(val asset: NovaSvgAsset, val mimeType: String?) : NovaImageLoadResult
+    data class Raster(val bytes: ByteArray?, val mimeType: String?) : NovaImageLoadResult
+    data class Failed(val reason: String) : NovaImageLoadResult
+}
+
+/**
  * Loads already in flight, so two copies of one banner are one request.
  *
  * A bio that repeats a signature strip - or an author who splits the same card
  * across two paragraphs - used to download and sanitise it twice, concurrently, and
  * every byte of that happened while the reader was waiting for the card.
  */
-private val svgInFlight = ConcurrentHashMap<String, CompletableDeferred<NovaSvgAsset?>>()
+private val svgInFlight = ConcurrentHashMap<String, CompletableDeferred<NovaImageLoadResult>>()
 
-private val svgClient: OkHttpClient by lazy {
+internal val svgClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
@@ -206,9 +232,19 @@ private val svgClient: OkHttpClient by lazy {
 internal fun NovaDynamicSvg(
     url: String,
     contentDescription: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * An asset an extensionless probe already fetched. Passing it here reuses
+     * those bytes instead of making a second request just because the URL had
+     * no `.svg` suffix when the card first composed.
+     */
+    preloadedAsset: NovaSvgAsset? = null
 ) {
-    var state by remember(url) { mutableStateOf<NovaSvgState>(NovaSvgState.Loading) }
+    var state by remember(url, preloadedAsset) {
+        mutableStateOf<NovaSvgState>(
+            preloadedAsset?.let { NovaSvgState.Ready(it) } ?: NovaSvgState.Loading
+        )
+    }
     // Not keyed on the URL: visibility belongs to this layout slot, not to the
     // document in it. Keying it meant a different card reusing the slot started
     // false and waited for another layout callback - and when the bounds and
@@ -217,7 +253,11 @@ internal fun NovaDynamicSvg(
     var visible by remember { mutableStateOf(false) }
     val rootView = LocalView.current.rootView
 
-    LaunchedEffect(url) {
+    LaunchedEffect(url, preloadedAsset) {
+        if (preloadedAsset != null) {
+            state = NovaSvgState.Ready(preloadedAsset)
+            return@LaunchedEffect
+        }
         snapshotFlow { visible }.first { it }
         state = loadNovaSvg(url)?.let { NovaSvgState.Ready(it) } ?: NovaSvgState.Failed
     }
@@ -355,7 +395,12 @@ private fun NovaSvgStillArtwork(url: String, asset: NovaSvgAsset) {
                         captured = size to bitmap
                         failedCaptureSize = null
                     },
-                    onCaptureFailed = { failedCaptureSize = slot }
+                    onCaptureFailed = {
+                        debugNovaBio(
+                            "svg=render-failed mode=static url=${novaLogSafeImageUrl(url)}"
+                        )
+                        failedCaptureSize = slot
+                    }
                 )
             }
         }
@@ -529,56 +574,203 @@ private fun NovaSvgWebView(
  * The sanitised document for [url], from the cache, from a request, or from the
  * request already made for an identical card.
  */
-private suspend fun loadNovaSvg(url: String): NovaSvgAsset? {
-    svgMarkup.get(url)?.let { return it }
+internal suspend fun loadNovaSvg(
+    url: String,
+    client: OkHttpClient = svgClient
+): NovaSvgAsset? = (loadNovaImage(url, client) as? NovaImageLoadResult.Svg)?.asset
 
-    val mine = CompletableDeferred<NovaSvgAsset?>()
+/**
+ * One bounded fetch for any URL that might be an SVG, with result reuse.
+ *
+ * A successful SVG is stored in the markup byte cache; an ambiguous raster's
+ * bytes are kept in a small probe cache so Coil can decode them without a second
+ * network call. A failed response or an oversized/malformed SVG is never put
+ * in either cache, so a later scroll can retry instead of pinning an error.
+ */
+internal suspend fun loadNovaImage(
+    url: String,
+    client: OkHttpClient = svgClient
+): NovaImageLoadResult {
+    svgMarkup.get(url)?.let { return NovaImageLoadResult.Svg(it, null) }
+    rasterProbeCache.get(url)?.let {
+        return NovaImageLoadResult.Raster(it.bytes, it.mimeType)
+    }
+
+    val mine = CompletableDeferred<NovaImageLoadResult>()
     val pending = svgInFlight.putIfAbsent(url, mine)
     if (pending != null) return pending.await()
 
-    var asset: NovaSvgAsset? = null
+    var result: NovaImageLoadResult = NovaImageLoadResult.Failed("not-started")
     try {
-        asset = withContext(Dispatchers.IO) { fetchNovaSvg(url) }
-        // Publish before waking waiters. The old order left a small window where
-        // a second caller missed both the in-flight entry and cache, then fetched
-        // and sanitised the same card again.
-        asset?.let { svgMarkup.put(url, it) }
-        return asset
+        result = withContext(Dispatchers.IO) { fetchNovaImage(url, client) }
+        when (result) {
+            is NovaImageLoadResult.Svg -> svgMarkup.put(url, result.asset)
+            is NovaImageLoadResult.Raster -> result.bytes?.let { bytes ->
+                rasterProbeCache.put(url, NovaProbedRaster(bytes, result.mimeType))
+            }
+            is NovaImageLoadResult.Failed -> {
+                debugNovaBio(
+                    "svg=load-failed reason=${result.reason} url=${novaLogSafeImageUrl(url)}"
+                )
+            }
+        }
+        return result
     } finally {
         svgInFlight.remove(url, mine)
-        mine.complete(asset)
+        mine.complete(result)
     }
 }
 
-private fun fetchNovaSvg(url: String): NovaSvgAsset? = try {
-    val request = Request.Builder().url(url).get().build()
-    svgClient.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) return null
-        val body = response.body ?: return null
-        if (body.contentLength() > MAX_SVG_BYTES) return null
+/** Normalises `image/svg+xml; charset=utf-8` to its lower-case MIME type. */
+internal fun normalizeNovaContentType(contentType: String?): String? {
+    val mime = contentType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+    return mime?.takeIf { it.isNotEmpty() }
+}
 
-        val source = body.source()
-        val buffer = Buffer()
-        var total = 0L
-        while (true) {
-            val read = source.read(buffer, 8192L)
-            if (read == -1L) break
-            total += read
-            if (total > MAX_SVG_BYTES) return null
+internal fun isNovaSvgContentType(contentType: String?): Boolean =
+    normalizeNovaContentType(contentType) == "image/svg+xml"
+
+private fun isNovaRasterContentType(mime: String?): Boolean =
+    mime != null && mime.startsWith("image/") && mime != "image/svg+xml"
+
+/**
+ * Whether raw bytes begin with an SVG document rather than a raster or an HTML
+ * wrapper. XML declarations, comments and a doctype may precede the root.
+ */
+internal fun novaSvgLooksLikeDocument(bytes: ByteArray): Boolean {
+    if (bytes.isEmpty()) return false
+    val limit = minOf(bytes.size, 4096)
+    for (i in 0 until limit) {
+        val value = bytes[i].toInt() and 0xff
+        if (value == 0) return false
+        if (value < 0x09 || (value in 0x0E..0x1F)) return false
+    }
+    var text = String(bytes, 0, limit, Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
+    if (!text.startsWith("<")) return false
+    while (true) {
+        text = text.trimStart()
+        when {
+            text.startsWith("<?") -> {
+                val end = text.indexOf("?>")
+                if (end < 0) return false
+                text = text.substring(end + 2)
+            }
+            text.startsWith("<!--") -> {
+                val end = text.indexOf("-->")
+                if (end < 0) return false
+                text = text.substring(end + 3)
+            }
+            text.startsWith("<!DOCTYPE", ignoreCase = true) -> {
+                val end = text.indexOf('>')
+                if (end < 0) return false
+                text = text.substring(end + 1)
+            }
+            else -> break
         }
-        val text = buffer.readUtf8()
-        val sanitized = sanitizeNovaSvg(text) ?: return null
-        NovaSvgAsset(
-            markup = sanitized,
-            aspectRatio = novaSvgAspect(sanitized),
-            animated = novaSvgIsAnimated(sanitized)
-        )
+    }
+    if (!text.startsWith("<svg", ignoreCase = true)) return false
+    return text.length == 4 || text[4].isWhitespace() || text[4] == '>' || text[4] == '/'
+}
+
+/**
+ * Turns response bytes into a sanitised asset, or null when this is not a
+ * usable SVG. The body check is what keeps a mislabelled PNG or a malformed
+ * response from being treated as a document.
+ */
+internal fun decodeNovaSvgAsset(
+    bytes: ByteArray,
+    contentType: String?
+): NovaSvgAsset? {
+    val mime = normalizeNovaContentType(contentType)
+    if (isNovaRasterContentType(mime)) return null
+    if (!novaSvgLooksLikeDocument(bytes)) return null
+    val text = bytes.toString(Charsets.UTF_8)
+    val sanitized = sanitizeNovaSvg(text) ?: return null
+    return NovaSvgAsset(
+        markup = sanitized,
+        aspectRatio = novaSvgAspect(sanitized),
+        animated = novaSvgIsAnimated(sanitized)
+    )
+}
+
+internal fun fetchNovaImage(
+    url: String,
+    client: OkHttpClient = svgClient
+): NovaImageLoadResult = try {
+    val request = Request.Builder().url(url).get().build()
+    client.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) {
+            NovaImageLoadResult.Failed("http-${response.code}")
+        } else {
+            val contentType = response.header("Content-Type")
+            val mime = normalizeNovaContentType(contentType)
+            val body = response.body
+            if (body == null) {
+                NovaImageLoadResult.Failed("empty-body")
+            } else if (body.contentLength() > MAX_SVG_BYTES) {
+                if (isNovaRasterContentType(mime)) {
+                    NovaImageLoadResult.Raster(null, mime)
+                } else {
+                    NovaImageLoadResult.Failed("oversize")
+                }
+            } else {
+                val source = body.source()
+                val buffer = Buffer()
+                var total = 0L
+                var tooLarge = false
+                while (true) {
+                    val read = source.read(buffer, 8192L)
+                    if (read == -1L) break
+                    total += read
+                    if (total > MAX_SVG_BYTES) {
+                        tooLarge = true
+                        break
+                    }
+                }
+                if (tooLarge) {
+                    if (isNovaRasterContentType(mime)) {
+                        NovaImageLoadResult.Raster(null, mime)
+                    } else {
+                        NovaImageLoadResult.Failed("oversize")
+                    }
+                } else {
+                    val bytes = buffer.readByteArray()
+                    if (isNovaRasterContentType(mime)) {
+                        NovaImageLoadResult.Raster(bytes, mime)
+                    } else {
+                        val asset = decodeNovaSvgAsset(bytes, contentType)
+                        if (asset != null) {
+                            val reason = when {
+                                isNovaSvgContentType(contentType) -> "mime"
+                                novaImageSourceKind(url) == NovaImageSourceKind.Svg -> "url"
+                                else -> "content"
+                            }
+                            debugNovaBio(
+                                "svg=identified reason=$reason mime=${mime ?: "unknown"} " +
+                                    "url=${novaLogSafeImageUrl(url)}"
+                            )
+                            NovaImageLoadResult.Svg(asset, mime)
+                        } else if (isNovaSvgContentType(contentType) ||
+                            novaSvgLooksLikeDocument(bytes)
+                        ) {
+                            debugNovaBio(
+                                "svg=malformed mime=${mime ?: "unknown"} " +
+                                    "url=${novaLogSafeImageUrl(url)}"
+                            )
+                            NovaImageLoadResult.Failed("malformed-svg")
+                        } else {
+                            NovaImageLoadResult.Raster(bytes, mime)
+                        }
+                    }
+                }
+            }
+        }
     }
 } catch (_: Exception) {
     // A blocked host, a timeout and an offline device are the same answer here:
     // the card falls back to the image path. Logging a stack trace for a
     // decorative banner would drown the failures that matter.
-    null
+    NovaImageLoadResult.Failed("network")
 }
 
 /**
@@ -595,7 +787,10 @@ internal fun sanitizeNovaSvg(source: String): String? {
     val start = source.indexOf("<svg", ignoreCase = true)
     if (start < 0) return null
     val end = source.lastIndexOf("</svg>", ignoreCase = true)
-    var svg = if (end > start) source.substring(start, end + 6) else source.substring(start)
+    // An unclosed root is not a document we can hand to Chromium; rejecting it
+    // here also keeps malformed responses out of the markup cache.
+    if (end <= start) return null
+    var svg = source.substring(start, end + 6)
 
     svg = SVG_SCRIPT.replace(svg, "")
     svg = SVG_EVENT_ATTRIBUTE.replace(svg, "")
