@@ -285,13 +285,8 @@ private fun readNovaSizedImage(text: String, start: Int): Pair<NovaInline, Int>?
     // picture - the same boundary the mention reader keeps.
     if (start > 0 && (text[start - 1].isLetterOrDigit() || text[start - 1] == '_')) return null
     if (!text.regionMatches(start, "img", 0, 3, ignoreCase = true)) return null
-    var i = start + 3
-    val sizeStart = i
-    while (i < text.length && text[i].isDigit()) i++
-    if (i < text.length && text[i] == '%') i++
-    if (i >= text.length || text[i] != '(') return null
-    val size = text.substring(sizeStart, i)
-    i = skipNovaWhitespace(text, i + 1)
+    val (size, afterOpen) = readNovaSizedImageSize(text, start + 3) ?: return null
+    var i = skipNovaWhitespace(text, afterOpen)
     val urlStart = i
     while (i < text.length && !text[i].isWhitespace() && text[i] != ')') i++
     val url = novaAbsoluteUrl(text.substring(urlStart, i).trim())
@@ -299,6 +294,14 @@ private fun readNovaSizedImage(text: String, start: Int): Pair<NovaInline, Int>?
     i = skipNovaWhitespace(text, i)
     if (i >= text.length || text[i] != ')') return null
     return NovaInline.Image(url, width = normalizeNovaImageWidth(size)) to i + 1
+}
+
+private fun readNovaSizedImageSize(text: String, sizeStart: Int): Pair<String, Int>? {
+    var i = sizeStart
+    while (i < text.length && text[i].isDigit()) i++
+    if (i < text.length && text[i] == '%') i++
+    if (i >= text.length || text[i] != '(') return null
+    return text.substring(sizeStart, i) to i + 1
 }
 
 private fun readNovaInlineImage(text: String, start: Int): Pair<NovaInline?, Int>? {
