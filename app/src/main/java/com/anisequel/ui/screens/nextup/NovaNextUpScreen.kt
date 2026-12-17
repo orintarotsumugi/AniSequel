@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.anisequel.data.model.MediaNode
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.domain.discovery.DiscoveryCollection
 import com.anisequel.ui.components.AppVectorIcons
@@ -63,6 +62,7 @@ import com.anisequel.ui.components.nova.NovaSurface
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.viewmodel.MediaDetailHost
+import com.anisequel.ui.viewmodel.rememberDetailSelection
 
 /**
  * Next Up: a deck, a random picker and three collections over the signed-in
@@ -92,7 +92,7 @@ fun NovaNextUpScreen(
     // `showFilters` directly unmounted the sheet on that frame and cut the
     // animation a swipe gets for free - see `rememberSheetDismissal`.
     val closeFilterSheet = rememberSheetDismissal(filterSheetState) { showFilters = false }
-    var detailMedia by remember { mutableStateOf<MediaNode?>(null) }
+    var detailMedia by rememberDetailSelection()
 
     val leaveSection = {
         viewModel.backToHome()
