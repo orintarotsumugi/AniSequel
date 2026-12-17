@@ -99,6 +99,43 @@ internal val REL_ATTR = Regex("""\brel\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))""",
 internal val LABEL_ATTR = Regex("""\bdata-label\s*=\s*("([^"]*)"|'([^']*)')""", RegexOption.IGNORE_CASE)
 
 internal val HTML_IMAGE_LINE = Regex("""^<img\b([^>]*)>\s*$""", RegexOption.IGNORE_CASE)
+
+/**
+ * The closing `>` of a tag that starts at [openBracket], respecting quotes.
+ *
+ * `indexOf('>')` is not enough for the raw HTML AniList bios contain: an
+ * attribute value may be single-quoted and span lines or contain `>` itself
+ * (`alt='a > b'`). Cutting at the first `>` split the tag, left `src` outside
+ * it, and the leftover markup was drawn as literal text.
+ */
+internal fun findNovaHtmlTagEnd(text: String, openBracket: Int = 0): Int {
+    var quote: Char? = null
+    var i = openBracket + 1
+    while (i < text.length) {
+        val char = text[i]
+        if (quote != null) {
+            if (char == quote) quote = null
+        } else {
+            when (char) {
+                '\'', '"' -> quote = char
+                '>' -> return i
+            }
+        }
+        i++
+    }
+    return -1
+}
+
+/** Whether a trimmed line is one complete `<img ...>` element and nothing else. */
+internal fun isNovaHtmlImageLine(trimmed: String): Boolean {
+    if (!trimmed.startsWith("<img", ignoreCase = true)) return false
+    val nameEnd = 4
+    if (nameEnd < trimmed.length && trimmed[nameEnd].isLetterOrDigit()) return false
+    val end = findNovaHtmlTagEnd(trimmed, 0)
+    if (end <= 0 || end >= trimmed.length) return false
+    val trailing = trimmed.substring(end + 1).trim()
+    return trailing.isEmpty() || trailing == "/"
+}
 internal val HTML_HR = Regex("""^<hr\b[^>]*>\s*$""", RegexOption.IGNORE_CASE)
 internal val HTML_PRE = Regex("""^<pre\b[^>]*>(.*)$""", RegexOption.IGNORE_CASE)
 internal val HTML_QUOTE = Regex("""^<blockquote\b[^>]*>(.*)$""", RegexOption.IGNORE_CASE)

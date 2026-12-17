@@ -493,15 +493,14 @@ private fun readNovaAngle(
     depth: Int,
     spoilerDepth: Int
 ): Pair<NovaInline?, Int>? {
-    val close = text.indexOf('>', start + 1)
-    if (close < 0) return null
-    val raw = text.substring(start + 1, close)
-
-    if (raw.startsWith("!--")) {
+    if (text.startsWith("<!--", start)) {
         val end = text.indexOf("-->", start + 4)
         val next = if (end >= 0) end + 3 else text.length
         return null to next
     }
+    val close = findNovaHtmlTagEnd(text, start)
+    if (close < 0) return null
+    val raw = text.substring(start + 1, close)
 
     val autoLink = readNovaAngleAutolink(raw)
     if (autoLink != null) return autoLink to close + 1

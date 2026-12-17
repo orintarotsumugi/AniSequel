@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -132,26 +133,112 @@ private fun NovaImageContent(
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val interactionSource = remember { MutableInteractionSource() }
     val tapUrl = targetUrl ?: url
-    val isSvg = isNovaSvgUrl(url)
+    val sourceKind = remember(url) { novaImageSourceKind(url) }
+    // Extensionless endpoints that are not known SVG hosts get exactly one
+    // bounded probe. Its result is reused below, both for SVG markup and for
+    // raster bytes handed to Coil, instead of downloading the URL twice.
+    var probeResult by remember(url) { mutableStateOf<NovaImageLoadResult?>(null) }
+    if (sourceKind == NovaImageSourceKind.Probe) {
+        LaunchedEffect(url) {
+            probeResult = loadNovaImage(url)
+        }
+    }
     BoxWithConstraints {
         val availableWidthDp = if (maxWidth != Dp.Infinity) {
             maxWidth.value.toInt().coerceAtLeast(1)
         } else {
             screenWidthDp
         }
-        NovaImageContentMeasured(
-            url = url,
-            alt = alt,
-            width = width,
-            height = height,
-            tapUrl = tapUrl,
-            isSvg = isSvg,
-            block = block,
-            availableWidthDp = availableWidthDp,
-            density = density,
-            context = context,
-            interactionSource = interactionSource
-        )
+        when (sourceKind) {
+            NovaImageSourceKind.Svg -> NovaImageContentMeasured(
+                url = url,
+                alt = alt,
+                width = width,
+                height = height,
+                tapUrl = tapUrl,
+                isSvg = true,
+                block = block,
+                availableWidthDp = availableWidthDp,
+                density = density,
+                context = context,
+                interactionSource = interactionSource
+            )
+
+            NovaImageSourceKind.Raster -> NovaImageContentMeasured(
+                url = url,
+                alt = alt,
+                width = width,
+                height = height,
+                tapUrl = tapUrl,
+                isSvg = false,
+                block = block,
+                availableWidthDp = availableWidthDp,
+                density = density,
+                context = context,
+                interactionSource = interactionSource
+            )
+
+            NovaImageSourceKind.Probe -> when (val result = probeResult) {
+                null -> NovaImageContentMeasured(
+                    url = url,
+                    alt = alt,
+                    width = width,
+                    height = height,
+                    tapUrl = tapUrl,
+                    isSvg = false,
+                    block = block,
+                    availableWidthDp = availableWidthDp,
+                    density = density,
+                    context = context,
+                    interactionSource = interactionSource,
+                    probePending = true
+                )
+
+                is NovaImageLoadResult.Svg -> NovaImageContentMeasured(
+                    url = url,
+                    alt = alt,
+                    width = width,
+                    height = height,
+                    tapUrl = tapUrl,
+                    isSvg = true,
+                    block = block,
+                    availableWidthDp = availableWidthDp,
+                    density = density,
+                    context = context,
+                    interactionSource = interactionSource,
+                    svgAsset = result.asset
+                )
+
+                is NovaImageLoadResult.Raster -> NovaImageContentMeasured(
+                    url = url,
+                    alt = alt,
+                    width = width,
+                    height = height,
+                    tapUrl = tapUrl,
+                    isSvg = false,
+                    block = block,
+                    availableWidthDp = availableWidthDp,
+                    density = density,
+                    context = context,
+                    interactionSource = interactionSource,
+                    rasterBytes = result.bytes
+                )
+
+                is NovaImageLoadResult.Failed -> NovaImageContentMeasured(
+                    url = url,
+                    alt = alt,
+                    width = width,
+                    height = height,
+                    tapUrl = tapUrl,
+                    isSvg = false,
+                    block = block,
+                    availableWidthDp = availableWidthDp,
+                    density = density,
+                    context = context,
+                    interactionSource = interactionSource
+                )
+            }
+        }
     }
 }
 
@@ -167,7 +254,10 @@ private fun NovaImageContentMeasured(
     availableWidthDp: Int,
     density: Density,
     context: android.content.Context,
-    interactionSource: MutableInteractionSource
+    interactionSource: MutableInteractionSource,
+    svgAsset: NovaSvgAsset? = null,
+    rasterBytes: ByteArray? = null,
+    probePending: Boolean = false
 ) {
     // No background behind the picture. AniList's social links are transparent
     // PNGs, and painting a container behind every image drew a dark rounded card
@@ -186,12 +276,14 @@ private fun NovaImageContentMeasured(
     // budgeting the available width cannot enlarge a small file: it only stops
     // a huge one being decoded at full resolution. SVGs go through the WebView
     // below, so there is no Coil request to size.
-    val model = remember(context, url, width, height, density, availableWidthDp) {
+    val model = remember(context, url, width, height, density, availableWidthDp, rasterBytes) {
         if (isSvg) return@remember url
 
         val (decodeWidthDp, decodeHeightDp) = novaImageDecodeDp(width, height, availableWidthDp)
         ImageRequest.Builder(context)
-            .data(url)
+            // An extensionless raster probe already downloaded these bytes;
+            // Coil still does the decoding, animation and drawing as usual.
+            .data(rasterBytes ?: url)
             // A slow CDN should fade the artwork in rather than pop it over the
             // placeholder; this adds no extra request.
             .crossfade(true)
@@ -228,13 +320,19 @@ private fun NovaImageContentMeasured(
             },
         contentAlignment = Alignment.Center
     ) {
-        if (isSvg) {
+        if (probePending) {
+            NovaImagePending(fillsBox = fillsBox)
+        } else if (isSvg) {
             NovaDynamicSvg(
                 url = url,
                 contentDescription = alt,
-                modifier = contentModifier
+                modifier = contentModifier,
+                preloadedAsset = svgAsset
             )
         } else {
+            // The app's ImageLoader registers ImageDecoderDecoder, so GIF and
+            // animated WebP assets - including extensionless probes handed over
+            // as bytes - keep animating here instead of flattening to one frame.
             SubcomposeAsyncImage(
                 model = model,
                 contentDescription = alt ?: "Markdown image",

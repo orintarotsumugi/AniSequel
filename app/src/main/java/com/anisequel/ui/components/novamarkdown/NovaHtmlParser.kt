@@ -109,14 +109,26 @@ internal fun novaDisplayBlocks(markdown: String?, html: String?): List<NovaBlock
 
 internal fun novaDisplayDocument(markdown: String?, html: String?): NovaDisplayDocument {
     val htmlSource = html?.takeIf { it.isNotBlank() }
+    var fallbackReason = when {
+        html == null -> "html-missing"
+        html.isBlank() -> "html-blank"
+        else -> "html-empty"
+    }
     if (htmlSource != null) {
         val parsed = NovaHtml.parse(htmlSource)
         if (parsed.isNotEmpty() && !parsed.hasUnconvertedMarkdownResidue()) {
+            debugNovaBio("display=html reason=converted images=${parsed.containsNovaImage()}")
             return NovaDisplayDocument(parsed, htmlSource, "html:$htmlSource")
         }
+        fallbackReason = if (parsed.isEmpty()) "html-empty" else "html-unconverted-markdown"
+        debugNovaBio("display=markdown fallback=$fallbackReason htmlImages=${parsed.containsNovaImage()}")
+    } else {
+        debugNovaBio("display=markdown fallback=$fallbackReason")
     }
     val markdownSource = markdown.orEmpty()
-    return NovaDisplayDocument(NovaMarkdown.parse(markdownSource), markdownSource, "md:$markdownSource")
+    val markdownBlocks = NovaMarkdown.parse(markdownSource)
+    debugNovaBio("display=markdown selected images=${markdownBlocks.containsNovaImage()} chars=${markdownSource.length}")
+    return NovaDisplayDocument(markdownBlocks, markdownSource, "md:$markdownSource")
 }
 
 /**

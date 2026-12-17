@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.2.9",
+      "entries": [
+        {
+          "title": "Profile bios render multiline HTML images",
+          "detail": "Image tags with single-quoted attributes split across lines now stay image blocks instead of appearing as raw HTML or code, preserving percentage widths, adjacent and linked pictures, and mixed Markdown text. Outdated cached profiles without HTML refresh once and keep their Markdown as an offline fallback."
+        },
+        {
+          "title": "Dynamic SVG services are recognised",
+          "detail": "Extensionless endpoints such as capsule-render and readme-typing-svg are detected through host rules, normalized Content-Type and SVG document checks, fetched once with bounded byte limits and sanitised before the isolated WebView renderer draws them; raster images still use Coil."
+        }
+      ]
+    },
+    {
       "version": "3.2.8",
       "entries": [
         {

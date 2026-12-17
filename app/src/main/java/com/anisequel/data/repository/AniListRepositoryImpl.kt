@@ -789,6 +789,18 @@ class AniListRepositoryImpl(
      */
     private val overviewCache = ConcurrentHashMap<String, CachedOverview>()
 
+    /**
+     * Cache entries whose missing `aboutHtml` was already given one refresh
+     * attempt, keyed by the entry's original timestamp.
+     *
+     * Old snapshots were written before `aboutHtml` existed, so their `about`
+     * remains usable Markdown but display falls back to it. Those profiles get
+     * one fetch to fill the HTML; marking the attempt prevents a server answer
+     * that still omits `aboutHtml` (or an offline refresh) from retrying on every
+     * open. A newer write changes the timestamp and is eligible again.
+     */
+    private val overviewHtmlRefreshAttempts = ConcurrentHashMap<String, Long>()
+
     private class CachedOverview(val overview: UserOverview, val storedAtMillis: Long)
 
     /**
@@ -1048,6 +1060,7 @@ class AniListRepositoryImpl(
         detailCache.clear()
         activityCache.clear()
         overviewCache.clear()
+        overviewHtmlRefreshAttempts.clear()
         snapshots?.removeKind(SNAPSHOT_LIST)
         snapshots?.removeKind(SNAPSHOT_OVERVIEW)
         _listMutationVersion.update { it + 1 }
@@ -2532,30 +2545,69 @@ class AniListRepositoryImpl(
         forceRefresh: Boolean
     ): Result<UserOverview> {
         val key = overviewCacheKey(userId, userName)
-        if (!forceRefresh) knownOverview(key)?.let { return Result.success(it) }
-
-        return execute(
-            GraphQLRequest(
-                query = GraphQLQueries.GET_USER_OVERVIEW,
-                variables = mapOf(
-                    "userId" to userId,
-                    "userName" to userName?.trim()
-                )
-            ),
-            apiService::getUserOverview
-        ).mapRequire { data ->
-            val overview = data.user.require(
-                userName?.let { "No AniList user called \"$it\"." }
-                    ?: "AniList returned no profile for this account."
-            )
-            storeOverview(key, overview)
-            overview
+        if (!forceRefresh) {
+            knownOverview(key)?.let { cached ->
+                if (!needsOverviewHtmlRefresh(key, cached)) {
+                    return Result.success(cached)
+                }
+                val cachedAt = overviewCache[key]?.storedAtMillis ?: nowMillis()
+                overviewHtmlRefreshAttempts[key] = cachedAt
+                val refreshed = fetchOverviewFromNetwork(userId, userName, key)
+                // Offline or a transient failure keeps the usable Markdown on
+                // screen instead of turning the profile into an error page.
+                return if (refreshed.isSuccess) refreshed else Result.success(cached)
+            }
         }
+        return fetchOverviewFromNetwork(userId, userName, key)
+    }
+
+    /**
+     * Only a non-empty cached bio with no HTML gets migrated.
+     *
+     * A profile with no bio at all does not need a request: there is no
+     * Markdown for HTML to draw differently, and refreshing every empty profile
+     * would defeat the cache. Repeated opens of the same stale entry are stopped
+     * by [overviewHtmlRefreshAttempts].
+     */
+    private fun needsOverviewHtmlRefresh(key: String, cached: UserOverview): Boolean {
+        if (cached.aboutHtml != null) return false
+        if (cached.about.isNullOrBlank()) return false
+        val cachedAt = overviewCache[key]?.storedAtMillis ?: return true
+        return overviewHtmlRefreshAttempts[key] != cachedAt
+    }
+
+    private suspend fun fetchOverviewFromNetwork(
+        userId: Int?,
+        userName: String?,
+        key: String
+    ): Result<UserOverview> = execute(
+        GraphQLRequest(
+            query = GraphQLQueries.GET_USER_OVERVIEW,
+            variables = mapOf(
+                "userId" to userId,
+                "userName" to userName?.trim()
+            )
+        ),
+        apiService::getUserOverview
+    ).mapRequire { data ->
+        val overview = data.user.require(
+            userName?.let { "No AniList user called \"$it\"." }
+                ?: "AniList returned no profile for this account."
+        )
+        storeOverview(key, overview)
+        overview
     }
 
     private suspend fun storeOverview(key: String, overview: UserOverview) {
         val storedAt = nowMillis()
         overviewCache[key] = CachedOverview(overview, storedAt)
+        // A response that still has no HTML (or an empty bio) must not trigger
+        // another refresh on the very next open of the same cached entry.
+        if (overview.aboutHtml == null && !overview.about.isNullOrBlank()) {
+            overviewHtmlRefreshAttempts[key] = storedAt
+        } else {
+            overviewHtmlRefreshAttempts.remove(key)
+        }
         snapshots?.write(SNAPSHOT_OVERVIEW, key, UserOverview::class.java, overview, storedAt)
     }
 
@@ -3059,6 +3111,7 @@ class AniListRepositoryImpl(
             followersCache.clear()
             followingCache.clear()
             overviewCache.clear()
+            overviewHtmlRefreshAttempts.clear()
         }
 
     override suspend fun sendMessage(
@@ -3203,6 +3256,7 @@ class AniListRepositoryImpl(
         // anyone, and a public-profile scan is exactly how someone else's ends
         // up in this process.
         overviewCache.clear()
+        overviewHtmlRefreshAttempts.clear()
         // As are the activity feed and the follower lists, which are just as
         // personal and are fetched for other people too. The friends cache is the
         // same data one step further in: it holds which of the viewer's friends

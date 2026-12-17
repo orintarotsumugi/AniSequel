@@ -411,9 +411,11 @@ internal fun standaloneNovaImage(trimmed: String): NovaBlock.Image? {
             width = normalizeNovaImageWidth(match.groupValues[1])
         )
     }
-    HTML_IMAGE_LINE.matchEntire(trimmed)?.let { match ->
-        return htmlNovaImage(match.groupValues[1])?.let { image ->
-            NovaBlock.Image(
+    if (isNovaHtmlImageLine(trimmed)) {
+        val end = findNovaHtmlTagEnd(trimmed, 0)
+        val attrs = trimmed.substring(4, end)
+        htmlNovaImage(attrs)?.let { image ->
+            return NovaBlock.Image(
                 url = image.url,
                 alt = image.alt,
                 width = image.width,

@@ -103,10 +103,91 @@ internal fun normalizeNovaSource(source: String): String {
     // of markup. The old second pass deleted that text outright, which
     // protected against a payload this renderer could never execute while
     // silently discarding the author's words.
+    // A raw HTML tag may wrap its attributes across lines. Block parsing is
+    // line-oriented, so a newline inside `<img width='96%'\n src='…'>` used to
+    // split the tag (and a blank line inside it turned into literal markup).
+    // Collapse only newlines that are inside a quoted/angle tag, outside code
+    // fences, so ordinary prose and code stay byte-for-byte as authored.
+    text = collapseNovaTagLineBreaks(text)
     text = HTML_BREAK.replace(text, "\n")
     // Three or more blank lines are one paragraph break; two is already one.
     text = text.replace(NEWLINE_RUN, "\n\n\n")
     return text
+}
+
+/**
+ * Joins line breaks inside HTML tags (outside backtick fences) into spaces.
+ *
+ * HTML treats a newline between attributes as whitespace. The line-based block
+ * parser does not, and a tag split across lines was either read as literal
+ * markup or split at a blank line. The join is quote-aware and only starts on
+ * a plausible tag opener, so `1 < 2` prose and code fences are untouched.
+ */
+private fun collapseNovaTagLineBreaks(source: String): String {
+    if (!source.contains('\n')) return source
+    val lines = source.split('\n')
+    val out = StringBuilder(source.length)
+    var inFence = false
+    var pending: StringBuilder? = null
+
+    fun scan(segment: String, appendNewline: Boolean) {
+        var cursor = 0
+        while (cursor < segment.length) {
+            val lt = segment.indexOf('<', cursor)
+            if (lt < 0) {
+                out.append(segment, cursor, segment.length)
+                break
+            }
+            val next = segment.getOrNull(lt + 1)
+            val looksLikeTagStart = next != null && (next.isLetter() || next == '/' || next == '!')
+            if (!looksLikeTagStart) {
+                out.append(segment, cursor, lt + 1)
+                cursor = lt + 1
+                continue
+            }
+            val end = findNovaHtmlTagEnd(segment, lt)
+            if (end < 0) {
+                out.append(segment, cursor, lt)
+                pending = StringBuilder().append(segment.substring(lt))
+                return
+            }
+            out.append(segment, cursor, end + 1)
+            cursor = end + 1
+        }
+        if (appendNewline) out.append('\n')
+    }
+
+    for ((index, line) in lines.withIndex()) {
+        val hasNewline = index < lines.lastIndex
+        val trimmed = line.trimStart()
+        if (pending == null) {
+            if (trimmed.startsWith("```")) {
+                inFence = !inFence
+                out.append(line)
+                if (hasNewline) out.append('\n')
+                continue
+            }
+            if (inFence) {
+                out.append(line)
+                if (hasNewline) out.append('\n')
+                continue
+            }
+            scan(line, hasNewline)
+        } else {
+            val open = pending
+            if (open == null) continue
+            open.append(' ').append(line.trim())
+            val buffered = open.toString()
+            val end = findNovaHtmlTagEnd(buffered, 0)
+            if (end < 0) continue
+            val suffix = buffered.substring(end + 1)
+            out.append(buffered, 0, end + 1)
+            pending = null
+            if (suffix.isNotEmpty()) scan(suffix, hasNewline) else if (hasNewline) out.append('\n')
+        }
+    }
+    pending?.let { out.append(it) }
+    return out.toString()
 }
 
 private fun decodeNovaEntities(text: String): String {
@@ -237,7 +318,7 @@ private fun startsNovaHtmlBlock(trimmed: String): Boolean =
     HTML_QUOTE.matches(trimmed) ||
         HTML_PRE.matches(trimmed) ||
         HTML_LIST.matches(trimmed) ||
-        HTML_IMAGE_LINE.matches(trimmed) ||
+        isNovaHtmlImageLine(trimmed) ||
         ESCAPE_OPEN.matches(trimmed) ||
         isLegacySpoilerStart(trimmed) ||
         looksLikeHtmlSpoiler(trimmed)
