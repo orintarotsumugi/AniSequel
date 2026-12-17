@@ -48,7 +48,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okio.Buffer
+import okio.BufferedSource
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -643,7 +645,7 @@ internal fun novaSvgLooksLikeDocument(bytes: ByteArray): Boolean {
     for (i in 0 until limit) {
         val value = bytes[i].toInt() and 0xff
         if (value == 0) return false
-        if (value < 0x09 || (value in 0x0E..0x1F)) return false
+        if (value < 0x09 || value in 0x0E..0x1F) return false
     }
     var text = String(bytes, 0, limit, Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
     if (!text.startsWith("<")) return false
@@ -702,68 +704,7 @@ internal fun fetchNovaImage(
         if (!response.isSuccessful) {
             NovaImageLoadResult.Failed("http-${response.code}")
         } else {
-            val contentType = response.header("Content-Type")
-            val mime = normalizeNovaContentType(contentType)
-            val body = response.body
-            if (body == null) {
-                NovaImageLoadResult.Failed("empty-body")
-            } else if (body.contentLength() > MAX_SVG_BYTES) {
-                if (isNovaRasterContentType(mime)) {
-                    NovaImageLoadResult.Raster(null, mime)
-                } else {
-                    NovaImageLoadResult.Failed("oversize")
-                }
-            } else {
-                val source = body.source()
-                val buffer = Buffer()
-                var total = 0L
-                var tooLarge = false
-                while (true) {
-                    val read = source.read(buffer, 8192L)
-                    if (read == -1L) break
-                    total += read
-                    if (total > MAX_SVG_BYTES) {
-                        tooLarge = true
-                        break
-                    }
-                }
-                if (tooLarge) {
-                    if (isNovaRasterContentType(mime)) {
-                        NovaImageLoadResult.Raster(null, mime)
-                    } else {
-                        NovaImageLoadResult.Failed("oversize")
-                    }
-                } else {
-                    val bytes = buffer.readByteArray()
-                    if (isNovaRasterContentType(mime)) {
-                        NovaImageLoadResult.Raster(bytes, mime)
-                    } else {
-                        val asset = decodeNovaSvgAsset(bytes, contentType)
-                        if (asset != null) {
-                            val reason = when {
-                                isNovaSvgContentType(contentType) -> "mime"
-                                novaImageSourceKind(url) == NovaImageSourceKind.Svg -> "url"
-                                else -> "content"
-                            }
-                            debugNovaBio(
-                                "svg=identified reason=$reason mime=${mime ?: "unknown"} " +
-                                    "url=${novaLogSafeImageUrl(url)}"
-                            )
-                            NovaImageLoadResult.Svg(asset, mime)
-                        } else if (isNovaSvgContentType(contentType) ||
-                            novaSvgLooksLikeDocument(bytes)
-                        ) {
-                            debugNovaBio(
-                                "svg=malformed mime=${mime ?: "unknown"} " +
-                                    "url=${novaLogSafeImageUrl(url)}"
-                            )
-                            NovaImageLoadResult.Failed("malformed-svg")
-                        } else {
-                            NovaImageLoadResult.Raster(bytes, mime)
-                        }
-                    }
-                }
-            }
+            handleNovaImageResponse(url, response)
         }
     }
 } catch (_: Exception) {
@@ -771,6 +712,66 @@ internal fun fetchNovaImage(
     // the card falls back to the image path. Logging a stack trace for a
     // decorative banner would drown the failures that matter.
     NovaImageLoadResult.Failed("network")
+}
+
+private fun handleNovaImageResponse(url: String, response: Response): NovaImageLoadResult {
+    val contentType = response.header("Content-Type")
+    val mime = normalizeNovaContentType(contentType)
+    val body = response.body ?: return NovaImageLoadResult.Failed("empty-body")
+    if (body.contentLength() > MAX_SVG_BYTES) return novaOversizeResult(mime)
+    val bytes = readNovaImageBytes(body.source()) ?: return novaOversizeResult(mime)
+    return classifyNovaImageBytes(url, bytes, contentType, mime)
+}
+
+private fun novaOversizeResult(mime: String?): NovaImageLoadResult =
+    if (isNovaRasterContentType(mime)) {
+        NovaImageLoadResult.Raster(null, mime)
+    } else {
+        NovaImageLoadResult.Failed("oversize")
+    }
+
+private fun readNovaImageBytes(source: BufferedSource): ByteArray? {
+    val buffer = Buffer()
+    var total = 0L
+    while (true) {
+        val read = source.read(buffer, 8192L)
+        if (read == -1L) break
+        total += read
+        if (total > MAX_SVG_BYTES) return null
+    }
+    return buffer.readByteArray()
+}
+
+private fun classifyNovaImageBytes(
+    url: String,
+    bytes: ByteArray,
+    contentType: String?,
+    mime: String?
+): NovaImageLoadResult {
+    if (isNovaRasterContentType(mime)) {
+        return NovaImageLoadResult.Raster(bytes, mime)
+    }
+    val asset = decodeNovaSvgAsset(bytes, contentType)
+    if (asset != null) {
+        val reason = when {
+            isNovaSvgContentType(contentType) -> "mime"
+            novaImageSourceKind(url) == NovaImageSourceKind.Svg -> "url"
+            else -> "content"
+        }
+        debugNovaBio(
+            "svg=identified reason=$reason mime=${mime ?: "unknown"} " +
+                "url=${novaLogSafeImageUrl(url)}"
+        )
+        return NovaImageLoadResult.Svg(asset, mime)
+    }
+    if (isNovaSvgContentType(contentType) || novaSvgLooksLikeDocument(bytes)) {
+        debugNovaBio(
+            "svg=malformed mime=${mime ?: "unknown"} " +
+                "url=${novaLogSafeImageUrl(url)}"
+        )
+        return NovaImageLoadResult.Failed("malformed-svg")
+    }
+    return NovaImageLoadResult.Raster(bytes, mime)
 }
 
 /**
