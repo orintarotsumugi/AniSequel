@@ -134,6 +134,10 @@ private fun NovaImageContent(
     val interactionSource = remember { MutableInteractionSource() }
     val tapUrl = targetUrl ?: url
     val sourceKind = remember(url) { novaImageSourceKind(url) }
+    // Coil 2.7 has no data-URI fetcher. Decode a base64 raster here so the
+    // renderer hands Coil bytes instead of a string it cannot fetch; this is
+    // what keeps base64 GIFs in a bio animating through ImageDecoderDecoder.
+    val dataUriBytes = remember(url) { novaDataUriBytes(url) }
     // Extensionless endpoints that are not known SVG hosts get exactly one
     // bounded probe. Its result is reused below, both for SVG markup and for
     // raster bytes handed to Coil, instead of downloading the URL twice.
@@ -175,7 +179,8 @@ private fun NovaImageContent(
                 availableWidthDp = availableWidthDp,
                 density = density,
                 context = context,
-                interactionSource = interactionSource
+                interactionSource = interactionSource,
+                rasterBytes = dataUriBytes
             )
 
             NovaImageSourceKind.Probe -> when (val result = probeResult) {
