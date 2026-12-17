@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,7 +45,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import coil.compose.AsyncImage
 import com.anisequel.data.model.ArrivingEntry
-import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.mediaCoverKey
 import com.anisequel.data.model.detailFor
 import com.anisequel.data.model.withSummaryProgress
@@ -68,6 +66,7 @@ import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import com.anisequel.ui.components.nova.NovaBackdrop
 import com.anisequel.ui.components.nova.NovaSurface
 import com.anisequel.ui.viewmodel.MediaDetailHost
+import com.anisequel.ui.viewmodel.rememberDetailSelection
 import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
 import com.anisequel.ui.viewmodel.toMediaNode
@@ -111,7 +110,7 @@ fun NovaScheduleScreen(
     )
     val quickAddStatuses by planningAdd.statuses.collectAsStateWithLifecycle()
 
-    var selectedMedia by remember { mutableStateOf<MediaNode?>(null) }
+    var selectedMedia by rememberDetailSelection()
     val selectedSubject = selectedMedia?.let { summary ->
         AnimeDetailSubject.Media(
             details.detailFor(summary)?.withSummaryProgress(summary) ?: summary

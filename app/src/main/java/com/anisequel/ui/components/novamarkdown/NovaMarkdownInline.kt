@@ -94,7 +94,10 @@ internal fun buildNovaAnnotatedString(
     }
 
     val currentOnLinkClick = rememberUpdatedState(onLinkClick)
-    var revealed by rememberSaveable { mutableStateOf(IntArray(0)) }
+    // Keyed on the document's tokens: this string is reused at the same call
+    // site by a recycled list row, and an unkeyed set of revealed indices can
+    // open a new document's spoilers with the old document's numbers.
+    var revealed by rememberSaveable(inlines) { mutableStateOf(IntArray(0)) }
 
     return remember(
         inlines,

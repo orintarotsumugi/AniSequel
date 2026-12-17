@@ -413,6 +413,24 @@ internal fun List<NovaBlock>.containsNovaImage(): Boolean = any { block ->
     }
 }
 
+/**
+ * Whether a document carries a video or AniList preview card anywhere.
+ *
+ * Kept separate from [containsNovaImage] because that predicate answers the
+ * narrower "is there a bitmap a clamped Text cannot hold" question: a video or
+ * preview card is not a bitmap, but dropping or clamping the block that owns
+ * one still deletes the most visual thing in a bio.
+ */
+internal fun List<NovaBlock>.containsNovaVideoOrPreview(): Boolean = any { block ->
+    when (block) {
+        is NovaBlock.Video, is NovaBlock.Preview -> true
+        is NovaBlock.Quote -> block.blocks.containsNovaVideoOrPreview()
+        is NovaBlock.Spoiler -> block.blocks.containsNovaVideoOrPreview()
+        is NovaBlock.BulletList -> block.items.any { it.blocks.containsNovaVideoOrPreview() }
+        else -> false
+    }
+}
+
 /** The media keys a document links to, distinct and in reading order. */
 internal fun novaMediaCoverKeysIn(blocks: List<NovaBlock>): List<MediaCoverKey> =
     novaPreviewKeysIn(blocks) { it.mediaCoverKeyOrNull() }

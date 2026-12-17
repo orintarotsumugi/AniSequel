@@ -157,7 +157,12 @@ internal fun novaSpoilerLabel(attrs: String): String? {
     val raw = LABEL_ATTR.find(attrs)?.let { match ->
         match.groupValues[2].ifEmpty { match.groupValues[3] }
     } ?: return null
-    val label = raw.trim()
+    return sanitizeNovaSpoilerLabel(raw)
+}
+
+/** Shared by the raw-HTML attribute reader and the jsoup converter. */
+internal fun sanitizeNovaSpoilerLabel(raw: String?): String? {
+    val label = raw?.trim() ?: return null
     if (label.isEmpty() || label.length > 80) return null
     if (label.any { it == '<' || it == '>' || it == '{' || it == '}' || it == '"' || it == '\'' }) {
         return null
@@ -391,14 +396,18 @@ internal fun splitNovaTableRow(line: String): List<String> {
 
 internal fun standaloneNovaImage(trimmed: String): NovaBlock.Image? {
     MD_IMAGE_LINE.matchEntire(trimmed)?.let { match ->
+        val url = novaAbsoluteUrl(match.groupValues[2])
+        if (!isNovaSafeMediaUrl(url)) return null
         return NovaBlock.Image(
-            url = novaAbsoluteUrl(match.groupValues[2]),
+            url = url,
             alt = match.groupValues[1].takeIf { it.isNotBlank() }
         )
     }
     ANILIST_IMAGE_LINE.matchEntire(trimmed)?.let { match ->
+        val url = novaAbsoluteUrl(match.groupValues[2])
+        if (!isNovaSafeMediaUrl(url)) return null
         return NovaBlock.Image(
-            url = novaAbsoluteUrl(match.groupValues[2]),
+            url = url,
             width = normalizeNovaImageWidth(match.groupValues[1])
         )
     }
@@ -416,25 +425,30 @@ internal fun standaloneNovaImage(trimmed: String): NovaBlock.Image? {
     if (linked != null) {
         val inner = linked.groupValues[1].trim()
         val target = novaAbsoluteUrl(linked.groupValues[2])
+            .takeIf(::isNovaSafeLinkUrl)
         val image = standaloneNovaImage(inner) ?: return null
-        return image.copy(targetUrl = target)
+        return if (target != null) image.copy(targetUrl = target) else image
     }
     PARENTHESISED_URL.matchEntire(trimmed)?.let { match ->
         val url = match.groupValues[1]
         if (IMAGE_EXTENSION.containsMatchIn(url)) {
-            return NovaBlock.Image(novaAbsoluteUrl(url))
+            val absolute = novaAbsoluteUrl(url)
+            if (isNovaSafeMediaUrl(absolute)) return NovaBlock.Image(absolute)
         }
     }
     if (IMAGE_URL.matches(trimmed)) {
-        return NovaBlock.Image(novaAbsoluteUrl(trimmed))
+        val absolute = novaAbsoluteUrl(trimmed)
+        if (isNovaSafeMediaUrl(absolute)) return NovaBlock.Image(absolute)
     }
     return null
 }
 
 internal fun htmlNovaImage(attrs: String): NovaInline.Image? {
     val src = novaHtmlAttribute(attrs, "src")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val url = novaAbsoluteUrl(src)
+    if (!isNovaSafeMediaUrl(url)) return null
     return NovaInline.Image(
-        url = novaAbsoluteUrl(src),
+        url = url,
         alt = novaHtmlAttribute(attrs, "alt")?.trim()?.takeIf { it.isNotEmpty() },
         width = novaImageAttributeLength(attrs, "width", STYLE_WIDTH, allowPercent = true),
         height = novaImageAttributeLength(attrs, "height", STYLE_HEIGHT, allowPercent = false)
@@ -503,28 +517,34 @@ private fun normalizeNovaImageLength(raw: String?, allowPercent: Boolean): Strin
 internal fun parseNovaVideo(trimmed: String): NovaBlock.Video? {
     YOUTUBE_MARK.matchEntire(trimmed)?.let { match ->
         val target = match.groupValues[1].trim()
-        return NovaBlock.Video(youtubeUrl(target), youtube = true)
+        val url = youtubeUrl(target)?.takeIf(::isNovaSafeLinkUrl) ?: return null
+        if (!isNovaYouTubeUrl(url)) return null
+        return NovaBlock.Video(url, youtube = true)
     }
     WEBM_MARK.matchEntire(trimmed)?.let { match ->
-        return NovaBlock.Video(novaAbsoluteUrl(match.groupValues[1].trim()), youtube = false)
+        val url = novaAbsoluteUrl(match.groupValues[1].trim())
+        if (!isNovaSafeLinkUrl(url)) return null
+        return NovaBlock.Video(url, youtube = false)
     }
     PARENTHESISED_URL.matchEntire(trimmed)?.let { match ->
-        val url = match.groupValues[1]
+        val url = novaAbsoluteUrl(match.groupValues[1])
         if (isNovaVideoUrl(url)) {
-            return NovaBlock.Video(novaAbsoluteUrl(url), youtube = YOUTUBE_HOST.containsMatchIn(url))
+            return NovaBlock.Video(url, youtube = isNovaYouTubeUrl(url))
         }
     }
-    if (BARE_URL.matches(trimmed) && isNovaVideoUrl(trimmed)) {
-        return NovaBlock.Video(
-            novaAbsoluteUrl(trimmed),
-            youtube = YOUTUBE_HOST.containsMatchIn(trimmed)
-        )
+    if (BARE_URL.matches(trimmed)) {
+        val url = novaAbsoluteUrl(trimmed)
+        if (isNovaVideoUrl(url)) {
+            return NovaBlock.Video(url, youtube = isNovaYouTubeUrl(url))
+        }
     }
     return null
 }
 
-private fun isNovaVideoUrl(url: String): Boolean =
-    YOUTUBE_HOST.containsMatchIn(url) || VIDEO_EXTENSION.containsMatchIn(url)
+private fun isNovaVideoUrl(url: String): Boolean {
+    if (!isNovaSafeLinkUrl(url)) return false
+    return isNovaYouTubeUrl(url) || VIDEO_EXTENSION.containsMatchIn(url)
+}
 
 /**
  * The wrappers a YouTube address can put in front of its id, longest first.
@@ -545,7 +565,7 @@ private val NOVA_YOUTUBE_ID_WRAPPERS =
  * thumbnail that silently fails to load.
  */
 internal fun novaYouTubeId(url: String): String? {
-    if (!YOUTUBE_HOST.containsMatchIn(url)) return null
+    if (!isNovaYouTubeUrl(url)) return null
     val wrapper = NOVA_YOUTUBE_ID_WRAPPERS.firstOrNull { url.contains(it, ignoreCase = true) }
         ?: return null
     val start = url.indexOf(wrapper, ignoreCase = true) + wrapper.length
@@ -558,6 +578,22 @@ internal fun novaYouTubeId(url: String): String? {
     // truncated paste, and asking YouTube for its poster would 404 into a placeholder.
     return id.takeIf { candidate ->
         candidate.isNotEmpty() && candidate.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+    }
+}
+
+/**
+ * A raw id from `youtube(id)` or an embed snippet.
+ *
+ * The constructor below pastes this into a watch URL, so it is checked before
+ * that interpolation rather than after: the old code only stripped the scheme
+ * from `youtube(https://…)` and accepted every other string verbatim.
+ */
+internal fun validNovaYouTubeId(raw: String): String? {
+    val value = raw.trim()
+    return value.takeIf { candidate ->
+        candidate.isNotEmpty() &&
+            candidate.length <= 64 &&
+            candidate.all { it.isLetterOrDigit() || it == '-' || it == '_' }
     }
 }
 
@@ -579,10 +615,11 @@ internal fun novaVideoHost(url: String): String =
         .removePrefix("www.")
         .ifBlank { url }
 
-private fun youtubeUrl(value: String): String = when {
-    value.startsWith("http", ignoreCase = true) -> value
-    value.startsWith("//") -> "https:$value"
-    else -> "https://www.youtube.com/watch?v=$value"
+private fun youtubeUrl(value: String): String? = when {
+    value.startsWith("http://", ignoreCase = true) ||
+        value.startsWith("https://", ignoreCase = true) ||
+        value.startsWith("//") -> novaAbsoluteUrl(value)
+    else -> validNovaYouTubeId(value)?.let { "https://www.youtube.com/watch?v=$it" }
 }
 
 /** `(type, slug, id)` for an AniList entity address, or null. */
