@@ -113,7 +113,7 @@ class InlineSpoilerRevealTest {
         assertTrue(
             "a `remember` would be discarded with the item, so the text the reader " +
                 "had already chosen to read covers itself again:\n$source",
-            source.contains("revealed by rememberSaveable { mutableStateOf(IntArray(0)) }")
+            source.contains("revealed by rememberSaveable(inlines) { mutableStateOf(IntArray(0)) }")
         )
     }
 
