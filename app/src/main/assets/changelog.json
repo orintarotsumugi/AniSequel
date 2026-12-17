@@ -10,6 +10,10 @@
         {
           "title": "Dynamic SVG services are recognised",
           "detail": "Extensionless endpoints such as capsule-render and readme-typing-svg are detected through host rules, normalized Content-Type and SVG document checks, fetched once with bounded byte limits and sanitised before the isolated WebView renderer draws them; raster images still use Coil."
+        },
+        {
+          "title": "Settings buttons use Material 3 Expressive",
+          "detail": "Every Settings action now uses the Material 3 Expressive button overloads with shape morphs, including the shared filled, tonal, outlined and text variants, dialog actions, preview buttons and icon buttons. The 48dp touch floor and existing test tags are unchanged."
         }
       ]
     },

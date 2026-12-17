@@ -326,6 +326,40 @@ class SettingsPreviewFidelityTest {
         )
     }
 
+    /**
+     * Settings buttons use the Material 3 Expressive overloads, not a hand-rolled
+     * corner spring. The library owns the shape morph and its motion tokens; the
+     * shared helpers only name the two endpoints.
+     */
+    @Test
+    fun `settings buttons use Material 3 Expressive shape morphs`() {
+        val button = code("$settingsDir/SettingsButton.kt")
+        assertTrue(
+            "the shared settings button no longer uses ButtonShapes",
+            button.contains("ButtonShapes") && button.contains("settingsButtonShapes()")
+        )
+        assertTrue(
+            "the tonal variant is a plain Button again instead of FilledTonalButton",
+            button.contains("FilledTonalButton(")
+        )
+        assertTrue(
+            "the expressive shape pair is not passed to the button overloads",
+            button.contains("shapes = shapes")
+        )
+        assertFalse(
+            "a hand-rolled corner animation is back beside the library's shape morph",
+            button.contains("animateDpAsState(")
+        )
+        assertTrue(
+            "preview buttons lost the expressive shape pair",
+            code("$settingsDir/ThemePreviewCard.kt").contains("settingsSmallButtonShapes()")
+        )
+        assertTrue(
+            "settings icon buttons lost the expressive shape pair",
+            code("$settingsDir/SettingsHub.kt").contains("settingsIconButtonShapes()")
+        )
+    }
+
     private fun findProjectRoot(): File {
         val start = File(System.getProperty("user.dir") ?: ".")
         var candidate: File? = start

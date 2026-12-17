@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.anisequel.ui.screens.settings
 
 import android.Manifest
@@ -20,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -169,6 +172,7 @@ internal fun NotificationSettingsPage(
                 TextButton(
                     onClick = { confirmReset = true },
                     enabled = viewer != null,
+                    shapes = settingsButtonShapes(),
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.testTag("notification_reset_read")
                 ) {
@@ -388,13 +392,17 @@ internal fun NotificationSettingsPage(
                             didReset = true
                         }
                     },
+                    shapes = settingsButtonShapes(),
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text("Reset")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmReset = false }) {
+                TextButton(
+                    onClick = { confirmReset = false },
+                    shapes = settingsButtonShapes()
+                ) {
                     Text("Cancel")
                 }
             }
