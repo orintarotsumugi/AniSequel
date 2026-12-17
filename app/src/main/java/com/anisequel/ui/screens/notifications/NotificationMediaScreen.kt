@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.detailFor
 import com.anisequel.data.model.mediaCoverKey
 import com.anisequel.data.model.withSummaryProgress
@@ -36,6 +35,7 @@ import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.RepositoryEntryEditor
 import com.anisequel.ui.components.detail.SequelDetailSheet
 import com.anisequel.ui.viewmodel.MediaDetailHost
+import com.anisequel.ui.viewmodel.rememberDetailSelection
 import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.toMediaNode
 
@@ -65,13 +65,16 @@ internal fun NotificationMediaScreen(
     onOpenStudio: (Int, String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var media by remember(mediaId, mediaType) { mutableStateOf<MediaNode?>(null) }
+    // Both the first title and a relation followed from it survive a pushed
+    // profile (and a rotation) on the destination's ViewModel; the fetch below
+    // only runs when there is no retained node to draw.
+    var media by rememberDetailSelection("base:$mediaId:$mediaType")
     var error by remember(mediaId, mediaType) { mutableStateOf<String?>(null) }
     var attempt by remember(mediaId, mediaType) { mutableIntStateOf(0) }
     // A relation followed from the first title replaces the page in place, the
     // way every other host walks a franchise; it does not push a second copy of
     // this route. The shared host then owns that title's detail and friends.
-    var navigated by remember(mediaId, mediaType) { mutableStateOf<MediaNode?>(null) }
+    var navigated by rememberDetailSelection("navigated:$mediaId:$mediaType")
 
     // The detail page is a Dialog - a window of its own - so pushing the studio
     // route underneath it leaves that window covering the page the reader asked
@@ -99,9 +102,8 @@ internal fun NotificationMediaScreen(
     val detailLoading by detailHost.loading.collectAsStateWithLifecycle()
 
     LaunchedEffect(mediaId, mediaType, attempt) {
-        media = null
+        if (media != null) return@LaunchedEffect
         error = null
-        navigated = null
         repository.getMediaDetail(mediaId, mediaType)
             .onSuccess { media = it }
             .onFailure { error = it.message ?: "Couldn't open that title." }

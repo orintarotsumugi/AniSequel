@@ -56,6 +56,7 @@ import com.anisequel.ui.components.rememberStudioReadingState
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.viewmodel.MediaDetailHost
+import com.anisequel.ui.viewmodel.rememberDetailSelection
 import com.anisequel.ui.viewmodel.toMediaNode
 import com.anisequel.ui.components.detail.SequelDetailSheet
 import com.anisequel.ui.viewmodel.rememberPersonProfileHost
@@ -206,26 +207,15 @@ fun StudioScreen(
 
     // The title the sheet is showing, as the shelf's own node so the sheet has
     // something to draw on the first frame; the fetched detail takes over as soon
-    // as it lands.
-    //
-    // The id rides along saveably beside the node: a rotation used to close
-    // the sheet outright (the node is not Bundle-saveable, so it cannot ride
-    // alone), and the reader lost the title page they were reading. After a
-    // turn the node is re-resolved from the shelves the ViewModel kept, which
-    // covers every shelf tap - a relation or appearance opened from inside
-    // the sheet is not on a shelf, so that page still closes on a turn rather
-    // than reopening on a title nobody tapped in this list.
-    var selectedMedia by remember(studioId) { mutableStateOf<MediaNode?>(null) }
-    var selectedMediaId by rememberSaveable(studioId) { mutableStateOf<Int?>(null) }
+    // as it lands. Retained on the destination's ViewModel so both a rotation and
+    // a profile pushed from the title page's friends row leave the sheet open on
+    // the title the reader was reading - including a relation or appearance that
+    // is not on the studio's own shelves.
+    var selectedMedia by rememberDetailSelection(studioId)
     fun selectMedia(media: MediaNode?) {
         selectedMedia = media
-        selectedMediaId = media?.id
     }
-    val shownMedia = selectedMedia ?: selectedMediaId?.let { id ->
-        success?.shelves?.firstNotNullOfOrNull { shelf ->
-            shelf.titles.firstOrNull { it.id == id }
-        }
-    }
+    val shownMedia = selectedMedia
 
     LaunchedEffect(Unit) { viewModel.loadFirstPage() }
 

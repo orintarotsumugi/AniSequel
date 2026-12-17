@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "version": "3.2.8",
+      "entries": [
+        {
+          "title": "Bio links and media reject unsafe URLs",
+          "detail": "Raw Markdown now shares the HTML path's safe-URL gate, so javascript, data and file links unwrap to readable text instead of becoming tappable, unsafe images and video shorthands are refused, and YouTube host checks reject lookalike domains and invalid embed ids."
+        },
+        {
+          "title": "AniList Markdown conversion falls back reliably",
+          "detail": "HTML that still contains unconverted Markdown - headings, fences, emphasis, strike, spoilers, sized images, media shorthands, lists or quotes - now falls back to the Markdown source, while code spans and blocks stay literal and ordinary punctuation in valid prose does not trigger the fallback. HTML spoilers are recognised by class and keep their label, and entity anchors that mix text with a picture keep the picture."
+        },
+        {
+          "title": "Profile bios keep media while collapsed and covers stay in sync",
+          "detail": "A bio carrying a video embed or AniList preview card no longer collapses and clips it. The About card's expand state, collapse decision and media-cover lookup now key on the representation actually drawn, so a Markdown edit behind rejected HTML refreshes its covers, and inline spoiler reveal state resets when a recycled row shows a different document."
+        },
+        {
+          "title": "Title page survives opening a friend's profile",
+          "detail": "Tapping a friend from the Friends on this title row still opens their profile, but backing out now returns to the title page that opened it instead of Home or the underlying list. The title sheet's selected media is retained on the host destination for the round trip, covering Home, Library, Search, Schedule, Studio, profiles, Next Up and notification titles."
+        }
+      ]
+    },
+    {
       "version": "3.2.7",
       "entries": [
         {

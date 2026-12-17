@@ -213,6 +213,42 @@ class UserOverviewLoadOrderTest {
     }
 
     @Test
+    fun `a markdown edit is re-collected even when the rejected html is unchanged`() =
+        runTest(testDispatcher) {
+            // AniList sometimes publishes HTML that still contains Markdown.
+            // The card falls back to the Markdown, so the cover collector must
+            // key on that chosen representation too; keying on the raw HTML
+            // skipped the reload even though the drawn preview cards changed.
+            val rejectedHtml = "<p>**stale html**</p>"
+            val repository = GatedListRepository(
+                listGate = CompletableDeferred<Unit>().apply { complete(Unit) },
+                bio = "https://anilist.co/anime/128893",
+                aboutHtml = rejectedHtml
+            )
+            val viewModel = UserOverviewViewModel(repository, userId = 1)
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.mediaCovers.value.containsKey(MediaCoverKey("ANIME", 128893))
+            )
+
+            repository.bio = "https://anilist.co/anime/16498"
+            viewModel.refresh()
+            advanceUntilIdle()
+
+            assertEquals(
+                "the new Markdown card must ask for its cover",
+                listOf(
+                    MediaCoverKey("ANIME", 128893),
+                    MediaCoverKey("ANIME", 16498)
+                ),
+                repository.requestedCoverKeys
+            )
+            assertTrue(
+                viewModel.mediaCovers.value.containsKey(MediaCoverKey("ANIME", 16498))
+            )
+        }
+
+    @Test
     fun `a failed list fetch still shows the profile and stops claiming to be loading`() =
         runTest(testDispatcher) {
             val viewModel = UserOverviewViewModel(
@@ -542,7 +578,9 @@ class UserOverviewLoadOrderTest {
     private class GatedListRepository(
         private val listGate: CompletableDeferred<Unit>?,
         /** The bio the fake profile carries. Null for the tests that have none. */
-        private val bio: String? = null,
+        var bio: String? = null,
+        /** The published HTML twin the fake profile carries. */
+        var aboutHtml: String? = null,
         /** Whether the manga fetch fails. Mutable so the retry test can flip it. */
         var mangaFails: Boolean = false,
         /** Whether the anime list fetch fails. Mutable so the retry test can flip it. */
@@ -656,7 +694,7 @@ class UserOverviewLoadOrderTest {
             // `bio` is null for the tests that have none, which skips the cover
             // batch: those are about the two fetches that build the page. The two
             // ordering tests pass one so the batch exists to be observed.
-            UserOverview(id = 1, name = "Bocchi", about = bio)
+            UserOverview(id = 1, name = "Bocchi", about = bio, aboutHtml = aboutHtml)
         )
 
         override suspend fun getMediaCovers(

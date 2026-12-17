@@ -1,5 +1,7 @@
 package com.anisequel.ui.components.novamarkdown
 
+import java.util.Locale
+
 /**
  * Every pattern NovaMarkdown parses, kept in one place.
  *
@@ -119,7 +121,6 @@ internal val IMAGE_EXTENSION = Regex("""\.(?:gif|png|jpe?g|webp|bmp|avif|svg)(?:
 internal val YOUTUBE_MARK = Regex("""^youtube\(\s*([^)]+?)\s*\)$""", RegexOption.IGNORE_CASE)
 internal val WEBM_MARK = Regex("""^webm\(\s*([^)]+?)\s*\)$""", RegexOption.IGNORE_CASE)
 internal val BARE_URL = Regex("""^(?:(?:https?:)?//)\S+$""")
-internal val YOUTUBE_HOST = Regex("""(?:youtube\.com|youtu\.be)/""", RegexOption.IGNORE_CASE)
 internal val VIDEO_EXTENSION =
     Regex("""\.(?:mp4|webm|ogv|mov|m4v|mp3|ogg|oga|wav)(?:[?#].*)?$""", RegexOption.IGNORE_CASE)
 
@@ -128,3 +129,73 @@ internal val ANILIST_ENTITY = Regex(
         """([A-Za-z0-9_-]+)(?:/([^/?#\s]+))?/?(?:[?#]\S*)?$""",
     RegexOption.IGNORE_CASE,
 )
+
+
+// ---------------------------------------------------------------------------
+// URL safety
+// ---------------------------------------------------------------------------
+
+/**
+ * The one URL-scheme gate for both input paths.
+ *
+ * Raw Markdown and published HTML both reach this renderer from public bios, and
+ * a scheme check that exists on only one of them is not a check: the Markdown
+ * path used to accept `javascript:` in links, images and video shorthands while
+ * the HTML path rejected it. Links and media are both restricted to HTTP(S);
+ * [isNovaSafeMediaUrl] additionally accepts a raster `data:image/...;base64,`
+ * URI so inline images emitted by an editor still draw, while refusing SVG data
+ * URIs and arbitrary `data:` payloads.
+ */
+private val NOVA_DATA_IMAGE_SUBTYPES = setOf("png", "jpeg", "jpg", "gif", "webp", "bmp", "avif")
+
+internal fun isNovaSafeLinkUrl(url: String): Boolean {
+    val trimmed = url.trim()
+    if (trimmed.any { it.isWhitespace() || it.isISOControl() }) return false
+    if (!trimmed.startsWith("https://", ignoreCase = true) &&
+        !trimmed.startsWith("http://", ignoreCase = true)
+    ) {
+        return false
+    }
+    return novaUrlHost(trimmed) != null
+}
+
+internal fun isNovaSafeMediaUrl(url: String): Boolean {
+    if (isNovaSafeLinkUrl(url)) return true
+    val trimmed = url.trim()
+    val comma = trimmed.indexOf(',')
+    if (comma <= 0 || comma == trimmed.lastIndex) return false
+    val header = trimmed.substring(0, comma).lowercase(Locale.ROOT)
+    if (!header.startsWith("data:image/")) return false
+    val parameters = header.substring("data:image/".length).split(';')
+    if (parameters.isEmpty() || !parameters.drop(1).any { it == "base64" }) return false
+    val subtype = parameters.first().substringBefore('+')
+    if (subtype !in NOVA_DATA_IMAGE_SUBTYPES) return false
+    return trimmed.substring(comma + 1).let { payload ->
+        payload.isNotEmpty() && payload.none { it.isWhitespace() || it.isISOControl() }
+    }
+}
+
+/** The host of an HTTP(S) (or protocol-relative) address, lower-cased, or null. */
+internal fun novaUrlHost(url: String): String? {
+    val trimmed = url.trim()
+    val rest = when {
+        trimmed.startsWith("https://", ignoreCase = true) -> trimmed.substring(8)
+        trimmed.startsWith("http://", ignoreCase = true) -> trimmed.substring(7)
+        trimmed.startsWith("//") -> trimmed.substring(2)
+        else -> return null
+    }
+    val authority = rest.substringBefore('/')
+        .substringBefore('?')
+        .substringBefore('#')
+    if (authority.isEmpty() || authority.contains('@') || authority.contains('\\')) return null
+    val host = authority.substringBefore(':').lowercase(Locale.ROOT).trimEnd('.')
+    return host.takeIf { it.isNotEmpty() && !it.startsWith('.') }
+}
+
+internal fun isNovaYouTubeUrl(url: String): Boolean {
+    if (!isNovaSafeLinkUrl(url)) return false
+    val host = novaUrlHost(url) ?: return false
+    return host == "youtu.be" || host.endsWith(".youtu.be") ||
+        host == "youtube.com" || host.endsWith(".youtube.com") ||
+        host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")
+}
