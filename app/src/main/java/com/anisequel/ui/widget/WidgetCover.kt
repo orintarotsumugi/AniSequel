@@ -309,12 +309,22 @@ object WidgetCover {
     private fun saveCover(context: Context, url: String, bytes: ByteArray) {
         try {
             val target = savedCoverFile(context, url)
-            target.parentFile?.mkdirs()
-            val temporary = File(target.parentFile, "${target.name}.part")
-            temporary.writeBytes(bytes)
-            if (!temporary.renameTo(target)) {
-                temporary.delete()
-                return
+            val directory = target.parentFile ?: return
+            directory.mkdirs()
+            // Unique sibling per write: two tiles sharing one URL could overwrite
+            // each other's `.part` while one was still writing it.
+            val temporary = File.createTempFile("${target.name}.", ".part", directory)
+            try {
+                temporary.writeBytes(bytes)
+                if (!temporary.renameTo(target)) {
+                    // A failed rename must not drop bytes already fetched and
+                    // verified: copy the complete temp over the target, then
+                    // remove it. Deleting it only made the widget re-download
+                    // the same cover on every refresh.
+                    temporary.copyTo(target, overwrite = true)
+                }
+            } finally {
+                runCatching { temporary.delete() }
             }
             pruneSavedCovers(target.parentFile)
         } catch (t: Throwable) {

@@ -137,10 +137,10 @@ fun SettingsButton(
     // hand-rolled `animateDpAsState` corner radius, which duplicated the
     // library's morph and could drift from its motion tokens.
     val shapes = settingsButtonShapes()
-    val contentPadding = ButtonDefaults.contentPaddingFor(
-        buttonHeight = 48.dp,
-        hasStartIcon = icon != null
-    )
+    // Baseline padding rather than contentPaddingFor(48.dp): the button grows
+    // via heightIn at large text sizes, and padding computed for a fixed 48dp
+    // height squeezed the label once it outgrew that assumption.
+    val contentPadding = ButtonDefaults.ContentPadding
     val baseModifier = modifier
         .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
         .then(heightModifier)

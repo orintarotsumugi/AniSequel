@@ -388,8 +388,21 @@ class GoogleFontDownloader(
      */
     private fun recordFamily(dir: File, font: DownloadableFont) {
         runCatching {
-            File(dir, "google_${font.id}.name").writeText(font.displayName)
-            File(dir, "google_${font.id}.done").createNewFile()
+            val name = File(dir, "google_${font.id}.name")
+            val nameTemp = File.createTempFile("google_${font.id}.", ".name.tmp", dir)
+            try {
+                nameTemp.writeText(font.displayName)
+                moveIntoPlace(nameTemp, name)
+            } finally {
+                if (nameTemp.exists()) nameTemp.delete()
+            }
+            val done = File(dir, "google_${font.id}.done")
+            val doneTemp = File.createTempFile("google_${font.id}.", ".done.tmp", dir)
+            try {
+                moveIntoPlace(doneTemp, done)
+            } finally {
+                if (doneTemp.exists()) doneTemp.delete()
+            }
         }
     }
 

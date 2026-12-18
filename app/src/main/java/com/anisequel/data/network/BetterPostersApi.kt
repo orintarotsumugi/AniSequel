@@ -9,6 +9,9 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -333,11 +336,29 @@ class BetterPostersApi(
             runCatching {
                 file.parentFile?.mkdirs()
                 val json = storedIdsAdapter.toJson(ids)
-                val temporary = File(file.parentFile, "${file.name}.tmp")
-                temporary.writeText(json)
-                if (!temporary.renameTo(file)) {
-                    file.writeText(json)
-                    temporary.delete()
+                // Sibling temp + atomic move. The old rename fallback wrote the
+                // JSON directly over the live file, which truncated it in place
+                // and made a process death mid-write leave an empty or half
+                // cache that the next launch could not parse.
+                val temporary = File.createTempFile("${file.name}.", ".tmp", file.parentFile)
+                try {
+                    temporary.writeText(json)
+                    try {
+                        Files.move(
+                            temporary.toPath(),
+                            file.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE
+                        )
+                    } catch (_: AtomicMoveNotSupportedException) {
+                        Files.move(
+                            temporary.toPath(),
+                            file.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING
+                        )
+                    }
+                } finally {
+                    runCatching { temporary.delete() }
                 }
             }
         }

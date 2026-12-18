@@ -435,7 +435,10 @@ private fun SettingsHubEntryRow(
                 // the new value's width and slides sideways out of the row it was
                 // already sitting at the end of.
                 contentAlignment = Alignment.CenterEnd,
-                modifier = Modifier.widthIn(max = 104.dp)
+                // 140dp rather than 104: a version string ("3.3.1 (765)") and
+                // a palette name both ellipsised at 104, and the value is the
+                // information the row exists to show.
+                modifier = Modifier.widthIn(max = 140.dp)
             ) { value ->
                 Text(
                     text = value,

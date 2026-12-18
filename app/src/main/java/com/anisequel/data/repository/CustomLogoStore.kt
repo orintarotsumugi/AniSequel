@@ -64,6 +64,11 @@ object CustomLogoStore {
     fun reset(context: Context) {
         runCatching { customFile(context).delete() }
         runCatching { File(directory(context), TEMP_NAME).delete() }
+        runCatching {
+            directory(context).listFiles()
+                ?.filter { it.name.startsWith("custom_logo_") && it.name.endsWith(".tmp") }
+                ?.forEach { it.delete() }
+        }
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().remove(KEY_SHAPE).apply()
@@ -165,7 +170,9 @@ object CustomLogoStore {
         containerPx: Float,
         shape: LogoShape
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        val temp = File(directory(context), TEMP_NAME)
+        // Unique per save: a fixed temp name meant two quick saves raced over
+        // one file and the loser could delete the winner's temp before it moved.
+        val temp = File.createTempFile("custom_logo_", ".tmp", directory(context))
         var rendered: Bitmap? = null
         try {
             val bitmap = render(source, effectiveScale, tx, ty, containerPx, shape)
@@ -190,12 +197,13 @@ object CustomLogoStore {
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            runCatching { temp.delete() }
             Result.failure(failure)
         } catch (failure: OutOfMemoryError) {
-            runCatching { temp.delete() }
             Result.failure(IllegalStateException("image too large", failure))
         } finally {
+            // The move consumes the temp; anything left behind (a cancellation or
+            // a failed compress) must not sit in the logo folder until reset.
+            runCatching { temp.delete() }
             rendered?.let { if (!it.isRecycled) it.recycle() }
         }
     }

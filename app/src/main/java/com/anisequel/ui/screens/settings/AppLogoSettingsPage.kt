@@ -116,9 +116,13 @@ internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {
                 customShape = customShape,
                 refreshKey = refreshKey,
                 onPick = {
-                    picker.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
+                    runCatching {
+                        picker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }.onFailure {
+                        show("No photo picker is available on this device. Your logo is unchanged.")
+                    }
                 },
                 onReset = {
                     scope.launch {
@@ -127,10 +131,11 @@ internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {
                         // The pinned home-screen shortcut holds its own copy
                         // of the old picture; reset re-pins the default there
                         // too, or the shortcut keeps showing a logo the app
-                        // no longer has.
+                        // no longer has. Awaited in this coroutine so two
+                        // refreshes cannot race over the launcher shortcut.
                         refreshShortcutWithSavedLogo(context)
+                        show("Default logo restored.")
                     }
-                    show("Default logo restored.")
                 },
                 onAddShortcut = {
                     scope.launch { addLogoShortcut(context, ::show) }
@@ -158,7 +163,11 @@ internal fun AppLogoSettingsPage(modifier: Modifier = Modifier) {
                             onSuccess = {
                                 editorBitmap = null
                                 refreshKey++
-                                scope.launch { refreshShortcutWithSavedLogo(context) }
+                                // Same coroutine as the save, not a nested
+                                // launch: the old nested launch raced a reset
+                                // or a second save and refreshed the shortcut
+                                // with the wrong bitmap.
+                                refreshShortcutWithSavedLogo(context)
                                 show("Logo saved.")
                             },
                             onFailure = {

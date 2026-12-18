@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,22 +35,27 @@ import com.anisequel.ui.components.rememberIsResumed
 import kotlinx.coroutines.launch
 
 /**
- * The app's own file manager: what each private folder costs, and which parts are
- * disposable.
+ * The storage summary card on Device Manager.
  *
- * It reads the same paths the features write, so the bar is not an estimate of
- * "storage" from a device API. The saved/cache split is the point of the card:
- * covers are deliberately in `noBackupFilesDir` and survive an update, while
- * temporary exports are the only thing a cache clear is allowed to delete.
+ * It used to list every folder inline, which turned Device Manager into a long
+ * ledger between the device card and Backup & restore. The full ledger now lives
+ * on its own [AppStoragePage]; this card keeps the one-line answer and a
+ * shortcut into that screen, with the temporary-files quick action still at
+ * hand.
  */
 @Composable
-internal fun AppStorageCard(modifier: Modifier = Modifier) {
+internal fun AppStorageCard(
+    onOpen: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val resumed = rememberIsResumed()
     var snapshot by remember { mutableStateOf<AppStorageSnapshot?>(null) }
     var clearing by remember { mutableStateOf(false) }
-    LaunchedEffect(resumed) {
+    var refreshToken by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(resumed, refreshToken) {
         // Unguarded this read the folders twice on entry (the effect runs for
         // the initial not-yet-resumed frame, then again on resume) and once
         // more on every pause, when nothing is looking at the numbers.
@@ -74,10 +80,32 @@ internal fun AppStorageCard(modifier: Modifier = Modifier) {
         } else {
             StorageSummary(current)
             Spacer(modifier = Modifier.height(12.dp))
-            current.entries.forEach { entry ->
-                StorageRow(entry = entry, totalBytes = current.totalBytes)
-                Spacer(modifier = Modifier.height(8.dp))
+            val largest = current.entries
+                .filter { it.bytes > 0L }
+                .sortedByDescending { it.bytes }
+                .take(3)
+            if (largest.isEmpty()) {
+                Text(
+                    text = "No files saved yet. Covers, list snapshots and your custom logo " +
+                        "will show up here once AniSequel writes them.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                largest.forEach { entry ->
+                    StorageRow(entry = entry, totalBytes = current.totalBytes)
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                val hidden = current.entries.count { it.bytes > 0L } - largest.size
+                if (hidden > 0) {
+                    Text(
+                        text = "+ $hidden more folder${if (hidden == 1) "" else "s"} on the saved-data screen",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "Covers and list snapshots live in the app's private files, " +
                     "not in Android's disposable cache, so updating AniSequel does not " +
@@ -85,6 +113,24 @@ internal fun AppStorageCard(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            error?.let { message ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            if (onOpen != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                SettingsButton(
+                    text = "See all saved files",
+                    variant = SettingsButtonVariant.Tonal,
+                    onClick = onOpen,
+                    fillWidth = true,
+                    modifier = Modifier.testTag("app_storage_open")
+                )
+            }
             if (current.temporaryBytes > 0L) {
                 SettingsButton(
                     text = if (clearing) "Clearing temporary files…" else "Clear temporary files",
@@ -92,10 +138,15 @@ internal fun AppStorageCard(modifier: Modifier = Modifier) {
                     onClick = {
                         if (!clearing) {
                             clearing = true
+                            error = null
                             scope.launch {
-                                AppStorageManager.clearTemporary(context)
-                                snapshot = AppStorageManager.read(context)
+                                runCatching {
+                                    AppStorageManager.clearTemporary(context)
+                                }.onFailure {
+                                    error = "Couldn't clear temporary files."
+                                }
                                 clearing = false
+                                refreshToken++
                             }
                         }
                     },

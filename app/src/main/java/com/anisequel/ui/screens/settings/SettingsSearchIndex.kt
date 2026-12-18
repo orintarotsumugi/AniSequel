@@ -118,8 +118,14 @@ internal object SettingsSearch {
         return suggestionIds.mapNotNull { byId[it] }
     }
 
-    /** The chips offered when a query matched nothing. */
-    fun emptyStateQueries(): List<String> = listOf("Info page backdrop", "Dark mode", "App lock", "Updates")
+    /**
+     * The chips offered when a query matched nothing.
+     *
+     * Derived from [suggestions] rather than a second hand-written list: the
+     * old four strings bypassed the index, so a renamed setting left a chip
+     * that opened no result.
+     */
+    fun emptyStateQueries(): List<String> = suggestions().map { it.title }
 
     /**
      * The character ranges in [text] a search for [query] should highlight.

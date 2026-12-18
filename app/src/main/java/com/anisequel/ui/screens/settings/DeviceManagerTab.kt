@@ -1,7 +1,12 @@
 package com.anisequel.ui.screens.settings
 
 import android.app.KeyguardManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -11,10 +16,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.AppLockPreferences
@@ -23,6 +30,7 @@ import com.anisequel.data.repository.SeasonalPreferences
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
+import com.anisequel.data.storage.AppStorageManager
 import com.anisequel.domain.seasonal.SeasonalQuality
 import com.anisequel.domain.seasonal.SeasonalSettings
 import com.anisequel.domain.seasonal.availableSeasonalFrameRates
@@ -94,67 +102,158 @@ fun DeviceManagerTab(
     val resumed = rememberIsResumed()
     val screen = rememberSeasonalScreen()
     var usedBytes by remember { mutableStateOf(context.coverCacheBytes()) }
+    var showStorage by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(resumed) {
         usedBytes = context.coverCacheBytes()
     }
 
-    SettingsScrollColumn(modifier) {
-        val settings = seasonalSettings
-        val detected = remember { detectSeasonalQualityTier(context) }
-        val resolvedQuality = remember(settings.quality, detected) {
-            settings.quality.resolve(detected)
-        }
-        DeviceCard(
-            rate = settings.frameRate,
-            offered = availableSeasonalFrameRates(screen.currentHz, screen.supportedHz),
-            resolvedHz = seasonalFrameHz(
-                rate = settings.frameRate,
-                deviceHz = screen.peakHz()
-            ),
-            screen = screen,
-            tierName = SeasonalQuality.of(resolvedQuality)
+    if (showStorage) {
+        // Saved & cached data is its own screen inside Device Manager: one
+        // ledger, one clear action per folder, and Back returns to the device
+        // overview instead of throwing the reader out to the Settings hub.
+        BackHandler { showStorage = false }
+        AppStoragePage(
+            onBack = { showStorage = false },
+            modifier = modifier
+        )
+    } else {
+        SettingsScrollColumn(modifier) {
+            val settings = seasonalSettings
+            val detected = remember { detectSeasonalQualityTier(context) }
+            val resolvedQuality = remember(settings.quality, detected) {
+                settings.quality.resolve(detected)
+            }
+            val tierName = SeasonalQuality.of(resolvedQuality)
                 .displayName
-                .lowercase(java.util.Locale.ROOT),
-            ceiling = ceiling,
-            usedBytes = usedBytes,
-            onRateChange = { rate ->
-                scope.launch { seasonalPreferences.setFrameRate(rate) }
-            },
-            onCeilingChange = { option ->
-                // Synchronous by design: one string in a preferences file, whose value
-                // the image loader reads at the next process start.
-                devicePreferences.setCeiling(option)
-            },
-            onClearCache = {
-                // Coil's clear walks and deletes the disk cache's journal and
-                // files. On the click frame that is the whole page freezing for
-                // the duration of a file delete, so both the clear and the new
-                // size go to IO and the figure updates when they return.
-                scope.launch {
-                    usedBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        context.clearCoverCache()
-                        context.coverCacheBytes()
+                .lowercase(java.util.Locale.ROOT)
+
+            DeviceHeroCard(
+                screen = screen,
+                tierName = tierName,
+                usedBytes = usedBytes,
+                ceilingBytes = ceiling.bytes
+            )
+
+            DeviceCard(
+                rate = settings.frameRate,
+                offered = availableSeasonalFrameRates(screen.currentHz, screen.supportedHz),
+                resolvedHz = seasonalFrameHz(
+                    rate = settings.frameRate,
+                    deviceHz = screen.peakHz()
+                ),
+                screen = screen,
+                tierName = tierName,
+                ceiling = ceiling,
+                usedBytes = usedBytes,
+                onRateChange = { rate ->
+                    scope.launch { seasonalPreferences.setFrameRate(rate) }
+                },
+                onCeilingChange = { option ->
+                    // Synchronous by design: one string in a preferences file, whose value
+                    // the image loader reads at the next process start.
+                    devicePreferences.setCeiling(option)
+                },
+                onClearCache = {
+                    // Coil's clear walks and deletes the disk cache's journal and
+                    // files. On the click frame that is the whole page freezing for
+                    // the duration of a file delete, so both the clear and the new
+                    // size go to IO and the figure updates when they return.
+                    scope.launch {
+                        usedBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            context.clearCoverCache()
+                            context.coverCacheBytes()
+                        }
                     }
                 }
-            }
+            )
+
+            AppStorageCard(onOpen = { showStorage = true })
+
+            BackupRestoreCard()
+
+            DisplaySection(
+                themePreferences = themePreferences,
+                settings = themeSettings,
+                scope = scope
+            )
+
+            AppLockCard(appLockPreferences)
+
+            // The hold/swipe/confirm gestures moved to the Interface page, which is
+            // where the rest of "how does this app behave" lives - and where their
+            // preview can be tapped without a card to hold it.
+        }
+    }
+}
+
+/**
+ * The one-glance answer at the top of Device Manager.
+ *
+ * The page used to open straight into the frame-rate card, so the reader met a
+ * paragraph of screen telemetry before seeing what the page was about. The hero
+ * puts the three facts they came for - panel rate, quality budget and cover
+ * cache use - in one Expressive surface, and the cards below explain them.
+ */
+@Composable
+private fun DeviceHeroCard(
+    screen: com.anisequel.ui.components.seasonal.SeasonalScreen,
+    tierName: String,
+    usedBytes: Long,
+    ceilingBytes: Long
+) {
+    SectionCard(
+        title = "This phone",
+        icon = AppVectorIcons.DevicePhone,
+        subtitle = "What the screen reports, how hard the app may work, and how much artwork it keeps",
+        modifier = Modifier.testTag("device_manager_hero")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DeviceHeroMetric(
+                label = "Screen",
+                value = if (screen.currentHz > 0f) {
+                    "${screen.currentHz.toInt()} Hz"
+                } else {
+                    "Unknown"
+                },
+                modifier = Modifier.weight(1f)
+            )
+            DeviceHeroMetric(
+                label = "Quality",
+                value = tierName.replaceFirstChar { it.uppercase() },
+                modifier = Modifier.weight(1f)
+            )
+            DeviceHeroMetric(
+                label = "Cover cache",
+                value = AppStorageManager.formatBytes(usedBytes) + " / " +
+                    AppStorageManager.formatBytes(ceilingBytes),
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeviceHeroMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-
-        AppStorageCard()
-
-        BackupRestoreCard()
-
-        DisplaySection(
-            themePreferences = themePreferences,
-            settings = themeSettings,
-            scope = scope
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
         )
-
-        AppLockCard(appLockPreferences)
-
-        // The hold/swipe/confirm gestures moved to the Interface page, which is
-        // where the rest of "how does this app behave" lives - and where their
-        // preview can be tapped without a card to hold it.
-
     }
 }
 
