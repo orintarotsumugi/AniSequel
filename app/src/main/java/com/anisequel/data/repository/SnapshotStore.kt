@@ -10,6 +10,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * One entry of a snapshot file: what was stored, and when.
@@ -270,7 +273,9 @@ class SnapshotStore(
             kinds.clear()
             dirtyKinds.clear()
             lastPersistAt.clear()
-            withContext(Dispatchers.IO) { directory.listFiles()?.forEach { it.delete() } }
+            withContext(Dispatchers.IO) {
+                directory.listFiles()?.forEach { it.deleteRecursively() }
+            }
         }
     }
 
@@ -325,14 +330,30 @@ class SnapshotStore(
             runCatching {
                 directory.mkdirs()
                 val file = fileFor(kind)
-                val temp = File(directory, "${file.name}.tmp")
-                temp.writeText(text)
-                if (!temp.renameTo(file)) {
-                    // A rename inside one directory does not fail on a healthy
-                    // filesystem; if it somehow does, a copy is still correct and
-                    // the next write replaces it.
-                    temp.copyTo(file, overwrite = true)
-                    temp.delete()
+                // A unique sibling per write: two concurrent kinds or a retry
+                // accounting for one fixed `.tmp` could rename each other's
+                // half-written bytes over the target. Files.move with an atomic
+                // move, with a replace fallback for filesystems that refuse it,
+                // never lets a reader see a truncated snapshot.
+                val temp = File.createTempFile("${file.name}.", ".tmp", directory)
+                try {
+                    temp.writeText(text)
+                    try {
+                        Files.move(
+                            temp.toPath(),
+                            file.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE
+                        )
+                    } catch (_: AtomicMoveNotSupportedException) {
+                        Files.move(
+                            temp.toPath(),
+                            file.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING
+                        )
+                    }
+                } finally {
+                    runCatching { temp.delete() }
                 }
             }
         }

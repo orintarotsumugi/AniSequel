@@ -32,7 +32,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,6 +129,9 @@ private fun NovaImageContent(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    remember(context.applicationContext) {
+        configureNovaSvgDiskCache(context.applicationContext)
+    }
     // Only a fallback for a container that reports no width at all (a
     // horizontally scrolling parent). The measured width below is the rule:
     // the rendered size and the decode budget are both derived from it, so
@@ -153,14 +158,28 @@ private fun NovaImageContent(
     }
     // Extensionless endpoints that are not known SVG hosts get exactly one
     // bounded probe. Its result is reused below, both for SVG markup and for
-    // raster bytes handed to Coil, instead of downloading the URL twice.
+    // raster bytes handed to Coil, instead of downloading the URL twice. The
+    // probe waits until the picture's slot is in the viewport, matching the SVG
+    // load gate; composing a long bio used to probe every extensionless card
+    // below the fold before the reader had scrolled to the first one.
     var probeResult by remember(url) { mutableStateOf<NovaImageLoadResult?>(null) }
+    var probeVisible by remember { mutableStateOf(false) }
+    val rootView = LocalView.current.rootView
     if (sourceKind == NovaImageSourceKind.Probe) {
         LaunchedEffect(url) {
+            snapshotFlow { probeVisible }.first { it }
             probeResult = loadNovaImage(url)
         }
     }
-    BoxWithConstraints {
+    BoxWithConstraints(
+        modifier = if (sourceKind == NovaImageSourceKind.Probe) {
+            Modifier.onGloballyPositioned { coordinates ->
+                probeVisible = coordinates.isNovaSvgOnScreen(rootView)
+            }
+        } else {
+            Modifier
+        }
+    ) {
         val availableWidthDp = if (maxWidth != Dp.Infinity) {
             maxWidth.value.toInt().coerceAtLeast(1)
         } else {

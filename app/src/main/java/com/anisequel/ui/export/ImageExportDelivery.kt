@@ -148,9 +148,9 @@ private fun writeExportImageFile(context: Context, bitmap: Bitmap, baseName: Str
  * be reading the file it was handed when the next export is written - deleting
  * the one being read turns a second share into a broken first one.
  */
-private fun pruneOldExports(directory: File, keep: File) {
+internal fun pruneOldExports(directory: File, keep: File) {
     val exports = directory.listFiles()
-        ?.filter { it.isFile && it.extension == "png" }
+        ?.filter { it.isFile }
         ?: return
     exports.asSequence()
         .filter { it != keep }

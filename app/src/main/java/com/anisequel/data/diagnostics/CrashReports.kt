@@ -6,6 +6,9 @@ import com.anisequel.BuildConfig
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -249,10 +252,30 @@ object CrashReports {
     internal fun recordIn(directory: File, report: String): File? = runCatching {
         directory.mkdirs()
         val file = File(directory, FILE_NAME)
-        // `writeText` truncates first, so a shorter report cannot leave the tail of
-        // an older, longer one behind it.
-        file.writeText(report)
-        file
+        // Sibling temp + atomic move: `writeText` truncates the live report in
+        // place, so a crash while recording the previous crash could leave the
+        // only readable report empty or half written.
+        val temp = File.createTempFile("$FILE_NAME.", ".tmp", directory)
+        try {
+            temp.writeText(report)
+            try {
+                Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+            file
+        } finally {
+            runCatching { temp.delete() }
+        }
     }.getOrNull()
 
     internal fun readFrom(directory: File): String? = runCatching {

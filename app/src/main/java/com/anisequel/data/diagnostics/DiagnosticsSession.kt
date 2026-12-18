@@ -10,6 +10,9 @@ import android.os.Looper
 import android.os.StrictMode
 import android.view.Choreographer
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executor
 
 /**
@@ -297,8 +300,31 @@ object DiagnosticsSession {
         runCatching {
             val directory = CrashReports.directory(context)
             directory.mkdirs()
-            File(directory, CrashReports.SESSION_FILE_NAME)
-                .writeText(liveReport(context))
+            val target = File(directory, CrashReports.SESSION_FILE_NAME)
+            // Atomic sibling write, matching CrashReports.recordIn: a reader
+            // opening the diagnostics card while a background stop flushes the
+            // session must see either the old report or the new one, never a
+            // truncated file.
+            val temp = File.createTempFile("${CrashReports.SESSION_FILE_NAME}.", ".tmp", directory)
+            try {
+                temp.writeText(liveReport(context))
+                try {
+                    Files.move(
+                        temp.toPath(),
+                        target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(
+                        temp.toPath(),
+                        target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
+            } finally {
+                runCatching { temp.delete() }
+            }
         }
     }
 

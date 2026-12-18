@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +61,7 @@ internal fun SettingsSearchBar(
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var focused by remember { mutableStateOf(false) }
+    var focused by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
     // Back dismisses the keyboard before it closes Settings. The field had no
@@ -132,9 +133,7 @@ internal fun SettingsSearchBar(
                         SuggestionChip(
                             onClick = { onQueryChange(suggestion) },
                             label = { Text(suggestion) },
-                            modifier = Modifier.testTag(
-                                "settings_search_chip_${suggestion.lowercase(Locale.ROOT).replace(' ', '_')}"
-                            )
+                            modifier = Modifier.testTag(suggestionChipTag(suggestion))
                         )
                     }
                 }
@@ -238,6 +237,9 @@ internal fun SettingsSearchResults(
     }
 }
 
+private fun suggestionChipTag(suggestion: String): String =
+    "settings_search_chip_${suggestion.lowercase(Locale.ROOT).replace(' ', '_')}"
+
 @Composable
 private fun highlightStyle(): SpanStyle {
     val primary = MaterialTheme.colorScheme.primary
@@ -322,7 +324,8 @@ private fun SettingsSearchEmpty(
             SettingsSearch.emptyStateQueries().forEach { suggestion ->
                 SuggestionChip(
                     onClick = { onQueryChange(suggestion) },
-                    label = { Text(suggestion) }
+                    label = { Text(suggestion) },
+                    modifier = Modifier.testTag(suggestionChipTag(suggestion))
                 )
             }
         }

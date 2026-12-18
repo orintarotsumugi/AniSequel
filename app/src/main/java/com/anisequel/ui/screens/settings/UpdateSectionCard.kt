@@ -11,21 +11,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.anisequel.ui.components.update.InstallPermissionGuideDialog
 import com.anisequel.data.update.formatBytes
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.update.DownloadProgress
+import com.anisequel.ui.components.update.InstallPermissionGuideDialog
 import com.anisequel.ui.components.update.UpdateUiState
 import com.anisequel.ui.components.update.rememberUpdateController
 
@@ -52,210 +52,18 @@ fun UpdateSectionCard(modifier: Modifier = Modifier) {
         subtitle = "Check for a newer build",
         modifier = modifier
     ) {
-        // One tint for the whole status row, chosen from the state rather than a
-        // single primary: "ready to install" and "could not check" used to be the
-        // same colour and the same word weight, so the only difference was the
-        // sentence. The colour is a second, faster signal for the same fact.
-        val statusTint = when (state) {
-            is UpdateUiState.Failed -> MaterialTheme.colorScheme.error
-            is UpdateUiState.NeedsInstallPermission -> MaterialTheme.colorScheme.tertiary
-            is UpdateUiState.ReadyToInstall, is UpdateUiState.Available ->
-                MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = AppVectorIcons.SystemUpdate,
-                contentDescription = null,
-                tint = statusTint,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = when (state) {
-                        UpdateUiState.Idle, UpdateUiState.Checking ->
-                            "Checking GitHub for a newer build…"
-
-                        is UpdateUiState.UpToDate ->
-                            "You're on v${state.installedVersion}, the latest release."
-
-                        is UpdateUiState.Available ->
-                            if (state.required) {
-                                "AniSequel v${state.manifest.version} is an important " +
-                                    "update and is required. Please update to keep " +
-                                    "using AniSequel."
-                            } else {
-                                "AniSequel v${state.manifest.version} is available."
-                            }
-
-                        is UpdateUiState.ReadyToInstall ->
-                            "Downloaded. Ready to install."
-
-                        is UpdateUiState.NeedsInstallPermission ->
-                            "Downloaded. AniSequel needs permission to install apps."
-
-                        is UpdateUiState.Failed ->
-                            state.message
-
-                        is UpdateUiState.Downloading -> "Downloading update…"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    // The same tint as the icon. Failure was the only arm that
-                    // used it, so an available update and "checking" were the
-                    // same colour; the icon alone is easy to miss at 22dp.
-                    color = statusTint
-                )
-
-                if (state is UpdateUiState.Available) {
-                    Text(
-                        text = "Size: ${formatBytes(state.manifest.sizeBytes)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        UpdateStatusHeader(state = state)
+        UpdateStateActions(
+            state = state,
+            onDismiss = { controller.reset() },
+            onDownload = { controller.download() },
+            onInstall = { controller.install() },
+            onOpenPermissionGuide = { showPermissionGuide = true },
+            onOpenReleasePage = { releaseUrl ->
+                controller.installation.openReleasePage(releaseUrl)
             }
-        }
-
-        when (state) {
-            is UpdateUiState.Downloading -> {
-                Spacer(modifier = Modifier.height(12.dp))
-                DownloadProgress(state = state)
-            }
-
-            is UpdateUiState.Available -> {
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    // Absent on a required update for the same reason the
-                    // prompt has no *Later*: reset() here would silently
-                    // un-block a build the publisher said must move, and
-                    // this row is the one place that reset is reachable
-                    // without the dialog.
-                    if (!state.required) {
-                        SettingsButton(
-                            text = "Not now",
-                            onClick = { controller.reset() },
-                        // Equal halves. These two were laid out at their labels'
-                        // natural widths, so "Not now" came out visibly narrower
-                        // than "Download" and the pair looked like a ragged edge
-                        // rather than a decision.
-                            modifier = Modifier.weight(1f),
-                            variant = SettingsButtonVariant.Outlined,
-                            testTag = "dismiss_update_button"
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-
-                    SettingsButton(
-                        text = "Download",
-                        onClick = { controller.download() },
-                        icon = AppVectorIcons.Download,
-                        modifier = Modifier.weight(1f),
-                        variant = SettingsButtonVariant.Filled,
-                        testTag = "download_update_button"
-                    )
-                }
-
-                state.manifest.releaseUrl?.takeIf { it.isNotBlank() }?.let { releaseUrl ->
-                    Spacer(modifier = Modifier.height(4.dp))
-                    SettingsButton(
-                        text = "What's changed in v${state.manifest.version}",
-                        onClick = { controller.installation.openReleasePage(releaseUrl) },
-                        icon = AppVectorIcons.OpenInNew,
-                        variant = SettingsButtonVariant.Text,
-                        fillWidth = true,
-                        testTag = "release_notes_button"
-                    )
-                }
-            }
-
-            is UpdateUiState.ReadyToInstall -> {
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Why the last attempt to open the installer did not work.
-                //
-                // The state is still ReadyToInstall and the file is still on disk,
-                // so the row does not say "failed" and does not drop its button:
-                // the APK is one more press away from installed, and saying
-                // otherwise is what made this look like the download had been
-                // thrown away.
-                state.notice?.let { notice ->
-                    Text(
-                        text = notice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                SettingsButton(
-                    text = "Install now",
-                    onClick = { controller.install() },
-                    icon = AppVectorIcons.Download,
-                    fillWidth = true,
-                    testTag = "install_update_button"
-                )
-            }
-
-            is UpdateUiState.NeedsInstallPermission -> {
-                Spacer(modifier = Modifier.height(8.dp))
-                CollapsibleText(
-                    text = if (state.sentToSettings) {
-                        "Still not allowed to install apps. Grant it in Settings, then " +
-                            "come back - AniSequel will pick up where it left off."
-                    } else {
-                        "Android will not let AniSequel open the installer until you allow it " +
-                            "to install apps. This only has to be done once."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                // The same notice the ready-to-install branch carries: the file
-                // is downloaded either way, so a launcher that would not open is
-                // one more press away from being installed, not a dead end.
-                state.notice?.let { notice ->
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = notice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                SettingsButton(
-                    text = if (state.sentToSettings) "Open settings again" else "Open settings",
-                    onClick = { showPermissionGuide = true },
-                    icon = AppVectorIcons.Settings,
-                    fillWidth = true,
-                    testTag = "grant_install_permission_button"
-                )
-            }
-
-            else -> Unit
-        }
-
-        when (state) {
-            is UpdateUiState.UpToDate, is UpdateUiState.Failed -> {
-                Spacer(modifier = Modifier.height(8.dp))
-                SettingsButton(
-                    text = "Check again",
-                    onClick = { controller.check() },
-                    icon = AppVectorIcons.Refresh,
-                    variant = SettingsButtonVariant.Tonal,
-                    fillWidth = true,
-                    testTag = "check_updates_button"
-                )
-            }
-
-            else -> Unit
-        }
-
+        )
+        UpdateCheckButton(state = state, onCheck = { controller.check() })
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "AniSequel asks GitHub for the latest release. Nothing about you is sent.",
@@ -274,4 +82,267 @@ fun UpdateSectionCard(modifier: Modifier = Modifier) {
             onDismiss = { showPermissionGuide = false }
         )
     }
+}
+
+/**
+ * The icon, tint and status sentence for the current updater state.
+ *
+ * One tint for the whole status row, chosen from the state rather than a single
+ * primary: "ready to install" and "could not check" used to be the same colour
+ * and the same word weight, so the only difference was the sentence. The colour
+ * is a second, faster signal for the same fact.
+ */
+@Composable
+private fun UpdateStatusHeader(state: UpdateUiState) {
+    val statusTint = updateStatusTint(state)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = AppVectorIcons.SystemUpdate,
+            contentDescription = null,
+            tint = statusTint,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = updateStatusMessage(state),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                // The same tint as the icon. Failure was the only arm that used
+                // it, so an available update and "checking" were the same colour;
+                // the icon alone is easy to miss at 22dp.
+                color = statusTint
+            )
+
+            if (state is UpdateUiState.Available) {
+                Text(
+                    text = "Size: ${formatBytes(state.manifest.sizeBytes)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun updateStatusTint(state: UpdateUiState) = when (state) {
+    is UpdateUiState.Failed -> MaterialTheme.colorScheme.error
+    is UpdateUiState.NeedsInstallPermission -> MaterialTheme.colorScheme.tertiary
+    is UpdateUiState.ReadyToInstall, is UpdateUiState.Available ->
+        MaterialTheme.colorScheme.primary
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+private fun updateStatusMessage(state: UpdateUiState): String = when (state) {
+    UpdateUiState.Idle, UpdateUiState.Checking ->
+        "Checking GitHub for a newer build…"
+
+    is UpdateUiState.UpToDate ->
+        "You're on v${state.installedVersion}, the latest release."
+
+    is UpdateUiState.Available ->
+        if (state.required) {
+            "AniSequel v${state.manifest.version} is an important " +
+                "update and is required. Please update to keep " +
+                "using AniSequel."
+        } else {
+            "AniSequel v${state.manifest.version} is available."
+        }
+
+    is UpdateUiState.ReadyToInstall ->
+        "Downloaded. Ready to install."
+
+    is UpdateUiState.NeedsInstallPermission ->
+        "Downloaded. AniSequel needs permission to install apps."
+
+    is UpdateUiState.Failed ->
+        state.message
+
+    is UpdateUiState.Downloading -> "Downloading update…"
+}
+
+/** Progress and the primary action for states that have one. */
+@Composable
+private fun UpdateStateActions(
+    state: UpdateUiState,
+    onDismiss: () -> Unit,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onOpenPermissionGuide: () -> Unit,
+    onOpenReleasePage: (String) -> Unit
+) {
+    when (state) {
+        is UpdateUiState.Downloading -> {
+            Spacer(modifier = Modifier.height(12.dp))
+            DownloadProgress(state = state)
+        }
+
+        is UpdateUiState.Available -> AvailableActions(
+            state = state,
+            onDismiss = onDismiss,
+            onDownload = onDownload,
+            onOpenReleasePage = onOpenReleasePage
+        )
+
+        is UpdateUiState.ReadyToInstall -> ReadyToInstallActions(
+            state = state,
+            onInstall = onInstall
+        )
+
+        is UpdateUiState.NeedsInstallPermission -> InstallPermissionActions(
+            state = state,
+            onOpenPermissionGuide = onOpenPermissionGuide
+        )
+
+        else -> Unit
+    }
+}
+
+@Composable
+private fun AvailableActions(
+    state: UpdateUiState.Available,
+    onDismiss: () -> Unit,
+    onDownload: () -> Unit,
+    onOpenReleasePage: (String) -> Unit
+) {
+    Spacer(modifier = Modifier.height(12.dp))
+    Row(modifier = Modifier.fillMaxWidth()) {
+        // Absent on a required update for the same reason the prompt has no
+        // *Later*: reset() here would silently un-block a build the publisher
+        // said must move, and this row is the one place that reset is reachable
+        // without the dialog.
+        if (!state.required) {
+            SettingsButton(
+                text = "Not now",
+                onClick = onDismiss,
+                // Equal halves. These two were laid out at their labels' natural
+                // widths, so "Not now" came out visibly narrower than "Download"
+                // and the pair looked like a ragged edge rather than a decision.
+                modifier = Modifier.weight(1f),
+                variant = SettingsButtonVariant.Outlined,
+                testTag = "dismiss_update_button"
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+
+        SettingsButton(
+            text = "Download",
+            onClick = onDownload,
+            icon = AppVectorIcons.Download,
+            modifier = Modifier.weight(1f),
+            variant = SettingsButtonVariant.Filled,
+            testTag = "download_update_button"
+        )
+    }
+
+    state.manifest.releaseUrl?.takeIf { it.isNotBlank() }?.let { releaseUrl ->
+        Spacer(modifier = Modifier.height(4.dp))
+        SettingsButton(
+            text = "What's changed in v${state.manifest.version}",
+            onClick = { onOpenReleasePage(releaseUrl) },
+            icon = AppVectorIcons.OpenInNew,
+            variant = SettingsButtonVariant.Text,
+            fillWidth = true,
+            testTag = "release_notes_button"
+        )
+    }
+}
+
+@Composable
+private fun ReadyToInstallActions(
+    state: UpdateUiState.ReadyToInstall,
+    onInstall: () -> Unit
+) {
+    Spacer(modifier = Modifier.height(8.dp))
+
+    // Why the last attempt to open the installer did not work.
+    //
+    // The state is still ReadyToInstall and the file is still on disk, so the row
+    // does not say "failed" and does not drop its button: the APK is one more
+    // press away from installed, and saying otherwise is what made this look like
+    // the download had been thrown away.
+    state.notice?.let { notice ->
+        Text(
+            text = notice,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    SettingsButton(
+        text = "Install now",
+        onClick = onInstall,
+        icon = AppVectorIcons.Download,
+        fillWidth = true,
+        testTag = "install_update_button"
+    )
+}
+
+@Composable
+private fun InstallPermissionActions(
+    state: UpdateUiState.NeedsInstallPermission,
+    onOpenPermissionGuide: () -> Unit
+) {
+    Spacer(modifier = Modifier.height(8.dp))
+    CollapsibleText(
+        text = if (state.sentToSettings) {
+            "Still not allowed to install apps. Grant it in Settings, then " +
+                "come back - AniSequel will pick up where it left off."
+        } else {
+            "Android will not let AniSequel open the installer until you allow it " +
+                "to install apps. This only has to be done once."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    // The same notice the ready-to-install branch carries: the file is downloaded
+    // either way, so a launcher that would not open is one more press away from
+    // being installed, not a dead end.
+    state.notice?.let { notice ->
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = notice,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    SettingsButton(
+        text = if (state.sentToSettings) "Open settings again" else "Open settings",
+        onClick = onOpenPermissionGuide,
+        icon = AppVectorIcons.Settings,
+        fillWidth = true,
+        testTag = "grant_install_permission_button"
+    )
+}
+
+/**
+ * The retry action, shown for every state that is not mid-download or offering
+ * a primary action. While a check is running the button stays visible but
+ * disabled and says so, instead of letting a second tap start another check.
+ */
+@Composable
+private fun UpdateCheckButton(state: UpdateUiState, onCheck: () -> Unit) {
+    val checking = state is UpdateUiState.Checking
+    val canCheck = state is UpdateUiState.Idle ||
+        state is UpdateUiState.UpToDate ||
+        state is UpdateUiState.Failed
+    if (!checking && !canCheck) return
+    Spacer(modifier = Modifier.height(8.dp))
+    SettingsButton(
+        text = if (checking) "Checking…" else "Check again",
+        onClick = onCheck,
+        icon = AppVectorIcons.Refresh,
+        variant = SettingsButtonVariant.Tonal,
+        enabled = canCheck,
+        fillWidth = true,
+        testTag = "check_updates_button"
+    )
 }
