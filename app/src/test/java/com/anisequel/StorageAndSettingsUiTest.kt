@@ -62,7 +62,7 @@ class StorageAndSettingsUiTest {
             val entry = AppStorageEntry("x", "x", 0L, AppStorageKind.SAVED, area)
             assertTrue(
                 "$area should ${if (area in clearable) "" else "not "}be clearable",
-                entry.clearable == (area in clearable)
+                entry.clearable == area in clearable
             )
         }
         val userData = listOf(
@@ -221,8 +221,8 @@ class StorageAndSettingsUiTest {
         val updateCard = code(settings + "UpdateSectionCard.kt")
         assertTrue(
             "the check button still sits enabled and unnamed while checking",
-            updateCard.contains("if (state is UpdateUiState.Checking) \"Checking…\"") &&
-                updateCard.contains("enabled = state is UpdateUiState.Idle")
+            updateCard.contains("text = if (checking) \"Checking…\" else \"Check again\"") &&
+                updateCard.contains("enabled = canCheck")
         )
 
         val logo = code(settings + "AppLogoSettingsPage.kt")
