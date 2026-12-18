@@ -237,7 +237,7 @@ class ProfileBioRegressionTest {
         val sized = NovaMarkdown.parse("img100%($gif)").single() as NovaBlock.Image
         assertEquals(upgraded, sized.url)
 
-        val inline = NovaMarkdown.parse("look img220($gif) here").single() as NovaBlock.Paragraph
+        val inline = (NovaMarkdown.parse("look img220($gif) here").single() as NovaBlock.Paragraph)
             .inlines.filterIsInstance<NovaInline.Image>().single()
         assertEquals(upgraded, inline.url)
 
