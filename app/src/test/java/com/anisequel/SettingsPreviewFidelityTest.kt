@@ -157,6 +157,33 @@ class SettingsPreviewFidelityTest {
     private val settingsDir =
         "app/src/main/java/com/anisequel/ui/screens/settings"
 
+    @Test
+    fun `the card preview uses the library's filters and rows`() {
+        val card = code("$settingsDir/CardDesignPreview.kt")
+        assertTrue(
+            "the card preview invented its own filter labels again",
+            card.contains("LibraryFilter.entries") &&
+                card.contains("filter == LibraryFilter.ALL")
+        )
+        assertTrue(
+            "the card preview drew the profile table row for List and Grouped",
+            card.contains("NovaLibraryRow(")
+        )
+        assertTrue(
+            "the card preview stopped naming the Library page it draws",
+            card.contains("Anime List")
+        )
+        assertTrue(
+            "the layout preview stopped applying the card design's cover proportions",
+            code("$settingsDir/LibraryLayoutPreview.kt").contains("cardCoverAspect(")
+        )
+        assertTrue(
+            "the dashboard stopped handing Settings enough covers for the widest frame",
+            code("app/src/main/java/com/anisequel/ui/viewmodel/DashboardViewModel.kt")
+                .contains(".take(10)")
+        )
+    }
+
     /**
      * The layout preview reads its column counts off the mode.
      *
@@ -323,6 +350,40 @@ class SettingsPreviewFidelityTest {
         assertFalse(
             "a fixed 48dp height is back, clipping labels at large text sizes",
             button.contains("Modifier.height(48.dp)")
+        )
+    }
+
+    /**
+     * Settings buttons use the Material 3 Expressive overloads, not a hand-rolled
+     * corner spring. The library owns the shape morph and its motion tokens; the
+     * shared helpers only name the two endpoints.
+     */
+    @Test
+    fun `settings buttons use Material 3 Expressive shape morphs`() {
+        val button = code("$settingsDir/SettingsButton.kt")
+        assertTrue(
+            "the shared settings button no longer uses ButtonShapes",
+            button.contains("ButtonShapes") && button.contains("settingsButtonShapes()")
+        )
+        assertTrue(
+            "the tonal variant is a plain Button again instead of FilledTonalButton",
+            button.contains("FilledTonalButton(")
+        )
+        assertTrue(
+            "the expressive shape pair is not passed to the button overloads",
+            button.contains("shapes = shapes")
+        )
+        assertFalse(
+            "a hand-rolled corner animation is back beside the library's shape morph",
+            button.contains("animateDpAsState(")
+        )
+        assertTrue(
+            "preview buttons lost the expressive shape pair",
+            code("$settingsDir/ThemePreviewCard.kt").contains("settingsSmallButtonShapes()")
+        )
+        assertTrue(
+            "settings icon buttons lost the expressive shape pair",
+            code("$settingsDir/SettingsHub.kt").contains("settingsIconButtonShapes()")
         )
     }
 

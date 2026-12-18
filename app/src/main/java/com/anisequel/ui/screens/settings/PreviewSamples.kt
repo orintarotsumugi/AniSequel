@@ -120,6 +120,26 @@ private val samplePreviewEntries: List<MediaListEntryItem> = listOf(
         id = 6,
         title = "Sixth Sample",
         color = "#5BA85B"
+    ),
+    samplePreviewEntry(
+        id = 7,
+        title = "Seventh Sample",
+        color = "#C96B6B"
+    ),
+    samplePreviewEntry(
+        id = 8,
+        title = "Eighth Sample",
+        color = "#6B8FC9"
+    ),
+    samplePreviewEntry(
+        id = 9,
+        title = "Ninth Sample",
+        color = "#B58A4A"
+    ),
+    samplePreviewEntry(
+        id = 10,
+        title = "Tenth Sample",
+        color = "#7A6BC9"
     )
 )
 
@@ -142,7 +162,7 @@ private fun samplePreviewEntry(id: Int, title: String, color: String): MediaList
 /**
  * One of the reader's entries for preview slot [index], or null when the
  * list has fewer entries than slots. No slot ever repeats another slot's
- * title: with the three covers the dashboard hands Settings, cycling drew
+ * title: with the covers the dashboard hands Settings, cycling drew
  * the first titles twice in the same frame (the doubled cover readers
  * reported in the Interface preview), and a repeated cover cannot be told
  * apart from a duplicate entry. Empty slots draw as gradient cells, which
@@ -153,20 +173,20 @@ private fun samplePreviewEntry(id: Int, title: String, color: String): MediaList
  * looked broken at exactly the moment the reader had a small library, which is
  * when they are most likely to be choosing a view. (That sentence's cure -
  * repeat the covers - is what the paragraph above replaces.) When there is
- * no library yet, six sample entries keep the layout previews
- * readable instead of collapsing to anonymous placeholders.
+ * no library yet, ten sample entries keep the widest layout previews readable
+ * instead of collapsing to anonymous placeholders.
  */
 internal fun previewEntry(
     entries: List<MediaListEntryItem>,
     index: Int
 ): MediaListEntryItem? {
     val source = previewSourceEntries(entries)
-    // No cycling: with the three covers the dashboard hands Settings, a
+    // No cycling: with the covers the dashboard hands Settings, a
     // modulo here drew the first titles again in the later slots of the
     // same frame - the doubled cover reported inside the Interface preview.
     // Null past the end draws an empty gradient cell (see the KDoc above,
     // rewritten to match), keeping the mode's geometry without repeating
-    // anybody's title. Six samples cover the widest frame with none repeated.
+    // anybody's title. Ten samples cover the widest frame with none repeated.
     return source.getOrNull(index)
 }
 

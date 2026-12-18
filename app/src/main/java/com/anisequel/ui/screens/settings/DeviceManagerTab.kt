@@ -155,7 +155,6 @@ fun DeviceManagerTab(
         // where the rest of "how does this app behave" lives - and where their
         // preview can be tapped without a card to hold it.
 
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

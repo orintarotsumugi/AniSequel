@@ -229,7 +229,19 @@ internal object JokeLinesReader {
         "The show is over and you are still holding the remote like a question.",
         "You watched the opening in full on the last episode. That is the ritual.",
         "The last line lands and the phone stays face down for a while.",
-        "You did not need the sequel. You needed that one minute of quiet."
+        "You did not need the sequel. You needed that one minute of quiet.",
+        "You paused the episode to stare at a wall. The show is doing its job.",
+        "Your favourite character has five minutes of screen time and a permanent address in your head.",
+        "The sequel announcement arrived and you have not recovered from the first ending.",
+        "You have a comfort show that is only comfortable in the dark.",
+        "The credits song is a button you press to feel things on purpose.",
+        "You know the episode number by heart and still act surprised.",
+        "The scene is two people eating and it is the best thing you have seen all year.",
+        "You have a show you watch with the lights off and the volume low.",
+        "The show ended and you kept the notification on your phone for a week.",
+        "You have a playlist that is just the ending theme on repeat.",
+        "The character's coat has more screen time than the plot. Correct.",
+        "You rewatched the first episode and noticed the foreshadowing you missed."
     )
 
     /** Watchlists, one more episode and the sleep schedule. */
@@ -437,7 +449,19 @@ internal object JokeLinesReader {
         "You have a tab open for a show you will not start this month.",
         "The dropped list is the graveyard of good intentions.",
         "You added a sequel before you finished the first one. Optimistic.",
-        "The next episode is queued. So is the morning."
+        "The next episode is queued. So is the morning.",
+        "Your watchlist has a watchlist and both are behind schedule.",
+        "You added a show because the cover was blue. No regrets.",
+        "The next episode is twenty-four minutes and you have been planning it for two days.",
+        "You finished the recap and called it an episode. Close enough.",
+        "Your queue is a promise you keep making to a calendar.",
+        "The new season is airing and you are still on the prequel.",
+        "You opened the app to mark one episode and stayed for the comments.",
+        "Your planning list has a show from every year you meant to catch up.",
+        "The show is on hold because you respect it too much to rush.",
+        "You have a show you watch only when you are too tired to choose.",
+        "The watchlist is a garden. You water it and never harvest.",
+        "You started a rewatch to avoid starting something new."
     )
 
     /** The app's own voice: Ani-chan, the pill, the tier list, the settings. */
@@ -625,6 +649,18 @@ internal object JokeLinesReader {
         "The list status lives in the entry editor now, out of the quick-add's reach.",
         "You opened a search result and the title page knew more than the card.",
         "The update downloaded before it asked for permission. Efficient, invasive.",
-        "The joke system now reacts to a list add. It is watching the good part."
+        "The joke system now reacts to a list add. It is watching the good part.",
+        "The pill has a heart and the heart has a database.",
+        "Ani-chan counted your tabs and then closed one to be polite.",
+        "You changed the theme and the joke noticed before the page did.",
+        "The settings screen has a switch for the joke and a joke about the switch.",
+        "Your library is sorted by mood and the app is sorted by guesses.",
+        "The app has no ads and a surprising number of opinions.",
+        "You opened the changelog to see if the joke changed. It did.",
+        "The refresh animation is the app's way of saying it is trying.",
+        "The dashboard counted your seasons and took a short break.",
+        "You scrolled past the version number and the version number noticed.",
+        "The filter chips remember your choices and the app remembers nothing else.",
+        "You are reading this in Settings. The pill is performing for one person."
     )
 }

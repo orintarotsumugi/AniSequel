@@ -19,23 +19,6 @@ import java.util.Locale
 /** Whitespace runs in a `class` attribute, split per spoiler element the parser meets. Hoisted for the same reason as the inline parser's patterns. */
 private val CLASS_SPLIT = Regex("""\s+""")
 
-/**
- * Closing-tag patterns by tag name: [findClosingTag] builds one per element it
- * closes, and a settings of a dozen tags recurs across every document, so the
- * compiled pattern is kept. Bounded - an adversarial bio can invent tag names
- * faster than any cache should grow.
- */
-private val CLOSING_TAG_PATTERNS = object : LinkedHashMap<String, Regex>(16, 0.75f, true) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>?): Boolean =
-        size > 32
-}
-
-private fun closingTagPattern(tag: String): Regex = synchronized(CLOSING_TAG_PATTERNS) {
-    CLOSING_TAG_PATTERNS.getOrPut(tag) {
-        Regex("""</?\s*$tag\b[^>]*>""", RegexOption.IGNORE_CASE)
-    }
-}
-
 internal fun isLegacySpoilerStart(trimmed: String): Boolean =
     trimmed.startsWith("~!") && !trimmed.startsWith("~!!") && !trimmed.startsWith("~!~")
 
@@ -90,32 +73,30 @@ internal fun readHtmlSpoiler(
     depth: Int
 ): Pair<List<NovaBlock>, Int>? {
     val line = lines[start].trim()
-    val open = SPOILER_OPEN.find(line) ?: return null
-    if (open.range.first != 0) return null
-    val tag = open.groupValues[1].lowercase(Locale.ROOT)
-    val attrs = open.groupValues[2]
+    val open = matchNovaHtmlOpenTag(line, "div", "span") ?: return null
+    val tag = open.name
+    val attrs = open.attrs
     if (!isNovaSpoiler(attrs)) return null
 
-    val close = "</$tag>"
-    val rest = line.substring(open.range.last + 1)
-    val inlineClose = rest.indexOf(close, ignoreCase = true)
+    val rest = open.rest
+    val inlineClose = findClosingTag(rest, tag, 0)
 
     // A one-line span inside a sentence is inline. A div is always a block,
     // even one line, because that is how the site's own editor writes it.
-    if (tag == "span" && inlineClose >= 0) return null
+    if (tag == "span" && inlineClose != null) return null
 
     val label = novaSpoilerLabel(attrs)
-    if (inlineClose >= 0) {
+    if (inlineClose != null) {
         val spoiler = NovaBlock.Spoiler(
             label = label,
-            blocks = parseNovaBlocks(rest.substring(0, inlineClose).lines(), align, depth + 1),
+            blocks = parseNovaBlocks(rest.substring(0, inlineClose.first).lines(), align, depth + 1),
             align = align
         )
-        val suffix = rest.substring(inlineClose + close.length)
+        val suffix = rest.substring(inlineClose.last + 1)
         return listOf(spoiler) + novaSuffixBlocks(suffix, align, depth + 1) to start + 1
     }
 
-    val (body, suffix, next) = collectUntilToken(lines, start + 1, close)
+    val (body, suffix, next) = collectUntilClosingTag(lines, start + 1, tag)
     val content = (listOf(rest).filter { it.isNotBlank() } + body.lines()).joinToString("\n")
     val spoiler = NovaBlock.Spoiler(
         label = label,
@@ -411,9 +392,11 @@ internal fun standaloneNovaImage(trimmed: String): NovaBlock.Image? {
             width = normalizeNovaImageWidth(match.groupValues[1])
         )
     }
-    HTML_IMAGE_LINE.matchEntire(trimmed)?.let { match ->
-        return htmlNovaImage(match.groupValues[1])?.let { image ->
-            NovaBlock.Image(
+    if (isNovaHtmlImageLine(trimmed)) {
+        val end = findNovaHtmlTagEnd(trimmed, 0)
+        val attrs = trimmed.substring(4, end)
+        htmlNovaImage(attrs)?.let { image ->
+            return NovaBlock.Image(
                 url = image.url,
                 alt = image.alt,
                 width = image.width,
@@ -713,13 +696,26 @@ private fun readNovaHtmlAttributeValue(tag: String, start: Int): Pair<String, In
 }
 
 internal fun findClosingTag(source: String, tag: String, from: Int): IntRange? {
-    val pattern = closingTagPattern(tag)
     var depth = 1
     var cursor = from
-    while (true) {
-        val match = pattern.find(source, cursor) ?: return null
-        if (match.value.startsWith("</")) depth-- else depth++
-        if (depth == 0) return match.range
-        cursor = match.range.last + 1
+    while (cursor < source.length) {
+        val lt = source.indexOf('<', cursor)
+        if (lt < 0) return null
+        val end = findNovaHtmlTagEnd(source, lt)
+        if (end < 0) return null
+        val raw = source.substring(lt + 1, end).trimStart()
+        val closing = raw.startsWith("/")
+        val name = (if (closing) raw.substring(1).trimStart() else raw)
+            .takeWhile { it.isLetterOrDigit() || it == '-' || it == '_' }
+        if (name.equals(tag, ignoreCase = true)) {
+            if (closing) {
+                depth--
+            } else if (!raw.trimEnd().endsWith("/")) {
+                depth++
+            }
+            if (depth == 0) return lt..end
+        }
+        cursor = end + 1
     }
+    return null
 }

@@ -121,6 +121,8 @@ internal fun novaSvgBitmapHasInk(bitmap: Bitmap): Boolean {
  */
 internal class NovaSvgCaptureSession {
     private var attempts = 0
+    private var scheduled = false
+    private var captured = false
 
     /** Set by `onRelease`, which runs before the view is destroyed. */
     var released = false
@@ -130,14 +132,17 @@ internal class NovaSvgCaptureSession {
         onCaptured: (Bitmap) -> Unit,
         onExhausted: () -> Unit
     ) {
-        if (released || attempts >= CAPTURE_ATTEMPTS) return
+        if (released || captured || scheduled || attempts >= CAPTURE_ATTEMPTS) return
+        scheduled = true
         val delay = if (attempts == 0) 0L else CAPTURE_RETRY_DELAY_MS
         view.postDelayed(
             {
-                if (released) return@postDelayed
+                scheduled = false
+                if (released || captured) return@postDelayed
                 attempts++
                 val bitmap = captureNovaSvg(view)
                 if (bitmap != null) {
+                    captured = true
                     onCaptured(bitmap)
                 } else if (attempts < CAPTURE_ATTEMPTS) {
                     schedule(view, onCaptured, onExhausted)

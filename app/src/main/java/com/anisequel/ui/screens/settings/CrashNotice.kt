@@ -1,9 +1,12 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -88,7 +91,8 @@ internal fun CrashNoticeDialog() {
                 onClick = {
                     copyToClipboard(context, text)
                     dismissed = true
-                }
+                },
+                shapes = settingsButtonShapes()
             ) { Text("Copy report") }
         },
         dismissButton = {
@@ -96,12 +100,16 @@ internal fun CrashNoticeDialog() {
             // launch's notice) and simply leaves. Without it the only ways
             // out were Copy, Delete, or an undiscoverable back/outside tap -
             // a reader who had read the notice had no labelled way to say so.
-            TextButton(onClick = { dismissed = true }) { Text("Close") }
+            TextButton(
+                onClick = { dismissed = true },
+                shapes = settingsButtonShapes()
+            ) { Text("Close") }
             TextButton(
                 onClick = {
                     CrashReports.clear(context)
                     dismissed = true
-                }
+                },
+                shapes = settingsButtonShapes()
             ) { Text("Delete report") }
         }
     )

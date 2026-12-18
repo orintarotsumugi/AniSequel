@@ -100,7 +100,6 @@ internal fun CreditsSectionBody(modifier: Modifier = Modifier) {
         ContributorCard()
         HelpersCard()
         MentionsCard()
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

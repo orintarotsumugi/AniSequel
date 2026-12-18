@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.anisequel.ui.screens.settings
 
 import android.graphics.Bitmap
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -240,7 +243,6 @@ private fun LogoLandingColumn(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(Modifier.height(24.dp))
         SectionCard(
             title = "How it works",
             icon = AppVectorIcons.SectionAbout
@@ -260,7 +262,6 @@ private fun LogoLandingColumn(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -506,6 +507,7 @@ private fun LogoCropActionsRow(
                 if (initialised && containerPx > 0f) onSave()
             },
             enabled = initialised && !isSaving,
+            shapes = settingsButtonShapes(),
             modifier = Modifier.testTag("app_logo_save")
         ) {
             if (isSaving) {

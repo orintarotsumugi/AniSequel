@@ -172,30 +172,24 @@ internal fun InfoSettingsTab(
                     onOpen = onOpen
                 )
                 StarProjectCard()
-                Spacer(modifier = Modifier.height(24.dp))
             }
         },
         body = { section ->
             when (section) {
                 AboutSection.BUILD -> SettingsScrollColumn {
                     BuildCard()
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 AboutSection.AUTHENTICITY -> SettingsScrollColumn {
                     AppAuthenticityCard()
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 AboutSection.DIAGNOSTICS -> SettingsScrollColumn {
                     CrashReportCard()
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 AboutSection.PRIVACY -> SettingsScrollColumn {
                     PrivacyCard()
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 AboutSection.LINKS -> SettingsScrollColumn {
                     HelpLinksCard()
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 AboutSection.CREDITS -> CreditsSectionBody()
             }

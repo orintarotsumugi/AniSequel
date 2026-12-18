@@ -44,6 +44,7 @@ import com.anisequel.data.model.StaffProfileData
 import com.anisequel.data.model.StudioData
 import com.anisequel.data.model.ToggleLikeData
 import com.anisequel.data.model.UserByNameData
+import com.anisequel.data.model.UserOverview
 import com.anisequel.data.model.UserOverviewData
 import com.anisequel.data.model.ViewerData
 import com.anisequel.data.model.ViewerProfile
@@ -402,6 +403,77 @@ class RepositorySnapshotsTest {
         )
     }
 
+    @Test
+    fun `a stale overview with markdown only refreshes once to fill its html`() = runTest {
+        service.overview = UserOverview(
+            id = 2,
+            name = "Snapshot",
+            about = "<img width='96%'\nsrc='https://media1.tenor.com/divider.webp'>",
+            aboutHtml = null
+        )
+        val first = launch()
+        first.getUserOverview(2, null, forceRefresh = false).getOrThrow()
+        assertEquals(1, service.overviewRequests)
+
+        service.overview = service.overview.copy(
+            aboutHtml = "<p><img width='96%' src='https://media1.tenor.com/divider.webp'></p>"
+        )
+        now += 60_000
+        val second = launch()
+        val refreshed = second.getUserOverview(2, null, forceRefresh = false).getOrThrow()
+
+        assertEquals("the stale entry must be refreshed once", 2, service.overviewRequests)
+        assertEquals(service.overview.aboutHtml, refreshed.aboutHtml)
+
+        second.getUserOverview(2, null, forceRefresh = false).getOrThrow()
+        assertEquals("a refreshed html entry is cached normally", 2, service.overviewRequests)
+    }
+
+    @Test
+    fun `offline refresh of a stale overview keeps its markdown and does not loop`() = runTest {
+        val stale = UserOverview(
+            id = 2,
+            name = "Snapshot",
+            about = "Some **markdown** bio",
+            aboutHtml = null
+        )
+        service.overview = stale
+        launch().getUserOverview(2, null, forceRefresh = false).getOrThrow()
+        assertEquals(1, service.overviewRequests)
+
+        service.overviewFails = true
+        val offline = launch()
+        val cached = offline.getUserOverview(2, null, forceRefresh = false).getOrThrow()
+
+        assertEquals(2, service.overviewRequests)
+        assertEquals(stale.about, cached.about)
+        assertNull(cached.aboutHtml)
+
+        offline.getUserOverview(2, null, forceRefresh = false).getOrThrow()
+        assertEquals(
+            "an attempted refresh for this cached entry must not repeat on every open",
+            2,
+            service.overviewRequests
+        )
+        assertTrue(
+            "an explicit refresh may still try the network",
+            offline.getUserOverview(2, null, forceRefresh = true).isFailure
+        )
+    }
+
+    @Test
+    fun `an empty cached overview does not trigger an html refresh`() = runTest {
+        service.overview = UserOverview(id = 2, name = "Empty", about = null, aboutHtml = null)
+        launch().getUserOverview(2, null, forceRefresh = false).getOrThrow()
+        assertEquals(1, service.overviewRequests)
+
+        val second = launch()
+        val cached = second.getUserOverview(2, null, forceRefresh = false).getOrThrow()
+
+        assertNull(cached.about)
+        assertEquals("nothing to redraw means no request", 1, service.overviewRequests)
+    }
+
     private fun MediaListCollection.progress(): Int? =
         lists?.firstOrNull()?.entries?.firstOrNull()?.progress
 
@@ -473,6 +545,15 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
 
 
     var viewerRequests = 0
+
+    var overviewRequests = 0
+    var overviewFails = false
+    var overview = UserOverview(
+        id = 2,
+        name = "Snapshot",
+        about = null,
+        aboutHtml = null
+    )
     var listRequests = 0
     var detailRequests = 0
     var mutationRequests = 0
@@ -618,7 +699,11 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
 
     override suspend fun getUserOverview(
         request: GraphQLRequest
-    ): GraphQLResponse<UserOverviewData> = notServed("getUserOverview")
+    ): GraphQLResponse<UserOverviewData> {
+        overviewRequests++
+        if (overviewFails) throw java.io.IOException("offline")
+        return GraphQLResponse(data = UserOverviewData(user = overview))
+    }
 
     override suspend fun getUserActivity(
         request: GraphQLRequest

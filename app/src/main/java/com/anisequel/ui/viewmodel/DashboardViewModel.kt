@@ -1009,14 +1009,15 @@ class DashboardViewModel(
     }
 
     /**
-     * Three of the viewer's own entries for the card-style preview in Settings.
+     * The viewer's own entries for the card-style preview in Settings.
      *
      * Scored entries come first because the preview exists to show where a rating
-     * lands: three unscored titles would make four of the five styles look the
-     * same. Artwork is required for the same reason - a tint cannot show whether a
+     * lands: unscored titles would make four of the five styles look the same.
+     * Artwork is required for the same reason - a tint cannot show whether a
      * style's title overlay is legible over a real cover. Recency is the tie-break,
      * so the cards are ones the reader has touched rather than an arbitrary head of
-     * the list.
+     * the list. Ten entries fill the widest preview frame (five across, two rows)
+     * without repeating a title.
      */
     private fun cardPreviewEntries(collection: MediaListCollection): List<MediaListEntryItem> {
         if (cardPreviewSource === collection) return cardPreviewCache
@@ -1031,7 +1032,7 @@ class DashboardViewModel(
                     (entry.media.averageScore ?: 0) > 0
                 }.thenByDescending { entry -> entry.updatedAt ?: 0 }
             )
-            .take(3)
+            .take(10)
         cardPreviewSource = collection
         cardPreviewCache = computed
         return computed

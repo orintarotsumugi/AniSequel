@@ -109,14 +109,26 @@ internal fun novaDisplayBlocks(markdown: String?, html: String?): List<NovaBlock
 
 internal fun novaDisplayDocument(markdown: String?, html: String?): NovaDisplayDocument {
     val htmlSource = html?.takeIf { it.isNotBlank() }
+    var fallbackReason = when {
+        html == null -> "html-missing"
+        html.isBlank() -> "html-blank"
+        else -> "html-empty"
+    }
     if (htmlSource != null) {
         val parsed = NovaHtml.parse(htmlSource)
         if (parsed.isNotEmpty() && !parsed.hasUnconvertedMarkdownResidue()) {
+            debugNovaBio("display=html reason=converted images=${parsed.containsNovaImage()}")
             return NovaDisplayDocument(parsed, htmlSource, "html:$htmlSource")
         }
+        fallbackReason = if (parsed.isEmpty()) "html-empty" else "html-unconverted-markdown"
+        debugNovaBio("display=markdown fallback=$fallbackReason htmlImages=${parsed.containsNovaImage()}")
+    } else {
+        debugNovaBio("display=markdown fallback=$fallbackReason")
     }
     val markdownSource = markdown.orEmpty()
-    return NovaDisplayDocument(NovaMarkdown.parse(markdownSource), markdownSource, "md:$markdownSource")
+    val markdownBlocks = NovaMarkdown.parse(markdownSource)
+    debugNovaBio("display=markdown selected images=${markdownBlocks.containsNovaImage()} chars=${markdownSource.length}")
+    return NovaDisplayDocument(markdownBlocks, markdownSource, "md:$markdownSource")
 }
 
 /**
@@ -546,7 +558,7 @@ private object NovaHtmlConverter {
     private fun convertInlineElement(element: Element, align: NovaAlign, depth: Int): List<NovaInline> {
         val tag = element.normalName()
         return when (tag) {
-            "script", "style", "noscript", "template" -> emptyList()
+            "script", "style", "noscript", "template", "head", "title" -> emptyList()
 
             "br" -> listOf(NovaInline.Text("\n"))
 
@@ -671,7 +683,16 @@ private object NovaHtmlConverter {
     }
 
     private fun inlineImage(element: Element): NovaInline.Image? {
-        val src = element.absUrl("src").takeIf { it.isNotEmpty() } ?: return null
+        // Jsoup's absUrl returns "" for a data: URI because java.net.URL has no
+        // handler for the data protocol. Keep the raw attribute for those so a
+        // base64 GIF in an HTML bio is not silently dropped before the renderer
+        // can decode it.
+        val rawSrc = element.attr("src").trim()
+        val src = if (rawSrc.startsWith("data:", ignoreCase = true)) {
+            rawSrc
+        } else {
+            element.absUrl("src").takeIf { it.isNotEmpty() } ?: return null
+        }
         if (!isSafeMediaUrl(src)) return null
         return NovaInline.Image(
             url = src,
@@ -729,13 +750,13 @@ private object NovaHtmlConverter {
      */
     private fun alignOf(element: Element, inherited: NovaAlign): NovaAlign {
         if (element.normalName() == "center") return NovaAlign.Center
-        when (element.attr("align").trim().lowercase()) {
+        when (element.attr("align").trim().lowercase(java.util.Locale.ROOT)) {
             "center" -> return NovaAlign.Center
             "right", "end" -> return NovaAlign.End
             "justify" -> return NovaAlign.Justify
             "left", "start" -> return NovaAlign.Start
         }
-        val style = element.attr("style").lowercase()
+        val style = element.attr("style").lowercase(java.util.Locale.ROOT)
         if ("text-align" in style) {
             return when {
                 TEXT_ALIGN_CENTER.containsMatchIn(style) -> NovaAlign.Center

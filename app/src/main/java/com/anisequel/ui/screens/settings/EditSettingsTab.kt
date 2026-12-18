@@ -149,7 +149,6 @@ fun EditSettingsTab(
             testTag = "edit_logout_button"
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

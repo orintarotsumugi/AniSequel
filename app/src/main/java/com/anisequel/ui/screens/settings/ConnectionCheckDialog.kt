@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.anisequel.ui.screens.settings
 
 import android.widget.Toast
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -199,7 +202,10 @@ fun ConnectionCheckDialog(
 
                 if (!celebrating && !touchingGrass) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    TextButton(
+                        onClick = onDismiss,
+                        shapes = settingsButtonShapes()
+                    ) { Text("Close") }
                 }
             }
         }
@@ -287,6 +293,7 @@ private fun UnknownContent(onCheck: () -> Unit) {
     Spacer(modifier = Modifier.height(16.dp))
     Button(
         onClick = onCheck,
+        shapes = settingsButtonShapes(),
         modifier = Modifier.bouncyPress(pressedScale = 0.96f)
     ) {
         Text("Check now")
@@ -360,11 +367,15 @@ private fun BrokenContent(
     Spacer(modifier = Modifier.height(16.dp))
     Button(
         onClick = { probe.probe() },
+        shapes = settingsButtonShapes(),
         modifier = Modifier.bouncyPress(pressedScale = 0.96f)
     ) {
         Text("Try again")
     }
-    TextButton(onClick = onTouchGrass) {
+    TextButton(
+        onClick = onTouchGrass,
+        shapes = settingsButtonShapes()
+    ) {
         Icon(
             imageVector = AppVectorIcons.Grass,
             contentDescription = null,
@@ -400,9 +411,13 @@ private fun GrassContent(onBack: () -> Unit, onClose: () -> Unit) {
     Spacer(modifier = Modifier.height(16.dp))
     Button(
         onClick = onBack,
+        shapes = settingsButtonShapes(),
         modifier = Modifier.bouncyPress(pressedScale = 0.96f)
     ) {
         Text("I'm back")
     }
-    TextButton(onClick = onClose) { Text("Not now") }
+    TextButton(
+        onClick = onClose,
+        shapes = settingsButtonShapes()
+    ) { Text("Not now") }
 }
