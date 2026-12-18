@@ -60,7 +60,6 @@ fun UpdatesSettingsTab(
     SettingsScrollColumn(modifier) {
         UpdateSectionCard()
         ChangelogSectionCard(changelog = changelog, loading = loading)
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

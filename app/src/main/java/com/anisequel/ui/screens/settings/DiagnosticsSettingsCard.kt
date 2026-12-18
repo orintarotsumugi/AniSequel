@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.anisequel.ui.screens.settings
 
 import android.content.ClipData
@@ -12,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -421,10 +424,16 @@ private fun CrashReportDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(
+                onClick = onDismiss,
+                shapes = settingsButtonShapes()
+            ) { Text("Close") }
         },
         dismissButton = {
-            TextButton(onClick = onCopy) { Text("Copy") }
+            TextButton(
+                onClick = onCopy,
+                shapes = settingsButtonShapes()
+            ) { Text("Copy") }
         }
     )
 }

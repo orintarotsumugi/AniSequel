@@ -22,6 +22,13 @@ internal object JokeLinesGolden {
         "If confidence were currency, you would owe everyone a refund and an apology.",
         "You are not the main character. You are the episode the fans skip on principle.",
         "Even your shadow looks disappointed to be attached.",
-        "Your aura has been buffering since last Tuesday and shows no signs of arriving."
+        "Your aura has been buffering since last Tuesday and shows no signs of arriving.",
+        "You are the reason the group chat has a mute button and a prayer.",
+        "Your comeback was so slow the conversation filed a missing-person report.",
+        "You have the energy of a season finale that was renewed by mistake.",
+        "Your opinion has been loading for three years and the spinner is tired.",
+        "You are not a red flag. You are the whole parade and the traffic jam.",
+        "Your potential is still in the shrink wrap and the receipt is gone.",
+        "You bring the same energy as a recap episode nobody asked for."
     )
 }

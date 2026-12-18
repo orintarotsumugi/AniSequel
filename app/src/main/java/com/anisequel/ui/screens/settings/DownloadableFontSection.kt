@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibility
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -143,7 +146,10 @@ internal fun DownloadableFontSection(
             },
             trailingIcon = if (query.isNotBlank()) {
                 {
-                    IconButton(onClick = { query = "" }) {
+                    IconButton(
+                        onClick = { query = "" },
+                        shapes = settingsIconButtonShapes()
+                    ) {
                         Icon(
                             imageVector = AppVectorIcons.Close,
                             contentDescription = "Clear search"

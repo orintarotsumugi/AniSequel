@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.animation.AnimatedContent
@@ -27,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -392,7 +395,7 @@ private fun PreviewPlanButton(
             .heightIn(min = 48.dp)
             .bouncyPress(pressedScale = 0.94f)
             .testTag("preview_plan_button"),
-        shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
+        shapes = settingsSmallButtonShapes(),
         colors = ButtonDefaults.buttonColors(
             containerColor = container,
             contentColor = content
@@ -471,7 +474,7 @@ private fun PreviewWatchButton(
             .heightIn(min = 48.dp)
             .bouncyPress(pressedScale = 0.94f)
             .testTag("preview_watch_button"),
-        shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
+        shapes = settingsSmallButtonShapes(),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = container,
             contentColor = content

@@ -53,7 +53,9 @@ import com.anisequel.ui.screens.library.LibraryGroupHeading
 import com.anisequel.ui.screens.library.LibraryListRow
 import com.anisequel.ui.screens.library.LibraryTableHeader
 import com.anisequel.ui.screens.library.MOSAIC_HERO_ASPECT
+import com.anisequel.ui.screens.library.NovaLibraryRow
 import com.anisequel.ui.screens.library.SPOTLIGHT_ASPECT
+import com.anisequel.ui.screens.profile.LibraryFilter
 import com.anisequel.ui.screens.profile.libraryProgressLabel
 import com.anisequel.ui.theme.AniSequelTheme
 
@@ -173,8 +175,8 @@ internal fun CardDesignPreview(
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
                 PreviewTopBar(
-                    showSearch = MainTab.SEARCH in barTabs,
-                    hasCovers = entries.isNotEmpty()
+                    hasCovers = entries.isNotEmpty(),
+                    entryCount = entries.size
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 PreviewFilters()
@@ -236,10 +238,11 @@ internal fun CardDesignPreview(
  * The grid every card-shaped mode produces: the mode's own column count, two full
  * rows, and the reader's real covers once each - slots past the last cover draw
  * as empty poster cells, never as a repeat of an earlier title. Settings is
- * handed three covers, so at five across the old modulo repeat showed the
- * first title three times in one frame: the doubled cover readers reported
- * inside the Interface preview. Placeholder cells keep the two-row geometry
- * the mode promises without claiming a title was drawn twice.
+ * handed enough covers to fill the widest frame, so at five across the old
+ * modulo repeat showed the first title three times in one frame: the doubled
+ * cover readers reported inside the Interface preview. Placeholder cells keep
+ * the two-row geometry the mode promises without claiming a title was drawn
+ * twice.
  *
  * Two rows rather than one: a one-row preview cannot show how a caption collides
  * with the next row, which is the thing the card design most often gets wrong. The
@@ -446,7 +449,7 @@ private fun PreviewListShape(
     val shown = entries.take(3)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (mode == LibraryViewMode.GROUPED) {
-            // "Your titles" rather than a status: the three entries handed to this
+            // "Your titles" rather than a status: the entries handed to this
             // preview are the reader's most recently touched, not a status group,
             // and a heading that named one would be the same invented data the
             // counts used to be.
@@ -454,15 +457,26 @@ private fun PreviewListShape(
         }
         if (mode == LibraryViewMode.TABLE) {
             LibraryTableHeader()
-        }
-        shown.forEach { entry ->
-            LibraryListRow(
-                entry = entry,
-                detailed = mode == LibraryViewMode.TABLE,
-                // A preview is an illustration of the row, not a control:
-                // null draws it without press feedback or a spoken "Open".
-                onClick = null
-            )
+            shown.forEach { entry ->
+                LibraryListRow(
+                    entry = entry,
+                    detailed = true,
+                    // A preview is an illustration of the row, not a control:
+                    // null draws it without press feedback or a spoken "Open".
+                    onClick = null
+                )
+            }
+        } else {
+            // List and Grouped draw the new Library's own row, not the profile
+            // table row: the two have different covers, status chips and score
+            // placement, and the preview used to show the wrong one.
+            shown.forEach { entry ->
+                NovaLibraryRow(
+                    entry = entry,
+                    isManga = false,
+                    onClick = null
+                )
+            }
         }
         if (shown.size < entries.size) {
             Text(
@@ -489,7 +503,7 @@ private fun PreviewListShape(
  * was the preview contradicting the reader's answer immediately after they gave it.
  */
 @Composable
-private fun PreviewTopBar(showSearch: Boolean, hasCovers: Boolean) {
+private fun PreviewTopBar(hasCovers: Boolean, entryCount: Int) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -503,7 +517,7 @@ private fun PreviewTopBar(showSearch: Boolean, hasCovers: Boolean) {
         Spacer(modifier = Modifier.width(6.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "My library",
+                text = "Anime List",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -512,7 +526,7 @@ private fun PreviewTopBar(showSearch: Boolean, hasCovers: Boolean) {
             )
             Text(
                 text = if (hasCovers) {
-                    "Your covers, drawn with this card design"
+                    if (entryCount == 1) "1 title" else "$entryCount titles"
                 } else {
                     "No titles on your list yet"
                 },
@@ -522,14 +536,15 @@ private fun PreviewTopBar(showSearch: Boolean, hasCovers: Boolean) {
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (showSearch) {
-            Icon(
-                imageVector = AppVectorIcons.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
-            )
-        }
+        // The real Library header always carries the search toggle; it opens
+        // the in-list search field, not the Search tab, so hiding it when the
+        // Search tab is off previewed a header the Library never draws.
+        Icon(
+            imageVector = AppVectorIcons.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
@@ -549,28 +564,31 @@ private fun PreviewFilters() {
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        listOf("Watching" to true, "Completed" to false, "Planning" to false)
-            .forEach { (label, selected) ->
-                Surface(
-                    shape = ExpressiveShapes.pill,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    }
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+        // The real Library's filter pills, with the default All selected. The
+        // preview used to invent three labels and highlight Watching, so a reader
+        // who had never touched the filter saw a page that did not exist.
+        LibraryFilter.entries.take(4).forEach { filter ->
+            val selected = filter == LibraryFilter.ALL
+            Surface(
+                shape = ExpressiveShapes.pill,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
                 }
+            ) {
+                Text(
+                    text = filter.labelFor(isManga = false),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
+        }
     }
 }
 
@@ -640,16 +658,37 @@ private fun PreviewBottomBar(tabs: List<MainTab>, profileAvatarUrl: String?) {
         // selection highlight instead of failing.
         tabs.zip(destinations).forEach { (tab, destination) ->
             val selected = tab == MainTab.LIBRARY
-            Icon(
-                imageVector = destination.icon,
-                contentDescription = null,
-                tint = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(15.dp)
-            )
+            if (selected) {
+                Row(
+                    modifier = Modifier
+                        .clip(ExpressiveShapes.pill)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = destination.icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = destination.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = destination.icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
         }
     }
 }

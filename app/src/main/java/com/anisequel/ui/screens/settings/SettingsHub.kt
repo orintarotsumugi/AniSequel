@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.anisequel.ui.screens.settings
 
 import androidx.compose.animation.AnimatedContent
@@ -20,12 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import com.anisequel.ui.components.icons.Icons
 import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import com.anisequel.ui.components.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.MaterialTheme
@@ -101,11 +104,14 @@ fun SettingsHubHeader(
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClose()
             },
+            shapes = settingsIconButtonShapes(),
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
             modifier = Modifier
                 .size(48.dp)
                 .bouncyPress(pressedScale = 0.9f)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .testTag("settings_back_button")
         ) {
             Icon(
@@ -153,6 +159,7 @@ fun SettingsSubHeader(
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onBack()
             },
+            shapes = settingsIconButtonShapes(),
             // 48dp, not 44: the platform's minimum touch target is 48, and this
             // is the one control every settings page is left through. The 4dp
             // came off the header's own padding budget rather than the target.
@@ -682,7 +689,7 @@ fun SettingsVersionFooter(versionName: String, versionCode: Int) {
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 28.dp, bottom = 32.dp)
+            .padding(top = 20.dp, bottom = 16.dp)
             .testTag("settings_version_footer")
     )
 }

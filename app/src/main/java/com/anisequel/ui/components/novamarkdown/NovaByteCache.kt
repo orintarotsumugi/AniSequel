@@ -23,14 +23,16 @@ internal class NovaByteCache<V>(
     private val entries = LinkedHashMap<String, V>(16, 0.75f, true)
     private var used = 0
 
-    val size: Int get() = entries.size
+    val size: Int @Synchronized get() = entries.size
 
     /** Bytes currently held. Exposed so a test can assert the budget, not the count. */
-    val usedBytes: Int get() = used
+    val usedBytes: Int @Synchronized get() = used
 
     /** Reading counts as a use: the entry moves to the tail of the eviction order. */
+    @Synchronized
     fun get(key: String): V? = entries[key]
 
+    @Synchronized
     fun put(key: String, value: V) {
         entries.remove(key)?.let { used -= weight(it) }
         entries[key] = value
@@ -44,6 +46,7 @@ internal class NovaByteCache<V>(
         }
     }
 
+    @Synchronized
     fun clear() {
         entries.clear()
         used = 0

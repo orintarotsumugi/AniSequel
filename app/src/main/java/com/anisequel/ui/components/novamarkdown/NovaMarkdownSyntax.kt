@@ -71,10 +71,6 @@ internal val SEPARATOR_CELL = Regex(""":?-+:?""")
 internal const val TILDE_CENTER = "~~~"
 
 internal val SINGLE_TILDE_CENTER = Regex("""^~~~(?!~)(.*?)~~~$""")
-internal val CENTER_OPEN = Regex("""^<center\b[^>]*>(.*)$""", RegexOption.IGNORE_CASE)
-internal val CENTER_CLOSE = "</center>"
-
-internal val ALIGN_OPEN = Regex("""^<(p|div)\b([^>]*)>(.*)$""", RegexOption.IGNORE_CASE)
 internal val ALIGN_ATTR = Regex("""\balign\s*=\s*["']?(left|center|right|justify)""", RegexOption.IGNORE_CASE)
 internal val STYLE_ALIGN = Regex("""\btext-align\s*:\s*(left|center|right|justify)""", RegexOption.IGNORE_CASE)
 
@@ -86,30 +82,112 @@ internal val ANCHOR_CLOSE_TAG = Regex("""</a\s*>""", RegexOption.IGNORE_CASE)
  * AniList's literal-text wrapper. Everything between the tags is prose, even when
  * a line of it looks like a heading, an image or an entity card.
  */
-internal val ESCAPE_OPEN = Regex("""^<escape\b[^>]*>(.*)$""", RegexOption.IGNORE_CASE)
 internal val ESCAPE_CLOSE = Regex("""</escape\s*>""", RegexOption.IGNORE_CASE)
 
 /** `width: 220px` or `height: 60px` inside an inline style. */
 internal val STYLE_WIDTH = Regex("""(?:^|;)\s*width\s*:\s*([^;]+)""", RegexOption.IGNORE_CASE)
 internal val STYLE_HEIGHT = Regex("""(?:^|;)\s*height\s*:\s*([^;]+)""", RegexOption.IGNORE_CASE)
 
-internal val SPOILER_OPEN = Regex("""^<(div|span)\b([^>]*)>""", RegexOption.IGNORE_CASE)
 internal val CLASS_ATTR = Regex("""\bclass\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))""", RegexOption.IGNORE_CASE)
 internal val REL_ATTR = Regex("""\brel\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))""", RegexOption.IGNORE_CASE)
 internal val LABEL_ATTR = Regex("""\bdata-label\s*=\s*("([^"]*)"|'([^']*)')""", RegexOption.IGNORE_CASE)
 
-internal val HTML_IMAGE_LINE = Regex("""^<img\b([^>]*)>\s*$""", RegexOption.IGNORE_CASE)
+/**
+ * The closing `>` of a tag that starts at [openBracket], respecting quotes.
+ *
+ * `indexOf('>')` is not enough for the raw HTML AniList bios contain: an
+ * attribute value may be single-quoted and span lines or contain `>` itself
+ * (`alt='a > b'`). Cutting at the first `>` split the tag, left `src` outside
+ * it, and the leftover markup was drawn as literal text.
+ */
+internal fun findNovaHtmlTagEnd(text: String, openBracket: Int = 0): Int {
+    var quote: Char? = null
+    var i = openBracket + 1
+    while (i < text.length) {
+        val char = text[i]
+        if (quote != null) {
+            if (char == quote) quote = null
+        } else {
+            when (char) {
+                '\'', '"' -> quote = char
+                '>' -> return i
+            }
+        }
+        i++
+    }
+    return -1
+}
+
+/** Whether a trimmed line is one complete `<img ...>` element and nothing else. */
+internal fun isNovaHtmlImageLine(trimmed: String): Boolean {
+    if (!trimmed.startsWith("<img", ignoreCase = true)) return false
+    val nameEnd = 4
+    if (nameEnd < trimmed.length) {
+        val next = trimmed[nameEnd]
+        if (!next.isWhitespace() && next != '/' && next != '>') return false
+    }
+    val end = findNovaHtmlTagEnd(trimmed, 0)
+    if (end <= 0 || end >= trimmed.length) return false
+    val trailing = trimmed.substring(end + 1).trim()
+    return trailing.isEmpty() || trailing == "/"
+}
+
+/** One opening HTML tag, with its attributes and the text after `>`. */
+internal data class NovaHtmlOpenTag(
+    val name: String,
+    val attrs: String,
+    val rest: String
+)
+
+/**
+ * Matches an opening tag whose name is one of [names], respecting quoted `>`.
+ *
+ * The old `^<tag\b[^>]*>` regexes cut a tag at a `>` inside a quoted attribute,
+ * so `<div class="markdown-spoiler" data-label="a > b">` lost its label and
+ * `<pre title="a > b">` was not recognised as a pre block at all.
+ */
+internal fun matchNovaHtmlOpenTag(line: String, vararg names: String): NovaHtmlOpenTag? {
+    val trimmed = line.trimStart()
+    if (!trimmed.startsWith("<")) return null
+    val end = findNovaHtmlTagEnd(trimmed, 0)
+    if (end < 0) return null
+    val raw = trimmed.substring(1, end)
+    val name = raw.takeWhile { it.isLetterOrDigit() || it == '-' || it == '_' }
+    if (name.isEmpty() || names.none { it.equals(name, ignoreCase = true) }) return null
+    return NovaHtmlOpenTag(
+        name = name.lowercase(Locale.ROOT),
+        attrs = raw.substring(name.length),
+        rest = trimmed.substring(end + 1)
+    )
+}
+
+/** Removes HTML tags from [source] without cutting at a `>` inside a quote. */
+internal fun stripNovaHtmlTags(source: String): String {
+    if (!source.contains('<')) return source
+    val out = StringBuilder(source.length)
+    var cursor = 0
+    while (cursor < source.length) {
+        val lt = source.indexOf('<', cursor)
+        if (lt < 0) {
+            out.append(source, cursor, source.length)
+            break
+        }
+        val end = findNovaHtmlTagEnd(source, lt)
+        if (end < 0) {
+            out.append(source, cursor, source.length)
+            break
+        }
+        out.append(source, cursor, lt)
+        cursor = end + 1
+    }
+    return out.toString()
+}
 internal val HTML_HR = Regex("""^<hr\b[^>]*>\s*$""", RegexOption.IGNORE_CASE)
-internal val HTML_PRE = Regex("""^<pre\b[^>]*>(.*)$""", RegexOption.IGNORE_CASE)
-internal val HTML_QUOTE = Regex("""^<blockquote\b[^>]*>(.*)$""", RegexOption.IGNORE_CASE)
-internal val HTML_LIST = Regex("""^<(ul|ol)\b([^>]*)>(.*)$""", RegexOption.IGNORE_CASE)
-internal val HTML_LI = Regex("""(?is)<li\b[^>]*>(.*?)</li\s*>""")
-internal val HTML_TAG = Regex("""<[^>]*>""")
 
 internal val MD_IMAGE_LINE =
-    Regex("""^!\[([^\]]*)]\(\s*((?:https?:)?//[^\s)]+)(?:\s+["'][^"']*["'])?\s*\)$""")
+    Regex("""^!\[([^\]]*)]\(\s*((?:https?:)?//[^\s)]+|data:image/[^\s)]+)(?:\s+["'][^"']*["'])?\s*\)$""")
 internal val ANILIST_IMAGE_LINE =
-    Regex("""^img(\d*%?)\(\s*((?:https?:)?//[^\s)]+)\s*\)$""", RegexOption.IGNORE_CASE)
+    Regex("""^img(\d*%?)\(\s*((?:https?:)?//[^\s)]+|data:image/[^\s)]+)\s*\)$""", RegexOption.IGNORE_CASE)
 internal val LINKED_LINE = Regex("""^\[\s*(.+?)\s*]\(\s*((?:https?:)?//[^\s)]+)\s*\)$""")
 internal val PARENTHESISED_URL = Regex("""^\(\s*((?:https?:)?//[^\s)]+)\s*\)$""")
 internal val IMAGE_URL = Regex(
@@ -171,8 +249,34 @@ internal fun isNovaSafeMediaUrl(url: String): Boolean {
     val subtype = parameters.first().substringBefore('+')
     if (subtype !in NOVA_DATA_IMAGE_SUBTYPES) return false
     return trimmed.substring(comma + 1).let { payload ->
-        payload.isNotEmpty() && payload.none { it.isWhitespace() || it.isISOControl() }
+        payload.isNotEmpty() &&
+            payload.length <= MAX_NOVA_DATA_URI_CHARS &&
+            payload.none { it.isWhitespace() || it.isISOControl() } &&
+            payload.all { it.isLetterOrDigit() || it == '+' || it == '/' || it == '=' }
     }
+}
+
+/** Upper bound on a base64 data-URI payload, so a bio cannot decode unbounded bytes. */
+private const val MAX_NOVA_DATA_URI_CHARS = 2 * 1024 * 1024
+
+/**
+ * Decodes a raster `data:image/...;base64,` URI into the bytes it carries.
+ *
+ * Coil 2.7 has no data-URI fetcher, so a base64 GIF in a bio reached Coil as a
+ * string and failed with "Unable to create a fetcher for data:...". Decoding
+ * here hands Coil the same bytes a network response would, which keeps the
+ * platform ImageDecoder (and GIF animation) in the path.
+ */
+internal fun novaDataUriBytes(url: String): ByteArray? {
+    val trimmed = url.trim()
+    if (!isNovaSafeMediaUrl(trimmed)) return null
+    val comma = trimmed.indexOf(',')
+    if (comma <= 0 || comma == trimmed.lastIndex) return null
+    val header = trimmed.substring(0, comma).lowercase(Locale.ROOT)
+    if (header.split(';').drop(1).none { it == "base64" }) return null
+    val payload = trimmed.substring(comma + 1)
+    if (payload.isEmpty() || payload.length > MAX_NOVA_DATA_URI_CHARS) return null
+    return runCatching { java.util.Base64.getDecoder().decode(payload) }.getOrNull()
 }
 
 /** The host of an HTTP(S) (or protocol-relative) address, lower-cased, or null. */
