@@ -237,10 +237,10 @@ internal fun SettingsSearchResults(
     }
 }
 
-@Composable
 private fun suggestionChipTag(suggestion: String): String =
     "settings_search_chip_${suggestion.lowercase(Locale.ROOT).replace(' ', '_')}"
 
+@Composable
 private fun highlightStyle(): SpanStyle {
     val primary = MaterialTheme.colorScheme.primary
     return SpanStyle(
