@@ -181,6 +181,27 @@ private val svgMarkup = NovaByteCache<NovaSvgAsset>(MAX_SVG_MARKUP_BYTES) { it.m
 private val svgRasters = NovaByteCache<Bitmap>(MAX_SVG_RASTER_BYTES) { it.allocationByteCount }
 
 /**
+ * The process-wide disk cache, configured from the first Compose context that
+ * asks for an image. Kept nullable so JVM tests and previews do not need an
+ * Android context to exercise the fetch path.
+ */
+@Volatile
+private var svgDiskCache: NovaSvgDiskCache? = null
+
+internal fun configureNovaSvgDiskCache(context: android.content.Context) {
+    if (svgDiskCache != null) return
+    synchronized(this) {
+        if (svgDiskCache == null) {
+            val directory = java.io.File(
+                context.applicationContext.noBackupFilesDir,
+                NOVA_SVG_DISK_CACHE_DIRECTORY
+            )
+            svgDiskCache = NovaSvgDiskCache(directory)
+        }
+    }
+}
+
+/**
  * Bounded cache for the bytes of an ambiguous extensionless image that turned
  * out to be a raster.
  *
@@ -351,6 +372,12 @@ private fun NovaSvgStillArtwork(url: String, asset: NovaSvgAsset) {
     var slot by remember(url, asset) { mutableStateOf(IntSize.Zero) }
     var captured by remember(url, asset) { mutableStateOf<Pair<IntSize, Bitmap>?>(null) }
     var failedCaptureSize by remember(url, asset) { mutableStateOf<IntSize?>(null) }
+    // Static cards used to mount a Chromium view as soon as their asset arrived,
+    // even for a slot a LazyColumn had composed just outside the viewport. That
+    // put renderers and captures behind every scroll. Wait for the slot to be on
+    // screen, the same way the animated path does.
+    var onScreen by remember { mutableStateOf(false) }
+    val rootView = LocalView.current.rootView
 
     val raster = captured?.takeIf { it.first == slot }?.second
         ?: if (slot == IntSize.Zero) {
@@ -364,12 +391,16 @@ private fun NovaSvgStillArtwork(url: String, asset: NovaSvgAsset) {
             .fillMaxWidth()
             .aspectRatio(asset.aspectRatio)
             .onSizeChanged { slot = it }
+            .onGloballyPositioned { coordinates ->
+                onScreen = coordinates.isNovaSvgOnScreen(rootView)
+            }
     ) {
         if (raster != null) {
             NovaSvgRasterImage(bitmap = raster)
-        } else if (slot == IntSize.Zero) {
-            // onSizeChanged runs after this slot's first measure; do not create a
-            // renderer for a zero-sized placeholder that is replaced immediately.
+        } else if (slot == IntSize.Zero || !onScreen) {
+            // onSizeChanged runs after this slot's first measure, and an off-screen
+            // card should reserve its shape without creating a renderer or starting
+            // a fallback image request.
             Box(Modifier.fillMaxSize())
         } else if (failedCaptureSize == slot) {
             // A WebView that cannot produce software pixels stayed alive forever,
@@ -457,13 +488,38 @@ private fun NovaSvgLiveArtwork(url: String, asset: NovaSvgAsset) {
  * still reports the coordinates it last had, and a card that has left the tree must
  * not keep a renderer alive on the strength of a stale rectangle.
  */
-private fun LayoutCoordinates.isNovaSvgOnScreen(rootView: View): Boolean {
-    val width = rootView.width.toFloat()
-    val height = rootView.height.toFloat()
-    if (!isAttached || width <= 0f || height <= 0f) return false
+internal fun LayoutCoordinates.isNovaSvgOnScreen(rootView: View): Boolean {
+    if (!isAttached) return false
     val bounds = boundsInWindow()
-    return bounds.right > 0f && bounds.bottom > 0f &&
-        bounds.left < width && bounds.top < height
+    return novaSvgViewportOverlaps(
+        left = bounds.left,
+        top = bounds.top,
+        right = bounds.right,
+        bottom = bounds.bottom,
+        viewportWidth = rootView.width.toFloat(),
+        viewportHeight = rootView.height.toFloat()
+    )
+}
+
+/**
+ * Whether a laid-out rectangle overlaps the viewport.
+ *
+ * Split out from [isNovaSvgOnScreen] so the edge cases - a card immediately
+ * above or below the fold, a zero-sized placeholder, a view not laid out yet -
+ * are ordinary unit-testable geometry instead of a Compose frame.
+ */
+internal fun novaSvgViewportOverlaps(
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    viewportWidth: Float,
+    viewportHeight: Float
+): Boolean {
+    if (viewportWidth <= 0f || viewportHeight <= 0f) return false
+    if (right <= left || bottom <= top) return false
+    return right > 0f && bottom > 0f &&
+        left < viewportWidth && top < viewportHeight
 }
 
 @Composable
@@ -585,14 +641,16 @@ internal suspend fun loadNovaSvg(
 /**
  * One bounded fetch for any URL that might be an SVG, with result reuse.
  *
- * A successful SVG is stored in the markup byte cache; an ambiguous raster's
- * bytes are kept in a small probe cache so Coil can decode them without a second
- * network call. A failed response or an oversized/malformed SVG is never put
- * in either cache, so a later scroll can retry instead of pinning an error.
+ * A successful SVG is stored in the in-memory markup cache and in the bounded
+ * disk cache; an ambiguous raster's bytes are kept in a small probe cache so
+ * Coil can decode them without a second network call. A failed response or an
+ * oversized/malformed SVG is never put in any cache, so a later scroll can
+ * retry instead of pinning an error.
  */
 internal suspend fun loadNovaImage(
     url: String,
-    client: OkHttpClient = svgClient
+    client: OkHttpClient = svgClient,
+    diskCache: NovaSvgDiskCache? = svgDiskCache
 ): NovaImageLoadResult {
     svgMarkup.get(url)?.let { return NovaImageLoadResult.Svg(it, null) }
     rasterProbeCache.get(url)?.let {
@@ -605,17 +663,28 @@ internal suspend fun loadNovaImage(
 
     var result: NovaImageLoadResult = NovaImageLoadResult.Failed("not-started")
     try {
-        result = withContext(Dispatchers.IO) { fetchNovaImage(url, client) }
-        when (result) {
-            is NovaImageLoadResult.Svg -> svgMarkup.put(url, result.asset)
-            is NovaImageLoadResult.Raster -> result.bytes?.let { bytes ->
-                rasterProbeCache.put(url, NovaProbedRaster(bytes, result.mimeType))
+        result = withContext(Dispatchers.IO) {
+            diskCache?.get(url)?.let { cached ->
+                svgMarkup.put(url, cached)
+                return@withContext NovaImageLoadResult.Svg(cached, null)
             }
-            is NovaImageLoadResult.Failed -> {
-                debugNovaBio(
-                    "svg=load-failed reason=${result.reason} url=${novaLogSafeImageUrl(url)}"
-                )
+            val fetched = fetchNovaImage(url, client)
+            when (fetched) {
+                is NovaImageLoadResult.Svg -> {
+                    svgMarkup.put(url, fetched.asset)
+                    diskCache?.put(url, fetched.asset)
+                }
+                is NovaImageLoadResult.Raster -> fetched.bytes?.let { bytes ->
+                    rasterProbeCache.put(url, NovaProbedRaster(bytes, fetched.mimeType))
+                }
+                is NovaImageLoadResult.Failed -> {
+                    debugNovaBio(
+                        "svg=load-failed reason=${fetched.reason} " +
+                            "url=${novaLogSafeImageUrl(url)}"
+                    )
+                }
             }
+            fetched
         }
         return result
     } finally {

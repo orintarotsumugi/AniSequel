@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.3.1",
+      "entries": [
+        {
+          "title": "Profile bio escaped images render",
+          "detail": "HTML image tags published by AniList as escaped text (&lt;img ...&gt;) now render as images instead of literal markup, including one or more levels of entity escaping, while other escaped markup stays inert."
+        },
+        {
+          "title": "Bio SVGs are cached",
+          "detail": "Sanitised SVG cards are now kept in a bounded on-disk cache as well as the memory cache, so reopening the app or scrolling back to a card reuses the document instead of downloading and sanitising it again. Freshness is capped at 12 hours so live stat cards still update, and the cache prunes itself under its size budget."
+        },
+        {
+          "title": "Off-screen SVG cards wait for the viewport",
+          "detail": "Static SVG cards and extensionless image probes now wait until their slot is actually on screen before creating a WebView, capturing a still or starting a fetch. Scrolling past a long bio no longer spins up renderers and requests below the fold, and a card scrolled back into view draws from the cache."
+        }
+      ]
+    },
+    {
       "version": "3.3.0",
       "entries": [
         {
