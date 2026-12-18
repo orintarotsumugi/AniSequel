@@ -104,8 +104,8 @@ internal class NovaSvgDiskCache(
     }
 
     private fun cacheFiles(): List<File> =
-        directory.listFiles { file -> file.isFile && file.name.endsWith(SUFFIX) }
-            ?.toList()
+        directory.listFiles()
+            ?.filter { file -> file.isFile && file.name.endsWith(SUFFIX) }
             .orEmpty()
 
     private fun pruneLocked(keep: File?) {
