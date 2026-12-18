@@ -281,7 +281,7 @@ private fun BuildCard() {
 @Composable
 private fun AppAuthenticityCard() {
     val context = LocalContext.current
-    var fingerprint by remember { mutableStateOf("Reading the certificate…") }
+    var fingerprint by remember { mutableStateOf<String?>(null) }
     var releaseBuild by remember { mutableStateOf<Boolean?>(null) }
     var copied by remember { mutableStateOf(false) }
 
@@ -295,7 +295,11 @@ private fun AppAuthenticityCard() {
         copied = false
     }
 
-    val ready = fingerprint != "Reading the certificate…" && fingerprint != "Unavailable"
+    // Null is "not read yet"; AppSignature's "Unavailable" is a real failure.
+    // Comparing the display string against both sentinels meant the copy button
+    // and the loading text shared one mutable value with a failure result.
+    val loadedFingerprint = fingerprint
+    val ready = loadedFingerprint != null && loadedFingerprint != "Unavailable"
     SectionCard(
         title = "App authenticity",
         icon = AppVectorIcons.CheckDouble,
@@ -338,7 +342,7 @@ private fun AppAuthenticityCard() {
                 Spacer(modifier = Modifier.height(3.dp))
                 SelectionContainer {
                     Text(
-                        text = fingerprint,
+                        text = loadedFingerprint ?: "Reading the certificate…",
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurface
@@ -352,7 +356,7 @@ private fun AppAuthenticityCard() {
             onClick = {
                 copyToClipboard(
                     context = context,
-                    report = fingerprint,
+                    report = loadedFingerprint.orEmpty(),
                     label = "AniSequel signing certificate"
                 )
                 copied = true

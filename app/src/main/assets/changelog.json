@@ -1,6 +1,35 @@
 {
   "versions": [
     {
+      "version": "3.3.1",
+      "entries": [
+        {
+          "title": "Profile bio escaped images render",
+          "detail": "HTML image tags published by AniList as escaped text (&lt;img ...&gt;) now render as images instead of literal markup, including one or more levels of entity escaping, while other escaped markup stays inert."
+        },
+        {
+          "title": "Bio SVGs are cached",
+          "detail": "Sanitised SVG cards are now kept in a bounded on-disk cache as well as the memory cache, so reopening the app or scrolling back to a card reuses the document instead of downloading and sanitising it again. Freshness is capped at 12 hours so live stat cards still update, and the cache prunes itself under its size budget."
+        },
+        {
+          "title": "Off-screen SVG cards wait for the viewport",
+          "detail": "Static SVG cards and extensionless image probes now wait until their slot is actually on screen before creating a WebView, capturing a still or starting a fetch. Scrolling past a long bio no longer spins up renderers and requests below the fold, and a card scrolled back into view draws from the cache."
+        },
+        {
+          "title": "Device Manager shows saved files on their own screen",
+          "detail": "Device Manager now opens with a summary of the screen rate, quality tier and cover cache, and Saved & cached data is a standalone screen reachable from its card. Every private folder AniSequel writes is listed with its size, category and a confirmed clear action for caches and temporary files; saved preferences, snapshots, fonts and your logo are never offered for clearing."
+        },
+        {
+          "title": "File saves are atomic and exports stay bounded",
+          "detail": "Snapshots, poster ids, widget covers, crash reports, diagnostics, fenced font sidecars, the custom logo and the imported refresh GIF now write to unique sibling temp files and move them into place, so a crash or two saves racing can no longer leave a truncated file. Text exports now prune old files like image exports, storage totals no longer double-count DataStore, and a refused widget rename keeps the fetched cover."
+        },
+        {
+          "title": "Settings controls keep their state and tell the truth",
+          "detail": "Persona fields and search focus survive recomposition; backup operations clear stale results and re-enable after a custom restore; the certificate card distinguishes loading from failure; the update card disables its Check button while checking; the logo picker reports a missing picker and awaits shortcut refresh; the System theme tile previews both palettes; notification reset and permission state stay in sync; and the hub value column fits version strings."
+        }
+      ]
+    },
+    {
       "version": "3.3.0",
       "entries": [
         {

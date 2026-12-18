@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -493,8 +494,11 @@ private fun PersonaCard(
     scope: CoroutineScope,
     preferences: JokePreferences
 ) {
-    var name by remember(settings.speakerName) { mutableStateOf(settings.speakerName) }
-    var stamp by remember(settings.stamp) { mutableStateOf(settings.stamp) }
+    // Not keyed on the stored value: DataStore echoes every debounced write
+    // back through `settings`, and re-running `remember` on that echo reset the
+    // field to the last stored value while the reader was still typing.
+    var name by rememberSaveable { mutableStateOf(settings.speakerName) }
+    var stamp by rememberSaveable { mutableStateOf(settings.stamp) }
 
     LaunchedEffect(name) {
         // Trimmed on the way *out* as well as on the way in. Comparing trimmed but

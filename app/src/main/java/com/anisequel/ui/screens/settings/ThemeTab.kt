@@ -557,10 +557,16 @@ private fun ThemeModeTile(
                         )
                         .padding(6.dp)
                 ) {
+                    // SYSTEM's window is half light and half dark, so its
+                    // dots and chips have to draw both palettes. Painting the
+                    // whole preview with DarkColorScheme made the light half
+                    // look like the dark one.
+                    val lightPreview = if (mode == ThemeMode.SYSTEM) LightColorScheme else scheme
+                    val darkPreview = if (mode == ThemeMode.SYSTEM) DarkColorScheme else scheme
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        WindowDot(scheme.error)
-                        WindowDot(scheme.tertiary)
-                        WindowDot(scheme.primary)
+                        WindowDot(lightPreview.error)
+                        WindowDot(lightPreview.tertiary)
+                        WindowDot(darkPreview.primary)
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -568,9 +574,9 @@ private fun ThemeModeTile(
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                     ) {
-                        WindowChip(scheme.primaryContainer, modifier = Modifier.weight(1f))
-                        WindowChip(scheme.surfaceContainerHighest, modifier = Modifier.weight(1f))
-                        WindowChip(scheme.secondaryContainer, modifier = Modifier.weight(1f))
+                        WindowChip(lightPreview.primaryContainer, modifier = Modifier.weight(1f))
+                        WindowChip(darkPreview.surfaceContainerHighest, modifier = Modifier.weight(1f))
+                        WindowChip(darkPreview.secondaryContainer, modifier = Modifier.weight(1f))
                     }
                 }
             }

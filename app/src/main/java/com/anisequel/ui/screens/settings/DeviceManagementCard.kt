@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.CoverCacheCeiling
+import com.anisequel.data.storage.AppStorageManager
 import com.anisequel.domain.seasonal.SeasonalFrameRate
 import com.anisequel.domain.seasonal.SeasonalQuality
 import com.anisequel.ui.components.AppVectorIcons
@@ -211,11 +212,11 @@ internal fun DeviceCard(
     }
 }
 
-/** "412 MB used of 1 GB" - rounded the way a reader reads a storage number. */
+/** "412 KB used of 256 MB" - uses the shared formatter so tiny caches never read "0 MB". */
 private fun cacheReport(ceiling: CoverCacheCeiling, usedBytes: Long): String {
-    val usedMb = (usedBytes / (1024L * 1024L)).coerceAtLeast(0L)
-    val ceilingMb = ceiling.bytes / (1024L * 1024L)
-    return "$usedMb MB of the $ceilingMb MB you allow is saved on this device."
+    val used = AppStorageManager.formatBytes(usedBytes.coerceAtLeast(0L))
+    val allowed = AppStorageManager.formatBytes(ceiling.bytes)
+    return "$used used of the $allowed you allow is saved on this device."
 }
 
 /**

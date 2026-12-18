@@ -4059,6 +4059,18 @@ removing the opening `foreignObject` tag left its HTML payload in a document the
 renderer would still receive. SVG media URLs whose extension is hidden behind a
 format query continue through this renderer rather than Android's static image path.
 
+The viewport gate did not cover both halves. An extensionless probe fired on
+composition before its slot was visible, and a static card would mount its WebView
+and capture as soon as an asset existed, even when a `LazyColumn` had composed it
+just outside the viewport; composition of a long bio therefore paid for downloads,
+renderers and captures below the fold. Both paths now consult the same
+`isNovaSvgOnScreen` rectangle test before starting work. Sanitised documents also
+persist in a bounded `noBackupFilesDir/nova_svg_cache` (16 MiB, 12-hour freshness,
+atomic writes, oldest-first pruning) (`NovaSvgDiskCache.kt`), so a process death or
+cache eviction reuses the previous session's SVG instead of refetching it. The
+stored timestamp, not the access-touched file mtime, owns freshness, so reading a
+card never extends its lifetime forever.
+
 ### Settings destinations and widget colour are explicit
 
 The Full-screen search result remained under Interface after the control moved to

@@ -4,6 +4,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
+import org.jsoup.parser.Parser
 
 /**
  * AniList's published HTML (`about(asHtml: true)`) as a [NovaBlock] document.
@@ -234,8 +235,33 @@ private object NovaHtmlConverter {
     private val whitespaceRun = Regex("""\s+""")
 
     fun convert(source: String): List<NovaBlock> {
-        val document = Jsoup.parseBodyFragment(source, BASE_URI)
+        // AniList sometimes publishes image tags as escaped text
+        // (`&lt;img ...&gt;`) inside `about(asHtml: true)` - the same shape
+        // Dartotsu's `_unescapeImages()` restores before parsing. Left alone,
+        // jsoup treats them as text nodes and the bio shows literal `<img ...>`
+        // markup instead of a picture. Restore only escaped `img` tags, one or
+        // more levels of entity escaping deep, so an escaped image becomes a
+        // real element while every other escaped markup stays inert text.
+        val unescaped = unescapeEscapedNovaImages(source)
+        val document = Jsoup.parseBodyFragment(unescaped, BASE_URI)
         return convertBlocks(document.body().childNodes(), NovaAlign.Start, depth = 0)
+    }
+
+    private val ESCAPED_NOVA_IMAGE_TAG = Regex(
+        """&(?:amp;)*lt;img\b.*?&(?:amp;)*gt;""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+
+    private fun unescapeEscapedNovaImages(source: String): String {
+        var current = source
+        var previous: String
+        do {
+            previous = current
+            current = ESCAPED_NOVA_IMAGE_TAG.replace(current) { match ->
+                Parser.unescapeEntities(match.value, false)
+            }
+        } while (current != previous)
+        return current
     }
 
     // -- blocks ---------------------------------------------------------------
