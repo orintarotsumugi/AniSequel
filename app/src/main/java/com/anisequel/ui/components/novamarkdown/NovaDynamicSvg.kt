@@ -188,9 +188,11 @@ private val svgRasters = NovaByteCache<Bitmap>(MAX_SVG_RASTER_BYTES) { it.alloca
 @Volatile
 private var svgDiskCache: NovaSvgDiskCache? = null
 
+private val svgDiskCacheLock = Any()
+
 internal fun configureNovaSvgDiskCache(context: android.content.Context) {
     if (svgDiskCache != null) return
-    synchronized(this) {
+    synchronized(svgDiskCacheLock) {
         if (svgDiskCache == null) {
             val directory = java.io.File(
                 context.applicationContext.noBackupFilesDir,

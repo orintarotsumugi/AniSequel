@@ -95,11 +95,13 @@ class NovaSvgDiskCacheTest {
         val b = "https://probe.example/b.svg"
         val c = "https://probe.example/c.svg"
 
-        now += 1
+        // Whole-second steps: filesystem mtimes used for eviction can lose the
+        // sub-second part, and the eviction order has to be deterministic.
+        now += 60_000L
         cache.put(a, asset(markup))
-        now += 1
+        now += 60_000L
         cache.put(b, asset(markup))
-        now += 1
+        now += 60_000L
         cache.put(c, asset(markup))
 
         assertNull("the oldest entry should have been pruned", cache.get(a))
