@@ -3,11 +3,14 @@ package com.anisequel
 import com.anisequel.domain.tier.StandardTiers
 import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
+import com.anisequel.domain.tier.TierCaptionAlign
 import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierDisplay
 import com.anisequel.domain.tier.TierFilter
 import com.anisequel.domain.tier.TierLayoutOptions
 import com.anisequel.domain.tier.TierListSvg
+import com.anisequel.domain.tier.TierPosterFit
+import com.anisequel.domain.tier.TierTileCorners
 import com.anisequel.domain.tier.TierTitleLength
 import com.anisequel.domain.tier.TierTitlePosition
 import com.anisequel.domain.tier.layoutTierList
@@ -244,6 +247,22 @@ class TierListTest {
     }
 
     @Test
+    fun `the layout records each row's member count and tier id once`() {
+        val layout = layoutTierList(
+            tiers = StandardTiers,
+            assignment = TierAssignment(mapOf(1 to "s", 2 to "s", 3 to "a")),
+            candidates = listOf(candidate(1), candidate(2), candidate(3)),
+            title = "T"
+        )
+
+        assertEquals(2, layout.memberCounts["s"])
+        assertEquals(1, layout.memberCounts["a"])
+        assertEquals(0, layout.memberCounts["b"])
+        assertEquals("s", layout.boxByMediaId.getValue(1).tierId)
+        assertEquals("a", layout.boxByMediaId.getValue(3).tierId)
+    }
+
+    @Test
     fun `every item is reachable through the id map`() {
         val layout = layoutTierList(
             tiers = StandardTiers,
@@ -417,6 +436,65 @@ class TierListTest {
             "the chosen face must reach the file",
             svg(headingFontFamily = "serif").contains("font-family=\"serif\"")
         )
+    }
+
+    @Test
+    fun `the svg honours the five display customisations`() {
+        val candidates = listOf(candidate(1, score = 88, title = "Bocchi"))
+        val layout = layoutTierList(
+            tiers = StandardTiers,
+            assignment = TierAssignment(mapOf(1 to "s")),
+            candidates = candidates,
+            title = "T"
+        )
+        fun svg(display: TierDisplay) = TierListSvg.write(
+            layout = layout,
+            tiers = StandardTiers,
+            candidates = candidates,
+            display = display
+        )
+
+        val default = svg(TierDisplay())
+        assertTrue("the score badge is drawn by default", default.contains(">88</text>"))
+        assertTrue("the row count is drawn by default", default.contains(">1</text>"))
+        assertTrue(default.contains("xMidYMid slice"))
+        assertTrue(default.contains("rx=\"8.64\""))
+
+        val custom = svg(
+            TierDisplay(
+                showScores = false,
+                showRowCounts = false,
+                posterFit = TierPosterFit.FIT,
+                captionAlign = TierCaptionAlign.START,
+                tileCorners = TierTileCorners.SQUARE
+            )
+        )
+        assertFalse("a hidden score badge must not be written", custom.contains(">88</text>"))
+        assertFalse("a hidden row count must not be written", custom.contains(">1</text>"))
+        assertTrue(custom.contains("xMidYMid meet"))
+        assertTrue(custom.contains("text-anchor=\"start\""))
+        assertTrue(custom.contains("rx=\"0\""))
+    }
+
+    @Test
+    fun `a tile belonging to a deleted tier is not drawn`() {
+        // The row filter alone left the removed tier's posters floating in the
+        // gap where its row used to be.
+        val candidates = listOf(candidate(1, title = "Deleted Row Title"))
+        val layout = layoutTierList(
+            tiers = StandardTiers,
+            assignment = TierAssignment(mapOf(1 to "a")),
+            candidates = candidates,
+            title = "T"
+        )
+        val svg = TierListSvg.write(
+            layout = layout,
+            tiers = listOf(StandardTiers.first()),
+            candidates = candidates
+        )
+
+        assertFalse(svg.contains(">A<"))
+        assertFalse(svg.contains("Deleted Row Title"))
     }
 
     @Test

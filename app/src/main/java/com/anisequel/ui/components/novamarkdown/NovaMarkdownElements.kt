@@ -377,7 +377,7 @@ internal fun splitNovaTableRow(line: String): List<String> {
 
 internal fun standaloneNovaImage(trimmed: String): NovaBlock.Image? {
     MD_IMAGE_LINE.matchEntire(trimmed)?.let { match ->
-        val url = novaAbsoluteUrl(match.groupValues[2])
+        val url = novaMediaUrl(match.groupValues[2])
         if (!isNovaSafeMediaUrl(url)) return null
         return NovaBlock.Image(
             url = url,
@@ -385,7 +385,7 @@ internal fun standaloneNovaImage(trimmed: String): NovaBlock.Image? {
         )
     }
     ANILIST_IMAGE_LINE.matchEntire(trimmed)?.let { match ->
-        val url = novaAbsoluteUrl(match.groupValues[2])
+        val url = novaMediaUrl(match.groupValues[2])
         if (!isNovaSafeMediaUrl(url)) return null
         return NovaBlock.Image(
             url = url,
@@ -415,12 +415,12 @@ internal fun standaloneNovaImage(trimmed: String): NovaBlock.Image? {
     PARENTHESISED_URL.matchEntire(trimmed)?.let { match ->
         val url = match.groupValues[1]
         if (IMAGE_EXTENSION.containsMatchIn(url)) {
-            val absolute = novaAbsoluteUrl(url)
+            val absolute = novaMediaUrl(url)
             if (isNovaSafeMediaUrl(absolute)) return NovaBlock.Image(absolute)
         }
     }
     if (IMAGE_URL.matches(trimmed)) {
-        val absolute = novaAbsoluteUrl(trimmed)
+        val absolute = novaMediaUrl(trimmed)
         if (isNovaSafeMediaUrl(absolute)) return NovaBlock.Image(absolute)
     }
     return null
@@ -428,7 +428,7 @@ internal fun standaloneNovaImage(trimmed: String): NovaBlock.Image? {
 
 internal fun htmlNovaImage(attrs: String): NovaInline.Image? {
     val src = novaHtmlAttribute(attrs, "src")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val url = novaAbsoluteUrl(src)
+    val url = novaMediaUrl(src)
     if (!isNovaSafeMediaUrl(url)) return null
     return NovaInline.Image(
         url = url,
@@ -505,18 +505,18 @@ internal fun parseNovaVideo(trimmed: String): NovaBlock.Video? {
         return NovaBlock.Video(url, youtube = true)
     }
     WEBM_MARK.matchEntire(trimmed)?.let { match ->
-        val url = novaAbsoluteUrl(match.groupValues[1].trim())
+        val url = novaMediaUrl(match.groupValues[1].trim())
         if (!isNovaSafeLinkUrl(url)) return null
         return NovaBlock.Video(url, youtube = false)
     }
     PARENTHESISED_URL.matchEntire(trimmed)?.let { match ->
-        val url = novaAbsoluteUrl(match.groupValues[1])
+        val url = novaMediaUrl(match.groupValues[1])
         if (isNovaVideoUrl(url)) {
             return NovaBlock.Video(url, youtube = isNovaYouTubeUrl(url))
         }
     }
     if (BARE_URL.matches(trimmed)) {
-        val url = novaAbsoluteUrl(trimmed)
+        val url = novaMediaUrl(trimmed)
         if (isNovaVideoUrl(url)) {
             return NovaBlock.Video(url, youtube = isNovaYouTubeUrl(url))
         }

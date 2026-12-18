@@ -9,7 +9,7 @@ import android.text.TextUtils
 import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierExportRowPreset
 import com.anisequel.domain.tier.TierExportTheme
-import com.anisequel.domain.tier.TierItemBox
+import com.anisequel.domain.tier.TierListLayout
 import com.anisequel.domain.tier.TierListSvg
 import com.anisequel.domain.tier.TierRowBox
 import com.anisequel.domain.tier.applyTierExportRowPreset
@@ -209,17 +209,23 @@ internal fun drawHeading(
  * Every tier's fill, label and member count, in the order the layout stacked
  * them.
  *
- * The count is the number of tiles geometrically inside the row rather than
- * `membersOf` from the assignment: the exporter was handed a filtered assignment
- * and a layout built from it, so the layout is the only thing that knows what is
- * actually in the image.
+ * The count comes from the layout's single-pass tally rather than `membersOf`
+ * from the assignment: the exporter was handed a filtered assignment and a layout
+ * built from it, so the layout is the only thing that knows what is actually in
+ * the image. A hand-built layout with no tally falls back to the geometric count.
  */
 internal fun drawRows(
     canvas: Canvas,
-    rows: List<TierRowBox>,
-    items: List<TierItemBox>,
-    tiers: List<TierDefinition>
+    layout: TierListLayout,
+    tiers: List<TierDefinition>,
+    showRowCounts: Boolean
 ) {
+    val rows = layout.rows
+    val counts = layout.memberCounts.ifEmpty {
+        layout.rows.associate { row ->
+            row.tierId to layout.items.count { it.y >= row.y && it.bottom <= row.bottom }
+        }
+    }
     val knownTiers = tiers.associateBy { it.id }
     val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -252,10 +258,10 @@ internal fun drawRows(
         labelPaint.color = ink
         countPaint.color = ink
 
-        val count = items.count { it.y >= row.y && it.bottom <= row.bottom }
+        val count = counts[row.tierId] ?: 0
         val centerY = row.y + row.height / 2f
         val label = ellipsize(row.label, labelPaint, 76f)
-        if (count > 0) {
+        if (showRowCounts && count > 0) {
             canvas.drawText(label, row.x + 42f, centerY - 2f, labelPaint)
             canvas.drawText(count.toString(), row.x + 42f, centerY + 15f, countPaint)
         } else {

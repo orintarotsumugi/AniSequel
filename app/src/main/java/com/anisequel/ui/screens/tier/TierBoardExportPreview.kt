@@ -32,7 +32,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anisequel.domain.tier.TierCandidate
+import com.anisequel.domain.tier.TierCaptionAlign
 import com.anisequel.domain.tier.TierItemBox
+import com.anisequel.domain.tier.TierPosterFit
 import com.anisequel.domain.tier.tierCaption
 import com.anisequel.domain.tier.tierLabelInk
 import com.anisequel.domain.tier.tierTileCornerRadius
@@ -83,6 +85,18 @@ internal fun TierExportActualPreview(
     val palette = plan.palette
     val candidateById = remember(candidates) { candidates.associateBy { it.mediaId } }
     val knownTierIds = remember(plan.tiers) { plan.tiers.mapTo(HashSet()) { it.id } }
+    // Group tiles by the row they were laid into once, rather than scanning every
+    // item for every row on each preview recomposition.
+    val itemsByTier = remember(layout) {
+        val grouped = if (layout.items.all { it.tierId.isNotEmpty() }) {
+            layout.items.groupBy { it.tierId }
+        } else {
+            layout.rows.associate { row ->
+                row.tierId to layout.items.filter { it.y >= row.y && it.bottom <= row.bottom }
+            }
+        }
+        grouped.mapValues { (_, items) -> items.sortedBy { it.x } }
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -125,11 +139,10 @@ internal fun TierExportActualPreview(
 
             layout.rows.forEach { row ->
                 if (row.tierId !in knownTierIds) return@forEach
-                // The same geometric count both exporters use (see `drawRows`):
-                // the layout is the only thing that knows what is in the image.
-                val rowItems = layout.items
-                    .filter { it.y >= row.y && it.bottom <= row.bottom }
-                    .sortedBy { it.x }
+                // The layout's own tally counts what the image holds; an older
+                // hand-built plan falls back to the grouped tiles.
+                val rowItems = itemsByTier[row.tierId].orEmpty()
+                val rowCount = layout.memberCounts[row.tierId] ?: rowItems.size
                 Box(
                     modifier = Modifier
                         .offset(x = (row.x * unit).dp, y = (row.y * unit).dp)
@@ -157,9 +170,9 @@ internal fun TierExportActualPreview(
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center
                             )
-                            if (rowItems.isNotEmpty()) {
+                            if (plan.showRowCounts && rowCount > 0) {
                                 Text(
-                                    text = rowItems.size.toString(),
+                                    text = rowCount.toString(),
                                     fontSize = (11f * unit).sp,
                                     lineHeight = (11f * unit).sp,
                                     color = tierRowColor(tierLabelInk(row.colorArgb)),
@@ -181,7 +194,7 @@ internal fun TierExportActualPreview(
                 if (rowItems.size > PREVIEW_TILES_PER_ROW) {
                     TierExportPreviewOverflow(
                         after = rowItems[PREVIEW_TILES_PER_ROW - 1],
-                        hidden = rowItems.size - PREVIEW_TILES_PER_ROW,
+                        hidden = rowCount.coerceAtLeast(rowItems.size) - PREVIEW_TILES_PER_ROW,
                         plan = plan,
                         unit = unit
                     )
@@ -268,7 +281,12 @@ private fun TierExportPreviewTile(
     unit: Float
 ) {
     val tileWidth = (item.width * unit).dp
-    val corner = (tierTileCornerRadius(item.width) * unit).dp
+    val corner = (tierTileCornerRadius(item.width, plan.tileCorners) * unit).dp
+    val captionAlign = if (plan.captionAlign == TierCaptionAlign.START) {
+        TextAlign.Start
+    } else {
+        TextAlign.Center
+    }
     Column(
         modifier = Modifier
             .offset(x = (item.x * unit).dp, y = (item.y * unit).dp)
@@ -285,7 +303,11 @@ private fun TierExportPreviewTile(
                 PosterImage(
                     url = url,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = if (plan.posterFit == TierPosterFit.FIT) {
+                        ContentScale.Fit
+                    } else {
+                        ContentScale.Crop
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -307,9 +329,15 @@ private fun TierExportPreviewTile(
                     color = tierRowColor(0xFFFFFFFF),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+                    textAlign = captionAlign,
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
+                        .align(
+                            if (plan.captionAlign == TierCaptionAlign.START) {
+                                Alignment.TopStart
+                            } else {
+                                Alignment.TopCenter
+                            }
+                        )
                         .padding(horizontal = (3f * unit).dp, vertical = (4f * unit).dp)
                 )
             }
@@ -322,8 +350,10 @@ private fun TierExportPreviewTile(
                 color = tierRowColor(plan.palette.captionText),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                textAlign = captionAlign,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = (3f * unit).dp)
             )
         }
     }
@@ -347,7 +377,7 @@ private fun TierExportPreviewOverflow(
                 width = (after.width * unit).dp,
                 height = (after.posterHeight * unit).dp
             )
-            .clip(RoundedCornerShape((tierTileCornerRadius(after.width) * unit).dp))
+            .clip(RoundedCornerShape((tierTileCornerRadius(after.width, plan.tileCorners) * unit).dp))
             .background(tierRowColor(plan.palette.tileFill)),
         contentAlignment = Alignment.Center
     ) {

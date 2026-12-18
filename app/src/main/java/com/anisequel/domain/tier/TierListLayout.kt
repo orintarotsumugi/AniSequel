@@ -27,7 +27,16 @@ data class TierItemBox(
     val y: Float,
     val width: Float,
     val height: Float,
-    val posterHeight: Float
+    val posterHeight: Float,
+    /**
+     * The tier row this tile was laid into.
+     *
+     * Carried with the box so a renderer that has to drop a deleted row can tell
+     * which tiles belong to it without guessing from y coordinates, and so a
+     * preview can group its tiles in one pass. Defaulted to empty for tests and
+     * older manual geometry that predates rows being named on items.
+     */
+    val tierId: String = ""
 ) {
     val right: Float get() = x + width
     val bottom: Float get() = y + height
@@ -59,7 +68,17 @@ data class TierListLayout(
     val rows: List<TierRowBox>,
     val items: List<TierItemBox>,
     /** media id to the box it was drawn into, for hit testing and drag previews. */
-    val boxByMediaId: Map<Int, TierItemBox> = emptyMap()
+    val boxByMediaId: Map<Int, TierItemBox> = emptyMap(),
+    /**
+     * How many tiles each tier row holds, from the same pass that laid them out.
+     *
+     * The geometric count every renderer used to perform - scanning all items for
+     * every row - was O(rows x items) on every draw, and the board also repeated
+     * it in `TierGeometry`. Keeping the count beside the geometry makes every
+     * reader O(1) per row; empty for a hand-built layout, where `TierListSvg` and
+     * `drawRows` fall back to counting when this map is absent.
+     */
+    val memberCounts: Map<String, Int> = emptyMap()
 ) {
     val isEmpty: Boolean get() = items.isEmpty()
 }
@@ -80,8 +99,11 @@ data class TierListLayout(
  * the usual one: three renderers drawing the same geometry with three different
  * radii, which nobody notices until the exported file is put next to the board.
  */
-fun tierTileCornerRadius(width: Float): Float {
-    if (width <= 0f) return 0f
+fun tierTileCornerRadius(
+    width: Float,
+    corners: TierTileCorners = TierTileCorners.ROUNDED
+): Float {
+    if (width <= 0f || corners == TierTileCorners.SQUARE) return 0f
     return (width * TIER_TILE_CORNER_FRACTION).coerceIn(0f, TIER_TILE_CORNER_MAX)
 }
 
@@ -207,7 +229,8 @@ fun layoutTierList(
                 y = y,
                 width = o.itemWidth,
                 height = itemHeight,
-                posterHeight = o.posterHeight
+                posterHeight = o.posterHeight,
+                tierId = tier.id
             )
         }
 
@@ -226,7 +249,8 @@ fun layoutTierList(
         subtitle = subtitle,
         rows = rows,
         items = items,
-        boxByMediaId = items.associateBy { it.mediaId }
+        boxByMediaId = items.associateBy { it.mediaId },
+        memberCounts = membersByTier.mapValues { it.value.size }
     )
 }
 

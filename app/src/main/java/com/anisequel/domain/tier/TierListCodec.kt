@@ -148,34 +148,42 @@ fun decodeAssignment(raw: String?): TierAssignment {
 /**
  * The drawing preferences as one comma-separated line.
  *
- * `showTitles,position,zoom,length`, in that order, with both enums stored by
- * name so an added value reads as a token rather than as an ordinal that silently
- * means a different one. Kept public so the round trip can be tested without a
- * whole document.
+ * `showTitles,position,zoom,length,showScores,showRowCounts,posterFit,captionAlign,tileCorners`
+ * in that order, with enums stored by name so an added value reads as a token
+ * rather than as an ordinal that silently means a different one. Kept public so
+ * the round trip can be tested without a whole document.
  *
- * The length is the fourth field rather than a replacement for the zoom, so a
- * document written by a build that predates it still reads exactly as it did: an
- * absent fourth part falls back to the standard length.
+ * Each later field is appended rather than inserted: a document written before
+ * lengths, score badges, row counts, poster fit, caption alignment or tile corners
+ * existed still reads each of them as its original default. A build that knows
+ * only the first four fields ignores the rest and still gets its board back.
  */
 fun encodeDisplay(display: TierDisplay): String = listOf(
     if (display.showTitles) "1" else "0",
     display.titlePosition.name,
     display.zoom.toString(),
-    display.titleLength.name
+    display.titleLength.name,
+    if (display.showScores) "1" else "0",
+    if (display.showRowCounts) "1" else "0",
+    display.posterFit.name,
+    display.captionAlign.name,
+    display.tileCorners.name
 ).joinToString(FIELD_SEPARATOR.toString())
 
 /**
  * The display preferences [encodeDisplay] wrote, or the defaults.
  *
  * Every field falls back on its own: a build that learns to store the zoom but
- * not the title position still gets its zoom back. A non-finite zoom is treated
- * as absent rather than passed on - it is the one value here that can make the
- * board's layout maths produce NaN and draw nothing at all.
+ * not the title position still gets its zoom back, and a line written before the
+ * later options existed opens with the board's original behaviour for each. A
+ * non-finite zoom is treated as absent rather than passed on - it is the one
+ * value here that can make the board's layout maths produce NaN and draw nothing
+ * at all.
  */
 fun decodeDisplay(raw: String?): TierDisplay {
     if (raw.isNullOrBlank()) return TierDisplay()
     val parts = raw.split(FIELD_SEPARATOR)
-    val showTitles = when (parts.getOrNull(0)?.trim()?.lowercase()) {
+    fun boolAt(index: Int): Boolean = when (parts.getOrNull(index)?.trim()?.lowercase()) {
         "0", "false" -> false
         "1", "true" -> true
         else -> true
@@ -190,11 +198,28 @@ fun decodeDisplay(raw: String?): TierDisplay {
         TierTitleLength.FULL.name -> TierTitleLength.FULL
         else -> TierTitleLength.STANDARD
     }
+    val fit = when (parts.getOrNull(6)?.trim()) {
+        TierPosterFit.FIT.name -> TierPosterFit.FIT
+        else -> TierPosterFit.CROP
+    }
+    val captionAlign = when (parts.getOrNull(7)?.trim()) {
+        TierCaptionAlign.START.name -> TierCaptionAlign.START
+        else -> TierCaptionAlign.CENTER
+    }
+    val corners = when (parts.getOrNull(8)?.trim()) {
+        TierTileCorners.SQUARE.name -> TierTileCorners.SQUARE
+        else -> TierTileCorners.ROUNDED
+    }
     return TierDisplay(
-        showTitles = showTitles,
+        showTitles = boolAt(0),
         titlePosition = position,
         titleLength = length,
-        zoom = zoom
+        zoom = zoom,
+        showScores = boolAt(4),
+        showRowCounts = boolAt(5),
+        posterFit = fit,
+        captionAlign = captionAlign,
+        tileCorners = corners
     )
 }
 

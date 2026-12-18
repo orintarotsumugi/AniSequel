@@ -546,8 +546,10 @@ private fun TierGeometry(
     // from `arrangement.items` rather than `drawnItems` so the number does not
     // drop by one while its poster is being carried - the row still holds it.
     val memberCounts = remember(arrangement) {
-        arrangement.rows.associate { row ->
-            row.tierId to arrangement.items.count { it.y >= row.y && it.bottom <= row.bottom }
+        arrangement.memberCounts.ifEmpty {
+            arrangement.rows.associate { row ->
+                row.tierId to arrangement.items.count { it.y >= row.y && it.bottom <= row.bottom }
+            }
         }
     }
     // How many children the content lambda has to emit, in the order it emits
@@ -566,7 +568,8 @@ private fun TierGeometry(
                     // 200%, with the label centred in the wrong strip either way.
                     labelGutter = options.labelGutter * zoom,
                     memberCount = memberCounts[row.tierId] ?: 0,
-                    highlighted = row.tierId == hoveredTierId
+                    highlighted = row.tierId == hoveredTierId,
+                    showMemberCount = display.showRowCounts
                 )
             }
             drawnItems.forEach { box ->
@@ -595,6 +598,10 @@ private fun TierGeometry(
                     showTitle = showTitles,
                     titlePosition = display.titlePosition,
                     titleLength = display.titleLength,
+                    showScores = display.showScores,
+                    posterFit = display.posterFit,
+                    captionAlign = display.captionAlign,
+                    tileCorners = display.tileCorners,
                     enabled = editable,
                     onTap = { onItemTap(box.mediaId) }
                 )

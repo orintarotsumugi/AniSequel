@@ -3,6 +3,7 @@ package com.anisequel.ui.screens.tier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -13,6 +14,7 @@ import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierDisplay
 import com.anisequel.domain.tier.TierFilter
 import com.anisequel.domain.tier.TierMediaType
+import com.anisequel.domain.tier.groupAssignmentByTier
 
 /**
  * Which modal the board has open, if any.
@@ -179,7 +181,10 @@ internal fun TierBoardSheetsHost(
     if (state.managingTiers) {
         TierManageSheet(
             tiers = data.tiers,
-            memberCounts = data.tiers.associate { it.id to data.assignment.membersOf(it.id).size },
+            memberCounts = remember(data.tiers, data.assignment) {
+                groupAssignmentByTier(data.tiers, data.assignment)
+                    .mapValues { it.value.size }
+            },
             rankedCount = data.ranked,
             onRename = actions.onRenameTier,
             onAdd = actions.onAddTier,
