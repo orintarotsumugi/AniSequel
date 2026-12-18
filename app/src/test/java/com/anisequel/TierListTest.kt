@@ -451,6 +451,7 @@ class TierListTest {
             layout = layout,
             tiers = StandardTiers,
             candidates = candidates,
+            embeddedPosters = mapOf(1 to "data:image/jpeg;base64,AAAA"),
             display = display
         )
 
