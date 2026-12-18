@@ -439,6 +439,7 @@ private fun MiniTable(entries: List<MediaListEntryItem>) {
 /** Caption-free covers at the mode's own column count: the wall's whole argument. */
 @Composable
 private fun MiniCoverWall(entries: List<MediaListEntryItem>, columns: Int) {
+    val design = LocalCardDesign.current
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -448,7 +449,9 @@ private fun MiniCoverWall(entries: List<MediaListEntryItem>, columns: Int) {
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 MiniCover(
                     entry = entry,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(cardCoverAspect(0.68f, design))
                 )
                 previewProgressLabel(entry)?.let { label ->
                     MiniProgressPill(

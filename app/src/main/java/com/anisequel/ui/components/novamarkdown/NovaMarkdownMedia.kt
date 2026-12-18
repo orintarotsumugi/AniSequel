@@ -32,6 +32,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -134,10 +136,21 @@ private fun NovaImageContent(
     val interactionSource = remember { MutableInteractionSource() }
     val tapUrl = targetUrl ?: url
     val sourceKind = remember(url) { novaImageSourceKind(url) }
-    // Coil 2.7 has no data-URI fetcher. Decode a base64 raster here so the
-    // renderer hands Coil bytes instead of a string it cannot fetch; this is
-    // what keeps base64 GIFs in a bio animating through ImageDecoderDecoder.
-    val dataUriBytes = remember(url) { novaDataUriBytes(url) }
+    // Coil 2.7 has no data-URI fetcher. Decode a base64 raster off the main
+    // thread so the renderer hands Coil bytes instead of a string it cannot
+    // fetch; this is what keeps base64 GIFs in a bio animating through
+    // ImageDecoderDecoder without decoding megabytes during composition.
+    val isDataUri = remember(url) {
+        url.trim().startsWith("data:image/", ignoreCase = true)
+    }
+    var dataUriBytes by remember(url) { mutableStateOf<ByteArray?>(null) }
+    var dataUriReady by remember(url) { mutableStateOf(!isDataUri) }
+    if (isDataUri) {
+        LaunchedEffect(url) {
+            dataUriBytes = withContext(Dispatchers.Default) { novaDataUriBytes(url) }
+            dataUriReady = true
+        }
+    }
     // Extensionless endpoints that are not known SVG hosts get exactly one
     // bounded probe. Its result is reused below, both for SVG markup and for
     // raster bytes handed to Coil, instead of downloading the URL twice.
@@ -180,7 +193,8 @@ private fun NovaImageContent(
                 density = density,
                 context = context,
                 interactionSource = interactionSource,
-                rasterBytes = dataUriBytes
+                rasterBytes = dataUriBytes,
+                probePending = !dataUriReady
             )
 
             NovaImageSourceKind.Probe -> when (val result = probeResult) {
@@ -397,6 +411,7 @@ private fun NovaImagePending(fillsBox: Boolean) {
             .aspectRatio(NOVA_IMAGE_PENDING_ASPECT)
             .onGloballyPositioned { coordinates ->
                 if (!coordinates.isAttached || hostView.width <= 0 || hostView.height <= 0) {
+                    if (visible) visible = false
                     return@onGloballyPositioned
                 }
                 val bounds = coordinates.boundsInWindow()
