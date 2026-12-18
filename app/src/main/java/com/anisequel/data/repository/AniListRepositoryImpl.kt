@@ -940,6 +940,7 @@ class AniListRepositoryImpl(
         val ttl = listCacheTtlMillis()
         if (nowMillis() - entry.storedAtMillis > ttl) {
             overviewCache.remove(key)
+            overviewHtmlRefreshAttempts.remove(key)
             return null
         }
         return entry.overview
@@ -2570,7 +2571,7 @@ class AniListRepositoryImpl(
      * by [overviewHtmlRefreshAttempts].
      */
     private fun needsOverviewHtmlRefresh(key: String, cached: UserOverview): Boolean {
-        if (cached.aboutHtml != null) return false
+        if (!cached.aboutHtml.isNullOrBlank()) return false
         if (cached.about.isNullOrBlank()) return false
         val cachedAt = overviewCache[key]?.storedAtMillis ?: return true
         return overviewHtmlRefreshAttempts[key] != cachedAt
@@ -2603,7 +2604,7 @@ class AniListRepositoryImpl(
         overviewCache[key] = CachedOverview(overview, storedAt)
         // A response that still has no HTML (or an empty bio) must not trigger
         // another refresh on the very next open of the same cached entry.
-        if (overview.aboutHtml == null && !overview.about.isNullOrBlank()) {
+        if (overview.aboutHtml.isNullOrBlank() && !overview.about.isNullOrBlank()) {
             overviewHtmlRefreshAttempts[key] = storedAt
         } else {
             overviewHtmlRefreshAttempts.remove(key)

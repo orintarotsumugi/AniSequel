@@ -42,6 +42,7 @@ import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberShimmerPhase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -127,26 +128,25 @@ private const val DEFAULT_SVG_ASPECT = 2f
 private const val SVG_USER_AGENT =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
-private val SVG_SCRIPT = Regex("""<script\b[\s\S]*?</script\s*>""", RegexOption.IGNORE_CASE)
+private val SVG_SCRIPT = Regex("""<script\b[\s\S]*?(?:</script\s*>|$)""", RegexOption.IGNORE_CASE)
 private val SVG_EVENT_ATTRIBUTE =
-    Regex("""\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", RegexOption.IGNORE_CASE)
+    Regex("""(?:\s|/)on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", RegexOption.IGNORE_CASE)
 private val SVG_JAVASCRIPT_URL = Regex(
-    """\b(href|xlink:href|src)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*'|javascript:[^\s>]+)""",
+    """\b(href|xlink:href|src)\s*=\s*(?:"[^"]*javascript:[^"]*"|'[^']*javascript:[^']*'|javascript:[^\s>]+)""",
     RegexOption.IGNORE_CASE,
 )
 private val SVG_IMPORT = Regex("""@import\b[^;]*;""", RegexOption.IGNORE_CASE)
 private val SVG_FOREIGN_OBJECT = Regex(
-    """<foreignObject\b[^>]*>[\s\S]*?</foreignObject\s*>""",
+    """<foreignObject\b[^>]*>[\s\S]*?(?:</foreignObject\s*>|$)""",
     RegexOption.IGNORE_CASE,
 )
 private val SVG_ACTIVE_TAG = Regex(
     """</?(iframe|object|embed|form|input|button|textarea|select|body|html)\b[^>]*>""",
     RegexOption.IGNORE_CASE,
 )
-private val SVG_ROOT_TAG = Regex("""<svg\b[^>]*>""", RegexOption.IGNORE_CASE)
-private val SVG_VIEW_BOX = Regex("""viewBox\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-private val SVG_WIDTH = Regex("""\bwidth\s*=\s*["']?([0-9.]+)""", RegexOption.IGNORE_CASE)
-private val SVG_HEIGHT = Regex("""\bheight\s*=\s*["']?([0-9.]+)""", RegexOption.IGNORE_CASE)
+private val SVG_VIEW_BOX = Regex("""(?<![\w-])viewBox\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+private val SVG_WIDTH = Regex("""(?<![\w-])width\s*=\s*["']?([0-9.]+)""", RegexOption.IGNORE_CASE)
+private val SVG_HEIGHT = Regex("""(?<![\w-])height\s*=\s*["']?([0-9.]+)""", RegexOption.IGNORE_CASE)
 
 internal data class NovaSvgAsset(
     val markup: String,
@@ -348,9 +348,9 @@ private fun NovaSvgArtwork(url: String, asset: NovaSvgAsset) {
  */
 @Composable
 private fun NovaSvgStillArtwork(url: String, asset: NovaSvgAsset) {
-    var slot by remember(url) { mutableStateOf(IntSize.Zero) }
-    var captured by remember(url) { mutableStateOf<Pair<IntSize, Bitmap>?>(null) }
-    var failedCaptureSize by remember(url) { mutableStateOf<IntSize?>(null) }
+    var slot by remember(url, asset) { mutableStateOf(IntSize.Zero) }
+    var captured by remember(url, asset) { mutableStateOf<Pair<IntSize, Bitmap>?>(null) }
+    var failedCaptureSize by remember(url, asset) { mutableStateOf<IntSize?>(null) }
 
     val raster = captured?.takeIf { it.first == slot }?.second
         ?: if (slot == IntSize.Zero) {
@@ -386,7 +386,7 @@ private fun NovaSvgStillArtwork(url: String, asset: NovaSvgAsset) {
             // Slot size is part of the capture session. A resize needs fresh
             // attempts; a previously exhausted session left the new-size card as
             // a live WebView permanently.
-            key(url, slot) {
+            key(url, slot, asset) {
                 NovaSvgWebView(
                     asset = asset,
                     url = url,
@@ -438,7 +438,7 @@ private fun NovaSvgLiveArtwork(url: String, asset: NovaSvgAsset) {
             }
     ) {
         if (onScreen) {
-            key(url) {
+            key(url, asset) {
                 // No capture callbacks: this card is never replaced by a frame.
                 NovaSvgWebView(
                     asset = asset,
@@ -495,9 +495,10 @@ private fun NovaSvgWebView(
     val html = remember(asset) { novaSvgHtml(asset.markup) }
     val captured = rememberUpdatedState(onCaptured)
     val failed = rememberUpdatedState(onCaptureFailed)
-    // Keyed on the URL: a session that has spent its capture attempts on one card
-    // must not be inherited by the next one, or that card would never be captured.
-    val session = remember(url) { NovaSvgCaptureSession() }
+    // Keyed on the URL and asset: a session that has spent its capture attempts
+    // on one card must not be inherited by the next one, or that card would
+    // never be captured.
+    val session = remember(url, asset) { NovaSvgCaptureSession() }
 
     AndroidView(
         modifier = modifier,
@@ -707,6 +708,8 @@ internal fun fetchNovaImage(
             handleNovaImageResponse(url, response)
         }
     }
+} catch (cancelled: CancellationException) {
+    throw cancelled
 } catch (_: Exception) {
     // A blocked host, a timeout and an offline device are the same answer here:
     // the card falls back to the image path. Logging a stack trace for a
@@ -735,7 +738,7 @@ private fun readNovaImageBytes(source: BufferedSource): ByteArray? {
     var total = 0L
     while (true) {
         val read = source.read(buffer, 8192L)
-        if (read == -1L) break
+        if (read <= 0L) break
         total += read
         if (total > MAX_SVG_BYTES) return null
     }
@@ -748,23 +751,28 @@ private fun classifyNovaImageBytes(
     contentType: String?,
     mime: String?
 ): NovaImageLoadResult {
+    // Content wins over a mislabelled Content-Type: a server that serves an SVG
+    // as image/png must still reach the SVG renderer, and a PNG body never
+    // passes the document check.
+    if (novaSvgLooksLikeDocument(bytes)) {
+        val asset = decodeNovaSvgAsset(bytes, null)
+        if (asset != null) {
+            val reason = when {
+                isNovaSvgContentType(contentType) -> "mime"
+                novaImageSourceKind(url) == NovaImageSourceKind.Svg -> "url"
+                else -> "content"
+            }
+            debugNovaBio(
+                "svg=identified reason=$reason mime=${mime ?: "unknown"} " +
+                    "url=${novaLogSafeImageUrl(url)}"
+            )
+            return NovaImageLoadResult.Svg(asset, mime)
+        }
+    }
     if (isNovaRasterContentType(mime)) {
         return NovaImageLoadResult.Raster(bytes, mime)
     }
-    val asset = decodeNovaSvgAsset(bytes, contentType)
-    if (asset != null) {
-        val reason = when {
-            isNovaSvgContentType(contentType) -> "mime"
-            novaImageSourceKind(url) == NovaImageSourceKind.Svg -> "url"
-            else -> "content"
-        }
-        debugNovaBio(
-            "svg=identified reason=$reason mime=${mime ?: "unknown"} " +
-                "url=${novaLogSafeImageUrl(url)}"
-        )
-        return NovaImageLoadResult.Svg(asset, mime)
-    }
-    if (isNovaSvgContentType(contentType) || novaSvgLooksLikeDocument(bytes)) {
+    if (isNovaSvgContentType(contentType)) {
         debugNovaBio(
             "svg=malformed mime=${mime ?: "unknown"} " +
                 "url=${novaLogSafeImageUrl(url)}"
@@ -812,7 +820,7 @@ internal fun sanitizeNovaSvg(source: String): String? {
  * malformed `viewBox` cannot reserve a 40-screen-tall card.
  */
 internal fun novaSvgAspect(markup: String): Float {
-    val root = SVG_ROOT_TAG.find(markup)?.value ?: return DEFAULT_SVG_ASPECT
+    val root = novaSvgRootTag(markup) ?: return DEFAULT_SVG_ASPECT
     val viewBox = SVG_VIEW_BOX.find(root)?.groupValues?.get(1)
     if (viewBox != null) {
         val values = viewBox.trim().split(Regex("""[\s,]+""")).mapNotNull { it.toFloatOrNull() }
@@ -830,6 +838,15 @@ internal fun novaSvgAspect(markup: String): Float {
         return (width / height).coerceIn(0.35f, 4f)
     }
     return DEFAULT_SVG_ASPECT
+}
+
+/** The opening `<svg …>` tag, quote-aware so a `>` inside an attribute cannot cut it. */
+private fun novaSvgRootTag(markup: String): String? {
+    val start = markup.indexOf("<svg", ignoreCase = true)
+    if (start < 0) return null
+    val end = findNovaHtmlTagEnd(markup, start)
+    if (end < 0) return null
+    return markup.substring(start, end + 1)
 }
 
 /**

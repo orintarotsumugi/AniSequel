@@ -273,7 +273,8 @@ internal fun novaAbsoluteUrl(url: String): String = when {
 
 /** An entity address may be written bare (`anilist.co/anime/1`); a tap needs https. */
 internal fun novaEntityAbsoluteUrl(url: String): String = when {
-    url.startsWith("http", ignoreCase = true) -> url
+    url.startsWith("http://", ignoreCase = true) ||
+        url.startsWith("https://", ignoreCase = true) -> url
     url.startsWith("//") -> "https:$url"
     url.startsWith("/") -> "https://anilist.co$url"
     else -> "https://$url"
@@ -536,7 +537,8 @@ internal enum class NovaImageSourceKind {
 
 internal fun isNovaSvgUrl(url: String): Boolean {
     val trimmed = url.trim()
-    if (NOVA_SVG_EXTENSION.containsMatchIn(trimmed) ||
+    val path = trimmed.substringBefore('?').substringBefore('#')
+    if (NOVA_SVG_EXTENSION.containsMatchIn(path) ||
         NOVA_SVG_FORMAT.containsMatchIn(trimmed)
     ) {
         return true
@@ -556,7 +558,8 @@ internal fun isNovaSvgUrl(url: String): Boolean {
 internal fun novaImageSourceKind(url: String): NovaImageSourceKind {
     if (isNovaSvgUrl(url)) return NovaImageSourceKind.Svg
     val trimmed = url.trim()
-    if (NOVA_RASTER_EXTENSION.containsMatchIn(trimmed)) return NovaImageSourceKind.Raster
+    val path = trimmed.substringBefore('?').substringBefore('#')
+    if (NOVA_RASTER_EXTENSION.containsMatchIn(path)) return NovaImageSourceKind.Raster
     return if (isNovaSafeLinkUrl(trimmed) || trimmed.startsWith("//")) {
         NovaImageSourceKind.Probe
     } else {

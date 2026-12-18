@@ -558,7 +558,7 @@ private object NovaHtmlConverter {
     private fun convertInlineElement(element: Element, align: NovaAlign, depth: Int): List<NovaInline> {
         val tag = element.normalName()
         return when (tag) {
-            "script", "style", "noscript", "template" -> emptyList()
+            "script", "style", "noscript", "template", "head", "title" -> emptyList()
 
             "br" -> listOf(NovaInline.Text("\n"))
 
@@ -750,13 +750,13 @@ private object NovaHtmlConverter {
      */
     private fun alignOf(element: Element, inherited: NovaAlign): NovaAlign {
         if (element.normalName() == "center") return NovaAlign.Center
-        when (element.attr("align").trim().lowercase()) {
+        when (element.attr("align").trim().lowercase(java.util.Locale.ROOT)) {
             "center" -> return NovaAlign.Center
             "right", "end" -> return NovaAlign.End
             "justify" -> return NovaAlign.Justify
             "left", "start" -> return NovaAlign.Start
         }
-        val style = element.attr("style").lowercase()
+        val style = element.attr("style").lowercase(java.util.Locale.ROOT)
         if ("text-align" in style) {
             return when {
                 TEXT_ALIGN_CENTER.containsMatchIn(style) -> NovaAlign.Center

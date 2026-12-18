@@ -175,7 +175,6 @@ internal fun CardDesignPreview(
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
                 PreviewTopBar(
-                    showSearch = MainTab.SEARCH in barTabs,
                     hasCovers = entries.isNotEmpty(),
                     entryCount = entries.size
                 )
@@ -504,7 +503,7 @@ private fun PreviewListShape(
  * was the preview contradicting the reader's answer immediately after they gave it.
  */
 @Composable
-private fun PreviewTopBar(showSearch: Boolean, hasCovers: Boolean, entryCount: Int) {
+private fun PreviewTopBar(hasCovers: Boolean, entryCount: Int) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -537,14 +536,15 @@ private fun PreviewTopBar(showSearch: Boolean, hasCovers: Boolean, entryCount: I
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (showSearch) {
-            Icon(
-                imageVector = AppVectorIcons.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
-            )
-        }
+        // The real Library header always carries the search toggle; it opens
+        // the in-list search field, not the Search tab, so hiding it when the
+        // Search tab is off previewed a header the Library never draws.
+        Icon(
+            imageVector = AppVectorIcons.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
