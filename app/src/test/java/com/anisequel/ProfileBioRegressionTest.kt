@@ -282,6 +282,31 @@ class ProfileBioRegressionTest {
     }
 
     @Test
+    fun `escaped html img tags render as images not literal text`() {
+        val blocks = NovaHtml.parse(
+            "&lt;img width='96%' src='https://media1.tenor.com/m/line/line-divider.webp'&gt;"
+        )
+        val images = imagesIn(blocks)
+
+        assertEquals(1, images.size)
+        assertEquals("https://media1.tenor.com/m/line/line-divider.webp", images.single().url)
+        assertEquals("96%", images.single().width)
+        assertFalse("escaped img markup must not reach the text renderer", plainText(blocks).contains("<img"))
+    }
+
+    @Test
+    fun `double escaped html img tags render as images`() {
+        val blocks = NovaHtml.parse(
+            "&amp;lt;img width='8%' src='https://media1.tenor.com/m/lightning/lightning.webp'&amp;gt;"
+        )
+        val images = imagesIn(blocks)
+
+        assertEquals(1, images.size)
+        assertEquals("https://media1.tenor.com/m/lightning/lightning.webp", images.single().url)
+        assertEquals("8%", images.single().width)
+    }
+
+    @Test
     fun `HTML parser keeps multiline single quoted image sizing`() {
         val blocks = NovaHtml.parse(
             "<p><img width='82%'\nsrc='https://readme-typing-svg.demolab.com?lines=Hi'></p>"
