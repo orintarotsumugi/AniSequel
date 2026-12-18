@@ -1,7 +1,7 @@
 {
-  "version": "3.3.0",
-  "version_code": 764,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.3.0",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.3.0/anisequel-universal.apk",
-  "notes": "- Tier list display options: Each list can now hide poster score badges, hide tier row counts, fit the whole cover instead of cropping it, align captions to the left, and draw square tiles. The board, PNG and SVG exports all honour the same stored choices.\n- Tier list exports stay consistent and faster: Posters from a deleted tier no longer leak into the SVG, and row counts and tile grouping come from the layout in one pass instead of rescanning every item for every row.\n- Bio GIFs and images load over HTTPS: Markdown images, sized img shorthand, inline images and published HTML images whose source starts with http:// now upgrade to https:// like AniList does before rendering, so GIFs and other pictures in profile bios no longer fail against Android's cleartext block."
+  "version": "3.3.1",
+  "version_code": 765,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.3.1",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.3.1/anisequel-universal.apk",
+  "notes": "- Profile bio escaped images render: HTML image tags published by AniList as escaped text (&lt;img ...&gt;) now render as images instead of literal markup, including one or more levels of entity escaping, while other escaped markup stays inert.\n- Bio SVGs are cached: Sanitised SVG cards are kept in a bounded on-disk cache as well as the memory cache, so reopening the app or scrolling back to a card reuses the document instead of downloading and sanitising it again. Freshness is capped at 12 hours and the cache prunes itself under its size budget.\n- Off-screen SVG cards wait for the viewport: Static SVG cards and extensionless image probes wait until their slot is on screen before creating a WebView, capturing a still or starting a fetch, so scrolling a long bio no longer spins up renderers and requests below the fold."
 }
