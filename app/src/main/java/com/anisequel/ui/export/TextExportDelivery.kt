@@ -124,5 +124,9 @@ private fun writeExportTextFile(
         "${safeExportName(baseName)}-${System.currentTimeMillis()}.$extension"
     )
     file.writeText(text, Charsets.UTF_8)
+    // Text exports share the exports directory with rendered images and used to
+    // accumulate without bound - every share of the tier board SVG left another
+    // copy in cacheDir. Same newest-two rule as the image path.
+    pruneOldExports(directory, keep = file)
     return file
 }

@@ -53,6 +53,11 @@ object CustomRefreshGifStore {
     fun deleteImported(context: Context): Boolean {
         val deleted = runCatching { importedFile(context).delete() }.getOrDefault(false)
         runCatching { File(directory(context), TEMP_FILE_NAME).delete() }
+        runCatching {
+            directory(context).listFiles()
+                ?.filter { it.name.startsWith("custom_refresh_") && it.name.endsWith(".part") }
+                ?.forEach { it.delete() }
+        }
         if (deleted || !hasImported(context)) saveImportedName(context, null)
         return deleted
     }
@@ -130,7 +135,9 @@ object CustomRefreshGifStore {
 
     suspend fun importGif(context: Context, uri: Uri): Result<String> =
         withContext(Dispatchers.IO) {
-            val temp = File(directory(context), TEMP_FILE_NAME)
+            // Unique per import: two import calls sharing one fixed name could
+            // move each other's bytes into place or delete each other's file.
+            val temp = File.createTempFile("custom_refresh_", ".part", directory(context))
             try {
                 copyCapped(context, uri, temp)
                 verifyGif(temp)

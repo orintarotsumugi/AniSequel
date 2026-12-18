@@ -241,13 +241,17 @@ fun UpdateSectionCard(modifier: Modifier = Modifier) {
         }
 
         when (state) {
-            is UpdateUiState.UpToDate, is UpdateUiState.Failed -> {
+            is UpdateUiState.Idle,
+            is UpdateUiState.Checking,
+            is UpdateUiState.UpToDate,
+            is UpdateUiState.Failed -> {
                 Spacer(modifier = Modifier.height(8.dp))
                 SettingsButton(
-                    text = "Check again",
+                    text = if (state is UpdateUiState.Checking) "Checking…" else "Check again",
                     onClick = { controller.check() },
                     icon = AppVectorIcons.Refresh,
                     variant = SettingsButtonVariant.Tonal,
+                    enabled = state is UpdateUiState.Idle || state is UpdateUiState.UpToDate || state is UpdateUiState.Failed,
                     fillWidth = true,
                     testTag = "check_updates_button"
                 )

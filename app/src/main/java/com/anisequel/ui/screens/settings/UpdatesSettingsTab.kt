@@ -59,12 +59,20 @@ fun UpdatesSettingsTab(
 
     SettingsScrollColumn(modifier) {
         UpdateSectionCard()
-        ChangelogSectionCard(changelog = changelog, loading = loading)
+        ChangelogSectionCard(
+            changelog = changelog,
+            loading = loading,
+            available = changelogRepository != null
+        )
     }
 }
 
 @Composable
-private fun ChangelogSectionCard(changelog: ChangelogVersion?, loading: Boolean) {
+private fun ChangelogSectionCard(
+    changelog: ChangelogVersion?,
+    loading: Boolean,
+    available: Boolean
+) {
     val entries = changelog?.entries
         ?.filterNot { it.title.isNullOrBlank() }
         .orEmpty()
@@ -81,6 +89,16 @@ private fun ChangelogSectionCard(changelog: ChangelogVersion?, loading: Boolean)
         if (loading) {
             Text(
                 text = "Reading the release notes…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else if (!available) {
+            // Null repository means no changelog source was provided at all,
+            // not that this version has an empty release block. Saying "No
+            // release notes for this version yet" was a false claim about the
+            // asset.
+            Text(
+                text = "Release notes aren't available in this build. Open the release page to see what changed.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

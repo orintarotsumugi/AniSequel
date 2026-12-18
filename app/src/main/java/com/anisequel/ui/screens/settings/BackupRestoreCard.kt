@@ -81,6 +81,10 @@ fun BackupRestoreCard(
     val startBackup: (Uri) -> Unit = { uri ->
         if (busy == BackupBusy.NONE) {
             scope.launch {
+                // A new operation replaces the previous result instead of
+                // leaving a stale "Restored…" or "could not be read" line under
+                // a backup that is now running.
+                status = null
                 busy = BackupBusy.BACKUP
                 AppBackupManager.backup(context, uri, selection).fold(
                     onSuccess = { result ->
@@ -101,6 +105,7 @@ fun BackupRestoreCard(
     val startInspect: (Uri) -> Unit = { uri ->
         if (busy == BackupBusy.NONE) {
             scope.launch {
+                status = null
                 busy = BackupBusy.READING
                 AppBackupManager.inspect(context, uri).fold(
                     onSuccess = { manifest -> pendingRestore = PendingRestore(uri, manifest) },
@@ -115,10 +120,16 @@ fun BackupRestoreCard(
     val startRestore: (PendingRestore) -> Unit = { pending ->
         if (busy == BackupBusy.NONE) {
             scope.launch {
+                status = null
                 busy = BackupBusy.RESTORE
                 AppBackupManager.restore(context, pending.uri, pending.manifest, selection).fold(
                     onSuccess = { result ->
                         status = "Restored ${counted(result.fileCount, "file")}. Restarting AniSequel…"
+                        // Clear busy before the custom callback too: callers
+                        // that inject `onRestoreApplied` (first-run setup) do
+                        // not restart the process, so leaving busy = RESTORE
+                        // left the card permanently disabled.
+                        busy = BackupBusy.NONE
                         if (onRestoreApplied != null) onRestoreApplied()
                         else AppBackupManager.restart(context)
                     },

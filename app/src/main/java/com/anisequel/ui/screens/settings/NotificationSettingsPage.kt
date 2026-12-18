@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,6 +108,12 @@ internal fun NotificationSettingsPage(
     val scope = rememberCoroutineScope()
     var confirmReset by rememberSaveable(viewer?.id) { mutableStateOf(false) }
     var didReset by rememberSaveable(viewer?.id) { mutableStateOf(false) }
+    // The confirmation describes one reset for the current tracking state.
+    // Turning tracking off or switching accounts must not leave the old
+    // "Read history reset" line under a control it no longer describes.
+    LaunchedEffect(preferences.trackingEnabled, viewer?.id) {
+        didReset = false
+    }
 
     val enabler = rememberAlertEnabler(
         context = context,
@@ -426,8 +433,8 @@ private fun rememberAlertEnabler(
     enabled: Boolean,
     intervalMinutes: Int
 ): AlertEnablerState {
-    val statusState = remember { mutableStateOf(SystemNotifications.channelStatus(context)) }
-    var lastStatus by remember { mutableStateOf(statusState.value) }
+    val statusState = remember(context) { mutableStateOf(SystemNotifications.channelStatus(context)) }
+    var lastStatus by remember(context) { mutableStateOf(statusState.value) }
     var enableAfterGrant by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -464,6 +471,10 @@ private fun rememberAlertEnabler(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         statusState.value = SystemNotifications.channelStatus(context)
+        // Record the observed status here too. Leaving lastStatus stale meant
+        // the following resume fired the "granted outside this screen" catch-up
+        // a second time for a grant this callback had already handled.
+        lastStatus = statusState.value
         if (granted) {
             if (enableAfterGrant) {
                 enableAfterGrant = false
