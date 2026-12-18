@@ -118,12 +118,25 @@ object TierListSvg {
         // drawn at all - drawing it would resurrect a tier the person removed a
         // second ago - so the caller's own list decides which rows exist.
         val liveTierIds = tiers.mapTo(HashSet()) { it.id }
-        layout.rows.forEachIndexed { index, row ->
-            if (row.tierId !in liveTierIds) return@forEachIndexed
-            appendRow(row, index, layout, palette)
+        val liveRows = layout.rows.filter { it.tierId in liveTierIds }
+        val liveRowIds = liveRows.mapTo(HashSet()) { it.tierId }
+        // The layout already tallied its rows in the same pass that placed the
+        // tiles; only a hand-built layout lacks the map, and that fallback stays
+        // for callers that construct geometry directly.
+        val rowCounts = layout.memberCounts.ifEmpty {
+            layout.rows.associate { row ->
+                row.tierId to layout.items.count { it.y >= row.y && it.bottom <= row.bottom }
+            }
+        }
+        liveRows.forEachIndexed { index, row ->
+            appendRow(row, index, rowCounts[row.tierId] ?: 0, palette, display)
         }
 
+        // The rows are filtered above, so the items must be too: emitting every
+        // item leaked the posters of a deleted tier as orphan tiles in the gap
+        // where its row used to be.
         layout.items.forEach { box ->
+            if (!boxBelongsToLiveRow(box, liveRows, liveRowIds)) return@forEach
             appendTile(box, palette, display, candidateById, embeddedPosters)
         }
 
@@ -189,19 +202,36 @@ object TierListSvg {
     }
 
     /**
+     * Whether [box] belongs to a row that is still live.
+     *
+     * New geometry carries its tier id; older or hand-built boxes have no id and
+     * fall back to the geometric containment test so they do not disappear.
+     */
+    private fun boxBelongsToLiveRow(
+        box: TierItemBox,
+        liveRows: List<TierRowBox>,
+        liveRowIds: Set<String>
+    ): Boolean = if (box.tierId.isNotEmpty()) {
+        box.tierId in liveRowIds
+    } else {
+        liveRows.any { box.y >= it.y && box.bottom <= it.bottom }
+    }
+
+    /**
      * One tier row: its colour wash, its label in the gutter and the count under
      * it.
      *
-     * Counted geometrically, from the layout, rather than from the assignment:
-     * the caller may have handed over a filtered assignment, and the layout is
-     * the only thing that knows what is actually in the document being written -
-     * the same rule `drawRows` uses for the PNG.
+     * [count] comes from the layout's own tally rather than a scan per row, and
+     * the assignment is not consulted: the caller may have handed over a filtered
+     * assignment, and the layout is the only thing that knows what is actually in
+     * the document being written - the same rule `drawRows` uses for the PNG.
      */
     private fun StringBuilder.appendRow(
         row: TierRowBox,
         index: Int,
-        layout: TierListLayout,
-        palette: Palette
+        count: Int,
+        palette: Palette,
+        display: TierDisplay
     ) {
         append("  <g>\n")
         append("    <rect x=\"").append(num(row.x)).append("\" y=\"").append(num(row.y))
@@ -213,11 +243,9 @@ object TierListSvg {
         // that is supposed to be the lossless copy of the screen was also the
         // one with no answer to "how many are in S".
         //
-        // Counted geometrically, from the layout, rather than from the
-        // assignment: the caller may have handed over a filtered assignment,
-        // and the layout is the only thing that knows what is actually in the
-        // document being written - the same rule `drawRows` uses for the PNG.
-        val count = layout.items.count { it.y >= row.y && it.bottom <= row.bottom }
+        // The preference suppresses the count, not the layout's own knowledge of
+        // it: the label shifts up only when a count is actually drawn.
+        val showCount = display.showRowCounts && count > 0
 
         // The label is clipped to its gutter for the same reason the title is
         // clipped to the page: a tier can be renamed to 24 characters, which
@@ -248,7 +276,7 @@ object TierListSvg {
         // the same list exported either way does not shift its letters by a
         // couple of units when the formats are compared side by side.
         val centerY = row.y + row.height / 2f
-        val labelY = centerY + if (count > 0) LABEL_WITH_COUNT_SHIFT else LABEL_WITHOUT_COUNT_SHIFT
+        val labelY = centerY + if (showCount) LABEL_WITH_COUNT_SHIFT else LABEL_WITHOUT_COUNT_SHIFT
         // The same choice the Compose gutter makes, from the same function:
         // the point of the exporter is that a shared picture and a
         // screenshot of the board do not disagree about the label.
@@ -258,7 +286,7 @@ object TierListSvg {
             .append("font-size=\"").append(LABEL_FONT_SIZE).append("\" font-weight=\"700\" ")
             .append("text-anchor=\"middle\"").color("fill", labelInk)
             .append(">").append(escape(row.label)).append("</text>\n")
-        if (count > 0) {
+        if (showCount) {
             append("      <text x=\"").append(num(row.x + LABEL_GUTTER / 2f))
                 .append("\" y=\"").append(num(labelY + LABEL_COUNT_LINE_HEIGHT))
                 .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
@@ -288,8 +316,9 @@ object TierListSvg {
         // The same fraction the Compose board and the PNG exporter use. A
         // literal 8 here was a fifth of a 40-unit tile and a twelfth of a
         // 96-unit one, so the SVG's covers were visibly rounder than the
-        // board's at every size but the default.
-        val corner = tierTileCornerRadius(box.width)
+        // board's at every size but the default. A squared-off display asks
+        // for no radius here just as the board and PNG do.
+        val corner = tierTileCornerRadius(box.width, display.tileCorners)
         // Defined once per tile and used by both the artwork and the
         // on-cover scrim. The id is prefixed because an XML id cannot start
         // with a digit.
@@ -313,7 +342,12 @@ object TierListSvg {
             // the same rect is what makes the three renderers agree.
             append("    <image x=\"").append(num(box.x)).append("\" y=\"").append(num(box.y))
                 .append("\" width=\"").append(num(box.width)).append("\" height=\"").append(num(posterHeightForBox))
-                .append("\" preserveAspectRatio=\"xMidYMid slice\" ")
+                .append("\" preserveAspectRatio=\"")
+                .append(
+                    if (display.posterFit == TierPosterFit.FIT) "xMidYMid meet"
+                    else "xMidYMid slice"
+                )
+                .append("\" ")
                 .append("clip-path=\"url(#").append(clipId).append(")\" ")
                 .append("href=\"").append(escape(dataUri)).append("\"/>\n")
         }
@@ -327,14 +361,47 @@ object TierListSvg {
             .append("\" rx=\"").append(num(corner)).append("\" fill=\"none\" stroke-width=\"1\"")
             .color("stroke", palette.tileStroke).append("/>\n")
 
+        // The score badge the board and the PNG exporter draw. The SVG used to
+        // omit it, so the "same arrangement" claim dropped the one number that
+        // tells two unfamiliar covers apart. The same switch hides it in all
+        // three places.
+        val score = candidate?.averageScore
+        if (display.showScores && score != null && score > 0) {
+            val scoreText = score.toString()
+            val badgeWidth = scoreText.length * 5.5f + 8f
+            val badgeHeight = 13f
+            val badgeLeft = box.x + 4f
+            val titleOnCover = display.showTitles &&
+                display.titlePosition == TierTitlePosition.ON_COVER
+            val badgeTop = if (titleOnCover) {
+                box.y + posterHeightForBox - badgeHeight - 4f
+            } else {
+                box.y + 4f
+            }
+            append("    <rect x=\"").append(num(badgeLeft))
+                .append("\" y=\"").append(num(badgeTop))
+                .append("\" width=\"").append(num(badgeWidth))
+                .append("\" height=\"").append(num(badgeHeight))
+                .append("\" rx=\"").append(num(badgeHeight / 2f))
+                .append("\" fill=\"#000000\" fill-opacity=\"0.6\"/>\n")
+            append("    <text x=\"").append(num(badgeLeft + badgeWidth / 2f))
+                .append("\" y=\"").append(num(badgeTop + 9.5f))
+                .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
+                .append("font-size=\"10\" font-weight=\"700\" text-anchor=\"middle\"")
+                .append(" fill=\"#FFFFFF\">").append(scoreText).append("</text>\n")
+        }
+
         if (display.showTitles && candidate != null) {
             val caption = escape(tierCaption(candidate.title, display.titleLength))
+            val captionLeftAligned = display.captionAlign == TierCaptionAlign.START
+            val captionX = if (captionLeftAligned) box.x + 3f else box.x + box.width / 2f
+            val captionAnchor = if (captionLeftAligned) "start" else "middle"
             when (display.titlePosition) {
                 TierTitlePosition.UNDER_COVER -> {
-                    append("    <text x=\"").append(num(box.x + box.width / 2f))
+                    append("    <text x=\"").append(num(captionX))
                         .append("\" y=\"").append(num(box.y + posterHeightForBox + 18f))
                         .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
-                        .append("font-size=\"11\" text-anchor=\"middle\"")
+                        .append("font-size=\"11\" text-anchor=\"").append(captionAnchor).append("\"")
                         .color("fill", palette.captionText)
                         .append(">").append(caption).append("</text>\n")
                 }
@@ -346,10 +413,10 @@ object TierListSvg {
                         .append("\" width=\"").append(num(box.width)).append("\" height=\"28\"")
                         .append(" fill=\"#000000\" fill-opacity=\"0.55\"")
                         .append(" clip-path=\"url(#").append(clipId).append(")\"/>\n")
-                    append("    <text x=\"").append(num(box.x + box.width / 2f))
+                    append("    <text x=\"").append(num(captionX))
                         .append("\" y=\"").append(num(box.y + 15f))
                         .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
-                        .append("font-size=\"11\" text-anchor=\"middle\"")
+                        .append("font-size=\"11\" text-anchor=\"").append(captionAnchor).append("\"")
                         // White, not the gutter's ink: this caption sits on
                         // the 55%-black scrim above the cover, where the row
                         // label's choice of ink has nothing to say.
