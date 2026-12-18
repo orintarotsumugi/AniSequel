@@ -21,12 +21,15 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
+import com.anisequel.domain.tier.TierCaptionAlign
 import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierDisplay
 import com.anisequel.domain.tier.TierItemBox
 import com.anisequel.domain.tier.TierLayoutOptions
 import com.anisequel.domain.tier.TierListSvg
 import com.anisequel.domain.tier.TierListLayout
+import com.anisequel.domain.tier.TierPosterFit
+import com.anisequel.domain.tier.TierTileCorners
 import com.anisequel.domain.tier.TierTitleLength
 import com.anisequel.domain.tier.TierTitlePosition
 import com.anisequel.domain.tier.layoutTierList
@@ -145,7 +148,7 @@ internal suspend fun renderTierListImage(
         canvas.scale(scale, scale)
 
         drawHeading(canvas, layout.title, layout.subtitle, layout.width, titleOptions, plan.palette)
-        drawRows(canvas, layout.rows, layout.items, plan.tiers)
+        drawRows(canvas, layout, plan.tiers, plan.showRowCounts)
         drawItems(
             context = context,
             canvas = canvas,
@@ -156,6 +159,10 @@ internal suspend fun renderTierListImage(
             showOnCover = plan.showOnCover,
             titleLength = plan.titleLength,
             captionBandHeight = plan.captionBandHeight,
+            showScores = plan.showScores,
+            posterFit = plan.posterFit,
+            captionAlign = plan.captionAlign,
+            tileCorners = plan.tileCorners,
             palette = plan.palette,
             onProgress = { fraction ->
                 onProgress(
@@ -246,7 +253,12 @@ internal data class TierExportPlan(
     /** The preference the captions are cut with, shared with the board. */
     val titleLength: TierTitleLength,
     /** The strip under each poster the layout reserved, 0 when there is none. */
-    val captionBandHeight: Float
+    val captionBandHeight: Float,
+    val showScores: Boolean,
+    val showRowCounts: Boolean,
+    val posterFit: TierPosterFit,
+    val captionAlign: TierCaptionAlign,
+    val tileCorners: TierTileCorners
 )
 
 /**
@@ -324,7 +336,12 @@ internal fun planTierExport(
         showUnderCover = showUnderCover,
         showOnCover = showOnCover,
         titleLength = display.titleLength,
-        captionBandHeight = captionBandHeight
+        captionBandHeight = captionBandHeight,
+        showScores = display.showScores,
+        showRowCounts = display.showRowCounts,
+        posterFit = display.posterFit,
+        captionAlign = display.captionAlign,
+        tileCorners = display.tileCorners
     )
 }
 
@@ -434,6 +451,10 @@ private suspend fun drawItems(
     showOnCover: Boolean,
     titleLength: TierTitleLength,
     captionBandHeight: Float,
+    showScores: Boolean,
+    posterFit: TierPosterFit,
+    captionAlign: TierCaptionAlign,
+    tileCorners: TierTileCorners,
     palette: TierListSvg.Palette,
     onProgress: suspend (Float) -> Unit
 ) {
@@ -499,7 +520,11 @@ private suspend fun drawItems(
                     showUnderCover = showUnderCover,
                     showOnCover = showOnCover,
                     titleLength = titleLength,
-                    captionBandHeight = captionBandHeight
+                    captionBandHeight = captionBandHeight,
+                    showScores = showScores,
+                    posterFit = posterFit,
+                    captionAlign = captionAlign,
+                    tileCorners = tileCorners
                 )
             }
         } finally {
@@ -528,12 +553,17 @@ private fun drawTile(
     showUnderCover: Boolean,
     showOnCover: Boolean,
     titleLength: TierTitleLength,
-    captionBandHeight: Float
+    captionBandHeight: Float,
+    showScores: Boolean,
+    posterFit: TierPosterFit,
+    captionAlign: TierCaptionAlign,
+    tileCorners: TierTileCorners
 ) {
     // The same corner fraction the board draws, so an exported tile is not rounder
     // than the tile it came from - the difference was most visible on a zoomed-out
-    // screen, where a constant radius made the covers look peeled.
-    val corner = tierTileCornerRadius(box.width)
+    // screen, where a constant radius made the covers look peeled. Square corners
+    // are the reader's explicit choice in all three renderers.
+    val corner = tierTileCornerRadius(box.width, tileCorners)
     val poster = RectF(box.x, box.y, box.x + box.width, box.y + box.posterHeight)
     val path = Path().apply {
         addRoundRect(poster, corner, corner, Path.Direction.CW)
@@ -547,13 +577,22 @@ private fun drawTile(
         // visible at 4K - where the corner is about 30px and the jagged edge sits
         // immediately inside a smooth, anti-aliased stroke. A path fill is
         // anti-aliased, so the cover's own corners are now as clean as its
-        // outline.
-        imagePaint.shader = BitmapShader(
-            bitmap,
-            Shader.TileMode.CLAMP,
+        // outline. Fit uses DECAL (API 31, the app's floor) so the fitted artwork
+        // leaves the letterbox area transparent and the tile fill drawn above
+        // shows through, matching ContentScale.Fit on the board.
+        val tileMode = if (posterFit == TierPosterFit.FIT) {
+            Shader.TileMode.DECAL
+        } else {
             Shader.TileMode.CLAMP
-        ).apply {
-            setLocalMatrix(centerCropMatrix(bitmap, poster))
+        }
+        imagePaint.shader = BitmapShader(bitmap, tileMode, tileMode).apply {
+            setLocalMatrix(
+                if (posterFit == TierPosterFit.FIT) {
+                    fitMatrix(bitmap, poster)
+                } else {
+                    centerCropMatrix(bitmap, poster)
+                }
+            )
         }
         canvas.drawPath(path, imagePaint)
         // The shader holds the batch's bitmap. Clearing it before the batch is
@@ -564,28 +603,33 @@ private fun drawTile(
     // The board moves the badge to the opposite corner when the name is across
     // the top; the export used to keep it at the top, so an exported ON_COVER
     // board drew the score through the first word of every title.
-    drawScoreBadge(
-        canvas = canvas,
-        box = box,
-        candidate = candidate,
-        scorePaint = scorePaint,
-        scoreBackground = scoreBackground,
-        alignBottom = showOnCover
-    )
+    if (showScores) {
+        drawScoreBadge(
+            canvas = canvas,
+            box = box,
+            candidate = candidate,
+            scorePaint = scorePaint,
+            scoreBackground = scoreBackground,
+            alignBottom = showOnCover
+        )
+    }
 
     canvas.drawRoundRect(poster, corner, corner, strokePaint)
 
     if (candidate == null) return
     val captionText = tierCaption(candidate.title, titleLength)
+    val captionLeft = captionAlign == TierCaptionAlign.START
+    captionPaint.textAlign = if (captionLeft) Paint.Align.LEFT else Paint.Align.CENTER
+    val captionX = if (captionLeft) box.x + 3f else box.x + box.width / 2f
     if (showUnderCover) {
-        val caption = ellipsize(captionText, captionPaint, box.width)
+        val caption = ellipsize(captionText, captionPaint, box.width - if (captionLeft) 6f else 0f)
         // Centred in the band the layout reserved, from the paint's own metrics.
         // The baseline used to be `poster.bottom + 16`, a number that happened to
         // sit inside a 26-unit band at 11pt and went wrong the moment the band or
         // the type size changed - a descender cut at the bottom of the image.
         val bandCenter = box.y + box.posterHeight + captionBandHeight / 2f
         val baseline = bandCenter - (captionPaint.ascent() + captionPaint.descent()) / 2f
-        canvas.drawText(caption, box.x + box.width / 2f, baseline, captionPaint)
+        canvas.drawText(caption, captionX, baseline, captionPaint)
     } else if (showOnCover) {
         // A gradient rather than a solid strip, matching the board's scrim: a band
         // of flat paint across the top of every cover turns a board into a table.
@@ -608,7 +652,7 @@ private fun drawTile(
         // negative, so this is "one text line down from the top edge", not a
         // guessed constant that has to change with the type size.
         val baseline = box.y + 4f - captionPaint.ascent()
-        canvas.drawText(caption, box.x + box.width / 2f, baseline, captionPaint)
+        canvas.drawText(caption, captionX, baseline, captionPaint)
     }
 }
 
@@ -651,6 +695,27 @@ private fun drawScoreBadge(
     canvas.drawRoundRect(badge, radius, radius, scoreBackground)
     val baseline = badge.centerY() - (scorePaint.ascent() + scorePaint.descent()) / 2f
     canvas.drawText(text, badge.centerX(), baseline, scorePaint)
+}
+
+/**
+ * The transform that fits the whole poster inside a tile.
+ *
+ * Mirrors `ContentScale.Fit` on the board: the shorter axis decides the scale and
+ * the fitted rectangle is centred inside the poster area, leaving the tile fill
+ * visible as letterboxing. Expressed as a bitmap-to-canvas transform because the
+ * caller fills the rounded tile path with a [BitmapShader] rather than clipping.
+ */
+private fun fitMatrix(bitmap: Bitmap, destination: RectF): Matrix {
+    val bitmapWidth = bitmap.width.toFloat()
+    val bitmapHeight = bitmap.height.toFloat()
+    val scale = min(destination.width() / bitmapWidth, destination.height() / bitmapHeight)
+    return Matrix().apply {
+        setScale(scale, scale)
+        postTranslate(
+            destination.left + (destination.width() - bitmapWidth * scale) / 2f,
+            destination.top + (destination.height() - bitmapHeight * scale) / 2f
+        )
+    }
 }
 
 /**

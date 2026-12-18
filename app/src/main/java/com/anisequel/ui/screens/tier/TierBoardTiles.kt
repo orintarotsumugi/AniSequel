@@ -45,8 +45,11 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.anisequel.domain.tier.TierCandidate
+import com.anisequel.domain.tier.TierCaptionAlign
 import com.anisequel.domain.tier.TierItemBox
+import com.anisequel.domain.tier.TierPosterFit
 import com.anisequel.domain.tier.TierRowBox
+import com.anisequel.domain.tier.TierTileCorners
 import com.anisequel.domain.tier.TierTitleLength
 import com.anisequel.domain.tier.TierTitlePosition
 import com.anisequel.domain.tier.tierCaption
@@ -101,7 +104,9 @@ internal fun tierRowFill(colorArgb: Long, highlighted: Boolean): Color {
  *
  * The count under the label is the number the row holds. It is there because a
  * row of posters is countable by eye only up to about five, and the question
- * "how many are in S" is one people ask of their own list.
+ * "how many are in S" is one people ask of their own list. [showMemberCount]
+ * suppresses the number without pretending the row is empty, so the "Drop titles
+ * here" hint still only appears on a genuinely empty tier.
  *
  * An empty row says "Drop titles here" instead of being a coloured void: it is
  * a drop target, and nothing else on the board announces that. The text sits
@@ -117,7 +122,8 @@ internal fun TierRowStrip(
     row: TierRowBox,
     labelGutter: Float,
     memberCount: Int,
-    highlighted: Boolean
+    highlighted: Boolean,
+    showMemberCount: Boolean = true
 ) {
     val tierColor = tierRowColor(row.colorArgb)
     // Not white at every colour. The gutter is the tier's own colour, and on a
@@ -184,7 +190,7 @@ internal fun TierRowStrip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (memberCount > 0 && !compact) {
+                if (showMemberCount && memberCount > 0 && !compact) {
                     Text(
                         text = memberCount.toString(),
                         style = MaterialTheme.typography.labelSmall,
@@ -301,6 +307,10 @@ internal fun TierPosterTile(
     titleLength: TierTitleLength,
     onTap: () -> Unit,
     enabled: Boolean = true,
+    showScores: Boolean = true,
+    posterFit: TierPosterFit = TierPosterFit.CROP,
+    captionAlign: TierCaptionAlign = TierCaptionAlign.CENTER,
+    tileCorners: TierTileCorners = TierTileCorners.ROUNDED,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -311,8 +321,8 @@ internal fun TierPosterTile(
         candidate?.title?.let { tierCaption(it, titleLength) }.orEmpty()
     }
     val placeholder = rememberVectorPainter(AppVectorIcons.List)
-    val shape = remember(width) {
-        RoundedCornerShape(tierTileCornerRadius(width).dp)
+    val shape = remember(width, tileCorners) {
+        RoundedCornerShape(tierTileCornerRadius(width, tileCorners).dp)
     }
     // The decode size, not the drawn size. See [tierCoverDecodePx]: the tile grows
     // every frame of a pinch, and a request that followed it frame for frame was
@@ -376,7 +386,11 @@ internal fun TierPosterTile(
                 model = coverRequest,
                 contentDescription = candidate?.title,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
+                contentScale = if (posterFit == TierPosterFit.FIT) {
+                    ContentScale.Fit
+                } else {
+                    ContentScale.Crop
+                },
                 placeholder = placeholder,
                 error = placeholder,
                 fallback = placeholder
@@ -386,7 +400,7 @@ internal fun TierPosterTile(
             // and a badge reading "0" claims a title is terrible rather than
             // unrated.
             val score = candidate?.averageScore
-            if (!compact && score != null && score > 0) {
+            if (showScores && !compact && score != null && score > 0) {
                 Text(
                     text = score.toString(),
                     style = MaterialTheme.typography.labelSmall,
@@ -432,7 +446,11 @@ internal fun TierPosterTile(
                         color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                        textAlign = if (captionAlign == TierCaptionAlign.START) {
+                            TextAlign.Start
+                        } else {
+                            TextAlign.Center
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("tier_tile_title_on_cover")
@@ -454,10 +472,17 @@ internal fun TierPosterTile(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
+                textAlign = if (captionAlign == TierCaptionAlign.START) {
+                    TextAlign.Start
+                } else {
+                    TextAlign.Center
+                },
                 modifier = Modifier
                     .width(width.dp)
                     .height((captionHeight - 2f).dp)
+                    // Same inset the PNG and SVG exporters leave for a left-
+                    // aligned caption, so all three start on the same edge.
+                    .padding(horizontal = 3.dp)
             )
         }
     }
@@ -496,7 +521,11 @@ internal fun TierDragGhost(
     titlePosition: TierTitlePosition,
     titleLength: TierTitleLength,
     travel: State<Offset>,
-    scrollShift: () -> Float
+    scrollShift: () -> Float,
+    showScores: Boolean = true,
+    posterFit: TierPosterFit = TierPosterFit.CROP,
+    captionAlign: TierCaptionAlign = TierCaptionAlign.CENTER,
+    tileCorners: TierTileCorners = TierTileCorners.ROUNDED
 ) {
     // A lift, not a size change: the ghost grows a little as it is picked up,
     // which is what separates "carrying this" from "the tile is still there".
@@ -513,8 +542,8 @@ internal fun TierDragGhost(
     // The same corner the tile it came from draws. A fixed radius here would keep
     // the shadow round while the artwork inside it has become a square, which
     // shows up as a pale halo at the corners of a zoomed-out ghost.
-    val ghostShape = remember(box.width, zoom) {
-        RoundedCornerShape(tierTileCornerRadius(box.width * zoom).dp)
+    val ghostShape = remember(box.width, zoom, tileCorners) {
+        RoundedCornerShape(tierTileCornerRadius(box.width * zoom, tileCorners).dp)
     }
 
     TierPosterTile(
@@ -525,6 +554,10 @@ internal fun TierDragGhost(
         showTitle = showTitle,
         titlePosition = titlePosition,
         titleLength = titleLength,
+        showScores = showScores,
+        posterFit = posterFit,
+        captionAlign = captionAlign,
+        tileCorners = tileCorners,
         onTap = {},
         // The ghost is a picture of the finger's cargo, not a control. A
         // clickable here would answer taps meant for the board underneath it.

@@ -38,9 +38,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.anisequel.domain.tier.TierCaptionAlign
 import com.anisequel.domain.tier.TierColorPalette
 import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierDisplay
+import com.anisequel.domain.tier.TierPosterFit
+import com.anisequel.domain.tier.TierTileCorners
 import com.anisequel.domain.tier.TierTitleLength
 import com.anisequel.domain.tier.TierTitlePosition
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
@@ -201,6 +204,81 @@ internal fun TierDisplaySheet(
 
             Spacer(modifier = Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Score badges",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Draw each title's AniList score on its cover.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = display.showScores,
+                    onCheckedChange = { onDisplayChange(display.copy(showScores = it)) },
+                    modifier = Modifier.testTag("tier_scores_switch")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Row counts",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Show how many titles each tier holds under its label.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = display.showRowCounts,
+                    onCheckedChange = { onDisplayChange(display.copy(showRowCounts = it)) },
+                    modifier = Modifier.testTag("tier_row_counts_switch")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+            TierDisplayChoiceRow(
+                title = "Poster fit",
+                description = "Crop fills the tile; Fit keeps the whole cover visible.",
+                options = TierPosterFit.entries,
+                selected = display.posterFit,
+                label = { it.label },
+                tagPrefix = "tier_poster_fit",
+                onSelect = { onDisplayChange(display.copy(posterFit = it)) }
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+            TierDisplayChoiceRow(
+                title = "Caption alignment",
+                description = "Centre names under each cover, or start them at the left edge.",
+                options = TierCaptionAlign.entries,
+                selected = display.captionAlign,
+                label = { it.label },
+                tagPrefix = "tier_caption_align",
+                onSelect = { onDisplayChange(display.copy(captionAlign = it)) }
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+            TierDisplayChoiceRow(
+                title = "Tile corners",
+                description = "Keep the board's softened corners or draw square posters.",
+                options = TierTileCorners.entries,
+                selected = display.tileCorners,
+                label = { it.label },
+                tagPrefix = "tier_tile_corners",
+                onSelect = { onDisplayChange(display.copy(tileCorners = it)) }
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Zoom ${(display.zoom * 100).roundToInt()}%",
                     style = MaterialTheme.typography.bodyMedium,
@@ -213,6 +291,51 @@ internal fun TierDisplaySheet(
                 ) {
                     Text("Reset zoom")
                 }
+            }
+        }
+    }
+}
+
+/**
+ * One segmented display choice: a label, a short explanation and a chip per
+ * option. Shared by the three option sets so the controls cannot drift apart in
+ * size or touch target.
+ */
+@Composable
+private fun <T> TierDisplayChoiceRow(
+    title: String,
+    description: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    tagPrefix: String,
+    onSelect: (T) -> Unit
+) {
+    Column {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { option ->
+                ExpressiveStateChip(
+                    label = label(option),
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("${tagPrefix}_$option"),
+                    minTouchTargetHeight = 48.dp
+                )
             }
         }
     }

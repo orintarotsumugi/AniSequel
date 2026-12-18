@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.3.0",
+      "entries": [
+        {
+          "title": "Tier list display options",
+          "detail": "Each list can now hide poster score badges, hide tier row counts, fit the whole cover instead of cropping it, align captions to the left, and draw square tiles. The board, PNG and SVG exports all honour the same stored choices."
+        },
+        {
+          "title": "Tier list exports stay consistent and faster",
+          "detail": "Posters from a deleted tier no longer leak into the SVG export, and row counts and tile grouping now come from the layout in one pass instead of rescanning every item for every row."
+        },
+        {
+          "title": "Bio GIFs and images load over HTTPS",
+          "detail": "Markdown images, sized img shorthand, inline images and published HTML images whose source starts with http:// now upgrade to https:// like AniList does before rendering, so GIFs and other pictures in profile bios no longer fail against Android's cleartext block."
+        }
+      ]
+    },
+    {
       "version": "3.2.9",
       "entries": [
         {

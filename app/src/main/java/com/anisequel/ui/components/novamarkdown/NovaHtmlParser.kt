@@ -373,7 +373,7 @@ private object NovaHtmlConverter {
             }
 
             "video" -> {
-                val src = videoSrc(element) ?: return emptyList()
+                val src = videoSrc(element)?.let(::novaMediaUrl) ?: return emptyList()
                 if (isSafeMediaUrl(src)) {
                     listOf(NovaBlock.Video(url = src, youtube = false, align = align))
                 } else {
@@ -691,7 +691,7 @@ private object NovaHtmlConverter {
         val src = if (rawSrc.startsWith("data:", ignoreCase = true)) {
             rawSrc
         } else {
-            element.absUrl("src").takeIf { it.isNotEmpty() } ?: return null
+            element.absUrl("src").takeIf { it.isNotEmpty() }?.let(::novaMediaUrl) ?: return null
         }
         if (!isSafeMediaUrl(src)) return null
         return NovaInline.Image(
