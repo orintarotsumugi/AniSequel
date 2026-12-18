@@ -3,10 +3,13 @@ package com.anisequel
 import com.anisequel.domain.tier.StandardTiers
 import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
+import com.anisequel.domain.tier.TierCaptionAlign
 import com.anisequel.domain.tier.TierDefinition
 import com.anisequel.domain.tier.TierDisplay
 import com.anisequel.domain.tier.TierFilter
 import com.anisequel.domain.tier.TierListDocument
+import com.anisequel.domain.tier.TierPosterFit
+import com.anisequel.domain.tier.TierTileCorners
 import com.anisequel.domain.tier.TierTitleLength
 import com.anisequel.domain.tier.TierTitlePosition
 import com.anisequel.domain.tier.TIER_SEARCH_MAX_LENGTH
@@ -283,6 +286,40 @@ class TierBoardRedesignTest {
     }
 
     @Test
+    fun `all five display customisations survive a round trip`() {
+        val display = TierDisplay(
+            showScores = false,
+            showRowCounts = false,
+            posterFit = TierPosterFit.FIT,
+            captionAlign = TierCaptionAlign.START,
+            tileCorners = TierTileCorners.SQUARE
+        )
+
+        assertEquals(display, decodeDisplay(encodeDisplay(display)))
+    }
+
+    @Test
+    fun `a display line from before the later options reads their defaults`() {
+        val decoded = decodeDisplay("1,UNDER_COVER,1.25,SHORT")
+
+        assertTrue(decoded.showScores)
+        assertTrue(decoded.showRowCounts)
+        assertEquals(TierPosterFit.CROP, decoded.posterFit)
+        assertEquals(TierCaptionAlign.CENTER, decoded.captionAlign)
+        assertEquals(TierTileCorners.ROUNDED, decoded.tileCorners)
+        assertEquals(1.25f, decoded.zoom, 0f)
+    }
+
+    @Test
+    fun `an unknown token in a later display field falls back to its default`() {
+        val decoded = decodeDisplay("1,UNDER_COVER,1,STANDARD,1,1,FILL,END,BEVEL")
+
+        assertEquals(TierPosterFit.CROP, decoded.posterFit)
+        assertEquals(TierCaptionAlign.CENTER, decoded.captionAlign)
+        assertEquals(TierTileCorners.ROUNDED, decoded.tileCorners)
+    }
+
+    @Test
     fun `a display line from an older build reads as the old board`() {
         // No fifth line at all: titles under the cover at 100%, which is exactly
         // what that build drew.
@@ -423,6 +460,11 @@ class TierBoardRedesignTest {
         // A 200% zoom on a tablet would otherwise ask for a 24dp radius on a
         // 200dp tile, which is a different shape from the one the design uses.
         assertEquals(12f, tierTileCornerRadius(200f), 0f)
+    }
+
+    @Test
+    fun `squared tile corners draw no radius`() {
+        assertEquals(0f, tierTileCornerRadius(72f, TierTileCorners.SQUARE), 0f)
     }
 
     @Test

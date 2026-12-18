@@ -289,7 +289,7 @@ private fun readNovaSizedImage(text: String, start: Int): Pair<NovaInline, Int>?
     var i = skipNovaWhitespace(text, afterOpen)
     val urlStart = i
     while (i < text.length && !text[i].isWhitespace() && text[i] != ')') i++
-    val url = novaAbsoluteUrl(text.substring(urlStart, i).trim())
+    val url = novaMediaUrl(text.substring(urlStart, i).trim())
     if (url.isBlank() || !isNovaSafeMediaUrl(url)) return null
     i = skipNovaWhitespace(text, i)
     if (i >= text.length || text[i] != ')') return null
@@ -310,7 +310,7 @@ private fun readNovaInlineImage(text: String, start: Int): Pair<NovaInline?, Int
         return null
     }
     val destination = readNovaDestination(text, closeBracket + 1) ?: return null
-    val url = novaAbsoluteUrl(destination.first)
+    val url = novaMediaUrl(destination.first)
     val alt = unescapeNovaAltText(text.substring(start + 2, closeBracket)).trim()
         .takeIf { it.isNotEmpty() }
     if (url.isBlank()) return null
@@ -773,7 +773,7 @@ private fun readNovaBareUrl(text: String, start: Int): Pair<NovaInline, Int>? {
             id = entity.third
         )
 
-        IMAGE_EXTENSION.containsMatchIn(absolute) -> NovaInline.Image(absolute)
+        IMAGE_EXTENSION.containsMatchIn(absolute) -> NovaInline.Image(novaMediaUrl(absolute))
         else -> NovaInline.Link(absolute, listOf(NovaInline.Text(url)))
     }
     return token to end - trailing

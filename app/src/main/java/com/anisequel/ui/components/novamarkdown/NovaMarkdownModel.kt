@@ -271,6 +271,23 @@ internal fun novaAbsoluteUrl(url: String): String = when {
     else -> url
 }
 
+/**
+ * Media addresses get AniList's HTTP-to-HTTPS upgrade.
+ *
+ * AniList rewrites `http://…(.gif|.png|.jpg|…)` in a bio to HTTPS before it
+ * renders, and Android refuses cleartext requests from a targetSdk 36 app, so
+ * an `http://` image that the site draws would come up blank here. Links keep
+ * their scheme; only a picture or video source is upgraded.
+ */
+internal fun novaMediaUrl(url: String): String {
+    val absolute = novaAbsoluteUrl(url.trim())
+    return if (absolute.startsWith("http://", ignoreCase = true)) {
+        "https://" + absolute.substring("http://".length)
+    } else {
+        absolute
+    }
+}
+
 /** An entity address may be written bare (`anilist.co/anime/1`); a tap needs https. */
 internal fun novaEntityAbsoluteUrl(url: String): String = when {
     url.startsWith("http://", ignoreCase = true) ||

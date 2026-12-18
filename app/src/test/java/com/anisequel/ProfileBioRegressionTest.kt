@@ -227,6 +227,37 @@ class ProfileBioRegressionTest {
     }
 
     @Test
+    fun `http bio images are upgraded to https like AniList`() {
+        val gif = "http://i.imgur.com/sV7z1WL.gif"
+        val upgraded = "https://i.imgur.com/sV7z1WL.gif"
+
+        val standalone = NovaMarkdown.parse("![party]($gif)").single() as NovaBlock.Image
+        assertEquals(upgraded, standalone.url)
+
+        val sized = NovaMarkdown.parse("img100%($gif)").single() as NovaBlock.Image
+        assertEquals(upgraded, sized.url)
+
+        val inline = (NovaMarkdown.parse("look img220($gif) here").single() as NovaBlock.Paragraph)
+            .inlines.filterIsInstance<NovaInline.Image>().single()
+        assertEquals(upgraded, inline.url)
+
+        val inlineMarkdown = NovaMarkdown.parse("before ![party]($gif) after")
+            .single() as NovaBlock.Paragraph
+        val markdownImage = inlineMarkdown.inlines.filterIsInstance<NovaInline.Image>().single()
+        assertEquals(upgraded, markdownImage.url)
+
+        val htmlTag = NovaMarkdown.parse("<img width='50%' src='$gif'>").single() as NovaBlock.Image
+        assertEquals(upgraded, htmlTag.url)
+
+        val published = NovaHtml.parse("<p><img src='$gif'></p>")
+            .filterIsInstance<NovaBlock.Image>().single()
+        assertEquals(upgraded, published.url)
+
+        val data = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
+        assertEquals(data, (NovaMarkdown.parse("![x]($data)").single() as NovaBlock.Image).url)
+    }
+
+    @Test
     fun `published HTML with multiline single quoted images is the display source`() {
         val markdown = """
             <img width='96%'

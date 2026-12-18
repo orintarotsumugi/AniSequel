@@ -35,6 +35,31 @@ enum class TierTitleLength(val label: String, val maxChars: Int?) {
 }
 
 /**
+ * How a poster's artwork fills the tile's poster area.
+ *
+ * [CROP] is the board's original behaviour: the longer axis is cropped so the
+ * tile is filled edge to edge. [FIT] keeps the whole artwork visible and lets
+ * the tile's own fill show as letterboxing. Both the screen and both exporters
+ * read this from one place so an export cannot crop what the board fitted.
+ */
+enum class TierPosterFit(val label: String) {
+    CROP("Crop"),
+    FIT("Fit")
+}
+
+/** Whether captions are centred in the tile or start at its left edge. */
+enum class TierCaptionAlign(val label: String) {
+    CENTER("Centre"),
+    START("Left")
+}
+
+/** Whether poster tiles keep the board's softened corners or draw square. */
+enum class TierTileCorners(val label: String) {
+    ROUNDED("Rounded"),
+    SQUARE("Square")
+}
+
+/**
  * The caption for [title] at [length].
  *
  * Shared by the board, the PNG exporter and the SVG writer. It used to live in
@@ -68,7 +93,30 @@ data class TierDisplay(
      * readable instead of overlaying half a title per poster.
      */
     val titleLength: TierTitleLength = TierTitleLength.STANDARD,
-    val zoom: Float = 1f
+    val zoom: Float = 1f,
+    /**
+     * Whether the AniList score badge is drawn on each poster.
+     *
+     * On by default: it is part of how the board has always been read, and an
+     * export that omitted it was the one renderer not carrying the number. The
+     * SVG writer now draws the same badge when this is on, so turning it off is
+     * one decision honored by the screen and both files.
+     */
+    val showScores: Boolean = true,
+    /**
+     * Whether the number of titles in a row sits under its label.
+     *
+     * On by default, for the same reason: the count is a fact about the row, and
+     * hiding it is a display choice rather than a missing export detail. The
+     * layout still counts its members either way - this only suppresses the label.
+     */
+    val showRowCounts: Boolean = true,
+    /** How poster artwork fills its tile; crop by default, as the board always did. */
+    val posterFit: TierPosterFit = TierPosterFit.CROP,
+    /** Where captions sit inside a tile; centred unless the reader chooses left. */
+    val captionAlign: TierCaptionAlign = TierCaptionAlign.CENTER,
+    /** Tile corner treatment; the original rounded corners unless squared off. */
+    val tileCorners: TierTileCorners = TierTileCorners.ROUNDED
 ) {
     /**
      * Whether the layout should reserve the caption band below each poster.

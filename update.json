@@ -1,7 +1,7 @@
 {
-  "version": "3.2.9",
-  "version_code": 763,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.2.9",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.2.9/anisequel-universal.apk",
-  "notes": "- Profile bios render multiline HTML images: Tags with single-quoted attributes split across lines now stay image blocks instead of appearing as raw HTML or code, preserving percentage widths, adjacent and linked pictures, and mixed Markdown text. Outdated cached profiles without HTML refresh once and keep their Markdown as an offline fallback.\n- Dynamic SVG services are recognised: Extensionless endpoints such as capsule-render and readme-typing-svg are detected through host rules, normalized Content-Type and SVG document checks, fetched once with bounded byte limits and sanitised before the isolated WebView renderer draws them; raster images still use Coil."
+  "version": "3.3.0",
+  "version_code": 764,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.3.0",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.3.0/anisequel-universal.apk",
+  "notes": "- Tier list display options: Each list can now hide poster score badges, hide tier row counts, fit the whole cover instead of cropping it, align captions to the left, and draw square tiles. The board, PNG and SVG exports all honour the same stored choices.\n- Tier list exports stay consistent and faster: Posters from a deleted tier no longer leak into the SVG, and row counts and tile grouping come from the layout in one pass instead of rescanning every item for every row.\n- Bio GIFs and images load over HTTPS: Markdown images, sized img shorthand, inline images and published HTML images whose source starts with http:// now upgrade to https:// like AniList does before rendering, so GIFs and other pictures in profile bios no longer fail against Android's cleartext block."
 }
