@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -399,93 +400,129 @@ internal fun TierPosterTile(
             // AniList answers 0 as readily as null for "nobody has scored this",
             // and a badge reading "0" claims a title is terrible rather than
             // unrated.
-            val score = candidate?.averageScore
-            if (showScores && !compact && score != null && score > 0) {
-                Text(
-                    text = score.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    modifier = Modifier
-                        // With the name across the top, the score moves to the
-                        // bottom: two badges in one corner would overlap, and the
-                        // name is the thing being read.
-                        .align(if (titleOnCover) Alignment.BottomStart else Alignment.TopStart)
-                        .padding(5.dp)
-                        .clip(ExpressiveShapes.pill)
-                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.66f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                )
-            }
+            TierTileScoreBadge(
+                score = candidate?.averageScore,
+                showScores = showScores,
+                compact = compact,
+                titleOnCover = titleOnCover
+            )
 
             if (titleOnCover && !compact) {
-                // A scrim rather than a solid strip: covers are art, and a band of
-                // paint across the top of every one turns a board into a table.
-                // The gradient fades into the artwork so the title has a readable
-                // background without a visible edge.
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = 0.78f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                        .padding(horizontal = 5.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = caption,
-                        style = MaterialTheme.typography.labelSmall
-                            .withLeadingFactor(COVER_TITLE_LEADING_FACTOR),
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = if (captionAlign == TierCaptionAlign.START) {
-                            TextAlign.Start
-                        } else {
-                            TextAlign.Center
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("tier_tile_title_on_cover")
-                    )
-                }
+                TierTileOnCoverTitle(caption = caption, captionAlign = captionAlign)
             }
         }
 
         if (titleUnderCover && !compact) {
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = caption,
-                // A tighter line height than `labelSmall` ships with: two lines
-                // have to fit the band the layout reserved, and a clipped second
-                // line reads as a missing title rather than as a long one.
-                style = MaterialTheme.typography.labelSmall
-                    .withLeadingFactor(TITLE_BAND_LEADING_FACTOR),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = if (captionAlign == TierCaptionAlign.START) {
-                    TextAlign.Start
-                } else {
-                    TextAlign.Center
-                },
-                modifier = Modifier
-                    .width(width.dp)
-                    .height((captionHeight - 2f).dp)
-                    // Same inset the PNG and SVG exporters leave for a left-
-                    // aligned caption, so all three start on the same edge.
-                    .padding(horizontal = 3.dp)
+            TierTileUnderCoverCaption(
+                caption = caption,
+                captionAlign = captionAlign,
+                width = width,
+                captionHeight = captionHeight
             )
         }
     }
+}
+
+@Composable
+private fun BoxScope.TierTileScoreBadge(
+    score: Int?,
+    showScores: Boolean,
+    compact: Boolean,
+    titleOnCover: Boolean
+) {
+    if (!showScores || compact || score == null || score <= 0) return
+    Text(
+        text = score.toString(),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = Color.White,
+        maxLines = 1,
+        modifier = Modifier
+            // With the name across the top, the score moves to the
+            // bottom: two badges in one corner would overlap, and the
+            // name is the thing being read.
+            .align(if (titleOnCover) Alignment.BottomStart else Alignment.TopStart)
+            .padding(5.dp)
+            .clip(ExpressiveShapes.pill)
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.66f))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun BoxScope.TierTileOnCoverTitle(
+    caption: String,
+    captionAlign: TierCaptionAlign
+) {
+    // A scrim rather than a solid strip: covers are art, and a band of
+    // paint across the top of every one turns a board into a table.
+    // The gradient fades into the artwork so the title has a readable
+    // background without a visible edge.
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.Black.copy(alpha = 0.78f),
+                        Color.Transparent
+                    )
+                )
+            )
+            .padding(horizontal = 5.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.labelSmall
+                .withLeadingFactor(COVER_TITLE_LEADING_FACTOR),
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (captionAlign == TierCaptionAlign.START) {
+                TextAlign.Start
+            } else {
+                TextAlign.Center
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("tier_tile_title_on_cover")
+        )
+    }
+}
+
+@Composable
+private fun TierTileUnderCoverCaption(
+    caption: String,
+    captionAlign: TierCaptionAlign,
+    width: Float,
+    captionHeight: Float
+) {
+    Spacer(modifier = Modifier.height(2.dp))
+
+    Text(
+        text = caption,
+        // A tighter line height than `labelSmall` ships with: two lines
+        // have to fit the band the layout reserved, and a clipped second
+        // line reads as a missing title rather than as a long one.
+        style = MaterialTheme.typography.labelSmall
+            .withLeadingFactor(TITLE_BAND_LEADING_FACTOR),
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = if (captionAlign == TierCaptionAlign.START) {
+            TextAlign.Start
+        } else {
+            TextAlign.Center
+        },
+        modifier = Modifier
+            .width(width.dp)
+            .height((captionHeight - 2f).dp)
+            // Same inset the PNG and SVG exporters leave for a left-
+            // aligned caption, so all three start on the same edge.
+            .padding(horizontal = 3.dp)
+    )
 }
 
 /**

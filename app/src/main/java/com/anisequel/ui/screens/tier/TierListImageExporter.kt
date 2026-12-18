@@ -570,35 +570,14 @@ private fun drawTile(
     }
 
     canvas.drawRoundRect(poster, corner, corner, tilePaint)
-    if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
-        // A bitmap shader fills the rounded path, rather than `clipPath` plus
-        // `drawBitmap`. `Canvas.clipPath` is documented as *not* anti-aliased, so
-        // the artwork's corners were stair-stepped at every export scale and most
-        // visible at 4K - where the corner is about 30px and the jagged edge sits
-        // immediately inside a smooth, anti-aliased stroke. A path fill is
-        // anti-aliased, so the cover's own corners are now as clean as its
-        // outline. Fit uses DECAL (API 31, the app's floor) so the fitted artwork
-        // leaves the letterbox area transparent and the tile fill drawn above
-        // shows through, matching ContentScale.Fit on the board.
-        val tileMode = if (posterFit == TierPosterFit.FIT) {
-            Shader.TileMode.DECAL
-        } else {
-            Shader.TileMode.CLAMP
-        }
-        imagePaint.shader = BitmapShader(bitmap, tileMode, tileMode).apply {
-            setLocalMatrix(
-                if (posterFit == TierPosterFit.FIT) {
-                    fitMatrix(bitmap, poster)
-                } else {
-                    centerCropMatrix(bitmap, poster)
-                }
-            )
-        }
-        canvas.drawPath(path, imagePaint)
-        // The shader holds the batch's bitmap. Clearing it before the batch is
-        // recycled keeps the paint from outliving the pixels it samples.
-        imagePaint.shader = null
-    }
+    drawTilePosterBitmap(
+        canvas = canvas,
+        bitmap = bitmap,
+        poster = poster,
+        path = path,
+        imagePaint = imagePaint,
+        posterFit = posterFit
+    )
 
     // The board moves the badge to the opposite corner when the name is across
     // the top; the export used to keep it at the top, so an exported ON_COVER
@@ -615,9 +594,68 @@ private fun drawTile(
     }
 
     canvas.drawRoundRect(poster, corner, corner, strokePaint)
+    drawTileCaption(
+        canvas = canvas,
+        box = box,
+        candidate = candidate,
+        path = path,
+        captionPaint = captionPaint,
+        scrimPaint = scrimPaint,
+        showUnderCover = showUnderCover,
+        showOnCover = showOnCover,
+        titleLength = titleLength,
+        captionBandHeight = captionBandHeight,
+        captionAlign = captionAlign
+    )
+}
 
-    if (candidate == null) return
-    val captionText = tierCaption(candidate.title, titleLength)
+/**
+ * Fills the tile's rounded poster path with the loaded bitmap, cropped or fitted.
+ *
+ * A bitmap shader fills the rounded path, rather than `clipPath` plus
+ * `drawBitmap`. `Canvas.clipPath` is documented as *not* anti-aliased, so
+ * the artwork's corners were stair-stepped at every export scale and most
+ * visible at 4K - where the corner is about 30px and the jagged edge sits
+ * immediately inside a smooth, anti-aliased stroke. A path fill is
+ * anti-aliased, so the cover's own corners are now as clean as its
+ * outline. Fit uses DECAL (API 31, the app's floor) so the fitted artwork
+ * leaves the letterbox area transparent and the tile fill drawn above
+ * shows through, matching ContentScale.Fit on the board.
+ */
+private fun drawTilePosterBitmap(
+    canvas: Canvas,
+    bitmap: Bitmap?,
+    poster: RectF,
+    path: Path,
+    imagePaint: Paint,
+    posterFit: TierPosterFit
+) {
+    if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return
+    val fit = posterFit == TierPosterFit.FIT
+    val tileMode = if (fit) Shader.TileMode.DECAL else Shader.TileMode.CLAMP
+    imagePaint.shader = BitmapShader(bitmap, tileMode, tileMode).apply {
+        setLocalMatrix(if (fit) fitMatrix(bitmap, poster) else centerCropMatrix(bitmap, poster))
+    }
+    canvas.drawPath(path, imagePaint)
+    // The shader holds the batch's bitmap. Clearing it before the batch is
+    // recycled keeps the paint from outliving the pixels it samples.
+    imagePaint.shader = null
+}
+
+private fun drawTileCaption(
+    canvas: Canvas,
+    box: TierItemBox,
+    candidate: TierCandidate?,
+    path: Path,
+    captionPaint: TextPaint,
+    scrimPaint: Paint,
+    showUnderCover: Boolean,
+    showOnCover: Boolean,
+    titleLength: TierTitleLength,
+    captionBandHeight: Float,
+    captionAlign: TierCaptionAlign
+) {
+    val captionText = candidate?.let { tierCaption(it.title, titleLength) } ?: return
     val captionLeft = captionAlign == TierCaptionAlign.START
     captionPaint.textAlign = if (captionLeft) Paint.Align.LEFT else Paint.Align.CENTER
     val captionX = if (captionLeft) box.x + 3f else box.x + box.width / 2f
@@ -631,29 +669,41 @@ private fun drawTile(
         val baseline = bandCenter - (captionPaint.ascent() + captionPaint.descent()) / 2f
         canvas.drawText(caption, captionX, baseline, captionPaint)
     } else if (showOnCover) {
-        // A gradient rather than a solid strip, matching the board's scrim: a band
-        // of flat paint across the top of every cover turns a board into a table.
-        val scrimBottom = box.y + 28f
-        scrimPaint.shader = LinearGradient(
-            0f,
-            box.y,
-            0f,
-            scrimBottom,
-            intArrayOf(EXPORT_TITLE_SCRIM, 0x00000000),
-            null,
-            Shader.TileMode.CLAMP
-        )
-        canvas.save()
-        canvas.clipPath(path)
-        canvas.drawRect(box.x, box.y, box.x + box.width, scrimBottom, scrimPaint)
-        canvas.restore()
-        val caption = ellipsize(captionText, captionPaint, box.width - 6f)
-        // Measured the same way as the caption under the cover: the ascent is
-        // negative, so this is "one text line down from the top edge", not a
-        // guessed constant that has to change with the type size.
-        val baseline = box.y + 4f - captionPaint.ascent()
-        canvas.drawText(caption, captionX, baseline, captionPaint)
+        drawOnCoverCaption(canvas, box, path, captionText, captionX, captionPaint, scrimPaint)
     }
+}
+
+private fun drawOnCoverCaption(
+    canvas: Canvas,
+    box: TierItemBox,
+    path: Path,
+    captionText: String,
+    captionX: Float,
+    captionPaint: TextPaint,
+    scrimPaint: Paint
+) {
+    // A gradient rather than a solid strip, matching the board's scrim: a band
+    // of flat paint across the top of every cover turns a board into a table.
+    val scrimBottom = box.y + 28f
+    scrimPaint.shader = LinearGradient(
+        0f,
+        box.y,
+        0f,
+        scrimBottom,
+        intArrayOf(EXPORT_TITLE_SCRIM, 0x00000000),
+        null,
+        Shader.TileMode.CLAMP
+    )
+    canvas.save()
+    canvas.clipPath(path)
+    canvas.drawRect(box.x, box.y, box.x + box.width, scrimBottom, scrimPaint)
+    canvas.restore()
+    val caption = ellipsize(captionText, captionPaint, box.width - 6f)
+    // Measured the same way as the caption under the cover: the ascent is
+    // negative, so this is "one text line down from the top edge", not a
+    // guessed constant that has to change with the type size.
+    val baseline = box.y + 4f - captionPaint.ascent()
+    canvas.drawText(caption, captionX, baseline, captionPaint)
 }
 
 /**
