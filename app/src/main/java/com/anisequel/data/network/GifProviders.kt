@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /*
  * The keyed and keyless GIF indexes the picker can search, besides Safebooru.
@@ -128,77 +129,7 @@ class KlipyGifs(
 
             try {
                 redirectSafeClient.newCall(request).execute().use { response ->
-                    val diagnostic = klipyDiagnostic(
-                        response.code,
-                        response.header("Content-Type"),
-                        response.request.url.host
-                    )
-                    if (!isKlipyApiUrl(response.request.url.toString()) ||
-                        response.code in 300..399
-                    ) {
-                        return@withContext Result.failure(
-                            KlipySearchFailure(
-                                KlipyFailureKind.UnsafeRedirect,
-                                "Klipy redirected somewhere this app will not fetch.",
-                                diagnostic
-                            )
-                        )
-                    }
-                    // The status check comes before the content-type check: a 401
-                    // arrives as an HTML error page, and reading that as "not JSON"
-                    // hid the rejected key behind a generic unreadable-answer line.
-                    if (!response.isSuccessful) {
-                        return@withContext Result.failure(
-                            KlipySearchFailure(
-                                when (response.code) {
-                                    401, 403 -> KlipyFailureKind.RejectedKey
-                                    429 -> KlipyFailureKind.RateLimited
-                                    else -> KlipyFailureKind.HttpError
-                                },
-                                when (response.code) {
-                                    401, 403 -> "Klipy rejected the saved key. Check it in Settings."
-                                    429 -> "Klipy is limiting requests right now. Wait a minute, or try a lower-key word."
-                                    else -> "Klipy is not answering right now (HTTP ${response.code})."
-                                },
-                                diagnostic
-                            )
-                        )
-                    }
-                    val normalizedContentType = response.header("Content-Type")
-                        ?.substringBefore(';')
-                        ?.trim()
-                        ?.lowercase(java.util.Locale.ROOT)
-                    if (normalizedContentType != null &&
-                        normalizedContentType != "application/json" &&
-                        !normalizedContentType.endsWith("+json")
-                    ) {
-                        return@withContext Result.failure(
-                            KlipySearchFailure(
-                                KlipyFailureKind.UnexpectedContentType,
-                                "Klipy did not answer with JSON. Try again in a moment.",
-                                diagnostic
-                            )
-                        )
-                    }
-                    val body = response.body?.string().orEmpty()
-                    val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
-                        ?: return@withContext Result.failure(
-                            KlipySearchFailure(
-                                KlipyFailureKind.UnreadableResponse,
-                                "Klipy answered with something unreadable.",
-                                diagnostic
-                            )
-                        )
-                    if (parsed.result == false) {
-                        return@withContext Result.failure(
-                            KlipySearchFailure(
-                                KlipyFailureKind.Refused,
-                                parsed.message ?: "Klipy refused that search.",
-                                diagnostic
-                            )
-                        )
-                    }
-                    Result.success(parsed.toGifPage(fallbackPage = page))
+                    interpretResponse(response, page)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -212,6 +143,71 @@ class KlipyGifs(
                 )
             }
         }
+
+    private fun interpretResponse(response: Response, page: Int): Result<GifPage> {
+        val diagnostic = klipyDiagnostic(
+            response.code,
+            response.header("Content-Type"),
+            response.request.url.host
+        )
+        if (!isKlipyApiUrl(response.request.url.toString()) || response.code in 300..399) {
+            return Result.failure(
+                KlipySearchFailure(
+                    KlipyFailureKind.UnsafeRedirect,
+                    "Klipy redirected somewhere this app will not fetch.",
+                    diagnostic
+                )
+            )
+        }
+        // The status check comes before the content-type check: a 401 arrives as
+        // an HTML error page, and reading that as "not JSON" hid the rejected key
+        // behind a generic unreadable-answer line.
+        if (!response.isSuccessful) {
+            return Result.failure(
+                KlipySearchFailure(
+                    when (response.code) {
+                        401, 403 -> KlipyFailureKind.RejectedKey
+                        429 -> KlipyFailureKind.RateLimited
+                        else -> KlipyFailureKind.HttpError
+                    },
+                    when (response.code) {
+                        401, 403 -> "Klipy rejected the saved key. Check it in Settings."
+                        429 -> "Klipy is limiting requests right now. Wait a minute, or try a lower-key word."
+                        else -> "Klipy is not answering right now (HTTP ${response.code})."
+                    },
+                    diagnostic
+                )
+            )
+        }
+        if (!isJsonContentType(response.header("Content-Type"))) {
+            return Result.failure(
+                KlipySearchFailure(
+                    KlipyFailureKind.UnexpectedContentType,
+                    "Klipy did not answer with JSON. Try again in a moment.",
+                    diagnostic
+                )
+            )
+        }
+        val body = response.body?.string().orEmpty()
+        val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
+            ?: return Result.failure(
+                KlipySearchFailure(
+                    KlipyFailureKind.UnreadableResponse,
+                    "Klipy answered with something unreadable.",
+                    diagnostic
+                )
+            )
+        if (parsed.result == false) {
+            return Result.failure(
+                KlipySearchFailure(
+                    KlipyFailureKind.Refused,
+                    parsed.message ?: "Klipy refused that search.",
+                    diagnostic
+                )
+            )
+        }
+        return Result.success(parsed.toGifPage(fallbackPage = page))
+    }
 
     companion object {
         private const val ENDPOINT = "https://api.klipy.com/api/v1/"
@@ -409,45 +405,7 @@ class GiphyGifs(
 
             try {
                 redirectSafeClient.newCall(request).execute().use { response ->
-                    if (response.code in 300..399 ||
-                        !isGifProviderApiUrl(GifProvider.GIPHY, response.request.url.toString())
-                    ) {
-                        return@withContext Result.failure(
-                            GifSearchFailure("GIPHY redirected somewhere this app will not fetch.")
-                        )
-                    }
-                    if (!response.isSuccessful) {
-                        return@withContext Result.failure(
-                            GifSearchFailure(
-                                when (response.code) {
-                                    401, 403 -> "GIPHY rejected the saved key. Check it in Settings."
-                                    429 -> "GIPHY's beta limit is 100 calls an hour and it is spent. Wait a little and try again."
-                                    else -> "GIPHY is not answering right now (HTTP ${response.code})."
-                                }
-                            )
-                        )
-                    }
-                    if (!isJsonContentType(response.header("Content-Type"))) {
-                        return@withContext Result.failure(
-                            GifSearchFailure("GIPHY did not answer with JSON. Try again in a moment.")
-                        )
-                    }
-                    val body = response.body?.string().orEmpty()
-                    val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
-                        ?: return@withContext Result.failure(
-                            GifSearchFailure("GIPHY answered with something unreadable.")
-                        )
-                    // `meta` is a separate nullable object, so the status check has
-                    // to keep the object it read: `parsed.meta.msg` after a null
-                    // check on a *different* expression does not compile, and
-                    // reading it again is a second chance to disagree.
-                    val meta = parsed.meta
-                    if (meta != null && meta.status != null && meta.status != 200) {
-                        return@withContext Result.failure(
-                            GifSearchFailure(meta.msg ?: "GIPHY refused that search.")
-                        )
-                    }
-                    Result.success(parsed.toGifPage(fallbackOffset = offset))
+                    interpretResponse(response, offset)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -455,6 +413,48 @@ class GiphyGifs(
                 Result.failure(GifSearchFailure("Could not reach GIPHY."))
             }
         }
+
+    private fun interpretResponse(response: Response, offset: Int): Result<GifPage> {
+        if (response.code in 300..399 ||
+            !isGifProviderApiUrl(GifProvider.GIPHY, response.request.url.toString())
+        ) {
+            return Result.failure(
+                GifSearchFailure("GIPHY redirected somewhere this app will not fetch.")
+            )
+        }
+        if (!response.isSuccessful) {
+            return Result.failure(
+                GifSearchFailure(
+                    when (response.code) {
+                        401, 403 -> "GIPHY rejected the saved key. Check it in Settings."
+                        429 -> "GIPHY's beta limit is 100 calls an hour and it is spent. Wait a little and try again."
+                        else -> "GIPHY is not answering right now (HTTP ${response.code})."
+                    }
+                )
+            )
+        }
+        if (!isJsonContentType(response.header("Content-Type"))) {
+            return Result.failure(
+                GifSearchFailure("GIPHY did not answer with JSON. Try again in a moment.")
+            )
+        }
+        val body = response.body?.string().orEmpty()
+        val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
+            ?: return Result.failure(
+                GifSearchFailure("GIPHY answered with something unreadable.")
+            )
+        // `meta` is a separate nullable object, so the status check has to keep
+        // the object it read: `parsed.meta.msg` after a null check on a
+        // *different* expression does not compile, and reading it again is a
+        // second chance to disagree.
+        val meta = parsed.meta
+        if (meta != null && meta.status != null && meta.status != 200) {
+            return Result.failure(
+                GifSearchFailure(meta.msg ?: "GIPHY refused that search.")
+            )
+        }
+        return Result.success(parsed.toGifPage(fallbackOffset = offset))
+    }
 
     companion object {
         private const val ENDPOINT = "https://api.giphy.com/v1/gifs/search"
@@ -628,34 +628,7 @@ class NekosBestGifs(
 
             try {
                 redirectSafeClient.newCall(request).execute().use { response ->
-                    if (response.code in 300..399 ||
-                        !isGifProviderApiUrl(GifProvider.NEKOS_BEST, response.request.url.toString())
-                    ) {
-                        return@withContext Result.failure(
-                            GifSearchFailure("nekos.best redirected somewhere this app will not fetch.")
-                        )
-                    }
-                    if (!response.isSuccessful) {
-                        return@withContext Result.failure(
-                            GifSearchFailure(
-                                when (response.code) {
-                                    429 -> "nekos.best is limiting requests. Wait a moment and try again."
-                                    else -> "nekos.best is not answering right now (HTTP ${response.code})."
-                                }
-                            )
-                        )
-                    }
-                    if (!isJsonContentType(response.header("Content-Type"))) {
-                        return@withContext Result.failure(
-                            GifSearchFailure("nekos.best did not answer with JSON. Try again in a moment.")
-                        )
-                    }
-                    val body = response.body?.string().orEmpty()
-                    val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
-                        ?: return@withContext Result.failure(
-                            GifSearchFailure("nekos.best answered with something unreadable.")
-                        )
-                    Result.success(parsed.toGifPage())
+                    interpretResponse(response)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -663,6 +636,37 @@ class NekosBestGifs(
                 Result.failure(GifSearchFailure("Could not reach nekos.best."))
             }
         }
+
+    private fun interpretResponse(response: Response): Result<GifPage> {
+        if (response.code in 300..399 ||
+            !isGifProviderApiUrl(GifProvider.NEKOS_BEST, response.request.url.toString())
+        ) {
+            return Result.failure(
+                GifSearchFailure("nekos.best redirected somewhere this app will not fetch.")
+            )
+        }
+        if (!response.isSuccessful) {
+            return Result.failure(
+                GifSearchFailure(
+                    when (response.code) {
+                        429 -> "nekos.best is limiting requests. Wait a moment and try again."
+                        else -> "nekos.best is not answering right now (HTTP ${response.code})."
+                    }
+                )
+            )
+        }
+        if (!isJsonContentType(response.header("Content-Type"))) {
+            return Result.failure(
+                GifSearchFailure("nekos.best did not answer with JSON. Try again in a moment.")
+            )
+        }
+        val body = response.body?.string().orEmpty()
+        val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
+            ?: return Result.failure(
+                GifSearchFailure("nekos.best answered with something unreadable.")
+            )
+        return Result.success(parsed.toGifPage())
+    }
 
     companion object {
         /** Named in the refusal above, so the reader has something to type. */

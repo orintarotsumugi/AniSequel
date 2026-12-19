@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * GIF search, from whichever provider the reader has chosen.
@@ -257,35 +258,7 @@ class TenorGifs(
 
             try {
                 redirectSafeClient.newCall(request).execute().use { response ->
-                    if (response.code in 300..399 ||
-                        !isGifProviderApiUrl(GifProvider.TENOR, response.request.url.toString())
-                    ) {
-                        return@withContext Result.failure(
-                            GifSearchFailure("Tenor redirected somewhere this app will not fetch.")
-                        )
-                    }
-                    if (!response.isSuccessful) {
-                        return@withContext Result.failure(
-                            GifSearchFailure(
-                                when (response.code) {
-                                    400, 401, 403, 404 -> "Tenor refused the saved key. Tenor's public API was retired in 2026, so a key may no longer be accepted; try Klipy or GIPHY in Settings."
-                                    429 -> "Tenor is limiting requests. Wait a minute, then try again."
-                                    else -> "Tenor is not answering right now (HTTP ${response.code})."
-                                }
-                            )
-                        )
-                    }
-                    if (!isJsonContentType(response.header("Content-Type"))) {
-                        return@withContext Result.failure(
-                            GifSearchFailure("Tenor did not answer with JSON. Try again in a moment.")
-                        )
-                    }
-                    val body = response.body?.string().orEmpty()
-                    val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
-                        ?: return@withContext Result.failure(
-                            GifSearchFailure("Tenor answered with something unreadable.")
-                        )
-                    Result.success(parsed.toGifPage())
+                    interpretResponse(response)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -293,6 +266,38 @@ class TenorGifs(
                 Result.failure(GifSearchFailure("Could not reach Tenor."))
             }
         }
+
+    private fun interpretResponse(response: Response): Result<GifPage> {
+        if (response.code in 300..399 ||
+            !isGifProviderApiUrl(GifProvider.TENOR, response.request.url.toString())
+        ) {
+            return Result.failure(
+                GifSearchFailure("Tenor redirected somewhere this app will not fetch.")
+            )
+        }
+        if (!response.isSuccessful) {
+            return Result.failure(
+                GifSearchFailure(
+                    when (response.code) {
+                        400, 401, 403, 404 -> "Tenor refused the saved key. Tenor's public API was retired in 2026, so a key may no longer be accepted; try Klipy or GIPHY in Settings."
+                        429 -> "Tenor is limiting requests. Wait a minute, then try again."
+                        else -> "Tenor is not answering right now (HTTP ${response.code})."
+                    }
+                )
+            )
+        }
+        if (!isJsonContentType(response.header("Content-Type"))) {
+            return Result.failure(
+                GifSearchFailure("Tenor did not answer with JSON. Try again in a moment.")
+            )
+        }
+        val body = response.body?.string().orEmpty()
+        val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
+            ?: return Result.failure(
+                GifSearchFailure("Tenor answered with something unreadable.")
+            )
+        return Result.success(parsed.toGifPage())
+    }
 
     companion object {
         private const val ENDPOINT = "https://tenor.googleapis.com/v2/search"
