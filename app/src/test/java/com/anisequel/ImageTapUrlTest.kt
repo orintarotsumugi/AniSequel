@@ -4,6 +4,7 @@ import com.anisequel.ui.components.novamarkdown.NovaBlock
 import com.anisequel.ui.components.novamarkdown.NovaMarkdown
 import com.anisequel.ui.components.novamarkdown.novaImageTapUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -46,5 +47,47 @@ class ImageTapUrlTest {
             .single() as NovaBlock.Image
 
         assertEquals("https://files.catbox.moe/happy.gif", novaImageTapUrl(image))
+    }
+
+    @Test
+    fun `an unlinked image tap opens the existing full-screen viewer with the original url`() {
+        // Source-scan: the viewer is a composable and this suite has no Compose
+        // runtime. The renderer must open PersonPortraitViewer for the plain
+        // image path and pass the original `url` (not a thumbnail), while a
+        // linked image still goes through the external-link helper.
+        val source = java.io.File(
+            findProjectRoot(),
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownMedia.kt"
+        ).readText()
+        assertTrue(
+            "tapping an unlinked image must open the in-app viewer",
+            source.contains("PersonPortraitViewer(")
+        )
+        assertTrue(
+            "the viewer must receive the original image URL",
+            source.contains("url = url")
+        )
+        assertTrue(
+            "a linked image must keep opening its target",
+            source.contains("openExternalUrlOrCopy(context, tapUrl)")
+        )
+    }
+
+    /**
+     * The repo root, walked up from wherever the tests were started.
+     *
+     * A Gradle unit test's working directory is the module (`app/`) in some setups
+     * and the repository root in others, so a relative `File("app/src/...")` is a test
+     * that passes or fails depending on how it was launched. `findProjectRoot` is what
+     * every other source scan in this directory does.
+     */
+    private fun findProjectRoot(): java.io.File {
+        val start = java.io.File(System.getProperty("user.dir") ?: ".")
+        var candidate: java.io.File? = start
+        while (candidate != null) {
+            if (java.io.File(candidate, "gradle.properties").isFile) return candidate
+            candidate = candidate.parentFile
+        }
+        error("could not locate gradle.properties from $start")
     }
 }

@@ -69,6 +69,22 @@ class KlipyGifs(
 
     private val adapter = moshi.adapter(KlipyResponse::class.java)
 
+    /**
+     * A copy of the injected client that will not follow redirects on its own.
+     *
+     * The key is a path segment on the KLIPY search URL. Letting OkHttp follow a
+     * `302` automatically means the key is replayed to wherever the redirect
+     * points, and the final response is the only one the caller can inspect. A
+     * redirect is therefore treated as a failure rather than followed; the known
+     * endpoint is HTTPS and does not need one.
+     */
+    private val redirectSafeClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
+
     override suspend fun search(query: String, cursor: String?): Result<GifPage> =
         withContext(Dispatchers.IO) {
             val term = query.trim()
@@ -79,7 +95,10 @@ class KlipyGifs(
                 // with an empty credential, which must say so rather than ask
                 // Klipy for a request it will only 401.
                 return@withContext Result.failure(
-                    GifSearchFailure("That Klipy key is empty. Paste one in Settings, or pick Safebooru or nekos.best.")
+                    KlipySearchFailure(
+                        KlipyFailureKind.EmptyKey,
+                        "That Klipy key is empty. Paste one in Settings, or pick Safebooru or nekos.best."
+                    )
                 )
             }
 
@@ -95,6 +114,11 @@ class KlipyGifs(
                     .addQueryParameter("page", page.toString())
                     .addQueryParameter("per_page", PAGE_SIZE.toString())
                     .addQueryParameter("content_filter", CONTENT_FILTER)
+                    // KLIPY documents all five formats on `format_filter`; the
+                    // mapper below still only turns animated renditions into
+                    // attachments, so requesting the full set keeps the response
+                    // shape honest without ever putting a still JPEG or an MP4
+                    // into a comment.
                     .addQueryParameter("format_filter", MEDIA_FILTER)
                     .build()
             }
@@ -103,26 +127,75 @@ class KlipyGifs(
             } ?: return@withContext Result.failure(GifSearchFailure("That search could not be built."))
 
             try {
-                client.newCall(request).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
+                redirectSafeClient.newCall(request).execute().use { response ->
+                    val diagnostic = klipyDiagnostic(
+                        response.code,
+                        response.header("Content-Type"),
+                        response.request.url.host
+                    )
+                    if (!isKlipyApiUrl(response.request.url.toString()) ||
+                        response.code in 300..399
+                    ) {
+                        return@withContext Result.failure(
+                            KlipySearchFailure(
+                                KlipyFailureKind.UnsafeRedirect,
+                                "Klipy redirected somewhere this app will not fetch.",
+                                diagnostic
+                            )
+                        )
+                    }
+                    // The status check comes before the content-type check: a 401
+                    // arrives as an HTML error page, and reading that as "not JSON"
+                    // hid the rejected key behind a generic unreadable-answer line.
                     if (!response.isSuccessful) {
                         return@withContext Result.failure(
-                            GifSearchFailure(
+                            KlipySearchFailure(
+                                when (response.code) {
+                                    401, 403 -> KlipyFailureKind.RejectedKey
+                                    429 -> KlipyFailureKind.RateLimited
+                                    else -> KlipyFailureKind.HttpError
+                                },
                                 when (response.code) {
                                     401, 403 -> "Klipy rejected the saved key. Check it in Settings."
                                     429 -> "Klipy is limiting requests right now. Wait a minute, or try a lower-key word."
                                     else -> "Klipy is not answering right now (HTTP ${response.code})."
-                                }
+                                },
+                                diagnostic
                             )
                         )
                     }
+                    val normalizedContentType = response.header("Content-Type")
+                        ?.substringBefore(';')
+                        ?.trim()
+                        ?.lowercase(java.util.Locale.ROOT)
+                    if (normalizedContentType != null &&
+                        normalizedContentType != "application/json" &&
+                        !normalizedContentType.endsWith("+json")
+                    ) {
+                        return@withContext Result.failure(
+                            KlipySearchFailure(
+                                KlipyFailureKind.UnexpectedContentType,
+                                "Klipy did not answer with JSON. Try again in a moment.",
+                                diagnostic
+                            )
+                        )
+                    }
+                    val body = response.body?.string().orEmpty()
                     val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
                         ?: return@withContext Result.failure(
-                            GifSearchFailure("Klipy answered with something unreadable.")
+                            KlipySearchFailure(
+                                KlipyFailureKind.UnreadableResponse,
+                                "Klipy answered with something unreadable.",
+                                diagnostic
+                            )
                         )
                     if (parsed.result == false) {
                         return@withContext Result.failure(
-                            GifSearchFailure(parsed.message ?: "Klipy refused that search.")
+                            KlipySearchFailure(
+                                KlipyFailureKind.Refused,
+                                parsed.message ?: "Klipy refused that search.",
+                                diagnostic
+                            )
                         )
                     }
                     Result.success(parsed.toGifPage(fallbackPage = page))
@@ -130,7 +203,13 @@ class KlipyGifs(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Result.failure(GifSearchFailure("Could not reach Klipy."))
+                Result.failure(
+                    KlipySearchFailure(
+                        KlipyFailureKind.Network,
+                        "Could not reach Klipy.",
+                        klipyDiagnostic(null, null, KLIPY_API_HOST)
+                    )
+                )
             }
         }
 
@@ -140,7 +219,7 @@ class KlipyGifs(
         /** Klipy's documented page size bounds are 8..50; 24 fills a phone grid. */
         private const val PAGE_SIZE = 24
         private const val CONTENT_FILTER = "medium"
-        private const val MEDIA_FILTER = "gif,webp"
+        private const val MEDIA_FILTER = "gif,webp,jpg,mp4,webm"
     }
 }
 
@@ -151,21 +230,35 @@ class KlipyGifs(
  * is the list, inside a `data` object that also carries the page. The flattened
  * `toGifPage` is internal so a field rename fails a JVM test rather than producing
  * an empty grid that looks like a search miss.
+ *
+ * ## Animated renditions only, and URLs kept verbatim
+ *
+ * A KLIPY row can carry GIF, animated WebP, JPEG and video renditions. A comment
+ * is a Markdown image, so only animated image files are eligible; a JPEG is a
+ * still and an MP4/WebM is not renderable as `img(...)`. Every chosen URL has to
+ * be an absolute HTTPS URL on one of the three documented static hosts (see
+ * [isKlipyMediaUrl]); the original string is handed on untouched rather than
+ * normalised or re-hosted. Root-relative paths are intentionally dropped rather
+ * than resolved against an invented host.
  */
 internal fun KlipyResponse.toGifPage(fallbackPage: Int): GifPage {
     val rows = data?.items.orEmpty().filterNotNull().mapNotNull { item ->
         val files = item.file ?: return@mapNotNull null
-        val embed = files.hd?.gif?.url ?: files.md?.gif?.url ?: files.sm?.gif?.url
-            ?: files.xs?.gif?.url ?: return@mapNotNull null
-        val grid = files.sm?.gif?.url ?: files.xs?.gif?.url ?: embed
-        val dims = files.hd?.gif ?: files.md?.gif ?: files.sm?.gif ?: files.xs?.gif
+        val wantsWebpFallback = item.type?.trim()?.equals("webp", ignoreCase = true) == true
+        val embedChoice = firstKlipyRendition(files, KlipyFormat.Gif)
+            ?: (if (wantsWebpFallback) firstKlipyRendition(files, KlipyFormat.Webp) else null)
+            ?: return@mapNotNull null
+        val gridChoice = firstKlipyRendition(files, KlipyFormat.Gif, gridOrder = true)
+            ?: embedChoice
+        val (embedFile, embedUrl) = embedChoice
+        val (_, gridUrl) = gridChoice
         GifResult(
-            id = item.id?.toString() ?: embed,
-            embedUrl = embed,
-            gridUrl = grid,
-            title = item.title,
-            width = dims?.width,
-            height = dims?.height
+            id = item.id?.toString() ?: embedUrl,
+            embedUrl = embedUrl,
+            gridUrl = gridUrl,
+            title = item.title ?: item.slug,
+            width = embedFile.width,
+            height = embedFile.height
         )
     }
     // `has_next` is the only honest end-of-results signal: the page can be short
@@ -177,6 +270,40 @@ internal fun KlipyResponse.toGifPage(fallbackPage: Int): GifPage {
         null
     }
     return GifPage(results = rows, next = next)
+}
+
+private enum class KlipyFormat { Gif, Webp }
+
+/**
+ * Picks the first valid rendition of [format] in size order.
+ *
+ * `hd`, `md`, `sm`, `xs` is the embed's preference order; the grid reverses the
+ * sensible end so a tile never downloads the full animation. Each candidate is
+ * checked independently: one malformed URL falls through to the next rendition
+ * rather than dropping an entire row when a smaller valid copy exists.
+ */
+private fun firstKlipyRendition(
+    files: KlipyFileSet,
+    format: KlipyFormat,
+    gridOrder: Boolean = false
+): Pair<KlipyFile, String>? {
+    val sets = if (gridOrder) {
+        listOf(files.sm, files.xs, files.md, files.hd)
+    } else {
+        listOf(files.hd, files.md, files.sm, files.xs)
+    }
+    for (set in sets) {
+        val file = when (format) {
+            KlipyFormat.Gif -> set?.gif
+            KlipyFormat.Webp -> set?.webp
+        } ?: continue
+        val url = file.url ?: continue
+        if (isKlipyMediaUrl(url)) return file to url
+        // A root-relative value is a documented shape difference, not a host to
+        // guess: skip it rather than inventing static.klipy.com.
+        if (isKlipyRootRelativeUrl(url)) continue
+    }
+    return null
 }
 
 @JsonClass(generateAdapter = true)
@@ -191,14 +318,24 @@ internal data class KlipyPage(
     @Json(name = "data") val items: List<KlipyItem?>? = null,
     @Json(name = "current_page") val currentPage: Int? = null,
     @Json(name = "per_page") val perPage: Int? = null,
-    @Json(name = "has_next") val hasNext: Boolean? = null
+    @Json(name = "has_next") val hasNext: Boolean? = null,
+    val meta: KlipyPageMeta? = null
+)
+
+@JsonClass(generateAdapter = true)
+internal data class KlipyPageMeta(
+    @Json(name = "total_count") val totalCount: Int? = null
 )
 
 @JsonClass(generateAdapter = true)
 internal data class KlipyItem(
     val id: Long? = null,
+    val slug: String? = null,
     val title: String? = null,
-    val file: KlipyFileSet? = null
+    val file: KlipyFileSet? = null,
+    val tags: List<String>? = null,
+    val type: String? = null,
+    @Json(name = "blur_preview") val blurPreview: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -212,14 +349,18 @@ internal data class KlipyFileSet(
 @JsonClass(generateAdapter = true)
 internal data class KlipyFormatSet(
     val gif: KlipyFile? = null,
-    val webp: KlipyFile? = null
+    val webp: KlipyFile? = null,
+    val jpg: KlipyFile? = null,
+    val mp4: KlipyFile? = null,
+    val webm: KlipyFile? = null
 )
 
 @JsonClass(generateAdapter = true)
 internal data class KlipyFile(
     val url: String? = null,
     val width: Int? = null,
-    val height: Int? = null
+    val height: Int? = null,
+    val size: Long? = null
 )
 
 /** GIPHY's `/v1/gifs/search`, keyed by the reader's beta or production key. */
@@ -232,6 +373,8 @@ class GiphyGifs(
     override val providerName: String get() = "GIPHY"
 
     private val adapter = moshi.adapter(GiphyResponse::class.java)
+
+    private val redirectSafeClient: OkHttpClient by lazy { client.withoutRedirects() }
 
     override suspend fun search(query: String, cursor: String?): Result<GifPage> =
         withContext(Dispatchers.IO) {
@@ -265,8 +408,14 @@ class GiphyGifs(
             } ?: return@withContext Result.failure(GifSearchFailure("That search could not be built."))
 
             try {
-                client.newCall(request).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
+                redirectSafeClient.newCall(request).execute().use { response ->
+                    if (response.code in 300..399 ||
+                        !isGifProviderApiUrl(GifProvider.GIPHY, response.request.url.toString())
+                    ) {
+                        return@withContext Result.failure(
+                            GifSearchFailure("GIPHY redirected somewhere this app will not fetch.")
+                        )
+                    }
                     if (!response.isSuccessful) {
                         return@withContext Result.failure(
                             GifSearchFailure(
@@ -278,6 +427,12 @@ class GiphyGifs(
                             )
                         )
                     }
+                    if (!isJsonContentType(response.header("Content-Type"))) {
+                        return@withContext Result.failure(
+                            GifSearchFailure("GIPHY did not answer with JSON. Try again in a moment.")
+                        )
+                    }
+                    val body = response.body?.string().orEmpty()
                     val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
                         ?: return@withContext Result.failure(
                             GifSearchFailure("GIPHY answered with something unreadable.")
@@ -321,16 +476,21 @@ class GiphyGifs(
 internal fun GiphyResponse.toGifPage(fallbackOffset: Int): GifPage {
     val rows = data.orEmpty().filterNotNull().mapNotNull { item ->
         val images = item.images ?: return@mapNotNull null
-        val embed = images.original?.url ?: images.downsized?.url ?: return@mapNotNull null
-        val grid = images.fixedWidth?.url ?: images.fixedWidthSmall?.url ?: embed
-        val dims = images.original
+        val embedImage = listOf(images.original, images.downsized).firstNotNullOfOrNull { candidate ->
+            candidate?.takeIf { isGifProviderMediaUrl(GifProvider.GIPHY, it.url.orEmpty()) }
+        } ?: return@mapNotNull null
+        val embed = embedImage.url ?: return@mapNotNull null
+        val grid = listOf(images.fixedWidth, images.fixedWidthSmall).firstNotNullOfOrNull { candidate ->
+            candidate?.url?.takeIf { isGifProviderMediaUrl(GifProvider.GIPHY, it) }
+        } ?: embed
+        val dims = embedImage
         GifResult(
             id = item.id ?: embed,
             embedUrl = embed,
             gridUrl = grid,
             title = item.title,
-            width = dims?.width?.toIntOrNull(),
-            height = dims?.height?.toIntOrNull()
+            width = dims.width?.toIntOrNull(),
+            height = dims.height?.toIntOrNull()
         )
     }
     val page = pagination
@@ -427,6 +587,8 @@ class NekosBestGifs(
 
     private val adapter = moshi.adapter(NekosResponse::class.java)
 
+    private val redirectSafeClient: OkHttpClient by lazy { client.withoutRedirects() }
+
     override suspend fun search(query: String, cursor: String?): Result<GifPage> =
         withContext(Dispatchers.IO) {
             val term = query.trim()
@@ -465,8 +627,14 @@ class NekosBestGifs(
             } ?: return@withContext Result.failure(GifSearchFailure("That search could not be built."))
 
             try {
-                client.newCall(request).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
+                redirectSafeClient.newCall(request).execute().use { response ->
+                    if (response.code in 300..399 ||
+                        !isGifProviderApiUrl(GifProvider.NEKOS_BEST, response.request.url.toString())
+                    ) {
+                        return@withContext Result.failure(
+                            GifSearchFailure("nekos.best redirected somewhere this app will not fetch.")
+                        )
+                    }
                     if (!response.isSuccessful) {
                         return@withContext Result.failure(
                             GifSearchFailure(
@@ -477,6 +645,12 @@ class NekosBestGifs(
                             )
                         )
                     }
+                    if (!isJsonContentType(response.header("Content-Type"))) {
+                        return@withContext Result.failure(
+                            GifSearchFailure("nekos.best did not answer with JSON. Try again in a moment.")
+                        )
+                    }
+                    val body = response.body?.string().orEmpty()
                     val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
                         ?: return@withContext Result.failure(
                             GifSearchFailure("nekos.best answered with something unreadable.")
@@ -557,7 +731,8 @@ class NekosBestGifs(
 
 internal fun NekosResponse.toGifPage(): GifPage {
     val rows = results.orEmpty().filterNotNull().mapNotNull { item ->
-        val url = item.url ?: return@mapNotNull null
+        val url = item.url?.takeIf { isGifProviderMediaUrl(GifProvider.NEKOS_BEST, it) }
+            ?: return@mapNotNull null
         GifResult(
             id = url,
             embedUrl = url,

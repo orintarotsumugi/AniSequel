@@ -423,6 +423,14 @@ internal fun standaloneNovaImage(trimmed: String): NovaBlock.Image? {
         val absolute = novaMediaUrl(trimmed)
         if (isNovaSafeMediaUrl(absolute)) return NovaBlock.Image(absolute)
     }
+    // A bare base64 data URI is an image line too: AniList and a few editors emit
+    // one without `![](...)`, and the renderer already decodes raster data URIs
+    // (including APNG) for Coil. Safety is entirely `isNovaSafeMediaUrl`.
+    if (trimmed.startsWith("data:image/", ignoreCase = true) &&
+        isNovaSafeMediaUrl(trimmed)
+    ) {
+        return NovaBlock.Image(trimmed)
+    }
     return null
 }
 

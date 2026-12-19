@@ -338,6 +338,53 @@ internal fun isUsableInsert(kind: InsertKind, raw: String): Boolean {
 }
 
 /**
+ * The format controls that edit a selection or a line, as one pure entry point.
+ *
+ * The bar used to compute each control's edit inline in its composable, which
+ * made the centre button's two cases (empty markers versus fenced selection)
+ * the one rule a JVM test could not reach. Every control now goes through
+ * [formatEdit], so the mapping from control to markup is testable without a
+ * Compose runtime. There is deliberately no Underline action: AniList strips
+ * `<u>` and `__` is bold there, so writing either posts literal text.
+ */
+internal enum class TextFormat {
+    Bold,
+    Italic,
+    Strikethrough,
+    Spoiler,
+    Code,
+    Header,
+    Quote,
+    BulletList,
+    Centre
+}
+
+internal fun formatEdit(
+    action: TextFormat,
+    text: String,
+    selectionStart: Int,
+    selectionEnd: Int
+): DraftEdit = when (action) {
+    TextFormat.Bold -> wrapSelection(text, selectionStart, selectionEnd, "**")
+    TextFormat.Italic -> wrapSelection(text, selectionStart, selectionEnd, "*")
+    TextFormat.Strikethrough -> wrapSelection(text, selectionStart, selectionEnd, "~~")
+    TextFormat.Spoiler -> wrapSelection(text, selectionStart, selectionEnd, "~!", "!~")
+    TextFormat.Code -> wrapSelection(text, selectionStart, selectionEnd, "`")
+    TextFormat.Header -> prefixLines(text, selectionStart, selectionEnd, "# ")
+    TextFormat.Quote -> prefixLines(text, selectionStart, selectionEnd, "> ")
+    TextFormat.BulletList -> prefixLines(text, selectionStart, selectionEnd, "- ")
+    TextFormat.Centre -> {
+        val from = minOf(selectionStart, selectionEnd).coerceIn(0, text.length)
+        val to = maxOf(selectionStart, selectionEnd).coerceIn(0, text.length)
+        if (text.substring(from, to).isBlank()) {
+            insertBlock(text, from, to, "~~~\n\n~~~")
+        } else {
+            wrapSelection(text, from, to, "~~~\n", "\n~~~")
+        }
+    }
+}
+
+/**
  * The quote block a "Quote" action puts into the draft.
  *
  * Every line of the quoted comment goes behind `> `, and a blank line follows for

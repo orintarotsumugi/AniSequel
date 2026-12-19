@@ -1,5 +1,6 @@
 package com.anisequel.data.network
 
+import com.anisequel.domain.gif.GifProvider
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
@@ -78,6 +79,8 @@ class GifukaiGifs(
             "pick Klipy or Safebooru to search a title."
 
     private val adapter = moshi.adapter(GifukaiResponse::class.java)
+
+    private val redirectSafeClient: OkHttpClient by lazy { client.withoutRedirects() }
 
     override suspend fun search(query: String, cursor: String?): Result<GifPage> =
         withContext(Dispatchers.IO) {
@@ -169,7 +172,14 @@ class GifukaiGifs(
         } ?: return Result.failure(GifSearchFailure("That search could not be built."))
 
         return try {
-            client.newCall(request).execute().use { response ->
+            redirectSafeClient.newCall(request).execute().use { response ->
+                if (response.code in 300..399 ||
+                    !isGifProviderApiUrl(GifProvider.GIFUKAI, response.request.url.toString())
+                ) {
+                    return Result.failure(
+                        GifSearchFailure("Gifukai redirected somewhere this app will not fetch.")
+                    )
+                }
                 if (!response.isSuccessful) {
                     return Result.failure(
                         GifSearchFailure(
@@ -179,6 +189,11 @@ class GifukaiGifs(
                                 else -> "Gifukai is not answering right now (HTTP ${response.code})."
                             }
                         )
+                    )
+                }
+                if (!isJsonContentType(response.header("Content-Type"))) {
+                    return Result.failure(
+                        GifSearchFailure("Gifukai did not answer with JSON. Try again in a moment.")
                     )
                 }
                 val parsed = runCatching { adapter.fromJson(response.body?.string().orEmpty()) }
@@ -593,8 +608,14 @@ internal suspend fun gatherGifukaiScenes(
  * is the anime's name, which is why [GifukaiResponse.anime] is the title.
  */
 internal fun GifukaiResponse.toGifResult(): GifResult? {
-    val url = url ?: return null
-    if (!contentType.orEmpty().startsWith("image/")) return null
+    val url = url?.takeIf {
+        isGifProviderMediaUrl(GifProvider.GIFUKAI, it)
+    } ?: return null
+    // The API answers GIF (and occasionally animated WebP/APNG). A still JPEG or
+    // PNG is not a reaction scene the comment can animate, so it is dropped
+    // rather than shown as a frozen frame.
+    val mime = contentType?.substringBefore(';')?.trim()?.lowercase(java.util.Locale.ROOT)
+    if (mime !in ANIMATED_MIME_TYPES) return null
     return GifResult(
         id = url,
         embedUrl = url,
@@ -606,6 +627,8 @@ internal fun GifukaiResponse.toGifResult(): GifResult? {
         height = null
     )
 }
+
+private val ANIMATED_MIME_TYPES = setOf("image/gif", "image/webp", "image/apng")
 
 @JsonClass(generateAdapter = true)
 internal data class GifukaiResponse(

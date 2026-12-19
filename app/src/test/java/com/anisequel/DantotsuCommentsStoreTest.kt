@@ -19,6 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
@@ -70,6 +71,10 @@ class DantotsuCommentsStoreTest {
     private class FakeDantotsuCommentsApi : DantotsuCommentsApi {
         var lastPostedTag: Int? = null
         var lastPostedParentId: Int? = null
+        var postGate: CompletableDeferred<Unit>? = null
+        var editGate: CompletableDeferred<Unit>? = null
+        var postCalls = 0
+        var editCalls = 0
         var failNextVote = false
         /** Holds page 2 so a test can cancel a pagination call in flight. */
         var pageTwoGate: CompletableDeferred<Unit>? = null
@@ -136,6 +141,8 @@ class DantotsuCommentsStoreTest {
             tag: Int?,
             parentCommentId: Int?
         ): Response<DantotsuCommentDto> {
+            postCalls++
+            postGate?.await()
             lastPostedTag = tag
             lastPostedParentId = parentCommentId
             return Response.success(
@@ -167,7 +174,11 @@ class DantotsuCommentsStoreTest {
             authToken: String,
             commentId: Int,
             content: String
-        ): Response<ResponseBody> = Response.success("".toResponseBody("text/plain".toMediaType()))
+        ): Response<ResponseBody> {
+            editCalls++
+            editGate?.await()
+            return Response.success("".toResponseBody("text/plain".toMediaType()))
+        }
 
         override suspend fun deleteComment(
             authToken: String,
@@ -228,6 +239,68 @@ class DantotsuCommentsStoreTest {
         assertEquals(8, api.lastPostedTag)
         assertEquals(null, api.lastPostedParentId)
         assertEquals(55, commentsStore.state.value.nodes.first().comment.id)
+    }
+
+    @Test
+    fun `a second submit while a post is in flight is refused`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = FakeDantotsuCommentsApi().apply { postGate = gate }
+        val repo = buildRepo(api)
+        val media = MediaNode(id = 16498, type = "ANIME", status = "FINISHED", episodes = 25)
+        val commentsStore = DantotsuCommentsStore(
+            repository = repo,
+            scope = backgroundScope,
+            initialMedia = media,
+            isDemo = false,
+            lazyStart = false
+        )
+        runCurrent()
+        commentsStore.acceptRules()
+
+        var first: DantotsuPostOutcome? = null
+        val job = launch { first = commentsStore.submitComment("First post") }
+        runCurrent()
+        assertTrue("the post should be in flight", commentsStore.state.value.isPosting)
+
+        val second = commentsStore.submitComment("Second post")
+        assertEquals("a double tap must not send a second post", DantotsuPostOutcome.Failed, second)
+        assertEquals(1, api.postCalls)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(job.isCompleted)
+        assertEquals(DantotsuPostOutcome.Posted, first)
+        assertEquals(1, api.postCalls)
+    }
+
+    @Test
+    fun `a second edit while an edit is in flight is refused`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = FakeDantotsuCommentsApi().apply { editGate = gate }
+        val repo = buildRepo(api)
+        val media = MediaNode(id = 16498, type = "ANIME", status = "FINISHED", episodes = 25)
+        val commentsStore = DantotsuCommentsStore(
+            repository = repo,
+            scope = backgroundScope,
+            initialMedia = media,
+            isDemo = false,
+            lazyStart = false
+        )
+        runCurrent()
+
+        var first: Boolean? = null
+        val job = launch { first = commentsStore.editComment(10, "Updated") }
+        runCurrent()
+        assertTrue("the edit should be in flight", commentsStore.state.value.isPosting)
+
+        assertEquals(false, commentsStore.editComment(10, "Again"))
+        assertEquals(1, api.editCalls)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(job.isCompleted)
+        assertEquals(true, first)
+        assertEquals(1, api.editCalls)
     }
 
     @Test
