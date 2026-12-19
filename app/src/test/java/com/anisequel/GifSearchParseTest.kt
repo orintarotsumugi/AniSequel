@@ -438,7 +438,7 @@ class GifSearchParseTest {
                         .code(200)
                         .message("ok")
                         .body(
-                            """{"results":[{"url":"https://x/cry.gif","anime_name":"A Place Further Than the Universe"}]}"""
+                            """{"results":[{"url":"https://nekos.best/api/v2/cry/x.gif","anime_name":"A Place Further Than the Universe"}]}"""
                                 .toResponseBody()
                         )
                         .build()

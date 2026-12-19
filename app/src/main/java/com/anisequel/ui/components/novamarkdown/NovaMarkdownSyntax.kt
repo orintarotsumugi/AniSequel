@@ -191,10 +191,10 @@ internal val ANILIST_IMAGE_LINE =
 internal val LINKED_LINE = Regex("""^\[\s*(.+?)\s*]\(\s*((?:https?:)?//[^\s)]+)\s*\)$""")
 internal val PARENTHESISED_URL = Regex("""^\(\s*((?:https?:)?//[^\s)]+)\s*\)$""")
 internal val IMAGE_URL = Regex(
-    """^(?:(?:https?:)?//)\S+\.(?:gif|png|jpe?g|webp|bmp|avif|svg)(?:[?#]\S*)?$""",
+    """^(?:(?:https?:)?//)\S+\.(?:gif|apng|png|jpe?g|webp|bmp|avif|svg)(?:[?#]\S*)?$""",
     RegexOption.IGNORE_CASE,
 )
-internal val IMAGE_EXTENSION = Regex("""\.(?:gif|png|jpe?g|webp|bmp|avif|svg)(?:[?#].*)?$""", RegexOption.IGNORE_CASE)
+internal val IMAGE_EXTENSION = Regex("""\.(?:gif|apng|png|jpe?g|webp|bmp|avif|svg)(?:[?#].*)?$""", RegexOption.IGNORE_CASE)
 
 internal val YOUTUBE_MARK = Regex("""^youtube\(\s*([^)]+?)\s*\)$""", RegexOption.IGNORE_CASE)
 internal val WEBM_MARK = Regex("""^webm\(\s*([^)]+?)\s*\)$""", RegexOption.IGNORE_CASE)
@@ -224,7 +224,7 @@ internal val ANILIST_ENTITY = Regex(
  * URI so inline images emitted by an editor still draw, while refusing SVG data
  * URIs and arbitrary `data:` payloads.
  */
-private val NOVA_DATA_IMAGE_SUBTYPES = setOf("png", "jpeg", "jpg", "gif", "webp", "bmp", "avif")
+private val NOVA_DATA_IMAGE_SUBTYPES = setOf("png", "apng", "jpeg", "jpg", "gif", "webp", "bmp", "avif")
 
 internal fun isNovaSafeLinkUrl(url: String): Boolean {
     val trimmed = url.trim()
