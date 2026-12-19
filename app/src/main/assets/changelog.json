@@ -4,6 +4,10 @@
       "version": "3.3.3",
       "entries": [
         {
+          "title": "Profile bios load GIFs from every provider",
+          "detail": "Profile bios now render animated GIF, WebP and APNG images from Safebooru, nekos.best, Gifukai, GIPHY, Tenor and KLIPY across centered, sized, HTML and Markdown images and the full-screen viewer. Bio image probes follow the same documented-host and redirect rules as comments, and provider media is never written to the durable image cache."
+        },
+        {
           "title": "Animated images render throughout comments",
           "detail": "Animated GIF, WebP and APNG images now play in comments and the composer preview, including APNG and data-URI images and bare data-URI image lines. Still images are never accepted as comment attachments, and tapping an unlinked image opens the full-screen viewer with the original URL."
         },
