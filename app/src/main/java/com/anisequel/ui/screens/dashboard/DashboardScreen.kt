@@ -370,7 +370,7 @@ fun DashboardScreen(
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier.padding(
-                    bottom = MainBarClearance + LocalMainBarLift.current.dp
+                    bottom = MainBarClearance + LocalMainBarLift.current.value.dp
                 )
             )
         },

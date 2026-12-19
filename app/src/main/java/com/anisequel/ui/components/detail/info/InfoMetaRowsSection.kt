@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -54,6 +53,7 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.studioCredits
 import com.anisequel.data.model.synonymList
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -336,13 +336,11 @@ private fun TitleRow(label: String, value: String, border: BorderStroke) {
             // with the icon rather than snapped under it - the icon was crossfading while
             // the container it sits in cut to the other tone, which read as two different
             // confirmations overlapping for a frame.
-            val copyContainer by animateColorAsState(
-                targetValue = if (copied) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                animationSpec = ExpressiveMotion.FastColorEffects,
+            val copyContainer = rememberStateColor(
+                active = copied,
+                whenInactive = MaterialTheme.colorScheme.surfaceContainerHigh,
+                whenActive = MaterialTheme.colorScheme.primaryContainer,
+                animationSpec = ExpressiveMotion.FastEffects,
                 label = "title_copy_container"
             )
 

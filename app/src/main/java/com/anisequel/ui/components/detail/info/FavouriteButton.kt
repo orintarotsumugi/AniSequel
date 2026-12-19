@@ -1,7 +1,6 @@
 package com.anisequel.ui.components.detail.info
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,10 +17,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -34,6 +35,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.rememberVerdictColor
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.bouncyPress
 
@@ -96,26 +99,25 @@ internal fun FavouriteButton(
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
 
-    val ink by animateColorAsState(
-        targetValue = favouriteInk(
-            enabled = enabled,
-            isFavourite = isFavourite,
-            activeDisc = activeDisc,
-            tint = tint,
-            accent = accent,
-            onAccent = onAccent
-        ),
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val ink = rememberVerdictColor(
+        resolved = enabled && isFavourite,
+        failed = enabled && isFavourite && activeDisc,
+        whenUnresolved = if (enabled) tint else tint.copy(alpha = 0.38f),
+        whenPassed = accent,
+        whenFailed = onAccent,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "favourite_ink"
     )
-    val pressContainer by animateColorAsState(
-        targetValue = if (pressed) tint.copy(alpha = 0.18f) else Color.Transparent,
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val pressContainer = rememberStateColor(
+        active = pressed,
+        whenInactive = Color.Transparent,
+        whenActive = tint.copy(alpha = 0.18f),
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "favourite_press_container"
     )
     // Read in the draw phase by `background`, and clamped because a spring can
     // overshoot past 1 and `Color.copy` rejects an out-of-range alpha.
-    val disc by animateFloatAsState(
+    val disc: State<Float> = animateFloatAsState(
         targetValue = if (activeDisc && isFavourite) 1f else 0f,
         animationSpec = ExpressiveMotion.FastSpatial,
         label = "favourite_disc"
@@ -137,7 +139,10 @@ internal fun FavouriteButton(
             // size of the button showing at its corners.
             .background(container ?: Color.Transparent)
             .background(pressContainer)
-            .background(accent.copy(alpha = disc.coerceIn(0f, 1f)), CircleShape)
+            .drawBehind {
+                val alpha = disc.value.coerceIn(0f, 1f)
+                if (alpha > 0f) drawCircle(color = accent.copy(alpha = alpha))
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

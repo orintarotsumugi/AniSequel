@@ -1,7 +1,6 @@
 package com.anisequel.ui.components.detail.info
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -307,9 +307,11 @@ internal fun HeroIconButton(
     // same pairing `NovaSpoiler` and `HeroChip` use.
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val pressContainer by animateColorAsState(
-        targetValue = if (pressed) tint.copy(alpha = 0.18f) else Color.Transparent,
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val pressContainer = rememberStateColor(
+        active = pressed,
+        whenInactive = Color.Transparent,
+        whenActive = tint.copy(alpha = 0.18f),
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "hero_icon_press_container"
     )
     Box(

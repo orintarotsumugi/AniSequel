@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -273,7 +274,7 @@ fun ExpressiveNavigationBar(
     // lift itself bounce (a growth that overshoots while a finger is resting on it
     // reads as the bar being unsteady under the thumb) and the settle land dead flat
     // instead of relaxing back.
-    val holdScale by animateFloatAsState(
+    val holdScale: State<Float> = animateFloatAsState(
         targetValue = if (holding) 1.035f else 1f,
         animationSpec = if (holding) ExpressiveMotion.PressSpatialIn
         else ExpressiveMotion.PressSpatialOut,
@@ -326,8 +327,8 @@ fun ExpressiveNavigationBar(
                 .padding(5.dp)
                 .onSizeChanged { barWidth = it.width }
                 .graphicsLayer {
-                    scaleX = holdScale
-                    scaleY = holdScale
+                    scaleX = holdScale.value
+                    scaleY = holdScale.value
                 },
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -408,7 +409,7 @@ private fun NavigationItem(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val pressScale by animateFloatAsState(
+    val pressScale: State<Float> = animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
         // The In/Out pair, not the symmetric `PressSpatial`: pressing and releasing
         // are different gestures here exactly as they are in `bouncyPress` and the
@@ -421,7 +422,7 @@ private fun NavigationItem(
         },
         label = "nav_item_press_scale"
     )
-    val selectionScale by animateFloatAsState(
+    val selectionScale: State<Float> = animateFloatAsState(
         targetValue = if (selected) 1f else 0.96f,
         animationSpec = ExpressiveMotion.SelectionScale,
         label = "nav_item_selection_scale"
@@ -449,7 +450,7 @@ private fun NavigationItem(
         modifier = modifier
             .height(52.dp)
             .graphicsLayer {
-                val combined = pressScale * selectionScale
+                val combined = pressScale.value * selectionScale.value
                 scaleX = combined
                 scaleY = combined
             }

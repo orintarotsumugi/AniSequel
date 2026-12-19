@@ -14,6 +14,18 @@
         {
           "title": "Palette swatches follow the current mode",
           "detail": "Palette cards in Settings now draw their gradient and selection border from the scheme for the mode you are actually in, keeping every swatch coherent and its check mark readable."
+        },
+        {
+          "title": "Smoother motion across the interface",
+          "detail": "Pressable controls now animate through a lightweight node and read their spring in the draw phase, so buttons, chips, navigation items and segmented controls no longer recompose the surrounding UI on every frame. The main bar lift also stops rebuilding the app root while it moves."
+        },
+        {
+          "title": "Less animation work when nothing is visible",
+          "detail": "Marquees, shimmer skeletons, refresh illustrations, heart scenes and Info section entrances now settle or wait when the app is paused or their host is off screen, cutting background frames and battery use."
+        },
+        {
+          "title": "Theme-aware colour transitions and a clearer Motion preview",
+          "detail": "Controls that animate theme colours now blend a single progress value over live scheme endpoints instead of re-targeting on every theme cross-fade. The Motion card in Settings adds a named Replay sample button while keeping the tap-anywhere stage and the real spring preview."
         }
       ]
     },

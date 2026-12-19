@@ -10,24 +10,32 @@ package com.anisequel.ui.components.expressive
  * different package would have meant editing two dozen files to move one function.
  */
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Modifier that applies a tactile bouncy spring press animation in the Draw phase.
@@ -43,16 +51,20 @@ import androidx.compose.ui.platform.LocalHapticFeedback
  *
  * Applied at two dozen call sites, so this is the most widely instantiated
  * modifier in the app - which is why the animated value is read inside the
- * [graphicsLayer] block rather than passed to it. Reading a `State` inside the
- * layer block invalidates only the draw phase, so a press animates without
- * recomposing the composable it is attached to. That matters most on
- * the Home sequel card, where one of these sits on every row of a `LazyColumn`.
+ * layer block rather than passed to it. Reading a `State` inside the layer block
+ * invalidates only the draw phase, so a press animates without recomposing the
+ * composable it is attached to. That matters most on the Home sequel card, where
+ * one of these sits on every row of a `LazyColumn`.
  *
- * The `composed {}` wrapper is what costs this its remaining recomposition: a
- * composable factory modifier is never skipped, so each call site gets a scope
- * that re-runs when its own state changes. Converting this to a
- * `ModifierNodeElement` would remove it, and is the single biggest remaining
- * animation win in the app.
+ * ## Node, not `composed`
+ *
+ * This used to be built with `Modifier.composed {}`, which is never skipped and
+ * allocates a composable scope for every one of those call sites. It is a
+ * [ModifierNodeElement] now: the element carries the two inputs, the node owns
+ * one [Animatable] and the pointer collector, and neither composition nor a
+ * recomposition runs to animate a press. The node's spring still reads
+ * `ExpressiveMotion.PressSpatialIn` / `PressSpatialOut` at the moment the press
+ * changes, so the Motion style stays live.
  *
  * ## Pass the `clickable`'s own `InteractionSource`, and this stops listening
  *
@@ -92,147 +104,340 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 fun Modifier.bouncyPress(
     pressedScale: Float = 0.94f,
     interactionSource: InteractionSource? = null
-): Modifier = composed {
-    val ownedSource = remember { MutableInteractionSource() }
-    val effectiveSource = interactionSource ?: ownedSource
-    val isInteractionPressed by effectiveSource.collectIsPressedAsState()
-    val isPointerPressed = remember { mutableStateOf(false) }
+): Modifier = this.then(BouncyPressElement(pressedScale, interactionSource))
 
-    // The fallback is only consulted on the no-source path. Reading a state that
-    // nothing writes is harmless, and keeping the allocation unconditional keeps
-    // this composable's `remember` calls in a fixed order.
-    val isPressed = isInteractionPressed || (interactionSource == null && isPointerPressed.value)
+private data class BouncyPressElement(
+    val pressedScale: Float,
+    val interactionSource: InteractionSource?
+) : ModifierNodeElement<BouncyPressNode>() {
+    override fun create(): BouncyPressNode = BouncyPressNode(pressedScale, interactionSource)
 
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressedScale else 1f,
-        // Two specs chosen by direction, not one.
-        //
-        // A single spring has to treat the press and the release identically, so
-        // the element squashed and then merely returned - which reads as a fade
-        // rather than as a button with weight. The asymmetry has to come from two
-        // specs, because a shared `dampingRatio` cannot express "no overshoot
-        // down, a little overshoot back", and the `bounce` parameter that would
-        // have said it does not exist in the Compose version this project pins
-        // (see `PressSpatialOut`). So the way down is tight and cannot flicker
-        // below the pressed scale, and the way back overshoots slightly past rest
-        // and settles.
-        animationSpec = if (isPressed) {
+    override fun update(node: BouncyPressNode) {
+        node.update(pressedScale, interactionSource)
+    }
+}
+
+/**
+ * The node behind [bouncyPress].
+ *
+ * A single node does the layer, the spring and the fallback pointer tracking:
+ * [LayoutModifierNode] places the content into a layer whose scale is read from
+ * the [Animatable] inside the layer block, [PointerInputModifierNode] only runs
+ * the touch-slop loop when there is no caller-supplied [InteractionSource], and
+ * [CompositionLocalConsumerModifierNode] supplies touch slop from the current
+ * view configuration.
+ */
+private class BouncyPressNode(
+    private var pressedScale: Float,
+    private var source: InteractionSource?
+) : Modifier.Node(),
+    LayoutModifierNode,
+    PointerInputModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private val scale = Animatable(1f)
+    private val scaleState: State<Float> = scale.asState()
+
+    private var isPressed = false
+    private var animationJob: Job? = null
+    private var collectJob: Job? = null
+    private val activePresses = mutableSetOf<PressInteraction.Press>()
+
+    // The fallback loop tracks one pointer: the one that started the press.
+    private var trackedPointer: PointerId? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var pastSlop = false
+
+    override fun onAttach() {
+        bindSource()
+    }
+
+    override fun onDetach() {
+        collectJob?.cancel()
+        collectJob = null
+        animationJob?.cancel()
+        animationJob = null
+        activePresses.clear()
+        clearPointer()
+        isPressed = false
+    }
+
+    fun update(newPressedScale: Float, newSource: InteractionSource?) {
+        val scaleChanged = pressedScale != newPressedScale
+        pressedScale = newPressedScale
+        if (source !== newSource) {
+            source = newSource
+            if (isAttached) bindSource()
+        }
+        if (scaleChanged && isPressed) animateToPressed()
+    }
+
+    private fun bindSource() {
+        collectJob?.cancel()
+        collectJob = null
+        activePresses.clear()
+        clearPointer()
+        val interactionSource = source
+        if (interactionSource == null) {
+            // With no source the pointer loop drives the press. Starting from
+            // rest is the honest state when a recycled node is handed a new
+            // interactionSource-less modifier.
+            setPressed(false)
+            return
+        }
+        collectJob = coroutineScope.launch {
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> activePresses.add(interaction)
+                    is PressInteraction.Release -> activePresses.remove(interaction.press)
+                    is PressInteraction.Cancel -> activePresses.remove(interaction.press)
+                }
+                setPressed(activePresses.isNotEmpty())
+            }
+        }
+    }
+
+    private fun setPressed(pressed: Boolean) {
+        if (isPressed == pressed) return
+        isPressed = pressed
+        animateToPressed()
+    }
+
+    private fun animateToPressed() {
+        val target = if (isPressed) pressedScale else 1f
+        val spec = if (isPressed) {
             ExpressiveMotion.PressSpatialIn
         } else {
             ExpressiveMotion.PressSpatialOut
-        },
-        label = "bouncy_press_scale"
-    )
-
-    this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
         }
-        .then(
-            if (interactionSource == null) {
-                Modifier.pointerInput(Unit) {
-                    // A tap does not travel; a scroll starts by travelling. Watching
-                    // the pointer leave touch slop is therefore the cheapest honest
-                    // signal that the gesture stopped being a press, and it is what
-                    // stops the loop holding an element down for a whole fling.
-                    val touchSlop = viewConfiguration.touchSlop
-                    awaitPointerEventScope {
-                        while (true) {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            isPointerPressed.value = true
-                            try {
-                                // The loop follows the finger that started the press,
-                                // not "any pointer on screen". A second finger placed
-                                // elsewhere used to keep this loop alive after the
-                                // first had lifted, so the element stayed squashed
-                                // under a hand that was no longer touching it - and
-                                // the press only released once every finger was up.
-                                var trackedPressed = true
-                                while (trackedPressed) {
-                                    val event = awaitPointerEvent(PointerEventPass.Main)
-                                    val change = event.changes
-                                        .firstOrNull { it.id == down.id }
-                                        // The tracked pointer is gone from the event:
-                                        // treat it as lifted rather than waiting for a
-                                        // finger that will never report again.
-                                        ?: break
-                                    trackedPressed = change.pressed
-                                    // Squared distance against a squared slop: the
-                                    // comparison never needs the square root, and
-                                    // `Offset.getDistance` is an extension in a
-                                    // package this file does not otherwise import
-                                    // from.
-                                    val dx = change.position.x - down.position.x
-                                    val dy = change.position.y - down.position.y
-                                    if (dx * dx + dy * dy > touchSlop * touchSlop) {
-                                        // Past slop: this is a drag, so the
-                                        // scrollable has it now and this is no longer
-                                        // a press.
-                                        isPointerPressed.value = false
-                                    }
-                                }
-                            } finally {
-                                isPointerPressed.value = false
-                            }
-                        }
-                    }
-                }
-            } else {
-                Modifier
+        animationJob?.cancel()
+        animationJob = coroutineScope.launch {
+            scale.animateTo(target, spec)
+        }
+    }
+
+    private fun clearPointer() {
+        trackedPointer = null
+        pastSlop = false
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) {
+                // Read inside the layer block: a frame of the spring invalidates
+                // only this layer's draw phase, never composition or layout.
+                val current = scaleState.value
+                scaleX = current
+                scaleY = current
             }
-        )
+        }
+    }
+
+    override fun onPointerEvent(
+        pointerEvent: PointerEvent,
+        pass: PointerEventPass,
+        bounds: IntSize
+    ) {
+        if (source != null || pass != PointerEventPass.Main) return
+        val changes = pointerEvent.changes
+        val tracked = trackedPointer
+        if (tracked == null) {
+            val down = changes.firstOrNull { !it.previousPressed && it.pressed } ?: return
+            trackedPointer = down.id
+            downX = down.position.x
+            downY = down.position.y
+            pastSlop = false
+            setPressed(true)
+            return
+        }
+        val change = changes.firstOrNull { it.id == tracked }
+        if (change == null || !change.pressed) {
+            clearPointer()
+            setPressed(false)
+            return
+        }
+        if (!pastSlop) {
+            val dx = change.position.x - downX
+            val dy = change.position.y - downY
+            val slop = currentValueOf(LocalViewConfiguration).touchSlop
+            if (dx * dx + dy * dy > slop * slop) {
+                // Past slop: this is a drag, so the scrollable has it now and
+                // this is no longer a press.
+                pastSlop = true
+                setPressed(false)
+            }
+        }
+    }
+
+    override fun onCancelPointerInput() {
+        clearPointer()
+        if (source == null) setPressed(false)
+    }
 }
 
 /**
  * Modifier that adds an expressive spring-physics press animation and triggers onHold on long press.
  *
- * Built on [bouncyPress] rather than repeating it, so the two press gestures
- * share one animation body and one spring token.
+ * Built on the same layer/spring mechanism as [bouncyPress] rather than repeating
+ * it, and likewise a node now: the callbacks live in the element and are updated
+ * through [ModifierNodeElement.update], so a recycled lazy row always calls the
+ * lambda from the current composition (the hazard `NovaInfoHero` documents).
  */
 fun Modifier.expressiveHoldGesture(
     onHold: () -> Unit,
     onClick: (() -> Unit)? = null
-): Modifier = composed {
-    val haptic = LocalHapticFeedback.current
-    val isPressed = remember { mutableStateOf(false) }
+): Modifier = this.then(HoldGestureElement(onHold, onClick))
 
-    // Read through state rather than captured by `pointerInput(Unit)`, which never
-    // restarts. A lazy slot reused for another title kept the lambda from its first
-    // composition, so holding a recycled card opened the media it used to show - the
-    // same hazard `NovaInfoHero` documents for its title.
-    val currentOnHold by rememberUpdatedState(onHold)
-    val currentOnClick by rememberUpdatedState(onClick)
+private data class HoldGestureElement(
+    val onHold: () -> Unit,
+    val onClick: (() -> Unit)?
+) : ModifierNodeElement<HoldGestureNode>() {
+    override fun create(): HoldGestureNode = HoldGestureNode(onHold, onClick)
 
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed.value) 0.96f else 1f,
-        animationSpec = if (isPressed.value) {
+    override fun update(node: HoldGestureNode) {
+        node.update(onHold, onClick)
+    }
+}
+
+private class HoldGestureNode(
+    private var onHold: () -> Unit,
+    private var onClick: (() -> Unit)?
+) : Modifier.Node(),
+    LayoutModifierNode,
+    PointerInputModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private val scale = Animatable(1f)
+    private val scaleState: State<Float> = scale.asState()
+
+    private var pressed = false
+    private var animationJob: Job? = null
+    private var longPressJob: Job? = null
+
+    private var trackedPointer: PointerId? = null
+    private var downPosition = Offset.Zero
+    private var movedPastSlop = false
+    private var longPressFired = false
+
+    fun update(newOnHold: () -> Unit, newOnClick: (() -> Unit)?) {
+        onHold = newOnHold
+        onClick = newOnClick
+    }
+
+    override fun onDetach() {
+        longPressJob?.cancel()
+        longPressJob = null
+        animationJob?.cancel()
+        animationJob = null
+        pressed = false
+        clearGesture()
+    }
+
+    private fun clearGesture() {
+        trackedPointer = null
+        movedPastSlop = false
+        longPressFired = false
+    }
+
+    private fun setPressed(pressed: Boolean) {
+        if (this.pressed == pressed) return
+        this.pressed = pressed
+        val target = if (pressed) 0.96f else 1f
+        val spec = if (pressed) {
             ExpressiveMotion.PressSpatialIn
         } else {
             ExpressiveMotion.PressSpatialOut
-        },
-        label = "expressive_hold_scale"
-    )
+        }
+        animationJob?.cancel()
+        animationJob = coroutineScope.launch {
+            scale.animateTo(target, spec)
+        }
+    }
 
-    this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) {
+                val current = scaleState.value
+                scaleX = current
+                scaleY = current
+            }
         }
-        .pointerInput(Unit) {
-            detectTapGestures(
-                onPress = {
-                    isPressed.value = true
-                    tryAwaitRelease()
-                    isPressed.value = false
-                },
-                onLongPress = {
+    }
+
+    override fun onPointerEvent(
+        pointerEvent: PointerEvent,
+        pass: PointerEventPass,
+        bounds: IntSize
+    ) {
+        if (pass != PointerEventPass.Main) return
+        val changes = pointerEvent.changes
+        val tracked = trackedPointer
+        if (tracked == null) {
+            val down = changes.firstOrNull { !it.previousPressed && it.pressed } ?: return
+            down.consume()
+            trackedPointer = down.id
+            downPosition = down.position
+            movedPastSlop = false
+            longPressFired = false
+            setPressed(true)
+            val viewConfiguration = currentValueOf(LocalViewConfiguration)
+            longPressJob?.cancel()
+            longPressJob = coroutineScope.launch {
+                delay(viewConfiguration.longPressTimeoutMillis)
+                if (trackedPointer == down.id && !movedPastSlop && !longPressFired && pressed) {
+                    longPressFired = true
+                    val haptic = currentValueOf(LocalHapticFeedback)
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    currentOnHold()
-                },
-                onTap = {
-                    currentOnClick?.invoke()
+                    onHold()
                 }
-            )
+            }
+            return
         }
+        val change = changes.firstOrNull { it.id == tracked }
+        if (change == null) {
+            longPressJob?.cancel()
+            clearGesture()
+            setPressed(false)
+            return
+        }
+        if (change.pressed && !longPressFired && !movedPastSlop) {
+            val slop = currentValueOf(LocalViewConfiguration).touchSlop
+            val dx = change.position.x - downPosition.x
+            val dy = change.position.y - downPosition.y
+            if (dx * dx + dy * dy > slop * slop) {
+                movedPastSlop = true
+                longPressJob?.cancel()
+                setPressed(false)
+            }
+        }
+        if (!change.pressed) {
+            change.consume()
+            val shouldTap = !movedPastSlop && !longPressFired
+            longPressJob?.cancel()
+            longPressJob = null
+            clearGesture()
+            setPressed(false)
+            if (shouldTap) onClick?.invoke()
+        } else if (longPressFired) {
+            // Match detectTapGestures' consume-until-up after a long press, so
+            // the release cannot also be read as a tap by another node.
+            change.consume()
+        }
+    }
+
+    override fun onCancelPointerInput() {
+        longPressJob?.cancel()
+        longPressJob = null
+        clearGesture()
+        setPressed(false)
+    }
 }

@@ -1,6 +1,5 @@
 package com.anisequel.ui.screens.profile
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -31,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.anisequel.data.model.ActivityReply
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.rememberStateProgress
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -153,15 +154,12 @@ internal fun CommentRow(
     // [CommentRowActions] measures - the bar lost its labels and dropped to glyphs
     // on exactly the row the reader was answering. Drawing the pill behind the
     // column changes no measurement at all.
-    val highlight by animateColorAsState(
-        targetValue = if (isReplyTarget) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val highlightProgress = rememberStateProgress(
+        active = isReplyTarget,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "commentReplyTarget"
     )
+    val highlightColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -209,9 +207,10 @@ internal fun CommentRow(
             modifier = Modifier
                 .weight(1f)
                 .drawBehind {
-                    if (highlight.alpha > 0f) {
+                    val progress = highlightProgress.value
+                    if (progress > 0f) {
                         drawRoundRect(
-                            color = highlight,
+                            color = lerp(Color.Transparent, highlightColor, progress),
                             // Into the gutter and the sheet's end margin, drawn
                             // outside the measured bounds so nothing moves.
                             topLeft = Offset(-10.dp.toPx(), 0f),

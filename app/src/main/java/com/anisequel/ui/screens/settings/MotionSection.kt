@@ -178,6 +178,21 @@ internal fun MotionSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        // The stage itself is tappable, but a stage that only says so in a
+        // caption reads as decoration to anyone scanning the card from the
+        // picker upward. A named button is the discoverable replay: re-tapping
+        // the chosen chip and this button both go through the same counter, so
+        // the sample cannot disagree with itself about what restarts it.
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            SettingsButton(
+                text = "Replay sample",
+                onClick = { previewRun++ },
+                icon = AppVectorIcons.Refresh,
+                variant = SettingsButtonVariant.Text,
+                testTag = "motion_replay_button"
+            )
+        }
         // The picker and the phone disagree whenever the platform's animation
         // scale is zero: the choice below is still stored, but the app is
         // drawing every token as `snap()`. Saying so is the difference between

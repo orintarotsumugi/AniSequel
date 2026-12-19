@@ -315,7 +315,10 @@ private fun MorphingEmptyOrb(
     iconTint: Color
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "orb_morph_transition")
-    val morphProgress by infiniteTransition.animateFloat(
+    // The State itself, not a delegated read: reading `by` here subscribed the
+    // orb composable to every frame of the morph, so the draw-phase claim in the
+    // KDoc above was only half true. Both draw lambdas read `.value`.
+    val morphProgress = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = ExpressiveMotion.OrbMorph,
@@ -343,8 +346,9 @@ private fun MorphingEmptyOrb(
             // the morph invalidates the draw pass alone - not this composable,
             // and not a graphics layer that would then cache the outline.
             .drawBehind {
+                val progress = morphProgress.value
                 val path = morph.writeSilhouette(
-                    progress = morphProgress,
+                    progress = progress,
                     size = size,
                     target = silhouette,
                     matrix = matrix,
@@ -358,7 +362,7 @@ private fun MorphingEmptyOrb(
                 // inside the box instead of being clipped by it, and the aura
                 // both grows and brightens with `breath` so the orb blooms
                 // rather than just changing outline.
-                val breath = sin(morphProgress * PI).toFloat()
+                val breath = sin(progress * PI).toFloat()
                 // 1.04 -> 1.06, and it must never pass 1 / ORB_FILL_FRACTION
                 // (1.0638): past that the aura's outer edge reaches the box and
                 // the lobes are cut flat by it, which is the clipping the 94%
@@ -389,7 +393,7 @@ private fun MorphingEmptyOrb(
                     // Read inside the layer block so the icon breathes in the
                     // draw pass, alongside the silhouette, without recomposing
                     // the empty state on every frame.
-                    val iconScale = 0.92f + 0.10f * sin(morphProgress * PI).toFloat()
+                    val iconScale = 0.92f + 0.10f * sin(morphProgress.value * PI).toFloat()
                     scaleX = iconScale
                     scaleY = iconScale
                 }

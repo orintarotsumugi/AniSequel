@@ -243,7 +243,7 @@ internal val MainBarClearance: Dp = 86.dp
 @Composable
 internal fun mainBarClearance(): Dp {
     val systemInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    return MainBarClearance + systemInset + LocalMainBarLift.current.dp
+    return MainBarClearance + systemInset + LocalMainBarLift.current.value.dp
 }
 
 /**
@@ -314,7 +314,7 @@ internal fun MainBar(
             // device's gesture area. Adding it inside the inset instead would
             // shorten the bar's distance from the screen edge only on devices
             // with no gesture bar.
-            .padding(bottom = LocalMainBarLift.current.dp),
+            .padding(bottom = LocalMainBarLift.current.value.dp),
         contentAlignment = Alignment.Center
     ) {
         // One bar for every page. A second, simpler capsule used to be drawn for

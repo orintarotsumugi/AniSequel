@@ -22,6 +22,7 @@ import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,16 +111,30 @@ internal fun WavyTrackSlider(
     // composes depends on the value.
     val presence = animateFloatAsState(
         targetValue = if (engaged) 1f else 0f,
-        animationSpec = ExpressiveMotion.FastSpatial,
+        animationSpec = if (engaged) {
+            ExpressiveMotion.FastSpatial
+        } else {
+            ExpressiveMotion.FastEffects
+        },
         label = "wavy_slider_presence"
     )
-
-    val thumbScale by animateFloatAsState(
+    // Kept as the State rather than a delegated Float: the thumb reads it in its
+    // graphicsLayer, so the spring invalidates the draw phase instead of
+    // recomposing the slider on every frame.
+    val thumbScale: State<Float> = animateFloatAsState(
         targetValue = if (engaged) 1.25f else 1f,
-        animationSpec = if (engaged) ExpressiveMotion.BouncySpatial else ExpressiveMotion.FastSpatial,
+        animationSpec = if (engaged) {
+            ExpressiveMotion.PressSpatialIn
+        } else {
+            ExpressiveMotion.PressSpatialOut
+        },
         label = "wavy_slider_thumb_scale"
     )
     val stopPulse = rememberStopPulse(state, onValueChange)
+    // Two remembered paths rather than two `Path()` allocations in every frame
+    // of the wave; `rewind` keeps the same buffer.
+    val inactiveWavePath = remember { Path() }
+    val activeWavePath = remember { Path() }
 
     Slider(
         state = state,
@@ -162,7 +177,9 @@ internal fun WavyTrackSlider(
                     thumbPulse = stopPulse.pulse.value,
                     isRtl = isRtl,
                     activeColor = activeColor,
-                    inactiveColor = inactiveColor
+                    inactiveColor = inactiveColor,
+                    inactivePath = inactiveWavePath,
+                    activePath = activeWavePath
                 )
             }
         }
@@ -239,7 +256,7 @@ private fun rememberStopPulse(state: SliderState, onValueChange: (Float) -> Unit
 
 @Composable
 private fun WavySliderThumb(
-    thumbScale: Float,
+    thumbScale: State<Float>,
     pulse: Animatable<Float, AnimationVector1D>,
     enabled: Boolean,
     activeColor: Color,
@@ -248,7 +265,7 @@ private fun WavySliderThumb(
     Box(
         modifier = Modifier
             .graphicsLayer {
-                val scale = thumbScale * pulse.value
+                val scale = thumbScale.value * pulse.value
                 scaleX = scale
                 scaleY = scale
             }
@@ -266,7 +283,9 @@ private fun DrawScope.drawWavyTrack(
     thumbPulse: Float,
     isRtl: Boolean,
     activeColor: Color,
-    inactiveColor: Color
+    inactiveColor: Color,
+    inactivePath: Path,
+    activePath: Path
 ) {
     if (size.width <= 0f || size.height <= 0f) return
 
@@ -283,8 +302,9 @@ private fun DrawScope.drawWavyTrack(
     val radians = WaveGeometry.phase(phase)
     val midY = size.height / 2f
 
+    wavePath(inactivePath, 0f, size.width, midY, wavelength, amplitude, radians)
     drawPath(
-        path = wavePath(0f, size.width, midY, wavelength, amplitude, radians),
+        path = inactivePath,
         color = inactiveColor,
         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
     )
@@ -298,7 +318,8 @@ private fun DrawScope.drawWavyTrack(
     // sides of it. A separate path ends in a round cap and reads as the wave
     // growing out from under the handle.
     val activeStart = if (isRtl) size.width - activeLength else 0f
-    val activeWave = wavePath(
+    wavePath(
+        activePath,
         startX = activeStart,
         endX = activeStart + activeLength,
         midY = midY,
@@ -310,12 +331,12 @@ private fun DrawScope.drawWavyTrack(
     // A wider, translucent stroke under the solid one. It gives the wave a soft
     // edge without a second colour role to keep in step with the theme.
     drawPath(
-        path = activeWave,
+        path = activePath,
         color = activeColor.copy(alpha = 0.18f),
         style = Stroke(width = 11.dp.toPx(), cap = StrokeCap.Round)
     )
     drawPath(
-        path = activeWave,
+        path = activePath,
         color = activeColor,
         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
     )
@@ -332,14 +353,15 @@ private const val CYCLE_MILLIS = 1400
  * single straight segment.
  */
 private fun DrawScope.wavePath(
+    path: Path,
     startX: Float,
     endX: Float,
     midY: Float,
     wavelength: Float,
     amplitude: Float,
     radians: Float
-): Path {
-    val path = Path()
+) {
+    path.rewind()
     val span = endX - startX
     val samples = (span / 3.dp.toPx()).roundToInt().coerceIn(8, 320)
     for (index in 0..samples) {
@@ -347,5 +369,4 @@ private fun DrawScope.wavePath(
         val y = midY + WaveGeometry.offset(x, wavelength, amplitude, radians)
         if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
-    return path
 }

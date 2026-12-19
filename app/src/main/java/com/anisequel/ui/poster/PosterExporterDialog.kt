@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -790,7 +791,7 @@ private fun PosterStatusLine(
  */
 @Composable
 private fun ControlsToggle(expanded: Boolean, onClick: () -> Unit) {
-    val rotation by animateFloatAsState(
+    val rotation: State<Float> = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = ExpressiveMotion.FastSpatial,
         label = "poster_controls_chevron"
@@ -813,7 +814,7 @@ private fun ControlsToggle(expanded: Boolean, onClick: () -> Unit) {
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .size(18.dp)
-                .graphicsLayer { rotationZ = rotation }
+                .graphicsLayer { rotationZ = rotation.value }
         )
     }
 }
