@@ -43,15 +43,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.anisequel.data.network.GifResult
 import com.anisequel.domain.gif.GifProvider
+import com.anisequel.domain.gif.gifSearchPlaceholder
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.gifMediaCachePolicy
 import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -108,7 +112,7 @@ fun ColumnScope.GifBrowser(
     val recent by store.recent.collectAsStateWithLifecycle()
     val recentQueries by store.recentQueries.collectAsStateWithLifecycle()
 
-    GifSearchField(state = state, store = store)
+    GifSearchField(state = state, store = store, provider = provider)
     if (state.query.isBlank()) {
         GifBlankQueryChips(provider = provider, recentQueries = recentQueries) { tag ->
             store.setQuery(tag)
@@ -119,7 +123,11 @@ fun ColumnScope.GifBrowser(
 }
 
 @Composable
-private fun GifSearchField(state: GifSearchStore.State, store: GifSearchStore) {
+private fun GifSearchField(
+    state: GifSearchStore.State,
+    store: GifSearchStore,
+    provider: GifProvider
+) {
     OutlinedTextField(
         // The `String` overload, not a rebuilt `TextFieldValue`. Wrapping the store's
         // query in `TextFieldValue(state.query)` puts the caret at index 0 on every
@@ -130,10 +138,15 @@ private fun GifSearchField(state: GifSearchStore.State, store: GifSearchStore) {
         value = state.query,
         onValueChange = { store.setQuery(it) },
         placeholder = {
+            // KLIPY's own mark is upper-case and its docs ask for "Search KLIPY";
+            // the helper keeps the other providers' named placeholders and lets a
+            // substitution note explain why a different index is answering.
             Text(
-                store.substitutionNote
-                    ?: if (store.providerName.isBlank()) "Search GIFs"
-                    else "Search ${store.providerName} for a GIF"
+                gifSearchPlaceholder(
+                    provider = provider,
+                    providerName = store.providerName,
+                    substitutionNote = store.substitutionNote
+                )
             )
         },
         singleLine = true,
@@ -564,8 +577,15 @@ private fun GifTile(
             )
             .testTag("comment_gif_tile")
     ) {
+        val context = LocalContext.current
+        val model = remember(context, gif.gridUrl) {
+            ImageRequest.Builder(context)
+                .data(gif.gridUrl)
+                .gifMediaCachePolicy(gif.gridUrl)
+                .build()
+        }
         AsyncImage(
-            model = gif.gridUrl,
+            model = model,
             contentDescription = gif.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()

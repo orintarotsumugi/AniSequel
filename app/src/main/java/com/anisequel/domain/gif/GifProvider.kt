@@ -144,3 +144,22 @@ enum class GifProvider(
             entries.firstOrNull { it.storageValue == value }
     }
 }
+
+/**
+ * The GIF picker's search placeholder for [provider].
+ *
+ * KLIPY's own documentation spells the mark in capitals and asks integrations to
+ * use "Search KLIPY"; every other provider keeps the sentence that names its
+ * catalogue so the reader can see which index answered. A substitution note
+ * still wins over both, because explaining why another index is answering is
+ * more important than the name in the box.
+ */
+internal fun gifSearchPlaceholder(
+    provider: GifProvider,
+    providerName: String,
+    substitutionNote: String?
+): String = substitutionNote ?: when {
+    provider == GifProvider.KLIPY -> "Search KLIPY"
+    providerName.isBlank() -> "Search GIFs"
+    else -> "Search $providerName for a GIF"
+}

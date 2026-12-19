@@ -59,6 +59,7 @@ object MediaAttachment {
         "image/jpeg",
         "image/pjpeg",
         "image/png",
+        "image/apng",
         "image/webp",
         "image/gif",
         "image/avif",
@@ -104,7 +105,14 @@ object MediaAttachment {
             return if (sizeBytes > MAX_FILE_BYTES) Verdict.TooLarge else Verdict.Accept
         }
         if (normalised !in SUPPORTED_TYPES) return Verdict.UnsupportedType
-        val ceiling = if (normalised == "image/gif") MAX_GIF_BYTES else MAX_FILE_BYTES
+        // APNG is an animated PNG carried in the same container; it decodes at
+        // its intrinsic frame size the same way a GIF does, so it shares the
+        // animation ceiling rather than the still-image one.
+        val ceiling = if (normalised == "image/gif" || normalised == "image/apng") {
+            MAX_GIF_BYTES
+        } else {
+            MAX_FILE_BYTES
+        }
         return if (sizeBytes > ceiling) Verdict.TooLarge else Verdict.Accept
     }
 
@@ -113,7 +121,7 @@ object MediaAttachment {
         Verdict.Accept -> ""
         Verdict.Empty -> "That file was empty."
         Verdict.UnsupportedType ->
-            "Only images can be attached - jpeg, png, webp, gif, avif or bmp."
+            "Only images can be attached - jpeg, png, apng, webp, gif, avif or bmp."
         Verdict.TooLarge ->
             "That file is too large. Animations up to ${MAX_GIF_BYTES / (1024 * 1024)} MB " +
                 "and other images up to ${MAX_FILE_BYTES / (1024 * 1024)} MB."
@@ -281,6 +289,7 @@ object MediaAttachment {
     /** The extension the host should serve [mimeType] under. */
     fun extensionFor(mimeType: String?): String = when (mimeType?.trim()?.lowercase(java.util.Locale.ROOT)) {
         "image/png" -> "png"
+        "image/apng" -> "apng"
         "image/webp" -> "webp"
         "image/gif" -> "gif"
         "image/avif" -> "avif"
@@ -301,6 +310,35 @@ object MediaAttachment {
      * Returns null for bytes that are not one of the recognised image types,
      * which the caller refuses; that is the point of the function, not a gap in it.
      */
+
+    /**
+     * Whether a PNG container carries an APNG `acTL` chunk.
+     *
+     * APNG files have the same eight-byte signature as a still PNG, so a sniff
+     * that stops at the signature routes an animation through the still path and
+     * loses every frame after the first. The chunks are length(4, big-endian) +
+     * type(4) + data(length) + crc(4); a valid APNG puts `acTL` before the first
+     * `IDAT`. Bounded scanning means a malformed or huge length cannot loop past
+     * the buffer.
+     */
+    private fun containsApngAnimationControl(bytes: ByteArray): Boolean {
+        var offset = 8 // PNG signature
+        while (offset + 12 <= bytes.size) {
+            val length = ((bytes[offset].toInt() and 0xFF) shl 24) or
+                ((bytes[offset + 1].toInt() and 0xFF) shl 16) or
+                ((bytes[offset + 2].toInt() and 0xFF) shl 8) or
+                (bytes[offset + 3].toInt() and 0xFF)
+            val type = String(bytes, offset + 4, 4, Charsets.US_ASCII)
+            if (type == "acTL") return true
+            if (type == "IDAT" || type == "IEND") return false
+            if (length < 0 || length > bytes.size) return false
+            val next = offset.toLong() + 12L + length.toLong()
+            if (next <= offset.toLong() || next > bytes.size.toLong()) return false
+            offset = next.toInt()
+        }
+        return false
+    }
+
     fun sniffMimeType(bytes: ByteArray): String? {
         if (bytes.size < 12) return null
         fun at(offset: Int, vararg wanted: Int): Boolean =
@@ -310,7 +348,7 @@ object MediaAttachment {
 
         return when {
             at(0, 0xFF, 0xD8, 0xFF) -> "image/jpeg"
-            at(0, 0x89, 0x50, 0x4E, 0x47) -> "image/png"
+            at(0, 0x89, 0x50, 0x4E, 0x47) -> if (containsApngAnimationControl(bytes)) "image/apng" else "image/png"
             text(0, "GIF87a") || text(0, "GIF89a") -> "image/gif"
             at(0, 0x42, 0x4D) -> "image/bmp"
             text(0, "RIFF") && text(8, "WEBP") -> "image/webp"

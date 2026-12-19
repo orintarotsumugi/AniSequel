@@ -1,5 +1,6 @@
 package com.anisequel.data.network
 
+import com.anisequel.domain.gif.GifProvider
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
@@ -205,7 +206,7 @@ data class GifPage(
  * reader to wait and the others tell them the provider itself is the problem. Each
  * is one sentence, because the panel has to show it under a search field.
  */
-class GifSearchFailure(message: String) : IOException(message)
+open class GifSearchFailure(message: String) : IOException(message)
 
 /** Tenor v2, with the reader's own key. */
 class TenorGifs(
@@ -217,6 +218,8 @@ class TenorGifs(
     override val providerName: String get() = "Tenor"
 
     private val adapter = moshi.adapter(TenorResponse::class.java)
+
+    private val redirectSafeClient: OkHttpClient by lazy { client.withoutRedirects() }
 
     override suspend fun search(query: String, cursor: String?): Result<GifPage> =
         withContext(Dispatchers.IO) {
@@ -253,8 +256,14 @@ class TenorGifs(
             } ?: return@withContext Result.failure(GifSearchFailure("That search could not be built."))
 
             try {
-                client.newCall(request).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
+                redirectSafeClient.newCall(request).execute().use { response ->
+                    if (response.code in 300..399 ||
+                        !isGifProviderApiUrl(GifProvider.TENOR, response.request.url.toString())
+                    ) {
+                        return@withContext Result.failure(
+                            GifSearchFailure("Tenor redirected somewhere this app will not fetch.")
+                        )
+                    }
                     if (!response.isSuccessful) {
                         return@withContext Result.failure(
                             GifSearchFailure(
@@ -266,6 +275,12 @@ class TenorGifs(
                             )
                         )
                     }
+                    if (!isJsonContentType(response.header("Content-Type"))) {
+                        return@withContext Result.failure(
+                            GifSearchFailure("Tenor did not answer with JSON. Try again in a moment.")
+                        )
+                    }
+                    val body = response.body?.string().orEmpty()
                     val parsed = runCatching { adapter.fromJson(body) }.getOrNull()
                         ?: return@withContext Result.failure(
                             GifSearchFailure("Tenor answered with something unreadable.")
@@ -314,11 +329,16 @@ class TenorGifs(
 internal fun TenorResponse.toGifPage(): GifPage {
     val rows = results.orEmpty().filterNotNull().mapNotNull { entry ->
         val formats = entry.mediaFormats ?: return@mapNotNull null
-        val embed = formats.gif?.url ?: formats.tinygif?.url ?: formats.nanoGif?.url
-            ?: formats.previewGif?.url ?: return@mapNotNull null
-        val grid = formats.tinygif?.url ?: formats.nanoGif?.url
-            ?: formats.previewGif?.url ?: embed
-        val dims = formats.gif?.dims
+        val embedFormat = listOf(formats.gif, formats.tinygif, formats.nanoGif, formats.previewGif)
+            .firstOrNull { format ->
+                format?.url?.let { isGifProviderMediaUrl(GifProvider.TENOR, it) } == true
+            } ?: return@mapNotNull null
+        val embed = embedFormat.url ?: return@mapNotNull null
+        val grid = listOf(formats.tinygif, formats.nanoGif, formats.previewGif)
+            .firstNotNullOfOrNull { format ->
+                format?.url?.takeIf { isGifProviderMediaUrl(GifProvider.TENOR, it) }
+            } ?: embed
+        val dims = embedFormat.dims
         GifResult(
             id = entry.id ?: embed,
             embedUrl = embed,
