@@ -65,7 +65,11 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 fun rememberShimmerPhase(
     durationMillis: Int = SHIMMER_DURATION_MILLIS
 ): State<Float> {
-    val still = ExpressiveMotion.speed == MotionStyle.INSTANT || !rememberIsResumed()
+    // Evaluate the lifecycle hook unconditionally. Short-circuiting it on the
+    // motion style meant switching styles changed whether the
+    // `LifecycleResumeEffect` inside the hook existed at all.
+    val resumed = rememberIsResumed()
+    val still = ExpressiveMotion.speed == MotionStyle.INSTANT || !resumed
     if (still) {
         return remember { mutableFloatStateOf(0f) }
     }

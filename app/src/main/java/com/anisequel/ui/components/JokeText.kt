@@ -199,9 +199,14 @@ private fun FadeUpLine(
 ) {
     val progress = remember(line) { Animatable(0f) }
     val lift = with(LocalDensity.current) { 8.dp.toPx() }
+    val resumed = rememberIsResumed()
 
-    LaunchedEffect(line) {
-        progress.snapTo(0f)
+    LaunchedEffect(line, resumed) {
+        // The fade is motion: left running behind another app it finished
+        // unseen, so the reader returned to text that had already arrived. It
+        // resumes from where it stopped rather than restarting, like the writer
+        // arms above.
+        if (!resumed) return@LaunchedEffect
         progress.animateTo(1f, ExpressiveMotion.FastSpatial)
     }
 

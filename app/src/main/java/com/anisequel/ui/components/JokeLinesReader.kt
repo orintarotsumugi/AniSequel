@@ -241,7 +241,15 @@ internal object JokeLinesReader {
         "The show ended and you kept the notification on your phone for a week.",
         "You have a playlist that is just the ending theme on repeat.",
         "The character's coat has more screen time than the plot. Correct.",
-        "You rewatched the first episode and noticed the foreshadowing you missed."
+        "You rewatched the first episode and noticed the foreshadowing you missed.",
+        "The side character got one line and you built a shrine.",
+        "The episode ended on a wide shot and you stayed for the music.",
+        "You caught the foreshadowing on the second watch and felt personally attacked.",
+        "The quiet episode with no fight is the one you keep recommending.",
+        "The character smiled for two seconds and your week changed.",
+        "You finished the show and sat in the dark for the credits.",
+        "The comfort show is doing its job again, quietly.",
+        "The last scene was two people walking and it rewired something."
     )
 
     /** Watchlists, one more episode and the sleep schedule. */
@@ -461,7 +469,15 @@ internal object JokeLinesReader {
         "The show is on hold because you respect it too much to rush.",
         "You have a show you watch only when you are too tired to choose.",
         "The watchlist is a garden. You water it and never harvest.",
-        "You started a rewatch to avoid starting something new."
+        "You started a rewatch to avoid starting something new.",
+        "The queue grew again while you were deciding what to watch.",
+        "Your watchlist is a load-bearing bundle of good intentions.",
+        "You started a show at midnight and the clock is still catching up.",
+        "The next episode is queued and your alarm is already negotiating.",
+        "Every season you skip is a show you will rediscover in three years.",
+        "You marked one episode and the app opened the next three for you.",
+        "The list has a tab you close quickly and a tab you keep open.",
+        "The plan is one chapter before sleep. The chapter has other ideas."
     )
 
     /** The app's own voice: Ani-chan, the pill, the tier list, the settings. */
@@ -661,6 +677,15 @@ internal object JokeLinesReader {
         "The dashboard counted your seasons and took a short break.",
         "You scrolled past the version number and the version number noticed.",
         "The filter chips remember your choices and the app remembers nothing else.",
-        "You are reading this in Settings. The pill is performing for one person."
+        "You are reading this in Settings. The pill is performing for one person.",
+        "The app drew a poster while you were still deciding to tap.",
+        "You scrolled past the whole Settings hub and found the switch anyway.",
+        "Ani-chan refilled the bag and read every line before you did.",
+        "The tier list remembers your order. It tells nobody.",
+        "The changelog knows more about your week than your calendar does.",
+        "You changed one setting and the whole app redrew itself immediately.",
+        "Ani-chan checked the cache and found your last excuse waiting warmly.",
+        "The pill has a position, a font and opinions about your timing.",
+        "You opened the changelog and the new entry was already smug."
     )
 }

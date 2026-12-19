@@ -205,7 +205,9 @@ class RefreshAnimationWiringTest {
         val renderer = source("ui/components/refresh/RefreshAnimationRenderer.kt")
         val preview = source("ui/screens/settings/RefreshAnimationPreview.kt")
         val section = source("ui/screens/settings/RefreshAnimationSection.kt")
-        assertTrue(renderer.contains("onError = {"))
+        // The failure is observed from the painter's state in an effect, not in
+        // Coil's composition-time `onError` callback.
+        assertTrue(renderer.contains("is AsyncImagePainter.State.Error ->"))
         assertTrue(renderer.contains("RefreshGifLoadState.FAILED"))
         assertTrue(preview.contains("GIF could not load"))
         assertTrue(preview.contains("refresh_gif_retry"))

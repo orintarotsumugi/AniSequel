@@ -113,7 +113,12 @@ fun ApiRecoveryOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f))
-                .pointerInput(Unit) { detectTapGestures(onTap = { onFinished() }) }
+                // Keyed on visibility so the exiting copy cannot swallow a tap
+                // meant for the page underneath while its fade plays.
+                .pointerInput(visible) {
+                    if (!visible) return@pointerInput
+                    detectTapGestures(onTap = { onFinished() })
+                }
                 .testTag("api_recovery_overlay"),
             contentAlignment = Alignment.Center
         ) {

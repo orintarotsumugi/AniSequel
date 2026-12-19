@@ -2,6 +2,7 @@ package com.anisequel.ui.components.detail
 
 import android.os.SystemClock
 import android.view.View
+import android.view.ViewTreeObserver
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,7 +135,11 @@ internal object DetailCoverFlight {
      */
     fun take(urls: List<String?>): Origin? = synchronized(origins) {
         val now = SystemClock.uptimeMillis()
-        val keys = urls.filterNotNull()
+        // Blank keys have nothing recorded under them and must not fall through
+        // to the recent-press fallback: a page with no poster of its own would
+        // otherwise steal an unrelated press from the last few frames.
+        val keys = urls.mapNotNull { it?.takeIf { value -> value.isNotBlank() } }
+        if (keys.isEmpty()) return@synchronized null
         val exact = keys.firstNotNullOfOrNull { key ->
             origins[key]?.takeIf { now - it.atMillis <= FRESH_MILLIS }
         }
@@ -655,16 +661,20 @@ internal class DetailCoverFlightState(
      * this only flips which side draws, and the reverse flight starts on the very
      * frame the close does.
      */
-    fun begin() {
+    private fun stage() {
         if (screenOrigin != null && target.filled && copyReady.value && !abandoned.value) {
             onStage.value = true
         }
     }
 
+    fun begin() {
+        stage()
+    }
+
     /** Stages the reverse flight, and keeps a late [land] from cancelling it. */
     fun beginClose() {
         closing = true
-        begin()
+        stage()
     }
 
     /** Composes the copy invisibly so its picture can decode before anything moves. */
@@ -715,9 +725,10 @@ internal class DetailCoverFlightState(
         // A second Success is a replacement picture for the copy's reverse flight,
         // not another opening. Starting the opening again after [land] hides the
         // page's poster for an overlay that has nothing left to animate. A close
-        // that started before the first picture must not be given a copy either:
-        // its progress is already on the way out.
-        if (!landed && !closing) begin()
+        // that started before the first picture still needs the copy on stage for
+        // its reverse flight; the opening spring is owned by the caller, which
+        // checks `isClosing` before starting it.
+        if (!landed) stage()
     }
 
     /** The copy has no picture to draw: no flight, and the page opens normally. */
@@ -729,6 +740,10 @@ internal class DetailCoverFlightState(
 
     /** Gives the page its poster back when there is no copy to stand in for it. */
     fun abandon() {
+        // A timeout may fire after the reader already closed the page (or after
+        // the copy landed). Dropping `travels` then removes the copy the reverse
+        // flight needs, so only an open still waiting for its copy can abandon.
+        if (closing || landed) return
         abandoned.value = true
         releaseEntrance()
     }
@@ -747,9 +762,18 @@ internal class DetailCoverFlightState(
         // This is the first composition inside the page's dialog, so `LocalView`
         // here is the dialog's view rather than the activity's. The effect runs
         // after composition, when that window has been placed on the display.
+        // A split-screen or freeform window can move after that, so the anchor is
+        // rechecked before each draw; `anchor` ignores an unchanged origin.
         val windowView = LocalView.current
-        LaunchedEffect(windowView) {
+        DisposableEffect(windowView) {
+            val observer = windowView.viewTreeObserver
+            val listener = ViewTreeObserver.OnPreDrawListener {
+                anchor(windowView.screenOffset())
+                true
+            }
+            observer.addOnPreDrawListener(listener)
             anchor(windowView.screenOffset())
+            onDispose { observer.removeOnPreDrawListener(listener) }
         }
         // Null until the page's window has been placed; see [anchor].
         val start = startRect.value ?: return

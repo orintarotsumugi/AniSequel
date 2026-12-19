@@ -87,11 +87,12 @@ internal fun NotificationEntrance(
         // still held each row invisible for up to 234ms after the screen it
         // belonged to had already arrived - the one style whose name is a lie.
         // The section stagger in `InfoMotion` gates the same way.
+        // Recorded before the stagger and the animation: a row scrolled away
+        // during its stagger delay saved `false` and replayed the entrance when
+        // it came back, because the delay ran before this flag was written.
+        shown = true
         val instant = ExpressiveMotion.speed == MotionStyle.INSTANT
         if (!instant && index < 10) delay(index * 26L)
-        // Recorded before the animation so a row scrolled away mid-entrance comes
-        // back settled instead of replaying it - the same reason this is saved.
-        shown = true
         entrance.animateTo(1f, ExpressiveMotion.SettleSpatial)
     }
     NotificationCard(
