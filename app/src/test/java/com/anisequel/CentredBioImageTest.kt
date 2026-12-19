@@ -2,8 +2,11 @@ package com.anisequel
 
 import com.anisequel.ui.components.novamarkdown.NovaAlign
 import com.anisequel.ui.components.novamarkdown.NovaBlock
+import com.anisequel.ui.components.novamarkdown.NovaInline
 import com.anisequel.ui.components.novamarkdown.NovaMarkdown
+import com.anisequel.ui.components.novamarkdown.novaPlainText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -103,6 +106,64 @@ class CentredBioImageTest {
             .single() as NovaBlock.Image
 
         assertEquals(NovaAlign.Center, image.align)
+    }
+
+    @Test
+    fun `a centre span whose opener shares a line with content centres every block`() {
+        val blocks = NovaMarkdown.parse(
+            "~~~<u>hi</u>\nimg(https://example.com/a.png)~~~\ntail"
+        )
+
+        assertEquals(3, blocks.size)
+        val text = blocks[0] as NovaBlock.Paragraph
+        assertEquals(NovaAlign.Center, text.align)
+        assertTrue(text.inlines.single() is NovaInline.Underline)
+        assertEquals("hi", text.inlines.novaPlainText())
+        val image = blocks[1] as NovaBlock.Image
+        assertEquals("https://example.com/a.png", image.url)
+        assertEquals(NovaAlign.Center, image.align)
+        val tail = blocks[2] as NovaBlock.Paragraph
+        assertEquals(NovaAlign.Start, tail.align)
+        assertEquals("tail", tail.inlines.novaPlainText())
+    }
+
+    @Test
+    fun `prose after a single-line tilde span stays outside the centre`() {
+        val blocks = NovaMarkdown.parse("~~~centred~~~ tail")
+
+        assertEquals(2, blocks.size)
+        assertEquals(NovaAlign.Center, blocks[0].align)
+        assertEquals(
+            "centred",
+            (blocks[0] as NovaBlock.Paragraph).inlines.novaPlainText()
+        )
+        assertEquals(NovaAlign.Start, blocks[1].align)
+        assertEquals(
+            "tail",
+            (blocks[1] as NovaBlock.Paragraph).inlines.novaPlainText().trim()
+        )
+    }
+
+    @Test
+    fun `a bio gif centre span whose closer rides the image line renders no tildes`() {
+        val url = "https://media.tenor.com/giU9QtwVZg4AAAAM/anime-fran.gif"
+        val blocks = NovaMarkdown.parse("llo\n~~~<u>hi</u>\nimg($url)~~~\nbye")
+
+        assertEquals(4, blocks.size)
+        assertEquals(NovaAlign.Start, blocks[0].align)
+        assertEquals(NovaAlign.Center, blocks[1].align)
+        val image = blocks[2] as NovaBlock.Image
+        assertEquals(url, image.url)
+        assertEquals(NovaAlign.Center, image.align)
+        assertEquals(NovaAlign.Start, blocks[3].align)
+        val text = blocks.joinToString("\n") { block ->
+            when (block) {
+                is NovaBlock.Paragraph -> block.inlines.novaPlainText()
+                is NovaBlock.Image -> block.url
+                else -> ""
+            }
+        }
+        assertFalse("the centre markers must not survive as text", text.contains("~~~"))
     }
 
     @Test
