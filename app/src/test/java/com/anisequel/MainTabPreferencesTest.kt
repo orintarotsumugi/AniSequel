@@ -78,6 +78,9 @@ class MainTabPreferencesTest {
     @Test
     fun `top bar shortcuts and tabs change independently`() = runTest {
         val preferences = preferences()
+        // Search now ships on, so the tab is turned off first to prove a
+        // shortcut does not bring it back; the tier tab is already off.
+        preferences.setSearchTab(false)
 
         preferences.setSearchTopBar(true)
         preferences.setTierTopBar(true)
