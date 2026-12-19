@@ -137,6 +137,26 @@ class NovaMarkdownSecurityTest {
         assertTrue(svg.none { it is NovaInline.Image })
     }
 
+    @Test
+    fun `a bare data image line becomes a block image and svg is still refused`() {
+        val gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
+        val parsed = NovaMarkdown.parse(gif).single()
+        assertEquals(NovaBlock.Image(url = gif), parsed)
+
+        val apng = "data:image/apng;base64,AAAA"
+        assertEquals(
+            "APNG data URIs are raster and renderable",
+            NovaBlock.Image(url = apng),
+            NovaMarkdown.parse(apng).single()
+        )
+
+        val svg = "data:image/svg+xml;base64,AAAA"
+        assertTrue(
+            "an SVG data URI must not become a block image",
+            NovaMarkdown.parse(svg).none { it is NovaBlock.Image }
+        )
+    }
+
     // ---- URL safety and spoilers: HTML -----------------------------------------
 
     @Test

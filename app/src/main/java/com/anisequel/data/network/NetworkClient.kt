@@ -260,6 +260,15 @@ object NetworkClient {
                     // or aliased its error painter to the placeholder - a permanent
                     // grey box that reads as "still loading", not "forbidden".
                     .addInterceptor(ImageUserAgentInterceptor)
+                    // GIF-provider media requests go through this separate image
+                    // client (no AniList credentials), and a redirect on any
+                    // provider's media host must not escape that provider's
+                    // documented hosts. This is a *network* interceptor because
+                    // OkHttp follows a 3xx inside the call chain before application
+                    // interceptors see it - only the network layer sees each
+                    // redirect response in time to stop it. Other hosts pass
+                    // through untouched.
+                    .addNetworkInterceptor(GifMediaSafetyInterceptor)
                     .build()
             }
             // No OkHttp response cache here on purpose. Coil's disk cache is

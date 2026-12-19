@@ -1,5 +1,6 @@
 package com.anisequel
 
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.anisequel.data.repository.MainTabPreferences
@@ -27,7 +28,12 @@ import org.robolectric.annotation.Config
  * is the app's most contended strip of screen.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+// A plain Application, not AniSequelApplication: its onCreate starts
+// StartupWarmup, which runs migrateSearchDefaults() on a background coroutine
+// against this same DataStore. In a test that writes and resets those keys,
+// that launch migration can land after @Before reset and turn Search back on
+// under an assertion, which is a flaky failure with no production bug behind it.
+@Config(sdk = [34], application = Application::class)
 class MainTabPreferencesTest {
 
     private fun preferences(): MainTabPreferences =

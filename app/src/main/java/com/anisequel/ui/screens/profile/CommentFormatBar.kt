@@ -109,6 +109,12 @@ internal fun ComposerBottomBar(
      * 1000" - a counter that disagreed with the button that refused the post.
      */
     maxLength: Int = ContentLimits.REPLY_MAX,
+    /**
+     * Optional override for the counter line. Dantotsu builds it from its own
+     * pure helper so the sheet and the limit share one testable string; the
+     * activity and message composers keep the default.
+     */
+    counterLabel: String? = null,
     minLength: Int = ContentLimits.REPLY_MIN,
     /**
      * What is being written, for the refusal sentence: "A comment needs at least…".
@@ -232,14 +238,14 @@ internal fun ComposerBottomBar(
                     label = "Bold",
                     tag = "comment_format_bold",
                     enabled = !isBusy,
-                    onClick = { onEdit(wrap(draft, "**")) }
+                    onClick = { onEdit(formatEdit(TextFormat.Bold, draft.text, draft.selection.start, draft.selection.end)) }
                 )
                 FormatAction(
                     icon = AppVectorIcons.TextItalic,
                     label = "Italic",
                     tag = "comment_format_italic",
                     enabled = !isBusy,
-                    onClick = { onEdit(wrap(draft, "*")) }
+                    onClick = { onEdit(formatEdit(TextFormat.Italic, draft.text, draft.selection.start, draft.selection.end)) }
                 )
                 // No Underline. The bar drew one and it wrote `<u>…</u>`, which is not
                 // markup AniList renders: `__text__` is bold there and `<u>` is stripped
@@ -253,21 +259,21 @@ internal fun ComposerBottomBar(
                     label = "Strikethrough",
                     tag = "comment_format_strike",
                     enabled = !isBusy,
-                    onClick = { onEdit(wrap(draft, "~~")) }
+                    onClick = { onEdit(formatEdit(TextFormat.Strikethrough, draft.text, draft.selection.start, draft.selection.end)) }
                 )
                 FormatAction(
                     icon = AppVectorIcons.TextSpoiler,
                     label = "Spoiler",
                     tag = "comment_format_spoiler",
                     enabled = !isBusy,
-                    onClick = { onEdit(wrap(draft, "~!", "!~")) }
+                    onClick = { onEdit(formatEdit(TextFormat.Spoiler, draft.text, draft.selection.start, draft.selection.end)) }
                 )
                 FormatAction(
                     icon = AppVectorIcons.TextCode,
                     label = "Code",
                     tag = "comment_format_code",
                     enabled = !isBusy,
-                    onClick = { onEdit(wrap(draft, "`")) }
+                    onClick = { onEdit(formatEdit(TextFormat.Code, draft.text, draft.selection.start, draft.selection.end)) }
                 )
                 BarDivider()
                 FormatAction(
@@ -275,21 +281,21 @@ internal fun ComposerBottomBar(
                     label = "Heading",
                     tag = "comment_format_header",
                     enabled = !isBusy,
-                    onClick = { onEdit(prefix(draft, "# ")) }
+                    onClick = { onEdit(formatEdit(TextFormat.Header, draft.text, draft.selection.start, draft.selection.end)) }
                 )
                 FormatAction(
                     icon = AppVectorIcons.TextQuote,
                     label = "Block quote",
                     tag = "comment_format_quote",
                     enabled = !isBusy,
-                    onClick = { onEdit(prefix(draft, "> ")) }
+                    onClick = { onEdit(formatEdit(TextFormat.Quote, draft.text, draft.selection.start, draft.selection.end)) }
                 )
                 FormatAction(
                     icon = AppVectorIcons.List,
                     label = "Bulleted list",
                     tag = "comment_format_list",
                     enabled = !isBusy,
-                    onClick = { onEdit(prefix(draft, "- ")) }
+                    onClick = { onEdit(formatEdit(TextFormat.BulletList, draft.text, draft.selection.start, draft.selection.end)) }
                 )
                 FormatAction(
                     icon = AppVectorIcons.TextCentered,
@@ -297,22 +303,14 @@ internal fun ComposerBottomBar(
                     tag = "comment_format_center",
                     enabled = !isBusy,
                     onClick = {
-                        val chosen = draft.text.substring(
-                            minOf(draft.selection.start, draft.selection.end).coerceIn(0, draft.text.length),
-                            maxOf(draft.selection.start, draft.selection.end).coerceIn(0, draft.text.length)
+                        onEdit(
+                            formatEdit(
+                                TextFormat.Centre,
+                                draft.text,
+                                draft.selection.start,
+                                draft.selection.end
+                            )
                         )
-                        if (chosen.isBlank()) {
-                            // Empty markers, caret between them: pressing Centre and
-                            // then typing is the order a reader means.
-                            onInsertBlock("~~~\n\n~~~")
-                        } else {
-                            // A centred span is its own block on both sides, so the
-                            // fences go on lines of their own rather than around the
-                            // words - `~~~text~~~` on one line centres that line, but
-                            // only until the next paragraph, which is not what a
-                            // multi-line selection means.
-                            onEdit(wrap(draft, "~~~\n", "\n~~~"))
-                        }
                     }
                 )
                 BarDivider()
@@ -350,7 +348,7 @@ internal fun ComposerBottomBar(
                 // number because the field clips with `ContentLimits`. An embedded
                 // URL counts against it, which is why a long host address is worth
                 // seeing before the post is refused rather than after.
-                text = "${draft.text.length} / $maxLength",
+                text = counterLabel ?: "${draft.text.length} / $maxLength",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -409,13 +407,6 @@ private fun NoteLine(text: String, color: Color, tag: String?) {
             .then(tag?.let { Modifier.testTag(it) } ?: Modifier)
     )
 }
-
-/** The bar's two selection shortcuts, so seventeen controls do not repeat the clamp. */
-private fun wrap(draft: TextFieldValue, prefix: String, suffix: String = prefix): DraftEdit =
-    wrapSelection(draft.text, draft.selection.start, draft.selection.end, prefix, suffix)
-
-private fun prefix(draft: TextFieldValue, marker: String): DraftEdit =
-    prefixLines(draft.text, draft.selection.start, draft.selection.end, marker)
 
 /** The hairline between two control groups. */
 @Composable

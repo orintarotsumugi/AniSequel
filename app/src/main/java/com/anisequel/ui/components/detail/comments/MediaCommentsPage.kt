@@ -132,7 +132,14 @@ internal fun MediaCommentsPage(
     CommentsPaginationEffect(listState = listState, state = state, onLoadMore = store::loadMore)
 
     fun submitDraft() {
+        // A double tap on Save/Post launched two submits before recomposition
+        // disabled the button - and the second one raced the first request.
+        // The store's own isPosting guard is the backstop; checking it before
+        // launching (and again once the coroutine starts) stops the duplicate
+        // coroutine at the source.
+        if (store.state.value.isPosting) return
         scope.launch {
+            if (store.state.value.isPosting) return@launch
             // The saved ids, not the resolved comments: submitting against an
             // id whose comment has since left the loaded nodes must still be
             // an edit attempt (which fails honestly and keeps the draft),

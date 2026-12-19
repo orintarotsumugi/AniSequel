@@ -398,6 +398,32 @@ internal fun PhotoEmbedCommands(
 }
 
 /**
+ * The same rows, for a composer whose panes are an enum rather than an Int.
+ *
+ * The Dantotsu composer keeps its pane in the pure state holder; this overload
+ * translates its "is the write pane showing?" boolean onto the shared helper
+ * without exposing the legacy pane constants across files.
+ */
+@Composable
+internal fun PhotoEmbedCommands(
+    onWritePane: Boolean,
+    draftText: String,
+    photo: PhotoAttachment,
+    style: EmbedStyle,
+    onStyleChange: (EmbedStyle) -> Unit,
+    onRestyle: (String, EmbedStyle) -> Unit
+) {
+    PhotoEmbedCommands(
+        pane = if (onWritePane) PANE_WRITE else PANE_PREVIEW,
+        draftText = draftText,
+        photo = photo,
+        style = style,
+        onStyleChange = onStyleChange,
+        onRestyle = onRestyle
+    )
+}
+
+/**
  * The insert dialog, with the draft's selection read as the span to replace.
  *
  * A host of its own rather than an `?.let` in the composer: the dialog is a window

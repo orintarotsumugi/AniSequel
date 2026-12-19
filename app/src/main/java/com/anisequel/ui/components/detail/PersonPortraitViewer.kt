@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -43,9 +44,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.components.gifMediaCachePolicy
 import com.anisequel.ui.theme.DialogImmersiveEffect
 import com.anisequel.ui.theme.LocalImmersiveMode
 
@@ -95,6 +98,16 @@ internal fun PersonPortraitViewer(
     var chromeShown by remember(url) { mutableStateOf(true) }
     val zoomScope = rememberCoroutineScope()
     val immersive = LocalImmersiveMode.current
+    val context = LocalContext.current
+    // Full-screen is still a provider media render: opening a bio GIF here must
+    // not put it into the durable Coil disk cache, so it follows the same
+    // no-disk-cache policy as the inline picture and comment embeds.
+    val portraitModel = remember(context, url) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .gifMediaCachePolicy(url)
+            .build()
+    }
 
     LaunchedEffect(fill) { zoom.reset() }
 
@@ -138,7 +151,7 @@ internal fun PersonPortraitViewer(
             )
 
             AsyncImage(
-                model = url,
+                model = portraitModel,
                 contentDescription = name,
                 contentScale = if (fill) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier

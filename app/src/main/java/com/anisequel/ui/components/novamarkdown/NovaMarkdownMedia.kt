@@ -64,7 +64,9 @@ import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.components.gifMediaCachePolicy
 import com.anisequel.ui.components.openExternalUrlOrCopy
+import com.anisequel.ui.components.detail.PersonPortraitViewer
 
 @Composable
 internal fun NovaImageBlock(image: NovaBlock.Image) {
@@ -322,6 +324,7 @@ private fun NovaImageContentMeasured(
             // An extensionless raster probe already downloaded these bytes;
             // Coil still does the decoding, animation and drawing as usual.
             .data(rasterBytes ?: url)
+            .gifMediaCachePolicy(url)
             // A slow CDN should fade the artwork in rather than pop it over the
             // placeholder; this adds no extra request.
             .crossfade(true)
@@ -336,6 +339,19 @@ private fun NovaImageContentMeasured(
                 }
             }
             .build()
+    }
+
+    // Tapping an unlinked picture opens the app's existing full-screen image
+    // viewer rather than handing the URL to a browser. A linked image still opens
+    // the link the author gave it; the viewer always receives the original image
+    // URL, never a downsampled or thumbnail copy.
+    var showViewer by remember(url) { mutableStateOf(false) }
+    if (showViewer) {
+        PersonPortraitViewer(
+            url = url,
+            name = alt,
+            onDismiss = { showViewer = false }
+        )
     }
 
     val fillsBox = block || novaImageWidthPercent(width) != null
@@ -354,7 +370,11 @@ private fun NovaImageContentMeasured(
             .animateContentSize(animationSpec = ExpressiveMotion.FastSpatialSize)
             .bouncyPress(interactionSource = interactionSource)
             .clickable(interactionSource = interactionSource) {
-                openExternalUrlOrCopy(context, tapUrl)
+                if (tapUrl == url) {
+                    showViewer = true
+                } else {
+                    openExternalUrlOrCopy(context, tapUrl)
+                }
             },
         contentAlignment = Alignment.Center
     ) {
