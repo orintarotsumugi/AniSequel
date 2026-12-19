@@ -4,6 +4,14 @@
       "version": "3.3.2",
       "entries": [
         {
+          "title": "Search is available out of the box",
+          "detail": "Anime search, manga search, the Search tab and its top-bar shortcut now ship on for every player. A one-time migration repairs installs where the first-run setup saved the old off default without the reader choosing it, and the switches still turn any of them off afterwards."
+        },
+        {
+          "title": "First-run setup matches the app",
+          "detail": "Onboarding now shows the anime and manga search switches independently of the Search tab toggle, names the real Settings pages (Poster art under Interface, and Device Manager for backup and restore), and uses copy that matches the Search switch labels and the Save setup button."
+        },
+        {
           "title": "Cover seeds keep their true hue",
           "detail": "Cover colour extraction now averages its winning region in HCT with a circular hue mean instead of raw RGB channels, so gradients and two-tone artwork stop drifting toward a desaturated neighbouring hue."
         },

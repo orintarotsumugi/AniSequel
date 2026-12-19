@@ -207,7 +207,7 @@ internal fun SetupStepChoices(
             icon = AppVectorIcons.SectionAppearance,
             subtitle = "Sample covers in the real card frame. The art source applies " +
                 "to your real posters - these stand-ins are tinted samples, chosen " +
-                "the same either way. Change it later in Settings > Interface > Card design."
+                "the same either way. Change it later in Settings > Interface > Poster art."
         ) {
             SetupPosterPreview(draft)
             Spacer(modifier = Modifier.height(12.dp))
@@ -377,8 +377,9 @@ internal fun SetupStepChoices(
         8 -> SectionCard(
             title = "Bar shortcuts",
             icon = AppVectorIcons.Search,
-            subtitle = "Each switch adds its page to the bottom bar and its shortcut " +
-                "to the top bar - the phone below shows both."
+            subtitle = "Search and Tiers add their page to the bottom bar and their " +
+                "shortcut to the top bar; the bell sits in the top bar. The phone below " +
+                "shows both."
         ) {
             SetupShortcutPreview(draft)
             Spacer(modifier = Modifier.height(12.dp))
@@ -397,29 +398,28 @@ internal fun SetupStepChoices(
                 onCheckedChange = { onDraftChange(draft.copy(tiersShortcut = it)) },
                 modifier = Modifier.testTag("onboarding_tiers_shortcut")
             )
-            if (draft.searchShortcut) {
-                Spacer(modifier = Modifier.height(8.dp))
-                SwitchRow(
-                    title = "Search answers with anime",
-                    subtitle = "Let catalogue search include anime results.",
-                    checked = draft.searchAnimeEnabled,
-                    onCheckedChange = {
-                        onDraftChange(draft.copy(searchAnimeEnabled = it))
-                    },
-                    modifier = Modifier.testTag("onboarding_search_anime")
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                SwitchRow(
-                    title = "Search answers with manga",
-                    subtitle = "Let catalogue search include manga results. " +
-                        "Both off hides the Search tab, as in Settings.",
-                    checked = draft.searchMangaEnabled,
-                    onCheckedChange = {
-                        onDraftChange(draft.copy(searchMangaEnabled = it))
-                    },
-                    modifier = Modifier.testTag("onboarding_search_manga")
-                )
-            }
+            Spacer(modifier = Modifier.height(8.dp))
+            SwitchRow(
+                title = "Anime search",
+                subtitle = "Let the Search page include anime results.",
+                checked = draft.searchAnimeEnabled,
+                onCheckedChange = {
+                    onDraftChange(draft.copy(searchAnimeEnabled = it))
+                },
+                modifier = Modifier.testTag("onboarding_search_anime")
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            SwitchRow(
+                title = "Manga search",
+                subtitle = "Let the Search page include manga results. " +
+                    "Turning both halves off hides the Search tab and its shortcut, " +
+                    "as in Settings.",
+                checked = draft.searchMangaEnabled,
+                onCheckedChange = {
+                    onDraftChange(draft.copy(searchMangaEnabled = it))
+                },
+                modifier = Modifier.testTag("onboarding_search_manga")
+            )
             Spacer(modifier = Modifier.height(8.dp))
             SwitchRow(
                 title = "Notification bell",

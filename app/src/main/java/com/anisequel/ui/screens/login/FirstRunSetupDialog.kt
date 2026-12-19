@@ -266,16 +266,16 @@ internal val SETUP_STEPS = listOf(
     ),
     SetupStep(
         label = "Shortcuts",
-        title = "The two extra pages",
-        subtitle = "The bar below adds the catalogue search and tier lists as you switch " +
-            "them on, or keeps it to Home, Library and Profile.",
+        title = "Set up your bars",
+        subtitle = "The phone below follows your switches for the bottom bar and top-bar " +
+            "shortcuts. Search is on out of the box; turn anything off you do not need.",
         icon = AppVectorIcons.Search
     ),
     SetupStep(
         label = "Backup",
         title = "Keep your setup safe",
         subtitle = "Save the parts of AniSequel you want to keep, or restore a backup " +
-            "you made before. You can do this again from Device management.",
+            "you made before. You can do this again from Settings > Device Manager.",
         icon = AppVectorIcons.Restore
     )
 )
@@ -435,7 +435,7 @@ internal fun FirstRunSetupDialog(
                 // draft intact, and a retry rewrites the same values.
                 Log.w("FirstRunSetup", "Saving setup choices failed", error)
                 finishing = false
-                saveError = "Couldn't save your setup. Tap Save again."
+                saveError = "Couldn't save your setup. Tap Save setup again."
             }
         }
     }

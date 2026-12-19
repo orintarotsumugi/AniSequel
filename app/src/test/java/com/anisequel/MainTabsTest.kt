@@ -138,7 +138,7 @@ class MainTabsTest {
 
     @Test
     fun `the bar reads Home, Library, Tiers, Profile, once each`() {
-        val tabs = enabledMainTabs(tierListTab = true)
+        val tabs = enabledMainTabs(tierListTab = true, searchTab = false)
         val destinations = mainTabDestinations(
             tabs = tabs,
             profileAvatarUrl = null
@@ -211,19 +211,25 @@ class MainTabsTest {
     }
 
     @Test
-    fun `the search tab is off unless it is asked for`() {
-        assertEquals(
-            "off by default, like the tier tab: the bar is the app's most " +
-                "contended strip of screen",
-            listOf(MainTab.HOME, MainTab.LIBRARY),
-            enabledMainTabs(tierListTab = false).take(2)
+    fun `the search tab is on by default`() {
+        assertTrue(
+            "Search ships on so every reader can find the feature; the tier list " +
+                "stays off because the Library and profile are two other doors into it",
+            com.anisequel.data.repository.MainTabPreferences.DEFAULT_SEARCH_TAB
         )
-        assertFalse(enabledMainTabs(tierListTab = false).contains(MainTab.SEARCH))
+        assertEquals(
+            listOf(MainTab.HOME, MainTab.LIBRARY, MainTab.SEARCH),
+            enabledMainTabs(tierListTab = false).take(3)
+        )
+        assertFalse(
+            "turning the tab off still removes it from the bar",
+            enabledMainTabs(tierListTab = false, searchTab = false).contains(MainTab.SEARCH)
+        )
     }
 
     @Test
     fun `turning the tier tab off removes one slot and nothing else`() {
-        val tabs = enabledMainTabs(tierListTab = false)
+        val tabs = enabledMainTabs(tierListTab = false, searchTab = false)
 
         assertEquals(listOf(MainTab.HOME, MainTab.LIBRARY, MainTab.PROFILE), tabs)
         assertEquals(
@@ -247,8 +253,13 @@ class MainTabsTest {
         assertEquals(
             "the order is the enum's order, and the tier list was asked for " +
                 "between Library and Profile",
-            listOf(MainTab.HOME, MainTab.LIBRARY, MainTab.TIERS, MainTab.PROFILE),
+            listOf(MainTab.HOME, MainTab.LIBRARY, MainTab.SEARCH, MainTab.TIERS, MainTab.PROFILE),
             tabs
+        )
+        assertEquals(
+            "with Search off, Tiers still sits between Library and Profile",
+            listOf(MainTab.HOME, MainTab.LIBRARY, MainTab.TIERS, MainTab.PROFILE),
+            enabledMainTabs(tierListTab = true, searchTab = false)
         )
     }
 
