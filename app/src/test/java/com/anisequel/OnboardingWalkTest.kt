@@ -129,6 +129,25 @@ class OnboardingWalkTest {
     }
 
     @Test
+    fun `setup points at real Settings pages and always shows both search halves`() {
+        val pages = source(PAGES)
+        val dialog = source(DIALOG)
+        assertFalse(
+            "the poster page moved out of the retired Card design shelf",
+            pages.contains("Interface > Card design")
+        )
+        assertTrue(
+            "the backup page must name the Device Manager page it actually lives on",
+            dialog.contains("Settings > Device Manager")
+        )
+        assertFalse(
+            "the anime and manga switches must stay visible even when the Search tab is off",
+            pages.contains("if (draft.searchShortcut) {")
+        )
+        assertTrue(pages.contains("onboarding_search_anime") && pages.contains("onboarding_search_manga"))
+    }
+
+    @Test
     fun `page transitions are directional and snap under the draft Instant style`() {
         val walk = source(WALK)
         assertTrue(
@@ -159,6 +178,8 @@ class OnboardingWalkTest {
     private companion object {
         const val DIALOG =
             "app/src/main/java/com/anisequel/ui/screens/login/FirstRunSetupDialog.kt"
+        const val PAGES =
+            "app/src/main/java/com/anisequel/ui/screens/login/FirstRunSetupPages.kt"
         const val PREVIEWS =
             "app/src/main/java/com/anisequel/ui/screens/login/FirstRunSetupPreviews.kt"
         const val WALK =

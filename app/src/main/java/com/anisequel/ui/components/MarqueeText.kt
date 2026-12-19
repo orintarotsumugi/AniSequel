@@ -5,10 +5,17 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,10 +71,29 @@ fun MarqueeText(
     textAlign: TextAlign? = null,
     motion: TitleMotion = LocalTitleMotion.current,
 ) {
-    if (!motion.animates) {
+    // A marquee is an indefinite loop, so it obeys the same two gates as every
+    // other indefinite animation in the app: the window must be resumed and the
+    // row must be inside the viewport. Behind the background or scrolled away
+    // the static branch draws the same title, with no clock allocated.
+    val resumed = rememberIsResumed()
+    val hostView = LocalView.current
+    var visibleInWindow by remember { mutableStateOf(false) }
+    val visibilityModifier = Modifier.onGloballyPositioned { coordinates ->
+        if (!coordinates.isAttached || hostView.width <= 0 || hostView.height <= 0) {
+            return@onGloballyPositioned
+        }
+        val bounds = coordinates.boundsInWindow()
+        val visible = bounds.right > 0f &&
+            bounds.left < hostView.width &&
+            bounds.bottom > 0f &&
+            bounds.top < hostView.height
+        if (visibleInWindow != visible) visibleInWindow = visible
+    }
+
+    if (!motion.animates || !resumed || !visibleInWindow) {
         Text(
             text = text,
-            modifier = modifier,
+            modifier = modifier.then(visibilityModifier),
             color = color,
             style = style,
             fontWeight = fontWeight,
@@ -81,6 +107,7 @@ fun MarqueeText(
     Text(
         text = text,
         modifier = modifier
+            .then(visibilityModifier)
             // `softWrap = false` plus `TextOverflow.Visible` is what lets the
             // marquee measure the line at its full width instead of ellipsizing
             // it - and it also let the travelling text paint past the row that

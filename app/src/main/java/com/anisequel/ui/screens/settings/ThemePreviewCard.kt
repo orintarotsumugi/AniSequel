@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -53,13 +54,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.ThemeSettings
+import com.anisequel.domain.color.Contrast
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.theme.AniSequelTheme
-import com.anisequel.ui.theme.LocalAppDarkTheme
 import com.anisequel.ui.theme.StatusColors
 import com.anisequel.ui.theme.ThemePalette
 
@@ -126,6 +127,18 @@ fun ThemePreviewCard(
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
+    // The band is a gradient, so its ink and scrim have to be chosen from the
+    // stops it actually draws. Keying a flat scrim to the mode assumed the dark
+    // scheme's stops were dark, but they are tone-80 pastels - white text over a
+    // 16% black scrim fell under AA across the middle of the band. This measures
+    // both inks against every stop and picks the lightest scrim that clears AA.
+    val bandTreatment = remember(primary, secondary, tertiary) {
+        Contrast.overlayFor(
+            listOf(primary.toArgb(), secondary.toArgb(), tertiary.toArgb())
+        )
+    }
+    val bandInk = Color(bandTreatment.ink)
+    val bandScrim = Color(bandTreatment.scrim)
 
     Surface(
         modifier = modifier
@@ -140,8 +153,9 @@ fun ThemePreviewCard(
     ) {
         Column {
             // Hero band: the scheme's own key colours as a gradient, so the
-            // preview is also a swatch of the active source. The scrim keeps
-            // white text readable on every palette, light or dark.
+            // preview is also a swatch of the active source. The ink and scrim
+            // are measured from all three stops, so the label clears AA whatever
+            // the scheme's mode or hue.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -156,16 +170,7 @@ fun ThemePreviewCard(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        // The scrim is keyed to the resolved mode, not a flat
-                        // 0.16: in a light scheme the tertiary stop is a pale
-                        // pastel, and white title/body text over it at 0.16
-                        // measured well under readable contrast. The dark
-                        // scheme keeps the lighter touch it never needed more of.
-                        .background(
-                            Color.Black.copy(
-                                alpha = if (LocalAppDarkTheme.current) 0.16f else 0.34f
-                            )
-                        )
+                        .background(bandScrim.copy(alpha = bandTreatment.scrimAlpha))
                 )
                 Row(
                     modifier = Modifier
@@ -179,28 +184,34 @@ fun ThemePreviewCard(
                                 modifier = Modifier
                                     .size(10.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White)
+                                    .background(bandInk)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Live theme preview",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = bandInk
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Your accent, as the whole app renders it.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.92f)
+                            // Full-strength ink, not an alpha: the treatment was
+                            // measured at this opacity, and dimming the caption
+                            // would drop it under the floor it just cleared.
+                            color = bandInk
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(percent = 50),
-                        color = Color.White.copy(alpha = 0.22f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                        // The scrim colour sits behind the label and moves it
+                        // away from the ink, so the pill stays legible over any
+                        // stop of the gradient.
+                        color = bandScrim.copy(alpha = 0.30f),
+                        border = BorderStroke(1.dp, bandInk.copy(alpha = 0.35f)),
                         // Capped so a long source name cannot leave the title
                         // column beside it with no width; the label ellipsizes
                         // instead, and the title still gets the row.
@@ -210,7 +221,7 @@ fun ThemePreviewCard(
                             text = activePaletteName,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            color = bandInk,
                             // A retained cover colour makes this label long
                             // ("Anime, kept (#1A2B3C)"). Capped rather than
                             // allowed to squeeze the title beside it off the row.

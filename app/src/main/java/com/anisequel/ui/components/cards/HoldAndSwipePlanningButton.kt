@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -254,7 +255,7 @@ private fun ActiveQuickAddPlanningButton(
     // same problem, and the `> 0.05f` branch went with it: a branch on the fraction
     // is a composition read by definition.
 
-    val buttonScale by animateFloatAsState(
+    val buttonScale: State<Float> = animateFloatAsState(
         targetValue = if (isHolding) 0.97f else 1f,
         // The In/Out pair every other control uses (`ExpressiveControls.kt`), rather
         // than the symmetric spring: press-in and release as different gestures is the
@@ -329,8 +330,8 @@ private fun ActiveQuickAddPlanningButton(
                 .weight(1f)
                 .height(44.dp)
                 .graphicsLayer {
-                    scaleX = buttonScale
-                    scaleY = buttonScale
+                    scaleX = buttonScale.value
+                    scaleY = buttonScale.value
                     // The hold's outline, set on the layer instead of with
                     // `Modifier.clip`: a clip takes a `Shape` value, so the fraction
                     // had to be read in composition and the button was rebuilt on

@@ -35,7 +35,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.graphics.shapes.Morph
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -122,6 +125,20 @@ fun RefreshAnimationRenderer(
     // short-circuit lets it through changes the composition shape between
     // refreshes. The gate is a value, never a conditional call.
     val resumed = rememberIsResumed()
+    val hostView = LocalView.current
+    var visibleInWindow by remember { mutableStateOf(false) }
+    val visibilityModifier = Modifier.onGloballyPositioned { coordinates ->
+        if (!coordinates.isAttached || hostView.width <= 0 || hostView.height <= 0) {
+            return@onGloballyPositioned
+        }
+        val bounds = coordinates.boundsInWindow()
+        val visible = bounds.right > 0f &&
+            bounds.left < hostView.width &&
+            bounds.bottom > 0f &&
+            bounds.top < hostView.height
+        if (visibleInWindow != visible) visibleInWindow = visible
+    }
+    val visibleModifier = modifier.then(visibilityModifier)
     if (stillPose != null) {
         // Every still caller - the picker's chips - comes here first,
         // including the custom-GIF chip.
@@ -138,7 +155,7 @@ fun RefreshAnimationRenderer(
             progress = { stillPose },
             refreshing = { false },
             clock = StillClock,
-            modifier = modifier,
+            modifier = visibleModifier,
             stillPose = stillPose
         )
         return
@@ -152,7 +169,7 @@ fun RefreshAnimationRenderer(
         when {
             selection == null -> {
                 ReportCustomRefreshGifLoadState(RefreshGifLoadState.NO_SELECTION, onCustomGifLoadState)
-                StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
+                StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, visibleModifier)
             }
             !customGifPlaybackEnabled || !shouldPlayCustomGif(
                 selection = selection,
@@ -160,14 +177,14 @@ fun RefreshAnimationRenderer(
                 instantMotion = ExpressiveMotion.speed == MotionStyle.INSTANT
             ) -> {
                 ReportCustomRefreshGifLoadState(RefreshGifLoadState.PAUSED, onCustomGifLoadState)
-                StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, modifier)
+                StaticRefreshFigure(RefreshAnimationStyle.MORPH, progress, refreshing, visibleModifier)
             }
             else -> CustomRefreshGifFigure(
                 selection = selection,
                 userScale = customGifScale ?: config.scale,
                 progress = progress,
                 refreshing = refreshing,
-                modifier = modifier,
+                modifier = visibleModifier,
                 retryKey = customGifRetryKey,
                 onLoadState = onCustomGifLoadState
             )
@@ -176,11 +193,12 @@ fun RefreshAnimationRenderer(
     }
     val animated = refreshing() &&
         ExpressiveMotion.speed != MotionStyle.INSTANT &&
-        resumed
+        resumed &&
+        visibleInWindow
     if (animated) {
-        AnimatedRefreshFigure(style, progress, refreshing, modifier)
+        AnimatedRefreshFigure(style, progress, refreshing, visibleModifier)
     } else {
-        StaticRefreshFigure(style, progress, refreshing, modifier)
+        StaticRefreshFigure(style, progress, refreshing, visibleModifier)
     }
 }
 

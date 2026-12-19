@@ -826,6 +826,248 @@ class AnimationDisciplineTest {
         )
     }
 
+    /**
+     * Press feedback must not build a composable per modifier.
+     *
+     * `Modifier.composed {}` is never skipped and allocates a composable scope at
+     * every call site, and `bouncyPress` is applied to two dozen controls including
+     * every row of the Home feed. The node form owns one Animatable and reads it
+     * through a State inside the layer block, so a press frame invalidates draw
+     * only - no composition and no layout.
+     */
+    @Test
+    fun `press modifiers are nodes that animate in the layer phase`() {
+        val press = ui("components/expressive/PressModifiers.kt")
+        assertFalse(
+            "Modifier.composed is back, so every press control allocates a composable",
+            press.contains("Modifier.composed")
+        )
+        assertTrue(
+            "the press modifiers must be ModifierNodeElements",
+            press.contains(": ModifierNodeElement<BouncyPressNode>()") &&
+                press.contains(": ModifierNodeElement<HoldGestureNode>()")
+        )
+        assertTrue(
+            "the node must own the layout layer read",
+            press.contains("LayoutModifierNode") &&
+                press.contains("PointerInputModifierNode") &&
+                press.contains("placeWithLayer(0, 0)") &&
+                press.contains("scaleState.value")
+        )
+        assertTrue(
+            "the fallback loop must release the press past touch slop, not on lift",
+            press.contains("touchSlop") && press.contains("pastSlop = true")
+        )
+    }
+
+    /**
+     * A spring read by a delegate in composition rebuilds the control every frame.
+     *
+     * These sites read their animated value in a `graphicsLayer`, a `drawBehind`
+     * or a progress lambda, which is the whole point of the layer. The delegated
+     * `by` form moved that read back into composition; they now hold the
+     * `State<Float>` and read `.value` at the draw/layout read site.
+     */
+    @Test
+    fun `layer-phase scale and rotation values are not delegated reads`() {
+        val files = listOf(
+            "components/expressive/ExpressiveControls.kt",
+            "components/expressive/ExpressiveNavigationBar.kt",
+            "components/cards/HoldAndSwipePlanningButton.kt",
+            "components/detail/info/FavouriteButton.kt",
+            "components/detail/info/NovaTrailerCard.kt",
+            "components/detail/info/WatchEntryRow.kt",
+            "poster/PosterExporterDialog.kt",
+            "screens/settings/DeviceManagementCard.kt",
+            "screens/profile/GifBrowser.kt",
+            "screens/tier/TierBoardScreen.kt",
+            "screens/tier/TierTray.kt"
+        )
+        val forbidden = listOf(
+            "val selectionScale by",
+            "val pressScale by",
+            "val holdScale by",
+            "val buttonScale by",
+            "val playScale by",
+            "val checkScale by",
+            "val rotation by",
+            "val staleAlpha by",
+            "val trayPresence by",
+            "val posterAlpha by",
+            "val disc by",
+            "val animatedCacheFraction by"
+        )
+        for (path in files) {
+            val code = ui(path)
+            for (pattern in forbidden) {
+                assertFalse(
+                    "$path reads $pattern in composition again",
+                    code.contains(pattern)
+                )
+            }
+        }
+        val favourite = ui("components/detail/info/FavouriteButton.kt")
+        assertTrue(
+            "the favourite disc must be drawn from its State",
+            favourite.contains("disc.value.coerceIn(0f, 1f)")
+        )
+        val controls = ui("components/expressive/ExpressiveControls.kt")
+        assertTrue(
+            "the segmented corners must be read inside the layer's shape",
+            controls.contains("cornerOuter.value") &&
+                controls.contains("cornerInner.value") &&
+                controls.contains("clip = true")
+        )
+    }
+
+    /**
+     * The root must not recompose on every frame of the bar-lift spring.
+     *
+     * `LocalMainBarLift` holds the animated `State` itself, so the provider hands
+     * over the state object without reading it. The old Float local pulled the
+     * value into the root's composition and recomposed the app shell once per
+     * frame of a lift change.
+     */
+    @Test
+    fun `the bar lift local carries state without reading it at the root`() {
+        val locals = ui("theme/LayoutLocals.kt")
+        assertTrue(
+            "LocalMainBarLift must carry State<Float>",
+            locals.contains("val LocalMainBarLift = compositionLocalOf<State<Float>>")
+        )
+        val nav = ui("navigation/AppNavigation.kt")
+        assertTrue(
+            "the root must keep the animated State and derive the clamp lazily",
+            nav.contains("val rawBarLift: State<Float> = animateFloatAsState(") &&
+                nav.contains("derivedStateOf { NavBarLift.clampAnimatedDp(rawBarLift.value) }") &&
+                nav.contains("LocalMainBarLift provides animatedBarLift")
+        )
+        for (path in listOf(
+            "navigation/MainTabs.kt",
+            "screens/profile/UserProfileScreen.kt",
+            "screens/dashboard/DashboardScreen.kt"
+        )) {
+            assertTrue(
+                "$path must read the lift State at its own read site",
+                ui(path).contains("LocalMainBarLift.current.value.dp")
+            )
+        }
+    }
+
+    /**
+     * Theme-role colour animations belong to the scheme transition, not to every
+     * control. A target built from `MaterialTheme.colorScheme` changes on every
+     * frame of a theme cross-fade, so an `animateColorAsState` on top of it can
+     * never settle; the scalar-progress helpers keep the endpoint live while
+     * animating a single 0..1 value.
+     */
+    @Test
+    fun `theme-role controls do not stack animateColorAsState on the scheme`() {
+        val allowed = setOf(
+            "theme/AnimatedColorScheme.kt",
+            "components/expressive/ExpressiveVisuals.kt",
+            "components/detail/info/ThemeSongPlayerDialog.kt",
+            "components/detail/info/NovaTrailerCard.kt"
+        )
+        val root = File(root, "app/src/main/java/com/anisequel/ui")
+        val offenders = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { it.relativeTo(root).invariantSeparatorsPath !in allowed }
+            .filter { codeOnly(it.readText()).contains("animateColorAsState(") }
+            .map { it.relativeTo(root).invariantSeparatorsPath }
+            .toList()
+        assertTrue(
+            "these files still animate theme roles with animateColorAsState: $offenders",
+            offenders.isEmpty()
+        )
+        val state = ui("components/expressive/StateColour.kt")
+        assertTrue(
+            "the scalar-progress helper must exist and be used by the colour helpers",
+            state.contains("internal fun rememberStateProgress(") &&
+                state.contains("animateFloatAsState(")
+        )
+    }
+
+    /**
+     * One-shot scenes and staggered entrances must wait for resume. A heart that
+     * finishes breaking behind a lock screen spends its only showing on nobody,
+     * and an Info card that plays its entrance while backgrounded arrives already
+     * settled - or worse, fires `onRepaired` into a paused screen.
+     */
+    @Test
+    fun `one-shot scenes and entrances wait for resume`() {
+        val heart = ui("components/HeartbreakScene.kt")
+        assertTrue(
+            "the heart scenes must gate on rememberIsResumed",
+            heart.contains("val resumed = rememberIsResumed()") &&
+                heart.contains("LaunchedEffect(resumed)") &&
+                heart.contains("if (!resumed) return@LaunchedEffect")
+        )
+        val info = ui("components/detail/info/InfoMotion.kt")
+        assertTrue(
+            "sectionReveal and rememberCountingUp must wait for resume",
+            info.contains("LaunchedEffect(entranceKey, resumed)") &&
+                info.contains("LaunchedEffect(entranceKey, target, animate, resumed)") &&
+                info.contains("if (!resumed) return@LaunchedEffect")
+        )
+    }
+
+    /**
+     * Indefinite loops and marquees must stop when their host cannot be seen.
+     *
+     * A shimmer or scroll ticker behind a paused activity or off screen keeps
+     * scheduling frames and burning battery. The loops gate on resumed plus
+     * in-window visibility, and the marquee falls back to a static clipped line.
+     */
+    @Test
+    fun `indefinite animations are gated on resume and window visibility`() {
+        val marquee = ui("components/MarqueeText.kt")
+        assertTrue(
+            "the marquee must gate on resumed and window visibility",
+            marquee.contains("rememberIsResumed()") &&
+                marquee.contains("visibleInWindow") &&
+                marquee.contains("boundsInWindow()")
+        )
+        val refresh = ui("components/refresh/RefreshAnimationRenderer.kt")
+        assertTrue(
+            "the refresh renderer must choose its static branch off screen",
+            refresh.contains("visibleInWindow") &&
+                refresh.contains("boundsInWindow()") &&
+                refresh.contains("resumed &&") &&
+                refresh.contains("visibleInWindow\n")
+        )
+        val slider = ui("components/expressive/WavyTrackSlider.kt")
+        assertTrue(
+            "the wavy slider must reuse its paths instead of rebuilding per frame",
+            slider.contains("inactiveWavePath") &&
+                slider.contains("activeWavePath") &&
+                slider.contains(".rewind()") &&
+                slider.contains("thumbScale.value")
+        )
+    }
+
+    /**
+     * The Motion card names its replay affordance and keeps the stage replay
+     * wired to the same counter as the chips.
+     */
+    @Test
+    fun `the motion card offers a named replay control`() {
+        val motion = ui("screens/settings/MotionSection.kt")
+        assertTrue(
+            "the Motion card needs a named replay button",
+            motion.contains("testTag = \"motion_replay_button\"") &&
+                motion.contains("onClick = { previewRun++ }")
+        )
+        val sample = motion.substringAfter("internal fun MotionSample")
+        assertTrue(
+            "the sample must still be gated and keep PressSpatialIn/Out",
+            sample.contains("rememberIsResumed") &&
+                sample.contains("if (!resumed)") &&
+                sample.contains("PressSpatialIn") &&
+                sample.contains("PressSpatialOut")
+        )
+    }
+
     private fun codeOnly(text: String): String =
         text.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
 

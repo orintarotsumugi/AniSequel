@@ -99,7 +99,7 @@ internal fun profileListPadding(contentPadding: PaddingValues = PaddingValues())
     val overBar = LocalMainBarOverProfile.current
     // The bar's own height plus the reader's lift. Both belong to the bar and both
     // are zero for a profile the bar does not float over.
-    val mainBar = if (overBar) MainBarClearance + LocalMainBarLift.current.dp else 0.dp
+    val mainBar = if (overBar) MainBarClearance + LocalMainBarLift.current.value.dp else 0.dp
     // Read from the device at draw time rather than assumed, for the reason
     // [MainBarClearance] gives: a gesture bar, a three-button bar and a cutout
     // are three different heights, and hardcoding the largest of them either

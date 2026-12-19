@@ -42,12 +42,13 @@ import kotlinx.coroutines.launch
  *
  * ## Why it is safe
  *
- * Every read here is a read: nothing is written, nothing is invalidated, and the
- * same DataStore instance serves the warm read and every collector afterwards -
- * so a warm value cannot disagree with the first emission a screen sees, and a
- * value that changes while the app runs still arrives through the flow. The
- * stored values are exposed as the *initial* values of the flows a screen
- * collects, not as replacements for them.
+ * Every read here is a read except the single one-time Search-default migration
+ * in [MainTabPreferences.migrateSearchDefaults]; nothing else is written or
+ * invalidated, and the same DataStore instance serves the warm read and every
+ * collector afterwards - so a warm value cannot disagree with the first emission
+ * a screen sees, and a value that changes while the app runs still arrives
+ * through the flow. The stored values are exposed as the *initial* values of the
+ * flows a screen collects, not as replacements for them.
  *
  * A failed read is not an error. [begin] is best-effort by construction: if a
  * warm read throws or never finishes, the property stays `null` and the screen
@@ -153,6 +154,18 @@ object StartupWarmup {
         // and a warm store answers a collector without touching the disk. One
         // flow per file is enough - DataStore caches the parsed file, so the
         // other keys in the same file come back from memory.
+        // The one write on the launch path: repair the Search tab and shortcut
+        // that the old first-run wizard saved as off. It is a single guarded
+        // DataStore edit, and it runs before the warm read below so the first
+        // frame already sees the new default.
+        scope.launch {
+            runCatching {
+                val mainTabPreferences = MainTabPreferences(app)
+                mainTabPreferences.migrateSearchDefaults()
+                mainTabPreferences.tierListTab.first()
+            }
+        }
+
         arrayOf<suspend () -> Unit>(
             { HiddenSequelsPreferences(app).hiddenIds.first() },
             { RefreshIntervalPreferences(app).interval.first() },
@@ -160,7 +173,6 @@ object StartupWarmup {
             { QuickAddPreferences(app).settings.first() },
             { JokePreferences(app).settings.first() },
             { LibraryPreferences(app).lastType.first() },
-            { MainTabPreferences(app).tierListTab.first() },
             { SeasonalPreferences(app).settings.first() },
             { MediaPreferences(app).settings.first() }
         ).forEach { read ->

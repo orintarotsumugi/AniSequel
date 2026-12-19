@@ -1,6 +1,5 @@
 package com.anisequel.ui.screens.tier
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -57,6 +56,7 @@ import com.anisequel.domain.tier.tierCaption
 import com.anisequel.domain.tier.tierLabelInk
 import com.anisequel.domain.tier.tierTileCornerRadius
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -141,18 +141,18 @@ internal fun TierRowStrip(
     // half outside the row.
     val compact = labelGutter < 44f
 
-    val fill by animateColorAsState(
-        targetValue = tierRowFill(row.colorArgb, highlighted),
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val fill = rememberStateColor(
+        active = highlighted,
+        whenInactive = tierRowFill(row.colorArgb, false),
+        whenActive = tierRowFill(row.colorArgb, true),
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "tier_row_fill"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (highlighted) {
-            tierColor
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val borderColor = rememberStateColor(
+        active = highlighted,
+        whenInactive = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        whenActive = tierColor,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "tier_row_border"
     )
     val borderWidth by animateDpAsState(

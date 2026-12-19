@@ -1,7 +1,6 @@
 package com.anisequel.ui.screens.notifications
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +19,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 
 /**
@@ -39,22 +39,18 @@ internal fun UnreadPill(unreadCount: Int) {
     // The container and the label used to jump between two schemes while the
     // text cross-faded. Animating the colours makes the pill feel like one
     // Material surface changing state rather than two views swapping places.
-    val pillColor by animateColorAsState(
-        targetValue = if (unreadCount > 0) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val pillColor = rememberStateColor(
+        active = unreadCount > 0,
+        whenInactive = MaterialTheme.colorScheme.surfaceContainerHigh,
+        whenActive = MaterialTheme.colorScheme.primary,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "unread_pill_container"
     )
-    val labelColor by animateColorAsState(
-        targetValue = if (unreadCount > 0) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val labelColor = rememberStateColor(
+        active = unreadCount > 0,
+        whenInactive = MaterialTheme.colorScheme.onSurfaceVariant,
+        whenActive = MaterialTheme.colorScheme.onPrimary,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "unread_pill_label"
     )
     Surface(

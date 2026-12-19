@@ -56,6 +56,7 @@ class MainTabPreferences(private val context: Context) {
         val SEARCH_TOP_BAR = booleanPreferencesKey("search_top_bar")
         val TIER_TOP_BAR = booleanPreferencesKey("tier_top_bar")
         val NOTIFICATIONS_TOP_BAR = booleanPreferencesKey("notifications_top_bar")
+        val SEARCH_DEFAULTS_ENABLED = booleanPreferencesKey("search_defaults_enabled")
     }
 
     /**
@@ -79,13 +80,11 @@ class MainTabPreferences(private val context: Context) {
     /**
      * Whether the catalogue search is one of the bar's pages.
      *
-     * Off by default for the same reason the tier tab is: the bar is the app's
-     * most contended strip of screen, and a reader who never searches the
-     * catalogue should not pay a tab for it. The difference is where the feature
-     * lives without the tab - there is no alternative door into Search, on
-     * purpose, because a search field on the dashboard is the thing this page
-     * exists to replace. So the switch is how the page exists for a reader at
-     * all, and its subtitle says so.
+     * On by default: unlike the tier list, there is no second door into Search -
+     * a search field on the dashboard is the thing this page exists to replace -
+     * so a reader who never sees the tab never finds the feature. The switch
+     * still takes it off the bar for readers who do not want it; its subtitle
+     * says what stays available when it is off.
      */
     val searchTab: Flow<Boolean> = context.mainTabsDataStore.data.map { preferences ->
         preferences[Keys.SEARCH_TAB] ?: DEFAULT_SEARCH_TAB
@@ -103,9 +102,8 @@ class MainTabPreferences(private val context: Context) {
      * Two switches rather than one because the namespaces are independent: a
      * reader who tracks manga but no anime should not have to see an anime half
      * of every search, and a reader who wants both should not lose the anime
-     * results because they hid the manga page. Both default on, so a fresh
-     * install keeps the combined search it had; turning both off leaves no
-     * catalogue half to ask, and [com.anisequel.ui.navigation.enabledMainTabs]
+     * results because they hid the manga page. Both default on; turning both off
+     * leaves no catalogue half to ask, and [com.anisequel.ui.navigation.enabledMainTabs]
      * then hides the Search tab rather than opening a page with nothing in it.
      */
     val searchAnimeEnabled: Flow<Boolean> = context.mainTabsDataStore.data.map { preferences ->
@@ -129,7 +127,12 @@ class MainTabPreferences(private val context: Context) {
         }
     }
 
-    /** Whether the catalogue has a direct shortcut beside the top-bar profile/settings. */
+    /**
+     * Whether the catalogue has a direct shortcut beside the top-bar profile/settings.
+     *
+     * On by default beside [searchTab]: the two are separate switches in Settings
+     * but ship together on so search is reachable from either surface out of the box.
+     */
     val searchTopBar: Flow<Boolean> = context.mainTabsDataStore.data.map { preferences ->
         preferences[Keys.SEARCH_TOP_BAR] ?: DEFAULT_SEARCH_TOP_BAR
     }
@@ -168,7 +171,28 @@ class MainTabPreferences(private val context: Context) {
         }
     }
 
-    /** Back to the shipped defaults: the inbox bell shown, the optional shortcuts hidden. */
+    /**
+     * One-time migration for installs made when Search defaulted off.
+     *
+     * The first-run wizard seeded its draft from the old off default and saved it
+     * on Finish, so readers who completed setup had `search_tab=false` stored
+     * without ever choosing it. This enables the tab, its shortcut and both
+     * catalogue halves once, then records the marker so a reader who later turns
+     * search off keeps that choice across launches. The marker lives beside the
+     * keys in the same store, so the write is one transaction.
+     */
+    suspend fun migrateSearchDefaults() {
+        context.mainTabsDataStore.edit { preferences ->
+            if (preferences[Keys.SEARCH_DEFAULTS_ENABLED] == true) return@edit
+            preferences[Keys.SEARCH_TAB] = true
+            preferences[Keys.SEARCH_TOP_BAR] = true
+            preferences[Keys.SEARCH_ANIME] = true
+            preferences[Keys.SEARCH_MANGA] = true
+            preferences[Keys.SEARCH_DEFAULTS_ENABLED] = true
+        }
+    }
+
+    /** Back to the shipped defaults: the inbox bell and Search shown, tiers hidden. */
     suspend fun reset() {
         context.mainTabsDataStore.edit { preferences ->
             preferences.remove(Keys.TIER_LIST_TAB)
@@ -178,17 +202,18 @@ class MainTabPreferences(private val context: Context) {
             preferences.remove(Keys.SEARCH_TOP_BAR)
             preferences.remove(Keys.TIER_TOP_BAR)
             preferences.remove(Keys.NOTIFICATIONS_TOP_BAR)
+            preferences.remove(Keys.SEARCH_DEFAULTS_ENABLED)
         }
     }
 
     companion object {
         const val DEFAULT_TIER_LIST_TAB = false
-        const val DEFAULT_SEARCH_TAB = false
+        const val DEFAULT_SEARCH_TAB = true
 
-        /** Both catalogue halves are on; the *tab* is still off by default. */
+        /** Both catalogue halves are on alongside the Search tab and shortcut. */
         const val DEFAULT_SEARCH_ANIME = true
         const val DEFAULT_SEARCH_MANGA = true
-        const val DEFAULT_SEARCH_TOP_BAR = false
+        const val DEFAULT_SEARCH_TOP_BAR = true
         const val DEFAULT_TIER_TOP_BAR = false
         const val DEFAULT_NOTIFICATIONS_TOP_BAR = true
     }

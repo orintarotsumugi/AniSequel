@@ -139,6 +139,39 @@ internal fun rememberAnimatedColorScheme(
     )
 }
 
+/**
+ * The status roles ease with the scheme instead of cutting.
+ *
+ * Status colours are not Material roles, so they are not part of the
+ * [ColorScheme] above - and they used to be provided as a straight `if
+ * (darkTheme)` switch. During a light/dark cross-fade every surface and label
+ * was mid-blend while the Airing / Upcoming / Missed chips had already snapped to
+ * their destination set, which is the one pair of colours on screen that did not
+ * match its own background for the length of the spring. They ride the same
+ * accent spring as the rest of the controls, and the local that carries them is
+ * dynamic so each frame invalidates only the composables that draw a status
+ * colour rather than the whole app.
+ */
+@Composable
+internal fun rememberAnimatedStatusColors(
+    target: StatusColors,
+    animate: Boolean = true
+): StatusColors {
+    if (!animate) return target
+    val spec: FiniteAnimationSpec<Color> = ExpressiveMotion.ThemeColorEffects
+    return target.copy(
+        success = target.success.animated("status_success", spec),
+        onSuccessContainer = target.onSuccessContainer.animated("status_on_success_container", spec),
+        successContainer = target.successContainer.animated("status_success_container", spec),
+        warning = target.warning.animated("status_warning", spec),
+        onWarningContainer = target.onWarningContainer.animated("status_on_warning_container", spec),
+        warningContainer = target.warningContainer.animated("status_warning_container", spec),
+        info = target.info.animated("status_info", spec),
+        onInfoContainer = target.onInfoContainer.animated("status_on_info_container", spec),
+        infoContainer = target.infoContainer.animated("status_info_container", spec)
+    )
+}
+
 @Composable
 private fun Color.animated(
     label: String,
