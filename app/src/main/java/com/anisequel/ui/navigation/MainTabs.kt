@@ -43,7 +43,7 @@ enum class MainTab {
      *
      * Declared between the Library and the tier list because that is where it is
      * useful: the two list-shaped pages either side of it are where a reader
-     * notices a title is missing. It is off by default, and unlike the tier list
+     * notices a title is missing. It is on by default, and unlike the tier list
      * there is no second door into it - see `MainTabPreferences.searchTab`.
      */
     SEARCH,
@@ -65,7 +65,7 @@ enum class MainTab {
  */
 internal fun enabledMainTabs(
     tierListTab: Boolean,
-    searchTab: Boolean = false,
+    searchTab: Boolean = true,
     /**
      * Whether either namespace is searchable.
      *

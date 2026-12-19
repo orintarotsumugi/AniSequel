@@ -278,8 +278,9 @@ private fun TopBarSectionCard(mainTabPreferences: MainTabPreferences) {
  * not disable the page or its top-bar shortcut. A switch called "Tier lists" that
  * left the feature working would be read as a broken switch.
  *
- * Off out of the box, so the switch's subtitle leads with what turning it on buys
- * rather than assuming the reader knows what "Tiers" would be a tab for.
+ * The tier switch is off out of the box, so its subtitle leads with what turning
+ * it on buys rather than assuming the reader knows what "Tiers" would be a tab
+ * for. The Search switch ships on because there is no second door into Search.
  */
 @Composable
 private fun BottomBarSectionCard(mainTabPreferences: MainTabPreferences) {
