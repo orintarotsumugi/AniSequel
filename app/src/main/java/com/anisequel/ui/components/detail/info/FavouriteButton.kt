@@ -102,7 +102,7 @@ internal fun FavouriteButton(
     val ink = rememberVerdictColor(
         resolved = enabled && isFavourite,
         failed = enabled && isFavourite && activeDisc,
-        whenUnresolved = if (enabled) tint else tint.copy(alpha = 0.38f),
+        whenUnresolved = favouriteRestingInk(enabled, tint),
         whenPassed = accent,
         whenFailed = onAccent,
         animationSpec = ExpressiveMotion.FastEffects,
@@ -118,7 +118,7 @@ internal fun FavouriteButton(
     // Read in the draw phase by `background`, and clamped because a spring can
     // overshoot past 1 and `Color.copy` rejects an out-of-range alpha.
     val disc: State<Float> = animateFloatAsState(
-        targetValue = if (activeDisc && isFavourite) 1f else 0f,
+        targetValue = favouriteDiscTarget(activeDisc, isFavourite),
         animationSpec = ExpressiveMotion.FastSpatial,
         label = "favourite_disc"
     )
@@ -131,7 +131,7 @@ internal fun FavouriteButton(
             .bouncyPress(pressedScale = 0.84f, interactionSource = interactionSource)
             // Before the backgrounds, so the busy dimming covers the disc and the
             // press wash rather than only the glyph inside the layer.
-            .graphicsLayer { alpha = if (isBusy) 0.6f else 1f }
+            .graphicsLayer { alpha = favouriteBusyAlpha(isBusy) }
             .clip(CircleShape)
             // Every fill is inside the clip. The press wash used to be drawn before
             // it - `Modifier.background` with no shape, above the clip - so a press
@@ -139,10 +139,7 @@ internal fun FavouriteButton(
             // size of the button showing at its corners.
             .background(container ?: Color.Transparent)
             .background(pressContainer)
-            .drawBehind {
-                val alpha = disc.value.coerceIn(0f, 1f)
-                if (alpha > 0f) drawCircle(color = accent.copy(alpha = alpha))
-            }
+            .favouriteDisc(disc, accent)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -157,15 +154,12 @@ internal fun FavouriteButton(
                     onClick()
                 }
             )
-            .semantics {
-                contentDescription = label
-                stateDescription = if (isFavourite) {
-                    "In your favourites"
-                } else {
-                    "Not in your favourites"
-                }
-                if (!enabled || isBusy) disabled()
-            },
+            .favouriteSemantics(
+                label = label,
+                isFavourite = isFavourite,
+                enabled = enabled,
+                isBusy = isBusy
+            ),
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(
@@ -186,41 +180,56 @@ internal fun FavouriteButton(
             },
             label = "favourite_icon"
         ) { favourite ->
-            Icon(
-                imageVector = if (favourite) {
-                    AppVectorIcons.FavouriteOn
-                } else {
-                    AppVectorIcons.FavouriteOff
-                },
-                // The control's semantics carry the name and the state; the glyph
-                // must not repeat them to a screen reader.
-                contentDescription = null,
-                tint = ink,
-                modifier = Modifier.size(20.dp)
-            )
+            FavouriteGlyph(favourite = favourite, ink = ink)
         }
     }
 }
 
-/**
- * The resting ink for a state, kept out of the composable.
- *
- * Three colours from four conditions, and every one of them is a contrast decision:
- * the hero's disc pair is the only combination Material guarantees on arbitrary
- * artwork, and a disabled heart has to read as "not available" rather than as "off".
- */
-private fun favouriteInk(
-    enabled: Boolean,
+private fun favouriteRestingInk(enabled: Boolean, tint: Color): Color =
+    if (enabled) tint else tint.copy(alpha = 0.38f)
+
+private fun favouriteDiscTarget(activeDisc: Boolean, isFavourite: Boolean): Float =
+    if (activeDisc && isFavourite) 1f else 0f
+
+private fun favouriteBusyAlpha(isBusy: Boolean): Float = if (isBusy) 0.6f else 1f
+
+private fun Modifier.favouriteDisc(
+    disc: State<Float>,
+    accent: Color
+): Modifier = drawBehind {
+    val alpha = disc.value.coerceIn(0f, 1f)
+    if (alpha > 0f) drawCircle(color = accent.copy(alpha = alpha))
+}
+
+private fun Modifier.favouriteSemantics(
+    label: String,
     isFavourite: Boolean,
-    activeDisc: Boolean,
-    tint: Color,
-    accent: Color,
-    onAccent: Color
-): Color = when {
-    !enabled -> tint.copy(alpha = 0.38f)
-    isFavourite && activeDisc -> onAccent
-    isFavourite -> accent
-    else -> tint
+    enabled: Boolean,
+    isBusy: Boolean
+): Modifier = semantics {
+    contentDescription = label
+    stateDescription = if (isFavourite) {
+        "In your favourites"
+    } else {
+        "Not in your favourites"
+    }
+    if (!enabled || isBusy) disabled()
+}
+
+@Composable
+private fun FavouriteGlyph(favourite: Boolean, ink: Color) {
+    Icon(
+        imageVector = if (favourite) {
+            AppVectorIcons.FavouriteOn
+        } else {
+            AppVectorIcons.FavouriteOff
+        },
+        // The control's semantics carry the name and the state; the glyph
+        // must not repeat them to a screen reader.
+        contentDescription = null,
+        tint = ink,
+        modifier = Modifier.size(20.dp)
+    )
 }
 
 /**
