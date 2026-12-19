@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -67,11 +66,8 @@ import com.anisequel.ui.theme.LocalImmersiveMode
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Full-screen immersive artwork viewer for one title.
@@ -781,91 +777,6 @@ private suspend fun saveCover(
 private fun String.lowercaseFirst(): String =
     replaceFirstChar { character -> character.lowercaseChar() }
 
-
-/** How long the reveal waits for the pager's frame before falling back to a fade. */
-private const val COVER_FRAME_WAIT_MILLIS = 400L
-
-/**
- * The reveal's entrance, and the first half of its landing.
- *
- * Separate from the close in [CoverCloseEffects] because the two run at different
- * times and are driven by different state - the entrance waits for the artwork
- * frame to exist, the exit waits for the reader to ask - so keeping them together
- * only made one composable with two sets of launch conditions.
- */
-@Composable
-private fun CoverRevealEffects(
-    origin: Rect?,
-    artworkFrame: Rect?,
-    /** False for a title with no artwork at all: nothing will ever land. */
-    hasArtwork: Boolean,
-    closing: Boolean,
-    presence: Animatable<Float, *>,
-    reveal: Animatable<Float, *>,
-    chrome: Animatable<Float, *>,
-    onOverlayVisible: (Boolean) -> Unit
-) {
-    // Read live, not as the value this effect was launched with: the close can start
-    // while the artwork is still travelling, and the code below suspends for the whole
-    // of that travel.
-    val currentClosing by rememberUpdatedState(closing)
-    val currentFrame by rememberUpdatedState(artworkFrame)
-    LaunchedEffect(Unit) {
-        // The backdrop comes up first and on its own: it is the stage the artwork
-        // travels over, and fading it at the same speed as everything else made the
-        // entrance read as three unrelated fades.
-        launch { presence.animateTo(1f, ExpressiveMotion.FastEffects) }
-    }
-    LaunchedEffect(origin, hasArtwork) {
-        if (origin != null && hasArtwork) return@LaunchedEffect
-        // Nothing to grow out of, or nothing to grow into: fade the artwork and
-        // the chrome in together, the way this used to enter.
-        launch { reveal.animateTo(1f, ExpressiveMotion.FastEffects) }
-        if (currentClosing) return@LaunchedEffect
-        chrome.animateTo(1f, ExpressiveMotion.FastEffects)
-        // A late artwork URL must not leave an overlay hanging over a pager that
-        // has already faded in.
-        if (!currentClosing && origin != null) onOverlayVisible(false)
-    }
-    LaunchedEffect(origin, hasArtwork) {
-        if (origin == null || !hasArtwork || currentClosing) return@LaunchedEffect
-        val target = withTimeoutOrNull(COVER_FRAME_WAIT_MILLIS) {
-            snapshotFlow { currentFrame }
-                .filterNotNull()
-                .first { it.width > 0f && it.height > 0f }
-        }
-        if (currentClosing) return@LaunchedEffect
-        if (target == null) {
-            // The pager never measured a frame (a source with no image, or a layout
-            // that never settled). Leaving reveal at zero and the chrome absent
-            // would show an empty viewer, so fall back to the plain entrance.
-            reveal.animateTo(1f, ExpressiveMotion.FastEffects)
-            if (currentClosing) return@LaunchedEffect
-            onOverlayVisible(false)
-            chrome.animateTo(1f, ExpressiveMotion.FastEffects)
-            return@LaunchedEffect
-        }
-        if (reveal.value < 1f) {
-            // `SettleSpatial`, not the bouncier default: this travel ends on the
-            // frame the picture will occupy for the rest of the session, and a
-            // spring that carried it past that frame drew the artwork larger than
-            // the display and then shrank it back.
-            reveal.animateTo(1f, ExpressiveMotion.SettleSpatial)
-            if (currentClosing) return@LaunchedEffect
-            // Landed. The pager has been drawing underneath the whole time; it is
-            // now exactly where the overlay is, so removing the overlay is a no-op
-            // on screen and stops a second full-size image being kept around.
-            onOverlayVisible(false)
-        }
-        // The chrome arrives with the artwork, not before it - and only if nobody
-        // has asked to leave in the meantime. This await is where the old code went
-        // wrong: the close had already taken `chrome` to zero, and animating it back
-        // to one here faded the header and the sheet *in* over a dialog that was
-        // leaving. The flag is re-read after the suspension for that reason.
-        if (currentClosing) return@LaunchedEffect
-        chrome.animateTo(1f, ExpressiveMotion.FastEffects)
-    }
-}
 
 /**
  * The reveal's exit, and the dialog's teardown.
