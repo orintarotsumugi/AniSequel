@@ -3,7 +3,6 @@ package com.anisequel.ui.components.detail.info
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,6 +68,7 @@ import com.anisequel.data.model.resolveThemeKindFilter
 import com.anisequel.data.model.themeSongsSummary
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.openExternalUrlOrCopy
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -543,40 +543,32 @@ internal fun ThemeFilterChip(
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val containerColor = rememberStateColor(
+        active = selected,
+        whenInactive = Color.Transparent,
+        whenActive = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "theme_chip_container"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.52f)
-        } else {
-            MaterialTheme.colorScheme.outlineVariant
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val borderColor = rememberStateColor(
+        active = selected,
+        whenInactive = MaterialTheme.colorScheme.outlineVariant,
+        whenActive = MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "theme_chip_border"
     )
-    val labelColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val labelColor = rememberStateColor(
+        active = selected,
+        whenInactive = MaterialTheme.colorScheme.onSurfaceVariant,
+        whenActive = MaterialTheme.colorScheme.primary,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "theme_chip_label"
     )
-    val countColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f)
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val countColor = rememberStateColor(
+        active = selected,
+        whenInactive = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
+        whenActive = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "theme_chip_count"
     )
 

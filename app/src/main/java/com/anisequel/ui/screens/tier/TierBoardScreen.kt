@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -315,7 +316,7 @@ internal fun TierBoardScreen(
             CONTROLS_RESTING_GAP) /
             (TIER_TRAY_HEIGHT + TIER_TRAY_FLOAT_GAP + TIER_CONTROLS_GAP -
                 CONTROLS_RESTING_GAP)
-    val trayPresence by animateFloatAsState(
+    val trayPresence: State<Float> = animateFloatAsState(
         targetValue = when {
             !trayVisible -> 0f
             trayCollapsed -> trayCollapsedFraction
@@ -531,7 +532,7 @@ internal fun TierBoardScreen(
                     .graphicsLayer {
                         // Translation, not padding: the buttons ride the tray up
                         // as it opens, and riding it costs a repaint.
-                        translationY = -trayLiftPx * trayPresence
+                        translationY = -trayLiftPx * trayPresence.value
                     }
                     .testTag("tier_board_controls"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

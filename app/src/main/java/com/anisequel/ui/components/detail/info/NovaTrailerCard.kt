@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -93,7 +94,7 @@ internal fun NovaTrailerCard(
     val shape = MaterialTheme.shapes.large
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val playScale by animateFloatAsState(
+    val playScale: State<Float> = animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
         animationSpec = ExpressiveMotion.FastSpatial,
         label = "nova_trailer_play_scale"
@@ -171,8 +172,8 @@ internal fun NovaTrailerCard(
                     .align(Alignment.Center)
                     .size(54.dp)
                     .graphicsLayer {
-                        scaleX = playScale
-                        scaleY = playScale
+                        scaleX = playScale.value
+                        scaleY = playScale.value
                     }
                     .testTag("nova_info_trailer_action")
             ) {

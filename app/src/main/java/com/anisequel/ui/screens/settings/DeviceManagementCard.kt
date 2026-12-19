@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -178,13 +179,13 @@ internal fun DeviceCard(
             Spacer(modifier = Modifier.height(6.dp))
             val cacheFraction = if (ceiling.bytes <= 0L) 0f
             else (usedBytes.toFloat() / ceiling.bytes.toFloat()).coerceIn(0f, 1f)
-            val animatedCacheFraction by animateFloatAsState(
+            val animatedCacheFraction: State<Float> = animateFloatAsState(
                 targetValue = cacheFraction,
                 animationSpec = ExpressiveMotion.FastSpatial,
                 label = "device_cache_fraction"
             )
             WavyProgressBar(
-                progress = { animatedCacheFraction },
+                progress = { animatedCacheFraction.value },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("device_cache_progress"),

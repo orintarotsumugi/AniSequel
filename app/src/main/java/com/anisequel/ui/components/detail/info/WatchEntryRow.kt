@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,7 +84,7 @@ internal fun WatchEntryRow(
     // The tick check springs in when the entry lands as finished - by an
     // accepted swipe or by the list already saying so. Draw-phase scale only:
     // the row keeps its slot while the check settles.
-    val checkScale by animateFloatAsState(
+    val checkScale: State<Float> = animateFloatAsState(
         targetValue = if (completed) 1f else 0.6f,
         animationSpec = ExpressiveMotion.FastSpatial,
         label = "watch_entry_check"
@@ -204,8 +205,8 @@ internal fun WatchEntryRow(
                         modifier = Modifier
                             .size(22.dp)
                             .graphicsLayer {
-                                scaleX = checkScale
-                                scaleY = checkScale
+                                scaleX = checkScale.value
+                                scaleY = checkScale.value
                             }
                             .testTag("watch_entry_done_${node.id}")
                     )

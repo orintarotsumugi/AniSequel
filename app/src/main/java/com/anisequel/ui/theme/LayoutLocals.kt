@@ -1,6 +1,8 @@
 package com.anisequel.ui.theme
 
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.LibraryViewMode
@@ -121,12 +123,14 @@ val LocalHomeSequelStyle = compositionLocalOf { HomeSequelStyle.DEFAULT }
  * [com.anisequel.domain.ui.NavBarLift] for the range and why its ceiling is
  * where it is.
  *
- * A *dynamic* local, unlike its neighbours here. The root animates this value on
- * every frame of the spring between two lift settings, and a `staticCompositionLocalOf`
- * recomposes the provider's entire content when it changes - the whole app, once
- * per frame of an animation whose whole point is to look smooth. A dynamic local
- * invalidates only the composables that read the lift, which is the bar and the
- * handful of containers that reserve clearance for it.
+ * A *dynamic* local of a [State], unlike its neighbours here. The root animates
+ * this value on every frame of the spring between two lift settings, and a
+ * `staticCompositionLocalOf` recomposes the provider's entire content when it
+ * changes - the whole app, once per frame of an animation whose whole point is to
+ * look smooth. Holding the animated `State` itself means the app root supplies it
+ * without reading it, so the provider does not recompose per frame either; only
+ * the readers - the bar and the handful of containers that reserve clearance -
+ * observe the frames they actually draw.
  *
  * The provided value is clamped to [NavBarLift]'s range on **every animated
  * frame**. A spring overshoots, and below zero dp Compose throws rather than
@@ -138,7 +142,9 @@ val LocalHomeSequelStyle = compositionLocalOf { HomeSequelStyle.DEFAULT }
  * staircase. The stored preference is still whole dp - see [NavBarLift.STEP_DP] -
  * so only the flight between two values is fractional.
  */
-val LocalMainBarLift = compositionLocalOf { NavBarLift.DEFAULT_DP.toFloat() }
+val LocalMainBarLift = compositionLocalOf<State<Float>> {
+    mutableStateOf(NavBarLift.DEFAULT_DP.toFloat())
+}
 
 /**
  * Whether tapping "Add to Planning" asks for a tick or a cross first.
