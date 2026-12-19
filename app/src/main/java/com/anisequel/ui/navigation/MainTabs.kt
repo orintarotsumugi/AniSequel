@@ -43,7 +43,7 @@ enum class MainTab {
      *
      * Declared between the Library and the tier list because that is where it is
      * useful: the two list-shaped pages either side of it are where a reader
-     * notices a title is missing. It is off by default, and unlike the tier list
+     * notices a title is missing. It is on by default, and unlike the tier list
      * there is no second door into it - see `MainTabPreferences.searchTab`.
      */
     SEARCH,
@@ -65,7 +65,7 @@ enum class MainTab {
  */
 internal fun enabledMainTabs(
     tierListTab: Boolean,
-    searchTab: Boolean = false,
+    searchTab: Boolean = true,
     /**
      * Whether either namespace is searchable.
      *
@@ -243,7 +243,7 @@ internal val MainBarClearance: Dp = 86.dp
 @Composable
 internal fun mainBarClearance(): Dp {
     val systemInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    return MainBarClearance + systemInset + LocalMainBarLift.current.dp
+    return MainBarClearance + systemInset + LocalMainBarLift.current.value.dp
 }
 
 /**
@@ -314,7 +314,7 @@ internal fun MainBar(
             // device's gesture area. Adding it inside the inset instead would
             // shorten the bar's distance from the screen edge only on devices
             // with no gesture bar.
-            .padding(bottom = LocalMainBarLift.current.dp),
+            .padding(bottom = LocalMainBarLift.current.value.dp),
         contentAlignment = Alignment.Center
     ) {
         // One bar for every page. A second, simpler capsule used to be drawn for

@@ -78,6 +78,9 @@ class MainTabPreferencesTest {
     @Test
     fun `top bar shortcuts and tabs change independently`() = runTest {
         val preferences = preferences()
+        // Search now ships on, so the tab is turned off first to prove a
+        // shortcut does not bring it back; the tier tab is already off.
+        preferences.setSearchTab(false)
 
         preferences.setSearchTopBar(true)
         preferences.setTierTopBar(true)
@@ -110,6 +113,47 @@ class MainTabPreferencesTest {
             preferences.searchTopBar.first()
         )
         assertTrue(preferences.tierTopBar.first())
+    }
+
+    @Test
+    fun `search tab and shortcut default on and round-trip`() = runTest {
+        val preferences = preferences()
+
+        assertTrue(MainTabPreferences.DEFAULT_SEARCH_TAB)
+        assertTrue(MainTabPreferences.DEFAULT_SEARCH_TOP_BAR)
+        assertTrue(preferences.searchTab.first())
+        assertTrue(preferences.searchTopBar.first())
+
+        preferences.setSearchTab(false)
+        preferences.setSearchTopBar(false)
+        assertFalse(preferences.searchTab.first())
+        assertFalse(preferences.searchTopBar.first())
+    }
+
+    @Test
+    fun `the search migration turns old stored off values on once`() = runTest {
+        val preferences = preferences()
+        // What every reader who finished the pre-3.3.2 first-run wizard had
+        // stored: the wizard seeded its draft from the old off default and
+        // saved it on Finish, without the reader choosing it.
+        preferences.setSearchTab(false)
+        preferences.setSearchTopBar(false)
+        preferences.setSearchAnimeEnabled(false)
+        preferences.setSearchMangaEnabled(false)
+
+        preferences.migrateSearchDefaults()
+
+        assertTrue(preferences.searchTab.first())
+        assertTrue(preferences.searchTopBar.first())
+        assertTrue(preferences.searchAnimeEnabled.first())
+        assertTrue(preferences.searchMangaEnabled.first())
+
+        preferences.setSearchTab(false)
+        preferences.migrateSearchDefaults()
+        assertFalse(
+            "the marker must stop a second migration from overriding a new choice",
+            preferences.searchTab.first()
+        )
     }
 
     @Test

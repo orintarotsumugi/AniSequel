@@ -1,6 +1,5 @@
 package com.anisequel.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.clickable
@@ -31,6 +30,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
+import com.anisequel.ui.components.expressive.rememberVerdictColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.theme.AniSequelTheme
@@ -89,19 +89,22 @@ fun EngagementAction(
     onCountClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     // Two settled values, not a pulse: the heart's colour and its count both jump
     // on the tap - the icon swaps in the same frame and the optimistic number is
     // already correct - so without this the control that confirms a like is the
-    // one thing in the row that does not move. `FastColorEffects` and
-    // `FastEffectsInt` are the house tokens for exactly this pair; the count uses
-    // the effects spring so a like never ticks past the number and back.
-    val appearance by animateColorAsState(
+    // one thing in the row that does not move. `FastEffects` and `FastEffectsInt`
+    // are the house tokens for exactly this pair; the count uses the effects
+    // spring so a like never ticks past the number and back.
+    val appearance = rememberVerdictColor(
+        resolved = !enabled || active,
+        failed = !enabled,
+        whenUnresolved = MaterialTheme.colorScheme.onSurfaceVariant,
+        whenPassed = MaterialTheme.colorScheme.primary,
         // `onSurfaceVariant` at 0.5 is 2.2:1 on a light surface, and a like
         // button that is disabled by a network error is precisely the control that
         // still has to be readable. `disabled` is the scheme's 3:1 tone.
-        targetValue = if (enabled) tint else AniSequelTheme.emphasis.disabled,
-        animationSpec = ExpressiveMotion.FastColorEffects,
+        whenFailed = AniSequelTheme.emphasis.disabled,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "engagement_tint"
     )
     val shownCount by animateIntAsState(

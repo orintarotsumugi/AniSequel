@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -497,7 +498,7 @@ fun AppNavigation(
     // A float spring, not an int one: the local is fractional now so the bar's
     // flight is smooth, and the float spec is the one that can overshoot by the
     // pixels between two 4dp steps rather than by whole steps.
-    val rawBarLift by animateFloatAsState(
+    val rawBarLift: State<Float> = animateFloatAsState(
         targetValue = NavBarLift.clamp(interfaceSettings.mainBarLift).toFloat(),
         animationSpec = ExpressiveMotion.FastSpatial,
         label = "main_bar_lift"
@@ -512,7 +513,9 @@ fun AppNavigation(
     // spring is allowed a little room past the top so a lift to the maximum still
     // arrives with its own bounce instead of hitting a wall. See
     // [NavBarLift.clampAnimatedDp].
-    val animatedBarLift = NavBarLift.clampAnimatedDp(rawBarLift)
+    val animatedBarLift: State<Float> = remember(rawBarLift) {
+        derivedStateOf { NavBarLift.clampAnimatedDp(rawBarLift.value) }
+    }
 
     // The planning confirmation, read once at the root for the same reason. The
     // dashboard still collects this flow for its hold/swipe settings; this read is

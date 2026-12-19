@@ -1,7 +1,6 @@
 package com.anisequel.ui.screens.tier
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -34,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.rememberVerdictColor
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -208,22 +209,18 @@ private fun LockTierButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val container by animateColorAsState(
-        targetValue = if (locked) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val container = rememberStateColor(
+        active = locked,
+        whenInactive = Color.Transparent,
+        whenActive = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "tier_lock_container"
     )
-    val tint by animateColorAsState(
-        targetValue = if (locked) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val tint = rememberStateColor(
+        active = locked,
+        whenInactive = MaterialTheme.colorScheme.onSurfaceVariant,
+        whenActive = MaterialTheme.colorScheme.primary,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "tier_lock_tint"
     )
 
@@ -290,22 +287,20 @@ private fun CompactTierButton(
     enabled: Boolean = true,
     selected: Boolean = false
 ) {
-    val tint by animateColorAsState(
-        targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            selected -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val tint = rememberVerdictColor(
+        resolved = !enabled || selected,
+        failed = !enabled,
+        whenUnresolved = MaterialTheme.colorScheme.onSurfaceVariant,
+        whenPassed = MaterialTheme.colorScheme.primary,
+        whenFailed = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "tier_tool_tint"
     )
-    val container by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val container = rememberStateColor(
+        active = selected,
+        whenInactive = Color.Transparent,
+        whenActive = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "tier_tool_container"
     )
     // The same press spring every other control on the screen has. These are the

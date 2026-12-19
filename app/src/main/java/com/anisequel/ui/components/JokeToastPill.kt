@@ -3,7 +3,6 @@ package com.anisequel.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.jokes.JokeDwell
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.bouncyPress
 
@@ -400,16 +400,14 @@ private fun JokeToastBody(
 @Composable
 private fun JokeFavouriteButton(isFavourite: Boolean, onToggle: () -> Unit) {
     val haptics = LocalHapticFeedback.current
-    val tint by animateColorAsState(
-        targetValue = if (isFavourite) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            // 0.6 was under the 3:1 non-text minimum against the container in the
-            // darker palettes, which made the unsaved heart look disabled rather
-            // than available.
-            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.74f)
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val tint = rememberStateColor(
+        active = isFavourite,
+        // 0.6 was under the 3:1 non-text minimum against the container in the
+        // darker palettes, which made the unsaved heart look disabled rather
+        // than available.
+        whenInactive = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.74f),
+        whenActive = MaterialTheme.colorScheme.primary,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "joke_favourite_tint"
     )
     val label = if (isFavourite) "Remove from favourites" else "Save this joke"

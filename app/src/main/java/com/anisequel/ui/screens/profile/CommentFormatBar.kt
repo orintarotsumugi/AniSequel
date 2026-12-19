@@ -20,7 +20,6 @@ package com.anisequel.ui.screens.profile
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,6 +65,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.usecase.ContentLimits
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.rememberVerdictColor
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -453,23 +454,24 @@ private fun FormatAction(
     val interactionSource = remember { MutableInteractionSource() }
     // Animated toward settled colours: the GIF control used to snap its container
     // on and off in one frame while every other state change in the bar springs.
-    val tint by animateColorAsState(
-        targetValue = when {
-            busy -> MaterialTheme.colorScheme.primary
-            !enabled -> AniSequelTheme.emphasis.disabled
-            selected -> MaterialTheme.colorScheme.onPrimaryContainer
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val tint = rememberVerdictColor(
+        resolved = busy || (enabled && selected),
+        failed = busy || !enabled,
+        whenUnresolved = if (enabled) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            AniSequelTheme.emphasis.disabled
         },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+        whenPassed = MaterialTheme.colorScheme.onPrimaryContainer,
+        whenFailed = MaterialTheme.colorScheme.primary,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "formatActionTint"
     )
-    val container by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0f)
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val container = rememberStateColor(
+        active = selected,
+        whenInactive = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0f),
+        whenActive = MaterialTheme.colorScheme.primaryContainer,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "formatActionContainer"
     )
     Box(

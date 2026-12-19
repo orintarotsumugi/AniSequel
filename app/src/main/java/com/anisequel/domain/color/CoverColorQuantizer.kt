@@ -1,7 +1,11 @@
 package com.anisequel.domain.color
 
-import kotlin.math.floor
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -173,31 +177,45 @@ object CoverColorQuantizer {
         return neighbourhood
     }
 
+    /**
+     * The population-weighted centroid of the neighbourhood around [centreHue].
+     *
+     * Averaged in HCT, not in sRGB. Averaging red, green and blue channels moves
+     * hue and saturation along the sRGB cube's curved surface: a wide gradient
+     * smeared across neighbouring hues came back desaturated and pulled toward
+     * whichever channel was numerically large, so the seed could sit a visible
+     * step off the colour the eye saw. Hue is averaged on the circle (a weighted
+     * vector sum), which also makes the wrap at 0/360 correct; chroma and tone
+     * are linear in HCT, where an average keeps its perceptual meaning.
+     */
     private fun centroidArgb(
         candidates: List<ColorCandidate>,
         centreHue: Double,
         minChroma: Double
     ): Int? {
         var weight = 0L
-        var red = 0L
-        var green = 0L
-        var blue = 0L
+        var hueX = 0.0
+        var hueY = 0.0
+        var chromaSum = 0.0
+        var toneSum = 0.0
         for (candidate in candidates) {
             val hct = candidate.hct
             if (hct.chroma < minChroma) continue
             if (hueDistance(hct.hue, centreHue) > 15.0) continue
             val population = candidate.population.toLong()
+            val radians = hct.hue * PI / 180.0
             weight += population
-            red += ((hct.argb shr 16) and 0xFF).toLong() * population
-            green += ((hct.argb shr 8) and 0xFF).toLong() * population
-            blue += (hct.argb and 0xFF).toLong() * population
+            hueX += cos(radians) * population
+            hueY += sin(radians) * population
+            chromaSum += hct.chroma * population
+            toneSum += hct.tone * population
         }
         if (weight <= 0L) return null
-        val half = weight / 2
-        return (0xFF shl 24) or
-            (((red + half) / weight).toInt() shl 16) or
-            (((green + half) / weight).toInt() shl 8) or
-            ((blue + half) / weight).toInt()
+        val meanChroma = chromaSum / weight
+        val meanTone = toneSum / weight
+        if (meanChroma <= 0.0) return ColorMath.argbFromTone(meanTone)
+        val meanHue = ColorMath.sanitizeDegrees(atan2(hueY, hueX) * 180.0 / PI)
+        return Hct.from(meanHue, meanChroma, meanTone).argb
     }
 
     /** The shortest arc between two hues, in degrees. */

@@ -1,7 +1,6 @@
 package com.anisequel.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -46,6 +45,7 @@ import coil.compose.AsyncImage
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 
@@ -189,13 +189,11 @@ private fun HiddenSectionHeader(
         animationSpec = ExpressiveMotion.FastSpatial,
         label = "hidden_chevron_rotation"
     )
-    val container by animateColorAsState(
-        targetValue = if (expanded) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            Color.Transparent
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val container = rememberStateColor(
+        active = expanded,
+        whenInactive = Color.Transparent,
+        whenActive = MaterialTheme.colorScheme.secondaryContainer,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "hidden_header_container"
     )
 

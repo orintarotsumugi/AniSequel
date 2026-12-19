@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.rememberIsResumed
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -94,12 +95,20 @@ fun Modifier.sectionReveal(index: Int, entranceKey: Any? = null): Modifier {
     val progress = remember(entranceKey) {
         Animatable(sectionRevealStart(played, animate))
     }
-    LaunchedEffect(entranceKey) {
-        if (played || !animate) {
+    val resumed = rememberIsResumed()
+    LaunchedEffect(entranceKey, resumed) {
+        if (!resumed) return@LaunchedEffect
+        if (progress.value >= 1f) {
             played = true
             return@LaunchedEffect
         }
-        delay((index.coerceIn(0, MAX_STAGGERED_SECTIONS) * STAGGER_MILLIS).toLong())
+        if (!animate) {
+            played = true
+            return@LaunchedEffect
+        }
+        if (!played) {
+            delay((index.coerceIn(0, MAX_STAGGERED_SECTIONS) * STAGGER_MILLIS).toLong())
+        }
         // Marked before the spring rather than after it: a card can be scrolled out
         // from under a running animation, and one that comes back should know its
         // entrance is over instead of starting it again.
@@ -167,7 +176,9 @@ internal fun rememberCountingUp(target: Int, entranceKey: Any?): State<Int> {
     val counter = remember(entranceKey) {
         Animatable(if (animate && !played) 0f else target.toFloat())
     }
-    LaunchedEffect(entranceKey, target, animate) {
+    val resumed = rememberIsResumed()
+    LaunchedEffect(entranceKey, target, animate, resumed) {
+        if (!resumed) return@LaunchedEffect
         played = true
         if (animate) {
             counter.animateTo(target.toFloat(), ExpressiveMotion.SettleSpatial)

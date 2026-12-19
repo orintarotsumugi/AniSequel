@@ -17,7 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -156,7 +156,7 @@ internal fun SettingsChoiceChip(
     // token; the spec is remembered as a *value* by `animateFloatAsState`, so the
     // change of token is picked up by the next target rather than restarting this
     // one.
-    val settleScale by animateFloatAsState(
+    val settleScale: State<Float> = animateFloatAsState(
         targetValue = if (selected) 1.04f else 1f,
         animationSpec = if (selected) {
             ExpressiveMotion.SuperBouncy
@@ -165,7 +165,7 @@ internal fun SettingsChoiceChip(
         },
         label = "settings_chip_scale"
     )
-    val iconScale by animateFloatAsState(
+    val iconScale: State<Float> = animateFloatAsState(
         targetValue = if (selected) 1f else 0.82f,
         animationSpec = ExpressiveMotion.SelectionScale,
         label = "settings_chip_icon_scale"
@@ -175,8 +175,8 @@ internal fun SettingsChoiceChip(
     Row(
         modifier = Modifier
             .graphicsLayer {
-                scaleX = settleScale
-                scaleY = settleScale
+                scaleX = settleScale.value
+                scaleY = settleScale.value
             }
             .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
             .clip(MaterialTheme.shapes.extraLarge)
@@ -212,8 +212,8 @@ internal fun SettingsChoiceChip(
                     modifier = Modifier
                         .size(18.dp)
                         .graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
+                            scaleX = iconScale.value
+                            scaleY = iconScale.value
                         },
                     contentAlignment = Alignment.Center
                 ) {

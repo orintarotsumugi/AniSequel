@@ -84,7 +84,7 @@ fun ExpressiveTabBar(
             val interactionSource = remember { MutableInteractionSource() }
             val pressed by interactionSource.collectIsPressedAsState()
 
-            val selectionScale by animateFloatAsState(
+            val selectionScale: State<Float> = animateFloatAsState(
                 targetValue = if (selected) 1f else 0.95f,
                 animationSpec = ExpressiveMotion.SelectionScale,
                 label = "tab_scale_$label"
@@ -96,7 +96,7 @@ fun ExpressiveTabBar(
             // `ExpressiveNavigationBar` suppresses it: a bounded ripple spreading
             // across a capsule that is simultaneously springing and changing
             // colour fights the spring, and the scale is the feedback instead.
-            val pressScale by animateFloatAsState(
+            val pressScale: State<Float> = animateFloatAsState(
                 targetValue = if (pressed) 0.94f else 1f,
                 animationSpec = if (pressed) ExpressiveMotion.PressSpatialIn else ExpressiveMotion.PressSpatialOut,
                 label = "tab_press_scale_$label"
@@ -127,7 +127,7 @@ fun ExpressiveTabBar(
                     .weight(1f)
                     .height(44.dp)
                     .graphicsLayer {
-                        val combined = pressScale * selectionScale
+                        val combined = pressScale.value * selectionScale.value
                         scaleX = combined
                         scaleY = combined
                     }
@@ -244,7 +244,7 @@ fun ExpressivePolygonSegmentedBar(
                 animationSpec = ExpressiveMotion.FastEffects,
                 label = "segment_content_${option.label}"
             )
-            val scale by animateFloatAsState(
+            val scale: State<Float> = animateFloatAsState(
                 targetValue = if (selected) 1f else 0.95f,
                 animationSpec = ExpressiveMotion.SelectionScale,
                 label = "segment_scale_${option.label}"
@@ -263,8 +263,9 @@ fun ExpressivePolygonSegmentedBar(
                     .fillMaxHeight()
                     .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
                     .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+                        val current = scale.value
+                        scaleX = current
+                        scaleY = current
                     }
                     .clip(ExpressiveShapes.pillSoft)
                     .background(container)
@@ -357,17 +358,17 @@ fun ExpressiveSegmentedBar(
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
             val interactionSource = remember { MutableInteractionSource() }
-            val scale by animateFloatAsState(
+            val scale: State<Float> = animateFloatAsState(
                 targetValue = if (selected) 1f else 0.96f,
                 animationSpec = ExpressiveMotion.SelectionScale,
                 label = "segmented_scale_$label"
             )
-            val cornerOuter by animateDpAsState(
+            val cornerOuter: State<Dp> = animateDpAsState(
                 targetValue = if (selected) 18.dp else 12.dp,
                 animationSpec = ExpressiveMotion.FastSpatialDp,
                 label = "segmented_outer_$label"
             )
-            val cornerInner by animateDpAsState(
+            val cornerInner: State<Dp> = animateDpAsState(
                 targetValue = if (selected) 8.dp else 4.dp,
                 animationSpec = ExpressiveMotion.FastSpatialDp,
                 label = "segmented_inner_$label"
@@ -387,16 +388,6 @@ fun ExpressiveSegmentedBar(
                 label = "segmented_text_$label"
             )
 
-            val shape = when {
-                index == 0 && options.size > 1 -> RoundedCornerShape(
-                    topStart = cornerOuter, bottomStart = cornerOuter, topEnd = cornerInner, bottomEnd = cornerInner
-                )
-                index == options.lastIndex && options.size > 1 -> RoundedCornerShape(
-                    topStart = cornerInner, bottomStart = cornerInner, topEnd = cornerOuter, bottomEnd = cornerOuter
-                )
-                else -> RoundedCornerShape(cornerInner)
-            }
-
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -407,10 +398,27 @@ fun ExpressiveSegmentedBar(
                     .fillMaxHeight()
                     .bouncyPress(pressedScale = 0.94f, interactionSource = interactionSource)
                     .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+                        val current = scale.value
+                        scaleX = current
+                        scaleY = current
+                        // Both corner springs are read in the layer's shape,
+                        // not in composition: a segment settling its radius
+                        // invalidates this layer instead of rebuilding the row.
+                        val outer = cornerOuter.value
+                        val inner = cornerInner.value
+                        shape = when {
+                            index == 0 && options.size > 1 -> RoundedCornerShape(
+                                topStart = outer, bottomStart = outer,
+                                topEnd = inner, bottomEnd = inner
+                            )
+                            index == options.lastIndex && options.size > 1 -> RoundedCornerShape(
+                                topStart = inner, bottomStart = inner,
+                                topEnd = outer, bottomEnd = outer
+                            )
+                            else -> RoundedCornerShape(inner)
+                        }
+                        clip = true
                     }
-                    .clip(shape)
                     .background(containerColor)
                     .clickable(
                         interactionSource = interactionSource,

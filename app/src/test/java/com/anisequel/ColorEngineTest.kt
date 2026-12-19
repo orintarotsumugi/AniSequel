@@ -190,6 +190,61 @@ class ColorEngineTest {
         )
     }
 
+    /**
+     * The seed centroid is a population-weighted HCT average, not an RGB one.
+     *
+     * Two bins at the same hue but opposite tones average to a different chroma
+     * and tone in sRGB than in HCT; averaging channels also moves hue along the
+     * cube's curved surface. The weighted mean of the bins is the colour half-way
+     * between them, so the seed should land there rather than at the desaturated
+     * RGB blend.
+     */
+    @Test
+    fun `the seed centroid averages in HCT rather than RGB`() {
+        val dark = Hct.from(125.0, 60.0, 35.0)
+        val light = Hct.from(131.0, 60.0, 75.0)
+        val darkHct = Hct.fromInt(dark.argb)
+        val lightHct = Hct.fromInt(light.argb)
+        val seed = CoverColorQuantizer.score(mapOf(dark.argb to 400, light.argb to 400))
+        assertTrue("a coloured histogram must yield a seed", seed != null)
+        val centroid = Hct.fromInt(seed!!)
+
+        val expectedHue = (darkHct.hue + lightHct.hue) / 2.0
+        val expectedTone = (darkHct.tone + lightHct.tone) / 2.0
+        val expectedChroma = (darkHct.chroma + lightHct.chroma) / 2.0
+        assertTrue(
+            "centroid hue %.2f drifted from the circular mean %.2f"
+                .format(centroid.hue, expectedHue),
+            angularDistance(centroid.hue, expectedHue) < 3.0
+        )
+        assertTrue(
+            "centroid tone %.2f should be the weighted mean %.2f"
+                .format(centroid.tone, expectedTone),
+            kotlin.math.abs(centroid.tone - expectedTone) < 2.5
+        )
+        assertTrue(
+            "centroid chroma %.2f should stay near the mean %.2f, not desaturate "
+                .format(centroid.chroma, expectedChroma) + "into the RGB average",
+            kotlin.math.abs(centroid.chroma - expectedChroma) < 4.0
+        )
+    }
+
+    /** A gradient crossing 0 degrees averages across the wrap, not through 180. */
+    @Test
+    fun `the seed centroid wraps hue across zero degrees`() {
+        val before = Hct.from(355.0, 55.0, 50.0)
+        val after = Hct.from(5.0, 55.0, 50.0)
+        val seed = CoverColorQuantizer.score(mapOf(before.argb to 400, after.argb to 400))
+        assertTrue("a coloured histogram must yield a seed", seed != null)
+        val centroid = Hct.fromInt(seed!!)
+
+        assertTrue(
+            "centroid hue %.2f should sit at 0, not on the other side of the circle"
+                .format(centroid.hue),
+            angularDistance(centroid.hue, 0.0) < 3.0
+        )
+    }
+
     private fun angularDistance(a: Double, b: Double): Double {
         val raw = kotlin.math.abs(a - b) % 360.0
         return if (raw > 180.0) 360.0 - raw else raw

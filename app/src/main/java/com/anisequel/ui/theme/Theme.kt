@@ -17,8 +17,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -381,7 +381,11 @@ private val LightStatusColors = StatusColors(
     infoContainer = StatusInfoContainerLight,
 )
 
-private val LocalStatusColors = staticCompositionLocalOf { LightStatusColors }
+// Dynamic, not static: the value is animated on every frame of a theme
+// cross-fade, and a static local would recompose the provider's entire content -
+// the whole app - once per frame for nine status colours. Only the components
+// that actually draw a status colour need to be invalidated.
+private val LocalStatusColors = compositionLocalOf { LightStatusColors }
 
 object AniSequelTheme {
     val statusColors: StatusColors
@@ -684,6 +688,10 @@ fun AniSequelTheme(
     // the true-black and custom-background overrides so those are animated too,
     // and it is the scheme the M3 components actually receive.
     val animatedColorScheme = rememberAnimatedColorScheme(colorScheme, animateColors)
+    val statusColors = rememberAnimatedStatusColors(
+        target = if (darkTheme) DarkStatusColors else LightStatusColors,
+        animate = animateColors
+    )
 
     // The reader's type, resolved once per change: the family from the local
     // files (or the system face) and the whole scale at their reading size. Keyed
@@ -701,7 +709,7 @@ fun AniSequelTheme(
     }
 
     CompositionLocalProvider(
-        LocalStatusColors provides if (darkTheme) DarkStatusColors else LightStatusColors,
+        LocalStatusColors provides statusColors,
         // Derived from the *animated* scheme and keyed on it, so a theme change
         // carries the captions, tracks and hairlines with it instead of leaving
         // them on the previous palette for the length of the cross-fade. The

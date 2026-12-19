@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -240,7 +241,7 @@ internal fun TierTray(
 
     // Dimmed rather than hidden: dimming says "still yours, just not editable",
     // and the same shelf comes back at full strength when the lock goes off.
-    val posterAlpha by animateFloatAsState(
+    val posterAlpha: State<Float> = animateFloatAsState(
         targetValue = if (enabled) 1f else 0.55f,
         animationSpec = ExpressiveMotion.FastEffects,
         label = "tier_tray_alpha"
@@ -390,7 +391,7 @@ internal fun TierTray(
                     .fillMaxSize()
                     // Read in the draw phase, so flipping the lock fades the
                     // shelf without re-measuring every poster in it.
-                    .graphicsLayer { alpha = posterAlpha }
+                    .graphicsLayer { alpha = posterAlpha.value }
             ) {
                 items(candidates, key = { it.mediaId }) { candidate ->
                     TierTrayTile(

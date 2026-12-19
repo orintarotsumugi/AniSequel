@@ -3,6 +3,7 @@ package com.anisequel.ui.components.expressive
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -37,6 +38,17 @@ import androidx.compose.ui.graphics.lerp
  * Passing an animated colour here puts the chase back.
  */
 @Composable
+internal fun rememberStateProgress(
+    active: Boolean,
+    animationSpec: FiniteAnimationSpec<Float> = ExpressiveMotion.FastEffects,
+    label: String = "state_progress"
+): State<Float> = animateFloatAsState(
+    targetValue = if (active) 1f else 0f,
+    animationSpec = animationSpec,
+    label = label
+)
+
+@Composable
 internal fun rememberStateColor(
     active: Boolean,
     whenInactive: Color,
@@ -44,8 +56,8 @@ internal fun rememberStateColor(
     animationSpec: FiniteAnimationSpec<Float> = ExpressiveMotion.FastEffects,
     label: String = "state_colour"
 ): Color {
-    val progress by animateFloatAsState(
-        targetValue = if (active) 1f else 0f,
+    val progress by rememberStateProgress(
+        active = active,
         animationSpec = animationSpec,
         label = label
     )

@@ -1,6 +1,5 @@
 package com.anisequel.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.Canvas
@@ -23,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
+import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.icons.AppCustomVectors
 import com.anisequel.ui.theme.AniSequelTheme
@@ -80,7 +80,9 @@ fun HeartbreakScene(modifier: Modifier = Modifier) {
     val crack = rememberAnimatable(0f)
     val shiver = rememberAnimatable(0f)
 
-    LaunchedEffect(Unit) {
+    val resumed = rememberIsResumed()
+    LaunchedEffect(resumed) {
+        if (!resumed) return@LaunchedEffect
         // Arrive.
         scale.animateTo(1f, ExpressiveMotion.SuperBouncy)
         // Beat once, normally.
@@ -138,7 +140,9 @@ fun HeartRepairScene(
     val glue = rememberAnimatable(0f)
     val sparkle = rememberAnimatable(0f)
 
-    LaunchedEffect(Unit) {
+    val resumed = rememberIsResumed()
+    LaunchedEffect(resumed) {
+        if (!resumed) return@LaunchedEffect
         val instant = ExpressiveMotion.speed == MotionStyle.INSTANT
         // The join is the point of the scene, so it runs now; the scale is a
         // supporting pop that settles underneath it rather than a delay before
@@ -207,13 +211,11 @@ private fun HeartPair(
     val healed by remember { derivedStateOf { glue.value >= 1f } }
     val mendedColor = AniSequelTheme.statusColors.success
     val brokenColor = MaterialTheme.colorScheme.error
-    val tint by animateColorAsState(
-        targetValue = if (healed) {
-            mendedColor
-        } else {
-            brokenColor
-        },
-        animationSpec = ExpressiveMotion.FastColorEffects,
+    val tint = rememberStateColor(
+        active = healed,
+        whenInactive = brokenColor,
+        whenActive = mendedColor,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "heartTint"
     )
 

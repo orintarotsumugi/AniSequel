@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
@@ -335,7 +336,7 @@ private fun ColumnScope.GifResultsGrid(
         if (nearEnd && state.next != null && !state.isLoadingMore) store.loadMore()
     }
 
-    val staleAlpha by animateFloatAsState(
+    val staleAlpha: State<Float> = animateFloatAsState(
         targetValue = if (state.isSearching) 0.45f else 1f,
         animationSpec = ExpressiveMotion.FastEffects,
         label = "gifGridStale"
@@ -352,7 +353,7 @@ private fun ColumnScope.GifResultsGrid(
             // A new query over an old grid kept the old GIFs at full strength until
             // the answer replaced them, so the grid looked like the answer. Dimmed
             // in the draw phase: alpha is not read by layout.
-            .graphicsLayer { alpha = staleAlpha }
+            .graphicsLayer { alpha = staleAlpha.value }
             .testTag("comment_gif_grid")
     ) {
         items(state.results, key = { it.id }) { gif ->
