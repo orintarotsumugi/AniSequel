@@ -18,12 +18,7 @@
         {
           "title": "Press and visibility animations keep their state honest",
           "detail": "The bouncy press and hold-gesture modifier nodes reset their scale to rest when detached or recycled, and the saved-copy pill labels its visibility animation."
-        }
-      ]
-    },
-    {
-      "version": "3.3.4",
-      "entries": [
+        },
         {
           "title": "Documentation matches the app again",
           "detail": "README, ARCHITECTURE, BUILDING, NOTES, UPDATER, the historical 2.4 redesign plan and the layer READMEs were audited against the current code, covering the package layout, screen inventory, settings hub, theme palettes, refresh intervals, build versions, test counts and updater flow."
@@ -39,6 +34,23 @@
         {
           "title": "More account-not-found quips",
           "detail": "Ani-chan has fifteen more ways to say that an AniList username could not be found."
+        }
+      ]
+    },
+    {
+      "version": "3.3.4",
+      "entries": [
+        {
+          "title": "The GIF picker no longer loads static thumbnails",
+          "detail": "Safebooru picker tiles always use an animated sample or the original GIF instead of the site's JPEG preview, so every tile moves. The comment still embeds the full animation."
+        },
+        {
+          "title": "The Dantotsu comment composer matches the activity composer",
+          "detail": "The Dantotsu comment sheet now hosts the shared composer with the same Cancel/title/Preview header, multiline field, reply chip, grouped formatting toolbar, Markdown preview, GIF pane and photo controls as the activity composer. It keeps its 300-character limit, episode or chapter tag chip, reply and edit labels, and success dismissal, and clearing the reply chip now clears the reply target."
+        },
+        {
+          "title": "Profile bio centre spans render correctly across lines",
+          "detail": "Bios whose ~~~ centre span starts content on the opening line or closes on the same line as an image now centre every block inside instead of showing the tildes as literal or struck-through text. Images keep their width and alignment, and any prose after the closing marker stays outside the centre."
         }
       ]
     },

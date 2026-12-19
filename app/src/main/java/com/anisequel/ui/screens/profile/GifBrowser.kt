@@ -93,9 +93,9 @@ import com.anisequel.ui.viewmodel.GifSearchStore
  * [GifResult.gridUrl] - the provider's small copy - and the comment gets the full file
  * at [GifResult.embedUrl]. Which copy is "small" is decided by the provider rather
  * than assumed: on Safebooru most animated posts have no smaller file at all - the
- * response hands back `sample_url` equal to `file_url` - so the tile falls back to the
- * thumbnail still rather than the original, and the grid never holds more animation
- * than a 104dp cell can decode. See `booruTileUrl`.
+ * response hands back `sample_url` equal to `file_url` - so the tile uses the
+ * animated sample when one fits and otherwise the post's animated file. The JPEG
+ * thumbnail is never loaded in the grid. See `booruTileUrl`.
  */
 @Composable
 fun ColumnScope.GifBrowser(
