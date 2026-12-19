@@ -333,9 +333,7 @@ private fun startsNovaTextBlock(raw: String, trimmed: String): Boolean =
         SUBTEXT_ITEM.matches(trimmed) ||
         BULLET_ITEM.matches(raw) ||
         ORDERED_ITEM.matches(raw) ||
-        trimmed.equals(TILDE_CENTER, true) ||
-        trimmed.equals("~~~center", true) ||
-        SINGLE_TILDE_CENTER.matches(trimmed) ||
+        isNovaTildeCenterOpen(trimmed) ||
         matchNovaHtmlOpenTag(trimmed, "center") != null ||
         matchNovaHtmlOpenTag(trimmed, "p", "div") != null
 
@@ -453,20 +451,8 @@ private fun parseNovaHeadingBlock(
     val line = lines[start].trimEnd()
     val trimmed = line.trim()
 
-    if (trimmed.equals(TILDE_CENTER, true) || trimmed.equals("~~~center", true)) {
-        val (body, suffix, next) = collectUntilToken(lines, start + 1, TILDE_CENTER)
-        return parseAligned(body, NovaAlign.Center, depth + 1) +
-            novaSuffixBlocks(suffix, align, depth + 1) to next
-    }
-
-    val singleTilde = SINGLE_TILDE_CENTER.matchEntire(trimmed)
-    if (singleTilde != null) {
-        return parseAligned(
-            singleTilde.groupValues[1].trim(),
-            NovaAlign.Center,
-            depth + 1
-        ) to start + 1
-    }
+    val tilde = parseNovaTildeCenterBlock(lines, start, trimmed, align, depth)
+    if (tilde != null) return tilde
 
     val center = readNovaCenterBlock(lines, start, trimmed, align, depth)
     if (center != null) return center
@@ -487,6 +473,50 @@ private fun parseNovaHeadingBlock(
         return listOf(NovaBlock.Rule) to start + 1
     }
     return null
+}
+
+/**
+ * A `~~~…~~~` centre span whose markers may share a line with content.
+ *
+ * The old reader only recognised a line that was exactly `~~~` (or the
+ * `~~~center` alias) or a whole-line `~~~text~~~` span. AniList's own
+ * preprocessor converts every pair of markers, so `~~~<u>hi</u>` followed by
+ * `img(url)~~~` - the shape profiles come back with - opened nothing: the
+ * closing tildes fell through to the inline scanner and struck the body
+ * through with the markers showing. Reading the opener and closer as a pair
+ * around any number of lines, with the tail outside the centre, matches the
+ * site's conversion.
+ */
+private fun parseNovaTildeCenterBlock(
+    lines: List<String>,
+    start: Int,
+    trimmed: String,
+    align: NovaAlign,
+    depth: Int
+): Pair<List<NovaBlock>, Int>? {
+    if (!isNovaTildeCenterOpen(trimmed)) return null
+
+    // `~~~center` is an opener alias, not the word "center" as centred text.
+    val afterOpen = if (trimmed.equals("~~~center", true)) {
+        ""
+    } else {
+        trimmed.substring(TILDE_CENTER.length)
+    }
+
+    val sameLineClose = afterOpen.indexOf(TILDE_CENTER)
+    if (sameLineClose >= 0) {
+        val body = afterOpen.substring(0, sameLineClose)
+        val suffix = afterOpen.substring(sameLineClose + TILDE_CENTER.length)
+        return parseAligned(body.trim(), NovaAlign.Center, depth + 1) +
+            novaSuffixBlocks(suffix, align, depth + 1) to start + 1
+    }
+
+    val bodyLines = mutableListOf<String>()
+    if (afterOpen.isNotBlank()) bodyLines += afterOpen
+    val (rest, suffix, next) = collectUntilToken(lines, start + 1, TILDE_CENTER)
+    if (rest.isNotEmpty()) bodyLines += rest
+    return parseAligned(bodyLines.joinToString("\n"), NovaAlign.Center, depth + 1) +
+        novaSuffixBlocks(suffix, align, depth + 1) to next
 }
 
 private fun readNovaCenterBlock(
