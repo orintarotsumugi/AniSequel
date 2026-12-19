@@ -41,6 +41,7 @@ import com.anisequel.ui.components.cards.ScoreBadge
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.cards.unseamedCover
+import com.anisequel.ui.components.detail.DetailCoverFlight
 import com.anisequel.ui.components.detail.FullScreenCoverViewer
 import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import com.anisequel.ui.components.expressive.expressiveHoldGesture
@@ -72,9 +73,20 @@ fun StudioTitleCard(
     // item keys, so an unkeyed state could attach to whichever title lands in
     // the slot after the list changes.
     var showArtwork by remember(media.namespaceKey) { mutableStateOf(false) }
+    var coverOrigin by remember(media.namespaceKey) {
+        mutableStateOf<DetailCoverFlight.Origin?>(null)
+    }
 
     if (showArtwork) {
-        FullScreenCoverViewer(media = media, onDismiss = { showArtwork = false })
+        FullScreenCoverViewer(
+            media = media,
+            origin = coverOrigin?.rect,
+            originCornerPx = coverOrigin?.cornerRadiusPx,
+            onDismiss = {
+                showArtwork = false
+                coverOrigin = null
+            }
+        )
     }
 
     Column(
@@ -83,7 +95,10 @@ fun StudioTitleCard(
             // On the whole column, not the poster: the title is part of the target,
             // and a card whose caption does not respond reads as a broken image.
             .expressiveHoldGesture(
-                onHold = { showArtwork = true },
+                onHold = {
+                    coverOrigin = DetailCoverFlight.take(listOf(posterUrl))
+                    showArtwork = true
+                },
                 onClick = onClick
             )
     ) {

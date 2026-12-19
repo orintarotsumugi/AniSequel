@@ -132,7 +132,7 @@ class DetailSheetEntranceTest {
             "the close does not reverse the flight, so closing cuts instead of " +
                 "putting the cover back where it came from",
             page.contains("travel = coverFlight.travel") &&
-                page.contains("onTravelStart = coverFlight::begin")
+                page.contains("onTravelStart = coverFlight::beginClose")
         )
     }
 

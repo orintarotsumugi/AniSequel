@@ -1,6 +1,48 @@
 {
   "versions": [
     {
+      "version": "3.3.5",
+      "entries": [
+        {
+          "title": "Cover viewer flight lands cleanly from every entry",
+          "detail": "The cover viewer now converts screen-space poster rectangles into its own dialog window, keeps the pressed poster's corner shape, stages the copy even when a close overtakes decoding, ignores blank poster URLs, waits for the pager frame with a fade fallback, re-anchors while the window moves, and clips the travelling artwork throughout. The Info hero, Extras artwork, Studio hold-to-view and full-screen viewer share the corrected hand-off."
+        },
+        {
+          "title": "Motion loops respect lifecycle and visibility",
+          "detail": "Shimmer and wavy ring loops ask about lifecycle resume unconditionally, the fade-up joke line pauses and resumes in place, and the recovery overlay stops taking taps while it fades out. Hidden-sequel sections forget their expanded state when emptied, and notification rows record their entrance before the stagger delay."
+        },
+        {
+          "title": "Repeated jokes and GIF previews animate reliably",
+          "detail": "The joke toast treats a repeated line as a new arrival, and the custom GIF refresh preview observes painter state from an effect rather than writing state from Coil callbacks."
+        },
+        {
+          "title": "Press and visibility animations keep their state honest",
+          "detail": "The bouncy press and hold-gesture modifier nodes reset their scale to rest when detached or recycled, and the saved-copy pill labels its visibility animation."
+        }
+      ]
+    },
+    {
+      "version": "3.3.4",
+      "entries": [
+        {
+          "title": "Documentation matches the app again",
+          "detail": "README, ARCHITECTURE, BUILDING, NOTES, UPDATER, the historical 2.4 redesign plan and the layer READMEs were audited against the current code, covering the package layout, screen inventory, settings hub, theme palettes, refresh intervals, build versions, test counts and updater flow."
+        },
+        {
+          "title": "More jokes across every tone",
+          "detail": "The reader, show, dark and golden joke pools gained new lines, with duplicate checks keeping every pool distinct."
+        },
+        {
+          "title": "More app-load greetings",
+          "detail": "Nova gained sixteen new opener and response greeting pairs."
+        },
+        {
+          "title": "More account-not-found quips",
+          "detail": "Ani-chan has fifteen more ways to say that an AniList username could not be found."
+        }
+      ]
+    },
+    {
       "version": "3.3.3",
       "entries": [
         {

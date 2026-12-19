@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,6 +77,12 @@ fun HiddenSequelsSection(
     modifier: Modifier = Modifier
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // Restoring the last hidden row empties the list while the section is
+    // already expanded. Clearing the saved flag here means a hidden row added
+    // later brings the section back collapsed instead of already open.
+    LaunchedEffect(hiddenSequels.isEmpty()) {
+        if (hiddenSequels.isEmpty()) expanded = false
+    }
 
     // Guarded by the list being non-empty rather than checked at each call
     // site: restoring the last row from inside the expanded body would

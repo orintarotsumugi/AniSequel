@@ -130,7 +130,11 @@ internal fun NovaWavyRing(
     // measurement that makes the promise true.
     val hostView = LocalView.current
     var onScreen by remember { mutableStateOf(false) }
-    val motionEnabled = animate && rememberIsResumed() && onScreen &&
+    // Ask the lifecycle unconditionally: `rememberIsResumed` owns a lifecycle
+    // effect, and short-circuiting it on `animate` skipped composing that
+    // observer entirely for a ring that could later re-enable motion.
+    val resumed = rememberIsResumed()
+    val motionEnabled = animate && resumed && onScreen &&
         ExpressiveMotion.speed != MotionStyle.INSTANT
     val loops = rememberNovaRingLoops(enabled = motionEnabled)
 

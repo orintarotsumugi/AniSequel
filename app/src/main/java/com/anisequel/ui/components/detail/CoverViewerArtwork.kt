@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.remember
@@ -362,6 +363,9 @@ internal fun CoverArtwork(
     // The double-tap's spring outlives the tap callback, which is not a suspend
     // function; this scope is how it keeps running past the gesture.
     val zoomScope = rememberCoroutineScope()
+    // `onTap` is a fresh lambda on every recomposition of the viewer; keying the
+    // pointer input on it restarted the detector and dropped taps mid-gesture.
+    val latestOnTap = rememberUpdatedState(onTap)
     BoxWithConstraints(
         modifier = modifier,
         contentAlignment = Alignment.Center
@@ -383,7 +387,8 @@ internal fun CoverArtwork(
                 // picture is in the way. `detectTapGestures` holds a single tap for
                 // the double-tap window, so opening the zoom never also closes the
                 // viewer.
-                .pointerInput(zoom, onTap) {
+                .pointerInput(zoom) {
+                    val onTap = { latestOnTap.value() }
                     detectTapGestures(
                         onTap = { onTap() },
                         onDoubleTap = { zoom.animateDoubleTap(zoomScope) }

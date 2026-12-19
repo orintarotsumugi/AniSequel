@@ -271,7 +271,21 @@ fun AniListErrorKind.friendlyCopy(): ApiErrorCopy = when (this) {
             "That account's last words were 'great filler arc, actually'. Then silence, forever.",
             "The profile dissolved the way a villain dissolves at the end of an episode: completely, and mid-monologue.",
             "AniList keeps a small cemetery for deleted accounts. This one does not even qualify for a grave.",
-            "No user. No list. Just a username-shaped hole in the internet."
+            "No user. No list. Just a username-shaped hole in the internet.",
+            "Ani-chan knocked, waited, and the echo came back alone.",
+            "That username is a legend now: people talk about it, but nobody can link to it.",
+            "Ani-chan checked the database, the cache and one very optimistic drawer. Nothing.",
+            "The account is not late. It is not coming. It is not on the roster.",
+            "Ani-chan traced the profile and found only a cold trail of deleted posts.",
+            "The account exists only in old screenshots and other people's memories now.",
+            "This is what a season finale looks like when the character never returns.",
+            "Ani-chan's search returned a shrug and a faint apology.",
+            "Someone erased the whole profile and left the filler arc behind.",
+            "You cannot be friends with a ghost, and AniList agrees.",
+            "The account did not rage-quit. It quietly logged out of existence.",
+            "AniList checked the seats and that name is not on the reservation.",
+            "No user under that spelling. Try a different spelling or a different ghost.",
+            "Ani-chan checked the deleted-accounts drawer. It was mostly dust and this username."
         )
     )
 

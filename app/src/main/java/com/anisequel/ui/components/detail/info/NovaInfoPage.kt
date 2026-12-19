@@ -24,11 +24,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,8 +56,9 @@ import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.detail.AnimeRankingsSection
 import com.anisequel.ui.components.detail.DetailActionRow
 import com.anisequel.ui.components.detail.FullScreenCoverViewer
-import com.anisequel.ui.components.detail.cornerRadiusPx
 import com.anisequel.ui.components.detail.toParentSummary
+import com.anisequel.ui.components.detail.screenOffset
+import com.anisequel.ui.components.detail.toScreenRect
 import com.anisequel.ui.components.detail.toSimpleEntry
 import com.anisequel.ui.components.detail.EntryDraft
 import com.anisequel.ui.components.detail.EntryEditState
@@ -252,22 +252,28 @@ internal fun NovaInfoPage(
     }
 
     var showCover by remember(media.namespaceKey) { mutableStateOf(false) }
-    // The poster's window bounds at the moment it was tapped. The viewer grows out
+    // The poster's screen bounds at the moment it was tapped. The viewer grows out
     // of that rectangle; null keeps the plain fade for the Extras card, which has no
-    // poster to grow from.
+    // poster to grow from. Stored in screen space because the viewer is its own
+    // dialog window and converts into that window itself.
     var coverOrigin by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
-    // The hero poster's corner, so the viewer's copy takes off with the rounded
-    // poster the reader pressed instead of a square one. Read from the same shape
-    // the hero draws, so the two cannot drift.
-    val heroCornerPx = with(LocalDensity.current) {
-        MaterialTheme.shapes.large.cornerRadiusPx(Size.Zero, this)
-    }
+    // The hero poster's corner, recorded with the poster's real size so relative
+    // and percentage corners resolve correctly. Read from the same shape the hero
+    // draws, so the two cannot drift.
+    var heroCornerPx by remember(media.namespaceKey) { mutableStateOf<Float?>(null) }
+    val pageView = LocalView.current
     if (showCover) {
         FullScreenCoverViewer(
             media = media,
             origin = coverOrigin,
             originCornerPx = heroCornerPx,
-            onDismiss = { showCover = false }
+            onDismiss = {
+                showCover = false
+                // Clear the poster origin so another entry into the viewer (the
+                // Extras artwork row) cannot reuse a stale poster rectangle.
+                coverOrigin = null
+                heroCornerPx = null
+            }
         )
     }
 
@@ -328,8 +334,11 @@ internal fun NovaInfoPage(
                             media = pageMedia,
                             relationLabel = subject.sequel?.relationLabel,
                             collapse = { collapse.value },
-                            onOpenCover = { origin ->
-                                coverOrigin = origin
+                            onOpenCover = { origin, corner ->
+                                coverOrigin = origin?.let {
+                                    toScreenRect(it, pageView.screenOffset())
+                                }
+                                heroCornerPx = corner
                                 showCover = true
                             },
                             onClose = onClose,
@@ -362,6 +371,7 @@ internal fun NovaInfoPage(
                             // Not the poster, so no rectangle to expand from. Clearing the
                             // previous one matters when a relation was opened first.
                             coverOrigin = null
+                            heroCornerPx = null
                             showCover = true
                         }
                     )

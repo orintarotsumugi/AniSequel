@@ -130,7 +130,23 @@ private val greetings = listOf(
     "The list survived" to "your sense of restraint did not.",
     "Here for the good stuff" to "the queue has a few ideas.",
     "Off the cliffhanger" to "and into another one.",
-    "The season is stacked" to "your sleep schedule is not."
+    "The season is stacked" to "your sleep schedule has filed a complaint.",
+    "Back on the radar" to "the next episode was never gone.",
+    "Your rotation is ready" to "resistance is mostly optional.",
+    "The opening credits roll" to "you are already committed.",
+    "One more arc" to "the timer says otherwise.",
+    "The couch saved your spot" to "the story saved the drama.",
+    "Plot detected" to "proceed with snacks.",
+    "The episode is warming up" to "so is your elbow on the armrest.",
+    "Another chapter beckons" to "the bookmark has been patient.",
+    "Your watchlist has plans" to "and none of them involve sleep.",
+    "The next scene is live" to "the spoilers are on their best behaviour.",
+    "A familiar opening plays" to "you know every word already.",
+    "You are right on time" to "the cliffhanger has been pacing.",
+    "The arc has your name on it" to "it spelled it correctly, too.",
+    "New episode, same couch" to "the cushions approve.",
+    "The story missed you" to "it refused to continue without you.",
+    "Ready for the next arc" to "the recap can be skipped. Probably should not."
 )
 
 /**

@@ -74,12 +74,13 @@ internal fun CoverRevealOverlay(
         modifier = Modifier
             .coverTravelBounds(origin = origin, target = target, progress = progress)
             .graphicsLayer {
-                val start = originCornerPx
-                if (start != null) {
-                    val p = progress().coerceIn(0f, 1f)
-                    shape = RoundedCornerShape(lerp(start, 0f, p))
-                    clip = true
-                }
+                // Always clip to the travelling corner: a square origin is a 0px
+                // corner rather than an unclipped layer, so the landing never
+                // leaves a square copy sitting over a rounded pager frame.
+                val start = originCornerPx ?: 0f
+                val p = progress().coerceIn(0f, 1f)
+                shape = RoundedCornerShape(lerp(start, 0f, p))
+                clip = true
             }
             .background(coverBg)
             .testTag("cover_reveal_artwork")

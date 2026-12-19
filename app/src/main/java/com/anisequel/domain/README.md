@@ -8,9 +8,26 @@ and is therefore testable on a plain JVM with no Robolectric shadow.
 | Path | Holds |
 |---|---|
 | `domain/usecase/` | The rules about media: which sequels were missed, what is arriving now, what the activity calendar says. One use case per decision. |
-| `domain/tier/` | The tier list model, its codec, and the SVG it renders to. |
-| `domain/studio/` | Pure derivations over a studio's titles — currently the year shelves. |
+| `domain/card/` | Card design rules and geometry. |
+| `domain/color/` | HCT colour extraction, tonal palettes and dynamic scheme helpers. |
+| `domain/comments/` | Comment, GIF-provider and attachment rules. |
+| `domain/discovery/` | Next Up deck, filters, relaxation and picker rules. |
+| `domain/franchise/` | Franchise traversal, seasons, watch order and provenance. |
+| `domain/gif/` | GIF-provider parsing and validation. |
+| `domain/jokes/` | Joke tones, settings and draw models. |
+| `domain/library/` | Library layouts, filtering and entry presentation rules. |
+| `domain/list/` | List entry and activity rules. |
+| `domain/logo/` | Custom logo treatment. |
 | `domain/motion/` | Wave geometry for the progress bar. |
+| `domain/notifications/` | Notification event and inbox rules. |
+| `domain/poster/` | Poster studio types, layout and content resolution. |
+| `domain/profile/` | Profile layout and bio rules. |
+| `domain/recommend/` | Taste profile, similarity and ranking engine. |
+| `domain/seasonal/` | Seasonal particles and settings. |
+| `domain/studio/` | Pure derivations over a studio's titles — currently the year shelves. |
+| `domain/tier/` | The tier list model, its codec, and the SVG it renders to. |
+| `domain/trailer/` | Trailer link resolution. |
+| `domain/ui/` | Layout enums and UI-facing pure decisions. |
 
 ## Rules
 
