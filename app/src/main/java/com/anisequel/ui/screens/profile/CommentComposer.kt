@@ -166,6 +166,13 @@ internal fun CommentComposer(
     tagPrefix: String = "activity_comment",
     /** The send button's label while a request is out. */
     busyLabel: String = "Posting...",
+    /**
+     * Optional row between the header and the editor body.
+     *
+     * The Dantotsu comment sheet puts its episode tag chip here; the other
+     * hosts pass nothing.
+     */
+    headerExtra: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var pane by rememberSaveable { mutableIntStateOf(PANE_WRITE) }
@@ -248,6 +255,7 @@ internal fun CommentComposer(
             onCancel = onCancel,
             onPane = { target -> pane = if (pane == target) PANE_WRITE else target }
         )
+        headerExtra()
 
         when {
             showingGifs -> {
