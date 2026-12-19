@@ -49,6 +49,7 @@ import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.domain.color.Contrast
 import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.theme.DynamicThemeBuilder
+import com.anisequel.ui.theme.LocalAppDarkTheme
 import com.anisequel.ui.theme.ThemePalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -271,13 +272,21 @@ private fun PaletteCard(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    // Draw the palette in the mode the app is actually in. The swatch used to mix
+    // `dark.primary` (tone 80) with `light.primary` (tone 40) and `dark.secondary`,
+    // so every card ran light-to-dark-to-light and no longer looked like any one
+    // coherent scheme - and the selected border was always the dark-mode primary,
+    // which is a pale pastel on a light card.
+    val dark = LocalAppDarkTheme.current
+    val swatchScheme = if (dark) palette.dark else palette.light
+    val checkInk = inkOn(swatchScheme.secondary)
     // `outlineVariant` is a scheme role and the scheme is animated, so a colour
     // spring aimed at it re-targeted on every frame of a theme change. One progress,
     // live endpoints.
     val borderColor = rememberStateColor(
         active = selected,
         whenInactive = MaterialTheme.colorScheme.outlineVariant,
-        whenActive = palette.dark.primary,
+        whenActive = swatchScheme.primary,
         animationSpec = ExpressiveMotion.FastEffects,
         label = "palette_border_color"
     )
@@ -315,7 +324,11 @@ private fun PaletteCard(
                 .clip(swatchShape)
                 .background(
                     Brush.linearGradient(
-                        listOf(palette.dark.primary, palette.light.primary, palette.dark.secondary)
+                        listOf(
+                            swatchScheme.primary,
+                            swatchScheme.secondary,
+                            swatchScheme.tertiary
+                        )
                     )
                 )
                 // One width, animated colour. The selected state is fully carried
@@ -331,7 +344,13 @@ private fun PaletteCard(
             if (selected) {
                 Surface(
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.30f),
+                    // Opposite the chosen ink so the badge stays visible on both a
+                    // dark light-mode swatch and a pale dark-mode one.
+                    color = if (checkInk == Color.White) {
+                        Color.Black.copy(alpha = 0.30f)
+                    } else {
+                        Color.White.copy(alpha = 0.30f)
+                    },
                     modifier = Modifier.size(22.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -341,7 +360,7 @@ private fun PaletteCard(
                             // the name is drawn below it: a description here would
                             // make a screen reader say it twice.
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = checkInk,
                             modifier = Modifier.size(15.dp)
                         )
                     }

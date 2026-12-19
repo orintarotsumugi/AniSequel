@@ -1,7 +1,7 @@
 {
-  "version": "3.3.1",
-  "version_code": 765,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.3.1",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.3.1/anisequel-universal.apk",
-  "notes": "- Profile bio escaped images render: HTML image tags published by AniList as escaped text (&lt;img ...&gt;) now render as images instead of literal markup, including one or more levels of entity escaping, while other escaped markup stays inert.\n- Bio SVGs are cached: Sanitised SVG cards are kept in a bounded on-disk cache as well as the memory cache, so reopening the app or scrolling back to a card reuses the document instead of downloading and sanitising it again. Freshness is capped at 12 hours and the cache prunes itself under its size budget.\n- Off-screen SVG cards wait for the viewport: Static SVG cards and extensionless image probes wait until their slot is on screen before creating a WebView, capturing a still or starting a fetch, so scrolling a long bio no longer spins up renderers and requests below the fold."
+  "version": "3.3.2",
+  "version_code": 766,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.3.2",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.3.2/anisequel-universal.apk",
+  "notes": "- Cover seeds keep their true hue: Cover colour extraction now averages its winning region in HCT with a circular hue mean instead of raw RGB channels, so gradients and two-tone artwork stop drifting toward a desaturated neighbouring hue.\n- Status colours and theme previews stay readable: Status chips now ease along with the rest of the theme instead of snapping between light and dark sets. The Theme preview band measures its ink and scrim against all three gradient stops, fixing low-contrast white text on dark-mode pastels.\n- Palette swatches follow the current mode: Palette cards in Settings now draw their gradient and selection border from the scheme for the mode you are actually in, keeping every swatch coherent and its check mark readable."
 }

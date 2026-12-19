@@ -142,6 +142,69 @@ object Contrast {
         return anchor
     }
 
+    /**
+     * A scrim and an ink that stay legible over every one of [backgrounds].
+     *
+     * A gradient has no single luminance, so choosing white ink and one alpha
+     * scrim by mode cannot guarantee anything: in the dark scheme every stop is
+     * a tone-80 pastel, and white text over a 16% black scrim measured well under
+     * AA on the middle of the band. This tries white and black ink, finds the
+     * lightest opposite-colour scrim that brings the worst stop to [floor], and
+     * keeps whichever ink needs the least scrim. The result is measured against
+     * the actual gradient stops rather than guessed from the theme mode.
+     */
+    data class OverlayTreatment(
+        val ink: Int,
+        val scrim: Int,
+        val scrimAlpha: Float
+    )
+
+    fun overlayFor(
+        backgrounds: List<Int>,
+        floor: Double = AA_TEXT,
+        maxScrim: Float = 0.72f
+    ): OverlayTreatment {
+        require(backgrounds.isNotEmpty()) { "an overlay needs at least one background colour" }
+        val white = 0xFFFFFFFF.toInt()
+        val black = 0xFF000000.toInt()
+        val cappedMax = maxScrim.coerceIn(0f, 1f)
+        val steps = (cappedMax * 100f).roundToInt()
+
+        data class Candidate(
+            val ink: Int,
+            val scrim: Int,
+            val alpha: Float,
+            val clears: Boolean,
+            val worst: Double
+        )
+
+        fun evaluate(ink: Int, scrim: Int): Candidate {
+            var clearingStep: Int? = null
+            for (step in 0..steps) {
+                val alpha = step / 100f
+                val worst = backgrounds.minOf { ratio(ink, blend(it, scrim, alpha)) }
+                if (worst >= floor) {
+                    clearingStep = step
+                    break
+                }
+            }
+            val alpha = (clearingStep ?: steps) / 100f
+            val worst = backgrounds.minOf { ratio(ink, blend(it, scrim, alpha)) }
+            return Candidate(ink, scrim, alpha, clearingStep != null, worst)
+        }
+
+        val whiteInk = evaluate(white, black)
+        val blackInk = evaluate(black, white)
+        val chosen = when {
+            whiteInk.clears && blackInk.clears ->
+                if (whiteInk.alpha <= blackInk.alpha) whiteInk else blackInk
+            whiteInk.clears -> whiteInk
+            blackInk.clears -> blackInk
+            else -> if (whiteInk.worst >= blackInk.worst) whiteInk else blackInk
+        }
+        return OverlayTreatment(chosen.ink, chosen.scrim, chosen.alpha)
+    }
+
     /** Linear sRGB blend, `fraction` of the way from [from] to [to]. */
     fun blend(from: Int, to: Int, fraction: Float): Int {
         val f = fraction.coerceIn(0f, 1f)

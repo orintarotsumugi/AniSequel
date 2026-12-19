@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.3.2",
+      "entries": [
+        {
+          "title": "Cover seeds keep their true hue",
+          "detail": "Cover colour extraction now averages its winning region in HCT with a circular hue mean instead of raw RGB channels, so gradients and two-tone artwork stop drifting toward a desaturated neighbouring hue."
+        },
+        {
+          "title": "Status colours and theme previews stay readable",
+          "detail": "Status chips now ease along with the rest of the theme instead of snapping between light and dark sets. The Theme preview band measures its ink and scrim against all three gradient stops, fixing low-contrast white text on dark-mode pastels."
+        },
+        {
+          "title": "Palette swatches follow the current mode",
+          "detail": "Palette cards in Settings now draw their gradient and selection border from the scheme for the mode you are actually in, keeping every swatch coherent and its check mark readable."
+        }
+      ]
+    },
+    {
       "version": "3.3.1",
       "entries": [
         {

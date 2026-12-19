@@ -332,7 +332,6 @@ object MaterialColorSchemes {
     private fun accentPalette(
         accentArgb: Int?,
         hue: Double,
-        primaryChroma: Double,
         seedChroma: Double
     ): TonalPalette? {
         val accent = accentArgb?.let { Hct.fromInt(it) } ?: return null
@@ -463,7 +462,7 @@ object MaterialColorSchemes {
             maxOf(primaryChroma - 32.0, primaryChroma * 0.5)
         )
 
-        val tertiary = accentPalette(accentArgb, hue, primaryChroma, seed.chroma) ?: TonalPalette(
+        val tertiary = accentPalette(accentArgb, hue, seed.chroma) ?: TonalPalette(
             ColorMath.sanitizeDegrees(hue + 60.0),
             primaryChroma.coerceIn(MIN_PRIMARY_CHROMA, MAX_TERTIARY_CHROMA)
         )
