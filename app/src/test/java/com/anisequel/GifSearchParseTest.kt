@@ -89,11 +89,11 @@ class GifSearchParseTest {
     }
 
     @Test
-    fun `a tile is animated when the animation is tile-sized and a still when it is not`() {
+    fun `a tile is always an animated file and never the JPEG preview`() {
         // An animated drawable decodes at its intrinsic frame size however small the
-        // cell is, so the original GIF is only used for a tile while it is a size the
-        // grid can hold several of. Past that the tile is the JPEG still, and the
-        // comment still embeds the full animation.
+        // cell is, so the original GIF is preferred only while it is a size the grid
+        // can hold several of. Past that the tile still uses an animated file rather
+        // than the JPEG preview, and the comment embeds the full animation.
         //
         // The fixtures now carry the sample's own dimensions because the live API
         // does, and that is the whole test: fifteen of the twenty posts in a real page
@@ -132,9 +132,8 @@ class GifSearchParseTest {
             sampleWidth = 0, sampleHeight = 0
         )
         assertEquals(
-            "a 27-megapixel frame is not going into a 104dp cell, and the site's own " +
-                "thumbnail is what belongs there",
-            "https://safebooru.org/thumbnails/1/c.jpg",
+            "the tile stays animated instead of falling back to the JPEG thumbnail",
+            "https://safebooru.org/images/1/c.gif",
             booruTileUrl(posterSizedGif)
         )
 
@@ -148,8 +147,8 @@ class GifSearchParseTest {
             sampleWidth = 2000, sampleHeight = 1500
         )
         assertEquals(
-            "a sample that is not small enough is no sample",
-            "https://safebooru.org/thumbnails/1/f.jpg",
+            "an oversized sample still wins over the JPEG preview because it animates",
+            "https://safebooru.org/images/1/f_sample.gif",
             booruTileUrl(sampleOverBudget)
         )
 
@@ -158,8 +157,8 @@ class GifSearchParseTest {
             previewUrl = "https://safebooru.org/thumbnails/1/d.jpg"
         )
         assertEquals(
-            "an answer this app cannot size is treated as too big",
-            "https://safebooru.org/thumbnails/1/d.jpg",
+            "an answer this app cannot size still uses the animated file",
+            "https://safebooru.org/images/1/d.gif",
             booruTileUrl(dimensionsUnknown)
         )
     }

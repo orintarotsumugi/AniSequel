@@ -445,11 +445,12 @@ private val SAFE_RATINGS = setOf("g", "general", "s", "safe")
  * Which copy of a post the picker's tile should draw.
  *
  * Prefer a real animated sample; then the post's own GIF, but only while that file
- * is small enough to belong in a 104dp cell; and otherwise the thumbnail still. An
- * animated drawable is decoded at its **intrinsic** frame size however it is
- * displayed, and this catalogue carries GIFs up to 5200x5200, so twenty of those in
- * a scrolling grid is a crash rather than a preview. A post whose dimensions the
- * response did not give is treated as too big for the same reason.
+ * is small enough to belong in a 104dp cell; and otherwise still an animated file.
+ * The site's `preview_url` is a JPEG still and is never used: the picker is for
+ * GIFs, and a tile that does not move reads as a broken animation. An animated
+ * drawable is decoded at its **intrinsic** frame size however it is displayed, and
+ * this catalogue carries GIFs up to 5200x5200, so a post whose dimensions the
+ * response did not give is treated as too big for the size preference below.
  *
  * ## The failure this replaced
  *
@@ -462,26 +463,16 @@ private val SAFE_RATINGS = setOf("g", "general", "s", "safe")
  * sample is now taken as a sample only when it is a different file **and** its own
  * dimensions fit, which is what `sample_width` is on the model for.
  *
- * When nothing animated fits, the tile is the JPEG thumbnail - a still that costs
- * almost nothing - and the comment still gets [GifResult.embedUrl], the full
- * animation. The reader embeds the moving file either way; only the grid stops
- * pretending it can hold a 5200x5200 frame in 104dp.
+ * When nothing animated fits the size preference, the tile still gets an animated
+ * file rather than the JPEG thumbnail; the comment gets [GifResult.embedUrl].
  */
 internal fun booruTileUrl(post: SafebooruPost): String? {
     val sample = post.sampleUrl?.takeIf { isGifProviderMediaUrl(GifProvider.SAFEBOORU, it) }
     val file = post.fileUrl?.takeIf { isGifProviderMediaUrl(GifProvider.SAFEBOORU, it) }
-    val preview = post.previewUrl?.takeIf {
-        isGifProviderMediaUrl(GifProvider.SAFEBOORU, it, allowStill = true)
-    }
     val realSample = sample?.takeIf { it != file && isAnimatedImagePath(it) }
     if (realSample != null && fitsTileBudget(post.sampleWidth, post.sampleHeight)) return realSample
     if (file != null && isAnimatedImagePath(file) && fitsTileBudget(post.width, post.height)) return file
-    // A still wins over an animation this grid cannot afford - and leading the
-    // fallback with `sample` was the way to miss that. For most of these posts
-    // `sample_url` IS the full file, so the fallback handed back the poster-sized
-    // GIF the budget had just refused, and a 5200x5200 frame in a 104dp cell is a
-    // crash rather than a preview.
-    return preview ?: realSample ?: file
+    return realSample ?: file
 }
 
 /**
