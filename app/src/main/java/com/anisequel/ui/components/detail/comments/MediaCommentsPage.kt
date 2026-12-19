@@ -208,6 +208,7 @@ internal fun MediaCommentsPage(
             postError = state.postError,
             onChangeTag = store::setComposerTag,
             onSubmit = ::submitDraft,
+            onClearReplyTarget = { replyTargetId = null },
             onDismiss = {
                 composerOpen = false
                 replyTargetId = null

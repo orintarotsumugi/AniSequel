@@ -70,7 +70,19 @@ internal val SEPARATOR_CELL = Regex(""":?-+:?""")
 
 internal const val TILDE_CENTER = "~~~"
 
-internal val SINGLE_TILDE_CENTER = Regex("""^~~~(?!~)(.*?)~~~$""")
+/**
+ * Whether a trimmed line opens a `~~~` centre span.
+ *
+ * AniList's editor writes the span as `~~~` on its own line, but real bios
+ * often start the content on the opener line (`~~~<u>hi</u>`) or put the
+ * closing `~~~` at the end of a content line (`img(url)~~~`). Both are one
+ * pair of markers around markdown, so both must open and close the centre.
+ * Four leading tildes are left alone: the old single-line pattern required
+ * `(?!~)` after the opener, and `~~~~` is not a centre marker.
+ */
+internal fun isNovaTildeCenterOpen(trimmed: String): Boolean =
+    trimmed.startsWith(TILDE_CENTER) &&
+        (trimmed.length == TILDE_CENTER.length || trimmed[TILDE_CENTER.length] != '~')
 internal val ALIGN_ATTR = Regex("""\balign\s*=\s*["']?(left|center|right|justify)""", RegexOption.IGNORE_CASE)
 internal val STYLE_ALIGN = Regex("""\btext-align\s*:\s*(left|center|right|justify)""", RegexOption.IGNORE_CASE)
 
