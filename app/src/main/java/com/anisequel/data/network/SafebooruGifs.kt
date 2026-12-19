@@ -2,6 +2,7 @@ package com.anisequel.data.network
 
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
+import com.anisequel.domain.gif.GifProvider
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import java.util.concurrent.TimeUnit
@@ -51,6 +52,8 @@ class SafebooruGifs(
     private val adapter = moshi.adapter<List<SafebooruPost?>>(
         Types.newParameterizedType(List::class.java, SafebooruPost::class.java)
     )
+
+    private val redirectSafeClient: OkHttpClient by lazy { client.withoutRedirects() }
 
     // A booru matches tags, not sentences, so an empty answer is usually a gap in
     // the index rather than a provider failure, and the reader needs the sentence
@@ -125,10 +128,22 @@ class SafebooruGifs(
         } ?: return Result.failure(GifSearchFailure("That search could not be built."))
 
         return try {
-            client.newCall(request).execute().use { response ->
+            redirectSafeClient.newCall(request).execute().use { response ->
+                if (response.code in 300..399 ||
+                    !isGifProviderApiUrl(GifProvider.SAFEBOORU, response.request.url.toString())
+                ) {
+                    return Result.failure(
+                        GifSearchFailure("Safebooru redirected somewhere this app will not fetch.")
+                    )
+                }
                 if (!response.isSuccessful) {
                     return Result.failure(
                         GifSearchFailure("Safebooru refused that search (HTTP ${response.code}).")
+                    )
+                }
+                if (!isJsonContentType(response.header("Content-Type"))) {
+                    return Result.failure(
+                        GifSearchFailure("Safebooru did not answer with JSON. Try again in a moment.")
                     )
                 }
                 val body = response.body?.string().orEmpty()
@@ -372,8 +387,12 @@ internal data class SafebooruPost(
 internal fun List<SafebooruPost?>?.toGifPage(): GifPage {
     val rows = this.orEmpty().filterNotNull().mapNotNull { post ->
         if (!isSafeRating(post.rating)) return@mapNotNull null
-        val embed = post.fileUrl ?: post.sampleUrl ?: return@mapNotNull null
-        if (!embed.startsWith("http")) return@mapNotNull null
+        // `file_url` is the animation the comment carries; `sample_url` is only a
+        // fallback while it is still an animated file on the approved host. The
+        // JPEG preview is a grid-only still and never becomes the embed.
+        val embed = listOfNotNull(post.fileUrl, post.sampleUrl)
+            .firstOrNull { isGifProviderMediaUrl(GifProvider.SAFEBOORU, it) }
+            ?: return@mapNotNull null
         GifResult(
             id = post.id?.toString() ?: embed,
             embedUrl = embed,
@@ -449,12 +468,14 @@ private val SAFE_RATINGS = setOf("g", "general", "s", "safe")
  * pretending it can hold a 5200x5200 frame in 104dp.
  */
 internal fun booruTileUrl(post: SafebooruPost): String? {
-    val sample = post.sampleUrl?.takeIf { it.startsWith("http") }
-    val file = post.fileUrl?.takeIf { it.startsWith("http") }
-    val preview = post.previewUrl?.takeIf { it.startsWith("http") }
-    val realSample = sample?.takeIf { it != file && it.isGifUrl() }
+    val sample = post.sampleUrl?.takeIf { isGifProviderMediaUrl(GifProvider.SAFEBOORU, it) }
+    val file = post.fileUrl?.takeIf { isGifProviderMediaUrl(GifProvider.SAFEBOORU, it) }
+    val preview = post.previewUrl?.takeIf {
+        isGifProviderMediaUrl(GifProvider.SAFEBOORU, it, allowStill = true)
+    }
+    val realSample = sample?.takeIf { it != file && isAnimatedImagePath(it) }
     if (realSample != null && fitsTileBudget(post.sampleWidth, post.sampleHeight)) return realSample
-    if (file != null && file.isGifUrl() && fitsTileBudget(post.width, post.height)) return file
+    if (file != null && isAnimatedImagePath(file) && fitsTileBudget(post.width, post.height)) return file
     // A still wins over an animation this grid cannot afford - and leading the
     // fallback with `sample` was the way to miss that. For most of these posts
     // `sample_url` IS the full file, so the fallback handed back the poster-sized
@@ -474,8 +495,6 @@ internal fun fitsTileBudget(width: Int?, height: Int?): Boolean {
     return width.toLong() * height.toLong() <= TILE_MAX_PIXELS &&
         maxOf(width, height) <= TILE_MAX_EDGE
 }
-
-private fun String.isGifUrl(): Boolean = endsWith(".gif", ignoreCase = true)
 
 /** Roughly the largest sample the site serves, so an animated sample is always in. */
 private const val TILE_MAX_PIXELS = 1_500_000L

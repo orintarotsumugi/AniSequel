@@ -472,6 +472,9 @@ class DantotsuCommentsStore(
     }
 
     suspend fun editComment(commentId: Int, content: String): Boolean {
+        // The submit path refuses a second post while one is in flight; the edit
+        // path had no such guard, so a double tap on Save could send two edits.
+        if (_state.value.isPosting) return false
         val trimmed = content.trim()
         if (DantotsuCommentLimits.check(trimmed) != DantotsuCommentLimits.Verdict.Valid) {
             _state.update {

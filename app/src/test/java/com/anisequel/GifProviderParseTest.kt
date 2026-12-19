@@ -39,35 +39,37 @@ class GifProviderParseTest {
             {"result":true,"data":{
               "data":[
                 {"id":123,"title":"Hug","file":{
-                  "hd":{"gif":{"url":"https://x/hd.gif","width":480,"height":270}},
-                  "sm":{"gif":{"url":"https://x/sm.gif","width":220,"height":124}}
+                  "hd":{"gif":{"url":"https://static.klipy.com/hd.gif","width":480,"height":270}},
+                  "sm":{"gif":{"url":"https://static1.klipy.com/sm.gif","width":220,"height":124}}
                 }},
-                {"id":124,"title":"No gif","file":{"hd":{"webp":{"url":"https://x/a.webp"}}}}
+                {"id":124,"title":"No gif","file":{"hd":{"webp":{"url":"https://static.klipy.com/a.webp"}}}}
               ],
-              "current_page":1,"per_page":24,"has_next":true
+              "current_page":1,"per_page":24,"has_next":true,
+              "meta":{"total_count":42}
             }}
         """.trimIndent()
         val parsed = NetworkClient.json.adapter(KlipyResponse::class.java).fromJson(json)!!
         val page = parsed.toGifPage(fallbackPage = 1)
 
-        assertEquals("the full copy is what a comment carries", "https://x/hd.gif", page.results.single().embedUrl)
-        assertEquals("the grid must not download the full animation", "https://x/sm.gif", page.results.single().gridUrl)
+        assertEquals("the full copy is what a comment carries", "https://static.klipy.com/hd.gif", page.results.single().embedUrl)
+        assertEquals("the grid must not download the full animation", "https://static1.klipy.com/sm.gif", page.results.single().gridUrl)
         assertEquals(480, page.results.single().width)
         assertEquals(270, page.results.single().height)
         assertEquals("has_next is the only honest end signal", "2", page.next)
+        assertEquals("meta.total_count is snake_case in KLIPY's envelope", 42, parsed.data?.meta?.totalCount)
     }
 
     @Test
     fun `klipy falls back through the smaller renditions when hd is missing`() {
         val json = """
             {"result":true,"data":{"data":[
-              {"id":1,"file":{"md":{"gif":{"url":"https://x/md.gif","width":320,"height":180}}}}
+              {"id":1,"file":{"md":{"gif":{"url":"https://static2.klipy.com/md.gif","width":320,"height":180}}}}
             ],"current_page":2,"has_next":false}}
         """.trimIndent()
         val page = NetworkClient.json.adapter(KlipyResponse::class.java).fromJson(json)!!
             .toGifPage(fallbackPage = 2)
 
-        assertEquals("https://x/md.gif", page.results.single().embedUrl)
+        assertEquals("https://static2.klipy.com/md.gif", page.results.single().embedUrl)
         assertNull("a last page must not ask for another", page.next)
     }
 
@@ -75,16 +77,16 @@ class GifProviderParseTest {
     fun `giphy dimensions arrive as strings and still size the tile`() {
         val json = """
             {"data":[{"id":"abc","title":"Wave","images":{
-              "original":{"url":"https://x/o.gif","width":"480","height":"270"},
-              "fixed_width":{"url":"https://x/w.gif","width":"200","height":"112"}
+              "original":{"url":"https://media.giphy.com/media/o/giphy.gif","width":"480","height":"270"},
+              "fixed_width":{"url":"https://media1.giphy.com/media/w/giphy.gif","width":"200","height":"112"}
             }}],"pagination":{"offset":0,"total_count":48,"count":1},
             "meta":{"status":200,"msg":"OK"}}
         """.trimIndent()
         val parsed = NetworkClient.json.adapter(GiphyResponse::class.java).fromJson(json)!!
         val page = parsed.toGifPage(fallbackOffset = 0)
 
-        assertEquals("https://x/o.gif", page.results.single().embedUrl)
-        assertEquals("the fixed-width copy is the tile", "https://x/w.gif", page.results.single().gridUrl)
+        assertEquals("https://media.giphy.com/media/o/giphy.gif", page.results.single().embedUrl)
+        assertEquals("the fixed-width copy is the tile", "https://media1.giphy.com/media/w/giphy.gif", page.results.single().gridUrl)
         assertEquals("a string width has to become an Int", 480, page.results.single().width)
         assertEquals(270, page.results.single().height)
         assertEquals("the next page is the offset plus the count", "1", page.next)
@@ -94,7 +96,7 @@ class GifProviderParseTest {
     @Test
     fun `giphy stops at the last page rather than asking past the offset cap`() {
         val json = """
-            {"data":[{"id":"abc","images":{"original":{"url":"https://x/o.gif"}}}],
+            {"data":[{"id":"abc","images":{"original":{"url":"https://media.giphy.com/media/o/giphy.gif"}}}],
              "pagination":{"offset":4999,"total_count":100000,"count":24},"meta":{"status":200}}
         """.trimIndent()
         val page = NetworkClient.json.adapter(GiphyResponse::class.java).fromJson(json)!!
@@ -106,14 +108,14 @@ class GifProviderParseTest {
     @Test
     fun `nekos best keeps the file url as both copies and has no next page`() {
         val json = """
-            {"results":[{"url":"https://x/hug.gif","anime_name":"Hug",
+            {"results":[{"url":"https://nekos.best/api/v2/hug/x.gif","anime_name":"Hug",
               "dimensions":{"width":480,"height":270}}]}
         """.trimIndent()
         val parsed = NetworkClient.json.adapter(NekosResponse::class.java).fromJson(json)!!
         val page = parsed.toGifPage()
 
-        assertEquals("https://x/hug.gif", page.results.single().gridUrl)
-        assertEquals("https://x/hug.gif", page.results.single().embedUrl)
+        assertEquals("https://nekos.best/api/v2/hug/x.gif", page.results.single().gridUrl)
+        assertEquals("https://nekos.best/api/v2/hug/x.gif", page.results.single().embedUrl)
         assertEquals("the series is the nearest thing to a title", "Hug", page.results.single().title)
         assertNull("the API has no cursor", page.next)
     }

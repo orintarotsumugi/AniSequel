@@ -101,6 +101,11 @@ class MediaAttachmentTest {
         // the URL that goes into the comment is served by extension.
         assertTrue(MediaAttachment.sniffMimeType(jpeg()) == "image/jpeg")
         assertTrue(MediaAttachment.sniffMimeType(png()) == "image/png")
+        assertEquals(
+            "an APNG shares the PNG signature; only the acTL chunk tells it apart",
+            "image/apng",
+            MediaAttachment.sniffMimeType(apng())
+        )
         assertTrue(MediaAttachment.sniffMimeType(gif()) == "image/gif")
         assertTrue(MediaAttachment.sniffMimeType(webp()) == "image/webp")
         assertTrue(MediaAttachment.sniffMimeType(avif()) == "image/avif")
@@ -186,6 +191,18 @@ class MediaAttachmentTest {
     private fun jpeg(): ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()) + ByteArray(9)
     private fun png(): ByteArray =
         byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + ByteArray(4)
+
+    /**
+     * PNG signature, then an `acTL` chunk of length 8 (two big-endian ints),
+     * then its 4-byte CRC. The sniff must see the animation control chunk and
+     * route the file through the APNG branch instead of treating it as a still.
+     */
+    private fun apng(): ByteArray =
+        byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) +
+            byteArrayOf(0, 0, 0, 8) +
+            "acTL".toByteArray() +
+            ByteArray(8) +
+            ByteArray(4)
     private fun gif(): ByteArray = "GIF89a".toByteArray() + ByteArray(6)
     private fun webp(): ByteArray = "RIFF".toByteArray() + ByteArray(4) + "WEBPVP8 ".toByteArray()
     private fun avif(): ByteArray = ByteArray(4) + "ftypavif".toByteArray() + ByteArray(4)

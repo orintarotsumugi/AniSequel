@@ -521,7 +521,7 @@ internal fun NovaBlock.Preview.entityPreviewKeyOrNull(): EntityPreviewKey? {
 private val NOVA_SVG_EXTENSION = Regex("""(?i)\.svg(?:[?#].*)?$""")
 private val NOVA_SVG_FORMAT = Regex("""(?i)[?&]format=svg(?:[&#]|$)""")
 private val NOVA_RASTER_EXTENSION = Regex(
-    """(?i)\.(?:png|jpe?g|gif|webp|bmp|avif|ico|heic|heif)(?:[?#].*)?$""",
+    """(?i)\.(?:png|apng|jpe?g|gif|webp|bmp|avif|ico|heic|heif)(?:[?#].*)?$""",
 )
 
 /**

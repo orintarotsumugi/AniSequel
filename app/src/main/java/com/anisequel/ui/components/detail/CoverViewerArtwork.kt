@@ -50,6 +50,7 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
 import com.anisequel.ui.components.cards.unseamedCover
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.gifMediaCachePolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -275,6 +276,7 @@ internal fun CoverViewerBackdrop(
                         model = remember(imageUrl, context) {
                             ImageRequest.Builder(context)
                                 .data(imageUrl)
+                                .gifMediaCachePolicy(imageUrl)
                                 // AnimatedContent already fades between pages; per-image
                                 // crossfade here adds a second transition and can flash.
                                 .crossfade(false)

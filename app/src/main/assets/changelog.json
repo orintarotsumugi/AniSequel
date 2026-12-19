@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "version": "3.3.3",
+      "entries": [
+        {
+          "title": "Profile bios load GIFs from every provider",
+          "detail": "Profile bios now render animated GIF, WebP and APNG images from Safebooru, nekos.best, Gifukai, GIPHY, Tenor and KLIPY across centered, sized, HTML and Markdown images and the full-screen viewer. Bio image probes follow the same documented-host and redirect rules as comments, and provider media is never written to the durable image cache."
+        },
+        {
+          "title": "Animated images render throughout comments",
+          "detail": "Animated GIF, WebP and APNG images now play in comments and the composer preview, including APNG and data-URI images and bare data-URI image lines. Still images are never accepted as comment attachments, and tapping an unlinked image opens the full-screen viewer with the original URL."
+        },
+        {
+          "title": "Every GIF provider keeps its documented URLs and reports real failures",
+          "detail": "Safebooru, nekos.best, Gifukai, GIPHY, Tenor and KLIPY results are validated against their documented HTTPS media hosts, root-relative or off-host rows are dropped without inventing a host, only animated image renditions reach comments, and search redirects or responses from another host are refused with a clear message. Diagnostics omit the key and query, provider media bypasses the durable disk cache while keeping transient animation cache, and the KLIPY placeholder reads Search KLIPY."
+        },
+        {
+          "title": "The comment composer is a near-full-screen sheet",
+          "detail": "The composer now has a persistent Cancel/title/Preview header, a large multiline writing field, preview through the production Markdown renderer, one grouped formatting toolbar, and a live counter with validation beside a filled Save or Post button. Submitting twice while busy is refused, a failed post keeps the draft, and editing updates the existing comment."
+        }
+      ]
+    },
+    {
       "version": "3.3.2",
       "entries": [
         {

@@ -1,19 +1,27 @@
 package com.anisequel.ui.components.detail.comments
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -21,7 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -39,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +61,16 @@ import com.anisequel.data.repository.CommentMediaSettings
 import com.anisequel.data.repository.MediaPreferences
 import com.anisequel.domain.comments.DantotsuAutoTag
 import com.anisequel.domain.comments.DantotsuCommentLimits
+import com.anisequel.domain.comments.DantotsuComposerAction
+import com.anisequel.domain.comments.DantotsuComposerPane
+import com.anisequel.domain.comments.DantotsuComposerUiState
+import com.anisequel.domain.comments.DantotsuSubmitGate
+import com.anisequel.domain.comments.composerBusyLabel
+import com.anisequel.domain.comments.composerCounter
+import com.anisequel.domain.comments.composerSubmitLabel
+import com.anisequel.domain.comments.composerTitle
+import com.anisequel.domain.comments.reduce
+import com.anisequel.domain.comments.submitGate
 import com.anisequel.domain.gif.GifProvider
 import com.anisequel.domain.usecase.ContentLimits
 import com.anisequel.domain.usecase.MediaAttachment
@@ -73,9 +93,35 @@ import com.anisequel.ui.screens.profile.withDraftEdit
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.viewmodel.GifSearchStore
 
-private const val PANE_WRITE = 0
-private const val PANE_PREVIEW = 1
-private const val PANE_GIFS = 2
+/**
+ * Saves the composer's pane and embed-style choices across process death.
+ *
+ * The state is already a flat data class; saving it field-by-field keeps the
+ * enum and the width/framing strings in one place instead of five separate
+ * `rememberSaveable` calls that can drift apart.
+ */
+private val ComposerStateSaver = listSaver<DantotsuComposerUiState, String>(
+    save = {
+        listOf(
+            it.pane.name,
+            it.gifWidth,
+            it.gifFramingName,
+            it.photoWidth,
+            it.photoFramingName
+        )
+    },
+    restore = { saved ->
+        DantotsuComposerUiState(
+            pane = DantotsuComposerPane.entries
+                .firstOrNull { pane -> pane.name == saved.getOrNull(0) }
+                ?: DantotsuComposerPane.Write,
+            gifWidth = saved.getOrNull(1) ?: "220",
+            gifFramingName = saved.getOrNull(2) ?: MediaAttachment.EmbedFraming.Plain.name,
+            photoWidth = saved.getOrNull(3) ?: "",
+            photoFramingName = saved.getOrNull(4) ?: MediaAttachment.EmbedFraming.Plain.name
+        )
+    }
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,25 +149,22 @@ internal fun DantotsuCommentComposerSheet(
     // it the sheet is already hidden. See `rememberSheetDismissal`.
     val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
     DismissOnPostSuccess(postSuccessSignal, dismissSheet)
-    var pane by rememberSaveable { mutableIntStateOf(PANE_WRITE) }
+    var ui by rememberSaveable(stateSaver = ComposerStateSaver) {
+        mutableStateOf(DantotsuComposerUiState())
+    }
+    val pane = ui.pane
     var showTagEditor by remember { mutableStateOf(false) }
 
     val (gifProvider, gifStore) = rememberComposerGifStore()
 
-    // The same size/framing choice the activity composer keeps, for the same
-    // reason: a photo leaves the app for a host and comes back as a URL, and the
-    // width and framing have to be decided before that URL is written into the
-    // field. Stored as strings/names because `rememberSaveable` will not carry an
-    // enum through a Bundle.
-    var photoWidth by rememberSaveable { mutableStateOf("") }
-    var photoFramingName by rememberSaveable {
-        mutableStateOf(MediaAttachment.EmbedFraming.Plain.name)
+    val photoFraming = framingOf(ui.photoFramingName)
+    val photoStyle = EmbedStyle(ui.photoWidth, photoFraming)
+    val gifFraming = framingOf(ui.gifFramingName)
+    val gifStyle = EmbedStyle(ui.gifWidth, gifFraming)
+
+    fun dispatch(action: DantotsuComposerAction) {
+        ui = ui.reduce(action)
     }
-    val framingOf = { name: String ->
-        MediaAttachment.EmbedFraming.entries.firstOrNull { it.name == name }
-            ?: MediaAttachment.EmbedFraming.Plain
-    }
-    val photoStyle = EmbedStyle(photoWidth, framingOf(photoFramingName))
 
     fun restyleAttachedPhoto(url: String, style: EmbedStyle) {
         val span = MediaAttachment.embedSpanFor(draft.text, url) ?: return
@@ -152,30 +195,26 @@ internal fun DantotsuCommentComposerSheet(
         )
     }
 
-    var gifWidth by rememberSaveable { mutableStateOf("220") }
-    var gifFramingName by rememberSaveable {
-        mutableStateOf(MediaAttachment.EmbedFraming.Plain.name)
-    }
-    val gifFraming = MediaAttachment.EmbedFraming.entries
-        .firstOrNull { it.name == gifFramingName } ?: MediaAttachment.EmbedFraming.Plain
-
     var pendingInsert by remember { mutableStateOf<InsertKind?>(null) }
 
-    // The bar speaks the activity composer's verdict type. Dantotsu has no
-    // minimum length, so TooShort is unreachable here - the mapping exists to
-    // make the two ceilings meet in one control rather than a second bar.
+    // One gate answers both the button's enabled state and the validation text.
+    // The counter and the field clip use the same `DantotsuCommentLimits`, so a
+    // draft that is shown as full is also one the button refuses.
     val verdict = when (DantotsuCommentLimits.check(draft.text)) {
         DantotsuCommentLimits.Verdict.Valid -> ContentLimits.ReplyVerdict.Valid
         DantotsuCommentLimits.Verdict.Blank -> ContentLimits.ReplyVerdict.Blank
         DantotsuCommentLimits.Verdict.TooLong -> ContentLimits.ReplyVerdict.TooLong
     }
-    val canSend = verdict == ContentLimits.ReplyVerdict.Valid &&
-        !isPosting &&
-        !photo.isUploading
+    val gate = DantotsuCommentLimits.submitGate(
+        text = draft.text,
+        isPosting = isPosting,
+        isUploading = photo.isUploading
+    )
+    val canSend = gate == DantotsuSubmitGate.Ready
 
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(pane) {
-        if (pane != PANE_WRITE) return@LaunchedEffect
+        if (pane != DantotsuComposerPane.Write) return@LaunchedEffect
         withFrameNanos { }
         runCatching { focusRequester.requestFocus() }
     }
@@ -201,14 +240,26 @@ internal fun DantotsuCommentComposerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
-                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .fillMaxHeight(0.94f)
+                // One inset pass for the whole sheet: status bar at the top,
+                // keyboard and navigation bar at the bottom. The field and the
+                // action row never add their own, or the keyboard double-counts
+                // and leaves a bar-high gap under Send.
+                .windowInsetsPadding(
+                    WindowInsets.statusBars
+                        .union(WindowInsets.ime)
+                        .union(WindowInsets.navigationBars)
+                )
         ) {
             ComposerSheetHeader(
-                title = composerTitle(replyTarget, editingTarget),
+                title = composerTitle(
+                    editing = editingTarget != null,
+                    replying = replyTarget != null
+                ),
                 pane = pane,
-                isPosting = isPosting,
-                onTogglePreview = { pane = if (pane == PANE_PREVIEW) PANE_WRITE else PANE_PREVIEW },
+                onTogglePreview = {
+                    dispatch(DantotsuComposerAction.TogglePreview)
+                },
                 onDismiss = dismissSheet
             )
 
@@ -230,19 +281,18 @@ internal fun DantotsuCommentComposerSheet(
                 focusRequester = focusRequester,
                 gifStore = gifStore,
                 gifProvider = gifProvider,
-                onDraftChange = { onDraftChange(it.clippedToCommentLimit()) },
-                gifStyle = EmbedStyle(gifWidth, gifFraming),
+                gifStyle = gifStyle,
                 onGifStyleChange = { next ->
-                    gifWidth = next.width
-                    gifFramingName = next.framing.name
+                    dispatch(DantotsuComposerAction.SetGifStyle(next.width, next.framing.name))
                 },
+                onDraftChange = { onDraftChange(it.clippedToCommentLimit()) },
                 onSelectGif = { url ->
                     onDraftChange(
                         draft.insertBlock(
-                            MediaAttachment.embedMarkdown(url, gifWidth, gifFraming)
+                            MediaAttachment.embedMarkdown(url, ui.gifWidth, gifFraming)
                         ).clippedToCommentLimit()
                     )
-                    pane = PANE_WRITE
+                    dispatch(DantotsuComposerAction.GifChosen)
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -250,13 +300,12 @@ internal fun DantotsuCommentComposerSheet(
             )
 
             PhotoEmbedCommands(
-                pane = pane,
+                onWritePane = pane == DantotsuComposerPane.Write,
                 draftText = draft.text,
                 photo = photo,
                 style = photoStyle,
                 onStyleChange = { next ->
-                    photoWidth = next.width
-                    photoFramingName = next.framing.name
+                    dispatch(DantotsuComposerAction.SetPhotoStyle(next.width, next.framing.name))
                 },
                 onRestyle = { url, next -> restyleAttachedPhoto(url, next) }
             )
@@ -272,24 +321,31 @@ internal fun DantotsuCommentComposerSheet(
                 uploadNote = photo.note,
                 isUploading = photo.isUploading,
                 replyToName = replyTarget?.username,
-                gifsOpen = pane == PANE_GIFS,
+                gifsOpen = pane == DantotsuComposerPane.Gifs,
                 onEdit = { onDraftChange(draft.withDraftEdit(it).clippedToCommentLimit()) },
                 onInsertBlock = { block ->
                     onDraftChange(draft.insertBlock(block).clippedToCommentLimit())
                 },
                 onAskKind = { pendingInsert = it },
                 onPickFromDevice = photo.launch,
-                onToggleGifs = { pane = if (pane == PANE_GIFS) PANE_WRITE else PANE_GIFS },
-                submitLabel = when {
-                    editingTarget != null -> "Save"
-                    replyTarget != null -> "Reply"
-                    else -> "Post"
+                onToggleGifs = {
+                    dispatch(DantotsuComposerAction.ToggleGifs)
                 },
-                busyLabel = if (editingTarget != null) "Saving..." else "Posting...",
+                submitLabel = composerSubmitLabel(
+                    editing = editingTarget != null,
+                    replying = replyTarget != null
+                ),
+                busyLabel = composerBusyLabel(editing = editingTarget != null),
                 maxLength = DantotsuCommentLimits.MAX_COMMENT_LENGTH,
+                counterLabel = composerCounter(draft.text),
                 minLength = 1,
                 tagPrefix = "dantotsu_comment",
-                onSubmit = onSubmit
+                onSubmit = {
+                    // The button is disabled while busy and while blank; this
+                    // guard keeps a queued tap from reaching the host between
+                    // recompositions.
+                    if (gate == DantotsuSubmitGate.Ready) onSubmit()
+                }
             )
         }
     }
@@ -301,6 +357,10 @@ internal fun DantotsuCommentComposerSheet(
         onEdit = { onDraftChange(draft.withDraftEdit(it).clippedToCommentLimit()) }
     )
 }
+
+private fun framingOf(name: String): MediaAttachment.EmbedFraming =
+    MediaAttachment.EmbedFraming.entries.firstOrNull { it.name == name }
+        ?: MediaAttachment.EmbedFraming.Plain
 
 @Composable
 private fun rememberComposerGifStore(): Pair<GifProvider, GifSearchStore> {
@@ -348,31 +408,47 @@ private fun DismissOnPostSuccess(
 @Composable
 private fun ComposerSheetHeader(
     title: String,
-    pane: Int,
-    isPosting: Boolean,
+    pane: DantotsuComposerPane,
     onTogglePreview: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val previewing = pane == DantotsuComposerPane.Preview
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TextButton(onClick = onDismiss, enabled = !isPosting) {
+        TextButton(onClick = onDismiss) {
             Text("Cancel")
         }
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp)
         )
-        FilterChip(
-            selected = pane == PANE_PREVIEW,
+        OutlinedButton(
             onClick = onTogglePreview,
-            label = { Text(if (pane == PANE_PREVIEW) "Write" else "Preview") }
-        )
+            shape = ExpressiveShapes.pill,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) {
+            Icon(
+                imageVector = if (previewing) {
+                    AppVectorIcons.EditEntry
+                } else {
+                    AppVectorIcons.Visibility
+                },
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(if (previewing) "Write" else "Preview")
+        }
     }
 }
 
@@ -387,7 +463,7 @@ private fun ComposerContextBanner(
 ) {
     if (replyTarget != null) {
         Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.secondaryContainer,
             shape = ExpressiveShapes.pill,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
@@ -433,7 +509,7 @@ private fun ComposerContextBanner(
 
 @Composable
 private fun ComposerBodyPane(
-    pane: Int,
+    pane: DantotsuComposerPane,
     draft: TextFieldValue,
     isPosting: Boolean,
     focusRequester: FocusRequester,
@@ -447,8 +523,8 @@ private fun ComposerBodyPane(
 ) {
     Box(modifier = modifier) {
         when (pane) {
-            PANE_GIFS -> {
-                Column(modifier = Modifier.fillMaxWidth()) {
+            DantotsuComposerPane.Gifs -> {
+                Column(modifier = Modifier.fillMaxSize()) {
                     AttachmentEmbedRows(
                         style = gifStyle,
                         onStyleChange = onGifStyleChange,
@@ -458,25 +534,70 @@ private fun ComposerBodyPane(
                     GifBrowser(store = gifStore, provider = gifProvider, onUse = onSelectGif)
                 }
             }
-            PANE_PREVIEW -> {
+            DantotsuComposerPane.Preview -> {
                 ComposerPreviewPane(text = draft.text)
             }
-            else -> {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    placeholder = {
-                        Text("Share your thoughts... (English only; wrap spoilers in ||text||)")
-                    },
+            DantotsuComposerPane.Write -> {
+                ComposerWritePane(
+                    draft = draft,
                     enabled = !isPosting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .focusRequester(focusRequester)
+                    focusRequester = focusRequester,
+                    onDraftChange = onDraftChange
                 )
             }
         }
+    }
+}
+
+/**
+ * The big writing box: a framed surface and a bare multiline field.
+ *
+ * `BasicTextField` rather than `OutlinedTextField` because the outlined/filled
+ * Material field draws its own underline and label slot, and the sheet already
+ * owns the frame. The field reads `TextFieldValue` so formatting actions can
+ * restore the caret after wrapping a selection.
+ */
+@Composable
+private fun ComposerWritePane(
+    draft: TextFieldValue,
+    enabled: Boolean,
+    focusRequester: FocusRequester,
+    onDraftChange: (TextFieldValue) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = ExpressiveShapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        BasicTextField(
+            value = draft,
+            onValueChange = onDraftChange,
+            enabled = enabled,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
+                .focusRequester(focusRequester),
+            decorationBox = { innerField ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (draft.text.isEmpty()) {
+                        Text(
+                            text = "Share your thoughts... " +
+                                "(English only; wrap spoilers in ~!text!~)",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    innerField()
+                }
+            }
+        )
     }
 }
 
@@ -484,7 +605,7 @@ private fun ComposerBodyPane(
 private fun ComposerPreviewPane(text: String) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
@@ -498,12 +619,6 @@ private fun ComposerPreviewPane(text: String) {
             NovaMarkdownWithCovers(markdown = text)
         }
     }
-}
-
-private fun composerTitle(replyTarget: DantotsuComment?, editingTarget: DantotsuComment?): String = when {
-    editingTarget != null -> "Edit Comment"
-    replyTarget != null -> "Write a Reply"
-    else -> "Write a Comment"
 }
 
 private fun autoTagChipLabel(composerTag: Int?, autoTag: Int?, isManga: Boolean): String = when {

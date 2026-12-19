@@ -32,15 +32,20 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.anisequel.data.network.GifMediaSafetyInterceptor
+import com.anisequel.data.network.isAnyGifProviderMediaUrl
 import com.anisequel.data.repository.MotionStyle
 import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.gifMediaCachePolicy
 import com.anisequel.ui.components.rememberShimmerPhase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -250,6 +255,11 @@ internal val svgClient: OkHttpClient by lazy {
                     .build()
             )
         }
+        // The probe path is separate from Coil's image client, so it needs the
+        // same gate: an extensionless endpoint on a GIF provider's media host
+        // must not redirect off that provider's documented hosts. Every other
+        // host passes through untouched.
+        .addNetworkInterceptor(GifMediaSafetyInterceptor)
         .build()
 }
 
@@ -332,14 +342,24 @@ internal fun NovaDynamicSvg(
             // A failed fetch is not an error page. Coil may still draw a flat SVG
             // that failed Chromium's stricter path; if it cannot, its own error
             // painter says so, which is the same treatment every other image gets.
-            NovaSvgState.Failed -> AsyncImage(
-                model = url,
-                contentDescription = contentDescription,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(DEFAULT_SVG_ASPECT),
-                contentScale = ContentScale.Fit
-            )
+            NovaSvgState.Failed -> {
+                val context = LocalContext.current
+                AsyncImage(
+                    model = remember(context, url) {
+                        ImageRequest.Builder(context)
+                            .data(url)
+                            // This fallback is still a bio image request; a
+                            // provider URL must never start a durable disk copy.
+                            .gifMediaCachePolicy(url)
+                            .build()
+                    },
+                    contentDescription = contentDescription,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(DEFAULT_SVG_ASPECT),
+                    contentScale = ContentScale.Fit
+                )
+            }
         }
     }
 }
@@ -409,8 +429,14 @@ private fun NovaSvgStillArtwork(url: String, asset: NovaSvgAsset) {
             // repainting during every fling. Prefer Coil's SVG decoder after the
             // bounded capture attempts: simpler SVGs still render, and scrolling
             // no longer carries a Chromium surface that cannot be cached.
+            val context = LocalContext.current
             AsyncImage(
-                model = url,
+                model = remember(context, url) {
+                    ImageRequest.Builder(context)
+                        .data(url)
+                        .gifMediaCachePolicy(url)
+                        .build()
+                },
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit
@@ -654,6 +680,11 @@ internal suspend fun loadNovaImage(
     client: OkHttpClient = svgClient,
     diskCache: NovaSvgDiskCache? = svgDiskCache
 ): NovaImageLoadResult {
+    // KLIPY's terms and GIPHY's integration rules forbid durable copies of
+    // provider media, the same reason Coil requests for them disable the disk
+    // cache. An extensionless provider endpoint probed here must not read or
+    // write the SVG disk cache either; in-memory reuse stays for the process.
+    val durableCache = diskCache.takeUnless { isAnyGifProviderMediaUrl(url) }
     svgMarkup.get(url)?.let { return NovaImageLoadResult.Svg(it, null) }
     rasterProbeCache.get(url)?.let {
         return NovaImageLoadResult.Raster(it.bytes, it.mimeType)
@@ -666,7 +697,7 @@ internal suspend fun loadNovaImage(
     var result: NovaImageLoadResult = NovaImageLoadResult.Failed("not-started")
     try {
         result = withContext(Dispatchers.IO) {
-            diskCache?.get(url)?.let { cached ->
+            durableCache?.get(url)?.let { cached ->
                 svgMarkup.put(url, cached)
                 return@withContext NovaImageLoadResult.Svg(cached, null)
             }
@@ -674,7 +705,7 @@ internal suspend fun loadNovaImage(
             when (fetched) {
                 is NovaImageLoadResult.Svg -> {
                     svgMarkup.put(url, fetched.asset)
-                    diskCache?.put(url, fetched.asset)
+                    durableCache?.put(url, fetched.asset)
                 }
                 is NovaImageLoadResult.Raster -> fetched.bytes?.let { bytes ->
                     rasterProbeCache.put(url, NovaProbedRaster(bytes, fetched.mimeType))
