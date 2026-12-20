@@ -1,3 +1,11 @@
+/*
+ * AniSequel, https://github.com/orintarotsumugi/AniSequel, Copyright (c) 2026
+ * Rintarotsumugi, MIT License (full notice in LICENSE).
+ *
+ * Catbox upload handling adapted from Dantotsu's LocalMediaUploader
+ * (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy - an amazing app.
+ */
+
 package com.anisequel.data.network
 
 import kotlin.coroutines.resume

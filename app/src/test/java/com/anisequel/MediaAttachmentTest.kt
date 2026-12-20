@@ -114,6 +114,51 @@ class MediaAttachmentTest {
     }
 
     @Test
+    fun `each image signature is sniffed at its own length`() {
+        assertEquals(
+            "a short JPEG is still a JPEG",
+            "image/jpeg",
+            MediaAttachment.sniffMimeType(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()))
+        )
+        assertEquals(
+            "the eight-byte PNG signature is enough to identify it",
+            "image/png",
+            MediaAttachment.sniffMimeType(
+                byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+            )
+        )
+        assertEquals(
+            "a six-byte GIF header is still a GIF",
+            "image/gif",
+            MediaAttachment.sniffMimeType("GIF89a".toByteArray())
+        )
+        assertEquals(
+            "a RIFF WEBP header is twelve bytes and must not need more",
+            "image/webp",
+            MediaAttachment.sniffMimeType("RIFF".toByteArray() + ByteArray(4) + "WEBP".toByteArray())
+        )
+    }
+
+    @Test
+    fun `heif brands include hevx and heif`() {
+        listOf("hevx", "heif").forEach { brand ->
+            assertEquals(
+                "a $brand ftyp box is HEIF even though the brand table used to miss it",
+                "image/heif",
+                MediaAttachment.sniffMimeType(ByteArray(4) + "ftyp$brand".toByteArray() + ByteArray(4))
+            )
+        }
+    }
+
+    @Test
+    fun `a declared type is trusted for handled images including phone formats`() {
+        listOf("image/png", "image/gif", "image/webp", "image/heic", "image/heif")
+            .forEach { assertTrue(it, MediaAttachment.trustsDeclaredType(it)) }
+        listOf("image/svg+xml", "video/mp4", "application/octet-stream", "", null)
+            .forEach { assertFalse(it.orEmpty(), MediaAttachment.trustsDeclaredType(it)) }
+    }
+
+    @Test
     fun `only the phone formats need re-encoding`() {
         assertTrue(MediaAttachment.needsRecode("image/heic"))
         assertTrue(MediaAttachment.needsRecode("image/heif"))

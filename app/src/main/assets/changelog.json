@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.3.6",
+      "entries": [
+        {
+          "title": "HEIC and HEIF photos attach from every provider",
+          "detail": "A photo the provider declares as image/heic or image/heif is now trusted when its container brand is unfamiliar, so it reaches the JPEG recode instead of being refused as an unsupported image. Sniffing also recognises the hevx and heif brands and checks each image signature at its own minimum length rather than rejecting short but valid JPEG, PNG or GIF headers."
+        },
+        {
+          "title": "KLIPY comment embeds accept only animated files",
+          "detail": "KLIPY media URLs now require a GIF, WebP or APNG path on one of its three documented HTTPS hosts, matching the other GIF providers. A still JPEG, video or extensionless URL is dropped from the picker and cannot become a comment embed, while GIF-provider cache policy still covers every KLIPY media host."
+        }
+      ]
+    },
+    {
       "version": "3.3.5",
       "entries": [
         {
