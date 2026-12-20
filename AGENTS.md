@@ -287,3 +287,30 @@ explain.
   [NOTES.md](NOTES.md) — or in [ARCHITECTURE.md](ARCHITECTURE.md) if they change
   the layering — not just a code comment. [README.md](README.md) is the tour and
   stays short on purpose.
+
+---
+
+## 10. Copied code is attributed and its changes recorded
+
+- **Whenever code, markup or behaviour is copied or adapted from another app,
+  record both where it came from and what was done to it in the same change.**
+  That means the source app and repository URL, the author and their profile,
+  the upstream file or function, the license, and a precise note of what was
+  copied versus what was split, renamed, fixed or extended for AniSequel. A
+  header that only names the app is not enough, and a notice that only says
+  "adapted" leaves the next reader unable to tell which parts are upstream.
+- **Keep the credit and upstream license on every adapted file.** For Dantotsu
+  (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy
+  (https://github.com/itsmechinmoy), call it "an amazing app" and preserve the
+  Unabandon Public License (UPL) and its incorporated GNU GPLv3 attribution;
+  the root MIT `LICENSE` does not replace the upstream terms on the adapted
+  files. Do not copy code whose license cannot be honoured.
+- **Update [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) beside the code.**
+  Add or update the adapted-file row and keep the upstream license text
+  current. If the upstream app or license changes, the notice and file headers
+  change with it, not later.
+- **Why:** the Dantotsu ports arrived without a per-file record, and the
+  natural next step was to "clean up" the old MIT headers and lose the UPL
+  notice. The notice table and per-file change notes are what let a reviewer
+  see exactly which lines came from another app and what was added around
+  them.

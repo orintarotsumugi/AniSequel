@@ -543,8 +543,8 @@ private val CONTRIBUTOR = Credit(
     // points at the source of the image he chose.
     avatarUrl = "https://files.catbox.moe/o45l03.gif",
     note = "Added the Dantotsu Comment DB comment system to this app. " +
-        "Maintains Dantotsu from Rebelonion, and a lot of help with this app " +
-        "and its suggestions.",
+        "Maintains Dantotsu from Rebelonion - an amazing app - and gave a lot " +
+        "of help with this app and its suggestions.",
     apps = listOf(
         CreditLink(
             label = "Dantotsu",

@@ -314,7 +314,7 @@ private fun MarkdownBody(text: String) {
     // that link becomes draws a poster only if a loader is in scope. The loader
     // comes from `LocalNovaMediaCovers`, provided by the sheet's host, and the
     // document is parsed once inside this call rather than per frame.
-    NovaMarkdownWithCovers(markdown = text)
+    NovaMarkdownWithCovers(markdown = text, userInputContent = true)
 }
 
 @Composable

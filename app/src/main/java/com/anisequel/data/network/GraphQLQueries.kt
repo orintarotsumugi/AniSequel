@@ -246,8 +246,9 @@ object GraphQLQueries {
             # is required: the default converter can leave block Markdown
             # unconverted inside `<center>` (Kaero) and wrap some bios in
             # invalid `<b4>` tags, while v2 converts headings, links and images
-            # to HTML. Dantotsu's profile query uses the same v2 argument and
-            # informed this choice; see NovaHtmlParser and UserOverviewQueryTest.
+            # to HTML. The v2 argument follows Dantotsu's `userInformation()`
+            # query in `anilistGraphql.kt`; only the argument choice was adopted.
+            # See NovaHtmlParser, UserOverviewQueryTest and THIRD_PARTY_NOTICES.md.
             aboutMarkdown: about(asHtml: false)
             aboutHtml: about(asHtml: true, htmlVersion: 2)
             siteUrl

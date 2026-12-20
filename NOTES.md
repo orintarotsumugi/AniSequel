@@ -1009,9 +1009,14 @@ an AST the Compose layer draws; the profile's display source is AniList's HTML
 `<center>` (Kaero) or wrap a bio in invalid `<b4>` tags, while v2 converts
 headings, links and images into HTML. `novaDisplayDocument` still falls back to
 the Markdown when cached or malformed HTML yields nothing or speaks Markdown.
-The `htmlVersion: 2` query choice was informed by Dantotsu's profile query
-(`about(asHtml: true, htmlVersion: 2)`); no Dantotsu renderer code was copied
-for this change, and Dantotsu's existing credit remains in the app and README.
+The `htmlVersion: 2` query argument follows Dantotsu's `userInformation()`
+query in `ani/dantotsu/connections/anilist/anilistGraphql.kt`
+(`about(asHtml: true, htmlVersion: 2)`), from
+[Dantotsu](https://github.com/itsmechinmoy/Dantotsu), an amazing app by
+[itsmechinmoy](https://github.com/itsmechinmoy), under the Unabandon Public
+License (UPL, incorporating GPLv3). Only that argument choice was adopted; no
+query code or renderer implementation was copied, and the existing Dantotsu
+credit and `THIRD_PARTY_NOTICES.md` remain in place.
 The parser is split by responsibility:
 `NovaMarkdownParser.kt` owns normalisation and the block walk,
 `NovaMarkdownElements.kt` owns spoilers, lists, tables, images, videos and HTML
