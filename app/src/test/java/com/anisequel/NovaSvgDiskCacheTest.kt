@@ -164,6 +164,53 @@ class NovaSvgDiskCacheTest {
         assertTrue(loaded!!.markup.contains("<text>Hello</text>"))
     }
 
+    @Test
+    fun `a future-dated entry is treated as stale`() {
+        val url = "https://probe.example/future-clock.svg"
+        val writer = NovaSvgDiskCache(
+            directory = directory,
+            ttlMillis = 1_000L,
+            now = { 2_000_000L }
+        )
+        writer.put(url, asset())
+
+        // Moving the clock backwards (or restoring a backup from a device whose
+        // clock was ahead) used to make `now - fetchedAt` negative, so the entry
+        // never expired. Treating the future timestamp as untrustworthy fixes it.
+        val reader = NovaSvgDiskCache(
+            directory = directory,
+            ttlMillis = 1_000L,
+            now = { 1_000_000L }
+        )
+        assertNull("an entry stamped in the future must not be served", reader.get(url))
+        assertEquals("the untrusted file is removed", 0L, reader.totalBytes())
+    }
+
+    @Test
+    fun `leftover temp files are cleared and reaped on write`() {
+        val url = "https://probe.example/temp-cleanup.svg"
+        val cache = NovaSvgDiskCache(
+            directory = directory,
+            ttlMillis = 1_000L,
+            now = { 5_000_000L }
+        )
+        cache.put(url, asset())
+        val leftover = File(directory, "leftover.svgc.123.tmp").apply {
+            writeText("partial")
+            setLastModified(1_000_000L)
+        }
+        assertTrue(leftover.isFile)
+
+        cache.put("https://probe.example/another.svg", asset())
+        assertFalse("a stale interrupted write is reaped while writing", leftover.exists())
+
+        val manual = File(directory, "manual.svgc.456.tmp").apply { writeText("partial") }
+        assertTrue(manual.isFile)
+        cache.clear()
+        assertFalse("clear() must also remove partial documents", manual.exists())
+        assertEquals("no cache or temp files remain", 0, directory.listFiles()!!.size)
+    }
+
     private fun client(
         body: ByteArray = "<svg></svg>".toByteArray(),
         contentType: String? = "image/svg+xml",

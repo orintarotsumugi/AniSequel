@@ -263,7 +263,7 @@ class ProfileBannerShapeTest {
         assertTrue(
             "the measurement is not remembered, so a revisit still opens at the " +
                 "placeholder height and animates to the picture's own",
-            header.contains("BannerAspectMemory.remember(banner, measured)")
+            header.contains("BannerAspectMemory.remember(artwork, measured)")
         )
         assertTrue(
             "the measured height is not animated, so a portrait banner snaps the whole " +

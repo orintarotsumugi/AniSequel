@@ -72,7 +72,7 @@ fun MediaListEntryItem.matchesAdvancedFilters(
     }
 
     if (filters.releaseYear != null) {
-        val year = node.seasonYear ?: node.startDate?.year ?: return false
+        val year = releaseYearOf(this) ?: return false
         if (year != filters.releaseYear) return false
     }
 
@@ -91,10 +91,22 @@ fun filterLibraryAdvanced(
     return entries.filter { entry -> entry.matchesAdvancedFilters(filters, favouriteIds) }
 }
 
+/**
+ * The year a title first aired or was first published.
+ *
+ * `seasonYear` first because AniList populates it more reliably than `startDate`,
+ * which is frequently partial. A non-positive value is AniList's "unknown" rather
+ * than year zero, so it falls through to the start date and finally to null.
+ * Shared with the profile's release-year sort so filtering and sorting cannot
+ * disagree about an entry's year.
+ */
+fun releaseYearOf(entry: MediaListEntryItem): Int? =
+    entry.media.seasonYear?.takeIf { it > 0 }
+        ?: entry.media.startDate?.year?.takeIf { it > 0 }
+
 /** The years present in a scope, newest first, for the year picker. */
 fun libraryReleaseYears(entries: List<MediaListEntryItem>): List<Int> =
-    entries.mapNotNull { entry -> entry.media.seasonYear ?: entry.media.startDate?.year }
-        .filter { it > 0 }
+    entries.mapNotNull(::releaseYearOf)
         .distinct()
         .sortedDescending()
 

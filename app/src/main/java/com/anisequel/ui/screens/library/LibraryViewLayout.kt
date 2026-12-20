@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,8 +38,10 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.posterColor
 import com.anisequel.ui.components.cards.ListOwner
 import com.anisequel.ui.components.cards.LocalCardDesign
+import com.anisequel.ui.components.cards.cardCoverAspect
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.libraryRating
+import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.ui.components.cards.toCoverColorOrNull
@@ -74,19 +75,48 @@ import com.anisequel.ui.screens.profile.libraryProgressLabel
  * show a face at; reducing it further would change the mode rather than make it fit.
  * The floor is the same 68dp the new Library documented.
  */
-internal fun libraryColumns(mode: LibraryViewMode, width: Dp): Int {
+internal fun libraryColumns(
+    mode: LibraryViewMode,
+    width: Dp,
+    horizontalPadding: Dp = 32.dp
+): Int {
     var columns = mode.columns.coerceAtLeast(1)
     if (mode != LibraryViewMode.COMPACT && mode != LibraryViewMode.SHELF) {
         return columns
     }
-    while (columns > 3) {
+    val usable = (width - horizontalPadding).coerceAtLeast(0.dp)
+    // Down to one rather than stopping at three: on a narrow split-screen window
+    // three covers are still unreadable, and the floor is the cover's own 68dp
+    // minimum, not an arbitrary column count.
+    while (columns > 1) {
         val gaps = 8.dp * (columns - 1).toFloat()
-        val cell = (width - 32.dp - gaps) / columns.toFloat()
+        val cell = (usable - gaps) / columns.toFloat()
         if (cell >= 68.dp) break
         columns -= 1
     }
     return columns
 }
+
+/** A completed entry with no explicit progress counts as fully watched. */
+internal fun posterProgress(entry: MediaListEntryItem, total: Int?): Int? {
+    val completed = entry.status.equals("COMPLETED", ignoreCase = true)
+    return entry.progress ?: if (completed) total else null
+}
+
+/** The cover proportion each Library mode asks for, including Mosaic's hero cell. */
+internal fun posterAspectRatio(
+    hero: Boolean,
+    wide: Boolean,
+    large: Boolean,
+    design: CardDesign
+): Float = when {
+    hero -> MOSAIC_HERO_ASPECT
+    wide -> SPOTLIGHT_ASPECT
+    else -> cardCoverAspect(if (large) 0.74f else 0.68f, design)
+}
+
+internal fun posterCornerShape(compact: Boolean): RoundedCornerShape =
+    RoundedCornerShape(if (compact) 12.dp else 16.dp)
 
 /**
  * One title as a dense row: the List mode.
@@ -200,7 +230,7 @@ internal fun LibraryListRow(
         }
 
         Column(
-            modifier = Modifier.widthIn(min = if (detailed) 64.dp else 54.dp),
+            modifier = Modifier.width(if (detailed) 64.dp else 54.dp),
             horizontalAlignment = Alignment.End
         ) {
             Text(
@@ -211,9 +241,9 @@ internal fun LibraryListRow(
                 maxLines = 1
             )
         }
-        if (detailed) {
+        if (detailed && design.showScores) {
             Column(
-                modifier = Modifier.widthIn(min = 44.dp),
+                modifier = Modifier.width(44.dp),
                 horizontalAlignment = Alignment.End
             ) {
                 Text(
@@ -241,9 +271,13 @@ internal fun LibraryListRow(
  * with the rows under it was the visible half of the old library-filter drift.
  */
 @Composable
-internal fun LibraryGroupHeading(label: String, count: Int) {
+internal fun LibraryGroupHeading(
+    label: String,
+    count: Int,
+    modifier: Modifier = Modifier
+) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -276,6 +310,7 @@ internal fun LibraryGroupHeading(label: String, count: Int) {
 /** The row of column names above a Table view, so the alignment is readable. */
 @Composable
 internal fun LibraryTableHeader(modifier: Modifier = Modifier) {
+    val design = LocalCardDesign.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -296,16 +331,18 @@ internal fun LibraryTableHeader(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(min = 64.dp),
+            modifier = Modifier.width(64.dp),
             textAlign = TextAlign.End
         )
-        Text(
-            text = "Score",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(min = 44.dp),
-            textAlign = TextAlign.End
-        )
+        if (design.showScores) {
+            Text(
+                text = "Score",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(44.dp),
+                textAlign = TextAlign.End
+            )
+        }
     }
 }

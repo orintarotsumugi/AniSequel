@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -67,10 +66,15 @@ internal fun LibraryBodySkeleton(
             .fillMaxSize()
             .testTag("library_loading_grid")
     ) {
-        // The real grid measures its own full width here and lets libraryColumns
-        // subtract the page's 32dp of side insets itself. Passing a pre-shrunk
-        // width made the old skeleton narrow one column earlier on some phones.
-        val columns = libraryColumns(mode = viewMode, width = maxWidth)
+        // The grid's content padding is what libraryColumns subtracts, so the
+        // skeleton passes the same inset instead of assuming the page's 32dp -
+        // LibraryLoadingView already sits inside a 16dp-padded column and passes
+        // startPadding = 0, where subtracting 32dp again narrowed it early.
+        val columns = libraryColumns(
+            mode = viewMode,
+            width = maxWidth,
+            horizontalPadding = startPadding * 2f
+        )
         val padding = PaddingValues(
             start = startPadding,
             end = startPadding,
@@ -248,6 +252,7 @@ private fun NovaLibraryRowSkeleton(
 
 @Composable
 private fun LibraryTableHeaderSkeleton(phase: State<Float>) {
+    val showScores = LocalCardDesign.current.showScores
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -264,7 +269,7 @@ private fun LibraryTableHeaderSkeleton(phase: State<Float>) {
             phase = phase
         )
         Box(
-            modifier = Modifier.widthIn(min = 64.dp),
+            modifier = Modifier.width(64.dp),
             contentAlignment = Alignment.CenterEnd
         ) {
             ShimmerBox(
@@ -275,17 +280,19 @@ private fun LibraryTableHeaderSkeleton(phase: State<Float>) {
                 phase = phase
             )
         }
-        Box(
-            modifier = Modifier.widthIn(min = 44.dp),
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            ShimmerBox(
-                modifier = Modifier
-                    .width(28.dp)
-                    .height(10.dp),
-                shape = RoundedCornerShape(5.dp),
-                phase = phase
-            )
+        if (showScores) {
+            Box(
+                modifier = Modifier.width(44.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .width(28.dp)
+                        .height(10.dp),
+                    shape = RoundedCornerShape(5.dp),
+                    phase = phase
+                )
+            }
         }
     }
 }
@@ -295,6 +302,7 @@ private fun LibraryTableRowSkeleton(
     phase: State<Float>,
     index: Int
 ) {
+    val showScores = LocalCardDesign.current.showScores
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -335,7 +343,7 @@ private fun LibraryTableRowSkeleton(
             )
         }
         Box(
-            modifier = Modifier.widthIn(min = 64.dp),
+            modifier = Modifier.width(64.dp),
             contentAlignment = Alignment.CenterEnd
         ) {
             ShimmerBox(
@@ -346,17 +354,19 @@ private fun LibraryTableRowSkeleton(
                 phase = phase
             )
         }
-        Box(
-            modifier = Modifier.widthIn(min = 44.dp),
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            ShimmerBox(
-                modifier = Modifier
-                    .width(28.dp)
-                    .height(12.dp),
-                shape = RoundedCornerShape(6.dp),
-                phase = phase
-            )
+        if (showScores) {
+            Box(
+                modifier = Modifier.width(44.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .width(28.dp)
+                        .height(12.dp),
+                    shape = RoundedCornerShape(6.dp),
+                    phase = phase
+                )
+            }
         }
     }
 }

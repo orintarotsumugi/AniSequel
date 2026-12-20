@@ -48,7 +48,7 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.gifMediaCachePolicy
 import com.anisequel.ui.components.rememberShimmerPhase
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -240,7 +240,21 @@ internal sealed interface NovaImageLoadResult {
  * across two paragraphs - used to download and sanitise it twice, concurrently, and
  * every byte of that happened while the reader was waiting for the card.
  */
-private val svgInFlight = ConcurrentHashMap<String, CompletableDeferred<NovaImageLoadResult>>()
+private val svgInFlight = ConcurrentHashMap<String, Deferred<NovaImageLoadResult>>()
+
+/**
+ * A result already in memory for [url], without touching the network or disk.
+ *
+ * Used to seed composition state synchronously so scrolling a comment or bio
+ * back does not flash a loading plate (or re-enter the probe gate) for bytes
+ * that are already cached. Failures are deliberately not cached, so a failed
+ * URL returns null here and is retried.
+ */
+internal fun cachedNovaImageResult(url: String): NovaImageLoadResult? {
+    svgMarkup.get(url)?.let { return NovaImageLoadResult.Svg(it, null) }
+    rasterProbeCache.get(url)?.let { return NovaImageLoadResult.Raster(it.bytes, it.mimeType) }
+    return null
+}
 
 internal val svgClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
@@ -275,10 +289,25 @@ internal fun NovaDynamicSvg(
      */
     preloadedAsset: NovaSvgAsset? = null
 ) {
+    // Seed from the in-memory markup cache, not only from a probe hand-off.
+    // Unloading a row disposes this `remember`; seeding only from
+    // `preloadedAsset` meant a cached SVG still came back as Loading, waited
+    // for the viewport and flashed its shimmer before the cached asset landed.
     var state by remember(url, preloadedAsset) {
         mutableStateOf<NovaSvgState>(
-            preloadedAsset?.let { NovaSvgState.Ready(it) } ?: NovaSvgState.Loading
+            preloadedAsset?.let { NovaSvgState.Ready(it) }
+                ?: svgMarkup.get(url)?.let { NovaSvgState.Ready(it) }
+                ?: NovaSvgState.Loading
         )
+    }
+    // Remember the card's shape for the next time this URL loads in this
+    // process, so the waiting plate reserves the real height instead of
+    // `DEFAULT_SVG_ASPECT`.
+    val readyAsset = (state as? NovaSvgState.Ready)?.asset
+    LaunchedEffect(url, readyAsset) {
+        if (readyAsset != null) {
+            NovaMediaMemory.rememberPlacement(url, readyAsset.aspectRatio)
+        }
     }
     // Not keyed on the URL: visibility belongs to this layout slot, not to the
     // document in it. Keying it meant a different card reusing the slot started
@@ -289,6 +318,7 @@ internal fun NovaDynamicSvg(
     val rootView = LocalView.current.rootView
 
     LaunchedEffect(url, preloadedAsset) {
+        if (state is NovaSvgState.Ready) return@LaunchedEffect
         if (preloadedAsset != null) {
             state = NovaSvgState.Ready(preloadedAsset)
             return@LaunchedEffect
@@ -331,7 +361,7 @@ internal fun NovaDynamicSvg(
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(DEFAULT_SVG_ASPECT),
+                        .aspectRatio(NovaMediaMemory.placement(url) ?: DEFAULT_SVG_ASPECT),
                     shape = MaterialTheme.shapes.medium,
                     phase = phase
                 )
@@ -356,7 +386,7 @@ internal fun NovaDynamicSvg(
                     contentDescription = contentDescription,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(DEFAULT_SVG_ASPECT),
+                        .aspectRatio(NovaMediaMemory.placement(url) ?: DEFAULT_SVG_ASPECT),
                     contentScale = ContentScale.Fit
                 )
             }
@@ -680,50 +710,53 @@ internal suspend fun loadNovaImage(
     client: OkHttpClient = svgClient,
     diskCache: NovaSvgDiskCache? = svgDiskCache
 ): NovaImageLoadResult {
+    cachedNovaImageResult(url)?.let { return it }
     // KLIPY's terms and GIPHY's integration rules forbid durable copies of
     // provider media, the same reason Coil requests for them disable the disk
     // cache. An extensionless provider endpoint probed here must not read or
     // write the SVG disk cache either; in-memory reuse stays for the process.
     val durableCache = diskCache.takeUnless { isAnyGifProviderMediaUrl(url) }
-    svgMarkup.get(url)?.let { return NovaImageLoadResult.Svg(it, null) }
-    rasterProbeCache.get(url)?.let {
-        return NovaImageLoadResult.Raster(it.bytes, it.mimeType)
+    // The shared load lives on [novaMediaLoadScope] rather than in this
+    // caller's coroutine. This function used to place a `CompletableDeferred`
+    // in `svgInFlight` and complete it in a `finally` block: when a row
+    // unloaded and cancelled its `LaunchedEffect`, that finally published
+    // `Failed("not-started")` to every other card waiting on the same URL and
+    // left the real download orphaned. The shared scope lets the bytes finish
+    // and land in the caches; a cancelled waiter simply stops waiting.
+    return sharedNovaMediaLoad(svgInFlight, url) {
+        loadNovaImageShared(url, client, durableCache)
+    }.await()
+}
+
+private suspend fun loadNovaImageShared(
+    url: String,
+    client: OkHttpClient,
+    durableCache: NovaSvgDiskCache?
+): NovaImageLoadResult = withContext(Dispatchers.IO) {
+    // Another caller may have completed and filled the cache between the
+    // outer lookup and this shared block starting.
+    cachedNovaImageResult(url)?.let { return@withContext it }
+    durableCache?.get(url)?.let { cached ->
+        svgMarkup.put(url, cached)
+        return@withContext NovaImageLoadResult.Svg(cached, null)
     }
-
-    val mine = CompletableDeferred<NovaImageLoadResult>()
-    val pending = svgInFlight.putIfAbsent(url, mine)
-    if (pending != null) return pending.await()
-
-    var result: NovaImageLoadResult = NovaImageLoadResult.Failed("not-started")
-    try {
-        result = withContext(Dispatchers.IO) {
-            durableCache?.get(url)?.let { cached ->
-                svgMarkup.put(url, cached)
-                return@withContext NovaImageLoadResult.Svg(cached, null)
-            }
-            val fetched = fetchNovaImage(url, client)
-            when (fetched) {
-                is NovaImageLoadResult.Svg -> {
-                    svgMarkup.put(url, fetched.asset)
-                    durableCache?.put(url, fetched.asset)
-                }
-                is NovaImageLoadResult.Raster -> fetched.bytes?.let { bytes ->
-                    rasterProbeCache.put(url, NovaProbedRaster(bytes, fetched.mimeType))
-                }
-                is NovaImageLoadResult.Failed -> {
-                    debugNovaBio(
-                        "svg=load-failed reason=${fetched.reason} " +
-                            "url=${novaLogSafeImageUrl(url)}"
-                    )
-                }
-            }
-            fetched
+    val fetched = fetchNovaImage(url, client)
+    when (fetched) {
+        is NovaImageLoadResult.Svg -> {
+            svgMarkup.put(url, fetched.asset)
+            durableCache?.put(url, fetched.asset)
         }
-        return result
-    } finally {
-        svgInFlight.remove(url, mine)
-        mine.complete(result)
+        is NovaImageLoadResult.Raster -> fetched.bytes?.let { bytes ->
+            rasterProbeCache.put(url, NovaProbedRaster(bytes, fetched.mimeType))
+        }
+        is NovaImageLoadResult.Failed -> {
+            debugNovaBio(
+                "svg=load-failed reason=${fetched.reason} " +
+                    "url=${novaLogSafeImageUrl(url)}"
+            )
+        }
     }
+    fetched
 }
 
 /** Normalises `image/svg+xml; charset=utf-8` to its lower-case MIME type. */

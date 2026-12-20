@@ -1,3 +1,20 @@
+/*
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: adopted the stable cached-avatar behavior of
+ * `NetworkImage()` in `ui/components/Components.kt` (a retained ImageView that
+ * does not blank when its host recomposes). Reimplemented here as a remembered
+ * Coil request, a disabled crossfade and a `ProfileArtworkMemory` placeholder
+ * so the navigation avatar's next composition draws its last painter on frame
+ * one. No Dantotsu code was copied.
+ */
+
 package com.anisequel.ui.components
 
 import androidx.compose.foundation.background
@@ -8,10 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -20,6 +39,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.expressiveHoldGesture
 
@@ -100,10 +121,33 @@ fun ProfileAvatarButton(
 
 @Composable
 private fun Avatar(avatarUrl: String?) {
-    if (avatarUrl != null) {
+    val url = avatarUrl?.takeIf { it.isNotBlank() }
+    if (url != null) {
+        val context = LocalContext.current
+        // The dashboard and Library top bars rebuild this control when their
+        // screens recompose or switch, which used to leave the avatar blank for
+        // a frame while Coil answered from cache. One request per URL, no
+        // crossfade, and the last painter as the placeholder keeps the face on
+        // screen across recompositions; the disk key is shared with the profile
+        // header so the same portrait is stored once.
+        val memoryKey = "profile-nav-avatar:$url"
+        val request = remember(url) {
+            ImageRequest.Builder(context)
+                .data(url)
+                .diskCacheKey("profile-avatar:$url")
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .networkCachePolicy(CachePolicy.ENABLED)
+                .crossfade(false)
+                .build()
+        }
+        val cached = remember(memoryKey) { ProfileArtworkMemory.painter(memoryKey) }
         AsyncImage(
-            model = avatarUrl,
+            model = request,
             contentDescription = null,
+            placeholder = cached,
+            onSuccess = { success ->
+                ProfileArtworkMemory.remember(memoryKey, success.painter)
+            },
             modifier = Modifier
                 .size(36.dp)
                 .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))

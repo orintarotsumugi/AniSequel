@@ -16,8 +16,9 @@ Upstream license:
 
 Upstream references used for the adapted files include
 `LocalMediaUploader.kt`, `CommentsFragment.kt`, `AniMarkdown.kt`,
-`TextUtils.kt`, `connections/anilist/anilistGraphql.kt` and
-`connections/anilist/AnilistQueries.kt` in Dantotsu's
+`TextUtils.kt`, `connections/anilist/anilistGraphql.kt`,
+`connections/anilist/AnilistQueries.kt`, `profile/ProfileActivity.kt`,
+`ImageUtils.kt` and `ui/components/Components.kt` in Dantotsu's
 `app/src/main/java/ani/dantotsu/` tree.
 
 ### Adapted files and changes
@@ -46,6 +47,9 @@ Upstream references used for the adapted files include
 | `app/src/main/java/com/anisequel/data/model/UserOverview.kt` | Added the `UserOptions.profileColor` model field for the `options { profileColor }` selection. |
 | `app/src/main/java/com/anisequel/ui/viewmodel/UserOverviewUiState.kt` | Added `Success.profileColor` to carry the profile highlight to the UI. |
 | `app/src/main/java/com/anisequel/ui/viewmodel/UserOverviewStateMapper.kt` | Mapped `overview.options.profileColor` (when non-blank) into `UserOverviewUiState.Success.profileColor`. |
+| `app/src/main/java/com/anisequel/ui/screens/profile/ProfileHeaderCard.kt` | Adopted the banner's avatar fallback (`user.bannerImage ?: user.avatar?.medium`) and centre-crop presentation from `ProfileHeader()` in `profile/ProfileActivity.kt`, and the stable cached banner/avatar behaviour of `blurImage()` in `ImageUtils.kt`. Kept AniSequel's measured adaptive banner height, anchored cover fit, drift, parallax and scrim; cropped the avatar fallback to the banner shape instead of measuring it as a square upload; replaced Glide's retained ImageView with remembered Coil requests, disabled profile crossfade and a `ProfileArtworkMemory` placeholder. |
+| `app/src/main/java/com/anisequel/ui/components/ProfileArtworkMemory.kt` | New file implementing the retained-artwork behaviour of Dantotsu's banner/avatar views as a bounded in-memory painter cache keyed per role and URL. No Dantotsu code was copied. |
+| `app/src/main/java/com/anisequel/ui/components/ProfileAvatarButton.kt` | Adopted the stable cached-avatar behaviour of `NetworkImage()` in `ui/components/Components.kt`; reimplemented as a remembered Coil request over the shared disk key with crossfade disabled and a `ProfileArtworkMemory` placeholder. No Dantotsu code was copied. |
 
 ## Dantotsu license text
 

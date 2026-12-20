@@ -335,6 +335,7 @@ private fun startsNovaTextBlock(raw: String, trimmed: String): Boolean =
         ORDERED_ITEM.matches(raw) ||
         isNovaTildeCenterOpen(trimmed) ||
         matchNovaHtmlOpenTag(trimmed, "center") != null ||
+        matchNovaHtmlOpenTag(trimmed, "align") != null ||
         matchNovaHtmlOpenTag(trimmed, "p", "div") != null
 
 private fun startsNovaHtmlBlock(trimmed: String): Boolean =
@@ -743,7 +744,7 @@ private fun parseNovaHtmlListItems(source: String): List<String> {
     return items
 }
 
-/** `<p>`/`<div>` with an alignment attribute, parsed as a sub-document. */
+/** `<p>`/`<div>` with an alignment attribute, or Dantotsu's `<align center>`. */
 private fun readNovaAlignBlock(
     lines: List<String>,
     start: Int,
@@ -751,9 +752,9 @@ private fun readNovaAlignBlock(
     align: NovaAlign,
     depth: Int
 ): Pair<List<NovaBlock>, Int>? {
-    val aligned = matchNovaHtmlOpenTag(first, "p", "div") ?: return null
+    val aligned = matchNovaHtmlOpenTag(first, "p", "div", "align") ?: return null
     val tag = aligned.name
-    val innerAlign = novaAlignFrom(aligned.attrs) ?: align
+    val innerAlign = novaAlignFrom(aligned.attrs, tag) ?: align
     val inner = aligned.rest
     val inlineClose = findClosingTag(inner, tag, 0)
     if (inlineClose != null) {
@@ -904,36 +905,16 @@ private fun parseNovaStructuredBlock(
     return null
 }
 
-/** Parses [source] as a centred/styled sub-document. */
+/**
+ * Parses [source] as a centred/styled sub-document.
+ *
+ * Alignment is passed into [parseNovaBlocks], which stamps it on every block
+ * it builds, so no second pass re-stamps the result. The old second pass only
+ * replaced `Start` blocks, which made an explicit `<p align="left">` inside
+ * `<center>` inherit Center instead of overriding it.
+ */
 private fun parseAligned(source: String, align: NovaAlign, depth: Int): List<NovaBlock> =
-    parseNovaBlocks(source.lines(), align, depth).map { it.novaAligned(align) }
-
-private fun NovaBlock.novaAligned(align: NovaAlign): NovaBlock {
-    // Nearest declaration wins: a block that already carries a non-default
-    // alignment got it from its own `align=` inside this container, and
-    // stamping the parent's over it made `<p align="right">` inside a
-    // `<center>` centred - the child explicitly overriding the parent is
-    // the whole point of nesting alignments. An explicit `left` reads the
-    // same as the default here (Start), so that one case still inherits;
-    // the HTML converter keeps it, because it stamps at conversion time.
-    if (this.align != NovaAlign.Start) return this
-    return novaAlignedCopy(align)
-}
-
-private fun NovaBlock.novaAlignedCopy(align: NovaAlign): NovaBlock = when (this) {
-    is NovaBlock.Heading -> copy(align = align)
-    is NovaBlock.Paragraph -> copy(align = align)
-    is NovaBlock.Subtext -> copy(align = align)
-    is NovaBlock.Quote -> copy(align = align)
-    is NovaBlock.Code -> copy(align = align)
-    is NovaBlock.BulletList -> copy(align = align)
-    is NovaBlock.Table -> copy(align = align)
-    is NovaBlock.Image -> copy(align = align)
-    is NovaBlock.Video -> copy(align = align)
-    is NovaBlock.Spoiler -> copy(align = align)
-    is NovaBlock.Preview -> copy(align = align)
-    NovaBlock.Rule -> this
-}
+    parseNovaBlocks(source.lines(), align, depth)
 
 /**
  * A paragraph plus the preview cards for any AniList links it contained.
@@ -1022,13 +1003,19 @@ internal fun novaSuffixBlocks(
     if (suffix.isBlank()) emptyList()
     else parseNovaBlocks(suffix.lines(), align, depth)
 
-private fun novaAlignFrom(attrs: String): NovaAlign? {
+private fun novaAlignFrom(attrs: String, tag: String): NovaAlign? {
+    val bare = if (tag == "align") {
+        BARE_ALIGN_ATTR.find(attrs)?.groupValues?.get(1)
+    } else {
+        null
+    }
     val value = ALIGN_ATTR.find(attrs)?.groupValues?.get(1)
         ?: STYLE_ALIGN.find(attrs)?.groupValues?.get(1)
+        ?: bare
         ?: return null
     return when (value.lowercase(Locale.ROOT)) {
         "center" -> NovaAlign.Center
-        "right" -> NovaAlign.End
+        "right", "end" -> NovaAlign.End
         "justify" -> NovaAlign.Justify
         else -> NovaAlign.Start
     }
