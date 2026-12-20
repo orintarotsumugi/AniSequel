@@ -592,8 +592,7 @@ private fun NovaPoster(
     // progress pill would otherwise caption the cover "3 | 0".
     val mediaIsManga = media.isManga
     val total = (if (mediaIsManga) media.chapters else media.episodes)?.takeIf { it > 0 }
-    val completed = entry.status.equals("COMPLETED", ignoreCase = true)
-    val progress = entry.progress ?: if (completed) total else null
+    val progress = posterProgress(entry, total)
     // Parsed once per entry rather than on every recomposition. A grid recomposes
     // its visible items whenever the list, the density or a scoped note changes,
     // and this is hex parsing and a `Color` allocation for every card each time.
@@ -620,17 +619,11 @@ private fun NovaPoster(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(
-                    when {
-                        hero -> MOSAIC_HERO_ASPECT
-                        wide -> SPOTLIGHT_ASPECT
-                        else -> cardCoverAspect(if (large) 0.74f else 0.68f, design)
-                    }
-                )
-                .clip(RoundedCornerShape(if (compact) 12.dp else 16.dp))
+                .aspectRatio(posterAspectRatio(hero, wide, large, design))
+                .clip(posterCornerShape(compact))
                 .detailCoverPressOrigin(
                     tileCoverOrigin(hero, wide, posterUrl),
-                    RoundedCornerShape(if (compact) 12.dp else 16.dp)
+                    posterCornerShape(compact)
                 )
         ) {
             // The grid is what a cold start opens on, and `Color.Transparent` meant a

@@ -361,7 +361,9 @@ private object NovaHtmlConverter {
             row.childNodes().filterIsInstance<Element>()
                 .filter { it.normalName() == "th" || it.normalName() == "td" }
                 .map { cell ->
-                    val cellAlign = alignOf(cell, NovaAlign.Start)
+                    // A cell with no declaration inherits the table's alignment;
+                    // starting from Start made `<center><table>` left-aligned.
+                    val cellAlign = alignOf(cell, align)
                     NovaTableCell(
                         inlines = convertInlines(cell.childNodes(), cellAlign, depth + 1),
                         align = cellAlign
@@ -756,6 +758,17 @@ private object NovaHtmlConverter {
      */
     private fun alignOf(element: Element, inherited: NovaAlign): NovaAlign {
         if (element.normalName() == "center") return NovaAlign.Center
+        // Dantotsu converts `~~~…~~~` to `<align center>…</align>`, whose
+        // alignment is a bare attribute token (`center`, not `align="center"`).
+        // Jsoup keeps the token as a valueless attribute, so read it there.
+        if (element.normalName() == "align") {
+            when {
+                element.hasAttr("center") -> return NovaAlign.Center
+                element.hasAttr("right") || element.hasAttr("end") -> return NovaAlign.End
+                element.hasAttr("justify") -> return NovaAlign.Justify
+                element.hasAttr("left") || element.hasAttr("start") -> return NovaAlign.Start
+            }
+        }
         when (element.attr("align").trim().lowercase(java.util.Locale.ROOT)) {
             "center" -> return NovaAlign.Center
             "right", "end" -> return NovaAlign.End
@@ -868,7 +881,7 @@ private object NovaHtmlConverter {
     }
 
     private val BLOCK_TAGS = setOf(
-        "p", "div", "center", "section", "article", "header", "footer",
+        "p", "div", "center", "align", "section", "article", "header", "footer",
         "figure", "figcaption", "main", "address",
         "h1", "h2", "h3", "h4", "h5", "h6",
         "ul", "ol", "li", "dl", "dt", "dd",

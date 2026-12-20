@@ -38,8 +38,10 @@ import com.anisequel.data.model.isManga
 import com.anisequel.data.model.posterColor
 import com.anisequel.ui.components.cards.ListOwner
 import com.anisequel.ui.components.cards.LocalCardDesign
+import com.anisequel.ui.components.cards.cardCoverAspect
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.libraryRating
+import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.ui.components.cards.toCoverColorOrNull
@@ -94,6 +96,27 @@ internal fun libraryColumns(
     }
     return columns
 }
+
+/** A completed entry with no explicit progress counts as fully watched. */
+internal fun posterProgress(entry: MediaListEntryItem, total: Int?): Int? {
+    val completed = entry.status.equals("COMPLETED", ignoreCase = true)
+    return entry.progress ?: if (completed) total else null
+}
+
+/** The cover proportion each Library mode asks for, including Mosaic's hero cell. */
+internal fun posterAspectRatio(
+    hero: Boolean,
+    wide: Boolean,
+    large: Boolean,
+    design: CardDesign
+): Float = when {
+    hero -> MOSAIC_HERO_ASPECT
+    wide -> SPOTLIGHT_ASPECT
+    else -> cardCoverAspect(if (large) 0.74f else 0.68f, design)
+}
+
+internal fun posterCornerShape(compact: Boolean): RoundedCornerShape =
+    RoundedCornerShape(if (compact) 12.dp else 16.dp)
 
 /**
  * One title as a dense row: the List mode.
