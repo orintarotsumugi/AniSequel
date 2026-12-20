@@ -240,11 +240,16 @@ object GraphQLQueries {
             name
             # Both representations, under aliases (verified against the live
             # API): the HTML is what the profile displays - AniList has
-            # already resolved `~~~` centring, raw-HTML sizing and entity
-            # links there - and the Markdown stays the editing source and
-            # the fallback when the HTML is absent. See NovaHtmlParser.
+            # already resolved `~~~` centring, raw-HTML sizing, entity links
+            # and Markdown images there - and the Markdown stays the editing
+            # source and the fallback when the HTML is absent. `htmlVersion: 2`
+            # is required: the default converter can leave block Markdown
+            # unconverted inside `<center>` (Kaero) and wrap some bios in
+            # invalid `<b4>` tags, while v2 converts headings, links and images
+            # to HTML. Dantotsu's profile query uses the same v2 argument and
+            # informed this choice; see NovaHtmlParser and UserOverviewQueryTest.
             aboutMarkdown: about(asHtml: false)
-            aboutHtml: about(asHtml: true)
+            aboutHtml: about(asHtml: true, htmlVersion: 2)
             siteUrl
             avatar {
               medium

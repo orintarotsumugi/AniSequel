@@ -7,7 +7,8 @@ import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
 
 /**
- * AniList's published HTML (`about(asHtml: true)`) as a [NovaBlock] document.
+ * AniList's published HTML (`about(asHtml: true, htmlVersion: 2)`) as a
+ * [NovaBlock] document.
  *
  * ## Why the profile displays HTML and edits Markdown
  *
@@ -82,15 +83,16 @@ object NovaHtml {
  * representations.
  *
  * The HTML is preferred - it is the resolved form - with one measured
- * exception: AniList's converter does not always convert. A bio written
- * as one long `~~~` span of block Markdown comes back from
- * `asHtml: true` as `<center>` wrapped around the untouched Markdown
- * (verified live: Kaero's bio), while an inline-only span like
- * DarKCroX's comes back fully converted. Drawing the first shape
- * through the HTML converter would print literal `#` headings and
- * `[label](url)` links as text, so a document whose converted text
- * still carries Markdown syntax is drawn from the Markdown instead -
- * which renders that same bio correctly through its `~~~` fence.
+ * exception: AniList's converter does not always convert. Under the default
+ * `about(asHtml: true)` (without `htmlVersion: 2`), a bio written as one long
+ * `~~~` span of block Markdown came back as `<center>` wrapped around the
+ * untouched Markdown (verified live: Kaero's bio), and some bios came back
+ * wrapped in invalid `<b4>` tags while an inline-only span like DarKCroX's was
+ * converted. The profile query now asks for `htmlVersion: 2`, which converts
+ * those headings, links and images to HTML, but the fallback stays for cached
+ * or malformed answers: a document whose converted text still carries Markdown
+ * syntax is drawn from the Markdown instead - which renders that same bio
+ * correctly through its `~~~` fence.
  *
  * This is the one place the choice is made. The profile card and the
  * ViewModel's cover collector both ask here, so the posters fetched are

@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "3.3.6",
+      "entries": [
+        {
+          "title": "Profile bios load GIFs through AniList's v2 HTML",
+          "detail": "Profile queries now ask AniList for about(asHtml: true, htmlVersion: 2), so Markdown headings, links and image or GIF tags arrive converted as HTML instead of partially unconverted Markdown. Centred, sized, HTML and Markdown GIFs, including provider media, now select the converted HTML and keep their images and sizing."
+        }
+      ]
+    },
+    {
       "version": "3.3.5",
       "entries": [
         {
