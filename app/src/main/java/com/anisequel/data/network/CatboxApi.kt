@@ -1,9 +1,16 @@
 /*
- * AniSequel, https://github.com/orintarotsumugi/AniSequel, Copyright (c) 2026
- * Rintarotsumugi, MIT License (full notice in LICENSE).
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
  *
- * Catbox upload handling adapted from Dantotsu's LocalMediaUploader
- * (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy - an amazing app.
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: extracted uploadToCatbox into an ImageHost with an
+ * injectable OkHttpClient; kept the multipart fields and exact
+ * files.catbox.moe HTTPS result check; added cancellation-safe callbacks and
+ * expanded reader-facing failure handling.
  */
 
 package com.anisequel.data.network
