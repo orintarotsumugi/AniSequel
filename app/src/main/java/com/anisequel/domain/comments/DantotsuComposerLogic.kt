@@ -30,7 +30,7 @@ enum class DantotsuComposerPane {
  */
 data class DantotsuComposerUiState(
     val pane: DantotsuComposerPane = DantotsuComposerPane.Write,
-    val gifWidth: String = "220",
+    val gifWidth: String = "",
     val gifFramingName: String = "Plain",
     val photoWidth: String = "",
     val photoFramingName: String = "Plain"

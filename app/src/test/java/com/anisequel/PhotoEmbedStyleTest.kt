@@ -29,6 +29,18 @@ import java.io.File
 class PhotoEmbedStyleTest {
 
     @Test
+    fun `the composer starts picked gifs at Original width`() {
+        val composer = File(
+            findProjectRoot(),
+            "app/src/main/java/com/anisequel/ui/screens/profile/CommentComposer.kt"
+        ).readText()
+        assertTrue(
+            "picked GIFs must default to Original so they write ![gif](url)",
+            composer.contains("var gifWidth by rememberSaveable { mutableStateOf(\"\") }")
+        )
+    }
+
+    @Test
     fun `the empty width is Original and survives the round trip into markup`() {
         // The chip's spelling of "no width" is the empty string, because the state is
         // a saveable String and `embedMarkdown` already reads anything it cannot parse
