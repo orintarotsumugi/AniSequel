@@ -1,3 +1,12 @@
+/*
+ * AniSequel, https://github.com/orintarotsumugi/AniSequel, Copyright (c) 2026
+ * Rintarotsumugi, MIT License (full notice in LICENSE).
+ *
+ * Image sniffing, HEIC/HEIF recoding and attachment limits adapted from
+ * Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy -
+ * an amazing app.
+ */
+
 package com.anisequel.domain.usecase
 
 /**
@@ -340,15 +349,22 @@ object MediaAttachment {
     }
 
     fun sniffMimeType(bytes: ByteArray): String? {
-        if (bytes.size < 12) return null
+        // Each signature is checked at its own length rather than behind one
+        // twelve-byte floor: a short JPEG, PNG or GIF is still that format, and the
+        // old floor refused a valid 8-byte PNG header before style checks could
+        // run. The bounds are enforced in the helpers so every check is safe on a
+        // shorter buffer.
         fun at(offset: Int, vararg wanted: Int): Boolean =
-            wanted.indices.all { i -> bytes[offset + i].toInt() and 0xFF == wanted[i] }
+            offset >= 0 && offset + wanted.size <= bytes.size &&
+                wanted.indices.all { i -> bytes[offset + i].toInt() and 0xFF == wanted[i] }
         fun text(offset: Int, wanted: String): Boolean =
-            wanted.indices.all { i -> bytes[offset + i].toInt().toChar() == wanted[i] }
+            offset >= 0 && offset + wanted.length <= bytes.size &&
+                wanted.indices.all { i -> bytes[offset + i].toInt().toChar() == wanted[i] }
 
         return when {
             at(0, 0xFF, 0xD8, 0xFF) -> "image/jpeg"
-            at(0, 0x89, 0x50, 0x4E, 0x47) -> if (containsApngAnimationControl(bytes)) "image/apng" else "image/png"
+            at(0, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) ->
+                if (containsApngAnimationControl(bytes)) "image/apng" else "image/png"
             text(0, "GIF87a") || text(0, "GIF89a") -> "image/gif"
             at(0, 0x42, 0x4D) -> "image/bmp"
             text(0, "RIFF") && text(8, "WEBP") -> "image/webp"
@@ -360,7 +376,8 @@ object MediaAttachment {
                 text(8, "avif") || text(8, "avis") -> "image/avif"
                 text(8, "heic") || text(8, "heix") || text(8, "heim") ||
                     text(8, "heis") || text(8, "hevc") || text(8, "hevm") ||
-                    text(8, "hevs") || text(8, "mif1") || text(8, "msf1") -> "image/heif"
+                    text(8, "hevs") || text(8, "hevx") || text(8, "heif") ||
+                    text(8, "mif1") || text(8, "msf1") -> "image/heif"
                 else -> null
             }
             else -> null
@@ -376,4 +393,19 @@ object MediaAttachment {
     /** Whether [mimeType] is a format that has to be re-encoded first. */
     fun needsRecode(mimeType: String?): Boolean =
         mimeType?.trim()?.lowercase(java.util.Locale.ROOT) in RECODE_REQUIRED_TYPES
+
+    /**
+     * Whether a content provider's declared type may stand in when the bytes
+     * have no recognised signature.
+     *
+     * The HEIC/HEIF types are included even though they are absent from
+     * [SUPPORTED_TYPES]: the provider was right about the container, the sniffer
+     * just did not know its brand, and [needsRecode] turns it into a JPEG before
+     * upload. Checking only [SUPPORTED_TYPES] here refused a declared HEIC before
+     * the recode branch could ever see it.
+     */
+    fun trustsDeclaredType(mimeType: String?): Boolean {
+        val normalised = mimeType?.trim()?.lowercase(java.util.Locale.ROOT) ?: return false
+        return normalised in SUPPORTED_TYPES || normalised in RECODE_REQUIRED_TYPES
+    }
 }

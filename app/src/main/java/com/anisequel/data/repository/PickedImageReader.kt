@@ -1,3 +1,11 @@
+/*
+ * AniSequel, https://github.com/orintarotsumugi/AniSequel, Copyright (c) 2026
+ * Rintarotsumugi, MIT License (full notice in LICENSE).
+ *
+ * Picked-image reading and HEIC/HEIF-to-JPEG recoding adapted from Dantotsu
+ * (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy - an amazing app.
+ */
+
 package com.anisequel.data.repository
 
 import android.content.ContentResolver
@@ -74,7 +82,7 @@ object PickedImageReader {
             // gallery can label a PNG `.jpg`. Nothing is uploaded until the sniffed
             // type is one the policy accepts.
             val actualType = MediaAttachment.sniffMimeType(raw)
-                ?: declaredType?.takeIf { it in MediaAttachment.SUPPORTED_TYPES }
+                ?: declaredType?.takeIf { MediaAttachment.trustsDeclaredType(it) }
             if (actualType == null) {
                 return@withContext Result.failure(
                     IllegalStateException(MediaAttachment.reasonFor(MediaAttachment.Verdict.UnsupportedType))
