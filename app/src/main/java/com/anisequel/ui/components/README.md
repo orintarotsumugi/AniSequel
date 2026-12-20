@@ -8,14 +8,17 @@ destination instead — see `ui/screens/*/`.
 
 | Path | What belongs there |
 |---|---|
-| `components/` (top level) | Controls with no single owner: `EngagementAction`, `EmptyStateView`, `ShimmerLoading`, `OpenExternalUrl`, `ProfileAvatarButton`. |
+| `components/` (top level) | Controls with no single owner: `EngagementAction`, `EmptyStateView`, `ShimmerLoading`, `OpenExternalUrl`, `ProfileAvatarButton`, the joke toast/pill system and shared state helpers. |
 | `components/detail/` | The one title page — the sheet, the entry editor, the subject type that lets a sequel and a bare media share it. |
 | `components/detail/info/` | The Info page's sections. One file per section, plus the page shell. |
 | `components/cards/` | Poster cards and the controls that live on them. |
 | `components/expressive/` | The Material 3 Expressive layer: motion tokens, shapes, buttons, indicators. |
 | `components/icons/` | Custom `ImageVector`s that `AppVectorIcons` re-exports. |
+| `components/nova/` | Nova chrome and the app-load greeting lines. |
 | `components/novamarkdown/` | NovaMarkdown: raw AniList Markdown parser, AST, Compose renderer and the dynamic SVG leaf. Pure — no state, no screens. |
-| `components/update/` | The in-app updater's dialogs. |
+| `components/refresh/` | Pull-to-refresh host, renderer, figures and GIF preview. |
+| `components/seasonal/` | Seasonal particle host, layer, palettes, shapes, piles and device rules. |
+| `components/update/` | The in-app updater's dialogs, controller, installation handoff and permission guide. |
 
 ## Rules
 

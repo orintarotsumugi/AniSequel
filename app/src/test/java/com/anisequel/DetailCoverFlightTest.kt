@@ -542,6 +542,110 @@ class DetailCoverFlightTest {
         )
     }
 
+    @Test
+    fun `a close before the copy decodes still stages it for the reverse flight`() {
+        val target = DetailCoverTarget().apply {
+            record(
+                rect = Rect(16f, 64f, 132f, 238f),
+                shape = RoundedCornerShape(12.dp),
+                tint = Color.DarkGray,
+                elevation = 18.dp,
+                borderColor = Color.White,
+                borderWidth = 1.dp
+            )
+        }
+        val state = DetailCoverFlightState(
+            screenOrigin = Rect(40f, 400f, 140f, 550f),
+            target = target,
+            progress = Animatable(0f)
+        )
+
+        state.arm()
+        state.beginClose()
+        state.onCopyReady()
+
+        assertTrue("the close still owns the flight", state.isClosing)
+        assertTrue(
+            "the reverse flight has no copy to draw because the close beat the decode",
+            state.reveal() == 0f
+        )
+    }
+
+    @Test
+    fun `a timeout does not abandon the copy after closing or landing`() {
+        val target = DetailCoverTarget().apply {
+            record(
+                rect = Rect(16f, 64f, 132f, 238f),
+                shape = RoundedCornerShape(12.dp),
+                tint = Color.DarkGray,
+                elevation = 18.dp,
+                borderColor = Color.White,
+                borderWidth = 1.dp
+            )
+        }
+        val closing = DetailCoverFlightState(
+            screenOrigin = Rect(40f, 400f, 140f, 550f),
+            target = target,
+            progress = Animatable(0f)
+        )
+        closing.arm()
+        closing.onCopyReady()
+        closing.beginClose()
+        closing.abandon()
+        assertTrue("closing must keep the copy for the way back", closing.travels)
+
+        val landed = DetailCoverFlightState(
+            screenOrigin = Rect(40f, 400f, 140f, 550f),
+            target = target,
+            progress = Animatable(1f)
+        )
+        landed.arm()
+        landed.onCopyReady()
+        landed.land()
+        landed.abandon()
+        assertTrue("landing must keep the copy for a later close", landed.travels)
+    }
+
+    @Test
+    fun `a blank url list does not steal a recent press`() {
+        val flight = source(
+            "app/src/main/java/com/anisequel/ui/components/detail/DetailCoverFlight.kt"
+        )
+        assertTrue(
+            "blank URLs must be dropped before any map lookup or recent-press fallback",
+            flight.contains(
+                "val keys = urls.mapNotNull { it?.takeIf { value -> value.isNotBlank() } }"
+            ) &&
+                flight.contains("if (keys.isEmpty()) return@synchronized null")
+        )
+    }
+
+    @Test
+    fun `the viewer converts the caller's screen rectangle into its dialog window`() {
+        val text = source(
+            "app/src/main/java/com/anisequel/ui/components/detail/FullScreenCoverViewer.kt"
+        )
+        assertTrue(
+            "the viewer hands the caller's window rectangle straight to its own dialog",
+            text.contains("toWindowRect(it, dialogView.screenOffset())")
+        )
+        val info = source(
+            "app/src/main/java/com/anisequel/ui/components/detail/info/NovaInfoPage.kt"
+        )
+        assertTrue(
+            "the Info page records the poster origin in the sheet's window space",
+            info.contains("toScreenRect(it, pageView.screenOffset())")
+        )
+        val studio = source(
+            "app/src/main/java/com/anisequel/ui/screens/studio/StudioTitleCard.kt"
+        )
+        assertTrue(
+            "the Studio hold-to-view poster never takes the press origin",
+            studio.contains("DetailCoverFlight.take(listOf(posterUrl))") &&
+                studio.contains("originCornerPx = coverOrigin?.cornerRadiusPx")
+        )
+    }
+
     private fun source(path: String): String = File(root, path).readText()
         .replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
         .replace(Regex("//[^\\n]*"), "")

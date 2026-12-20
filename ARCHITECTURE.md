@@ -26,25 +26,28 @@ The code is grouped by responsibility:
 
 ### Settings map
 
-The shelf is three groups of three rows plus the account card that leads it, and
-every row carries its current value (theme mode, card style, text scale, refresh
-interval, whether Ani-chan is on, the installed build) read from the same
-preference instances the pages write through (`SettingsSummaries`).
+The hub is an account card followed by three groups of destination rows (four,
+four and three), and every row carries its current value where there is one
+(theme mode, card style, text scale, refresh interval, whether Ani-chan is on,
+the installed build) read from the same preference instances the pages write
+through (`SettingsSummaries`).
 
 - **Account (card, not a row):** who is signed in, the session, and the connection
   check as a status chip.
 - **Look & layout**
   - *Appearance:* light/dark/system theme, palettes, cover-derived colour, backgrounds and OLED mode.
-  - *Interface:* navigation, Home and Library layouts, the card and its three parts, gestures and motion. One shelf level; the card preview lives on it.
+  - *Interface:* navigation, Home and Library layouts, the card and its parts, gestures and motion. One shelf level; the card preview lives on it.
   - *Type & display:* fonts, saved typefaces, text size and title behaviour, then automatic-or-manual display density. One destination so "make it bigger" has one entrance.
+  - *App logo:* a custom in-app logo image and its home-screen shortcut.
 - **What it shows**
   - *Library & dashboard:* the live bar preview, then **Navigation** as its one sub-page (both bars and the Search page). The remembered library view and the refresh/arriving cards are drawn on the page itself - they are two cards each, and a sub-page for them cost a tap and a Back for the setting people open Settings to change.
   - *Jokes:* the real toast pill on the shelf, then identity, line style, timing, placement, moments, topics and saved lines.
   - *Seasonal effects:* particle style, density, size, speed and performance limits. Deliberately one scroll - its sliders and its live preview are one control.
+  - *Notifications:* inbox read tracking and which activity, media and submission events appear.
 - **Device & app**
   - *Device Manager:* display behaviour, app lock, performance limits and cover-cache budget.
   - *Updates:* update checks and release notes.
-  - *About & support:* the installed version on the Build row, then build details, authenticity, diagnostics, privacy and links.
+  - *About & support:* the installed version on the Build row, then build details, authenticity, diagnostics, privacy and support links.
 
 A page with several unrelated subjects and no live preview is a shelf
 (`SettingsShelf`, one level deep); a short page stays one scroll. Settings search
@@ -71,8 +74,8 @@ Pull requests can build a review APK without repeating the expensive release shr
 2. **Freshness Over Offline Caching**: Anime lists change constantly as users complete shows or new seasons air. An offline-first database with stale entries produces confident, wrong answers. Consequently, AniSequel uses a dynamic-TTL cache - in memory, and on disk for what a process death would otherwise throw away (`SnapshotStore`) - for fast UI restores, paired with foreground staleness detection (`ListFreshnessWatch`). Nothing is served past its window, even from disk, and the windows are short where the data moves: the list follows the reader's chosen refresh interval and a title's record is reused for a day.
 3. **Pure Clean Architecture & Layer Isolation**:
    - `ui/` — Jetpack Compose presentation, Material 3 Expressive UI, and ViewModels.
-   - `domain/usecase/` — Pure Kotlin business logic. Zero Android dependencies (`android.*`).
-   - `data/` — Network clients, GraphQL queries, repositories, DataStore preferences, and the standalone updater.
+   - `domain/` — Pure Kotlin business logic across focused subpackages (`usecase`, `recommend`, `tier`, `seasonal`, `motion`, `poster`, and more). Zero Android dependencies (`android.*`).
+   - `data/` — Network clients, GraphQL queries, repositories, DataStore preferences, snapshots, backup, diagnostics, security, and the standalone updater.
 4. **Standalone Self-Updater**: Operating outside the Google Play Store, the app includes a secure, self-contained update engine that fetches release manifests from GitHub Releases, streams APKs, verifies ZIP magic bytes and SHA-256 certificate signatures, and safely hands off to the Android Package Installer via `FileProvider`.
 
 ---
@@ -217,21 +220,51 @@ UpdateController / UI              UpdateManager                     GitHub Asse
         │       ├── MainActivity.kt          # Edge-to-edge Activity entry point
         │       │
         │       ├── data/                    # Data Layer
+        │       │   ├── backup/              # Backup archive creation, validation and restore
         │       │   ├── changelog/           # Local changelog repository
+        │       │   ├── diagnostics/         # Diagnostic reports and device/app details
         │       │   ├── model/               # Data Transfer Objects (DTOs) & domain-adjacent data models
         │       │   ├── network/             # Retrofit, OkHttp, GraphQL documents, interceptors, coalescer
+        │       │   ├── notifications/       # Notification inbox, local alerts and polling preferences
         │       │   ├── repository/          # AniList repository, Auth repo, DataStore preference handlers
+        │       │   ├── security/            # App lock and secure storage helpers
+        │       │   ├── storage/             # Snapshot and file-storage helpers
         │       │   └── update/              # Self-updater engine and manifest models
         │       │
         │       ├── domain/                  # Domain Layer (Pure Kotlin)
+        │       │   ├── card/                # Card design rules and geometry
+        │       │   ├── color/               # HCT colour extraction, tonal palettes, dynamic schemes
+        │       │   ├── comments/            # Comment, GIF-provider and attachment rules
+        │       │   ├── discovery/           # Next Up deck, filters, relaxation and picker
+        │       │   ├── franchise/           # Franchise traversal, seasons, watch order and provenance
+        │       │   ├── gif/                 # GIF-provider parsing and validation
+        │       │   ├── jokes/               # Joke tones, settings and draw models
+        │       │   ├── library/             # Library layouts, filtering and entry presentation rules
+        │       │   ├── list/                # List entry and activity rules
+        │       │   ├── logo/                # Custom logo treatment
+        │       │   ├── motion/              # Wave geometry and motion helpers
+        │       │   ├── notifications/       # Notification event and inbox rules
+        │       │   ├── poster/              # Poster studio types, layout and content resolution
+        │       │   ├── profile/             # Profile layout and bio rules
+        │       │   ├── recommend/           # Taste profile, similarity and ranking engine
+        │       │   ├── seasonal/            # Seasonal particles and settings
+        │       │   ├── studio/              # Studio year shelves and derivations
+        │       │   ├── tier/                # Tier list model, codec and SVG layout
+        │       │   ├── trailer/             # Trailer link resolution
+        │       │   ├── ui/                  # Layout enums and UI-facing pure decisions
         │       │   └── usecase/             # Business logic use cases (Sequel traversal, Insights, Calendar)
         │       │
         │       └── ui/                      # Presentation Layer
-        │           ├── components/          # Reusable Compose components (cards, detail, expressive, novamarkdown, update)
+        │           ├── components/          # Reusable Compose components (cards, detail, expressive, icons, nova, novamarkdown, refresh, seasonal, update)
+        │           ├── export/              # Image delivery to gallery/share targets
+        │           ├── format/              # Shared text formatting helpers
         │           ├── navigation/          # NavHost, transition animation specs, route graphs
-        │           ├── screens/             # Top-level screen composables & sub-sections (dashboard, login, profile, settings)
+        │           ├── poster/              # Poster studio dialog, renderer, controls and templates
+        │           ├── screens/             # Top-level destination screens (dashboard, library, login, nextup, notifications, nova, profile, recommend, settings, studio, tier)
+        │           ├── security/            # App-lock presentation
         │           ├── theme/               # Color palettes, Expressive M3 theme setup, typography
-        │           └── viewmodel/           # ViewModels, UI state definitions, lifecycle staleness watchers
+        │           ├── viewmodel/           # ViewModels, UI state definitions, lifecycle staleness watchers
+        │           └── widget/              # Home-screen widget providers and shared updater
         └── test/                            # Unit & Robolectric test suite
 ```
 
@@ -262,8 +295,8 @@ AniList exclusively uses GraphQL over HTTP POST. `AniListApiService` defines the
 
 #### DataStore Preferences (`data/repository/`)
 - `AuthRepositoryImpl`: Stores OAuth tokens (`access_token`, `refresh_token`) securely in Jetpack DataStore.
-- `ThemePreferences`: Persists theme settings (Dark/Light/System) and active color palette selection (6 M3 palettes).
-- `RefreshIntervalPreferences`: Stores auto-refresh interval settings (`Always`, `15 min`, `30 min`, `1 hour`, `Manual`).
+- `ThemePreferences`: Persists theme settings (Dark/Light/System), active palette selection (eleven brand palettes plus Material You and true black), backgrounds, cover-derived colour and display density.
+- `RefreshIntervalPreferences`: Stores auto-refresh interval settings (`Always`, `15 min`, `30 min`, `1 hour`, `1 day` (default), `1 week`, `Manual`).
 - `HiddenSequelsPreferences`: Persists a set of media IDs explicitly hidden by the user.
 - `ArrivingPreferences`: Persists user toggles for showing/hiding upcoming airing entries.
 - `PosterPreferences`: The poster studio's two kinds of memory in one file and two keys. `poster_design` is the reader's design - theme, layout, alignment, spacing, text scale, size, element switches - shared by every title; `poster_media_edits` is a map from `namespaceKey` to that one title's rewritten title and synopsis, hidden genres and custom text, so opening the exporter on a second title cannot inherit the first one's words. `saveEdits` is a read-modify-write of the whole map that removes an entry equal to the defaults, and it re-spells the other entries from their *stored* form rather than from the domain type, so saving title A never normalises title B. A document that cannot be decoded opens the studio on its defaults instead of failing the page.
@@ -272,9 +305,9 @@ AniList exclusively uses GraphQL over HTTP POST. `AniListApiService` defines the
 
 ---
 
-### 4.2 Domain Layer Architecture (`domain/usecase/`)
+### 4.2 Domain Layer Architecture (`domain/`)
 
-The domain layer contains zero Android dependencies (`android.*`).
+The domain layer contains zero Android dependencies (`android.*`). It is split by subject (`usecase/`, `recommend/`, `tier/`, `poster/`, `seasonal/`, `motion/`, and others listed in the package tree), with `domain/usecase/` holding the media-list rules below.
 
 #### Core Traversal Engine: `FindMissedSequelsUseCase.kt`
 The traversal engine evaluates franchise graphs using a two-stage approach:
@@ -322,8 +355,8 @@ private val RouteSlideSpring: FiniteAnimationSpec<IntOffset> get() =
 #### Screen & Component Breakdown
 - **`DashboardScreen`**: Primary feed. Features header profile summary, search bar, quick filter chips, stats banner, arriving sequels section, missed sequels list/grid, and bottom sheets (`SequelDetailSheet`, `FilterSortSheet`).
 - **`LoginScreen`**: Multi-auth entry point supporting OAuth2 PKCE login, public username scanning, and instant Demo mode.
-- **`UserProfileScreen`**: Profile hub containing four tabs: **Home** (identity, bio & pinned favourites), **Activity** (timeline & heatmap), **Stats** (charts & genre breakdown) and **Social** (followers/following). The tab bar and the `when` that renders them read one `NavigationDestination` list, so they cannot disagree. The tab row sits under the top bar; the bottom edge belongs to the app's main bar, which is drawn over this screen by `AppNavigation` and carries the fifth destination the profile used to have - the Library.
-- **`SettingsScreen`**: Configuration hub for themes, palettes, refresh intervals, changelog view, and manual/auto app update management.
+- **`UserProfileScreen`**: Profile hub containing four tabs on the viewer's own profile: **Home** (identity, bio & pinned favourites), **Activity** (timeline & heatmap), **Stats** (charts & genre breakdown) and **Social** (followers/following), plus a fifth borrowed **List** tab on other profiles when browsing is allowed. The tab bar and the `when` that renders them read one `NavigationDestination` list, so they cannot disagree. The tab row sits under the top bar; the bottom edge belongs to the app's main bar, which is drawn over this screen by `AppNavigation` and carries the Library destination the profile used to have.
+- **`SettingsScreen`**: The hub shelf described in the settings map above: account card plus Appearance, Interface, Type & display, App logo, Library & dashboard, Jokes, Seasonal effects, Notifications, Device Manager, Updates and About & support pages, with shelf search and one-level sub-pages.
 - **The poster studio** (`ui/poster/`): Opened over the Nova page as a full-screen `Dialog`, not as a route, because it needs the exact `MediaNode` the page is drawing. `PosterExporterDialog` is the screen (top bar, preview, controls panel, template library, export sheet); `PosterExporterViewModel` owns the draft and is the only writer of the two preference stores; `PosterRenderer` + `PosterLayouts` + `PosterBlocks` + `PosterPalette`/`PosterTypography` are the drawing, shared verbatim by the preview and `PosterExportRenderer`'s bitmap; the panel's three tabs live in `PosterDesignControls`, `PosterContentControls` and `PosterOutputControls`; `PosterTemplateLibrary` is the saved designs, `PosterArtworkLoader` reuses Coil, and delivery reuses `ui/export/ImageExportDelivery.kt`. The domain types and the content resolution are in `domain/poster/`; the on-disk shape in `data/model/PosterStoredModels.kt`. [NOTES - The poster studio](NOTES.md#the-poster-studio) records the decisions.
 - **`TierListScreen`**: The tier list destination, and the host that chooses between its two screens: `TierLibraryScreen` when no list is open (new list, carry on with the last one, rename, delete) and `TierBoardScreen` when one is. The board's arrangement, geometry and gestures live in `TierBoard.kt`, the long-press drag in `TierBoardDrag.kt` and its pure helpers in `TierBoardLogic.kt`; its chrome is split between `TierBoardChrome.kt` (header, notices, empty states) and `TierBoardToolbar.kt` (undo/export/zoom), with the filter, zoom and export sheets in their own files beside `TierPlacementSheets.kt`. `TierListImageExporter.kt` renders the shareable PNG from `layoutTierList`, the same geometry the screen uses. One route and one piece of state (`opened == null`) decide which screen is up, so the back gesture and the bar's arrow cannot disagree.
 
@@ -457,7 +490,7 @@ AniSequel adopts Material 3 Expressive UI standards (`ui/components/expressive/`
 
 5. **Dynamic Color & Theme Palettes (`ui/theme/`)**:
    - Supports system Material You dynamic colors on Android 12+ (`minSdk = 31`).
-   - Offers six handcrafted Material 3 color palettes: `Sakura Blossom`, `Midnight Slate`, `Cyberpunk Neon`, `Forest Matcha`, `Sunset Amber`, and `Ocean Breeze`.
+   - Offers eleven brand palettes: `AniList`, `Sakura`, `Midnight Neon`, `Golden Hour`, `Cyber Jade`, `Neon Violet`, `Crimson`, `Deep Ocean`, `Matcha`, `Jupiter`, and `Sunset`; Material You and true black are separate appearance options.
 
 ---
 
@@ -468,30 +501,50 @@ The updater reads `update.json` published as a GitHub Release asset:
 
 ```json
 {
-  "version": "1.0.19",
-  "version_code": 39,
-  "download_url": "https://github.com/.../anisequel-1.0.19.apk",
-  "size_bytes": 2621440,
-  "changelog": ["Feature updates..."]
+  "version": "3.3.4",
+  "version_code": 768,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.3.4",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.3.4/anisequel-universal.apk",
+  "notes": "- First release entry: description..."
 }
 ```
 
+`UpdateManifest` also tolerates optional `size_bytes`, `published_at` and
+`min_version_code` fields. Only `version_code` is compared to decide whether an
+update is newer.
+
 ### 6.2 Security & Download Validation Pipeline (`UpdateManager.kt`)
 
-Before handing a downloaded APK to the package installer, `UpdateManager` executes four verification checks:
+Before handing a downloaded APK to the package installer, the downloader and
+`UpdateManager` enforce:
 
-1. **Declared Size Guard**: Confirms response content length does not exceed `2 * size_bytes` to prevent disk filling attacks.
-2. **ZIP Magic Byte Check**: Reads the first 4 bytes of the stream to confirm ZIP header signature (`0x50 0x4B 0x03 0x04`). HTML error pages or text redirects are discarded immediately.
-3. **Package Name Verification**: Reads `PackageInfo` from the archive and verifies `packageName == context.packageName`.
-4. **SHA-256 Signature Fingerprinting**:
+1. **Declared Size Guard**: `ApkDownloader` bounds the transfer to twice the
+   manifest's `size_bytes` (when declared) so a misdirected URL cannot fill
+   storage. A body that ends early is treated as an interrupted transfer, not a
+   completed file.
+2. **ZIP Magic Byte Check**: `UpdateManager` reads the first 4 bytes to confirm
+   the ZIP local file header (`0x50 0x4B 0x03 0x04`). HTML error pages or text
+   redirects are discarded immediately.
+3. **Package Name Verification**: Reads `PackageInfo` from the archive and
+   verifies `packageName == context.packageName` when readable.
+4. **Signature Verification**:
    ```kotlin
    const val OFFICIAL_SIGNER_SHA256 = "01924c4a7503820489802deb6993e5e030103a1a1a36482ecb54688fa3311f82"
    ```
-   Compares the APK's signer certificate SHA-256 digest against the pinned official release certificate fingerprint.
+   Accepts an APK signed by the pinned official release certificate or by the
+   currently installed app's certificate/rotation history; debug builds accept
+   locally signed APKs. A release build refuses anything it cannot positively
+   identify.
 
-### 6.3 Android Installation Handoff (`UpdateInstallation.kt`)
+### 6.3 Android Installation Handoff (`ui/components/update/UpdateInstallation.kt`)
+- Downloads before checking the install permission; the permission is only asked
+  for in response to the user requesting an update.
 - Generates a secure `content://` URI via `FileProvider` (`xml/update_file_paths.xml`).
-- Requests `REQUEST_INSTALL_PACKAGES` permission if ungranted.
+- When `REQUEST_INSTALL_PACKAGES` is ungranted, opens Settings through the
+  ordered `permissionSettingsRoutes()` ladder (package-scoped, app details, the
+  unscoped action, security, Settings home), each with
+  `FLAG_ACTIVITY_NEW_TASK`, and shows the brand-aware `InstallPermissionGuide`.
+  The grant is observed on `MainActivity.onResume`, never polled.
 - Launches `Intent(Intent.ACTION_VIEW)` with `FLAG_GRANT_READ_URI_PERMISSION` and MIME type `application/vnd.android.package-archive`.
 
 ---
@@ -511,10 +564,11 @@ App versions must strictly match across three files:
 
 ### 7.2 Gradle & Dependency Pinning Rationale (`gradle/libs.versions.toml`)
 
-- **`compileSdk = 36.1`** (`minorApiLevel = 1`)
+- **`compileSdk = 37`**, **`targetSdk = 36`**
 - **`minSdk = 31`** (Android 12+): Eliminates legacy SDK branch checks.
-- **`androidx.compose.material3 = 1.5.0-alpha14`**: Explicitly pinned above Compose BOM.
-  - *Reasoning*: Standard `1.4.0` stable includes M3 Expressive theming but lacks components (`WavyProgressIndicator`, `LoadingIndicator`). `1.5.0-alpha16+` requires `compileSdk 37`, while this project compiles on `36.1`. Thus `1.5.0-alpha14` is required.
+- **Gradle `9.6.1`**, **AGP `9.4.1`**, **Kotlin `2.4.21`**.
+- **`androidx.compose.material3 = 1.5.0-beta02`**: Explicitly pinned above Compose BOM (`2026.09.00`).
+  - *Reasoning*: Standard `1.4.0` stable includes M3 Expressive theming but lacks the 1.5 component set (`WavyProgressIndicator`, `LoadingIndicator`, `SplitButton`, the morphing `ButtonGroup`). The Compose 1.12 line requires `compileSdk 37`; both floors are now met.
 - **`dex.useLegacyPackaging = true`**: Enforces DEFLATE compression on `classes.dex`, saving ~1.9 MB in final APK size.
 
 ### 7.3 Continuous Integration (`.github/workflows/android-release.yml`)
@@ -522,7 +576,7 @@ App versions must strictly match across three files:
 ```
 Push to main / Tag / PR
   │
-  ├── 1. JDK 21 (Temurin) & Gradle 9.3.1 setup
+  ├── 1. JDK 21 (Temurin) & Gradle 9.6.1 setup
   ├── 2. actionlint workflow validation
   ├── 3. Restore keystore from secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD)
   ├── 4. Validate key alias via keytool
@@ -615,38 +669,36 @@ The codebase includes an extensive JVM unit test suite running on Gradle (`./gra
 
 When making modifications or adding new features to AniSequel, you **MUST** adhere to the following rules:
 
-1. **File Granularity**: Keep files focused (ideally **250–400 lines**). Split modular components by responsibility into appropriate sub-packages (`cards/`, `detail/`, `dashboard/`, `profile/`, `settings/`, `expressive/`).
-2. **Layer Invariants**: Never add Android framework imports (`android.*`) to `domain/usecase/` or core data models.
-3. **No Emoji Icons**: All UI icons must be Compose `ImageVector` definitions in `AppVectorIcons.kt`, `AppCustomVectors.kt`, or `AppExtraVectors.kt`.
+1. **File Granularity**: Keep files focused and **under 900 lines**, splitting by responsibility rather than line count. Put modular components in the appropriate sub-packages (`cards/`, `detail/`, `dashboard/`, `profile/`, `settings/`, `expressive/`).
+2. **Layer Invariants**: Never add Android framework imports (`android.*`) to `domain/` (including `domain/usecase/`) or core data models.
+3. **No Emoji Icons**: All UI icons must be Compose `ImageVector` definitions in `AppVectorIcons.kt`, `AppCustomVectors.kt`, or `AppExtraVectors.kt` (plus `ui/components/icons/` re-exports).
 4. **Spring Physics**: Use shared motion tokens in `ExpressiveMotion.kt`. Do not hardcode custom duration-based tween animations.
 5. **Draw-Phase Transforms**: Animate UI scales and translations inside `Modifier.graphicsLayer { ... }` or `bouncyPress`.
-6. **Triple-Version Sync**: If you bump the app version, update all three version baseline locations (`gradle.properties`, `app/build.gradle.kts`, `update.json`) and run `./gradlew test`.
-7. **Verification Gate**: Always run `./gradlew test` (or `compile_applet`) to verify changes before completing a task.
+6. **Triple-Version Sync**: If you bump the app version, update all three version baseline locations (`gradle.properties`, `app/build.gradle.kts`, `update.json`), prepend matching `assets/changelog.json` notes, and run `./gradlew test`.
+7. **Verification Gate**: Always run `./gradlew test` (or targeted JVM tests) to verify changes before completing a task.
 
-## Recent changes (2.3.4)
+## Historical note (2.3.4)
 
-- **Info page action row is status-aware.** `DetailActionState` now carries the
-  viewer's existing list status. When a title is already tracked under a status
-  the quick-add control does not represent (completed, paused, dropped,
-  repeating), `DetailActionRow` renders a disabled badge with that status instead
-  of an "Add to Planning" button, so a finished show can no longer be silently
-  moved back to Planning. Planning and Watching keep their existing badges.
-- **Downloadable poster.** `InfoExtrasCard` gained a "Download poster" action that
-  saves the best available artwork (BetterPosters when selected, otherwise
-  AniList's cover) to `Pictures/AniSequel` via `saveCoverToGallery`, with
-  saving/saved feedback. The artwork URL is resolved in composition (not inside
-  the click handler) because `cardPosterUrl` is a composable.
+Release history lives in [assets/changelog.json](app/src/main/assets/changelog.json) and
+the per-feature reasoning in [NOTES.md](NOTES.md). One old entry worth keeping:
+
+- **Info page action row is status-aware.** `DetailActionState` carries the
+  viewer's existing list status; a title tracked under a status the quick-add
+  control does not represent renders a disabled status badge instead of silently
+  moving it back to Planning.
+- **Downloadable poster.** `InfoExtrasCard` saves the best available artwork to
+  `Pictures/AniSequel` via `saveCoverToGallery` with saving/saved feedback.
 
 ## Package inventory (current)
 
 Top-level packages under `com.anisequel`:
 
-- `data/` — network (Retrofit/GraphQL), repositories, models, snapshots, diagnostics, security, update, changelog.
-- `domain/` — pure Kotlin use cases, tier list, profile layout, motion, color, seasonal, studio, jokes, card design.
-- `ui/` — Compose screens, components, theme, viewmodels, navigation, widgets.
+- `data/` — network (Retrofit/GraphQL), repositories, models, snapshots, backup, changelog, diagnostics, notifications, security, storage, update.
+- `domain/` — pure Kotlin use cases, card design, colour, comments, discovery, franchise, GIF, jokes, library, list, logo, motion, notifications, poster, profile, recommend, seasonal, studio, tier, trailer, UI decisions.
+- `ui/` — Compose screens, components, export, format, navigation, poster studio, security, theme, viewmodels, widgets.
 
 Subpackages:
 
-- `data/changelog`, `data/diagnostics`, `data/model`, `data/network`, `data/repository`, `data/security`, `data/update`.
-- `domain/card`, `domain/color`, `domain/gif`, `domain/jokes`, `domain/library`, `domain/list`, `domain/motion`, `domain/profile`, `domain/seasonal`, `domain/studio`, `domain/tier`, `domain/ui`, `domain/usecase`.
-- `ui/components` (+ cards, detail, detail/info, expressive, icons, novamarkdown, nova, seasonal, update), `ui/navigation`, `ui/screens` (+ dashboard, library, login, nova, profile, settings, studio, tier), `ui/security`, `ui/theme`, `ui/viewmodel`, `ui/widget`.
+- `data/backup`, `data/changelog`, `data/diagnostics`, `data/model`, `data/network`, `data/notifications`, `data/repository`, `data/security`, `data/storage`, `data/update`.
+- `domain/card`, `domain/color`, `domain/comments`, `domain/discovery`, `domain/franchise`, `domain/gif`, `domain/jokes`, `domain/library`, `domain/list`, `domain/logo`, `domain/motion`, `domain/notifications`, `domain/poster`, `domain/profile`, `domain/recommend`, `domain/seasonal`, `domain/studio`, `domain/tier`, `domain/trailer`, `domain/ui`, `domain/usecase`.
+- `ui/components` (+ cards, detail, detail/info, expressive, icons, nova, novamarkdown, refresh, seasonal, update), `ui/export`, `ui/format`, `ui/navigation`, `ui/poster`, `ui/screens` (+ dashboard, library, login, nextup, notifications, nova, profile, recommend, settings, studio, tier), `ui/security`, `ui/theme`, `ui/viewmodel`, `ui/widget`.

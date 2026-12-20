@@ -135,8 +135,8 @@ private class BouncyPressNode(
     PointerInputModifierNode,
     CompositionLocalConsumerModifierNode {
 
-    private val scale = Animatable(1f)
-    private val scaleState: State<Float> = scale.asState()
+    private var scale = Animatable(1f)
+    private var scaleState: State<Float> = scale.asState()
 
     private var isPressed = false
     private var animationJob: Job? = null
@@ -158,9 +158,18 @@ private class BouncyPressNode(
         collectJob = null
         animationJob?.cancel()
         animationJob = null
+        // Cancelling mid-spring left the Animatable at the squashed scale; a
+        // node moved to another parent and reattached stayed pressed. Replace
+        // it with a resting Animatable instead of trying to snap synchronously.
+        resetScale()
         activePresses.clear()
         clearPointer()
         isPressed = false
+    }
+
+    private fun resetScale() {
+        scale = Animatable(1f)
+        scaleState = scale.asState()
     }
 
     fun update(newPressedScale: Float, newSource: InteractionSource?) {
@@ -312,8 +321,8 @@ private class HoldGestureNode(
     PointerInputModifierNode,
     CompositionLocalConsumerModifierNode {
 
-    private val scale = Animatable(1f)
-    private val scaleState: State<Float> = scale.asState()
+    private var scale = Animatable(1f)
+    private var scaleState: State<Float> = scale.asState()
 
     private var pressed = false
     private var animationJob: Job? = null
@@ -334,8 +343,16 @@ private class HoldGestureNode(
         longPressJob = null
         animationJob?.cancel()
         animationJob = null
+        // Same reset as BouncyPressNode: a detach mid-spring must not leave the
+        // recycled node holding the pressed scale.
+        resetScale()
         pressed = false
         clearGesture()
+    }
+
+    private fun resetScale() {
+        scale = Animatable(1f)
+        scaleState = scale.asState()
     }
 
     private fun clearGesture() {

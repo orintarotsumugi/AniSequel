@@ -93,7 +93,13 @@ internal fun JokeToastPill(
     /** False draws the pill as a surface: no tap, no ripple, no live region. */
     interactive: Boolean = true,
     /** Where the pill is found; the Settings sample passes its own name. */
-    testTag: String = "joke_toast"
+    testTag: String = "joke_toast",
+    /**
+     * Identity of this arrival, not the text. The bag repeats lines, so a
+     * repeated joke changes nothing about `joke`; without a token the
+     * `AnimatedContent` below treated it as the same target and never re-entered.
+     */
+    lineKey: Any? = null
 ) {
     val palette = jokeToastPalette(golden)
     AnimatedVisibility(
@@ -160,7 +166,8 @@ internal fun JokeToastPill(
                 fromBottom = fromBottom,
                 isFavourite = isFavourite,
                 onToggleFavourite = onToggleFavourite,
-                staysUntilDismissed = dwell.staysUntilDismissed
+                staysUntilDismissed = dwell.staysUntilDismissed,
+                lineKey = lineKey
             )
         }
     }
@@ -292,7 +299,8 @@ private fun JokeToastBody(
     fromBottom: Boolean,
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
-    staysUntilDismissed: Boolean
+    staysUntilDismissed: Boolean,
+    lineKey: Any?
 ) {
     Row(
         modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
@@ -354,7 +362,9 @@ private fun JokeToastBody(
             // the first is up used to swap the sentence with no motion at all, which
             // read as the app editing itself mid-sentence.
             AnimatedContent(
-                targetState = joke,
+                // Keyed on the arrival as well as the text: the same line drawn
+                // again later is a new show and has to re-enter.
+                targetState = joke to lineKey,
                 transitionSpec = {
                     val direction = if (fromBottom) 1 else -1
                     slideInVertically(
@@ -364,7 +374,7 @@ private fun JokeToastBody(
                         fadeOut(animationSpec = ExpressiveMotion.FastEffects)
                 },
                 label = "joke_line"
-            ) { line ->
+            ) { (line, _) ->
                 // The reader's text effect, resolved here so the toast and its
                 // Settings preview share one implementation - and so INSTANT still
                 // means instant.

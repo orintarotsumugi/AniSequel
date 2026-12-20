@@ -203,7 +203,8 @@ fun JokeToastHost(
         isFavourite = joke in favouriteLines,
         onToggleFavourite = { onToggleFavourite(joke) },
         onDismiss = hide,
-        modifier = modifier
+        modifier = modifier,
+        lineKey = lineShown
     )
 }
 

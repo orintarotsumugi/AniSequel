@@ -50,13 +50,18 @@ press "Install"
       │
       ├─ permission granted? ──yes──► open installer
       ▼
-  NeedsInstallPermission  ──"Open settings"──►  ACTION_MANAGE_UNKNOWN_APP_SOURCES
-      │
+  NeedsInstallPermission  ──"Open settings"──►  permissionSettingsRoutes()
+      │                                         (package-scoped, app details,
+      │                                          unscoped, security, home)
       │  user grants it, comes back  ──►  MainActivity.onResume()
       ▼
   UpdateController.onAppResumed()  ──►  re-checks  ──►  opens the installer
                                         on the APK already on disk
 ```
+
+`InstallPermissionGuide` spells out what to tap per manufacturer before sending
+the reader to that screen; a refused hand-off keeps the APK and shows a notice
+instead of dropping the download.
 
 Four decisions are load-bearing here:
 

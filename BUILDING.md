@@ -23,9 +23,9 @@ installed copy will accept as its own update. The rules behind the steps are in
 | Tool | Version | Why that one |
 | --- | --- | --- |
 | JDK | **21** (Temurin) | Newest LTS that AGP 9.4.1, Gradle 9.6.1 and the Robolectric runner in this repo are all verified against. A newer JDK runs the build and then breaks the JVM test step — which is the one step that is a real gate rather than advisory. |
-| Android SDK | compileSdk **36.1**, targetSdk **36**, minSdk **31** | `minorApiLevel = 1` on the 36 line. See [Minimum Android version](#minimum-android-version). |
+| Android SDK | compileSdk **37**, targetSdk **36**, minSdk **31** | The Compose 1.12 line (resolved by the BOM) requires compileSdk 37. targetSdk stays on 36 until the Android 17 behaviour review is complete. See [Minimum Android version](#minimum-android-version). |
 | Gradle | **9.6.1** | Pinned in `gradle/wrapper/gradle-wrapper.properties` *and* the workflow. It was `'current'` in CI at one point, which meant CI resolved whatever Gradle shipped that week while every local build used the pinned one. It is also the Gradle the committed AGP is green with; the two are one decision, because AGP refuses to start on an older Gradle. |
-| AGP | **9.4.1** | The newest stable — and still is. Moving this pin to 9.5.0 on the belief that the line had gone stable is what CI caught with `Plugin [id: 'com.android.application', version: '9.5.0'] was not found`; Google's metadata still lists `9.5.0-alpha10` as the newest, so there is no stable 9.5.0 to move to. An alpha *build system* is a different decision from an alpha UI library — material3 below is pinned to an alpha deliberately and for a written reason, whereas this one gates every build the project makes. |
+| AGP | **9.4.1** | The newest stable — and still is. Moving this pin to 9.5.0 on the belief that the line had gone stable is what CI caught with `Plugin [id: 'com.android.application', version: '9.5.0'] was not found`; Google's metadata still lists `9.5.0-alpha10` as the newest, so there is no stable 9.5.0 to move to. An alpha *build system* is a different decision from a beta UI library — material3 below is pinned to a beta deliberately and for a written reason, whereas this one gates every build the project makes. |
 
 `settings.gradle.kts` applies the `foojay-resolver-convention` plugin, so a
 non-21 JDK does not fail with a bare toolchain error — it provisions one. That is
@@ -47,16 +47,19 @@ configured, so a local release build always produces something installable. See
 
 ## Dependency versions that are pinned deliberately
 
-`androidx.compose.material3` is pinned to **1.5.0-alpha14**, above the Compose
+`androidx.compose.material3` is pinned to **1.5.0-beta02**, above the Compose
 BOM. This is not inertia:
 
 - `1.4.0` stable ships the *theming* half of Expressive
   (`MaterialExpressiveTheme`, `MotionScheme`, `MaterialShapes`) but not the
-  component set. `LoadingIndicator`, `ContainedLoadingIndicator` and the
-  `Wavy*ProgressIndicators` are 1.5.0-alpha only.
-- alpha14 specifically, not a later alpha: from alpha16 onward material3 depends
-  on Compose UI 1.11+, which requires compileSdk 37. This app compiles against
-  36.1, so every later alpha fails AAR metadata checking.
+  component set. `LoadingIndicator`, `ContainedLoadingIndicator`, the
+  `Wavy*ProgressIndicators`, `SplitButton` and the morphing `ButtonGroup` only
+  exist in the 1.5 line.
+- beta02 specifically, not a later beta: it is the newest 1.5 release whose
+  published POM resolves against the Compose 1.12 line the BOM provides. The
+  older `1.5.0-alpha14` pin existed because later releases needed compileSdk 37
+  (or Compose 1.12) while this app compiled against 36.1. Both floors are now
+  met: the app compiles against compileSdk 37 and the Compose 1.12 line.
 
 The second one that looks like a mistake is **KSP 2.3.12 next to Kotlin 2.4.21**.
 Since KSP 2.3.0 its versioning is decoupled from the Kotlin version, so the two
@@ -77,7 +80,7 @@ the only record of why they exist.
 ./gradlew test
 ```
 
-There are 197 JVM test classes and **no instrumented tests** — `androidTest/`
+There are 369 JVM test classes and **no instrumented tests** — `androidTest/`
 does not exist, so there is nothing to run on a device and no test that needs an
 emulator to pass. Everything below is `testImplementation` and Robolectric or
 pure JUnit.
@@ -466,7 +469,7 @@ file, and there are deliberately **no `-keep` rules on `androidx.compose`** —
 adding any would be a large, avoidable regression. What that buys:
 
 - `material-icons-extended` ships ~30,000 icon classes; R8 prunes them to the
-  **54** the app actually references, all of them listed by name in
+  icons the app actually references, all of them listed by name in
   `ui/components/AppVectorIcons.kt` so the reachable set stays reviewable.
   Disabling shrinking would ship all 30,000.
 - All iconography in the Compose UI is an `ImageVector`. There is not one PNG,
