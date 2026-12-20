@@ -34,6 +34,22 @@ class NovaMarkdownMediaTest {
     }
 
     @Test
+    fun `Dantotsu style uploaded image and gif markdown parse as images`() {
+        val photo = NovaMarkdown.parse("![image](https://i.ibb.co/x/a.png)")
+            .single() as NovaBlock.Image
+        val gif = NovaMarkdown.parse("![gif](https://files.catbox.moe/9k2p1f.gif)")
+            .single() as NovaBlock.Image
+
+        assertEquals("image", photo.alt)
+        assertEquals("https://i.ibb.co/x/a.png", photo.url)
+        assertEquals("gif", gif.alt)
+        assertEquals("https://files.catbox.moe/9k2p1f.gif", gif.url)
+        val spoilered = NovaMarkdown.parse("~!![image](https://i.ibb.co/x/a.png)!~")
+            .single() as NovaBlock.Spoiler
+        assertTrue(spoilered.blocks.containsNovaImage())
+    }
+
+    @Test
     fun `an anilist sized image keeps its width`() {
         val fixed = NovaMarkdown.parse("img220(https://x/a.png)").single() as NovaBlock.Image
         val percent = NovaMarkdown.parse("img100%(https://x/a.png)").single() as NovaBlock.Image
@@ -239,8 +255,10 @@ class NovaMarkdownMediaTest {
         )
         assertTrue(
             "rendered size and decode budget must come from one measured width",
-            media.contains("novaImageDecodeDp(width, height, availableWidthDp)") &&
-                media.contains("novaImageSizeModifier(width, height, block, availableWidthDp)")
+            media.contains("novaImageDecodeDp(width, height, availableWidthDp, maxHeightDp)") &&
+                media.contains(
+                    "novaImageSizeModifier(width, height, block, availableWidthDp, maxHeightDp)"
+                )
         )
         assertTrue(
             "a size-less block image keeps its own size, capped at the container",
@@ -258,6 +276,55 @@ class NovaMarkdownMediaTest {
             "a centered preview card consumes its alignment",
             blocks.contains("preview.align.toContentAlignment()")
         )
+    }
+
+    /**
+     * Dantotsu caps user-written comment images to min(40% of screen height, 220dp)
+     * while keeping the aspect ratio. The cap must stay opt-in for comment surfaces so
+     * profile bios and synopses keep their taller artwork.
+     */
+    @Test
+    fun `comment surfaces opt into the 220dp image height cap`() {
+        val root = findProjectRoot()
+        val covers = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownCovers.kt"
+        ).readText()
+        val view = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownView.kt"
+        ).readText()
+        val media = File(
+            root,
+            "app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownMedia.kt"
+        ).readText()
+
+        assertTrue(
+            "comment image cap must be computed from the screen height",
+            covers.contains("userInputContent: Boolean = false") &&
+                covers.contains("novaCommentImageMaxHeightDp(configuration.screenHeightDp)")
+        )
+        assertTrue(
+            "the render scope must carry the opt-in cap",
+            view.contains("val maxImageHeightDp: Int? = null") &&
+                view.contains("maxImageHeightDp = maxImageHeightDp")
+        )
+        assertTrue(
+            "image layout and decode budget must both receive the cap",
+            media.contains("LocalNovaRenderScope.current.maxImageHeightDp") &&
+                media.contains("novaImageSizeModifier(width, height, block, availableWidthDp, maxHeightDp)") &&
+                media.contains("novaImageDecodeDp(width, height, availableWidthDp, maxHeightDp)")
+        )
+        listOf(
+            "app/src/main/java/com/anisequel/ui/components/detail/comments/DantotsuCommentCard.kt",
+            "app/src/main/java/com/anisequel/ui/screens/profile/CommentRows.kt",
+            "app/src/main/java/com/anisequel/ui/screens/profile/CommentComposer.kt"
+        ).forEach { path ->
+            assertTrue(
+                "$path must opt into comment image sizing",
+                File(root, path).readText().contains("userInputContent = true")
+            )
+        }
     }
 
     @Test

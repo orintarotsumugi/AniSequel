@@ -1,7 +1,7 @@
 {
-  "version": "3.3.6",
-  "version_code": 770,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.3.6",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.3.6/anisequel-universal.apk",
+  "version": "3.3.7",
+  "version_code": 771,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.3.7",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.3.7/anisequel-universal.apk",
   "notes": "- Profile bios load GIFs through AniList's v2 HTML: Profile queries now ask AniList for about(asHtml: true, htmlVersion: 2), so Markdown headings, links and image or GIF tags arrive converted as HTML instead of partially unconverted Markdown. Centred, sized, HTML and Markdown GIFs, including provider media, now select the converted HTML and keep their images and sizing."
 }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import com.anisequel.data.model.EntityPreview
 import com.anisequel.data.model.EntityPreviewKey
 import com.anisequel.data.model.MediaCover
@@ -105,7 +106,8 @@ fun NovaMarkdownWithCovers(
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
     onOverflowChange: ((Boolean) -> Unit)? = null,
-    loader: NovaMediaCoverLoader? = LocalNovaMediaCovers.current
+    loader: NovaMediaCoverLoader? = LocalNovaMediaCovers.current,
+    userInputContent: Boolean = false
 ) {
     val keys = remember(blocks) { novaMediaCoverKeysIn(blocks) }
     var covers by remember(loader) {
@@ -118,12 +120,19 @@ fun NovaMarkdownWithCovers(
         covers = covers + loader.load(missing)
     }
 
+    val configuration = LocalConfiguration.current
+    val maxImageHeightDp = if (userInputContent) {
+        novaCommentImageMaxHeightDp(configuration.screenHeightDp)
+    } else {
+        null
+    }
     NovaMarkdownView(
         blocks = blocks,
         modifier = modifier,
         maxLines = maxLines,
         mediaCovers = covers,
-        onOverflowChange = onOverflowChange
+        onOverflowChange = onOverflowChange,
+        maxImageHeightDp = maxImageHeightDp
     )
 }
 
@@ -134,7 +143,8 @@ fun NovaMarkdownWithCovers(
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
     onOverflowChange: ((Boolean) -> Unit)? = null,
-    loader: NovaMediaCoverLoader? = LocalNovaMediaCovers.current
+    loader: NovaMediaCoverLoader? = LocalNovaMediaCovers.current,
+    userInputContent: Boolean = false
 ) {
     val blocks = remember(markdown) { NovaMarkdown.parse(markdown) }
     NovaMarkdownWithCovers(
@@ -142,6 +152,7 @@ fun NovaMarkdownWithCovers(
         modifier = modifier,
         maxLines = maxLines,
         onOverflowChange = onOverflowChange,
-        loader = loader
+        loader = loader,
+        userInputContent = userInputContent
     )
 }

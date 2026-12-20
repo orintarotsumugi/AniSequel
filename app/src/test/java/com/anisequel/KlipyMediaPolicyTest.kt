@@ -94,10 +94,27 @@ class KlipyMediaPolicyTest {
             "https://user:pass@static.klipy.com/a.gif",
             "https://static.klipy.com/a b.gif",
             "https://static.klipy.com/a\tb.gif",
+            "https://static.klipy.com/a.jpg",
+            "https://static.klipy.com/a.mp4",
+            "https://static.klipy.com/a",
             "/a.gif",
             "//static.klipy.com/a.gif",
             ""
         ).forEach { assertFalse(it, isKlipyMediaUrl(it)) }
+    }
+
+    @Test
+    fun `a klipy gif rendition whose url is a still is dropped`() {
+        val json = """
+            {"result":true,"data":{"data":[
+              {"id":1,"file":{"hd":{"gif":{"url":"https://static.klipy.com/a.jpg"}}}},
+              {"id":2,"file":{"hd":{"gif":{"url":"https://static.klipy.com/b.gif"}}}}
+            ],"current_page":1,"has_next":false}}
+        """.trimIndent()
+        val page = NetworkClient.json.adapter(KlipyResponse::class.java).fromJson(json)!!
+            .toGifPage(fallbackPage = 1)
+        assertEquals("the still URL is dropped even though it sits in the gif slot", 1, page.results.size)
+        assertEquals("https://static.klipy.com/b.gif", page.results.single().embedUrl)
     }
 
     @Test

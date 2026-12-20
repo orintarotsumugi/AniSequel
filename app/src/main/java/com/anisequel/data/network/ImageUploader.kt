@@ -1,3 +1,18 @@
+/*
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: split the upload chain out of LocalMediaUploader
+ * into an injectable ImageUploader; moved host calls and picked-image reading
+ * to separate files; made the host list, clock and cooldown injectable for
+ * tests; retained the catbox -> imgbb -> pomf order and per-host cooldown.
+ */
+
 package com.anisequel.data.network
 
 /** One anonymous file host: bytes in, a public URL or a reason out. */

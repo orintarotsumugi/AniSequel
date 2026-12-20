@@ -37,6 +37,22 @@ class NovaMarkdownAuditTest {
     }
 
     @Test
+    fun `a legacy spoiler body that starts with an exclamation mark is still a block`() {
+        val spoiler = NovaMarkdown.parse("~!!hello!~").single() as NovaBlock.Spoiler
+
+        assertEquals("!hello", spoiler.blocks.single().let {
+            (it as NovaBlock.Paragraph).inlines.novaPlainText()
+        })
+    }
+
+    @Test
+    fun `an empty spoiler template stays literal text`() {
+        val block = NovaMarkdown.parse("~!!~").single() as NovaBlock.Paragraph
+
+        assertEquals("~!!~", block.inlines.novaPlainText())
+    }
+
+    @Test
     fun `prose after a multi-line legacy spoiler close survives`() {
         val blocks = NovaMarkdown.parse("~!one\ntwo!~ tail")
 
