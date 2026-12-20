@@ -1,5 +1,7 @@
 package com.anisequel.ui.screens.profile
 
+import com.anisequel.domain.usecase.MediaAttachment
+
 /**
  * The composer's format bar, as pure text edits.
  *
@@ -183,9 +185,10 @@ internal fun prefixLines(
  * Inserts block-level markup - an embed, a centred span - on its own line.
  *
  * AniList's `img(url)`, `youtube(id)` and `webm(url)` are matched only when the
- * whole line is the tag, so an insert that dropped them beside a word would store
- * literal markup in the comment. This pads the line breaks the parser needs and
- * leaves the caret after the block, ready for the next sentence.
+ * whole line is the tag, and an uploaded markdown image reads as its own block;
+ * an insert that dropped them beside a word would store literal markup in the
+ * comment. This pads the line breaks the parser needs and leaves the caret after
+ * the block, ready for the next sentence.
  */
 internal fun insertBlock(
     text: String,
@@ -258,7 +261,7 @@ internal fun linkMarkdown(
 
 /** What the composer's "more markup" dialog is being asked to produce. */
 internal enum class InsertKind {
-    /** `img(url)` - a block image, the site's own tag. */
+    /** `![image](url)` - the same markdown image Dantotsu writes for an upload. */
     IMAGE,
 
     /** `youtube(id-or-url)` - the site plays it in place. */
@@ -301,7 +304,9 @@ internal enum class InsertKind {
  * site's own documentation leads with.
  */
 internal fun embedMarkdown(kind: InsertKind, value: String): String = when (kind) {
-    InsertKind.IMAGE -> "img(${value.trim()})"
+    // Shares MediaAttachment's unsized spelling so a pasted URL and an uploaded
+    // photo produce the same markdown image the site reads back.
+    InsertKind.IMAGE -> MediaAttachment.embedMarkdown(value.trim())
     InsertKind.YOUTUBE -> "youtube(${value.trim().removeYouTubeWrapper()})"
     InsertKind.WEBM -> "webm(${value.trim()})"
     InsertKind.LINK -> value.trim()

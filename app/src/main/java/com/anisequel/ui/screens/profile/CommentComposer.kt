@@ -182,7 +182,7 @@ internal fun CommentComposer(
     //
     // `""` is Original's spelling, because this is a saveable String and
     // [MediaAttachment.embedMarkdown] reads any value it cannot parse - the empty
-    // one included - as "no width", which is the bare `img(url)` the site writes.
+    // one included - as "no width", which is the Dantotsu-style `![gif](url)`.
     var gifWidth by rememberSaveable { mutableStateOf("220") }
     // Stored as the enum name because `rememberSaveable` will not carry an enum
     // through a Bundle without a custom saver, and a row that reset to "Normal"
@@ -260,7 +260,9 @@ internal fun CommentComposer(
         when {
             showingGifs -> {
                 val onGifChosen: (String) -> Unit = { url ->
-                    insertBlockAt(MediaAttachment.embedMarkdown(url, gifWidth, gifFraming))
+                    insertBlockAt(
+                        MediaAttachment.embedMarkdown(url, gifWidth, gifFraming, alt = "gif")
+                    )
                     pane = PANE_WRITE
                 }
                 val embedRows: @Composable () -> Unit = {

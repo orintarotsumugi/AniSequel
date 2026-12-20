@@ -38,7 +38,7 @@ class PhotoEmbedStyleTest {
         assertEquals("", style.width)
         assertEquals(MediaAttachment.EmbedFraming.Plain, style.framing)
         assertEquals(
-            "img(https://i.ibb.co/x/a.png)",
+            "![image](https://i.ibb.co/x/a.png)",
             MediaAttachment.embedMarkdown("https://i.ibb.co/x/a.png", style.width, style.framing)
         )
     }
@@ -58,7 +58,7 @@ class PhotoEmbedStyleTest {
     }
 
     /**
-     * The sheet writes the row's choice into the draft, not a bare `img(url)`.
+     * The sheet writes the row's choice into the draft, not a bare image embed.
      *
      * A source scan, because the assertion is about which argument the upload hands to
      * the markup builder, and there is no device here to pick a photo with. Dropping
@@ -100,6 +100,15 @@ class PhotoEmbedStyleTest {
         // exists to search for.
         assertTrue(showsPhotoEmbedRows(draftText = "", attachedUrl = null, isUploading = true))
         assertTrue(showsPhotoEmbedRows(draftText = embed, attachedUrl = url, isUploading = false))
+        // The default unsized upload now writes Dantotsu's markdown image; the
+        // chips must still recognise it as the file they describe.
+        assertTrue(
+            showsPhotoEmbedRows(
+                draftText = "look at this\n![image]($url)\nor here",
+                attachedUrl = url,
+                isUploading = false
+            )
+        )
         // The reader deleted the embed - or posted, which clears the field.
         assertFalse(
             "a URL that is no longer in the draft has no row describing it",
@@ -137,8 +146,9 @@ class PhotoEmbedStyleTest {
             restyle("look\nimg220($url)\nhere", url, EmbedStyle("400", MediaAttachment.EmbedFraming.Plain))
         )
         // Spoiler -> centred: the whole `~!…!~` goes, not just the token inside it.
+        // Width Original writes the markdown image spelling.
         assertEquals(
-            "head\n~~~\nimg($url)\n~~~\ntail",
+            "head\n~~~\n![image]($url)\n~~~\ntail",
             restyle(
                 "head\n~!img220($url)!~\ntail",
                 url,
@@ -152,6 +162,25 @@ class PhotoEmbedStyleTest {
                 "head\n~~~\nimg100%($url)\n~~~\ntail",
                 url,
                 EmbedStyle("100%", MediaAttachment.EmbedFraming.Spoiler)
+            )
+        )
+        // Markdown image -> sized: the restyle reads the Dantotsu spelling too.
+        assertEquals(
+            "head\nimg400($url)\ntail",
+            restyle(
+                "head\n![image]($url)\ntail",
+                url,
+                EmbedStyle("400", MediaAttachment.EmbedFraming.Plain)
+            )
+        )
+        // Sized spoiler -> plain Original rewrites the wrapper and the token back
+        // to the markdown image the upload starts with.
+        assertEquals(
+            "head\n![image]($url)\ntail",
+            restyle(
+                "head\n~!img220($url)!~\ntail",
+                url,
+                EmbedStyle("", MediaAttachment.EmbedFraming.Plain)
             )
         )
         // The address was mentioned before it was embedded. The first occurrence is
@@ -212,13 +241,36 @@ class PhotoEmbedStyleTest {
     @Test
     fun `a URL that is not an embed is left alone`() {
         val url = "https://i.ibb.co/x/a.png"
-        // A link's address, and a bare one: neither is `img(…)`, and rewriting the
-        // text around a URL the reader typed themselves is not this row's business.
+        // A link's address, and a bare one: neither is an image token, and
+        // rewriting the text around a URL the reader typed themselves is not this
+        // row's business.
         assertNull(MediaAttachment.embedSpanFor("[title]($url)", url))
         assertNull(MediaAttachment.embedSpanFor("see $url", url))
         assertNull(MediaAttachment.embedSpanFor("nothing here", url))
         // `imgwibble(url)` is not an image to the parser either, so it is not one here.
         assertNull(MediaAttachment.embedSpanFor("imgwibble($url)", url))
+        // An earlier markdown image must not make a later ordinary link look like
+        // the embed span.
+        assertNull(
+            MediaAttachment.embedSpanFor(
+                "![image](https://other.test/a.png) and [title]($url)",
+                url
+            )
+        )
+        // Both image spellings are recognised, with their framing span included.
+        assertEquals(
+            0 to "![image]($url)".length,
+            MediaAttachment.embedSpanFor("![image]($url)", url)
+        )
+        val spoilered = "head\n~!![image]($url)!~\ntail"
+        assertEquals(
+            spoilered.indexOf("~!"),
+            MediaAttachment.embedSpanFor(spoilered, url)!!.first
+        )
+        assertEquals(
+            spoilered.indexOf("!~") + 2,
+            MediaAttachment.embedSpanFor(spoilered, url)!!.second
+        )
     }
 
     /** The composer's edit, as the draft would end up. */

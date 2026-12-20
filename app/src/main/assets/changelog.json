@@ -4,6 +4,10 @@
       "version": "3.3.6",
       "entries": [
         {
+          "title": "Uploaded comment photos use Dantotsu's image markup",
+          "detail": "Unsized uploaded photos now write Dantotsu's `![image](url)` markdown image, and picked GIFs with Original size write `![gif](url)`. Chosen widths keep AniList's `img220(url)` or `img100%(url)` tag because markdown has no width attribute. The composer's size and framing chips recognise and restyle both spellings in place, and pasted Image embeds use the same markdown image."
+        },
+        {
           "title": "HEIC and HEIF photos attach from every provider",
           "detail": "A photo the provider declares as image/heic or image/heif is now trusted when its container brand is unfamiliar, so it reaches the JPEG recode instead of being refused as an unsupported image. Sniffing also recognises the hevx and heif brands and checks each image signature at its own minimum length rather than rejecting short but valid JPEG, PNG or GIF headers."
         },
