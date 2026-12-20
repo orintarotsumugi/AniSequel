@@ -6,6 +6,7 @@ import com.anisequel.ui.components.novamarkdown.NovaInline
 import com.anisequel.ui.components.novamarkdown.NovaMarkdown
 import com.anisequel.ui.components.novamarkdown.containsNovaImage
 import com.anisequel.ui.components.novamarkdown.nestedInlines
+import com.anisequel.ui.components.novamarkdown.novaCommentImageMaxHeightDp
 import com.anisequel.ui.components.novamarkdown.novaImageDecodeDp
 import com.anisequel.ui.components.novamarkdown.normalizeNovaImageHeight
 import com.anisequel.ui.components.novamarkdown.normalizeNovaImageWidth
@@ -184,6 +185,23 @@ class BioImageLoadingTest {
         assertEquals(50 to null, novaImageDecodeDp("25%", null, 200))
         assertEquals(200 to null, novaImageDecodeDp("220", null, 200))
         assertEquals(200 to null, novaImageDecodeDp(null, null, 200))
+    }
+
+    @Test
+    fun `comment images cap at forty percent screen height or 220dp`() {
+        assertEquals(220, novaCommentImageMaxHeightDp(1000))
+        assertEquals(220, novaCommentImageMaxHeightDp(800))
+        assertEquals(180, novaCommentImageMaxHeightDp(450))
+        assertEquals(160, novaCommentImageMaxHeightDp(400))
+        assertEquals("a broken screen height still has a safe cap", 220, novaCommentImageMaxHeightDp(0))
+    }
+
+    @Test
+    fun `a comment height cap constrains the decode budget too`() {
+        assertEquals(360 to 220, novaImageDecodeDp(null, null, 360, maxHeightDp = 220))
+        assertEquals(220 to 220, novaImageDecodeDp("220", "500", 360, maxHeightDp = 220))
+        assertEquals(360 to 120, novaImageDecodeDp(null, "120", 360, maxHeightDp = 220))
+        assertEquals("no cap leaves the existing budget untouched", 360 to null, novaImageDecodeDp(null, null, 360))
     }
 
     @Test

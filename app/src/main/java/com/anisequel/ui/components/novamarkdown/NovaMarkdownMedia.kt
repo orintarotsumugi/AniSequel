@@ -302,7 +302,8 @@ private fun NovaImageContentMeasured(
     // No background behind the picture. AniList's social links are transparent
     // PNGs, and painting a container behind every image drew a dark rounded card
     // around each icon - five boxes where the author uploaded five logos.
-    val mediaModifier = novaImageSizeModifier(width, height, block, availableWidthDp)
+    val maxHeightDp = LocalNovaRenderScope.current.maxImageHeightDp
+    val mediaModifier = novaImageSizeModifier(width, height, block, availableWidthDp, maxHeightDp)
         .clip(MaterialTheme.shapes.medium)
 
     // A declared size is also a decode budget. Without this, five 50dp icons are
@@ -316,10 +317,20 @@ private fun NovaImageContentMeasured(
     // budgeting the available width cannot enlarge a small file: it only stops
     // a huge one being decoded at full resolution. SVGs go through the WebView
     // below, so there is no Coil request to size.
-    val model = remember(context, url, width, height, density, availableWidthDp, rasterBytes) {
+    val model = remember(
+        context,
+        url,
+        width,
+        height,
+        density,
+        availableWidthDp,
+        maxHeightDp,
+        rasterBytes
+    ) {
         if (isSvg) return@remember url
 
-        val (decodeWidthDp, decodeHeightDp) = novaImageDecodeDp(width, height, availableWidthDp)
+        val (decodeWidthDp, decodeHeightDp) =
+            novaImageDecodeDp(width, height, availableWidthDp, maxHeightDp)
         ImageRequest.Builder(context)
             // An extensionless raster probe already downloaded these bytes;
             // Coil still does the decoding, animation and drawing as usual.
@@ -543,9 +554,13 @@ private fun novaImageSizeModifier(
     width: String?,
     height: String?,
     block: Boolean,
-    availableWidthDp: Int
+    availableWidthDp: Int,
+    maxHeightDp: Int? = null
 ): Modifier {
-    var modifier = Modifier.heightIn(max = NOVA_MAX_IMAGE_HEIGHT_DP.dp)
+    val heightLimit = maxHeightDp?.takeIf { it > 0 }
+        ?.coerceAtMost(NOVA_MAX_IMAGE_HEIGHT_DP)
+        ?: NOVA_MAX_IMAGE_HEIGHT_DP
+    var modifier = Modifier.heightIn(max = heightLimit.dp)
     val fraction = novaImageWidthPercent(width)
     val widthDp = novaImageWidthDp(width)
     when {
@@ -553,7 +568,7 @@ private fun novaImageSizeModifier(
         widthDp != null -> modifier = modifier.width(widthDp.dp)
         block -> modifier = modifier.widthIn(max = availableWidthDp.dp)
     }
-    novaImageHeightDp(height)?.let { modifier = modifier.height(it.dp) }
+    novaImageHeightDp(height)?.let { modifier = modifier.height(it.coerceAtMost(heightLimit).dp) }
     return modifier
 }
 

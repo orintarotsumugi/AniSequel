@@ -64,7 +64,8 @@ internal data class NovaRenderScope(
     val mediaCovers: Map<MediaCoverKey, MediaCover>,
     val entityPreviews: Map<EntityPreviewKey, EntityPreview>,
     val maxLines: Int,
-    val onOverflow: ((Boolean) -> Unit)?
+    val onOverflow: ((Boolean) -> Unit)?,
+    val maxImageHeightDp: Int? = null
 )
 
 internal val LocalNovaRenderScope = compositionLocalOf {
@@ -89,7 +90,8 @@ fun NovaMarkdownView(
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
     mediaCovers: Map<MediaCoverKey, MediaCover> = emptyMap(),
-    onOverflowChange: ((Boolean) -> Unit)? = null
+    onOverflowChange: ((Boolean) -> Unit)? = null,
+    maxImageHeightDp: Int? = null
 ) {
     // Resolved here rather than through a default argument: a default that
     // launches a request is easy to lose when this composable is called through
@@ -106,7 +108,8 @@ fun NovaMarkdownView(
             mediaCovers = mediaCovers,
             entityPreviews = entityPreviews,
             maxLines = maxLines,
-            onOverflow = onOverflowChange
+            onOverflow = onOverflowChange,
+            maxImageHeightDp = maxImageHeightDp
         )
     ) {
         Column(

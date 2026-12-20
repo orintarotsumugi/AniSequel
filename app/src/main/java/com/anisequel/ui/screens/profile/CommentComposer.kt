@@ -176,14 +176,15 @@ internal fun CommentComposer(
     modifier: Modifier = Modifier
 ) {
     var pane by rememberSaveable { mutableIntStateOf(PANE_WRITE) }
-    // The width a picked GIF is inserted at. Defaulted to the site's own strip
-    // width rather than "original": a full-size animation dropped into a comment is
-    // the one embed that pushes the whole thread off the screen.
+    // The width a picked GIF is inserted at. Defaulted to Original, matching
+    // Dantotsu's picked-GIF markup `![gif](url)`; the height cap on comment images
+    // keeps a tall animation from taking over the thread without forcing a width
+    // the reader did not choose.
     //
     // `""` is Original's spelling, because this is a saveable String and
     // [MediaAttachment.embedMarkdown] reads any value it cannot parse - the empty
     // one included - as "no width", which is the Dantotsu-style `![gif](url)`.
-    var gifWidth by rememberSaveable { mutableStateOf("220") }
+    var gifWidth by rememberSaveable { mutableStateOf("") }
     // Stored as the enum name because `rememberSaveable` will not carry an enum
     // through a Bundle without a custom saver, and a row that reset to "Normal"
     // after a rotation the reader did not ask for is worse than a String.
@@ -561,7 +562,7 @@ private fun ColumnScope.DraftBody(
                 // shows what readers will get rather than an approximation -
                 // including the poster on an AniList title the draft links, and the
                 // photo or GIF that was just uploaded or chosen.
-                NovaMarkdownWithCovers(markdown = draft.text)
+                NovaMarkdownWithCovers(markdown = draft.text, userInputContent = true)
             }
         }
     } else {
