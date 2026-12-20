@@ -55,7 +55,14 @@ internal class NovaSvgDiskCache(
             return null
         }
         val fetchedAt = stored.substring(first + 1, second).toLongOrNull()
-        if (fetchedAt == null || fetchedAt <= 0L || now() - fetchedAt > ttlMillis) {
+        val currentTime = now()
+        // A timestamp in the future is as untrustworthy as a very old one: a
+        // clock change or restored backup used to leave `now - fetchedAt`
+        // negative, so the entry never expired and a live stat card stayed
+        // frozen on its old numbers for as long as the skew lasted.
+        if (fetchedAt == null || fetchedAt <= 0L ||
+            fetchedAt > currentTime || currentTime - fetchedAt > ttlMillis
+        ) {
             discard(file)
             return null
         }
@@ -67,7 +74,7 @@ internal class NovaSvgDiskCache(
         }
         // The stored timestamp owns freshness; the file mtime only orders
         // eviction, so touching an access must not extend the TTL forever.
-        runCatching { file.setLastModified(now()) }
+        runCatching { file.setLastModified(currentTime) }
         return asset
     }
 
@@ -81,7 +88,16 @@ internal class NovaSvgDiskCache(
             append(now()).append('\n')
             append(asset.markup)
         }
-        val temp = File(directory, "${target.name}.${System.nanoTime()}.tmp")
+        // Anything older than the write we are about to make is a leftover from
+        // a previous interrupted process. Reap it while we are already touching
+        // the directory; the age threshold keeps sibling concurrent writers safe.
+        val staleBefore = now() - ttlMillis
+        tempFiles().forEach { stale ->
+            if (stale.name != target.name && stale.lastModified() in 1 until staleBefore) {
+                discard(stale)
+            }
+        }
+        val temp = File(directory, "${target.name}.${System.nanoTime()}$TEMP_SUFFIX")
         try {
             temp.writeText(payload, Charsets.UTF_8)
             moveIntoPlace(temp, target)
@@ -101,11 +117,20 @@ internal class NovaSvgDiskCache(
     @Synchronized
     fun clear() {
         cacheFiles().forEach { discard(it) }
+        // A write interrupted by a process death leaves a `.tmp` sibling behind.
+        // `clear()` and `pruneLocked` only ever looked at `.svgc` files, so those
+        // partial documents accumulated in private storage forever.
+        tempFiles().forEach { discard(it) }
     }
 
     private fun cacheFiles(): List<File> =
         directory.listFiles()
             ?.filter { file -> file.isFile && file.name.endsWith(SUFFIX) }
+            .orEmpty()
+
+    private fun tempFiles(): List<File> =
+        directory.listFiles()
+            ?.filter { file -> file.isFile && file.name.endsWith(TEMP_SUFFIX) }
             .orEmpty()
 
     private fun pruneLocked(keep: File?) {
@@ -149,6 +174,7 @@ internal class NovaSvgDiskCache(
     private companion object {
         const val HEADER = "NOVA_SVG_V1"
         const val SUFFIX = ".svgc"
+        const val TEMP_SUFFIX = ".tmp"
         const val HEX = "0123456789abcdef"
 
         fun sha256(value: String): String {

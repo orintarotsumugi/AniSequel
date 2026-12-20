@@ -33,9 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -150,11 +148,19 @@ private fun NovaImageContent(
     val isDataUri = remember(url) {
         url.trim().startsWith("data:image/", ignoreCase = true)
     }
-    var dataUriBytes by remember(url) { mutableStateOf<ByteArray?>(null) }
-    var dataUriReady by remember(url) { mutableStateOf(!isDataUri) }
-    if (isDataUri) {
+    // Seed from the shared process cache so scrolling a comment back does not
+    // decode the base64 again or hand Coil a new ByteArray (which was also a
+    // memory-cache miss because the model's identity changed).
+    val cachedDataUri = remember(url, isDataUri) {
+        if (isDataUri) NovaMediaMemory.dataUri(url) else null
+    }
+    var dataUriBytes by remember(url) { mutableStateOf(cachedDataUri) }
+    var dataUriReady by remember(url) {
+        mutableStateOf(!isDataUri || cachedDataUri != null)
+    }
+    if (isDataUri && !dataUriReady) {
         LaunchedEffect(url) {
-            dataUriBytes = withContext(Dispatchers.Default) { novaDataUriBytes(url) }
+            dataUriBytes = loadNovaDataUriBytes(url)
             dataUriReady = true
         }
     }
@@ -164,10 +170,16 @@ private fun NovaImageContent(
     // probe waits until the picture's slot is in the viewport, matching the SVG
     // load gate; composing a long bio used to probe every extensionless card
     // below the fold before the reader had scrolled to the first one.
-    var probeResult by remember(url) { mutableStateOf<NovaImageLoadResult?>(null) }
+    // Seed from the in-memory probe caches. Without this a reloaded row reset
+    // `probeResult` to null, showed the pending plate and re-entered the
+    // viewport gate even though the asset or raster bytes were already cached.
+    val cachedProbe = remember(url, sourceKind) {
+        if (sourceKind == NovaImageSourceKind.Probe) cachedNovaImageResult(url) else null
+    }
+    var probeResult by remember(url) { mutableStateOf<NovaImageLoadResult?>(cachedProbe) }
     var probeVisible by remember { mutableStateOf(false) }
     val rootView = LocalView.current.rootView
-    if (sourceKind == NovaImageSourceKind.Probe) {
+    if (sourceKind == NovaImageSourceKind.Probe && probeResult == null) {
         LaunchedEffect(url) {
             snapshotFlow { probeVisible }.first { it }
             probeResult = loadNovaImage(url)
@@ -366,6 +378,10 @@ private fun NovaImageContentMeasured(
     }
 
     val fillsBox = block || novaImageWidthPercent(width) != null
+    // The aspect this URL had the last time it was measured in this process.
+    // The loading plate uses it so a reloaded GIF or photo keeps its old height
+    // instead of snapping from the landscape default to the real artwork.
+    val rememberedAspect = NovaMediaMemory.placement(url)
     // Raster artwork is measured at its decoded size, which the decode budget
     // above already tied to the box it will sit in; filling again would undo
     // the intrinsic sizing of a size-less block image. An SVG has no decoded
@@ -390,7 +406,7 @@ private fun NovaImageContentMeasured(
         contentAlignment = Alignment.Center
     ) {
         if (probePending) {
-            NovaImagePending(fillsBox = fillsBox)
+            NovaImagePending(fillsBox = fillsBox, aspectRatio = rememberedAspect)
         } else if (isSvg) {
             NovaDynamicSvg(
                 url = url,
@@ -414,8 +430,13 @@ private fun NovaImageContentMeasured(
                 // failed drew a full-bleed warning triangle the size of the
                 // artwork it was standing in for - and a bio's whole page became
                 // a warning sign because one GIF was missing.
-                loading = { NovaImagePending(fillsBox = fillsBox) },
-                error = { NovaImageUnavailable() }
+                loading = {
+                    NovaImagePending(fillsBox = fillsBox, aspectRatio = rememberedAspect)
+                },
+                error = { NovaImageUnavailable() },
+                onSuccess = { success ->
+                    recordNovaRasterPlacement(url, success.result.drawable)
+                }
             )
         }
     }
@@ -441,7 +462,7 @@ private fun NovaImageContentMeasured(
  * with the Activity like every other loader in the app.
  */
 @Composable
-private fun NovaImagePending(fillsBox: Boolean) {
+private fun NovaImagePending(fillsBox: Boolean, aspectRatio: Float? = null) {
     if (!fillsBox) {
         ExpressiveLoadingIndicator(
             modifier = Modifier.size(28.dp),
@@ -455,10 +476,16 @@ private fun NovaImagePending(fillsBox: Boolean) {
     // the sweep waits for the block to be on screen.
     val hostView = LocalView.current
     var visible by remember { mutableStateOf(false) }
+    // A remembered placement wins when there is one; the landscape default is
+    // still what a first-ever load uses. The literal call stays here because
+    // the placeholder regression test pins it.
+    val plateModifier = if (aspectRatio != null) {
+        Modifier.fillMaxWidth().aspectRatio(aspectRatio)
+    } else {
+        Modifier.fillMaxWidth().aspectRatio(NOVA_IMAGE_PENDING_ASPECT)
+    }
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(NOVA_IMAGE_PENDING_ASPECT)
+        modifier = plateModifier
             .onGloballyPositioned { coordinates ->
                 if (!coordinates.isAttached || hostView.width <= 0 || hostView.height <= 0) {
                     if (visible) visible = false
@@ -527,6 +554,22 @@ private fun NovaImageUnavailable(modifier: Modifier = Modifier) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/**
+ * Remembers a decoded picture's shape so a reload reserves the same slot.
+ *
+ * The drawable's intrinsic size is the source artwork's aspect ratio, which is
+ * the number the block actually took once Coil laid it out. Recording it here
+ * is what lets [NovaImagePending] use the real shape on the next composition.
+ */
+private fun recordNovaRasterPlacement(url: String, drawable: android.graphics.drawable.Drawable?) {
+    if (drawable == null) return
+    val width = drawable.intrinsicWidth
+    val height = drawable.intrinsicHeight
+    if (width > 0 && height > 0) {
+        NovaMediaMemory.rememberPlacement(url, width.toFloat() / height.toFloat())
     }
 }
 

@@ -1,3 +1,23 @@
+/*
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: adopted the profile banner's avatar fallback from
+ * `ProfileHeader()` in `profile/ProfileActivity.kt` (upstream uses
+ * `user.bannerImage ?: user.avatar?.medium`), its centre-crop presentation,
+ * and the stable cached artwork behavior of `blurImage()` in `ImageUtils.kt`.
+ * Kept AniSequel's measured adaptive banner height, anchored cover fit, drift,
+ * parallax and scrim; the avatar fallback is cropped to the banner's landscape
+ * shape rather than measured as a square upload, and cached painters replace
+ * Glide's retained ImageView. The request keys, Coil caching and placeholder
+ * wiring are AniSequel's.
+ */
+
 package com.anisequel.ui.screens.profile
 
 import androidx.compose.animation.AnimatedContent
@@ -59,6 +79,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.PannableBackdrop
+import com.anisequel.ui.components.ProfileArtworkMemory
 import com.anisequel.ui.components.SavedCopyPill
 import com.anisequel.domain.profile.ProfileBannerAnchor
 import com.anisequel.domain.profile.ProfileBannerShape
@@ -190,16 +211,30 @@ fun ProfileHeaderCard(
     // portrait is the same picture on every open, and the entry has to outlive the
     // process to make a revisit free. The URL carries AniList's content hash, so a
     // changed portrait is a new key and stale bytes are unrepresentable.
-    val avatarRequest = remember(state.avatarUrl) {
-        state.avatarUrl?.takeIf { it.isNotBlank() }?.let { url ->
+    //
+    // The crossfade is off and the last painter is kept in `ProfileArtworkMemory`:
+    // the header is an item of a `LazyColumn` inside a tab `AnimatedContent`, so
+    // switching tabs or scrolling it away disposes this composition. Re-entering
+    // it used to start at Coil's empty state and fade the portrait in over 180ms
+    // every time - the reload the reader noticed. The cached painter draws the
+    // real portrait on frame one while Coil revalidates.
+    val avatarUrl = state.avatarUrl?.takeIf { it.isNotBlank() }
+    val avatarMemoryKey = avatarUrl?.let { "profile-avatar:$it" }
+    val avatarRequest = remember(avatarUrl) {
+        avatarUrl?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
                 .diskCacheKey("profile-avatar:$url")
                 .diskCachePolicy(CachePolicy.ENABLED)
                 .networkCachePolicy(CachePolicy.ENABLED)
+                .crossfade(false)
                 .build()
         }
     }
+    val cachedAvatar = remember(avatarMemoryKey) {
+        avatarMemoryKey?.let(ProfileArtworkMemory::painter)
+    }
+    val avatarFallbackPainter = rememberVectorPainter(AppVectorIcons.SequelJump)
 
     Column(
         modifier = modifier
@@ -260,9 +295,14 @@ fun ProfileHeaderCard(
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(ExpressiveShapes.PillCorner))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentScale = ContentScale.Crop,
-                placeholder = rememberVectorPainter(AppVectorIcons.SequelJump),
-                error = rememberVectorPainter(AppVectorIcons.SequelJump),
-                fallback = rememberVectorPainter(AppVectorIcons.SequelJump)
+                placeholder = cachedAvatar ?: avatarFallbackPainter,
+                error = avatarFallbackPainter,
+                fallback = avatarFallbackPainter,
+                onSuccess = { success ->
+                    avatarMemoryKey?.let { key ->
+                        ProfileArtworkMemory.remember(key, success.painter)
+                    }
+                }
             )
         }
 
@@ -472,6 +512,17 @@ private fun Banner(
     modifier: Modifier = Modifier
 ) {
     val banner = state.bannerUrl?.takeIf { it.isNotBlank() }
+    val avatar = state.avatarUrl?.takeIf { it.isNotBlank() }
+    // Dantotsu's profile header draws the avatar in the banner slot when the
+    // account has not uploaded a banner (`user.bannerImage ?: user.avatar?.medium`).
+    // AniSequel used to show only the gradient for those accounts, which made a
+    // profile with a portrait but no banner look unfinished next to the reference.
+    //
+    // The fallback is still a *banner* slot, so it is cropped rather than measured
+    // as a square upload: its sizing stays at the shape's ratio (landscape under
+    // Adapt) instead of turning the header into a page-wide square.
+    val artwork = banner ?: avatar
+    val avatarFallback = banner == null && artwork != null
     // Keyed on the URL: a different picture is a different measurement, and reusing
     // the last one drew a portrait banner at the previous landscape height for the
     // frame before its own size landed.
@@ -481,22 +532,32 @@ private fun Banner(
     // whose banner was already on disk - laid the header out at the landscape
     // placeholder and animated to the real height a frame later. A revisit should
     // not have to re-measure a picture it has drawn before.
-    var imageSize by remember(banner) {
-        mutableStateOf(BannerAspectMemory.of(banner) ?: Size.Zero)
+    var imageSize by remember(artwork) {
+        mutableStateOf(
+            if (avatarFallback) Size.Zero else BannerAspectMemory.of(artwork) ?: Size.Zero
+        )
     }
     val context = LocalContext.current
+    val bannerMemoryKey = artwork?.let { "profile-banner:$it" }
     // Same reasoning as the avatar's request: one stable object per URL, and an
     // explicit disk key so the artwork survives the process. A 5MB animated banner
-    // is exactly the download a profile should never repeat.
-    val bannerRequest = remember(banner) {
-        banner?.let { url ->
+    // is exactly the download a profile should never repeat. Crossfade is off and
+    // the last painter is remembered for the same tab-switch/list-recycling reason
+    // as the avatar, and Dantotsu's banner is likewise cached and redrawn from its
+    // retained view rather than faded in on every visit.
+    val bannerRequest = remember(artwork) {
+        artwork?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
                 .diskCacheKey("profile-banner:$url")
                 .diskCachePolicy(CachePolicy.ENABLED)
                 .networkCachePolicy(CachePolicy.ENABLED)
+                .crossfade(false)
                 .build()
         }
+    }
+    val cachedBanner = remember(bannerMemoryKey) {
+        bannerMemoryKey?.let(ProfileArtworkMemory::painter)
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -566,11 +627,20 @@ private fun Banner(
                 PannableBackdrop(
                     model = bannerRequest,
                     contentDescription = "Profile Banner",
+                    placeholder = cachedBanner,
+                    initialImageSize = if (avatarFallback) Size.Zero else imageSize,
                     drift = drift,
                     anchor = { anchorFraction.value },
                     onImageSize = { measured ->
-                        imageSize = measured
-                        BannerAspectMemory.remember(banner, measured)
+                        if (!avatarFallback) {
+                            imageSize = measured
+                            BannerAspectMemory.remember(artwork, measured)
+                        }
+                    },
+                    onImageLoaded = { painter ->
+                        bannerMemoryKey?.let { key ->
+                            ProfileArtworkMemory.remember(key, painter)
+                        }
                     },
                     // The artwork lags the page and grows just enough to keep
                     // covering the box it is being pulled out of - the same
@@ -787,56 +857,6 @@ private fun RelationshipBadge(relationship: ProfileRelationship) {
                 .background(container)
                 .padding(horizontal = 12.dp, vertical = 7.dp)
         )
-    }
-}
-
-/**
- * The last measured size of every banner this process has drawn, keyed by URL.
- *
- * [Banner] sizes the header from the picture itself, and the picture's dimensions
- * are only known once it has been decoded - so the first frame of every open used
- * the landscape placeholder and the header settled into its real height a moment
- * later. That animation is right for a banner the reader has never seen; it is
- * noise on the tenth visit to a profile whose banner has been on disk since the
- * first, and it is the "header jumps on open" the measurement exists to avoid.
- *
- * Bounded and in-memory on purpose: this is a layout hint, not cache worth a file.
- * Twenty-four entries are more banners than a session moves between, and a wrong
- * or missing hint costs exactly one animation.
- */
-internal object BannerAspectMemory {
-
-    internal const val MAX_ENTRIES = 24
-
-    private val sizes = object : LinkedHashMap<String, Size>(24, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Size>?): Boolean =
-            size > MAX_ENTRIES
-    }
-
-    /** The size measured for [url], or null if this process has never seen it. */
-    @Synchronized
-    fun of(url: String?): Size? = url?.let(sizes::get)
-
-    /**
-     * Records what [url] measured.
-     *
-     * An unusable measurement is not stored: `PannableBackdrop` reports `Size.Zero`
-     * for a banner whose intrinsic size it could not read (an SVG, some animated
-     * formats), and remembering that would size the header to the placeholder
-     * forever.
-     */
-    @Synchronized
-    fun remember(url: String?, size: Size) {
-        if (url == null) return
-        if (size.width.isNaN() || size.height.isNaN()) return
-        if (size.width <= 0f || size.height <= 0f) return
-        sizes[url] = size
-    }
-
-    /** Empties the memory. Tests only. */
-    @Synchronized
-    internal fun clear() {
-        sizes.clear()
     }
 }
 

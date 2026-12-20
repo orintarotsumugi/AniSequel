@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -111,6 +112,22 @@ fun PannableBackdrop(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     colorFilter: ColorFilter? = null,
+    /**
+     * Artwork to draw until the request lands.
+     *
+     * The profile header passes the painter it last drew for this URL, so a tab
+     * switch or list recycling does not flash the fallback gradient while Coil
+     * re-reads its cache. Null draws nothing behind the request, as before.
+     */
+    placeholder: Painter? = null,
+    /**
+     * The source picture's own pixels when the caller already knows them.
+     *
+     * A remembered banner measurement lets the first frame apply the anchored
+     * cover fit immediately instead of drawing a centred crop for one frame
+     * and sliding once `onSuccess` reports the same size again.
+     */
+    initialImageSize: Size = Size.Zero,
     fit: BackdropFit = BackdropFit.COVER,
     /**
      * Sweep the picture sideways while it sits at its cover fit.
@@ -151,6 +168,11 @@ fun PannableBackdrop(
      * ask the same question would fetch and decode the image twice.
      */
     onImageSize: ((Size) -> Unit)? = null,
+    /**
+     * Reports the painter that just succeeded, so a host can remember it for
+     * the next time this composition is disposed and recreated.
+     */
+    onImageLoaded: ((Painter) -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {}
 ) {
     var containerWidth by remember { mutableFloatStateOf(0f) }
@@ -159,7 +181,7 @@ fun PannableBackdrop(
     // different gesture. Without the key, a profile whose banner changed reused
     // the previous image's intrinsic size for a frame and drew the new artwork at
     // the old scale - which read as the banner flickering before it settled.
-    var imageSize by remember(model) { mutableStateOf(Size.Zero) }
+    var imageSize by remember(model) { mutableStateOf(initialImageSize) }
 
     // Not `rememberSaveable`: zoom and pan are meaningless against a box that has
     // been re-measured since, and restoring a stale offset would strand the picture
@@ -323,6 +345,7 @@ fun PannableBackdrop(
             AsyncImage(
                 model = imageModel,
                 contentDescription = contentDescription,
+                placeholder = placeholder,
                 onSuccess = { state ->
                     // The source image's own pixels - the only measurement available
                     // before the image lands, and the reason the fit can only be
@@ -340,6 +363,7 @@ fun PannableBackdrop(
                     val measured = state.painter.intrinsicSize
                     imageSize = if (measured.isUsableBackdropSize()) measured else Size.Zero
                     onImageSize?.invoke(imageSize)
+                    onImageLoaded?.invoke(state.painter)
                 },
                 modifier = Modifier
                     .fillMaxSize()

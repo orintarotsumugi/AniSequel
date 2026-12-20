@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -74,14 +73,22 @@ import com.anisequel.ui.screens.profile.libraryProgressLabel
  * show a face at; reducing it further would change the mode rather than make it fit.
  * The floor is the same 68dp the new Library documented.
  */
-internal fun libraryColumns(mode: LibraryViewMode, width: Dp): Int {
+internal fun libraryColumns(
+    mode: LibraryViewMode,
+    width: Dp,
+    horizontalPadding: Dp = 32.dp
+): Int {
     var columns = mode.columns.coerceAtLeast(1)
     if (mode != LibraryViewMode.COMPACT && mode != LibraryViewMode.SHELF) {
         return columns
     }
-    while (columns > 3) {
+    val usable = (width - horizontalPadding).coerceAtLeast(0.dp)
+    // Down to one rather than stopping at three: on a narrow split-screen window
+    // three covers are still unreadable, and the floor is the cover's own 68dp
+    // minimum, not an arbitrary column count.
+    while (columns > 1) {
         val gaps = 8.dp * (columns - 1).toFloat()
-        val cell = (width - 32.dp - gaps) / columns.toFloat()
+        val cell = (usable - gaps) / columns.toFloat()
         if (cell >= 68.dp) break
         columns -= 1
     }
@@ -200,7 +207,7 @@ internal fun LibraryListRow(
         }
 
         Column(
-            modifier = Modifier.widthIn(min = if (detailed) 64.dp else 54.dp),
+            modifier = Modifier.width(if (detailed) 64.dp else 54.dp),
             horizontalAlignment = Alignment.End
         ) {
             Text(
@@ -211,9 +218,9 @@ internal fun LibraryListRow(
                 maxLines = 1
             )
         }
-        if (detailed) {
+        if (detailed && design.showScores) {
             Column(
-                modifier = Modifier.widthIn(min = 44.dp),
+                modifier = Modifier.width(44.dp),
                 horizontalAlignment = Alignment.End
             ) {
                 Text(
@@ -241,9 +248,13 @@ internal fun LibraryListRow(
  * with the rows under it was the visible half of the old library-filter drift.
  */
 @Composable
-internal fun LibraryGroupHeading(label: String, count: Int) {
+internal fun LibraryGroupHeading(
+    label: String,
+    count: Int,
+    modifier: Modifier = Modifier
+) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -276,6 +287,7 @@ internal fun LibraryGroupHeading(label: String, count: Int) {
 /** The row of column names above a Table view, so the alignment is readable. */
 @Composable
 internal fun LibraryTableHeader(modifier: Modifier = Modifier) {
+    val design = LocalCardDesign.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -296,16 +308,18 @@ internal fun LibraryTableHeader(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(min = 64.dp),
+            modifier = Modifier.width(64.dp),
             textAlign = TextAlign.End
         )
-        Text(
-            text = "Score",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(min = 44.dp),
-            textAlign = TextAlign.End
-        )
+        if (design.showScores) {
+            Text(
+                text = "Score",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(44.dp),
+                textAlign = TextAlign.End
+            )
+        }
     }
 }

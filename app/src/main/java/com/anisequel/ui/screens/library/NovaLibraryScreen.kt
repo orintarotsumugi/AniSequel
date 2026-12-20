@@ -97,7 +97,9 @@ fun NovaLibraryScreen(
     var sortAscending by rememberSaveable { mutableStateOf(remembered.sortAscending ?: false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var filterOpen by rememberSaveable { mutableStateOf(false) }
-    var advancedFilters by remember { mutableStateOf(LibraryAdvancedFilters()) }
+    var advancedFilters by rememberSaveable(
+        stateSaver = LibraryAdvancedFiltersSaver
+    ) { mutableStateOf(LibraryAdvancedFilters()) }
     val filterSheetState = rememberFullHeightSheetState()
     // Apply and dismissal both leave through the sheet's own exit: flipping
     // `filterOpen` directly unmounted the sheet on that frame and cut the
@@ -190,16 +192,23 @@ fun NovaLibraryScreen(
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             choiceMade = true
             filter = chosen
+            // The status Favourites pill already applies this membership test;
+            // keep the advanced duplicate off so the count and sheet agree.
+            if (chosen == LibraryFilter.FAVOURITES && advancedFilters.onlyFavourites) {
+                advancedFilters = advancedFilters.copy(onlyFavourites = false)
+            }
             scope.launch { remembered.preferences.setFilter(chosen.name) }
         }
     }
 
     val chooseSort: (LibrarySort, Boolean) -> Unit = { nextSort, nextAscending ->
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        choiceMade = true
-        sort = nextSort
-        sortAscending = nextAscending
-        scope.launch { remembered.preferences.setSort(nextSort.name, nextAscending) }
+        if (nextSort != sort || nextAscending != sortAscending) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            choiceMade = true
+            sort = nextSort
+            sortAscending = nextAscending
+            scope.launch { remembered.preferences.setSort(nextSort.name, nextAscending) }
+        }
     }
 
     Column(
@@ -219,7 +228,12 @@ fun NovaLibraryScreen(
             isLoadingManga = isLoadingManga,
             isLoadingAnime = isAnimeLoading,
             activeFilterCount = advancedFilters.activeCount,
-            onSearchOpenChange = { searchOpen = it },
+            scopedError = scopedError,
+            onSearchOpenChange = { open ->
+                // Closing search must not leave a hidden query filtering the list.
+                if (!open) query = ""
+                searchOpen = open
+            },
             onOpenFilters = { filterOpen = true },
             onOpenProfile = onOpenProfile,
             onSelectType = chooseType
@@ -274,8 +288,13 @@ fun NovaLibraryScreen(
             ascending = sortAscending,
             years = availableYears,
             genres = availableGenres,
+            statusFilter = filter,
             onApply = { nextFilters, nextSort, nextAscending ->
-                advancedFilters = nextFilters
+                advancedFilters = if (filter == LibraryFilter.FAVOURITES) {
+                    nextFilters.copy(onlyFavourites = false)
+                } else {
+                    nextFilters
+                }
                 chooseSort(nextSort, nextAscending)
                 closeFilterSheet()
             },
@@ -372,7 +391,6 @@ private fun NovaLibraryBody(
                 )
                 viewMode == LibraryViewMode.LIST -> NovaLibraryList(
                     visible = visible,
-                    isManga = isManga,
                     awaitingAnime = awaitingAnime,
                     scopedError = scopedError,
                     onOpenDetail = onOpenDetail
