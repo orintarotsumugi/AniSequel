@@ -286,7 +286,8 @@ object MediaAttachment {
         val imageStart = text.lastIndexOf("![", open - 1)
         if (imageStart < 0) return null
         if (text.indexOf(']', imageStart + 2) != open - 1) return null
-        if (text.indexOf('\n', imageStart + 2).let { it in (imageStart + 2) until open }) return null
+        val lineBreak = text.indexOf('\n', imageStart + 2)
+        if (lineBreak >= 0 && lineBreak < open) return null
         return imageStart
     }
 
