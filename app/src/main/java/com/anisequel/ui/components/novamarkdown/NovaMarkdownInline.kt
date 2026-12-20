@@ -60,7 +60,10 @@ internal fun buildNovaAnnotatedString(
     onLinkClick: ((String) -> Unit)? = null,
     italic: Boolean = false
 ): AnnotatedString {
-    val primary = MaterialTheme.colorScheme.primary
+    // A profile's AniList highlight replaces the theme primary for its links,
+    // mentions and accents (Dantotsu's `getFullAniHTML()` profile CSS; see
+    // THIRD_PARTY_NOTICES.md).
+    val primary = LocalNovaProfileAccent.current ?: MaterialTheme.colorScheme.primary
     val codeBackground = primary.copy(alpha = 0.14f)
     val spoilerBackground = MaterialTheme.colorScheme.secondaryContainer
     val spoilerColor = MaterialTheme.colorScheme.onSecondaryContainer

@@ -136,6 +136,14 @@ class UserOverviewQueryTest {
     }
 
     @Test
+    fun `asks for the profile highlight colour that accents the bio`() {
+        // The bio's links and quote accents use the person's AniList profile
+        // colour rather than the app theme. Selection follows Dantotsu's
+        // `getUserProfile` query (`options{profileColor}`).
+        assertTrue(overview.contains("options { profileColor }"))
+    }
+
+    @Test
     fun `pinned media carries its type, because the tap opens a namespaced page`() {
         // The favourites block is the one media source in the app that used to omit
         // `type`. It is not a display field: the detail sheet fetches and merges by

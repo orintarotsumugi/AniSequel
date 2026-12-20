@@ -275,6 +275,29 @@ class NovaMarkdownParserTest {
         assertEquals("secret", spoiler.children.novaPlainText())
     }
 
+    @Test
+    fun `an inline spoiler keeps its anilist label`() {
+        val spoiler = NovaMarkdown.parseInlines("before ~!{Ending}secret!~ after")
+            .filterIsInstance<NovaInline.Spoiler>()
+            .single()
+
+        assertEquals("Ending", spoiler.label)
+        assertEquals("secret", spoiler.text)
+        assertEquals("secret", spoiler.children.novaPlainText())
+    }
+
+    @Test
+    fun `a block spoiler strips its label prefix from the body`() {
+        val spoiler = NovaMarkdown.parse("~!{Plot}secret!~")
+            .single() as NovaBlock.Spoiler
+
+        assertEquals("Plot", spoiler.label)
+        assertEquals(
+            "secret",
+            (spoiler.blocks.single() as NovaBlock.Paragraph).inlines.novaPlainText()
+        )
+    }
+
     /**
      * Discord's spoiler, because that is what people type.
      *

@@ -187,6 +187,43 @@ class NovaMarkdownSecurityTest {
     }
 
     @Test
+    fun `legacy youtube div ids and urls become embeds`() {
+        val rawId = NovaHtml.parse(
+            """<div class="youtube" id="abc1234"></div>"""
+        ).single() as NovaBlock.Video
+        assertEquals("abc1234", novaYouTubeId(rawId.url))
+
+        val url = NovaHtml.parse(
+            """<div class="youtube" id="https://youtu.be/xyz9876"></div>"""
+        ).single() as NovaBlock.Video
+        assertEquals("xyz9876", novaYouTubeId(url.url))
+
+        assertTrue(
+            NovaHtml.parse(
+                """<div class="youtube" id="javascript:alert(1)"></div>"""
+            ).isEmpty()
+        )
+    }
+
+    @Test
+    fun `raw spoiler markers in html become spoilers with labels`() {
+        val block = NovaHtml.parse(
+            """<p>before ~!{Hint}secret!~ after</p>"""
+        ).single() as NovaBlock.Paragraph
+        val spoiler = block.inlines.filterIsInstance<NovaInline.Spoiler>().single()
+        assertEquals("Hint", spoiler.label)
+        assertEquals("secret", spoiler.text)
+        assertTrue(block.inlines.novaPlainText().contains("before"))
+        assertTrue(block.inlines.novaPlainText().contains("after"))
+
+        val code = NovaHtml.parse(
+            """<p><code>~!literal!~</code></p>"""
+        ).single() as NovaBlock.Paragraph
+        assertTrue(code.inlines.none { it is NovaInline.Spoiler })
+        assertTrue(code.inlines.novaPlainText().contains("~!literal!~"))
+    }
+
+    @Test
     fun `html spoilers are recognised by class and keep their label`() {
         val block = NovaHtml.parse(
             """<div class="markdown-spoiler" data-label="Ending"><p>secret</p></div>"""
@@ -241,8 +278,15 @@ class NovaMarkdownSecurityTest {
         assertTrue("fence and sized image residue must select the Markdown parser", image.single() is NovaBlock.Image)
         val video = novaDisplayBlocks(markdown = "youtube(abc1234)", html = "<p>youtube(abc1234)</p>")
         assertTrue("video shorthand residue must select the Markdown parser", video.single() is NovaBlock.Video)
+        // Raw spoiler markers used to be left to the Markdown fallback; the HTML
+        // converter now turns them into inline spoilers itself, so the HTML
+        // document stays selected and keeps its own layout and links.
         val spoiler = novaDisplayBlocks(markdown = "~!secret!~", html = "<p>~!secret!~</p>")
-        assertTrue("spoiler residue must select the Markdown parser", spoiler.single() is NovaBlock.Spoiler)
+        val spoilerParagraph = spoiler.single() as NovaBlock.Paragraph
+        assertTrue(
+            "raw spoilers in HTML must become an inline spoiler without fallback",
+            spoilerParagraph.inlines.single() is NovaInline.Spoiler
+        )
     }
 
     @Test

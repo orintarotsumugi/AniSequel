@@ -38,6 +38,8 @@ sealed interface UserOverviewUiState {
          * the profile renders the HTML representation.
          */
         val aboutHtml: String? = null,
+        /** AniList highlight name or `#hex`, used to accent bio links and quotes. */
+        val profileColor: String? = null,
         val siteUrl: String?,
         val avatarUrl: String?,
         val bannerUrl: String?,
