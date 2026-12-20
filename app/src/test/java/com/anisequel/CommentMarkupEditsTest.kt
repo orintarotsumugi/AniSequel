@@ -84,7 +84,7 @@ class CommentMarkupEditsTest {
 
     @Test
     fun `each kind writes the markup the site documents`() {
-        assertEquals("img(https://x/y.png)", embedMarkdown(InsertKind.IMAGE, "https://x/y.png"))
+        assertEquals("![image](https://x/y.png)", embedMarkdown(InsertKind.IMAGE, "https://x/y.png"))
         assertEquals("webm(https://x/y.webm)", embedMarkdown(InsertKind.WEBM, "https://x/y.webm"))
         // An id and a full link are the same embed to AniList, so the composer
         // accepts both and the reader is not made to strip a URL by hand.

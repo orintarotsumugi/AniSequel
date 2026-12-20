@@ -1,0 +1,57 @@
+# Third-party notices
+
+## Dantotsu
+
+Parts of the image-picking, image-upload and GIF handling code are adapted from
+[Dantotsu](https://github.com/itsmechinmoy/Dantotsu) by
+[itsmechinmoy](https://github.com/itsmechinmoy) — an amazing app.
+
+Dantotsu is licensed under the **Unabandon Public License (UPL)**, which
+incorporates and extends the GNU General Public License Version 3 (GPLv3). The
+adapted files are distributed under those terms; the repository's root MIT
+license applies to the project's own code.
+
+Upstream license:
+<https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md>
+
+Upstream references used for the adapted files include
+`LocalMediaUploader.kt`, `CommentsFragment.kt` and `AniMarkdown.kt` in
+Dantotsu's `app/src/main/java/ani/dantotsu/` tree.
+
+### Adapted files and changes
+
+| File | Changes from Dantotsu |
+| --- | --- |
+| `app/src/main/java/com/anisequel/domain/usecase/MediaAttachment.kt` | Extracted image sniffing and attachment limits from `LocalMediaUploader` into a pure policy; raised the still-image limit to 60 MB while keeping the animated limit at 20 MB; added AVIF/BMP/APNG signatures, signature-specific length checks, `hevx`/`heif` HEIF brands, HEIC/HEIF recode rules, declared-type fallback and AniList embed/framing helpers. Adopted the `![image](url)` and `![gif](url)` markdown image shapes from `CommentsFragment.kt` for unsized embeds, while keeping `img<width>(url)` for sized embeds and recognising both spellings when restyling. |
+| `app/src/main/java/com/anisequel/data/repository/PickedImageReader.kt` | Split picked-file reading out of `LocalMediaUploader`; kept the `ContentResolver` lookup and capped streaming copy; kept `ImageDecoder` HEIC/HEIF-to-JPEG recoding; added declared HEIC/HEIF fallback and checked the recoded JPEG against `MediaAttachment` policy. |
+| `app/src/main/java/com/anisequel/data/network/ImageUploader.kt` | Split the upload chain out of `LocalMediaUploader` into an injectable `ImageUploader`; moved host calls and picked-image reading to separate files; made the host list, clock and cooldown injectable for tests; retained the catbox → imgbb → pomf order and per-host cooldown. |
+| `app/src/main/java/com/anisequel/data/network/CatboxApi.kt` | Extracted `uploadToCatbox` into an `ImageHost` with an injectable `OkHttpClient`; kept the multipart fields and exact `files.catbox.moe` HTTPS result check; added cancellation-safe callbacks and expanded reader-facing failure handling. |
+| `app/src/main/java/com/anisequel/data/network/ImgbbApi.kt` | Extracted imgbb upload into an `ImageHost`; kept the homepage `auth_token` lookup, session cookie jar and multipart fields; moved response parsing from `JSONObject` to Moshi while keeping the `i.ibb.co` HTTPS result check. |
+| `app/src/main/java/com/anisequel/data/network/PomfApi.kt` | Extracted pomf upload into an `ImageHost`; kept the `files[]` multipart field and `.lain.la` HTTPS result check; moved response parsing from `JSONObject` to Moshi and marked the host's images as not showing on AniList. |
+| `app/src/main/java/com/anisequel/data/network/GifMediaPolicy.kt` | Generalized Dantotsu's KLIPY picker handling into a shared policy for six GIF providers; added per-provider media/API host tables and URL rules that reject non-HTTPS, credentialed, non-default-port, root-relative, still-image and off-host redirect URLs; added `GifMediaSafetyInterceptor`. |
+| `app/src/main/java/com/anisequel/data/network/KlipyMediaPolicy.kt` | Split KLIPY host/API validation out of the shared policy; retained the documented static hosts and HTTPS-only checks; added redirect refusal, credential-safe diagnostics, typed failures and animated-only media paths. |
+| `app/src/main/java/com/anisequel/data/network/GifProviders.kt` | Expanded Dantotsu's single KLIPY picker client into typed clients for KLIPY, Safebooru, nekos.best, Gifukai, GIPHY and Tenor; moved KLIPY to the documented v1 keyed endpoint with Moshi models; added pagination, rendition selection, redirect refusal and provider-specific error handling. |
+
+## Dantotsu license text
+
+The following is the license text from Dantotsu:
+
+```text
+## Unabandon Public License (UPL)
+
+**Preamble**
+
+This Unabandon Public License (UPL) is designed to ensure the continued development and public availability of source code based on works released under the GNU General Public License Version 3 (GPLv3) while upholding the core principles of GPLv3. This license extends GPLv3 by mandating public accessibility of source code for any derivative works.
+
+**Body**
+
+1. **Incorporation of GPLv3:** This UPL incorporates all terms and conditions of the GNU General Public License Version 3 (GPLv3) as published by the Free Software Foundation. You can find the complete text of GPLv3 at [https://www.gnu.org/licenses/licenses.en.html](https://www.gnu.org/licenses/licenses.en.html).
+
+2. **Public Source Requirement:** In addition to the terms of GPLv3, the source code for any software distributed under this license, including modifications and derivative works, must be publicly available. Public availability means the source code must be accessible to anyone through a publicly accessible repository or download link without any access restrictions or fees.
+
+3. **Source Code Availability:** The source code must be made publicly available using a recognized open-source hosting platform (e.g., GitHub, GitLab) or be downloadable from a publicly accessible website. The chosen method must clearly identify the source code and its corresponding licensed work.
+
+**Termination**
+
+This UPL terminates automatically if the terms and conditions are not followed by the licensee.
+```

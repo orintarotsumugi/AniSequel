@@ -18,6 +18,25 @@ const val NOVA_MAX_IMAGE_WIDTH_DP = 3000
 const val NOVA_MAX_IMAGE_HEIGHT_DP = 800
 
 /**
+ * The tallest a user-written comment image may be drawn, matching Dantotsu's
+ * `HeightCappedImageSizeResolver`: no more than 40% of the screen height and
+ * never more than 220dp. A tall screenshot in a reply otherwise turns one row
+ * into a screen-long scroll. Bios and synopses keep [NOVA_MAX_IMAGE_HEIGHT_DP]
+ * because they are profile artwork, not a comment.
+ */
+private const val COMMENT_IMAGE_MAX_HEIGHT_FRACTION = 0.4f
+private const val COMMENT_IMAGE_MAX_HEIGHT_DP = 220
+
+/** The comment image height cap for a screen whose height is [screenHeightDp]. */
+internal fun novaCommentImageMaxHeightDp(screenHeightDp: Int): Int {
+    if (screenHeightDp <= 0) return COMMENT_IMAGE_MAX_HEIGHT_DP
+    return minOf(
+        (screenHeightDp * COMMENT_IMAGE_MAX_HEIGHT_FRACTION).toInt(),
+        COMMENT_IMAGE_MAX_HEIGHT_DP
+    ).coerceAtLeast(1)
+}
+
+/**
  * How many top-level blocks a collapsed document keeps.
  *
  * Public because the profile's About card has to decide whether to offer a
@@ -241,7 +260,8 @@ internal fun novaImageWidthPercent(width: String?): Float? {
 internal fun novaImageDecodeDp(
     width: String?,
     height: String?,
-    availableWidthDp: Int
+    availableWidthDp: Int,
+    maxHeightDp: Int? = null
 ): Pair<Int?, Int?> {
     val available = availableWidthDp.takeIf { it > 0 }
     val widthDp = (novaImageWidthDp(width)
@@ -250,7 +270,14 @@ internal fun novaImageDecodeDp(
         }
         ?: available)
         ?.let { budget -> available?.let { budget.coerceAtMost(it) } ?: budget }
-    val heightDp = novaImageHeightDp(height)
+    val heightLimit = maxHeightDp?.takeIf { it > 0 }
+        ?.coerceAtMost(NOVA_MAX_IMAGE_HEIGHT_DP)
+    val declaredHeight = novaImageHeightDp(height)
+    val heightDp = when {
+        heightLimit == null -> declaredHeight
+        declaredHeight == null -> heightLimit
+        else -> declaredHeight.coerceAtMost(heightLimit)
+    }
     return widthDp to heightDp
 }
 

@@ -38,6 +38,11 @@ class DantotsuComposerLogicTest {
     }
 
     @Test
+    fun `a picked gif starts at original size`() {
+        assertEquals("", DantotsuComposerUiState().gifWidth)
+    }
+
+    @Test
     fun `style changes persist on the state`() {
         val state = DantotsuComposerUiState()
             .reduce(DantotsuComposerAction.SetGifStyle("100%", "Centred"))

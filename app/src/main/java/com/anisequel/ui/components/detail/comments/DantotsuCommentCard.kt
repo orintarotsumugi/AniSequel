@@ -514,7 +514,7 @@ private fun CommentBodyContent(comment: DantotsuComment) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     } else {
-        NovaMarkdownWithCovers(markdown = comment.content)
+        NovaMarkdownWithCovers(markdown = comment.content, userInputContent = true)
     }
 }
 
