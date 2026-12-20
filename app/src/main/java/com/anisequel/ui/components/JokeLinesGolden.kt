@@ -29,6 +29,11 @@ internal object JokeLinesGolden {
         "Your opinion has been loading for three years and the spinner is tired.",
         "You are not a red flag. You are the whole parade and the traffic jam.",
         "Your potential is still in the shrink wrap and the receipt is gone.",
-        "You bring the same energy as a recap episode nobody asked for."
+        "You bring the same energy as a recap episode nobody asked for.",
+        "Your comeback arc has been announced, delayed, and quietly cancelled.",
+        "You are the post-credits scene nobody stays for.",
+        "Your common sense called. It is leaving a voicemail you will ignore.",
+        "You have the confidence of a final boss and the hit points of a tutorial slime.",
+        "Your character development is stuck on the loading screen with the spinner."
     )
 }

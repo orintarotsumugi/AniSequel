@@ -11,7 +11,12 @@ status; `domain/` never sees either.
 | `data/network/` | The Retrofit service, the GraphQL documents, the error mapping, the interceptors. | Yes |
 | `data/repository/` | The interface screens depend on and the implementation. Caching and request coalescing live here. | Yes |
 | `data/update/` | The in-app updater: manifest, download, formatting. A different product surface that happens to also be network. | Yes |
-| `data/changelog/` | Reads the bundled `changelog.json` for Settings > What's new. | Yes |
+| `data/changelog/` | Reads the bundled `changelog.json` for the What's new card and release manifest. | Yes |
+| `data/backup/` | Backup archive creation, validation and restore. | Yes |
+| `data/diagnostics/` | Diagnostic reports, crash reports and app/device details. | Yes |
+| `data/notifications/` | Notification inbox, local alerts, polling worker and battery-optimisation help. | Yes |
+| `data/security/` | App lock support and token encryption helpers. | Yes |
+| `data/storage/` | App storage inspection and cleanup helpers. | Yes |
 
 ## Rules
 

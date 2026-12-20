@@ -68,7 +68,8 @@ fun SavedCopyPill(
             shrinkVertically(
                 shrinkTowards = Alignment.Top,
                 animationSpec = ExpressiveMotion.FastSpatialSize
-            )
+            ),
+        label = "saved_copy_pill"
     ) {
         // The caller's modifier belongs to the pill, not to the wrapper: padding
         // on `AnimatedVisibility` would reserve space for a badge that is not

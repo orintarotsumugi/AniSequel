@@ -1621,8 +1621,8 @@ restricted the declaration for no gain.
 ## Release notes
 
 `app/src/main/assets/changelog.json` is the single source of the app's release
-notes, and it has two consumers: the "What's new" card in Settings → Info reads
-it from inside the APK, and the release workflow reads the same file from the
+notes, and it has two consumers: the "What's new" card in Settings → About &
+support reads it from inside the APK, and the release workflow reads the same file from the
 checkout to write the GitHub release body. Two consumers, one source, so they
 cannot drift — which is the whole point, because the notes used to be a
 hardcoded `listOf` in the Info tab that still described v1.0.21 features at
@@ -1762,9 +1762,9 @@ one place the two answers resolve: Automatic deliberately skips the manual clamp
 because a tablet can report a density above the slider's ceiling and clamping it
 would make "follow the device" quietly draw at a different size than the device
 asked for. Switching modes never discards the chosen number, so Manual is a round
-trip rather than a reset. The "Settings > Display size" page owns the pair, and
-Type & reading keeps only a pointer: a duplicate slider over one preference is a
-control that can go stale off screen.
+trip rather than a reset. The display size page under Settings > Type & display
+owns the pair, and the other type settings keep only a pointer: a duplicate
+slider over one preference is a control that can go stale off screen.
 
 ### Rows on the Schedule are the Library's row, larger
 
@@ -1792,7 +1792,7 @@ on.
 the platform's uncaught-exception handler, writes the exception, its stack, the
 build and the device model to `files/diagnostics/last-crash.txt`, and then calls
 the handler it replaced, so the app still stops — leaving a note is the only
-difference. Settings → Info → Diagnostics holds the switch, shows the exception
+difference. Settings → About & support → Diagnostics holds the switch, shows the exception
 on one line when there is a report, and offers Copy and Show for the whole thing.
 Nothing leaves the device unless the reader taps Copy.
 
@@ -1954,11 +1954,11 @@ closing and reopening AniSequel answered from the same in-memory entry, and the
 ViewModel's one `init` load never ran again. Reopening was not a reload, and the
 only route to fresh data was the refresh button.
 
-Two mechanisms now share one setting, in **Settings → Edit**:
+Two mechanisms now share one setting, in **Settings → Library & dashboard**:
 
 | | |
 | --- | --- |
-| `RefreshIntervalPreferences` | DataStore-backed choice: Always, 15 min, 30 min (default), 1 hour, Manual |
+| `RefreshIntervalPreferences` | DataStore-backed choice: Always, 15 min, 30 min, 1 hour, 1 day (default), 1 week, Manual |
 | `AniListRepositoryImpl` | reuses a completed list response for that long, then re-fetches |
 | `ListFreshnessWatch` | decides *when* to ask, owned by `DashboardViewModel` |
 
@@ -2229,8 +2229,8 @@ tab held the profile, the diagnostic, the changelog and the updater for the same
 reason. A tab that means "everything else" gets read end to end every time.
 
 Since 1.5.8 the screen opens on a shelf of rounded icon rows, each with a
-sentence under it: Appearance, Jokes, Library & dashboard, AniList account,
-AniList connection and About & support. A row opens a focused page and the
+sentence under it; it now holds three groups (Look & layout, What it shows,
+Device & app) with the account as a card above them. A row opens a focused page and the
 `BackHandler` steps back to the shelf; the page state is an enum saved with
 `rememberSaveable`, deliberately not a nested nav graph, because the hub is the
 only entrance and a link should not be able to land on "app lock" without the
@@ -4163,7 +4163,7 @@ upload, competing far less with the poster memory cache that the list behind the
 sheet is about to draw. Crisp is uncapped, because that setting *is* the picture;
 the hero - the copy drawn sharp - is untouched.
 
-## Settings: three shelves, nine rows, and a value on every row
+## Settings: three shelves, eleven rows, and a value on every row
 
 ### The shelf was a table of contents pretending to be a control panel
 
@@ -4174,9 +4174,11 @@ members, and it spends 36dp of vertical space saying so. The rows also described
 themselves and never answered themselves, so "is OLED on?", "how often does the
 list refresh?" and "is the app lock set?" each cost a page visit and a Back.
 
-The shelf is three groups of three now - *Look & layout*, *What it shows*,
-*Device & app* - because those are the three questions a reader arrives with, and
-every group holds destinations.
+The shelf is three groups now - *Look & layout* (Appearance, Interface, Type &
+display, App logo), *What it shows* (Library & dashboard, Jokes, Seasonal
+effects, Notifications) and *Device & app* (Device Manager, Updates, About &
+support) - because those are the three questions a reader arrives with, and every
+group holds destinations.
 
 ### The account is a card, and the connection check is its status chip
 
@@ -5109,6 +5111,22 @@ Two things about that modifier are load-bearing:
 the card, 1 is the hero, 0.5 is halfway, out-of-range progress clamps) and both call
 sites, because both of those mistakes are invisible in a screenshot and obvious on a
 device.
+
+**The hand-off is in screen pixels, and the viewer converts them.** The Info page
+and the Studio card record the poster's screen-space rectangle (`toScreenRect`), and
+the full-screen viewer - a separate dialog window - converts it with `toWindowRect`
+before drawing anything from it; handing the caller's window coordinates straight to
+the dialog drew the copy in the wrong place whenever the two windows did not share
+an origin. The corner radius is measured from the poster's real shape rather than
+`Size.Zero`, so relative and percentage corners survive the trip. Two state-machine
+edges matter as much as the geometry: `onCopyReady` stages the copy even if the
+close has already been requested (so close-before-decode can still fly back), and
+`abandon` refuses to drop it once closing or landed. `take` rejects a list with no
+non-blank URL instead of falling through to the recent-press fallback, so a page
+with no poster of its own cannot borrow an unrelated card's flight. The reveal waits
+briefly for the pager's measured frame and falls back to a fade if it never
+arrives, re-anchors on pre-draw while the window moves, and always clips the
+travelling copy from the origin corner to the landed one.
 
 ## 2.7.5: one notification could take the whole inbox down
 

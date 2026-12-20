@@ -12,18 +12,22 @@ where you go, it is shared and belongs in `ui/components/`.
 
 | Path | Holds |
 |---|---|
-| `screens/dashboard/` | `DashboardScreen.kt` and the four files only it draws. |
-| `screens/library/` | `LibraryScreen.kt`: the main bar's Library page, which draws the viewer's own list. |
-| `screens/profile/` | `UserProfileScreen.kt`, its four tabs, the two activity sheets, the chart components. |
+| `screens/dashboard/` | `DashboardScreen.kt` and the files only it draws (header, arriving card/section/layout, state views). |
+| `screens/library/` | `LibraryScreen.kt` plus the Nova library screen, cards, badges, chrome, filter sheet and skeleton. |
+| `screens/login/` | `LoginScreen.kt`, the hero, OAuth and username cards, dialogs and first-run setup. |
+| `screens/nextup/` | The Next Up deck, picker, collections, filter sheet, swipe and ViewModel. |
+| `screens/notifications/` | Notification centre, activity/media/thread screens, cards, rows, skeleton and unread pill. |
+| `screens/nova/` | Nova home, search, schedule and Other screens with their pieces, skeletons and shortcuts. |
+| `screens/profile/` | `UserProfileScreen.kt`, its four tabs (Home, Activity, Stats, Social) plus the borrowed List tab on other profiles, activity/comments sheets, messages and chart components. |
+| `screens/recommend/` | Recommendation screen, preference/narrowing panels, cards, media sheet and ViewModels. |
+| `screens/settings/` | `SettingsScreen.kt`, the hub shelf, search, section cards/pages and settings tabs. |
 | `screens/studio/` | `StudioScreen.kt` and its header, shelves and title cards. |
 | `screens/tier/` | The tier list, the board, the library and the placement sheets. |
-| `screens/settings/` | `SettingsScreen.kt` and its four tabs and section cards. |
-| `screens/login/` | `LoginScreen.kt`, the hero, the OAuth and username cards. |
 
 ## Rules
 
-- **The screen file lives with its parts.** `profile/` and `studio/` and `tier/` keep
-  their screen file inside the directory; so do the other three. A screen file at
+- **The screen file lives with its parts.** `profile/`, `studio/`, `tier/` and the
+  other destination directories all keep their screen file inside the directory. A screen file at
   `screens/` root with its components in a subdirectory is the one arrangement to
   avoid — it reads as though the screen belongs to no destination.
 - **A screen holds no `NavController`.** Every "go somewhere" is a callback the caller

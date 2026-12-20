@@ -577,6 +577,17 @@ internal object JokeLinesDark {
         "The show's last episode aired opposite a sports final and lost the timeline.",
         "The author's next series is about grief and the publisher is thrilled.",
         "The cancelled sequel's soundtrack is complete and unreleased.",
-        "The fandom's memorial thread is pinned and updated every anniversary."
+        "The fandom's memorial thread is pinned and updated every anniversary.",
+        "The sequel's production committee announced a mobile game instead.",
+        "The anime ended on a manga advertisement and the manga ended on a hiatus note.",
+        "The studio's apology tweet is longer than the final episode.",
+        "The final season's budget went to the opening and the characters noticed.",
+        "The character's backstory got one flashback and a merchandise drop.",
+        "The long-awaited sequel was announced as a browser game with one trailer.",
+        "The anniversary video remembered every skipped adaptation and none of the fans.",
+        "The movie's box office numbers needed a second intermission.",
+        "The final volume came with a thank-you note and an unanswered loose thread.",
+        "The rewatch hits differently once you know which studio shut down.",
+        "The new season replaced the cast and kept the merch line."
     )
 }

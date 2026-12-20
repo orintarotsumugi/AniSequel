@@ -12,6 +12,10 @@ happens next*; it never decides what a fact is, and it never talks to AniList.
 | `ui/viewmodel/` | State for a screen, plus the store shared between two of them. |
 | `ui/navigation/` | Routes and the one place a `NavController` is used. |
 | `ui/theme/` | Colour schemes, typography, shapes, and the dynamic-colour builder. |
+| `ui/poster/` | The poster studio dialog, renderer, controls and template library. |
+| `ui/export/` | Image delivery to gallery/share targets. |
+| `ui/format/` | Shared text formatting helpers. |
+| `ui/security/` | App-lock presentation. |
 | `ui/widget/` | The home-screen widgets. Each is a separate process entry point. |
 
 ## Rules

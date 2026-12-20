@@ -66,6 +66,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -97,6 +98,7 @@ import com.anisequel.ui.components.detail.HERO_POSTER_BORDER_WIDTH
 import com.anisequel.ui.components.detail.HERO_POSTER_ELEVATION
 import com.anisequel.ui.components.detail.LocalDetailCoverReveal
 import com.anisequel.ui.components.detail.LocalDetailCoverTarget
+import com.anisequel.ui.components.detail.cornerRadiusPx
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
@@ -144,7 +146,7 @@ internal fun NovaInfoHero(
     media: MediaNode,
     relationLabel: String?,
     collapse: () -> Float,
-    onOpenCover: (Rect?) -> Unit,
+    onOpenCover: (Rect?, Float?) -> Unit,
     onClose: () -> Unit,
     onOpenAppearance: (() -> Unit)?,
     onEditEntry: (() -> Unit)?,
@@ -171,6 +173,10 @@ internal fun NovaInfoHero(
     val context = LocalContext.current
     val immersive = LocalImmersiveMode.current
     var posterBounds by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
+    // The measured poster's corner radius, in px, from the shape it is drawn with.
+    // A relative/percentage corner needs the poster's real size, which is why this
+    // is read from the positioned poster instead of evaluated against `Size.Zero`.
+    var posterCornerPx by remember(media.namespaceKey) { mutableStateOf<Float?>(null) }
     // The banner hero's hold-to-copy shortcut, kept: the title is the one thing a
     // reader takes out of this page, and the full name sheet in Extras is the
     // discoverable path rather than a replacement for the gesture.
@@ -193,7 +199,7 @@ internal fun NovaInfoHero(
         delay(COPY_CONFIRMATION_MILLIS)
         titleCopied = false
     }
-    val openCover: () -> Unit = { onOpenCover(posterBounds) }
+    val openCover: () -> Unit = { onOpenCover(posterBounds, posterCornerPx) }
     // The backdrop's tap target draws no ripple - inking a rectangle over the
     // artwork is the thing the banner hero deliberately avoids - but it still
     // needs an interaction source to be a well-formed clickable.
@@ -351,6 +357,7 @@ internal fun NovaInfoHero(
                 statusLabel = statusLabel,
                 onOpenCover = openCover,
                 onPosterBounds = { posterBounds = it },
+                onPosterCorner = { posterCornerPx = it },
                 onCopyTitle = {
                     copyTitle(context, currentTitle.value)
                     copyCount += 1
@@ -671,12 +678,14 @@ private fun HeroLockup(
     statusLabel: String?,
     onOpenCover: () -> Unit,
     onPosterBounds: (Rect?) -> Unit,
+    onPosterCorner: (Float?) -> Unit,
     onCopyTitle: () -> Unit,
     onOpenStudio: (Int, String?) -> Unit
 ) {
     val coverReveal = LocalDetailCoverReveal.current
     val coverTarget = LocalDetailCoverTarget.current
     val posterShape = MaterialTheme.shapes.large
+    val posterDensity = LocalDensity.current
     // One value for the stroke and for what the flight records, so the copy cannot
     // land with a frame the hero is not drawing.
     val posterBorder = Color.White.copy(alpha = 0.24f)
@@ -704,6 +713,7 @@ private fun HeroLockup(
                 .onGloballyPositioned {
                     val rect = it.boundsInWindow()
                     onPosterBounds(rect)
+                    onPosterCorner(posterShape.cornerRadiusPx(rect.size, posterDensity))
                     // Where the copy lands. Plain fields in the holder, not state:
                     // this runs on every scroll frame.
                     coverTarget?.record(

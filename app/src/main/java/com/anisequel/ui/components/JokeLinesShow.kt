@@ -284,6 +284,14 @@ internal object JokeLinesShow {
         "The background artist put a light on in a window nobody visits.",
         "The episode's best line is delivered to somebody's back.",
         "The ending theme changes key and you feel it before you hear it.",
-        "The director held the shot until the silence became the point."
+        "The director held the shot until the silence became the point.",
+        "The opening changes on episode nine and you notice every frame.",
+        "The composer repeated one motif until it meant something.",
+        "The background artist drew a whole city for four seconds.",
+        "The voice actor carries more emotion in one sigh than the script had words.",
+        "The storyboard trusts you to notice the empty frame.",
+        "The animation holds the reaction for a beat and the scene works.",
+        "The adaptation kept the silent panel and the episode breathed.",
+        "The sound effect is small because the silence is the point."
     )
 }

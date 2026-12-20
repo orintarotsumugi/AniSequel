@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -157,15 +156,17 @@ private fun launchCoverSave(
 fun FullScreenCoverViewer(
     media: MediaNode,
     /**
-     * The tapped poster's window bounds, or null when the viewer was opened from
-     * something that is not a poster.
+     * The tapped poster's **screen** bounds, or null when the viewer was opened
+     * from something that is not a poster.
      *
      * The viewer is a separate dialog window, so Compose's shared-element APIs -
      * which work within one `Composition` - cannot move the artwork between them.
      * This rectangle is the hand-off instead: the first frame of the dialog draws
      * the artwork at exactly the poster's position and size, then springs it to
      * the frame the pager measured. Dismissing runs the same spring backwards.
-     * Null keeps the old fade, because there is nothing to grow out of.
+     * Callers record screen pixels because their own window can sit anywhere on
+     * the display; the dialog converts them into its own window below. Null keeps
+     * the old fade, because there is nothing to grow out of.
      */
     origin: Rect? = null,
     /**
@@ -365,30 +366,6 @@ fun FullScreenCoverViewer(
         }
     }
 
-    // The reveal's choreography lives in two private composables below
-    // (`CoverRevealEffects` and `CoverCloseEffects`) so the decision points for
-    // entrance and exit sit next to the springs they drive, rather than inside a
-    // composable that is already carrying the sources, the pager and the dialog.
-    CoverRevealEffects(
-        origin = origin,
-        artworkFrame = artworkFrame,
-        hasArtwork = currentUrl != null,
-        closing = closing,
-        presence = presence,
-        reveal = reveal,
-        chrome = chrome,
-        onOverlayVisible = { overlayVisible = it }
-    )
-    CoverCloseEffects(
-        closing = closing,
-        origin = origin,
-        artworkFrame = artworkFrame,
-        presence = presence,
-        reveal = reveal,
-        chrome = chrome,
-        onOverlayVisible = { overlayVisible = it },
-        onDismiss = onDismiss
-    )
     // Saved and failed are acknowledgements, not modes: they return to the idle
     // glyph after the same window the Extras card's "Link copied" uses.
     CoverSaveAcknowledgement(saveState = saveState) {
@@ -418,6 +395,42 @@ fun FullScreenCoverViewer(
             // the animated scrim below be the only one, and lets the exit fade
             // back to the page instead of being unmasked in one frame.
             (dialogView.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
+        }
+        // The caller's rectangle is in screen pixels, while everything in this
+        // dialog draws in its own window. The dialog's view is only placed once
+        // attached, so the conversion waits for this effect; nothing is drawn from
+        // the origin until then.
+        var dialogOrigin by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
+        LaunchedEffect(dialogView, origin) {
+            dialogOrigin = origin?.let { toWindowRect(it, dialogView.screenOffset()) }
+        }
+        // The reveal's choreography lives in two private composables below
+        // (`CoverRevealEffects` and `CoverCloseEffects`) so the decision points for
+        // entrance and exit sit next to the springs they drive, rather than inside a
+        // composable that is already carrying the sources, the pager and the dialog.
+        // They wait for `dialogOrigin` so an entrance is never launched against an
+        // unconverted rectangle.
+        if (origin == null || dialogOrigin != null) {
+            CoverRevealEffects(
+                origin = dialogOrigin,
+                artworkFrame = artworkFrame,
+                hasArtwork = currentUrl != null,
+                closing = closing,
+                presence = presence,
+                reveal = reveal,
+                chrome = chrome,
+                onOverlayVisible = { overlayVisible = it }
+            )
+            CoverCloseEffects(
+                closing = closing,
+                origin = dialogOrigin,
+                artworkFrame = artworkFrame,
+                presence = presence,
+                reveal = reveal,
+                chrome = chrome,
+                onOverlayVisible = { overlayVisible = it },
+                onDismiss = onDismiss
+            )
         }
         DialogImmersiveEffect(immersive)
 
@@ -540,7 +553,7 @@ fun FullScreenCoverViewer(
                 }
             }
 
-            val start = origin
+            val start = dialogOrigin
             val target = artworkFrame
             // The *on-screen* image travels, not the first URL in the list: with
             // btttr's gallery leading, those are different pictures, and growing the
@@ -764,67 +777,6 @@ private suspend fun saveCover(
 private fun String.lowercaseFirst(): String =
     replaceFirstChar { character -> character.lowercaseChar() }
 
-
-/**
- * The reveal's entrance, and the first half of its landing.
- *
- * Separate from the close in [CoverCloseEffects] because the two run at different
- * times and are driven by different state - the entrance waits for the artwork
- * frame to exist, the exit waits for the reader to ask - so keeping them together
- * only made one composable with two sets of launch conditions.
- */
-@Composable
-private fun CoverRevealEffects(
-    origin: Rect?,
-    artworkFrame: Rect?,
-    /** False for a title with no artwork at all: nothing will ever land. */
-    hasArtwork: Boolean,
-    closing: Boolean,
-    presence: Animatable<Float, *>,
-    reveal: Animatable<Float, *>,
-    chrome: Animatable<Float, *>,
-    onOverlayVisible: (Boolean) -> Unit
-) {
-    // Read live, not as the value this effect was launched with: the close can start
-    // while the artwork is still travelling, and the code below suspends for the whole
-    // of that travel.
-    val currentClosing by rememberUpdatedState(closing)
-    LaunchedEffect(Unit) {
-        // The backdrop comes up first and on its own: it is the stage the artwork
-        // travels over, and fading it at the same speed as everything else made the
-        // entrance read as three unrelated fades.
-        launch { presence.animateTo(1f, ExpressiveMotion.FastEffects) }
-        if (origin == null || !hasArtwork) {
-            // Nothing to grow out of, or nothing to grow into: fade the artwork and
-            // the chrome in together, the way this used to enter.
-            launch { reveal.animateTo(1f, ExpressiveMotion.FastEffects) }
-            chrome.animateTo(1f, ExpressiveMotion.FastEffects)
-        }
-    }
-    LaunchedEffect(artworkFrame) {
-        if (currentClosing) return@LaunchedEffect
-        val target = artworkFrame ?: return@LaunchedEffect
-        if (origin == null || target.width <= 0f || target.height <= 0f) return@LaunchedEffect
-        if (reveal.value < 1f) {
-            // `SettleSpatial`, not the bouncier default: this travel ends on the
-            // frame the picture will occupy for the rest of the session, and a
-            // spring that carried it past that frame drew the artwork larger than
-            // the display and then shrank it back.
-            reveal.animateTo(1f, ExpressiveMotion.SettleSpatial)
-            // Landed. The pager has been drawing underneath the whole time; it is
-            // now exactly where the overlay is, so removing the overlay is a no-op
-            // on screen and stops a second full-size image being kept around.
-            onOverlayVisible(false)
-        }
-        // The chrome arrives with the artwork, not before it - and only if nobody
-        // has asked to leave in the meantime. This await is where the old code went
-        // wrong: the close had already taken `chrome` to zero, and animating it back
-        // to one here faded the header and the sheet *in* over a dialog that was
-        // leaving. The flag is re-read after the suspension for that reason.
-        if (currentClosing) return@LaunchedEffect
-        chrome.animateTo(1f, ExpressiveMotion.FastEffects)
-    }
-}
 
 /**
  * The reveal's exit, and the dialog's teardown.

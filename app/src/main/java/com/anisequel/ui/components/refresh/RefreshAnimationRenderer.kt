@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -40,7 +41,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.graphics.shapes.Morph
-import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.anisequel.data.repository.CustomRefreshGifStore
 import com.anisequel.data.repository.MotionStyle
@@ -388,6 +390,26 @@ private fun CustomRefreshGifFigure(
             .build()
     }
     var loaded by remember(resolvedFile.absolutePath, version, byteLength) { mutableStateOf(false) }
+    val painter = rememberAsyncImagePainter(model = request)
+    // Coil's `AsyncImage` callbacks run during composition, and these wrote
+    // `loaded`/`loadState` while this same composition was reading `loadState`
+    // to decide what to draw. Observe the painter state from an effect instead,
+    // the way the cover flight's copy does, so the write lands after composition.
+    val painterState = painter.state
+    LaunchedEffect(painterState) {
+        when (painterState) {
+            is AsyncImagePainter.State.Loading -> loadState = RefreshGifLoadState.LOADING
+            is AsyncImagePainter.State.Success -> {
+                loaded = true
+                loadState = RefreshGifLoadState.READY
+            }
+            is AsyncImagePainter.State.Error -> {
+                loaded = false
+                loadState = RefreshGifLoadState.FAILED
+            }
+            else -> Unit
+        }
+    }
     Box(modifier = modifier) {
         // The morph underneath until the GIF's first frame lands. Without
         // it the slot was empty for the whole decode - up to the preview's
@@ -403,8 +425,8 @@ private fun CustomRefreshGifFigure(
                 Modifier.fillMaxSize()
             )
         }
-        AsyncImage(
-            model = request,
+        Image(
+            painter = painter,
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -414,15 +436,6 @@ private fun CustomRefreshGifFigure(
                 val scale = userScale * pullScale
                 scaleX = scale
                 scaleY = scale
-            },
-            onLoading = { loadState = RefreshGifLoadState.LOADING },
-            onSuccess = {
-                loaded = true
-                loadState = RefreshGifLoadState.READY
-            },
-            onError = {
-                loaded = false
-                loadState = RefreshGifLoadState.FAILED
             }
         )
     }

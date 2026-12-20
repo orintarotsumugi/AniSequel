@@ -14,12 +14,12 @@ build tier boards and keep your AniList activity in sync - all in one Android ap
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203%20Expressive-4285F4?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-12%2B%20(API%2031)-3DDC84?logo=android&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-341%20JVM%20classes-6E56CF)
+![Tests](https://img.shields.io/badge/tests-369%20JVM%20classes-6E56CF)
 
 Not on the Play Store. Every release is a signed universal APK on
 [GitHub Releases](https://github.com/orintarotsumugi/AniSequel/releases), with a
 self-contained updater in the app - no Play Services, no AniSequel account, no
-middleman server. The current release is **3.2.4**.
+middleman server. The current release is **3.3.4**.
 
 **Jump to:** [Features](#features) | [Install](#install) |
 [Build](#build-it) | [How it works](#how-it-works) | [Docs](#documentation) |
@@ -92,8 +92,10 @@ middleman server. The current release is **3.2.4**.
 ### Keep your list
 
 - **Home, Library, Search, Tiers, Profile.** One shared bottom bar with a
-  hold-and-swipe gesture. Search and Tiers are opt-in for the bar and also
-  reachable from the top bar, the Other hub, and the Library page.
+  hold-and-swipe gesture. Search ships on by default (the anime, manga, tab and
+  top-bar shortcuts are separately switchable), while Tiers is opt-in for the
+  bar; both are also reachable from the top bar, the Other Features hub, and the
+  Library page.
 - **Eleven library layouts.** Poster grid, compact grid, list, grouped, table,
   cover wall, big cards, shelf, mosaic, grouped covers and spotlight - with the
   progress style, poster source (AniList or BetterPosters rendered posters) and
@@ -277,7 +279,7 @@ The repository's docs are a small library; this README is the door.
 | | |
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The exhaustive spec: layers, sequence diagrams, the multi-module plan |
-| [docs/ANISEQUEL_2_4.md](docs/ANISEQUEL_2_4.md) | AniSequel 2.4 redesign direction, audit baseline and acceptance criteria |
+| [docs/ANISEQUEL_2_4.md](docs/ANISEQUEL_2_4.md) | Historical AniSequel 2.4 redesign plan, audit baseline and acceptance criteria |
 | [docs/recommendations.md](docs/recommendations.md) | How the recommendation engine scores a title, and what it refuses to do |
 | [NOTES.md](NOTES.md) | Why the weird parts are weird. Read a section before changing its screen |
 | [BUILDING.md](BUILDING.md) | Prerequisites, tests, signing, CI, version numbers, APK size |
@@ -299,12 +301,12 @@ AniSequel/
 │   └── src/
 │       ├── main/
 │       │   ├── java/com/anisequel/
-│       │   │   ├── data/          network, repositories, backup, update, diagnostics
-│       │   │   ├── domain/        use cases, tier, recommend, seasonal, motion, color
-│       │   │   └── ui/            screens, components, theme, viewmodel, widget
+│       │   │   ├── data/          network, repositories, backup, update, diagnostics, security
+│       │   │   ├── domain/        use cases, tier, recommend, seasonal, motion, color, jokes
+│       │   │   └── ui/            screens, components, theme, viewmodel, widget, poster, export
 │       │   ├── assets/            changelog.json
 │       │   └── res/               widget layouts and XML, adaptive icon, strings
-│       └── test/                  341 JVM test classes (there is no androidTest/)
+│       └── test/                  369 JVM test classes (there is no androidTest/)
 ├── gradle/libs.versions.toml      every version, with its reasoning inline
 ├── update.json                    what the updater reads from the release asset
 ├── LICENSE                        MIT - use it, keep the notice
