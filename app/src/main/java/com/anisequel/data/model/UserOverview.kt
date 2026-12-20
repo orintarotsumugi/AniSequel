@@ -52,9 +52,12 @@ data class UserOverview(
     @Json(name = "aboutMarkdown")
     val about: String? = null,
     /**
-     * The same bio as the HTML AniList publishes (`about(asHtml: true)`),
-     * for display. Null on cached overviews written before the alias
-     * existed, which is one reason the Markdown fallback stays.
+     * The same bio as the converted HTML AniList publishes
+     * (`about(asHtml: true, htmlVersion: 2)`), for display. Version 2 is
+     * required because the default converter can return partially
+     * unconverted Markdown and invalid wrappers that break image/GIF
+     * rendering. Null on cached overviews written before the alias existed,
+     * which is one reason the Markdown fallback stays.
      */
     @Json(name = "aboutHtml")
     val aboutHtml: String? = null,
@@ -96,6 +99,12 @@ data class UserOverview(
      * already loads rather than costing a second request.
      */
     val mediaListOptions: MediaListOptions? = null,
+    /**
+     * The profile's page options. [UserOptions.profileColor] is the highlight
+     * colour AniList uses for this person's bio links and accents; absent or
+     * unknown values leave the app theme in charge.
+     */
+    val options: UserOptions? = null,
     val statistics: UserStatistics? = null,
     val favourites: Favourites? = null,
     /**
@@ -109,6 +118,13 @@ data class UserOverview(
     val isPrivateProfile: Boolean
         get() = isWithheldProfile(privacy = privacy, isBlocked = isBlocked)
 }
+
+/** `User.options` - the profile customisation fields the bio renderer reads. */
+@JsonClass(generateAdapter = true)
+data class UserOptions(
+    /** AniList highlight name (`blue`, `purple`, `pink`, `orange`, `red`, `green`, `gray`) or `#hex`. */
+    val profileColor: String? = null
+)
 
 /**
  * `User.stats` - deprecated by AniList in favour of `User.statistics`, and still

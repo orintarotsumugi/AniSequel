@@ -1,3 +1,20 @@
+/*
+ * Field selections in this file contain adaptations from Dantotsu
+ * (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy
+ * (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: GET_USER_OVERVIEW adopted only the
+ * `about(asHtml: true, htmlVersion: 2)` field arguments from `userInformation()`
+ * in `anilistGraphql.kt` and the `options { profileColor }` selection from
+ * `getUserProfile()` in `AnilistQueries.kt`. No query code or renderer was
+ * copied; the rest of this file's GraphQL documents remain AniSequel's.
+ */
+
 package com.anisequel.data.network
 
 import com.anisequel.data.model.EntityPreviewKey
@@ -240,11 +257,19 @@ object GraphQLQueries {
             name
             # Both representations, under aliases (verified against the live
             # API): the HTML is what the profile displays - AniList has
-            # already resolved `~~~` centring, raw-HTML sizing and entity
-            # links there - and the Markdown stays the editing source and
-            # the fallback when the HTML is absent. See NovaHtmlParser.
+            # already resolved `~~~` centring, raw-HTML sizing, entity links
+            # and Markdown images there - and the Markdown stays the editing
+            # source and the fallback when the HTML is absent. `htmlVersion: 2`
+            # is required: the default converter can leave block Markdown
+            # unconverted inside `<center>` (Kaero) and wrap some bios in
+            # invalid `<b4>` tags, while v2 converts headings, links and images
+            # to HTML. The v2 argument follows Dantotsu's `userInformation()`
+            # query in `anilistGraphql.kt`, and `options { profileColor }`
+            # follows its `getUserProfile` query in `AnilistQueries.kt`; only
+            # those field choices were adopted. See NovaHtmlParser,
+            # UserOverviewQueryTest and THIRD_PARTY_NOTICES.md.
             aboutMarkdown: about(asHtml: false)
-            aboutHtml: about(asHtml: true)
+            aboutHtml: about(asHtml: true, htmlVersion: 2)
             siteUrl
             avatar {
               medium
@@ -263,6 +288,11 @@ object GraphQLQueries {
             isFollowing
             isFollower
             mediaListOptions { scoreFormat }
+            # The profile highlight name or `#hex` that colours bio links and
+            # accents. Selection follows Dantotsu's `getUserProfile` query in
+            # `ani/dantotsu/connections/anilist/AnilistQueries.kt`
+            # (`options{profileColor}`); see THIRD_PARTY_NOTICES.md.
+            options { profileColor }
             statistics {
               anime {
                 count

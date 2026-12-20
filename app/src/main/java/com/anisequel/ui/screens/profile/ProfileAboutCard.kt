@@ -40,6 +40,7 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.novamarkdown.novaDisplayDocument
 import com.anisequel.ui.components.novamarkdown.NovaMarkdownView
+import com.anisequel.ui.components.novamarkdown.parseNovaProfileAccent
 import com.anisequel.ui.components.novamarkdown.NOVA_MARKDOWN_COLLAPSED_BLOCK_LIMIT
 import com.anisequel.ui.components.novamarkdown.NovaBlock
 import com.anisequel.ui.components.novamarkdown.containsNovaImage
@@ -114,6 +115,8 @@ fun AboutCard(
      * or converts to nothing. See `NovaHtmlParser`.
      */
     aboutHtml: String? = null,
+    /** The profile's AniList highlight colour (`options.profileColor`), if set. */
+    profileColor: String? = null,
     modifier: Modifier = Modifier,
     maxWidth: Dp = ProfileMaxContentWidth,
     /**
@@ -143,6 +146,9 @@ fun AboutCard(
     // attached to the document that really produced [nodes]: an HTML answer
     // rejected for unconverted Markdown is not the document on screen.
     val document = remember(about, aboutHtml) { novaDisplayDocument(about, aboutHtml) }
+    // Dantotsu feeds `options.profileColor` into the profile bio renderer;
+    // AniSequel keeps that choice as a safe Compose Color on the same view.
+    val profileAccent = remember(profileColor) { parseNovaProfileAccent(profileColor) }
     val displaySource = document.key
     // Both parsers keep their own LRU of documents, so the ten frames a
     // scroll costs this card are map lookups rather than parses - and the copy the
@@ -221,7 +227,8 @@ fun AboutCard(
                 NovaMarkdownView(
                     blocks = nodes,
                     maxLines = if (isCollapsed) MARKDOWN_COLLAPSED_LINES else Int.MAX_VALUE,
-                    mediaCovers = mediaCovers
+                    mediaCovers = mediaCovers,
+                    profileAccent = profileAccent
                 )
                 // The fade is the point of this block.
                 //

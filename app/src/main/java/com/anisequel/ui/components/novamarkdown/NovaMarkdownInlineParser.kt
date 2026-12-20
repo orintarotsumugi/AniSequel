@@ -1,3 +1,20 @@
+/*
+ * A portion of this file is adapted from Dantotsu
+ * (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy
+ * (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: `readNovaInlineSpoilerToken()` splits the optional
+ * `{label}` prefix using `splitNovaRawSpoilerContent()` from
+ * NovaMarkdownElements.kt, following Dantotsu's `RAW_SPOILER_REGEX` in
+ * `AniMarkdown.kt`, and passes the sanitized label to NovaInline.Spoiler. The
+ * rest of the inline scanner is AniSequel's own.
+ */
+
 package com.anisequel.ui.components.novamarkdown
 
 import java.util.Locale
@@ -168,11 +185,13 @@ private fun readNovaInlineSpoilerToken(
 ): Pair<NovaInline, Int>? {
     val close = text.indexOf("!~", start + 2)
     if (close <= start + 2) return null
-    val source = text.substring(start + 2, close)
+    val (label, source) = splitNovaRawSpoilerContent(text.substring(start + 2, close))
+    if (source.isEmpty()) return null
     val children = parseNovaInlinesAt(source, depth + 1, spoilerDepth + 1)
     return NovaInline.Spoiler(
         text = children.novaPlainText(),
-        children = children
+        children = children,
+        label = label
     ) to close + 2
 }
 

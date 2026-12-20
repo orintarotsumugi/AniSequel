@@ -76,6 +76,19 @@ internal val LocalNovaRenderScope = compositionLocalOf {
 internal val LocalNovaItalic = compositionLocalOf { false }
 
 /**
+ * The profile's AniList highlight colour, when the bio belongs to a profile.
+ *
+ * Dantotsu passes `options.profileColor` into its profile HTML and colours the
+ * bio's links and blockquote border with it (`AniMarkdown.kt`'s
+ * `getFullAniHTML()` / `resolveProfileAccent()`). NovaMarkdown draws links,
+ * accents and the quote bar from the same accent; null keeps the app's theme
+ * primary for comments, synopses and every other non-profile document. This is
+ * an AniSequel renderer adaptation under Dantotsu's UPL; see
+ * THIRD_PARTY_NOTICES.md.
+ */
+internal val LocalNovaProfileAccent = compositionLocalOf<Color?> { null }
+
+/**
  * Renders a parsed NovaMarkdown document.
  *
  * [maxLines] below `Int.MAX_VALUE` is the collapsed signal: whole blocks past
@@ -91,7 +104,8 @@ fun NovaMarkdownView(
     maxLines: Int = Int.MAX_VALUE,
     mediaCovers: Map<MediaCoverKey, MediaCover> = emptyMap(),
     onOverflowChange: ((Boolean) -> Unit)? = null,
-    maxImageHeightDp: Int? = null
+    maxImageHeightDp: Int? = null,
+    profileAccent: Color? = null
 ) {
     // Resolved here rather than through a default argument: a default that
     // launches a request is easy to lose when this composable is called through
@@ -104,6 +118,7 @@ fun NovaMarkdownView(
     }
 
     CompositionLocalProvider(
+        LocalNovaProfileAccent provides profileAccent,
         LocalNovaRenderScope provides NovaRenderScope(
             mediaCovers = mediaCovers,
             entityPreviews = entityPreviews,

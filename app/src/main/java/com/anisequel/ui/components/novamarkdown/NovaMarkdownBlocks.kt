@@ -63,6 +63,9 @@ import java.util.Locale
 
 @Composable
 internal fun NovaQuote(quote: NovaBlock.Quote) {
+    // Dantotsu colours the profile bio's blockquote border with the profile
+    // highlight; see THIRD_PARTY_NOTICES.md.
+    val accent = LocalNovaProfileAccent.current ?: MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -78,7 +81,7 @@ internal fun NovaQuote(quote: NovaBlock.Quote) {
                 .width(3.dp)
                 .fillMaxHeight()
                 .clip(ExpressiveShapes.pill)
-                .background(MaterialTheme.colorScheme.primary)
+                .background(accent)
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(
