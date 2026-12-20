@@ -1,10 +1,18 @@
 /*
- * AniSequel, https://github.com/orintarotsumugi/AniSequel, Copyright (c) 2026
- * Rintarotsumugi, MIT License (full notice in LICENSE).
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
  *
- * Image sniffing, HEIC/HEIF recoding and attachment limits adapted from
- * Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy -
- * an amazing app.
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: extracted image sniffing and attachment limits from
+ * LocalMediaUploader into a pure policy; raised the still-image limit to 60
+ * MB while keeping the animated limit at 20 MB; added AVIF/BMP/APNG
+ * signatures, signature-specific length checks, hevx/heif HEIF brands,
+ * HEIC/HEIF recode rules, declared-type fallback and AniList embed/framing
+ * helpers.
  */
 
 package com.anisequel.domain.usecase

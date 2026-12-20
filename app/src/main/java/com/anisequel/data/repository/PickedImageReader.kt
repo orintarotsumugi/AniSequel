@@ -1,9 +1,16 @@
 /*
- * AniSequel, https://github.com/orintarotsumugi/AniSequel, Copyright (c) 2026
- * Rintarotsumugi, MIT License (full notice in LICENSE).
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
  *
- * Picked-image reading and HEIC/HEIF-to-JPEG recoding adapted from Dantotsu
- * (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy - an amazing app.
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: split picked-file reading out of LocalMediaUploader;
+ * kept the ContentResolver lookup and capped streaming copy; kept
+ * ImageDecoder HEIC/HEIF-to-JPEG recoding; added declared HEIC/HEIF fallback
+ * and checked the recoded JPEG against MediaAttachment policy.
  */
 
 package com.anisequel.data.repository

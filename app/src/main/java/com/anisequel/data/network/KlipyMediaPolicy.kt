@@ -1,9 +1,16 @@
 /*
- * AniSequel, https://github.com/orintarotsumugi/AniSequel, Copyright (c) 2026
- * Rintarotsumugi, MIT License (full notice in LICENSE).
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
  *
- * KLIPY media URL rules adapted from Dantotsu
- * (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy - an amazing app.
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: split KLIPY host/API validation out of the shared
+ * policy; retained the documented static hosts and HTTPS-only checks; added
+ * redirect refusal, credential-safe diagnostics, typed failures and animated-
+ * only media paths.
  */
 
 package com.anisequel.data.network
