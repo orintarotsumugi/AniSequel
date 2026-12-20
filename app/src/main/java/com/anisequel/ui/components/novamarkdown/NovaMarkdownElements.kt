@@ -20,7 +20,13 @@ import java.util.Locale
 private val CLASS_SPLIT = Regex("""\s+""")
 
 internal fun isLegacySpoilerStart(trimmed: String): Boolean =
-    trimmed.startsWith("~!") && !trimmed.startsWith("~!!") && !trimmed.startsWith("~!~")
+    trimmed.startsWith("~!") &&
+        // `~!!~` is the editor's empty spoiler template (`~!|!~`), not a block.
+        // Excluding every `~!!` prefix also rejected a Markdown image as the
+        // spoiler body (`~!![image](url)!~`), which then rendered inline inside
+        // a paragraph instead of as the whole-line spoiler chip.
+        !trimmed.startsWith("~!!~") &&
+        !trimmed.startsWith("~!~")
 
 internal fun readLegacySpoiler(
     lines: List<String>,
