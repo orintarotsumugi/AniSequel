@@ -1,3 +1,23 @@
+/*
+ * Portions of this file are adapted from Dantotsu
+ * (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy
+ * (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: the raw `~!{label}…!~` spoiler marker regex and
+ * optional-label split in `NOVA_RAW_SPOILER_MARKERS` and
+ * `splitNovaRawSpoilerContent()` follow `RAW_SPOILER_REGEX` and
+ * `convertRawSpoilersToHtml()` in Dantotsu's `AniMarkdown.kt`; the label is
+ * validated through AniSequel's `sanitizeNovaSpoilerLabel` instead of being
+ * escaped into an HTML attribute, and the block spoiler path reuses the split
+ * so it can label a `~!{label}…!~` block too. The rest of this file is
+ * AniSequel's own.
+ */
+
 package com.anisequel.ui.components.novamarkdown
 
 import java.util.Locale
@@ -27,6 +47,40 @@ internal fun isLegacySpoilerStart(trimmed: String): Boolean =
         // a paragraph instead of as the whole-line spoiler chip.
         !trimmed.startsWith("~!!~") &&
         !trimmed.startsWith("~!~")
+
+/**
+ * Splits AniList's optional `{label}` prefix off a raw `~!…!~` spoiler body.
+ *
+ * Dantotsu's `RAW_SPOILER_REGEX` in `AniMarkdown.kt` accepts
+ * `~!{label}body!~` and drops an unclosed or malformed brace run into the body;
+ * this keeps the same shape but routes the label through
+ * [sanitizeNovaSpoilerLabel] instead of HTML-escaping it into an attribute. The
+ * parser, not the renderer, owns the syntax, so the Markdown block and inline
+ * paths and the HTML text converter all read one definition.
+ */
+internal fun splitNovaRawSpoilerContent(content: String): Pair<String?, String> {
+    if (!content.startsWith("{")) return null to content
+    val close = content.indexOf('}')
+    if (close <= 1) return null to content
+    val label = sanitizeNovaSpoilerLabel(content.substring(1, close))
+        ?: return null to content
+    val body = content.substring(close + 1)
+    if (body.isEmpty()) return null to content
+    return label to body
+}
+
+/**
+ * The raw spoiler markers that AniList's HTML can leave inside a text node.
+ *
+ * The site usually emits `<span class="markdown-spoiler">`, but some bios keep
+ * the editor's literal `~!…!~` or `~!{label}…!~` in the converted HTML (the
+ * same residue Dantotsu converts with `sanitizeBioAndConvertRawSpoilers`). The
+ * converter recognises it there as well, with [splitNovaRawSpoilerContent]
+ * deciding the optional label, so it does not have to send the whole document
+ * back through Markdown just to hide one word.
+ */
+internal val NOVA_RAW_SPOILER_MARKERS =
+    Regex("""~!(?:\{([^}\r\n<>]*)\})?([\s\S]+?)!~""")
 
 internal fun readLegacySpoiler(
     lines: List<String>,
@@ -64,9 +118,10 @@ internal fun readLegacySpoiler(
         content = body.joinToString("\n")
         next = if (closed) i else lines.size
     }
+    val (label, body) = splitNovaRawSpoilerContent(content.trim())
     val spoiler = NovaBlock.Spoiler(
-        label = null,
-        blocks = parseNovaBlocks(content.trim().lines(), align, depth + 1),
+        label = label,
+        blocks = parseNovaBlocks(body.trim().lines(), align, depth + 1),
         align = align
     )
     return listOf(spoiler) + novaSuffixBlocks(suffix, align, depth + 1) to next

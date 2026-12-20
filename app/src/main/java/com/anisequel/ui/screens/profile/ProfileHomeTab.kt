@@ -251,7 +251,12 @@ private fun LazyListScope.aboutItem(
 ) {
     item(key = "about") {
         if (state.about != null) {
-            AboutCard(about = state.about, aboutHtml = state.aboutHtml, mediaCovers = mediaCovers)
+            AboutCard(
+                about = state.about,
+                aboutHtml = state.aboutHtml,
+                profileColor = state.profileColor,
+                mediaCovers = mediaCovers
+            )
         } else {
             NoBioNote()
         }

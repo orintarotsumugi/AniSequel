@@ -314,6 +314,21 @@ class UserOverviewJsonTest {
     }
 
     @Test
+    fun `parses the profile options highlight colour`() {
+        val json = """{"data":{"User":{"id":9,"name":"accent","options":{"profileColor":"purple"}}}}"""
+
+        val overview = requireNotNull(parse<UserOverviewData>(json).user)
+
+        assertEquals("purple", overview.options?.profileColor)
+        val absent = requireNotNull(
+            parse<UserOverviewData>(
+                """{"data":{"User":{"id":9,"name":"plain"}}}"""
+            ).user
+        )
+        assertNull(absent.options?.profileColor)
+    }
+
+    @Test
     fun `a user with no favourites at all parses to empty branches`() {
         val json = """{"data":{"User":{"id":9,"name":"empty","statistics":{"anime":{"count":0}}}}}"""
 

@@ -1009,14 +1009,25 @@ an AST the Compose layer draws; the profile's display source is AniList's HTML
 `<center>` (Kaero) or wrap a bio in invalid `<b4>` tags, while v2 converts
 headings, links and images into HTML. `novaDisplayDocument` still falls back to
 the Markdown when cached or malformed HTML yields nothing or speaks Markdown.
-The `htmlVersion: 2` query argument follows Dantotsu's `userInformation()`
-query in `ani/dantotsu/connections/anilist/anilistGraphql.kt`
-(`about(asHtml: true, htmlVersion: 2)`), from
+The `htmlVersion: 2` query argument and the `options { profileColor }`
+selection follow Dantotsu's `userInformation()` query in
+`ani/dantotsu/connections/anilist/anilistGraphql.kt` and its
+`getUserProfile()` query in
+`ani/dantotsu/connections/anilist/AnilistQueries.kt`, from
 [Dantotsu](https://github.com/itsmechinmoy/Dantotsu), an amazing app by
 [itsmechinmoy](https://github.com/itsmechinmoy), under the Unabandon Public
-License (UPL, incorporating GPLv3). Only that argument choice was adopted; no
-query code or renderer implementation was copied, and the existing Dantotsu
-credit and `THIRD_PARTY_NOTICES.md` remain in place.
+License (UPL, incorporating GPLv3). Dantotsu's `AniMarkdown.kt` also supplies
+the behaviour for raw `~!secret!~` / `~!{label}…!~` spoilers (the regex and
+label grammar are adopted in `NovaMarkdownElements.kt` and applied to HTML text
+nodes in `NovaHtmlParser.kt`), legacy `<div class="youtube" id="…">` bios
+(recognised through the same safe YouTube-id gates as the other embed forms),
+and the profile highlight palette (`NovaProfileAccent.kt`). Those pieces were
+reimplemented for NovaMarkdown's AST and Compose renderer rather than copied
+as a regex-to-HTML pipeline: labels are validated instead of escaped into an
+attribute, `<code>` stays literal, unknown/malformed accent values keep the
+app theme primary instead of falling back to Dantotsu's blue, and unsafe
+YouTube ids are dropped. No upstream query code or renderer file was copied;
+the existing Dantotsu credit and `THIRD_PARTY_NOTICES.md` remain in place.
 The parser is split by responsibility:
 `NovaMarkdownParser.kt` owns normalisation and the block walk,
 `NovaMarkdownElements.kt` owns spoilers, lists, tables, images, videos and HTML
