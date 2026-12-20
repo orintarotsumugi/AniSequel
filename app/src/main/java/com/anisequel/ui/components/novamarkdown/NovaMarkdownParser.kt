@@ -1004,9 +1004,14 @@ internal fun novaSuffixBlocks(
     else parseNovaBlocks(suffix.lines(), align, depth)
 
 private fun novaAlignFrom(attrs: String, tag: String): NovaAlign? {
+    val bare = if (tag == "align") {
+        BARE_ALIGN_ATTR.find(attrs)?.groupValues?.get(1)
+    } else {
+        null
+    }
     val value = ALIGN_ATTR.find(attrs)?.groupValues?.get(1)
         ?: STYLE_ALIGN.find(attrs)?.groupValues?.get(1)
-        ?: if (tag == "align") BARE_ALIGN_ATTR.find(attrs)?.groupValues?.get(1) else null
+        ?: bare
         ?: return null
     return when (value.lowercase(Locale.ROOT)) {
         "center" -> NovaAlign.Center
