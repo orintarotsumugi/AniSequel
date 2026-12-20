@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.displayName
+import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
 import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.list.ListStatuses
@@ -75,7 +76,6 @@ import com.anisequel.ui.screens.profile.libraryProgressLabel
 @Composable
 internal fun NovaLibraryList(
     visible: List<MediaListEntryItem>,
-    isManga: Boolean,
     awaitingAnime: Boolean,
     scopedError: String?,
     onOpenDetail: (MediaNode) -> Unit
@@ -103,7 +103,6 @@ internal fun NovaLibraryList(
         ) { entry ->
             NovaLibraryRow(
                 entry = entry,
-                isManga = isManga,
                 onClick = { onOpenDetail(entry.media) },
                 modifier = Modifier.animateItem(
                     placementSpec = ExpressiveMotion.DefaultSpatialOffset,
@@ -189,17 +188,8 @@ internal fun NovaLibraryGrouped(
     scopedError: String?,
     onOpenDetail: (MediaNode) -> Unit
 ) {
-    val groups = remember(visible, isManga) {
-        ListStatuses.options.mapNotNull { option ->
-            val entries = visible.filter { entry ->
-                ListStatuses.normalize(entry.status) == option.apiValue
-            }
-            if (entries.isEmpty()) null else option to entries
-        }
-    }
-    val unclassified = remember(visible) {
-        visible.filter { entry -> ListStatuses.normalize(entry.status) == null }
-    }
+    val groups = remember(visible) { groupLibraryByStatus(visible) }
+    val unclassified = remember(visible) { unclassifiedLibraryEntries(visible) }
 
     LazyColumn(
         modifier = Modifier
@@ -224,7 +214,12 @@ internal fun NovaLibraryGrouped(
             item(key = "group_${option.apiValue}") {
                 LibraryGroupHeading(
                     label = option.labelFor(isManga),
-                    count = entries.size
+                    count = entries.size,
+                    modifier = Modifier.animateItem(
+                        placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                        fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                        fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                    )
                 )
             }
             items(
@@ -234,7 +229,6 @@ internal fun NovaLibraryGrouped(
             ) { entry ->
                 NovaLibraryRow(
                     entry = entry,
-                    isManga = isManga,
                     onClick = { onOpenDetail(entry.media) },
                     modifier = Modifier.animateItem(
                         placementSpec = ExpressiveMotion.DefaultSpatialOffset,
@@ -247,7 +241,15 @@ internal fun NovaLibraryGrouped(
 
         if (unclassified.isNotEmpty()) {
             item(key = "group_unclassified") {
-                LibraryGroupHeading(label = "Other", count = unclassified.size)
+                LibraryGroupHeading(
+                    label = "Other",
+                    count = unclassified.size,
+                    modifier = Modifier.animateItem(
+                        placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                        fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                        fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                    )
+                )
             }
             items(
                 items = unclassified,
@@ -256,7 +258,6 @@ internal fun NovaLibraryGrouped(
             ) { entry ->
                 NovaLibraryRow(
                     entry = entry,
-                    isManga = isManga,
                     onClick = { onOpenDetail(entry.media) },
                     modifier = Modifier.animateItem(
                         placementSpec = ExpressiveMotion.DefaultSpatialOffset,
@@ -290,21 +291,16 @@ internal fun NovaLibraryGrid(
         // and "Cover wall" three however the cards' covers are shaped. The card
         // design used to bias this by a column, which is how choosing Compact under
         // Big cards produced a three-up grid neither setting had asked for.
-        val columns = libraryColumns(mode = viewMode, width = maxWidth)
+        val columns = libraryColumns(
+            mode = viewMode,
+            width = maxWidth,
+            horizontalPadding = 32.dp
+        )
         // Only the Grouped covers arm reads these, but they are computed here rather
         // than in the body so the heading and the posters under it come from one walk
         // of the list, in the API's own status order.
-        val groupedByStatus = remember(visible, isManga) {
-            ListStatuses.options.mapNotNull { option ->
-                val entries = visible.filter { entry ->
-                    ListStatuses.normalize(entry.status) == option.apiValue
-                }
-                if (entries.isEmpty()) null else option to entries
-            }
-        }
-        val unclassified = remember(visible) {
-            visible.filter { entry -> ListStatuses.normalize(entry.status) == null }
-        }
+        val groupedByStatus = remember(visible) { groupLibraryByStatus(visible) }
+        val unclassified = remember(visible) { unclassifiedLibraryEntries(visible) }
         // Which cells are the wide ones in Mosaic. A key set rather than an index
         // lookup: the span lambda and the item content both need the answer, and
         // `indexOf` in the content walked the whole list once per visible cell.
@@ -369,7 +365,12 @@ internal fun NovaLibraryGrid(
                         ) {
                             LibraryGroupHeading(
                                 label = option.labelFor(isManga),
-                                count = entries.size
+                                count = entries.size,
+                                modifier = Modifier.animateItem(
+                                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                                )
                             )
                         }
                         gridItems(
@@ -379,7 +380,6 @@ internal fun NovaLibraryGrid(
                         ) { entry ->
                             LibraryGridPoster(
                                 entry = entry,
-                                isManga = isManga,
                                 viewMode = viewMode,
                                 onClick = { onOpenDetail(entry.media) },
                                 modifier = Modifier.animateItem(
@@ -396,7 +396,15 @@ internal fun NovaLibraryGrid(
                             span = { GridItemSpan(maxLineSpan) },
                             contentType = { "library_group_heading" }
                         ) {
-                            LibraryGroupHeading(label = "Other", count = unclassified.size)
+                            LibraryGroupHeading(
+                                label = "Other",
+                                count = unclassified.size,
+                                modifier = Modifier.animateItem(
+                                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                                )
+                            )
                         }
                         gridItems(
                             items = unclassified,
@@ -405,7 +413,6 @@ internal fun NovaLibraryGrid(
                         ) { entry ->
                             LibraryGridPoster(
                                 entry = entry,
-                                isManga = isManga,
                                 viewMode = viewMode,
                                 onClick = { onOpenDetail(entry.media) },
                                 modifier = Modifier.animateItem(
@@ -438,7 +445,6 @@ internal fun NovaLibraryGrid(
                     ) { entry ->
                         LibraryGridPoster(
                             entry = entry,
-                            isManga = isManga,
                             viewMode = viewMode,
                             hero = entry.media.namespaceKey in heroKeys,
                             onClick = { onOpenDetail(entry.media) },
@@ -518,7 +524,6 @@ internal const val SPOTLIGHT_ASPECT = 1.55f
 @Composable
 private fun LibraryGridPoster(
     entry: MediaListEntryItem,
-    isManga: Boolean,
     viewMode: LibraryViewMode,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -526,7 +531,6 @@ private fun LibraryGridPoster(
 ) {
     NovaPoster(
         entry = entry,
-        isManga = isManga,
         compact = viewMode == LibraryViewMode.COMPACT ||
             viewMode == LibraryViewMode.SHELF,
         // The mode answers this, not the surface: the two Settings previews read
@@ -565,7 +569,6 @@ private fun tileCoverOrigin(hero: Boolean, wide: Boolean, posterUrl: String?): S
 @Composable
 private fun NovaPoster(
     entry: MediaListEntryItem,
-    isManga: Boolean,
     compact: Boolean,
     showTitle: Boolean,
     large: Boolean,
@@ -582,11 +585,13 @@ private fun NovaPoster(
     // The grid drew no rating at all: the list and table modes had a score column and
     // the poster modes had a name and a progress pill, so "what did I give this" was
     // only answerable after opening the entry. Same helper and same owner as the rows,
-    // so a title scored in one mode is scored in all of them.
-    val rating = libraryRating(entry, ListOwner.MINE)
+    // so a title scored in one mode is scored in all of them. The media's own type is
+    // the authority, not the page's current half: an "All" scope can hold both.
+    val rating = if (design.showScores) libraryRating(entry, ListOwner.MINE) else null
     // `takeIf { it > 0 }`: a zero count is AniList's "not announced", and the
     // progress pill would otherwise caption the cover "3 | 0".
-    val total = (if (isManga) media.chapters else media.episodes)?.takeIf { it > 0 }
+    val mediaIsManga = media.isManga
+    val total = (if (mediaIsManga) media.chapters else media.episodes)?.takeIf { it > 0 }
     val completed = entry.status.equals("COMPLETED", ignoreCase = true)
     val progress = entry.progress ?: if (completed) total else null
     // Parsed once per entry rather than on every recomposition. A grid recomposes
@@ -653,19 +658,18 @@ private fun NovaPoster(
                 NovaProgressPill(
                     progress = progress,
                     total = total,
-                    isManga = isManga,
+                    isManga = mediaIsManga,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(5.dp)
                 )
             }
         }
-        val captionVisible = showTitle && (design.showTitles || design.showScores)
+        val captionVisible = showTitle && design.printsText
         if (captionVisible) {
             Spacer(modifier = Modifier.height(5.dp))
             NovaPosterCaption(
                 entry = entry,
-                isManga = isManga,
                 large = large,
                 rating = rating,
                 design = design
@@ -692,12 +696,12 @@ private fun NovaPoster(
 @Composable
 private fun NovaPosterCaption(
     entry: MediaListEntryItem,
-    isManga: Boolean,
     large: Boolean,
     rating: LibraryRating?,
     design: CardDesign
 ) {
     val media = entry.media
+    val mediaIsManga = media.isManga
     val titleStyle = cardTitleStyle(design)
     val titleMotion = cardTitleMotion(design)
     val shownRating = rating?.takeIf { design.showScores }
@@ -733,7 +737,7 @@ private fun NovaPosterCaption(
     if (large) {
         Text(
             text = listOfNotNull(
-                ListStatuses.label(entry.status, isManga),
+                ListStatuses.label(entry.status, mediaIsManga),
                 libraryProgressLabel(entry)
             ).joinToString(" · "),
             // The same step the card style's rating line uses, so a reader who
@@ -756,7 +760,6 @@ private fun NovaPosterCaption(
 @Composable
 internal fun NovaLibraryRow(
     entry: MediaListEntryItem,
-    isManga: Boolean,
     /**
      * Null when the row is an illustration, not a control - the settings
      * card-design preview passes null, so a preview row does not press, ripple
@@ -766,13 +769,15 @@ internal fun NovaLibraryRow(
     modifier: Modifier = Modifier
 ) {
     val media = entry.media
+    val mediaIsManga = media.isManga
+    val design = LocalCardDesign.current
     val interactionSource = remember { MutableInteractionSource() }
     // The reader's own rating when AniList returned one and the switch is on, the
     // community average otherwise - the same rule the borrowed list uses, through the
     // same helper, so the two pages cannot print different numbers for one entry.
-    val score = libraryRating(entry, ListOwner.MINE)
+    val score = if (design.showScores) libraryRating(entry, ListOwner.MINE) else null
     val progressLabel = libraryProgressLabel(entry)
-    val total = (if (isManga) media.chapters else media.episodes)?.takeIf { it > 0 }
+    val total = (if (mediaIsManga) media.chapters else media.episodes)?.takeIf { it > 0 }
     val completed = entry.status.equals("COMPLETED", ignoreCase = true)
     val progress = entry.progress ?: if (completed) total else null
     val fraction = if (total != null && progress != null) {
@@ -852,7 +857,7 @@ internal fun NovaLibraryRow(
                         color = statusContainer
                     ) {
                         Text(
-                            text = ListStatuses.label(entry.status, isManga),
+                            text = ListStatuses.label(entry.status, mediaIsManga),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = statusContent,
@@ -874,8 +879,7 @@ internal fun NovaLibraryRow(
                     LibraryProgressBar(fraction = fraction)
                 }
             }
-            val design = LocalCardDesign.current
-            if (score != null && design.showScores) {
+            if (score != null) {
                 Surface(
                     shape = ExpressiveShapes.pill,
                     color = MaterialTheme.colorScheme.primaryContainer
