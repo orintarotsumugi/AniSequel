@@ -1001,9 +1001,18 @@ middle of a card and starting again.
 
 **Bios and every other AniList document are rendered by NovaMarkdown**
 (`ui/components/novamarkdown/`). The old renderer was a regex pipeline that read
-the site's HTML-shaped output; NovaMarkdown reads the *raw* Markdown
-(`User.about(asHtml: false)` in `GraphQLQueries.GET_USER_OVERVIEW`) and builds an
-AST the Compose layer draws. The parser is split by responsibility:
+the site's HTML-shaped output. NovaMarkdown reads the *raw* Markdown
+(`User.about(asHtml: false)` in `GraphQLQueries.GET_USER_OVERVIEW`) and builds
+an AST the Compose layer draws; the profile's display source is AniList's HTML
+(`about(asHtml: true, htmlVersion: 2)`), parsed by `NovaHtmlParser.kt`. Version
+2 matters: the default converter can return block Markdown untouched inside
+`<center>` (Kaero) or wrap a bio in invalid `<b4>` tags, while v2 converts
+headings, links and images into HTML. `novaDisplayDocument` still falls back to
+the Markdown when cached or malformed HTML yields nothing or speaks Markdown.
+The `htmlVersion: 2` query choice was informed by Dantotsu's profile query
+(`about(asHtml: true, htmlVersion: 2)`); no Dantotsu renderer code was copied
+for this change, and Dantotsu's existing credit remains in the app and README.
+The parser is split by responsibility:
 `NovaMarkdownParser.kt` owns normalisation and the block walk,
 `NovaMarkdownElements.kt` owns spoilers, lists, tables, images, videos and HTML
 attributes, `NovaMarkdownInlineParser.kt` owns emphasis, links and inline

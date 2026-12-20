@@ -168,6 +168,33 @@ class BioGifProviderMediaTest {
     }
 
     @Test
+    fun `v2 converted bio HTML keeps its GIF and is the display source`() {
+        // The live shape returned by `about(asHtml: true, htmlVersion: 2)` for
+        // Kaero: block Markdown is now real headings/paragraphs and the GIF is
+        // an HTML image with styling. With the old default converter this bio
+        // returned raw Markdown inside <center>, and some bios came back wrapped
+        // in invalid <b4> tags. The converted HTML must win and keep the GIF.
+        val gif = "https://i.imgur.com/KkFgSlh.gif"
+        val markdown = "~~~\n# Hey, I'm Kaero!\n![fallback](https://media.tenor.com/fallback.gif)\n~~~"
+        val html = """
+            <center>
+            <h1><strong>Hey, I'm Kaero!</strong></h1>
+            <h3>Just a 30 year old Canadian guy with questionable taste.</h3>
+            <img src="$gif" width="500px">
+            <p>Account Birthday: May 27, 2015</p>
+            <p><a href="https://simkl.com/1320245/tv/" target="_blank" rel="noopener noreferrer">TV List</a></p>
+            </center>
+        """.trimIndent()
+
+        val document = novaDisplayDocument(markdown = markdown, html = html)
+
+        assertTrue("converted v2 HTML must be the display source", document.key.startsWith("html:"))
+        assertEquals(listOf(gif), urlsIn(document.blocks))
+        val image = document.blocks.filterIsInstance<NovaBlock.Image>().single()
+        assertEquals("500", image.width)
+    }
+
+    @Test
     fun `provider bio GIFs stay on the animated raster pipeline`() {
         providerUrls.forEach { url ->
             assertEquals(

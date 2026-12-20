@@ -52,9 +52,12 @@ data class UserOverview(
     @Json(name = "aboutMarkdown")
     val about: String? = null,
     /**
-     * The same bio as the HTML AniList publishes (`about(asHtml: true)`),
-     * for display. Null on cached overviews written before the alias
-     * existed, which is one reason the Markdown fallback stays.
+     * The same bio as the converted HTML AniList publishes
+     * (`about(asHtml: true, htmlVersion: 2)`), for display. Version 2 is
+     * required because the default converter can return partially
+     * unconverted Markdown and invalid wrappers that break image/GIF
+     * rendering. Null on cached overviews written before the alias existed,
+     * which is one reason the Markdown fallback stays.
      */
     @Json(name = "aboutHtml")
     val aboutHtml: String? = null,
