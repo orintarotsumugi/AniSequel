@@ -237,6 +237,38 @@ class NovaHtmlParserTest {
         assertEquals(NovaAlign.Start, table.rows.single()[1].align)
     }
 
+    @Test
+    fun `table cells inherit the table alignment`() {
+        val blocks = NovaHtml.parse(
+            """
+            <center>
+              <table>
+                <tr><th>A</th><th>B</th></tr>
+                <tr><td>1</td><td align="right">2</td></tr>
+              </table>
+            </center>
+            """.trimIndent()
+        )
+        val table = blocks.filterIsInstance<NovaBlock.Table>().single()
+        assertEquals(NovaAlign.Center, table.align)
+        assertTrue(table.headers.all { it.align == NovaAlign.Center })
+        assertEquals(NovaAlign.Center, table.rows.single()[0].align)
+        assertEquals(NovaAlign.End, table.rows.single()[1].align)
+    }
+
+    @Test
+    fun `dantotsu align center wrapper stamps its blocks`() {
+        val heading = NovaHtml.parse("""<align center><h1>Title</h1></align>""")
+            .filterIsInstance<NovaBlock.Heading>()
+            .single()
+        assertEquals(NovaAlign.Center, heading.align)
+
+        val banner = NovaHtml.parse(
+            """<align center><img src="https://i.imgur.com/KkFgSlh.gif" width=500px></align>"""
+        ).filterIsInstance<NovaBlock.Image>().single()
+        assertEquals(NovaAlign.Center, banner.align)
+    }
+
     // ---- the display-source choice ----------------------------------------------
 
     @Test

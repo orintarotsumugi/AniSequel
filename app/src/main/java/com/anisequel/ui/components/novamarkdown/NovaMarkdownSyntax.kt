@@ -83,8 +83,10 @@ internal const val TILDE_CENTER = "~~~"
 internal fun isNovaTildeCenterOpen(trimmed: String): Boolean =
     trimmed.startsWith(TILDE_CENTER) &&
         (trimmed.length == TILDE_CENTER.length || trimmed[TILDE_CENTER.length] != '~')
-internal val ALIGN_ATTR = Regex("""\balign\s*=\s*["']?(left|center|right|justify)""", RegexOption.IGNORE_CASE)
-internal val STYLE_ALIGN = Regex("""\btext-align\s*:\s*(left|center|right|justify)""", RegexOption.IGNORE_CASE)
+internal val ALIGN_ATTR = Regex("""\balign\s*=\s*["']?(left|center|right|justify|start|end)""", RegexOption.IGNORE_CASE)
+internal val STYLE_ALIGN = Regex("""\btext-align\s*:\s*(left|center|right|justify|start|end)""", RegexOption.IGNORE_CASE)
+/** `<align center>` writes its alignment as a bare token, not `align="center"`. */
+internal val BARE_ALIGN_ATTR = Regex("""(?:^|\s)(left|center|right|justify|start|end)(?=\s|=|$)""", RegexOption.IGNORE_CASE)
 
 /** Tags that open and close a link, counted by the block walk. */
 internal val ANCHOR_OPEN_TAG = Regex("""<a\b[^>]*>""", RegexOption.IGNORE_CASE)

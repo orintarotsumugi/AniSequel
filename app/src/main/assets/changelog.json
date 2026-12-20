@@ -30,6 +30,10 @@
         {
           "title": "Profile avatars and banners stop reloading",
           "detail": "Profile header avatars and banners now draw their last successfully decoded painter on the first frame when a tab switch or lazy-list recycling recreates the header, instead of flashing the placeholder or fallback gradient and fading in again. Profile requests no longer use the global crossfade, the navigation avatar remembers its painter and shares the avatar disk key, and profiles without an uploaded banner fall back to their avatar cropped to the banner shape. Dantotsu's banner fallback and retained-artwork behavior are adapted with attribution in the files and third-party notices."
+        },
+        {
+          "title": "Centered Markdown, blank titles and Library cards stay correct",
+          "detail": "Markdown and converted HTML now honour Dantotsu-style `<align center>` and `<align right>` wrappers for headings, paragraphs and banners, bare align values parse correctly, tables pass alignment down to unannotated cells, and an explicit `align=\"left\"` inside `<center>` is no longer overwritten by its parent. Library title sorting keeps blank titles last in both directions, and the Library screen and poster card were split into smaller helpers without changing their behavior."
         }
       ]
     },

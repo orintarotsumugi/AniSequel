@@ -136,6 +136,15 @@ class NovaMarkdownAuditTest {
     }
 
     @Test
+    fun `an explicit left align inside a centre overrides the centre`() {
+        // The old second alignment pass only skipped non-Start blocks, so
+        // `align="left"` (Start) was re-stamped as Center by its parent.
+        val blocks = NovaMarkdown.parse("<center><p align=\"left\">x</p></center>")
+
+        assertEquals(NovaAlign.Start, blocks.single().align)
+    }
+
+    @Test
     fun `a centred section still centres everything inside it`() {
         val blocks = NovaMarkdown.parse("~~~\n# Title\n\n![a](https://x/a.png)\n~~~")
 

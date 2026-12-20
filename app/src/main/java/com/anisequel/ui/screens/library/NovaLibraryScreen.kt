@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MediaNode
@@ -87,9 +88,7 @@ fun NovaLibraryScreen(
 
     var choiceMade by rememberSaveable { mutableStateOf(false) }
     var type by rememberSaveable {
-        mutableStateOf(
-            if (remembered.type == LibraryType.MANGA) LibraryType.MANGA else LibraryType.ANIME
-        )
+        mutableStateOf(initialLibraryType(remembered.type))
     }
     var filter by rememberSaveable { mutableStateOf(remembered.filter ?: LibraryFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -110,21 +109,18 @@ fun NovaLibraryScreen(
     // has written a choice, later emissions are echoes of its own writes and
     // applying them would let a stale value overwrite a newer local one.
     LaunchedEffect(remembered.type, remembered.filter, remembered.sort, remembered.sortAscending) {
-        if (choiceMade) return@LaunchedEffect
-        remembered.type?.let { stored ->
-            val next = if (stored == LibraryType.MANGA) LibraryType.MANGA else LibraryType.ANIME
-            // A type can arrive from outside a tap - the dashboard's "Manga List"
-            // shortcut writes the preference before it navigates. That is still a
-            // switch between the halves, so it still starts at the top; the saved
-            // position belongs to the list that was on screen.
-            if (next != type) gridState.requestScrollToItem(0)
-            type = next
-        }
-        remembered.filter?.let { filter = it }
-        remembered.sort?.let { stored ->
-            sort = stored
-            sortAscending = remembered.sortAscending ?: false
-        }
+        applyRememberedLibrary(
+            remembered = remembered,
+            choiceMade = choiceMade,
+            currentType = type,
+            gridState = gridState,
+            onType = { type = it },
+            onFilter = { filter = it },
+            onSort = { nextSort, nextAscending ->
+                sort = nextSort
+                sortAscending = nextAscending
+            }
+        )
     }
 
     val isManga = type == LibraryType.MANGA
@@ -163,52 +159,69 @@ fun NovaLibraryScreen(
     LoadScopedList(type = type, onLoadManga = onLoadManga)
 
     val chooseType: (LibraryType) -> Unit = { chosen ->
-        if (chosen != type) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            choiceMade = true
-            type = chosen
-            // The new list starts at the top, and it is told so *here* rather
-            // than from an effect watching `type`. An effect runs after the frame
-            // that swapped the item set, so the grid laid the new list out at the
-            // old list's scroll index first and was then jumped - with a spring on
-            // every cell, so the page slid into place from positions it never
-            // belonged at. `requestScrollToItem` is applied by the next measure
-            // pass, which is the same one that lays the new list out, so that
-            // frame does not exist, and it cannot be cancelled the way a
-            // `scrollToItem` coroutine could be when the reader switches again.
-            gridState.requestScrollToItem(0)
-            query = ""
-            // A format/year filter chosen for anime would empty the manga half,
-            // and the switch would look broken rather than separated. The two
-            // lists are separate searches, so their filter drafts are too.
-            advancedFilters = LibraryAdvancedFilters()
-            filterOpen = false
-            scope.launch { remembered.preferences.setType(chosen.name) }
-        }
+        applyLibraryTypeChoice(
+            chosen = chosen,
+            type = type,
+            haptic = haptic,
+            onApplied = { chosenType ->
+                choiceMade = true
+                type = chosenType
+                // The new list starts at the top, and it is told so *here* rather
+                // than from an effect watching `type`. An effect runs after the frame
+                // that swapped the item set, so the grid laid the new list out at the
+                // old list's scroll index first and was then jumped - with a spring on
+                // every cell, so the page slid into place from positions it never
+                // belonged at. `requestScrollToItem` is applied by the next measure
+                // pass, which is the same one that lays the new list out, so that
+                // frame does not exist, and it cannot be cancelled the way a
+                // `scrollToItem` coroutine could be when the reader switches again.
+                gridState.requestScrollToItem(0)
+                query = ""
+                // A format/year filter chosen for anime would empty the manga half,
+                // and the switch would look broken rather than separated. The two
+                // lists are separate searches, so their filter drafts are too.
+                advancedFilters = LibraryAdvancedFilters()
+                filterOpen = false
+            },
+            onPersist = { chosenType ->
+                scope.launch { remembered.preferences.setType(chosenType.name) }
+            }
+        )
     }
 
     val chooseFilter: (LibraryFilter) -> Unit = { chosen ->
-        if (chosen != filter) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            choiceMade = true
-            filter = chosen
-            // The status Favourites pill already applies this membership test;
-            // keep the advanced duplicate off so the count and sheet agree.
-            if (chosen == LibraryFilter.FAVOURITES && advancedFilters.onlyFavourites) {
-                advancedFilters = advancedFilters.copy(onlyFavourites = false)
+        applyLibraryFilterChoice(
+            chosen = chosen,
+            filter = filter,
+            advancedFilters = advancedFilters,
+            onSelect = { chosenFilter, nextFilters ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                choiceMade = true
+                filter = chosenFilter
+                advancedFilters = nextFilters
+            },
+            onPersist = { chosenFilter ->
+                scope.launch { remembered.preferences.setFilter(chosenFilter.name) }
             }
-            scope.launch { remembered.preferences.setFilter(chosen.name) }
-        }
+        )
     }
 
     val chooseSort: (LibrarySort, Boolean) -> Unit = { nextSort, nextAscending ->
-        if (nextSort != sort || nextAscending != sortAscending) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            choiceMade = true
-            sort = nextSort
-            sortAscending = nextAscending
-            scope.launch { remembered.preferences.setSort(nextSort.name, nextAscending) }
-        }
+        applyLibrarySortChoice(
+            nextSort = nextSort,
+            nextAscending = nextAscending,
+            sort = sort,
+            sortAscending = sortAscending,
+            onApplied = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                choiceMade = true
+                sort = nextSort
+                sortAscending = nextAscending
+            },
+            onPersist = {
+                scope.launch { remembered.preferences.setSort(nextSort.name, nextAscending) }
+            }
+        )
     }
 
     Column(
@@ -290,11 +303,7 @@ fun NovaLibraryScreen(
             genres = availableGenres,
             statusFilter = filter,
             onApply = { nextFilters, nextSort, nextAscending ->
-                advancedFilters = if (filter == LibraryFilter.FAVOURITES) {
-                    nextFilters.copy(onlyFavourites = false)
-                } else {
-                    nextFilters
-                }
+                advancedFilters = mergeFilterSheetFilters(nextFilters, filter)
                 chooseSort(nextSort, nextAscending)
                 closeFilterSheet()
             },
@@ -302,6 +311,99 @@ fun NovaLibraryScreen(
         )
     }
 }
+
+private fun initialLibraryType(rememberedType: LibraryType?): LibraryType =
+    if (rememberedType == LibraryType.MANGA) LibraryType.MANGA else LibraryType.ANIME
+
+/**
+ * Applies a remembered selection arriving after the page is already up.
+ *
+ * Once the page has written a choice, later emissions are echoes of its own
+ * writes and must not overwrite a newer local value. A type can arrive from
+ * outside a tap - the dashboard's "Manga List" shortcut writes the preference
+ * before it navigates - so it still resets the scroll position.
+ */
+private fun applyRememberedLibrary(
+    remembered: RememberedLibraryView,
+    choiceMade: Boolean,
+    currentType: LibraryType,
+    gridState: LazyGridState,
+    onType: (LibraryType) -> Unit,
+    onFilter: (LibraryFilter) -> Unit,
+    onSort: (LibrarySort, Boolean) -> Unit
+) {
+    if (choiceMade) return
+    remembered.type?.let { stored ->
+        val next = initialLibraryType(stored)
+        // A type can arrive from outside a tap - the dashboard's "Manga List"
+        // shortcut writes the preference before it navigates. That is still a
+        // switch between the halves, so it still starts at the top; the saved
+        // position belongs to the list that was on screen.
+        if (next != currentType) gridState.requestScrollToItem(0)
+        onType(next)
+    }
+    remembered.filter?.let(onFilter)
+    remembered.sort?.let { stored ->
+        onSort(stored, remembered.sortAscending ?: false)
+    }
+}
+
+private fun applyLibraryTypeChoice(
+    chosen: LibraryType,
+    type: LibraryType,
+    haptic: HapticFeedback,
+    onApplied: (LibraryType) -> Unit,
+    onPersist: (LibraryType) -> Unit
+) {
+    if (chosen == type) return
+    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    onApplied(chosen)
+    onPersist(chosen)
+}
+
+private fun applyLibraryFilterChoice(
+    chosen: LibraryFilter,
+    filter: LibraryFilter,
+    advancedFilters: LibraryAdvancedFilters,
+    onSelect: (LibraryFilter, LibraryAdvancedFilters) -> Unit,
+    onPersist: (LibraryFilter) -> Unit
+) {
+    if (chosen == filter) return
+    // The status Favourites pill already applies this membership test;
+    // keep the advanced duplicate off so the count and sheet agree.
+    val adjustedFilters =
+        if (chosen == LibraryFilter.FAVOURITES && advancedFilters.onlyFavourites) {
+            advancedFilters.copy(onlyFavourites = false)
+        } else {
+            advancedFilters
+        }
+    onSelect(chosen, adjustedFilters)
+    onPersist(chosen)
+}
+
+private fun applyLibrarySortChoice(
+    nextSort: LibrarySort,
+    nextAscending: Boolean,
+    sort: LibrarySort,
+    sortAscending: Boolean,
+    onApplied: () -> Unit,
+    onPersist: () -> Unit
+) {
+    if (nextSort != sort || nextAscending != sortAscending) {
+        onApplied()
+        onPersist()
+    }
+}
+
+private fun mergeFilterSheetFilters(
+    nextFilters: LibraryAdvancedFilters,
+    statusFilter: LibraryFilter
+): LibraryAdvancedFilters =
+    if (statusFilter == LibraryFilter.FAVOURITES) {
+        nextFilters.copy(onlyFavourites = false)
+    } else {
+        nextFilters
+    }
 
 /**
  * Asks for the other list on a type switch.

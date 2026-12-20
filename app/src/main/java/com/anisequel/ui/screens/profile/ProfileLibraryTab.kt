@@ -271,10 +271,10 @@ private fun sortedTitlesBlanksLast(
     ascending: Boolean
 ): List<MediaListEntryItem> {
     val (named, blank) = entries.partition {
-        !it.media.title?.displayTitle.isNullOrBlank()
+        it.media.title?.bestTitleOrNull != null
     }
     val byTitle = compareBy<MediaListEntryItem> {
-        it.media.title?.displayTitle?.lowercase(Locale.ROOT).orEmpty()
+        it.media.title?.bestTitleOrNull?.lowercase(Locale.ROOT).orEmpty()
     }
     return named.sortedWith(if (ascending) byTitle else byTitle.reversed()) + blank
 }
