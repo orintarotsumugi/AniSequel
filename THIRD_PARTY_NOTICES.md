@@ -14,11 +14,15 @@ license applies to the project's own code.
 Upstream license:
 <https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md>
 
+Upstream references used for the adapted files include
+`LocalMediaUploader.kt`, `CommentsFragment.kt` and `AniMarkdown.kt` in
+Dantotsu's `app/src/main/java/ani/dantotsu/` tree.
+
 ### Adapted files and changes
 
 | File | Changes from Dantotsu |
 | --- | --- |
-| `app/src/main/java/com/anisequel/domain/usecase/MediaAttachment.kt` | Extracted image sniffing and attachment limits from `LocalMediaUploader` into a pure policy; raised the still-image limit to 60 MB while keeping the animated limit at 20 MB; added AVIF/BMP/APNG signatures, signature-specific length checks, `hevx`/`heif` HEIF brands, HEIC/HEIF recode rules, declared-type fallback and AniList embed/framing helpers. |
+| `app/src/main/java/com/anisequel/domain/usecase/MediaAttachment.kt` | Extracted image sniffing and attachment limits from `LocalMediaUploader` into a pure policy; raised the still-image limit to 60 MB while keeping the animated limit at 20 MB; added AVIF/BMP/APNG signatures, signature-specific length checks, `hevx`/`heif` HEIF brands, HEIC/HEIF recode rules, declared-type fallback and AniList embed/framing helpers. Adopted the `![image](url)` and `![gif](url)` markdown image shapes from `CommentsFragment.kt` for unsized embeds, while keeping `img<width>(url)` for sized embeds and recognising both spellings when restyling. |
 | `app/src/main/java/com/anisequel/data/repository/PickedImageReader.kt` | Split picked-file reading out of `LocalMediaUploader`; kept the `ContentResolver` lookup and capped streaming copy; kept `ImageDecoder` HEIC/HEIF-to-JPEG recoding; added declared HEIC/HEIF fallback and checked the recoded JPEG against `MediaAttachment` policy. |
 | `app/src/main/java/com/anisequel/data/network/ImageUploader.kt` | Split the upload chain out of `LocalMediaUploader` into an injectable `ImageUploader`; moved host calls and picked-image reading to separate files; made the host list, clock and cooldown injectable for tests; retained the catbox → imgbb → pomf order and per-host cooldown. |
 | `app/src/main/java/com/anisequel/data/network/CatboxApi.kt` | Extracted `uploadToCatbox` into an `ImageHost` with an injectable `OkHttpClient`; kept the multipart fields and exact `files.catbox.moe` HTTPS result check; added cancellation-safe callbacks and expanded reader-facing failure handling. |

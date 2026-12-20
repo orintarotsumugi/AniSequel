@@ -34,6 +34,22 @@ class NovaMarkdownMediaTest {
     }
 
     @Test
+    fun `Dantotsu style uploaded image and gif markdown parse as images`() {
+        val photo = NovaMarkdown.parse("![image](https://i.ibb.co/x/a.png)")
+            .single() as NovaBlock.Image
+        val gif = NovaMarkdown.parse("![gif](https://files.catbox.moe/9k2p1f.gif)")
+            .single() as NovaBlock.Image
+
+        assertEquals("image", photo.alt)
+        assertEquals("https://i.ibb.co/x/a.png", photo.url)
+        assertEquals("gif", gif.alt)
+        assertEquals("https://files.catbox.moe/9k2p1f.gif", gif.url)
+        val spoilered = NovaMarkdown.parse("~!![image](https://i.ibb.co/x/a.png)!~")
+            .single() as NovaBlock.Spoiler
+        assertTrue(spoilered.blocks.containsNovaImage())
+    }
+
+    @Test
     fun `an anilist sized image keeps its width`() {
         val fixed = NovaMarkdown.parse("img220(https://x/a.png)").single() as NovaBlock.Image
         val percent = NovaMarkdown.parse("img100%(https://x/a.png)").single() as NovaBlock.Image

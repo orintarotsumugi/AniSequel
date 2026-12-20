@@ -169,14 +169,38 @@ class MediaAttachmentTest {
 
     @Test
     fun `an embed carries the width the reader chose, and nothing else`() {
-        assertEquals("img(https://x/a.gif)", MediaAttachment.embedMarkdown("https://x/a.gif"))
+        // Original has no width, so it uses Dantotsu's markdown image spelling.
+        assertEquals("![image](https://x/a.gif)", MediaAttachment.embedMarkdown("https://x/a.gif"))
+        // A chosen width has to use AniList's img<width> tag: markdown has no width.
         assertEquals("img220(https://x/a.gif)", MediaAttachment.embedMarkdown("https://x/a.gif", "220"))
         assertEquals("img100%(https://x/a.gif)", MediaAttachment.embedMarkdown("https://x/a.gif", "100%"))
         // A width the parser would not read back is dropped rather than written:
         // `imgwibble(url)` is not an image, it is a line of text in somebody's
         // comment, and the author sees it only after posting.
-        assertEquals("img(https://x/a.gif)", MediaAttachment.embedMarkdown("https://x/a.gif", "wibble"))
-        assertEquals("img(https://x/a.gif)", MediaAttachment.embedMarkdown("https://x/a.gif", "-20"))
+        assertEquals("![image](https://x/a.gif)", MediaAttachment.embedMarkdown("https://x/a.gif", "wibble"))
+        assertEquals("![image](https://x/a.gif)", MediaAttachment.embedMarkdown("https://x/a.gif", "-20"))
+    }
+
+    @Test
+    fun `a picked GIF uses Dantotsu's gif label when it is unsized`() {
+        assertEquals(
+            "![gif](https://x/a.gif)",
+            MediaAttachment.embedMarkdown("https://x/a.gif", alt = "gif")
+        )
+        assertEquals(
+            "~~~\n![gif](https://x/a.gif)\n~~~",
+            MediaAttachment.embedMarkdown(
+                "https://x/a.gif",
+                framing = MediaAttachment.EmbedFraming.Centred,
+                alt = "gif"
+            )
+        )
+        // The gif label travels only on the markdown form; a sized embed keeps the
+        // site's tag, which has no alt slot.
+        assertEquals(
+            "img220(https://x/a.gif)",
+            MediaAttachment.embedMarkdown("https://x/a.gif", "220", alt = "gif")
+        )
     }
 
     /**
@@ -203,7 +227,7 @@ class MediaAttachmentTest {
         )
         assertEquals(
             "the block spoiler is matched whole-line, so it stays on one line",
-            "~!img(https://x/a.gif)!~",
+            "~!![image](https://x/a.gif)!~",
             MediaAttachment.embedMarkdown(
                 "https://x/a.gif", null, MediaAttachment.EmbedFraming.Spoiler
             )
@@ -226,9 +250,9 @@ class MediaAttachmentTest {
     }
 
     @Test
-    fun `an embed is the site tag on one line`() {
+    fun `an unsized embed uses Dantotsu's markdown image spelling`() {
         assertEquals(
-            "img(https://files.catbox.moe/9k2p1f.gif)",
+            "![image](https://files.catbox.moe/9k2p1f.gif)",
             MediaAttachment.embedMarkdown("https://files.catbox.moe/9k2p1f.gif")
         )
     }

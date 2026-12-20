@@ -12,7 +12,9 @@
  * MB while keeping the animated limit at 20 MB; added AVIF/BMP/APNG
  * signatures, signature-specific length checks, hevx/heif HEIF brands,
  * HEIC/HEIF recode rules, declared-type fallback and AniList embed/framing
- * helpers.
+ * helpers; adopted CommentsFragment.kt's `![image](url)` and `![gif](url)`
+ * markdown image spelling for unsized embeds while keeping `img<width>(url)`
+ * where a width has to be carried.
  */
 
 package com.anisequel.domain.usecase
@@ -145,15 +147,6 @@ object MediaAttachment {
     }
 
     /**
-     * The AniList markup for an uploaded image.
-     *
-     * `img(url)` is the site's own tag rather than markdown's `![](url)`: it is
-     * what AniList's editor writes, what its renderer documents, and it is the
-     * form that carries a width when one is wanted. It is also a *block* - the
-     * parser matches it only when it is the whole line - which is why inserts go
-     * through `insertBlock` rather than being dropped into a sentence.
-     */
-    /**
      * How the embed sits in the comment: on its own, inside a centred span, or
      * behind a spoiler's lid.
      *
@@ -164,13 +157,32 @@ object MediaAttachment {
      */
     enum class EmbedFraming { Plain, Centred, Spoiler }
 
+    /**
+     * The markup for an uploaded image or chosen GIF.
+     *
+     * An unsized embed uses the Markdown image spelling Dantotsu's comment
+     * composer writes: `![image](url)` for an uploaded photo and `![gif](url)`
+     * for a picked GIF. That is what Dantotsu's comments store, and AniList's
+     * renderer reads it back as an image.
+     *
+     * A chosen width still uses AniList's `img220(url)` / `img100%(url)` tag,
+     * because Markdown has no width attribute and the site's own editable width
+     * syntax lives in that tag. Invalid widths are dropped rather than written:
+     * `imgwibble(url)` is prose, not an image.
+     */
     fun embedMarkdown(
         url: String,
         width: String? = null,
-        framing: EmbedFraming = EmbedFraming.Plain
+        framing: EmbedFraming = EmbedFraming.Plain,
+        alt: String = "image"
     ): String {
         val suffix = width?.takeIf { WIDTH_PATTERNS.any { pattern -> pattern.matches(it) } }
-        val image = if (suffix == null) "img($url)" else "img$suffix($url)"
+        val image = if (suffix == null) {
+            val label = alt.trim().ifEmpty { "image" }
+            "![$label]($url)"
+        } else {
+            "img$suffix($url)"
+        }
         return when (framing) {
             EmbedFraming.Plain -> image
             // The centred span is a block of its own, fences on lines of their own:
@@ -199,8 +211,11 @@ object MediaAttachment {
      * with the URL inside it, and a full parse of a draft being typed would either
      * disagree with the caret or throw away text the reader wrote by hand.
      *
-     * Null when the URL is not embedded - a bare link, or a URL inside a link's
-     * label, carries no `img(...)` token - and the caller leaves the draft alone.
+     * Null when the URL is not embedded - a bare address, or a URL inside a link
+     * such as `[title](url)`, carries no image token - and the caller leaves the
+     * draft alone. Both spellings this app writes are recognised: Dantotsu's
+     * Markdown image `![image](url)` / `![gif](url)` and AniList's sized
+     * `img220(url)` tag, including the centred and spoiler wrappers around them.
      *
      * Every occurrence is tried, not just the first: a draft can mention the address
      * before embedding it ("the file is at $url", then `img220(url)`), and stopping
@@ -216,41 +231,63 @@ object MediaAttachment {
             val open = urlAt - 1
             if (open >= 0 && text[open] == '(') {
                 val close = text.indexOf(')', urlAt + url.length)
-                if (close >= 0) {
-                    // The token before the parenthesis: `img`, digits, and the `%` of
-                    // a percent width. Walking back stops at anything else, so a URL
-                    // inside ordinary parentheses cannot be mistaken for an embed.
-                    var tokenStart = open
-                    while (tokenStart > 0 &&
-                        (text[tokenStart - 1].isLetterOrDigit() || text[tokenStart - 1] == '%')
+                val tokenStart = embedTokenStartAt(text, open)
+                if (close >= 0 && tokenStart != null) {
+                    var start = tokenStart
+                    var end = close + 1
+                    // Each wrapper is a pair of different strings, so each side is
+                    // checked at its own index rather than with one constant on
+                    // both ends.
+                    if (text.startsWithAt(SPOILER_OPEN, start - SPOILER_OPEN.length) &&
+                        text.startsWith(SPOILER_CLOSE, end)
                     ) {
-                        tokenStart--
+                        start -= SPOILER_OPEN.length
+                        end += SPOILER_CLOSE.length
+                    } else if (text.startsWithAt(CENTRE_OPEN, start - CENTRE_OPEN.length) &&
+                        text.startsWith(CENTRE_CLOSE, end)
+                    ) {
+                        start -= CENTRE_OPEN.length
+                        end += CENTRE_CLOSE.length
                     }
-                    if (EMBED_TOKEN.matches(text.substring(tokenStart, open))) {
-                        var start = tokenStart
-                        var end = close + 1
-                        // Each wrapper is a pair of different strings, so each side is
-                        // checked at its own index rather than with one constant on
-                        // both ends.
-                        if (text.startsWithAt(SPOILER_OPEN, start - SPOILER_OPEN.length) &&
-                            text.startsWith(SPOILER_CLOSE, end)
-                        ) {
-                            start -= SPOILER_OPEN.length
-                            end += SPOILER_CLOSE.length
-                        } else if (text.startsWithAt(CENTRE_OPEN, start - CENTRE_OPEN.length) &&
-                            text.startsWith(CENTRE_CLOSE, end)
-                        ) {
-                            start -= CENTRE_OPEN.length
-                            end += CENTRE_CLOSE.length
-                        }
-                        return start to end
-                    }
+                    return start to end
                 }
             }
             // Move past this occurrence only. Giving up here is what let a bare URL
             // earlier in the draft hide the embed written after it.
             searchFrom = urlAt + 1
         }
+    }
+
+    /**
+     * The first character of the image token whose `(` sits at [open], or null.
+     *
+     * Covers both spellings the composer can have written: `img(url)` /
+     * `img220(url)` (walking back over the token and optional percent width), and
+     * Markdown `![image](url)` / `![gif](url)`. The link shape `[title](url)` has
+     * no `!` before its bracket, and the first `]` after the image's `![` has to
+     * be the one at [open] - so a URL in a later ordinary link is not mistaken for
+     * an embed just because an image appeared earlier in the draft.
+     */
+    private fun embedTokenStartAt(text: String, open: Int): Int? {
+        // AniList tag: the token before the parenthesis is `img`, digits, and the
+        // `%` of a percent width. Walking back stops at anything else, so a URL
+        // inside ordinary parentheses cannot be mistaken for an embed.
+        var tokenStart = open
+        while (tokenStart > 0 &&
+            (text[tokenStart - 1].isLetterOrDigit() || text[tokenStart - 1] == '%')
+        ) {
+            tokenStart--
+        }
+        if (EMBED_TOKEN.matches(text.substring(tokenStart, open))) return tokenStart
+
+        // Markdown image: `![alt](url)`. The bracket immediately before `(` must
+        // close the alt text opened by `![` on the same line.
+        if (open <= 1 || text[open - 1] != ']') return null
+        val imageStart = text.lastIndexOf("![", open - 1)
+        if (imageStart < 0) return null
+        if (text.indexOf(']', imageStart + 2) != open - 1) return null
+        if (text.indexOf('\n', imageStart + 2).let { it in (imageStart + 2) until open }) return null
+        return imageStart
     }
 
     /** [prefix] at [index], tolerating the negative index a wrapper at the very start of a draft produces. */
