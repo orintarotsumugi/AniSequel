@@ -34,7 +34,7 @@ class MarkdownImagePlaceholderTest {
     fun `a block image waits on a picture-shaped plate`() {
         assertTrue(
             "the loading slot must know whether the picture fills its block",
-            media.contains("NovaImagePending(fillsBox = fillsBox)")
+            media.contains("NovaImagePending(fillsBox = fillsBox")
         )
         assertTrue(
             "a block image's placeholder must be the shared skeleton, not a dot",

@@ -183,6 +183,24 @@ class NovaMarkdownParserTest {
         assertEquals(NovaAlign.Center, blocks.single().align)
     }
 
+    @Test
+    fun `dantotsu align center wrapper centres its blocks`() {
+        val single = NovaMarkdown.parse("<align center>centred</align>")
+        assertEquals(NovaAlign.Center, single.single().align)
+
+        val multi = NovaMarkdown.parse(
+            "<align center>\n## Title\n\n![a](https://x/a.png)\n</align>"
+        )
+        assertEquals(2, multi.size)
+        assertTrue(multi.all { it.align == NovaAlign.Center })
+    }
+
+    @Test
+    fun `dantotsu align right wrapper keeps its alignment`() {
+        val paragraph = NovaMarkdown.parse("<align right>right</align>").single()
+        assertEquals(NovaAlign.End, paragraph.align)
+    }
+
     // ---- inline ----------------------------------------------------------------
 
     @Test

@@ -2,9 +2,11 @@ package com.anisequel.ui.screens.library
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,6 +44,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,6 +83,7 @@ internal fun NovaLibraryHeader(
     /** Whether the anime half is still on the wire - the counts say nothing yet. */
     isLoadingAnime: Boolean,
     activeFilterCount: Int,
+    scopedError: String? = null,
     onSearchOpenChange: (Boolean) -> Unit,
     onOpenFilters: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -115,7 +121,8 @@ internal fun NovaLibraryHeader(
                                 isManga = isManga,
                                 isLoadingManga = isLoadingManga,
                                 isLoadingAnime = isLoadingAnime
-                            )
+                            ),
+                            error = scopedError
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -145,7 +152,7 @@ internal fun NovaLibraryHeader(
                 ) {
                     Icon(
                         imageVector = AppVectorIcons.Search,
-                        contentDescription = "Search this list",
+                        contentDescription = if (searchOpen) "Close search" else "Search this list",
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -158,11 +165,22 @@ internal fun NovaLibraryHeader(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
+                            .background(
+                                if (activeFilterCount > 0) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    Color.Transparent
+                                }
+                            )
                             .testTag("nova_library_filter_toggle")
                     ) {
                         Icon(
                             imageVector = AppVectorIcons.Filter,
-                            contentDescription = "Filter and sort this list",
+                            contentDescription = if (activeFilterCount > 0) {
+                                "Filter and sort this list, $activeFilterCount active"
+                            } else {
+                                "Filter and sort this list"
+                            },
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -201,15 +219,22 @@ internal fun NovaLibraryHeader(
     }
 }
 
-private fun librarySubtitle(size: Int, username: String?, loading: Boolean): String = buildString {
+private fun librarySubtitle(
+    size: Int,
+    username: String?,
+    loading: Boolean,
+    error: String?
+): String = buildString {
     // "0 titles" is the one thing this line must never say while a fetch is in
-    // flight: the count has not been read yet, so zero is not an answer, it is the
-    // absence of one. It said exactly that for the length of every cold start.
-    if (loading) {
-        append("Loading your list")
-    } else {
-        append(size)
-        append(if (size == 1) " title" else " titles")
+    // flight, and it is just as false after a failed fetch. Failure is an answer
+    // about the request, not a count of the list.
+    when {
+        loading -> append("Loading your list")
+        error != null && size == 0 -> append("Couldn't load this list")
+        else -> {
+            append(size)
+            append(if (size == 1) " title" else " titles")
+        }
     }
     username?.takeIf { it.isNotBlank() }?.let {
         append(" · @")
@@ -258,7 +283,7 @@ internal fun NovaLibraryTools(
         verticalAlignment = Alignment.CenterVertically
     ) {
         ExpressiveStateChip(
-            label = sortLabel(sort, active = true, ascending = sortAscending),
+            label = sortLabel(sort, ascending = sortAscending),
             selected = true,
             onClick = onOpenFilters,
             minTouchTargetHeight = 36.dp,
@@ -275,18 +300,33 @@ internal fun NovaLibraryTools(
         }
     }
 
+    // `libraryCounts` omits empty buckets on purpose, so a known count map is
+    // not a reason to draw every status as (0). Keep All, the active status (so
+    // the reader can leave it) and only buckets that actually exist; while the
+    // scope is still downloading all options stay reachable with an unknown dash.
+    val options = remember(counts, countsKnown, filter) {
+        if (!countsKnown) {
+            LibraryFilter.entries
+        } else {
+            LibraryFilter.entries.filter { option ->
+                option == LibraryFilter.ALL ||
+                    option == filter ||
+                    counts.containsKey(option)
+            }
+        }
+    }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         items(
-            items = LibraryFilter.entries,
+            items = options,
             key = { it.name },
             contentType = { "filter" }
         ) { option ->
             NovaFilterPill(
                 label = option.labelFor(isManga),
-                count = counts[option] ?: 0,
+                count = counts[option],
                 countKnown = countsKnown,
                 selected = option == filter,
                 onClick = { onChooseFilter(option) },
@@ -298,10 +338,9 @@ internal fun NovaLibraryTools(
 
 private fun sortLabel(
     option: LibrarySort,
-    active: Boolean,
     ascending: Boolean
 ): String = when {
-    !option.isDirectional || !active -> "Sort · ${option.label}"
+    !option.isDirectional -> "Sort · ${option.label}"
     ascending -> "Sort · ${option.label} ↑"
     else -> "Sort · ${option.label} ↓"
 }
@@ -369,7 +408,10 @@ private fun NovaTypeSwitch(
                     // icon and label together are only about 20dp. The selected
                     // flag is what makes the role a fact rather than a label:
                     // TalkBack announces "selected" for the active half.
-                    .semantics { this.selected = option == type }
+                    .semantics {
+                        this.selected = option == type
+                        if (loading) stateDescription = "Loading"
+                    }
                     .clickable(role = Role.RadioButton) { onSelect(option) }
                     .padding(vertical = 8.dp)
                     .testTag("nova_library_type_${option.name.lowercase(java.util.Locale.ROOT)}"),
@@ -388,12 +430,10 @@ private fun NovaTypeSwitch(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = when {
-                        option == LibraryType.MANGA && isLoadingManga && selected -> "Loading"
-                        option == LibraryType.MANGA && isLoadingManga -> "Manga"
-                        option == LibraryType.MANGA -> "Manga"
-                        else -> "Anime"
-                    },
+                    // The label stays the type's name while the half downloads;
+                    // loading is announced through stateDescription and the hidden
+                    // count badge instead of renaming the control to "Loading".
+                    text = if (option == LibraryType.MANGA) "Manga" else "Anime",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = content,
@@ -426,21 +466,30 @@ private fun TypeCountBadge(
     selected: Boolean,
     content: Color
 ) {
-    if (!visible) return
-    Spacer(modifier = Modifier.width(6.dp))
-    Box(
-        modifier = Modifier
-            .clip(ExpressiveShapes.pill)
-            .background(content.copy(alpha = if (selected) 0.18f else 0.10f))
-            .padding(horizontal = 7.dp, vertical = 2.dp)
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(ExpressiveMotion.FastEffects) +
+            expandHorizontally(ExpressiveMotion.FastSpatialSize),
+        exit = fadeOut(ExpressiveMotion.FastEffects) +
+            shrinkHorizontally(ExpressiveMotion.FastSpatialSize)
     ) {
-        Text(
-            text = count.toString(),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = content,
-            maxLines = 1
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .clip(ExpressiveShapes.pill)
+                    .background(content.copy(alpha = if (selected) 0.18f else 0.10f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = content,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
@@ -461,7 +510,7 @@ internal fun scopedLibraryLoading(
 @Composable
 private fun NovaFilterPill(
     label: String,
-    count: Int,
+    count: Int?,
     countKnown: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -493,11 +542,14 @@ private fun NovaFilterPill(
             .background(container)
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = ripple(),
                 role = Role.RadioButton,
                 onClick = onClick
             )
-            .semantics { this.selected = selected }
+            .semantics {
+                this.selected = selected
+                role = Role.RadioButton
+            }
             .padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -528,10 +580,13 @@ private fun NovaFilterPill(
             Text(
                 // An em dash, not a zero: every pill reading (0) over a list that
                 // had not arrived yet was the app claiming to have counted a
-                // library it was still downloading. The dash says "not yet" and
-                // stays a dash for nothing else, because a known count is always
-                // a number.
-                text = if (countKnown) count.toString() else "–",
+                // library it was still downloading. A known missing bucket is a
+                // real zero; an unknown count stays a dash.
+                text = when {
+                    !countKnown -> "–"
+                    count == null -> "0"
+                    else -> count.toString()
+                },
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = content,

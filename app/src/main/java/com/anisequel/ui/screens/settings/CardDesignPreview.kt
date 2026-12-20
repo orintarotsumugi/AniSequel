@@ -473,7 +473,6 @@ private fun PreviewListShape(
             shown.forEach { entry ->
                 NovaLibraryRow(
                     entry = entry,
-                    isManga = false,
                     onClick = null
                 )
             }

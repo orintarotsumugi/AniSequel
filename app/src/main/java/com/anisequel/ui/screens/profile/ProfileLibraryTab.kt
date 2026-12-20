@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -51,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,9 +67,12 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.matchesTitleQuery
 import com.anisequel.data.model.namespaceKey
+import com.anisequel.domain.library.releaseYearOf as sharedReleaseYearOf
 import com.anisequel.domain.list.ListStatusOption
 import com.anisequel.domain.list.ListStatuses
 import com.anisequel.domain.ui.LibraryViewMode
+import com.anisequel.ui.screens.library.groupLibraryByStatus
+import com.anisequel.ui.screens.library.unclassifiedLibraryEntries
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.LocalMediaCardStyle
 import com.anisequel.ui.components.cards.ListOwner
@@ -224,7 +230,7 @@ internal fun sortLibrary(
             // the label says so - there is no date on an entry to reorder by,
             // so reversing it would only swap two status groups for two others.
             return entries
-        LibrarySort.TITLE -> compareBy { it.media.title?.displayTitle?.lowercase(Locale.ROOT) ?: "" }
+        LibrarySort.TITLE -> return sortedTitlesBlanksLast(entries, ascending)
         LibrarySort.SCORE -> return rankedBlanksLast(entries, { it.media.averageScore }, ascending)
         LibrarySort.RELEASE_YEAR -> return rankedBlanksLast(entries, ::releaseYearOf, ascending)
         LibrarySort.UPDATED_AT -> return rankedBlanksLast(entries, { it.updatedAt }, ascending)
@@ -259,17 +265,27 @@ private fun rankedBlanksLast(
     return rankable.sortedWith(if (ascending) byValue else byValue.reversed()) + blank
 }
 
+/** Alphabetical titles, with untitled/blank entries at the bottom in both directions. */
+private fun sortedTitlesBlanksLast(
+    entries: List<MediaListEntryItem>,
+    ascending: Boolean
+): List<MediaListEntryItem> {
+    val (named, blank) = entries.partition {
+        it.media.title?.bestTitleOrNull != null
+    }
+    val byTitle = compareBy<MediaListEntryItem> {
+        it.media.title?.bestTitleOrNull?.lowercase(Locale.ROOT).orEmpty()
+    }
+    return named.sortedWith(if (ascending) byTitle else byTitle.reversed()) + blank
+}
+
 /**
  * The year a title first aired or was first published.
  *
- * `seasonYear` first because AniList populates it more reliably than
- * `startDate`, which is frequently partial - a year with no month, or a month
- * with no year. Falling back rather than preferring the other way round means a
- * dated title wins even when its second source is absent.
+ * Delegates to the shared release-year helper so the Library's advanced year
+ * filter, its year picker and this sort cannot disagree about an entry.
  */
-internal fun releaseYearOf(entry: MediaListEntryItem): Int? =
-    entry.media.seasonYear
-        ?: entry.media.startDate?.year?.takeIf { it > 0 }
+internal fun releaseYearOf(entry: MediaListEntryItem): Int? = sharedReleaseYearOf(entry)
 
 /**
  * The list buckets the Library can be narrowed to.
@@ -699,7 +715,7 @@ fun ProfileLibraryTab(
     // nothing on a profile's list. The grouping is the same status order the
     // Library uses, computed once per filtered list.
     val viewMode = LocalLibraryViewMode.current
-    val grouped = remember(visible) { groupedLibraryEntries(visible) }
+    val grouped = remember(visible) { groupLibraryByStatus(visible) }
     val unclassified = remember(visible) { unclassifiedLibraryEntries(visible) }
     // Mosaic's wide cells, by key rather than by index: the span lambda and the cell
     // both need the answer, and looking it up with `indexOf` walked the list once per
@@ -760,7 +776,16 @@ fun ProfileLibraryTab(
     // Not sized by the card design: the view mode owns the grid on a profile for
     // the same reason it does on the Library, and a card size that changed it would
     // be the card design overriding the view the reader picked.
-    val columns = libraryColumns(mode = viewMode, width = maxWidth)
+    // The grid's own side inset, not a guessed 32dp: the Library page sits on
+    // the page padding while this grid's caller decides its insets.
+    val layoutDirection = LocalLayoutDirection.current
+    val horizontalPadding = contentPadding.calculateStartPadding(layoutDirection) +
+        contentPadding.calculateEndPadding(layoutDirection)
+    val columns = libraryColumns(
+        mode = viewMode,
+        width = maxWidth,
+        horizontalPadding = horizontalPadding
+    )
     // A fresh lazy layout per media type, for the reason `NovaLibraryGrid` records
     // beside the same block: the lazy layout keeps per-key animation and
     // measurement state, and a type switch removes every key it was about. One
@@ -870,19 +895,6 @@ private fun scopedLibraryError(
     type == LibraryType.ALL -> libraryError ?: mangaError
     else -> libraryError
 }
-
-private fun groupedLibraryEntries(
-    visible: List<MediaListEntryItem>
-): List<Pair<ListStatusOption, List<MediaListEntryItem>>> =
-    ListStatuses.options.mapNotNull { option ->
-        val entries = visible.filter {
-            ListStatuses.normalize(it.status) == option.apiValue
-        }
-        if (entries.isEmpty()) null else option to entries
-    }
-
-private fun unclassifiedLibraryEntries(visible: List<MediaListEntryItem>): List<MediaListEntryItem> =
-    visible.filter { ListStatuses.normalize(it.status) == null }
 
 private fun mosaicHeroKeys(
     visible: List<MediaListEntryItem>,
@@ -1018,7 +1030,8 @@ private fun LazyGridScope.libraryContentItems(
                     ) {
                         LibraryGroupHeading(
                             label = option.labelFor(type == LibraryType.MANGA),
-                            count = entries.size
+                            count = entries.size,
+                            modifier = animateLibraryItem()
                         )
                     }
                     items(
@@ -1041,7 +1054,11 @@ private fun LazyGridScope.libraryContentItems(
                         key = "library_group_other",
                         contentType = "header"
                     ) {
-                        LibraryGroupHeading(label = "Other", count = unclassified.size)
+                        LibraryGroupHeading(
+                            label = "Other",
+                            count = unclassified.size,
+                            modifier = animateLibraryItem()
+                        )
                     }
                     items(
                         items = unclassified,
@@ -1071,7 +1088,8 @@ private fun LazyGridScope.libraryContentItems(
                     ) {
                         LibraryGroupHeading(
                             label = option.labelFor(type == LibraryType.MANGA),
-                            count = entries.size
+                            count = entries.size,
+                            modifier = animateLibraryItem()
                         )
                     }
                     items(
@@ -1099,7 +1117,11 @@ private fun LazyGridScope.libraryContentItems(
                         key = "library_group_covers_other",
                         contentType = "header"
                     ) {
-                        LibraryGroupHeading(label = "Other", count = unclassified.size)
+                        LibraryGroupHeading(
+                            label = "Other",
+                            count = unclassified.size,
+                            modifier = animateLibraryItem()
+                        )
                     }
                     items(
                         items = unclassified,

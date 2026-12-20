@@ -31,6 +31,51 @@ val LocalNovaMediaCovers = staticCompositionLocalOf<NovaMediaCoverLoader?> { nul
 val LocalNovaEntityPreviews = staticCompositionLocalOf<NovaEntityPreviewLoader?> { null }
 
 /**
+ * Process-wide memory for the preview cards that AniList links resolve to.
+ *
+ * A comment row or a bio in a `LazyColumn` loses its `remember`ed maps when it
+ * scrolls out; scrolling back used to start empty and re-issue the batched cover
+ * lookups for the same links. Keeping the answers in a bounded, access-ordered
+ * map means a reloaded comment draws its poster immediately and only asks for
+ * keys that are genuinely new. These are AniList cover URLs, not GIF-provider
+ * media, so process memory is the same policy the cover loader already uses.
+ */
+internal object NovaCoverMemory {
+    private const val MAX_COVERS = 512
+    private const val MAX_PREVIEWS = 512
+    private val covers = boundedMap<MediaCoverKey, MediaCover>(MAX_COVERS)
+    private val previews = boundedMap<EntityPreviewKey, EntityPreview>(MAX_PREVIEWS)
+
+    @Synchronized
+    fun mediaCover(key: MediaCoverKey): MediaCover? = covers[key]
+
+    @Synchronized
+    fun putMediaCovers(values: Map<MediaCoverKey, MediaCover>) {
+        covers.putAll(values)
+    }
+
+    @Synchronized
+    fun entityPreview(key: EntityPreviewKey): EntityPreview? = previews[key]
+
+    @Synchronized
+    fun putEntityPreviews(values: Map<EntityPreviewKey, EntityPreview>) {
+        previews.putAll(values)
+    }
+
+    @Synchronized
+    fun clear() {
+        covers.clear()
+        previews.clear()
+    }
+
+    private fun <K, V> boundedMap(maxEntries: Int): LinkedHashMap<K, V> =
+        object : LinkedHashMap<K, V>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean =
+                size > maxEntries
+        }
+}
+
+/**
  * Provides both preview loaders for every NovaMarkdown surface inside [content].
  *
  * The two are provided together because they decorate the same card list. A host
@@ -82,15 +127,28 @@ internal fun rememberNovaEntityPreviews(
 ): Map<EntityPreviewKey, EntityPreview> {
     val keys = remember(blocks) { novaEntityPreviewKeysIn(blocks) }
     var previews by remember(loader) {
-        mutableStateOf<Map<EntityPreviewKey, EntityPreview>>(emptyMap())
+        mutableStateOf(
+            keys.mapNotNull { key ->
+                NovaCoverMemory.entityPreview(key)?.let { key to it }
+            }.toMap()
+        )
     }
     LaunchedEffect(keys, loader) {
         if (keys.isEmpty() || loader == null) return@LaunchedEffect
-        val missing = keys.filterNot { previews.containsKey(it) }
+        val known = keys.mapNotNull { key ->
+            (previews[key] ?: NovaCoverMemory.entityPreview(key))?.let { key to it }
+        }.toMap()
+        val missing = keys.filterNot { known.containsKey(it) }
         if (missing.isEmpty()) return@LaunchedEffect
-        previews = previews + loader.load(missing)
+        val loaded = loader.load(missing)
+        NovaCoverMemory.putEntityPreviews(loaded)
+        previews = previews + loaded
     }
-    return previews
+    return remember(previews, keys) {
+        keys.mapNotNull { key ->
+            (previews[key] ?: NovaCoverMemory.entityPreview(key))?.let { key to it }
+        }.toMap()
+    }
 }
 
 /**
@@ -111,13 +169,27 @@ fun NovaMarkdownWithCovers(
 ) {
     val keys = remember(blocks) { novaMediaCoverKeysIn(blocks) }
     var covers by remember(loader) {
-        mutableStateOf<Map<MediaCoverKey, MediaCover>>(emptyMap())
+        mutableStateOf(
+            keys.mapNotNull { key ->
+                NovaCoverMemory.mediaCover(key)?.let { key to it }
+            }.toMap()
+        )
     }
     LaunchedEffect(keys, loader) {
         if (keys.isEmpty() || loader == null) return@LaunchedEffect
-        val missing = keys.filterNot { covers.containsKey(it) }
+        val known = keys.mapNotNull { key ->
+            (covers[key] ?: NovaCoverMemory.mediaCover(key))?.let { key to it }
+        }.toMap()
+        val missing = keys.filterNot { known.containsKey(it) }
         if (missing.isEmpty()) return@LaunchedEffect
-        covers = covers + loader.load(missing)
+        val loaded = loader.load(missing)
+        NovaCoverMemory.putMediaCovers(loaded)
+        covers = covers + loaded
+    }
+    val resolvedCovers = remember(covers, keys) {
+        keys.mapNotNull { key ->
+            (covers[key] ?: NovaCoverMemory.mediaCover(key))?.let { key to it }
+        }.toMap()
     }
 
     val configuration = LocalConfiguration.current
@@ -130,7 +202,7 @@ fun NovaMarkdownWithCovers(
         blocks = blocks,
         modifier = modifier,
         maxLines = maxLines,
-        mediaCovers = covers,
+        mediaCovers = resolvedCovers,
         onOverflowChange = onOverflowChange,
         maxImageHeightDp = maxImageHeightDp
     )
