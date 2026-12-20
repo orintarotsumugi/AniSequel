@@ -75,6 +75,14 @@ class GifProviderMediaPolicyTest {
             "a still is never an attachment embed",
             isGifProviderMediaUrl(GifProvider.SAFEBOORU, "https://safebooru.org/thumbnails/1/a.jpg")
         )
+        assertFalse(
+            "a KLIPY still is never an attachment embed either",
+            isGifProviderMediaUrl(GifProvider.KLIPY, "https://static.klipy.com/a.jpg")
+        )
+        assertTrue(
+            "a KLIPY still is still provider media for the cache policy",
+            isAnyGifProviderMediaUrl("https://static.klipy.com/a.jpg")
+        )
         assertTrue(
             "a still is allowed only as a Safebooru grid preview",
             isGifProviderMediaUrl(

@@ -1,3 +1,18 @@
+/*
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: split KLIPY host/API validation out of the shared
+ * policy; retained the documented static hosts and HTTPS-only checks; added
+ * redirect refusal, credential-safe diagnostics, typed failures and animated-
+ * only media paths.
+ */
+
 package com.anisequel.data.network
 
 import java.util.Locale
@@ -40,7 +55,12 @@ internal fun isKlipyMediaUrl(url: String): Boolean {
     if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return false
     if (parsed.encodedPath.isEmpty() || parsed.encodedPath == "/") return false
     val host = parsed.host.lowercase(Locale.ROOT)
-    return host in KLIPY_MEDIA_HOSTS
+    // Animated files only. A KLIPY row can also carry JPEG and MP4 renditions;
+    // accepting any path let a still or video URL pass as a comment embed, which
+    // is the one thing every other GIF provider's policy already rejects. The
+    // host and path checks stay separate from the extension check so a still
+    // rendition is still recognisable to the cache policy via the allowStill path.
+    return host in KLIPY_MEDIA_HOSTS && isAnimatedImagePath(url)
 }
 
 /**
