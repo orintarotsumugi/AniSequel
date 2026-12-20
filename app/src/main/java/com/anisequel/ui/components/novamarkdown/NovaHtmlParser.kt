@@ -1,3 +1,22 @@
+/*
+ * Portions of this file are adapted from Dantotsu
+ * (https://github.com/itsmechinmoy/Dantotsu) by itsmechinmoy
+ * (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-20: legacy `<div class="youtube" id="…">` recognition
+ * follows `convertYoutubeToHtml()` / `getYoutubeId()` in Dantotsu's
+ * `AniMarkdown.kt` and `TextUtils.kt`, reimplemented with jsoup and
+ * AniSequel's safe YouTube id/URL gates. Raw spoiler markers left in converted
+ * HTML text are recognized from Dantotsu's `sanitizeBioAndConvertRawSpoilers()`
+ * and `RAW_SPOILER_REGEX` but become `NovaInline.Spoiler` nodes directly, with
+ * `<code>` exempt. The rest of the converter is AniSequel's own.
+ */
+
 package com.anisequel.ui.components.novamarkdown
 
 import org.jsoup.Jsoup
@@ -7,7 +26,8 @@ import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
 
 /**
- * AniList's published HTML (`about(asHtml: true)`) as a [NovaBlock] document.
+ * AniList's published HTML (`about(asHtml: true, htmlVersion: 2)`) as a
+ * [NovaBlock] document.
  *
  * ## Why the profile displays HTML and edits Markdown
  *
@@ -82,15 +102,16 @@ object NovaHtml {
  * representations.
  *
  * The HTML is preferred - it is the resolved form - with one measured
- * exception: AniList's converter does not always convert. A bio written
- * as one long `~~~` span of block Markdown comes back from
- * `asHtml: true` as `<center>` wrapped around the untouched Markdown
- * (verified live: Kaero's bio), while an inline-only span like
- * DarKCroX's comes back fully converted. Drawing the first shape
- * through the HTML converter would print literal `#` headings and
- * `[label](url)` links as text, so a document whose converted text
- * still carries Markdown syntax is drawn from the Markdown instead -
- * which renders that same bio correctly through its `~~~` fence.
+ * exception: AniList's converter does not always convert. Under the default
+ * `about(asHtml: true)` (without `htmlVersion: 2`), a bio written as one long
+ * `~~~` span of block Markdown came back as `<center>` wrapped around the
+ * untouched Markdown (verified live: Kaero's bio), and some bios came back
+ * wrapped in invalid `<b4>` tags while an inline-only span like DarKCroX's was
+ * converted. The profile query now asks for `htmlVersion: 2`, which converts
+ * those headings, links and images to HTML, but the fallback stays for cached
+ * or malformed answers: a document whose converted text still carries Markdown
+ * syntax is drawn from the Markdown instead - which renders that same bio
+ * correctly through its `~~~` fence.
  *
  * This is the one place the choice is made. The profile card and the
  * ViewModel's cover collector both ask here, so the posters fetched are
@@ -131,98 +152,6 @@ internal fun novaDisplayDocument(markdown: String?, html: String?): NovaDisplayD
     debugNovaBio("display=markdown selected images=${markdownBlocks.containsNovaImage()} chars=${markdownSource.length}")
     return NovaDisplayDocument(markdownBlocks, markdownSource, "md:$markdownSource")
 }
-
-/**
- * Does this document's text still speak Markdown?
- *
- * The tells are unambiguous in running text and vanishingly rare in prose
- * that was actually converted: heading/list/fence markers at a line start,
- * links and media shorthands, spoilers and paired emphasis. Code blocks and
- * inline code are exempt - Markdown inside code is literal content, not
- * residue (an HTML `<code># x</code>` must not send a valid document back
- * through the Markdown parser).
- */
-private fun List<NovaBlock>.hasUnconvertedMarkdownResidue(): Boolean {
-    val texts = mutableListOf<String>()
-    fun collectInlineText(inlines: List<NovaInline>, into: StringBuilder) {
-        for (inline in inlines) {
-            when (inline) {
-                is NovaInline.Text -> into.append(inline.text)
-                // Code is literal by definition: `# x` inside `<code>` is the
-                // author's text, not an unconverted heading.
-                is NovaInline.Code -> Unit
-                is NovaInline.Mono -> Unit
-                is NovaInline.Bold -> collectInlineText(inline.children, into)
-                is NovaInline.Italic -> collectInlineText(inline.children, into)
-                is NovaInline.BoldItalic -> collectInlineText(inline.children, into)
-                is NovaInline.Underline -> collectInlineText(inline.children, into)
-                is NovaInline.Strike -> collectInlineText(inline.children, into)
-                is NovaInline.Accent -> collectInlineText(inline.children, into)
-                is NovaInline.Link -> collectInlineText(inline.children, into)
-                is NovaInline.Spoiler -> collectInlineText(inline.children, into)
-                is NovaInline.MediaLink -> Unit
-                is NovaInline.Mention -> into.append(inline.username)
-                is NovaInline.Image -> Unit
-            }
-        }
-    }
-
-    fun collect(blocks: List<NovaBlock>) {
-        for (block in blocks) {
-            when (block) {
-                is NovaBlock.Paragraph -> texts += buildString { collectInlineText(block.inlines, this) }
-                is NovaBlock.Heading -> texts += buildString { collectInlineText(block.inlines, this) }
-                is NovaBlock.Subtext -> texts += buildString { collectInlineText(block.inlines, this) }
-                is NovaBlock.BulletList -> block.items.forEach { collect(it.blocks) }
-                is NovaBlock.Quote -> collect(block.blocks)
-                is NovaBlock.Spoiler -> collect(block.blocks)
-                is NovaBlock.Table -> {
-                    (block.headers + block.rows.flatten()).forEach { cell ->
-                        texts += buildString { collectInlineText(cell.inlines, this) }
-                    }
-                }
-                // A code block, image, video, preview or rule carries no
-                // markdown prose that could be left unconverted.
-                is NovaBlock.Code,
-                is NovaBlock.Image,
-                is NovaBlock.Video,
-                is NovaBlock.Preview,
-                NovaBlock.Rule -> Unit
-            }
-        }
-    }
-    collect(this)
-    return texts.any { text ->
-        RESIDUE_HEADING.containsMatchIn(text) ||
-            RESIDUE_FENCE.containsMatchIn(text) ||
-            RESIDUE_LINK.containsMatchIn(text) ||
-            RESIDUE_SIZED_IMAGE.containsMatchIn(text) ||
-            RESIDUE_MEDIA_SHORTHAND.containsMatchIn(text) ||
-            RESIDUE_SPOILER.containsMatchIn(text) ||
-            RESIDUE_BOLD.containsMatchIn(text) ||
-            RESIDUE_STRIKE.containsMatchIn(text) ||
-            RESIDUE_EMPHASIS.containsMatchIn(text) ||
-            RESIDUE_LIST_OR_QUOTE.containsMatchIn(text) ||
-            RESIDUE_SETEXT.containsMatchIn(text)
-    }
-}
-
-private val RESIDUE_HEADING = Regex("(?m)^ {0,3}#{1,6}[ \\t]+\\S")
-private val RESIDUE_FENCE = Regex("(?m)^ {0,3}(?:`{3,}|~{3,})")
-private val RESIDUE_LINK = Regex("\\]\\(\\s*[^\\s)]")
-private val RESIDUE_SIZED_IMAGE =
-    Regex("(?i)\\bimg\\d*%?\\(\\s*(?:https?://|//|/|data:image/)")
-private val RESIDUE_MEDIA_SHORTHAND =
-    Regex("(?i)\\b(?:youtube|webm)\\(\\s*(?:https?://|//|[A-Za-z0-9_-]{3,})\\s*\\)")
-private val RESIDUE_SPOILER = Regex("~![^\\n]+?!~|\\|\\|[^|\\n]+\\|\\|")
-private val RESIDUE_BOLD =
-    Regex("\\*\\*[^*\\n]+\\*\\*|(?<![A-Za-z0-9_])__[^_\\n]+__(?![A-Za-z0-9_])")
-private val RESIDUE_STRIKE = Regex("~~[^~\\n]+~~")
-private val RESIDUE_EMPHASIS =
-    Regex("(?<![A-Za-z0-9_*])\\*(?!\\s|\\*)[^*\\n]*[^\\s*]\\*(?![A-Za-z0-9_*])")
-private val RESIDUE_LIST_OR_QUOTE =
-    Regex("(?m)^ {0,3}(?:[-*+]|\\d{1,9}[.)])[ \\t]+\\S|^ {0,3}>[ \\t]?\\S")
-private val RESIDUE_SETEXT = Regex("(?m)^ {0,3}(?:=+|-{2,})[ \\t]*$")
 
 private object NovaHtmlConverter {
 
@@ -293,7 +222,7 @@ private object NovaHtmlConverter {
 
         for (node in nodes) {
             when (node) {
-                is TextNode -> run += novaText(node.wholeText)
+                is TextNode -> run += novaTextTokens(node.wholeText)
                 is Element -> {
                     val tag = node.normalName()
                     if (isBlockTag(tag)) {
@@ -461,11 +390,24 @@ private object NovaHtmlConverter {
         }
     }
 
+    /**
+     * `<div class="youtube">` in both spellings AniList has published.
+     *
+     * The newer widget carries `data-video-id` or an `<iframe>`; older bios
+     * (still returned in saved HTML) use `<div class="youtube" id="…"></div>`,
+     * which Dantotsu's `convertYoutubeToHtml()` reads from `id` with
+     * `getYoutubeId()`. The `id` goes through the same [validNovaYouTubeId] /
+     * [isNovaYouTubeUrl] gate as the other forms so an arbitrary string cannot
+     * become a watch URL.
+     */
     private fun youtubeBlock(element: Element, align: NovaAlign): List<NovaBlock> {
         val iframe = element.getElementsByTag("iframe").firstOrNull()
         val iframeSrc = iframe?.absUrl("src")
             ?.takeIf { it.isNotEmpty() && isNovaYouTubeUrl(it) }
-        val videoId = validNovaYouTubeId(element.attr("data-video-id"))
+        val videoId = listOf(element.attr("data-video-id"), element.attr("id"))
+            .asSequence()
+            .mapNotNull(::youtubeDivVideoId)
+            .firstOrNull()
             ?: iframeSrc?.let(::novaYouTubeId)
             ?: return emptyList()
         return listOf(
@@ -475,6 +417,14 @@ private object NovaHtmlConverter {
                 align = align
             )
         )
+    }
+
+    private fun youtubeDivVideoId(raw: String): String? {
+        val value = raw.trim()
+        if (value.isEmpty()) return null
+        validNovaYouTubeId(value)?.let { return it }
+        val absolute = novaMediaUrl(value)
+        return if (isNovaYouTubeUrl(absolute)) novaYouTubeId(absolute) else null
     }
 
     private fun videoSrc(element: Element): String? {
@@ -565,7 +515,12 @@ private object NovaHtmlConverter {
 
     // -- inlines ----------------------------------------------------------------
 
-    private fun convertInlines(nodes: List<Node>, align: NovaAlign, depth: Int): List<NovaInline> {
+    private fun convertInlines(
+        nodes: List<Node>,
+        align: NovaAlign,
+        depth: Int,
+        allowRawSpoilers: Boolean = true
+    ): List<NovaInline> {
         if (depth > MAX_DEPTH) {
             val text = flattenText(nodes)
             return if (text.isBlank()) emptyList() else listOf(NovaInline.Text(text))
@@ -573,34 +528,51 @@ private object NovaHtmlConverter {
         val out = mutableListOf<NovaInline>()
         for (node in nodes) {
             when (node) {
-                is TextNode -> out += novaText(node.wholeText)
-                is Element -> out += convertInlineElement(node, align, depth)
+                is TextNode -> {
+                    out += if (allowRawSpoilers) {
+                        novaTextTokens(node.wholeText)
+                    } else {
+                        listOf(novaText(node.wholeText))
+                    }
+                }
+                is Element -> out += convertInlineElement(node, align, depth, allowRawSpoilers)
                 else -> Unit
             }
         }
         return out
     }
 
-    private fun convertInlineElement(element: Element, align: NovaAlign, depth: Int): List<NovaInline> {
+    private fun convertInlineElement(
+        element: Element,
+        align: NovaAlign,
+        depth: Int,
+        allowRawSpoilers: Boolean = true
+    ): List<NovaInline> {
         val tag = element.normalName()
         return when (tag) {
             "script", "style", "noscript", "template", "head", "title" -> emptyList()
 
             "br" -> listOf(NovaInline.Text("\n"))
 
-            "strong", "b" -> wrapInline(element, align, depth) { children ->
+            "strong", "b" -> wrapInline(element, align, depth, allowRawSpoilers) { children ->
                 bold(children)
             }
 
-            "em", "i" -> wrapInline(element, align, depth) { children ->
+            "em", "i" -> wrapInline(element, align, depth, allowRawSpoilers) { children ->
                 italic(children)
             }
 
-            "u" -> wrapInline(element, align, depth) { NovaInline.Underline(it) }
-            "s", "strike", "del" -> wrapInline(element, align, depth) { NovaInline.Strike(it) }
-            "code" -> wrapInline(element, align, depth) { NovaInline.Mono(it) }
+            "u" -> wrapInline(element, align, depth, allowRawSpoilers) { NovaInline.Underline(it) }
+            "s", "strike", "del" -> wrapInline(
+                element, align, depth, allowRawSpoilers
+            ) { NovaInline.Strike(it) }
+            // A code run is literal: `~!secret!~` inside `<code>` is the text the
+            // author wrote, not a spoiler control, matching the Markdown scanner.
+            "code" -> wrapInline(element, align, depth, allowRawSpoilers = false) {
+                NovaInline.Mono(it)
+            }
 
-            "a" -> listOfNotNull(anchorInline(element, align, depth))
+            "a" -> listOfNotNull(anchorInline(element, align, depth, allowRawSpoilers))
 
             "img" -> {
                 val image = inlineImage(element)
@@ -612,7 +584,9 @@ private object NovaHtmlConverter {
             }
 
             "span" -> {
-                val children = convertInlines(element.childNodes(), align, depth + 1)
+                val children = convertInlines(
+                    element.childNodes(), align, depth + 1, allowRawSpoilers
+                )
                 if (isSpoiler(element) && children.isNotEmpty()) {
                     listOf(
                         NovaInline.Spoiler(
@@ -628,7 +602,7 @@ private object NovaHtmlConverter {
 
             // Anything else (font, small, sup, invented tags like <b4>) is
             // transparent inline: keep the children, drop the wrapper.
-            else -> convertInlines(element.childNodes(), align, depth + 1)
+            else -> convertInlines(element.childNodes(), align, depth + 1, allowRawSpoilers)
         }
     }
 
@@ -636,9 +610,10 @@ private object NovaHtmlConverter {
         element: Element,
         align: NovaAlign,
         depth: Int,
+        allowRawSpoilers: Boolean = true,
         wrap: (List<NovaInline>) -> NovaInline
     ): List<NovaInline> {
-        val children = convertInlines(element.childNodes(), align, depth + 1)
+        val children = convertInlines(element.childNodes(), align, depth + 1, allowRawSpoilers)
         if (children.isEmpty()) return emptyList()
         return listOf(wrap(children))
     }
@@ -670,8 +645,13 @@ private object NovaHtmlConverter {
      * - anything else with a safe scheme is a plain [NovaInline.Link],
      *   and an unsafe scheme unwraps to its children as text.
      */
-    private fun anchorInline(element: Element, align: NovaAlign, depth: Int): NovaInline? {
-        val children = convertInlines(element.childNodes(), align, depth + 1)
+    private fun anchorInline(
+        element: Element,
+        align: NovaAlign,
+        depth: Int,
+        allowRawSpoilers: Boolean = true
+    ): NovaInline? {
+        val children = convertInlines(element.childNodes(), align, depth + 1, allowRawSpoilers)
         val href = element.attr("href").trim()
         if (href.isEmpty() || href == "#") {
             return if (children.isEmpty()) null else NovaInline.Accent(children)
@@ -814,6 +794,40 @@ private object NovaHtmlConverter {
 
     private fun novaText(raw: String): NovaInline =
         NovaInline.Text(raw.replace(whitespaceRun, " "))
+
+    /**
+     * Text from converted HTML, with literal `~!…!~` / `~!{label}…!~` spoilers
+     * turned into the same inline lens the Markdown scanner emits.
+     *
+     * AniList's v2 converter normally writes `<span class="markdown-spoiler">`,
+     * but old or hand-written bios can leave the raw markers in a text node;
+     * Dantotsu converts them in `sanitizeBioAndConvertRawSpoilers()`. Doing it
+     * here keeps the HTML answer (alignment, sizing, entity links) instead of
+     * sending the whole document through the Markdown fallback for one word.
+     */
+    private fun novaTextTokens(raw: String): List<NovaInline> {
+        if (!raw.contains("~!")) return listOf(novaText(raw))
+        val matches = NOVA_RAW_SPOILER_MARKERS.findAll(raw).toList()
+        if (matches.isEmpty()) return listOf(novaText(raw))
+        val out = mutableListOf<NovaInline>()
+        var cursor = 0
+        for (match in matches) {
+            if (match.range.first > cursor) {
+                out += novaText(raw.substring(cursor, match.range.first))
+            }
+            val label = sanitizeNovaSpoilerLabel(match.groupValues[1])
+            val body = match.groupValues[2].replace(whitespaceRun, " ")
+            val children = parseNovaInlinesNormalized(body)
+            out += NovaInline.Spoiler(
+                text = children.novaPlainText(),
+                children = children,
+                label = label
+            )
+            cursor = match.range.last + 1
+        }
+        if (cursor < raw.length) out += novaText(raw.substring(cursor))
+        return out.filterNot { it is NovaInline.Text && it.text.isEmpty() }
+    }
 
     private fun isSafeLinkUrl(url: String): Boolean = isNovaSafeLinkUrl(url)
 

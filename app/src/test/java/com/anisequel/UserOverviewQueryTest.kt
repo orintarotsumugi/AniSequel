@@ -118,14 +118,29 @@ class UserOverviewQueryTest {
     }
 
     @Test
-    fun `asks for both bio representations, aliased`() {
+    fun `asks for both bio representations, aliased, with v2 html`() {
         // The profile displays the HTML (AniList has resolved `~~~`
-        // centring, raw-HTML sizing and entity links there) and keeps
-        // the Markdown as the editing source and fallback. The two must
-        // stay aliased apart: one field name cannot carry both, and
+        // centring, raw-HTML sizing, entity links and Markdown images there)
+        // and keeps the Markdown as the editing source and fallback. The two
+        // must stay aliased apart: one field name cannot carry both, and
         // Moshi binds them by alias (see UserOverview's @Json names).
+        //
+        // `htmlVersion: 2` is not optional. The default converter can return
+        // partially unconverted Markdown (Kaero's headings and links) and wrap
+        // bios in invalid `<b4>` tags; v2 returns proper HTML and images.
         assertTrue(overview.contains("aboutMarkdown: about(asHtml: false)"))
-        assertTrue(overview.contains("aboutHtml: about(asHtml: true)"))
+        assertTrue(
+            "the bio display HTML must use AniList's converted v2 response",
+            overview.contains("aboutHtml: about(asHtml: true, htmlVersion: 2)")
+        )
+    }
+
+    @Test
+    fun `asks for the profile highlight colour that accents the bio`() {
+        // The bio's links and quote accents use the person's AniList profile
+        // colour rather than the app theme. Selection follows Dantotsu's
+        // `getUserProfile` query (`options{profileColor}`).
+        assertTrue(overview.contains("options { profileColor }"))
     }
 
     @Test

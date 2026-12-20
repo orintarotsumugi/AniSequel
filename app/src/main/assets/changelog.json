@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "version": "3.3.7",
+      "entries": [
+        {
+          "title": "Profile bios load GIFs through AniList's v2 HTML",
+          "detail": "Profile queries now ask AniList for about(asHtml: true, htmlVersion: 2), so Markdown headings, links and image or GIF tags arrive converted as HTML instead of partially unconverted Markdown. Centred, sized, HTML and Markdown GIFs, including provider media, now select the converted HTML and keep their images and sizing."
+        },
+        {
+          "title": "Profile bios honor AniList raw spoilers",
+          "detail": "Literal `~!secret!~` and `~!{label}…!~` markers in Markdown and converted HTML now become tappable spoilers, with their label kept and `<code>` left literal. A bio containing raw spoiler markers no longer falls back from AniList's converted HTML to the Markdown parser, so its layout, links and sizing stay intact."
+        },
+        {
+          "title": "Legacy YouTube bio embeds play again",
+          "detail": "Older `<div class=\"youtube\" id=\"…\"></div>` embeds are recognised alongside `data-video-id` and `<iframe>` forms. The id accepts a raw video id or YouTube URL only, and unsafe or malformed values are dropped instead of becoming a watch URL."
+        },
+        {
+          "title": "Profile highlight colors accent bio links and quotes",
+          "detail": "Profile queries now read AniList's `options.profileColor` and apply its named color or CSS hex value to bio links, mentions, accent text and the quote bar. Unknown or malformed values keep the app's theme primary."
+        }
+      ]
+    },
+    {
       "version": "3.3.6",
       "entries": [
         {

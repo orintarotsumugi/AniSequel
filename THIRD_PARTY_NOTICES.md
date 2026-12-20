@@ -15,8 +15,10 @@ Upstream license:
 <https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md>
 
 Upstream references used for the adapted files include
-`LocalMediaUploader.kt`, `CommentsFragment.kt` and `AniMarkdown.kt` in
-Dantotsu's `app/src/main/java/ani/dantotsu/` tree.
+`LocalMediaUploader.kt`, `CommentsFragment.kt`, `AniMarkdown.kt`,
+`TextUtils.kt`, `connections/anilist/anilistGraphql.kt` and
+`connections/anilist/AnilistQueries.kt` in Dantotsu's
+`app/src/main/java/ani/dantotsu/` tree.
 
 ### Adapted files and changes
 
@@ -31,6 +33,19 @@ Dantotsu's `app/src/main/java/ani/dantotsu/` tree.
 | `app/src/main/java/com/anisequel/data/network/GifMediaPolicy.kt` | Generalized Dantotsu's KLIPY picker handling into a shared policy for six GIF providers; added per-provider media/API host tables and URL rules that reject non-HTTPS, credentialed, non-default-port, root-relative, still-image and off-host redirect URLs; added `GifMediaSafetyInterceptor`. |
 | `app/src/main/java/com/anisequel/data/network/KlipyMediaPolicy.kt` | Split KLIPY host/API validation out of the shared policy; retained the documented static hosts and HTTPS-only checks; added redirect refusal, credential-safe diagnostics, typed failures and animated-only media paths. |
 | `app/src/main/java/com/anisequel/data/network/GifProviders.kt` | Expanded Dantotsu's single KLIPY picker client into typed clients for KLIPY, Safebooru, nekos.best, Gifukai, GIPHY and Tenor; moved KLIPY to the documented v1 keyed endpoint with Moshi models; added pagination, rendition selection, redirect refusal and provider-specific error handling. |
+| `app/src/main/java/com/anisequel/data/network/GraphQLQueries.kt` | Adopted only two field selections in `GET_USER_OVERVIEW`: the `htmlVersion: 2` argument for `about(asHtml: true, htmlVersion: 2)` from Dantotsu's `userInformation()` query in `ani/dantotsu/connections/anilist/anilistGraphql.kt`, and `options { profileColor }` from `getUserProfile()` in `ani/dantotsu/connections/anilist/AnilistQueries.kt`; no query code or renderer implementation was copied, and the Markdown fallback and display parsing remain AniSequel's. |
+| `app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownElements.kt` | The raw `~!{label}…!~` spoiler marker regex and optional-label split (`NOVA_RAW_SPOILER_MARKERS`, `splitNovaRawSpoilerContent()`) follow `RAW_SPOILER_REGEX` and `convertRawSpoilersToHtml()` in `AniMarkdown.kt`; labels are validated through AniSequel's `sanitizeNovaSpoilerLabel` instead of being escaped into an HTML attribute, and the block spoiler path reuses the split. The rest of the file is AniSequel's. |
+| `app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownInlineParser.kt` | `readNovaInlineSpoilerToken()` uses the Dantotsu-derived raw-spoiler grammar through `splitNovaRawSpoilerContent()` to pass an optional sanitized label into `NovaInline.Spoiler`; the rest of the inline scanner is AniSequel's. |
+| `app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaHtmlParser.kt` | Legacy `<div class="youtube" id="…">` handling follows `convertYoutubeToHtml()` / `getYoutubeId()` in `AniMarkdown.kt` / `TextUtils.kt`, reimplemented with jsoup and AniSequel's safe video-id and YouTube-URL gates. Raw spoiler markers left in HTML text follow `sanitizeBioAndConvertRawSpoilers()` / `RAW_SPOILER_REGEX` but become `NovaInline.Spoiler` nodes directly, with `<code>` exempt. The rest of the converter is AniSequel's. |
+| `app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaProfileAccent.kt` | New file adapted from `resolveProfileAccent()` in `AniMarkdown.kt`: kept the named AniList colour palette, added the `grey` alias, restricted `#…` input to CSS lengths (3, 4, 6 and 8 digits), converted `#RGBA` / `#RRGGBBAA` to Compose ARGB order, and returned null for unknown or malformed values so AniSequel keeps its theme primary instead of Dantotsu's blue fallback. |
+| `app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownView.kt` | Added `LocalNovaProfileAccent` and the `profileAccent` parameter so `options.profileColor` reaches the renderer, following the profile accent behaviour of `getFullAniHTML()` / `resolveProfileAccent()` in `AniMarkdown.kt`; no upstream composable code was copied. |
+| `app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownInline.kt` | Applied `LocalNovaProfileAccent` to links, mentions and accent runs (and the derived code-chip background), following Dantotsu's profile-bio accent behaviour; no upstream composable code was copied. |
+| `app/src/main/java/com/anisequel/ui/components/novamarkdown/NovaMarkdownBlocks.kt` | Applied `LocalNovaProfileAccent` to the quote bar, following Dantotsu's profile-bio blockquote accent behaviour; no upstream composable code was copied. |
+| `app/src/main/java/com/anisequel/ui/screens/profile/ProfileAboutCard.kt` | Added the `profileColor` parameter, parsed it through NovaProfileAccent and passed it to `NovaMarkdownView`, following Dantotsu's use of `options.profileColor` for the profile bio. |
+| `app/src/main/java/com/anisequel/ui/screens/profile/ProfileHomeTab.kt` | Threaded `state.profileColor` into `AboutCard` for the profile bio accent. |
+| `app/src/main/java/com/anisequel/data/model/UserOverview.kt` | Added the `UserOptions.profileColor` model field for the `options { profileColor }` selection. |
+| `app/src/main/java/com/anisequel/ui/viewmodel/UserOverviewUiState.kt` | Added `Success.profileColor` to carry the profile highlight to the UI. |
+| `app/src/main/java/com/anisequel/ui/viewmodel/UserOverviewStateMapper.kt` | Mapped `overview.options.profileColor` (when non-blank) into `UserOverviewUiState.Success.profileColor`. |
 
 ## Dantotsu license text
 
