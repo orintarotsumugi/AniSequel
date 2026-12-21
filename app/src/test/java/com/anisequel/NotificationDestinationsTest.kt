@@ -3,6 +3,7 @@ package com.anisequel
 import com.anisequel.domain.notifications.NotificationActor
 import com.anisequel.domain.notifications.NotificationDestinations
 import com.anisequel.domain.notifications.NotificationTarget
+import com.anisequel.ui.navigation.ProfileRoutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,6 +70,39 @@ class NotificationDestinationsTest {
     }
 
     @Test
+    fun `a star is escaped so the route builder and the allow-list agree`() {
+        // URLEncoder leaves `*` alone as a form-safe character, while the
+        // allow-list only accepted alphanumerics and `%XX`; a name with a star
+        // built a route isSafe then refused to navigate.
+        val route = NotificationDestinations.user(8, "a*b")
+        assertEquals("profile_id/8?name=a%2Ab", route)
+        assertTrue(NotificationDestinations.isSafe(route))
+    }
+
+    @Test
+    fun `malformed percent escapes and raw route characters are rejected`() {
+        assertFalse(NotificationDestinations.isSafe("notifications/media/1?type=ANIME%"))
+        assertFalse(NotificationDestinations.isSafe("notifications/media/1?type=AN%ZZME"))
+        assertFalse(NotificationDestinations.isSafe("profile_id/1?name=a%2"))
+        assertFalse(NotificationDestinations.isSafe("profile_id/1?name=a b"))
+        assertFalse(NotificationDestinations.isSafe("profile_id/1?name=a\\b"))
+        assertFalse(
+            "a line break in a route must not reach the NavHost",
+            NotificationDestinations.isSafe("profile_id/1?name=a\nb")
+        )
+    }
+
+    @Test
+    fun `a non-positive comment id collapses to the no-comment sentinel`() {
+        assertEquals("notifications/thread/7?comment=-1", NotificationDestinations.thread(7, null))
+        assertEquals("notifications/thread/7?comment=-1", NotificationDestinations.thread(7, 0))
+        assertEquals("notifications/thread/7?comment=-1", NotificationDestinations.thread(7, -5))
+        assertTrue(NotificationDestinations.isSafe(NotificationDestinations.thread(7, -5)))
+        assertFalse(NotificationDestinations.isSafe("notifications/thread/7?comment=-5"))
+        assertFalse(NotificationDestinations.isSafe("notifications/thread/7?comment=-2"))
+    }
+
+    @Test
     fun `only routes this app builds are safe to navigate`() {
         assertTrue(NotificationDestinations.isSafe(NotificationDestinations.INBOX))
         assertTrue(NotificationDestinations.isSafe(NotificationDestinations.MESSAGES))
@@ -96,6 +130,7 @@ class NotificationDestinationsTest {
     @Test
     fun `the message route is the one the inbox itself uses`() {
         assertEquals("profile?tab=activity&segment=messages", NotificationDestinations.MESSAGES)
+        assertEquals(NotificationDestinations.MESSAGES, ProfileRoutes.OWN_MESSAGES)
     }
 
     @Test

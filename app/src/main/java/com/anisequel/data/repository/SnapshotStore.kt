@@ -156,7 +156,7 @@ class SnapshotStore(
         ttlMillis: Long
     ): Stored<T>? {
         val entry = entries(kind)[key] ?: return null
-        if (nowMillis() - entry.storedAtMillis > ttlMillis) {
+        if (isCacheEntryExpired(nowMillis(), entry.storedAtMillis, ttlMillis)) {
             drop(kind, key)
             return null
         }
@@ -217,7 +217,7 @@ class SnapshotStore(
             // caller's thread is jank in the middle of a refresh.
             val payload = withContext(Dispatchers.IO) { moshi.adapter(type).toJson(value) }
             entries(kind)[key] = SnapshotEntry(storedAtMillis, payload)
-            persist(kind)
+            persist(kind, protectedKeys = setOf(key))
         }
     }
 
@@ -245,7 +245,7 @@ class SnapshotStore(
             encoded.forEach { (key, payload) ->
                 target[key] = SnapshotEntry(storedAtMillis, payload)
             }
-            persist(kind)
+            persist(kind, protectedKeys = encoded.keys)
         }
     }
 
@@ -303,21 +303,18 @@ class SnapshotStore(
     private suspend fun flushDrops(kind: String) {
         if (kind !in dirtyKinds) return
         if (nowMillis() - (lastPersistAt[kind] ?: 0L) < dropCoalesceMillis) return
-        dirtyKinds.remove(kind)
+        // [persist] removes the dirty mark only after the file actually landed:
+        // clearing it here meant a failed serialization or unwritable directory
+        // silently lost the pending removal from disk forever.
         persist(kind)
     }
 
     private suspend fun entries(kind: String): MutableMap<String, SnapshotEntry> =
         kinds.getOrPut(kind) { withContext(Dispatchers.IO) { load(kind) }.toMutableMap() }
 
-    private suspend fun persist(kind: String) {
+    private suspend fun persist(kind: String, protectedKeys: Set<String> = emptySet()) {
         val stored = kinds[kind] ?: return
-        // Carried by anything that lands in the file, whatever called it: a drop
-        // waiting out [dropCoalesceMillis] rides on this write or a later one.
-        dirtyKinds.remove(kind)
-        lastPersistAt[kind] = nowMillis()
-        persistWrites++
-        evictToFit(stored)
+        evictToFit(stored, protectedKeys)
         val text = runCatching { fileAdapter.toJson(SnapshotFile(SCHEMA, formatTag, stored)) }
             .getOrNull() ?: return
         // Best-effort: the disk tier is an optimisation over the in-memory
@@ -326,7 +323,7 @@ class SnapshotStore(
         // straight out of the fetch's success path, so a write error made a
         // loaded list look unloaded even though the answer was already in
         // memory. The in-memory entry stays either way.
-        withContext(Dispatchers.IO) {
+        val wrote = withContext(Dispatchers.IO) {
             runCatching {
                 directory.mkdirs()
                 val file = fileFor(kind)
@@ -355,20 +352,40 @@ class SnapshotStore(
                 } finally {
                     runCatching { temp.delete() }
                 }
-            }
+            }.isSuccess
         }
+        if (!wrote) return
+        // Carried by anything that lands in the file, whatever called it: a drop
+        // waiting out [dropCoalesceMillis] rides on this write or a later one.
+        // Recorded only after the bytes are on disk, so a refused write keeps the
+        // pending drop marked dirty and does not count as a persisted rewrite.
+        dirtyKinds.remove(kind)
+        lastPersistAt[kind] = nowMillis()
+        persistWrites++
     }
 
-    private fun evictToFit(entries: MutableMap<String, SnapshotEntry>) {
+    private fun evictToFit(
+        entries: MutableMap<String, SnapshotEntry>,
+        protectedKeys: Set<String>
+    ) {
         var total = entries.entries.sumOf { sizeOf(it.key, it.value) }
         if (total <= maxBytesPerKind) return
 
-        // Oldest first, and never the newest: dropping what was just written
-        // would turn "this payload is too big to keep" into "this payload is
-        // never kept", which is the one case the store exists for.
+        // Oldest first, never the entry or batch that was just written. Sorting
+        // by timestamp alone and dropping the last row broke when two writes
+        // shared a clock tick or when a caller persisted an older storedAtMillis
+        // (a delayed write): the just-written key could be the one evicted, so
+        // the store returned a miss for the payload that had just paid for a
+        // write. With no explicit write (a drop flush), keep every entry at the
+        // newest timestamp.
+        val keep = protectedKeys.ifEmpty {
+            val newest = entries.values.maxOfOrNull { it.storedAtMillis }
+                ?: return
+            entries.filterValues { it.storedAtMillis == newest }.keys
+        }
         val evictable = entries.entries
+            .filter { it.key !in keep }
             .sortedBy { it.value.storedAtMillis }
-            .dropLast(1)
         for (entry in evictable) {
             if (total <= maxBytesPerKind) break
             entries.remove(entry.key)

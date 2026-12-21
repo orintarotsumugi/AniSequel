@@ -23,7 +23,12 @@ object NotificationDestinations {
     /** The inbox itself, the fallback for an event with no addressable target. */
     const val INBOX = "notifications"
 
-    /** The Messages segment of the viewer's own Activity tab. */
+    /**
+     * The Messages segment of the viewer's own Activity tab.
+     *
+     * Mirrors `ProfileRoutes.OWN_MESSAGES`; `NotificationDestinationsTest` pins
+     * the two equal because this layer cannot import the navigation one.
+     */
     const val MESSAGES = "profile?tab=activity&segment=messages"
 
     fun media(mediaId: Int, type: String?): String =
@@ -33,7 +38,7 @@ object NotificationDestinations {
         "notifications/activity/$activityId"
 
     fun thread(threadId: Int, commentId: Int?): String =
-        "notifications/thread/$threadId?comment=${commentId ?: -1}"
+        "notifications/thread/$threadId?comment=${commentId?.takeIf { it > 0 } ?: -1}"
 
     fun user(userId: Int, name: String?): String =
         "profile_id/$userId?name=${encode(name.orEmpty())}"
@@ -70,14 +75,29 @@ object NotificationDestinations {
     }
 
     private fun encode(value: String): String =
-        URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
+        URLEncoder.encode(value, Charsets.UTF_8.name())
+            .replace("+", "%20")
+            // URLEncoder deliberately leaves `*` unescaped as a form safe
+            // character, while the media allow-list below rejected it; a type
+            // containing one built a route `isSafe` then refused to navigate.
+            .replace("*", "%2A")
 
     /** Guards against an unbounded extra being copied into NavController state. */
     private const val MAX_ROUTE_LENGTH = 512
 
+    /**
+     * One encoded query value: alphanumerics and the unreserved marks URLEncoder
+     * leaves alone, or a well-formed `%XX` escape. The old `%`-allowing classes
+     * accepted a trailing bare `%` and `%ZZ`, and the user pattern accepted raw
+     * spaces, backslashes and line breaks, none of which this object can build.
+     */
+    private const val ENCODED_VALUE = """(?:%[0-9A-Fa-f]{2}|[A-Za-z0-9._-])*"""
+
     private val MEDIA_PATTERN =
-        Regex("""notifications/media/\d+\?type=[A-Za-z0-9%._~-]*""")
+        Regex("""notifications/media/\d+\?type=$ENCODED_VALUE""")
     private val ACTIVITY_PATTERN = Regex("""notifications/activity/\d+""")
-    private val THREAD_PATTERN = Regex("""notifications/thread/\d+\?comment=-?\d+""")
-    private val USER_PATTERN = Regex("""profile_id/\d+\?name=[^/?#]*""")
+    private val THREAD_PATTERN =
+        Regex("""notifications/thread/\d+\?comment=(?:-1|\d+)""")
+    private val USER_PATTERN =
+        Regex("""profile_id/\d+\?name=$ENCODED_VALUE""")
 }
