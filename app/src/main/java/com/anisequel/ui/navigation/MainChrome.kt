@@ -212,10 +212,13 @@ internal fun BoxScope.JokeHost(
     // skipping the first value: launching the app is not a tab change.
     var previousTab by remember { mutableStateOf<MainTab?>(null) }
     LaunchedEffect(currentTab) {
-        val tab = currentTab
-        if (tab != null && previousTab != null && previousTab != tab) {
+        val tab = currentTab ?: return@LaunchedEffect
+        if (previousTab != null && previousTab != tab) {
             JokeMomentBus.announce(JokeMoment.TAB_CHANGE)
         }
+        // Keep the last real tab across a pushed screen: overwriting it with
+        // null made a hop from a pushed page (a follower's profile's Tiers row,
+        // the Other hub) count as the app's first tab when the next tab arrived.
         previousTab = tab
     }
 

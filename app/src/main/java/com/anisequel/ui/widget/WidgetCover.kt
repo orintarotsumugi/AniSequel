@@ -10,6 +10,9 @@ import android.util.LruCache
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -292,7 +295,15 @@ object WidgetCover {
      */
     private fun readSavedCover(context: Context, url: String): ByteArray? = try {
         val file = savedCoverFile(context, url)
-        if (file.isFile && file.length() > 0) file.readBytes() else null
+        if (file.isFile && file.length() > 0) {
+            val bytes = file.readBytes()
+            // Touch on a successful read so pruning keeps the covers the tiles
+            // actually use, not merely the ones downloaded most recently.
+            runCatching { file.setLastModified(System.currentTimeMillis()) }
+            bytes
+        } else {
+            null
+        }
     } catch (t: Throwable) {
         null
     }
@@ -318,10 +329,24 @@ object WidgetCover {
                 temporary.writeBytes(bytes)
                 if (!temporary.renameTo(target)) {
                     // A failed rename must not drop bytes already fetched and
-                    // verified: copy the complete temp over the target, then
-                    // remove it. Deleting it only made the widget re-download
-                    // the same cover on every refresh.
-                    temporary.copyTo(target, overwrite = true)
+                    // verified, and it must not copy over the live target in
+                    // place: a process death mid-copy would leave the truncated
+                    // file whose URL never changes, so the tile would fail to
+                    // decode forever. Replace via a filesystem move instead.
+                    try {
+                        Files.move(
+                            temporary.toPath(),
+                            target.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE
+                        )
+                    } catch (_: AtomicMoveNotSupportedException) {
+                        Files.move(
+                            temporary.toPath(),
+                            target.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING
+                        )
+                    }
                 }
             } finally {
                 runCatching { temporary.delete() }

@@ -289,6 +289,93 @@ class SnapshotStoreTest {
         )
     }
 
+    @Test
+    fun `a future-dated entry is a miss and is dropped`() = runTest {
+        val store = store()
+        store.write(
+            KIND, KEY, MediaNode::class.java, mediaNode(id = 42),
+            storedAtMillis = now + DAY
+        )
+
+        assertNull(
+            "a stamp in the future means the clock moved back or the file was " +
+                "tampered with; the old subtraction went negative and stayed " +
+                "fresh forever",
+            store.read(KIND, KEY, MediaNode::class.java, DAY)
+        )
+
+        now += COALESCE
+        assertNull(
+            "the future-dated entry has to be dropped from disk too, not merely " +
+                "refused in memory",
+            store().read(KIND, KEY, MediaNode::class.java, Long.MAX_VALUE)
+        )
+    }
+
+    @Test
+    fun `a failed disk write is not counted as persisted and keeps retrying`() = runTest {
+        // A regular file where the directory should be makes every write fail
+        // without needing a custom Moshi adapter or filesystem permissions.
+        val blocked = File(folder.root, "blocked").apply { writeText("not a directory") }
+        val store = SnapshotStore(
+            directory = blocked,
+            moshi = moshi,
+            formatTag = TAG,
+            nowMillis = { now },
+            maxBytesPerKind = ONE_MEGABYTE
+        )
+        val node = mediaNode(id = 42)
+
+        store.write(KIND, KEY, MediaNode::class.java, node)
+        assertEquals(
+            "a failed write must not advance the persist count",
+            0,
+            store.persistCount
+        )
+        assertEquals(node, store.read(KIND, KEY, MediaNode::class.java, DAY)?.value)
+
+        now += DAY + 1
+        assertNull(store.read(KIND, KEY, MediaNode::class.java, DAY))
+        assertEquals(
+            "a failed drop rewrite must keep the kind dirty and not count",
+            0,
+            store.persistCount
+        )
+
+        assertTrue(blocked.delete())
+        assertTrue(blocked.mkdirs())
+        now += COALESCE
+        assertNull(store.read(KIND, KEY, MediaNode::class.java, DAY))
+        assertEquals(
+            "the pending removal retries once the directory is writable again",
+            1,
+            store.persistCount
+        )
+    }
+
+    @Test
+    fun `the just-written entry is protected even with an older timestamp`() = runTest {
+        // A delayed write can carry a storedAtMillis older than an entry already
+        // in the map. The old dropLast(1) sorted by timestamp and evicted that
+        // just-written key immediately.
+        val small = store(maxBytesPerKind = 300)
+        small.write(KIND, "newer", MediaCover::class.java, cover("a"))
+        small.write(
+            KIND, "older-write", MediaCover::class.java, cover("b"),
+            storedAtMillis = now - 1_000
+        )
+
+        val next = store(maxBytesPerKind = 300)
+        assertNotNull(
+            "the key just written must survive its own eviction pass",
+            next.read(KIND, "older-write", MediaCover::class.java, DAY)
+        )
+        assertNull(
+            "the older unrelated entry is the one that goes",
+            next.read(KIND, "newer", MediaCover::class.java, DAY)
+        )
+    }
+
     private companion object {
         const val TAG = "test-release"
         const val KIND = "detail"

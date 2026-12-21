@@ -182,9 +182,7 @@ private fun openNotification(
             navController.navigateSingle(ProfileRoutes.byId(target.userId, target.name))
 
         is NotificationTarget.Message ->
-            navController.navigateSingle(
-                "${ProfileRoutes.OWN}?tab=${ProfileRoutes.TAB_ACTIVITY}&segment=${ProfileRoutes.SEGMENT_MESSAGES}"
-            )
+            navController.navigateSingle(ProfileRoutes.OWN_MESSAGES)
 
         is NotificationTarget.Thread -> {
             threadSeedStore.record(target)

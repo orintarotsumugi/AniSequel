@@ -188,7 +188,7 @@ object AppRoutes {
      * not if it were present and blank.
      */
     fun notificationThread(threadId: Int, commentId: Int?) =
-        "notifications/thread/$threadId?comment=${commentId ?: -1}"
+        "notifications/thread/$threadId?comment=${commentId?.takeIf { it > 0 } ?: -1}"
 }
 
 /** A state that never emits a real dashboard, for when there is no session VM. */
@@ -296,6 +296,90 @@ private fun LaunchRequestEffects(
                 preferencesStore = notificationPreferencesStore
             )
             onRouteOpened()
+        }
+    }
+}
+
+/**
+ * React to auth state changes to navigate automatically.
+ *
+ * Kept out of [AppNavigation] itself: its size had already crossed CodeFactor's
+ * complexity threshold, and the sign-in/sign-out branches below were the last
+ * per-effect decision needed inside the app root. The rules are unchanged; only
+ * the ownership of the effect moved.
+ */
+@Composable
+private fun AuthNavigationEffect(
+    navController: NavHostController,
+    authState: AuthUiState
+) {
+    LaunchedEffect(authState) {
+        // The first-run branch above returns before NavHost composes, so this
+        // effect can be the first post-setup composition's effect while the
+        // controller still has no destination. There is no page to leave and no
+        // back stack to pop; the graph's own start destination is already the
+        // signed-in page.
+        if (navController.currentDestination == null) return@LaunchedEffect
+        when (authState) {
+            is AuthUiState.Authenticated -> {
+                val currentRoute = navController.currentDestination?.route
+                // The Library and the viewer's own profile join Settings here:
+                // an auth emission that lands while the reader is reading either
+                // of them is not a reason to yank them off it. The bar already
+                // shows the page as current, and Home is one tap away - the
+                // emission is about the session, not about where they were.
+                // Every one of the bar's pages belongs to this set, including the
+                // optional ones: an auth emission is not a reason to pull a
+                // reader off a page the bar is currently showing as theirs.
+                if (!currentRoute.isMainChromeRoute()) {
+                    navController.navigate(AppRoutes.DASHBOARD) {
+                        // `popUpTo(LOGIN)` does nothing when Login is not on
+                        // the stack (a cold start on DASHBOARD is the usual
+                        // case, because that is the start destination), which
+                        // let this push a second dashboard on top of the old
+                        // navigation state. Pop the session-only stack only
+                        // when it actually has the login route; otherwise
+                        // clear to the graph's own root the same way the
+                        // sign-out branch below does.
+                        val hasLogin = try {
+                            navController.getBackStackEntry(AppRoutes.LOGIN)
+                            true
+                        } catch (_: IllegalArgumentException) {
+                            false
+                        }
+                        if (hasLogin) {
+                            popUpTo(AppRoutes.LOGIN) { inclusive = true }
+                        } else {
+                            popUpTo(navController.graph.id) { inclusive = true }
+                        }
+                    }
+                }
+            }
+            is AuthUiState.Unauthenticated -> {
+                val currentRoute = navController.currentDestination?.route
+                // The tier list is named here for the same reason the other two
+                // are. It reads one person's saved work and needs no session of
+                // its own, so nothing would ever move the user off it - which is
+                // precisely the failure: an AniList 401 that lands while the list
+                // is open would drop the session and leave the ranking on screen
+                // with no dashboard, no sign-in and no way forward but Back.
+                //
+                // The Library and the viewer's own profile are the same failure
+                // now that the bar made them pages: both fall back to the demo
+                // fixture when the session goes (`isDemo`), so nothing would move
+                // the reader off them either - and a dropped session would leave
+                // them looking at demo data with no dashboard, no sign-in and no
+                // way forward but Back.
+                if (currentRoute.isMainChromeRoute()) {
+                    // `popUpTo(0)` is not a destination - it popped nothing and
+                    // left the dashboard underneath the login screen, so signing
+                    // out and back in replayed the old dashboard state.
+                    navController.navigate(AppRoutes.LOGIN) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                }
+            }
+            else -> {}
         }
     }
 }
@@ -820,58 +904,7 @@ fun AppNavigation(
     // across the navigation call itself.
     val notificationThreadSeedStore = remember { NotificationThreadSeedStore() }
 
-    // React to auth state changes to navigate automatically.
-    LaunchedEffect(authState) {
-        // The first-run branch above returns before NavHost composes, so this
-        // effect can be the first post-setup composition's effect while the
-        // controller still has no destination. There is no page to leave and no
-        // back stack to pop; the graph's own start destination is already the
-        // signed-in page.
-        if (navController.currentDestination == null) return@LaunchedEffect
-        when (authState) {
-            is AuthUiState.Authenticated -> {
-                val currentRoute = navController.currentDestination?.route
-                // The Library and the viewer's own profile join Settings here:
-                // an auth emission that lands while the reader is reading either
-                // of them is not a reason to yank them off it. The bar already
-                // shows the page as current, and Home is one tap away - the
-                // emission is about the session, not about where they were.
-                // Every one of the bar's pages belongs to this set, including the
-                // optional ones: an auth emission is not a reason to pull a
-                // reader off a page the bar is currently showing as theirs.
-                if (!currentRoute.isMainChromeRoute()) {
-                    navController.navigate(AppRoutes.DASHBOARD) {
-                        popUpTo(AppRoutes.LOGIN) { inclusive = true }
-                    }
-                }
-            }
-            is AuthUiState.Unauthenticated -> {
-                val currentRoute = navController.currentDestination?.route
-                // The tier list is named here for the same reason the other two
-                // are. It reads one person's saved work and needs no session of
-                // its own, so nothing would ever move the user off it - which is
-                // precisely the failure: an AniList 401 that lands while the list
-                // is open would drop the session and leave the ranking on screen
-                // with no dashboard, no sign-in and no way forward but Back.
-                //
-                // The Library and the viewer's own profile are the same failure
-                // now that the bar made them pages: both fall back to the demo
-                // fixture when the session goes (`isDemo`), so nothing would move
-                // the reader off them either - and a dropped session would leave
-                // them looking at demo data with no dashboard, no sign-in and no
-                // way forward but Back.
-                if (currentRoute.isMainChromeRoute()) {
-                    // `popUpTo(0)` is not a destination - it popped nothing and
-                    // left the dashboard underneath the login screen, so signing
-                    // out and back in replayed the old dashboard state.
-                    navController.navigate(AppRoutes.LOGIN) {
-                        popUpTo(navController.graph.id) { inclusive = true }
-                    }
-                }
-            }
-            else -> {}
-        }
-    }
+    AuthNavigationEffect(navController = navController, authState = authState)
 
     LaunchRequestEffects(
         navController = navController,
@@ -1158,6 +1191,9 @@ fun AppNavigation(
                         aniListRepository = aniListRepository,
                         detailHost = detailHost,
                         signedInViewer = signedInViewer,
+                        authenticated = authenticated,
+                        dashboardError = dashboardError,
+                        mainDashboardViewModel = mainDashboardViewModel,
                         onSignInAgain = authViewModel::logout,
                         onOpenLibrary = openLibraryAtType
                     )
@@ -1290,21 +1326,35 @@ fun AppNavigation(
 }
 
 /**
- * The destinations the bottom bar treats as its own pages.
+ * The destinations an auth emission must not yank the reader off, in either
+ * direction.
  *
- * An auth emission is not a reason to move a reader off a page the bar is
- * showing as current, in either direction: a session that arrives while they
- * are on one of these leaves them there, and a session that goes replaces the
- * chart underneath it with the login screen instead of popping to Home. Naming
- * the set once keeps those two rules from drifting apart.
+ * The bar's own pages are the base of the set, and the signed-in surfaces
+ * pushed from them (notifications, their detail routes, the Other hub, Schedule
+ * and Next Up) are here too. Without those, a session that arrived while one
+ * was open navigated to Dashboard, and a session that dropped left a
+ * signed-in-only page on screen instead of replacing it with Login. Naming the
+ * set once keeps the two rules from drifting apart.
  */
-private fun String?.isMainChromeRoute(): Boolean =
+internal fun String?.isMainChromeRoute(): Boolean =
  this == AppRoutes.DASHBOARD ||
  this == AppRoutes.LIBRARY ||
  this == AppRoutes.SEARCH ||
  this == AppRoutes.TIER_LIST ||
  this == ProfileRoutes.OWN_ROUTE ||
- this == AppRoutes.SETTINGS
+ this == AppRoutes.SETTINGS ||
+ // The signed-in surfaces reached from the bar's pages. They were missing
+ // from the set, so an auth emission arriving while a notification or the
+ // Other hub was open either pulled the reader to Dashboard on sign-in or
+ // left a signed-in-only page on screen after the session dropped.
+ this == AppRoutes.SETTINGS_NOTIFICATIONS ||
+ this == AppRoutes.NOTIFICATIONS ||
+ this == AppRoutes.NOTIFICATION_MEDIA ||
+ this == AppRoutes.NOTIFICATION_ACTIVITY ||
+ this == AppRoutes.NOTIFICATION_THREAD ||
+ this == AppRoutes.OTHER ||
+ this == AppRoutes.SCHEDULE ||
+ this == AppRoutes.NEXT_UP
 
 /**
  * The demo profile's name.

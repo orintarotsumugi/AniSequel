@@ -117,11 +117,17 @@ class StorageAndSettingsUiTest {
             widget.contains("File.createTempFile(\"\${target.name}.\", \".part\", directory)")
         )
         assertTrue(
-            "a failed widget rename deletes the fetched cover again",
-            widget.contains("temporary.copyTo(target, overwrite = true)")
+            "a failed widget rename must replace the target with a move, not a " +
+                "non-atomic copy over the live file",
+            widget.contains("Files.move(") &&
+                widget.contains("StandardCopyOption.REPLACE_EXISTING")
         )
         assertFalse(
-            "the failed-rename branch drops the temp without copying",
+            "the failed-rename branch copies over the live cover again",
+            widget.contains("copyTo(target")
+        )
+        assertFalse(
+            "the failed-rename branch drops the temp without replacing",
             widget.contains("if (!temporary.renameTo(target)) {\n                temporary.delete()")
         )
     }

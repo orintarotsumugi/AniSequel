@@ -32,9 +32,10 @@ import com.anisequel.ui.viewmodel.MediaDetailHost
  * session. The store is account-keyed as well; the key here is a second wall,
  * not the only one.
  *
- * A null viewer id means the dashboard has not answered yet. That is not the
- * signed-out state - Others is only reachable with a session - so the page waits
- * with an explanation instead of opening an empty, misleading deck.
+ * A null viewer id is either a dashboard that has not answered yet or the
+ * signed-out demo, whose Other hub exposes Next Up; the waiting copy follows
+ * [signedIn] so the demo is told it is signed out instead of waiting for a
+ * session that is never coming.
  */
 fun NavGraphBuilder.nextUpDestination(
     navController: NavHostController,
@@ -48,7 +49,10 @@ fun NavGraphBuilder.nextUpDestination(
 ) {
     composable(AppRoutes.NEXT_UP) {
         if (viewerId == null) {
-            NextUpWaiting(forDashboard = true) { navController.popBackStack() }
+            // The hub exposes Next Up in the signed-out demo too; claiming the
+            // dashboard is still loading there sent a demo reader looking for a
+            // session that does not exist.
+            NextUpWaiting(forDashboard = signedIn) { navController.popBackStack() }
         } else {
             val viewModel: NextUpViewModel = viewModel(
                 key = "next_up_$viewerId",
