@@ -51,7 +51,8 @@ class NotificationCheckWorker(
             ?: return Result.success()
 
         val authRepository = application.authRepository
-        if (authRepository.getAccessToken().isNullOrBlank()) {
+        val accessToken = authRepository.getAccessToken()
+        if (accessToken.isNullOrBlank()) {
             // Deliberately no cancel here. This run cannot tell a reader who
             // signed out from one whose token the device could not read at this
             // moment - the app woken for a scheduled job, a keystore still
@@ -88,7 +89,8 @@ class NotificationCheckWorker(
             snapshots = AniListSnapshots.of(applicationContext)
         )
 
-        val accountId = alertStore.activeAccountId() ?: run {
+        val tokenFingerprint = NotificationSessionBinding.fingerprint(accessToken)
+        val accountId = alertStore.activeAccountId(tokenFingerprint) ?: run {
             val viewer = repository.getViewer().getOrElse { failure ->
                 Log.d(TAG, "viewer lookup failed: ${failure.javaClass.simpleName}")
                 DiagnosticsSession.recordWarning(
@@ -98,7 +100,7 @@ class NotificationCheckWorker(
                 )
                 return failure.toWorkerResult()
             }
-            alertStore.recordActiveAccount(viewer.id)
+            alertStore.recordActiveAccount(viewer.id, tokenFingerprint)
             viewer.id
         }
 

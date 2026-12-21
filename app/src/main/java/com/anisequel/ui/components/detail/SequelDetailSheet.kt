@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.anisequel.AniSequelApplication
 import com.anisequel.data.model.MediaCoverKey
 import com.anisequel.data.model.MediaFriend
@@ -144,6 +145,24 @@ fun SequelDetailSheet(
     /** The same, for the crew row. */
     onOpenStaff: ((Int) -> Unit)? = null,
     /**
+     * The title whose Info page was showing when the currently drawn page was
+     * opened by tapping an appearance on a person sheet, or null otherwise.
+     *
+     * A page opened that way is marked on the stack, and Back from it restores
+     * the person sheet instead of closing the window. The origin key is what
+     * tells adoption that the incoming host subject is that appearance tap and
+     * not an ordinary relation refresh.
+     */
+    personOriginKey: String? = null,
+    /**
+     * Re-opens the person sheet suspended by an appearance tap.
+     *
+     * Called after Back has popped the appearance page and pointed the host at
+     * the title underneath, so the person sheet returns over the page the reader
+     * opened it from rather than over the appearance they just left.
+     */
+    onReturnToPerson: (() -> Unit)? = null,
+    /**
      * Opens the recommendation page with the title currently on this page as its seed.
      *
      * A callback for the same reason [onOpenStudio] is one: a recommendation is a
@@ -199,7 +218,13 @@ fun SequelDetailSheet(
     // return to it instead of closing the whole window. Before this list, walking
     // from a title to a relation and pressing Back landed on whatever screen had
     // opened the first title - Home, for a card on the dashboard.
-    val subjectStack = remember { DetailSubjectStack(subject) }
+    //
+    // Kept on the destination's ViewModel rather than in plain `remember`: a
+    // studio or profile pushed from a title disposes the host composition, and
+    // the history - including whether the top page came from a person sheet -
+    // has to be there again when the reader backs out to it.
+    val stackViewModel = viewModel<DetailSubjectStackViewModel>()
+    val subjectStack = stackViewModel.stackFor(subject)
     val shownSubject = subjectStack.current
     val media = shownSubject.media
     // The host owns its own selected subject, so opening a relation starts two
@@ -223,7 +248,13 @@ fun SequelDetailSheet(
     // pop branch below re-points the host at the page underneath, so its subject
     // never swings back to the popped one. See `DetailSubjectStack.adoptExternal`.
     LaunchedEffect(subject) {
-        subjectStack.adoptExternal(subject)
+        val fromPerson = personOriginKey != null &&
+            subject.media.namespaceKey != personOriginKey
+        if (fromPerson) {
+            subjectStack.adoptExternal(subject, fromPerson = true)
+        } else {
+            subjectStack.adoptExternal(subject)
+        }
     }
 
     val context = LocalContext.current
@@ -373,6 +404,9 @@ fun SequelDetailSheet(
         } else {
             themePreferences.releaseAnimeColorLayer(themeSettings.animeThemeRevertDuration)
         }
+        // The window is leaving for good, so its history must not survive into
+        // the next title this host opens.
+        stackViewModel.clear()
         onDismiss()
     }
     // The copy that flies between the card and the page.
@@ -467,6 +501,17 @@ fun SequelDetailSheet(
                 entrySheet.show -> entrySheet.close()
                 showWatchOrder || showComments ->
                     detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.INFO)
+                // An appearance page's Back undoes the appearance tap: it pops
+                // the page, re-points the host at the title underneath (the one
+                // the person sheet was opened over) and brings that person back.
+                // Checked before the generic stack branch because the stack may
+                // also have pages above the appearance; those pop normally until
+                // the appearance page is on top.
+                subjectStack.currentFromPerson && onReturnToPerson != null -> {
+                    subjectStack.pop()
+                    onOpenMedia(subjectStack.current.media)
+                    onReturnToPerson()
+                }
                 subjectStack.canGoBack -> {
                     subjectStack.pop()
                     // The host still points at the page being left, and its

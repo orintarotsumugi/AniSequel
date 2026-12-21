@@ -803,13 +803,11 @@ class MainActivity : ComponentActivity() {
 
         // A second tap on the widget while the app is already open. MainActivity
         // is `singleTask`, so this is the only path that tap can take - it never
-        // reaches `onCreate`.
-        if (intent.getBooleanExtra(EXTRA_WIDGET_OPEN_ACTIVITY, false)) {
-            openProfileActivityRequest = true
-        }
-        if (intent.getBooleanExtra(SystemNotifications.EXTRA_OPEN_NOTIFICATIONS, false)) {
-            openNotificationsRequest = true
-        }
+        // reaches `onCreate`. Assign rather than latch true: a newly delivered
+        // intent replaces any earlier pending launch request, so a widget/test
+        // tap cannot leave a previous alert route waiting to navigate later.
+        openProfileActivityRequest = intent.getBooleanExtra(EXTRA_WIDGET_OPEN_ACTIVITY, false)
+        openNotificationsRequest = intent.getBooleanExtra(SystemNotifications.EXTRA_OPEN_NOTIFICATIONS, false)
         // A second alert tap while the app is already open. `singleTask` means
         // this is the only path it can take - it never reaches `onCreate`.
         // Always consumed: this callback only runs for a newly delivered
@@ -826,9 +824,10 @@ class MainActivity : ComponentActivity() {
     private fun readNotificationAlertIntent(intent: Intent?) {
         val route = intent?.getStringExtra(SystemNotifications.EXTRA_OPEN_ROUTE)
             ?.takeIf { it.isNotBlank() }
-            ?: return
+        // A new intent without a route must clear the pending destination too.
         pendingNotificationRoute = route
-        pendingNotificationIds = intent.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS)
+        pendingNotificationIds =
+            route?.let { intent?.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS) }
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {

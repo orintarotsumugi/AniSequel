@@ -1,15 +1,127 @@
 package com.anisequel.ui.components.detail
 
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+/**
+ * The shape of one cover's journey, shared by the title-page flight and the
+ * full-screen viewer so every cover in the app travels the same way.
+ *
+ * The straight line between two posters reads as a resize, not as a cover being
+ * carried: every open took the identical path regardless of where the card was.
+ * A curve adds a small bow away from the straight line, a little drift, a brief
+ * zoom and a slight tilt, all seeded per flight so successive opens differ -
+ * while [offset] and [scaleAt]/[rotationAt] are exactly zero at both ends, so
+ * the copy still takes off on the card and lands on the hero / viewer frame
+ * without a single pixel of mismatch.
+ *
+ * All the fields are fractions of the smaller cover scale rather than pixels, so
+ * the same curve works for a card flight across a window and a viewer flight
+ * across the display. [Straight] is the identity: the pure rectangle interpolation
+ * tests and the no-motion fallback still use it.
+ */
+internal data class CoverFlightCurve(
+    /** Signed bow away from the straight line, as a fraction of average cover width. */
+    val side: Float,
+    /** Signed horizontal sway, as a fraction of average cover width. */
+    val drift: Float,
+    /** Signed vertical lift, as a fraction of average cover width. */
+    val lift: Float,
+    /** Extra scale at the midpoint (1 + zoom), so the cover feels lifted. */
+    val zoom: Float,
+    /** Tilt in degrees at the midpoint, alternating sign with the bow. */
+    val tilt: Float
+) {
+    val isStraight: Boolean
+        get() = side == 0f && drift == 0f && lift == 0f && zoom == 0f && tilt == 0f
+
+    /**
+     * The offset from the straight-line rectangle at [progress].
+     *
+     * `sin(PI * p)` is 0 at both ends and 1 at the midpoint, so the arc never
+     * changes where the flight starts or lands. The bow is perpendicular to the
+     * card-to-target vector, which makes the curve bend naturally aside instead of
+     * always sliding the same way on screen.
+     */
+    fun offset(origin: Rect, target: Rect, progress: Float): Offset {
+        val p = progress.coerceIn(0f, 1f)
+        val arc = sin(PI * p).toFloat()
+        if (isStraight || arc == 0f) return Offset.Zero
+        val dx = target.center.x - origin.center.x
+        val dy = target.center.y - origin.center.y
+        val length = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+        val perpendicularX = -dy / length
+        val perpendicularY = dx / length
+        val cover = (origin.width + target.width) * 0.5f
+        val bow = cover * side
+        val sway = cover * drift
+        val rise = cover * lift
+        return Offset(
+            x = (perpendicularX * bow + sway) * arc,
+            y = (perpendicularY * bow + rise) * arc
+        )
+    }
+
+    fun scaleAt(progress: Float): Float {
+        val arc = sin(PI * progress.coerceIn(0f, 1f)).toFloat()
+        return 1f + zoom * arc
+    }
+
+    fun rotationAt(progress: Float): Float {
+        val arc = sin(PI * progress.coerceIn(0f, 1f)).toFloat()
+        return tilt * arc
+    }
+
+    companion object {
+        val Straight = CoverFlightCurve(side = 0f, drift = 0f, lift = 0f, zoom = 0f, tilt = 0f)
+
+        /**
+         * One flight's variation, derived only from [seed].
+         *
+         * Kept small on purpose: a flight is a hand-off between two rectangles,
+         * not a performer. The bow stays under a sixth of the cover's width and
+         * the tilt under four degrees, so even the largest variation still lands
+         * exactly on the poster and reads as a flourish rather than a wobble.
+         */
+        fun random(seed: Int): CoverFlightCurve {
+            val random = Random(seed)
+            val direction = if (random.nextBoolean()) 1f else -1f
+            val side = direction * random.between(0.06f, 0.16f)
+            val drift = random.signed(0.055f)
+            val lift = random.signed(0.085f)
+            val zoom = random.between(0.015f, 0.055f)
+            val tilt = direction * random.between(0.6f, 3.2f)
+            return CoverFlightCurve(side, drift, lift, zoom, tilt)
+        }
+
+        private fun Random.between(from: Float, to: Float): Float =
+            from + nextFloat() * (to - from)
+
+        private fun Random.signed(amplitude: Float): Float =
+            (nextFloat() * 2f - 1f) * amplitude
+    }
+}
 
 /**
  * The rectangle a travelling cover occupies at [progress]: the card's at 0, the
- * page's or the viewer's frame at 1, and the rectangle between them in between.
+ * page's or the viewer's frame at 1, and the rectangle between them in between,
+ * optionally bowed along [curve].
  *
  * A rectangle rather than a scale factor because the two ends are not the same
  * shape. A grid card can be square, a sequel card wide, the page's hero 2:3 and the
@@ -20,13 +132,19 @@ import kotlin.math.roundToInt
  * rectangle instead and cropped into it, which is exact at both ends and never
  * stretched in between.
  */
-internal fun coverTravelRect(origin: Rect, target: Rect, progress: Float): Rect {
+internal fun coverTravelRect(
+    origin: Rect,
+    target: Rect,
+    progress: Float,
+    curve: CoverFlightCurve = CoverFlightCurve.Straight
+): Rect {
     val p = progress.coerceIn(0f, 1f)
+    val offset = curve.offset(origin, target, p)
     return Rect(
-        left = lerp(origin.left, target.left, p),
-        top = lerp(origin.top, target.top, p),
-        right = lerp(origin.right, target.right, p),
-        bottom = lerp(origin.bottom, target.bottom, p)
+        left = lerp(origin.left, target.left, p) + offset.x,
+        top = lerp(origin.top, target.top, p) + offset.y,
+        right = lerp(origin.right, target.right, p) + offset.x,
+        bottom = lerp(origin.bottom, target.bottom, p) + offset.y
     )
 }
 
@@ -35,7 +153,8 @@ internal fun coverTravelRect(origin: Rect, target: Rect, progress: Float): Rect 
  *
  * The progress is read inside the layout block, so the copy is not recomposed (and
  * does not ask Coil for its painter again) for a whole spring - the same reason the
- * old layer transform read it in the draw block.
+ * old layer transform read it in the draw block. [curve] is captured once with the
+ * flight state, so the path itself adds no per-frame allocation beyond the offset.
  *
  * This is the one place the app animates a layout value on purpose, and it has to: a
  * layer scales the picture it was already given, so it cannot re-crop it, and
@@ -54,9 +173,10 @@ internal fun coverTravelRect(origin: Rect, target: Rect, progress: Float): Rect 
 internal fun Modifier.coverTravelBounds(
     origin: Rect,
     target: Rect,
-    progress: () -> Float
+    progress: () -> Float,
+    curve: CoverFlightCurve = CoverFlightCurve.Straight
 ): Modifier = layout { measurable, constraints ->
-    val rect = coverTravelRect(origin, target, progress())
+    val rect = coverTravelRect(origin, target, progress(), curve)
     val width = rect.width.roundToInt().coerceAtLeast(1)
     val height = rect.height.roundToInt().coerceAtLeast(1)
     val placeable = measurable.measure(Constraints.fixed(width, height))
@@ -66,3 +186,55 @@ internal fun Modifier.coverTravelBounds(
         placeable.place(rect.left.roundToInt(), rect.top.roundToInt())
     }
 }
+
+/**
+ * The corner radius a shape draws, in pixels, or null for a shape that is not a
+ * rounded rectangle.
+ *
+ * The flight used to clip to the page's shape from its first frame, so a card
+ * saved with the settings' 0dp corner took off with an 18dp corner and a 28dp
+ * capsule took off with an 18dp one too: the copy was never quite the card it
+ * came from. Reading the corner out of the shapes both ends already use is what
+ * lets the copy start as the card and land as the hero without a second
+ * per-corner setting to keep in sync.
+ */
+internal fun Shape.cornerRadiusPx(size: Size, density: Density): Float? = when (this) {
+    is RoundedCornerShape -> topStart.toPx(size, density)
+    is AbsoluteRoundedCornerShape -> topStart.toPx(size, density)
+    else -> null
+}
+
+/**
+ * The shape the copy draws on this frame: the card's corner at take-off, the
+ * page's at the landing, and the straight line between them in between.
+ *
+ * Falls back to the target shape when either end is not a rounded rectangle, so
+ * an unknown shape keeps the old behaviour rather than snapping to a square.
+ */
+internal fun flightShape(
+    startCornerPx: Float?,
+    targetShape: Shape,
+    progress: Float,
+    size: Size,
+    density: Density
+): Shape {
+    val start = startCornerPx ?: return targetShape
+    val end = targetShape.cornerRadiusPx(size, density) ?: return targetShape
+    return RoundedCornerShape(lerp(start, end, progress.coerceIn(0f, 1f)))
+}
+
+/**
+ * The page's poster shadow, shared with the copy so the hand-off at the landing
+ * does not change it. The two heroes used to spell the same 18dp literal twice;
+ * a copy carrying a different number by accident is invisible in review and
+ * visible on every open.
+ */
+internal val HERO_POSTER_ELEVATION = 18.dp
+
+/**
+ * The page's poster hairline width, shared with the copy for the same reason as
+ * [HERO_POSTER_ELEVATION]: the landing used to hide the page's poster and show a
+ * copy with no frame, so the frame re-appeared on the frame after the flight
+ * ended. Both heroes draw one dp; both record it so the copy cannot drift.
+ */
+internal val HERO_POSTER_BORDER_WIDTH = 1.dp

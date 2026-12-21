@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.anisequel.ui.components.detail.CoverFlightCurve
 import com.anisequel.ui.components.detail.DetailCoverFlightState
 import com.anisequel.ui.components.detail.DetailCoverTarget
 import com.anisequel.ui.components.detail.coverTravelRect
@@ -13,6 +14,7 @@ import com.anisequel.ui.components.detail.toScreenRect
 import com.anisequel.ui.components.detail.toWindowRect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -76,9 +78,10 @@ class DetailCoverFlightTest {
             "the copy is a fixed-shape picture scaled by a layer again, so it lands " +
                 "on the page's crop shrunk into the card's rectangle - the pop this " +
                 "fixed",
-            source.contains(
-                "coverTravelBounds(origin = origin, target = target.rect, progress = progress)"
-            )
+            source.contains("coverTravelBounds(") &&
+                source.contains("target = target.rect") &&
+                source.contains("progress = progress") &&
+                source.contains("curve = curve")
         )
         assertFalse(
             "one shared layer factor fits the poster inside the card instead of on " +
@@ -174,7 +177,86 @@ class DetailCoverFlightTest {
             "the rectangle is read while composing rather than while measuring, " +
                 "so every frame of the flight recomposes the copy and asks Coil " +
                 "for the poster again",
-            helper.contains("coverTravelRect(origin, target, progress())")
+            helper.contains("coverTravelRect(origin, target, progress(), curve)")
+        )
+    }
+
+    /**
+     * Every cover flight uses the same varied path, and the path never moves an
+     * endpoint.
+     *
+     * The title-page copy and the viewer's copy were two implementations of the
+     * same travel, so a change to one never reached the other - the viewer had no
+     * curve or lift at all while the sheet flight was straight. Both now ask
+     * [CoverFlightCurve] for a seeded path with the bow, drift, lift, zoom and tilt
+     * endpoint-zeroed by `sin(PI * p)`; these assertions pin that shared shape and
+     * the exact hand-offs.
+     */
+    @Test
+    fun `both cover flights share one varied curve whose endpoints stay exact`() {
+        val text = source(flight)
+        val viewer = source(viewerReveal)
+        val fullViewer =
+            "app/src/main/java/com/anisequel/ui/components/detail/FullScreenCoverViewer.kt"
+        val full = source(fullViewer)
+
+        assertTrue(
+            "the title-page flight chooses no variation, so every open takes the same path",
+            text.contains("CoverFlightCurve.random(")
+        )
+        assertTrue(
+            "the title-page overlay does not hand its curve to the copy",
+            text.contains("curve = curve")
+        )
+        assertTrue(
+            "the viewer overlay has no curve parameter, so it cannot share the flight shape",
+            viewer.contains("curve: CoverFlightCurve = CoverFlightCurve.Straight")
+        )
+        assertTrue(
+            "the viewer's copy does not use the curve",
+            viewer.contains("curve = curve")
+        )
+        assertTrue(
+            "the viewer does not choose a per-open curve",
+            full.contains("CoverFlightCurve.random(") && full.contains("curve = flightCurve")
+        )
+
+        val card = Rect(24f, 1900f, 224f, 2100f)
+        val hero = Rect(122f, 320f, 238f, 494f)
+        val curve = CoverFlightCurve.random(seed = 7)
+        assertRect(
+            "a curved flight must still start on the card's exact rectangle",
+            card,
+            coverTravelRect(card, hero, 0f, curve)
+        )
+        assertRect(
+            "a curved flight must still land on the hero's exact rectangle",
+            hero,
+            coverTravelRect(card, hero, 1f, curve)
+        )
+        assertEquals("the flight must start unscaled", 1f, curve.scaleAt(0f), 0f)
+        assertEquals("the flight must land unscaled", 1f, curve.scaleAt(1f), 0f)
+        assertEquals("the flight must start unrotated", 0f, curve.rotationAt(0f), 0f)
+        assertEquals("the flight must land unrotated", 0f, curve.rotationAt(1f), 0f)
+        assertTrue(
+            "the curve must actually lift the cover at the midpoint",
+            curve.scaleAt(0.5f) > 1f && curve.rotationAt(0.5f) != 0f
+        )
+        val bowed = coverTravelRect(card, hero, 0.5f, curve)
+        val straight = coverTravelRect(card, hero, 0.5f)
+        assertTrue(
+            "a curved flight's midpoint is identical to the straight line, so the " +
+                "variation is invisible",
+            bowed.left != straight.left || bowed.top != straight.top
+        )
+        assertNotEquals(
+            "two seeds produce the same path, so successive opens cannot vary",
+            CoverFlightCurve.random(seed = 1),
+            CoverFlightCurve.random(seed = 2)
+        )
+        assertTrue(
+            "the straight curve must be the identity for no-motion callers",
+            CoverFlightCurve.Straight.isStraight
         )
     }
 
@@ -185,9 +267,9 @@ class DetailCoverFlightTest {
         assertTrue(
             "the viewer still scales one fixed crop, so a wide banner is stretched " +
                 "for the whole flight and the poster's crop swaps in at the end",
-            reveal.contains(
-                "coverTravelBounds(origin = origin, target = target, progress = progress)"
-            )
+            reveal.contains("coverTravelBounds(") &&
+                reveal.contains("progress = progress") &&
+                reveal.contains("curve = curve")
         )
         assertTrue(
             "the viewer's copy is still cropped, so the frame it lands on is " +

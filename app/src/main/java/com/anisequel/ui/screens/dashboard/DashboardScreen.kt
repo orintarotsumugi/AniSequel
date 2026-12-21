@@ -45,6 +45,7 @@ import com.anisequel.ui.components.JokeMomentBus
 import com.anisequel.ui.components.StateCrossfade
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.SequelDetailSheet
+import com.anisequel.ui.components.detail.rememberDetailHandoff
 import com.anisequel.ui.components.detail.toDetailMedia
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.rememberSheetDismissal
@@ -320,6 +321,7 @@ fun DashboardScreen(
     // detail the sheet fetched was never read by the subject it drew from. The
     // resolution below is what turns the summary into the same full page.
     var navigatedRelation by rememberDetailSelection()
+    val detailHandoff = rememberDetailHandoff()
 
     val selectedSubject = remember(
         selectedSequelKey,
@@ -491,7 +493,7 @@ fun DashboardScreen(
         onDismiss = { showFilterSheet = false }
     )
 
-    if (displayedSubject != null) {
+    if (displayedSubject != null && !detailHandoff.hidden) {
         // `canWrite` is hoisted above, next to `successState`, so the write flag,
         // the editor and the quick-add host above cannot be told different things:
         // writes unavailable while still handed the tab that writes - or the
@@ -505,6 +507,7 @@ fun DashboardScreen(
             selectedSequelKey = null
             selectedArrivingKey = null
             navigatedRelation = null
+            profiles.discardSuspendedAppearance()
         }
         SequelDetailSheet(
             subject = displayedSubject,
@@ -525,16 +528,19 @@ fun DashboardScreen(
             canWriteToAniList = canWrite,
             entryEditor = if (canWrite) dashboardViewModel else null,
             onOpenStudio = { id, name ->
-                closeSheet()
+                detailHandoff.onNavigate()
                 onOpenStudio(id, name)
             },
             onOpenCharacter = profiles.onOpenCharacter,
             onOpenStaff = profiles.onOpenStaff,
-            // The sheet closes before the page is pushed. Leaving it up would put a
-            // full-screen sheet over a full-screen destination it does not belong
-            // to, and Back would land on the sheet rather than the list.
+            personOriginKey = profiles.appearanceOriginKey,
+            onReturnToPerson = { profiles.restoreSuspended() },
+            // The sheet is hidden for the route and restored on resume. Leaving it
+            // up would put a full-screen dialog over a full-screen destination it
+            // does not belong to; closing it would drop the title selection and
+            // make Back land on Home instead of the Info page.
             onFindSimilar = { media ->
-                closeSheet()
+                detailHandoff.onNavigate()
                 onOpenRecommendations(media.id, false)
             }
         )
@@ -544,7 +550,11 @@ fun DashboardScreen(
     // own window, so one drawn from inside another covers it. A tap on the titles
     // row routes into the sheet's own relation navigation, which is how you walk
     // from a cast member to the next title without stacking a third window.
-    profiles.Sheet { appearance -> navigatedRelation = appearance.toMediaNode() }
+    profiles.Sheet(
+        originKey = displayedSubject?.media?.namespaceKey
+    ) { appearance ->
+        navigatedRelation = appearance.toMediaNode()
+    }
 }
 
 /**

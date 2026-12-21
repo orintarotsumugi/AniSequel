@@ -59,6 +59,7 @@ import com.anisequel.ui.viewmodel.MediaDetailHost
 import com.anisequel.ui.viewmodel.rememberDetailSelection
 import com.anisequel.ui.viewmodel.toMediaNode
 import com.anisequel.ui.components.detail.SequelDetailSheet
+import com.anisequel.ui.components.detail.rememberDetailHandoff
 import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
@@ -212,6 +213,7 @@ fun StudioScreen(
     // the title the reader was reading - including a relation or appearance that
     // is not on the studio's own shelves.
     var selectedMedia by rememberDetailSelection(studioId)
+    val detailHandoff = rememberDetailHandoff()
     fun selectMedia(media: MediaNode?) {
         selectedMedia = media
     }
@@ -405,7 +407,8 @@ fun StudioScreen(
         }
     }
 
-    shownMedia?.let { summary ->
+    if (shownMedia != null && !detailHandoff.hidden) {
+        val summary = shownMedia
         // The shelf's node is a list node, so the fetched detail supersedes it and
         // the progress it carried - none, on a studio page - is preserved by the
         // same merge the profile uses.
@@ -414,7 +417,10 @@ fun StudioScreen(
         )
         SequelDetailSheet(
             subject = subject,
-            onDismiss = { selectMedia(null) },
+            onDismiss = {
+                profiles.discardSuspendedAppearance()
+                selectMedia(null)
+            },
             // A relation replaces the visible page rather than stacking a sheet;
             // the sheet keeps the page it replaced so Back returns to it. See
             // `InfoRelationsSection`.
@@ -442,18 +448,24 @@ fun StudioScreen(
             // a `ModalBottomSheet` lives in its own window and would otherwise stay
             // drawn over the screen that replaced it.
             onOpenStudio = { id, studioName ->
-                selectMedia(null)
+                detailHandoff.onNavigate()
                 onOpenStudio(id, studioName)
             },
             onOpenCharacter = profiles.onOpenCharacter,
-            onOpenStaff = profiles.onOpenStaff
+            onOpenStaff = profiles.onOpenStaff,
+            personOriginKey = profiles.appearanceOriginKey,
+            onReturnToPerson = { profiles.restoreSuspended() }
         )
     }
 
     // A sibling of the detail sheet, not a child. A studio page's filmography is
     // where you walked in from, so a tap on the titles row leaves you one step
     // further along it rather than stacking a third window on top.
-    profiles.Sheet { appearance -> selectMedia(appearance.toMediaNode()) }
+    profiles.Sheet(
+        originKey = shownMedia?.namespaceKey
+    ) { appearance ->
+        selectMedia(appearance.toMediaNode())
+    }
 }
 
 /**

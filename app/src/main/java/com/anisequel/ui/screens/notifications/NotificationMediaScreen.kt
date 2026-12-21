@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.detailFor
 import com.anisequel.data.model.mediaCoverKey
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.withSummaryProgress
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.ui.components.AppVectorIcons
@@ -129,7 +130,10 @@ internal fun NotificationMediaScreen(
     when {
         loaded != null && !studioHandoff -> SequelDetailSheet(
             subject = AnimeDetailSubject.Media(loaded),
-            onDismiss = onBack,
+            onDismiss = {
+                profiles.discardSuspendedAppearance()
+                onBack()
+            },
             onAddToPlanning = { _ -> },
             onLoadDetail = { id, type ->
                 // The route handles the title it opened; a relation walked to
@@ -150,7 +154,9 @@ internal fun NotificationMediaScreen(
                 onOpenStudio(id, name)
             },
             onOpenCharacter = profiles.onOpenCharacter,
-            onOpenStaff = profiles.onOpenStaff
+            onOpenStaff = profiles.onOpenStaff,
+            personOriginKey = profiles.appearanceOriginKey,
+            onReturnToPerson = { profiles.restoreSuspended() }
         )
 
         // The studio route is on top; this screen only has to stop drawing a
@@ -177,7 +183,11 @@ internal fun NotificationMediaScreen(
     // after it stop parsing as branches. An appearance tap replaces the
     // title with the appearance's, through the same `navigated` the detail
     // sheet's own relations use.
-    profiles.Sheet { appearance -> navigated = appearance.toMediaNode() }
+    profiles.Sheet(
+        originKey = shown?.namespaceKey
+    ) { appearance ->
+        navigated = appearance.toMediaNode()
+    }
 }
 
 @Composable

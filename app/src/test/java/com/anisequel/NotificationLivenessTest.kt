@@ -131,6 +131,56 @@ class NotificationLivenessTest {
     }
 
     @Test
+    fun `a permission revoked mid-post is contained per draft`() {
+        val system =
+            source("app/src/main/java/com/anisequel/data/notifications/SystemNotifications.kt")
+        val alerts = source("app/src/main/java/com/anisequel/data/notifications/NotificationAlerts.kt")
+        assertTrue(
+            "the test post does not guard its notify call",
+            system.contains("postNotificationSafely { manager.notify(TEST_NOTIFICATION_ID, notification) }")
+        )
+        assertTrue(
+            "the alert loop checks the runtime permission only before the loop",
+            alerts.contains("if (!SystemNotifications.hasRuntimePermission(context)) return posted")
+        )
+        assertTrue(
+            "an alert post failure is not turned into fewer posted drafts",
+            alerts.contains("if (!delivered) return posted")
+        )
+    }
+
+    @Test
+    fun `cancelling alerts removes only owned tray entries`() {
+        val alerts = source("app/src/main/java/com/anisequel/data/notifications/NotificationAlerts.kt")
+        assertTrue(alerts.contains("manager.activeNotifications.forEach"))
+        assertTrue(alerts.contains("isOwnedAlertNotification("))
+        assertTrue(alerts.contains("manager.cancel(active.tag, active.id)"))
+        assertFalse(
+            "cancelAll deletes notifications that do not belong to the alert pipeline",
+            alerts.contains("?.cancelAll()")
+        )
+    }
+
+    @Test
+    fun `cover work and duplicate ids are bounded and order independent`() {
+        val alerts = source("app/src/main/java/com/anisequel/data/notifications/NotificationAlerts.kt")
+        assertTrue(alerts.contains("COVER_FETCH_BUDGET_MILLIS"))
+        assertTrue(alerts.contains("remainingCoverFetchMillis(deadlineNanos)"))
+        assertTrue(alerts.contains("readCappedBytes(body.source(), body.contentLength())"))
+        assertTrue(alerts.contains("notificationIdsMatch("))
+    }
+
+    @Test
+    fun `the worker binds the remembered account to the current token`() {
+        assertTrue(
+            worker.contains("val tokenFingerprint = NotificationSessionBinding.fingerprint(accessToken)")
+        )
+        assertTrue(worker.contains("alertStore.activeAccountId(tokenFingerprint)"))
+        assertTrue(worker.contains("alertStore.recordActiveAccount(viewer.id, tokenFingerprint)"))
+        assertFalse(worker.contains("alertStore.activeAccountId()"))
+    }
+
+    @Test
     fun `notification settings can be configured before alerts are on`() {
         assertTrue(
             "the background category switches are disabled until the master switch is on",

@@ -10,6 +10,7 @@ import com.anisequel.domain.notifications.NotificationDeliveryPlan
 import com.anisequel.domain.notifications.NotificationDeliveryState
 import com.anisequel.domain.notifications.planNotificationAlerts
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 
 /** One page of the inbox, already mapped and newest first. */
 interface NotificationPageSource {
@@ -118,6 +119,10 @@ class NotificationCheckRunner(
 
         while (fetches < maxPages) {
             val data = source.page(page, forceRefresh = page == 1).getOrElse {
+                // Result.getOrElse catches Throwable, including the cancellation
+                // that WorkManager uses to stop a run; swallowing it kept the
+                // coroutine alive and turned a stop into an ordinary failure.
+                if (it is CancellationException) throw it
                 return PageWalk.Failed(it)
             }
             fetches += 1
@@ -159,6 +164,10 @@ class NotificationCheckRunner(
 
         val posted = try {
             sink.deliver(plan.drafts)
+        } catch (failure: CancellationException) {
+            // Cancellation is not a delivery failure; rethrow so structured
+            // concurrency can actually stop the worker.
+            throw failure
         } catch (failure: Exception) {
             // Nothing was saved, so the next attempt sees the same ids and
             // retries them under the same tray keys.
@@ -172,6 +181,16 @@ class NotificationCheckRunner(
             // its mind between the check and the post. Saving here would mark
             // events delivered that never reached the tray.
             return NotificationCheckOutcome.PermissionBlocked
+        }
+        if (posted < plan.drafts.size) {
+            // The sink posted only part of the group (permission revoked mid-loop
+            // or one post failed). Saving the cursor would permanently drop the
+            // alerts that never reached the tray, so keep the whole state pending
+            // and let the next run dedupe the ones that did land by their ids.
+            return NotificationCheckOutcome.Failed(
+                retryable = true,
+                reason = "partial delivery"
+            )
         }
         cursors.save(accountId, plan.state)
         return NotificationCheckOutcome.Posted(posted)

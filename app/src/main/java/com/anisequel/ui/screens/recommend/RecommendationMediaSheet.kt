@@ -17,17 +17,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.network.missingThingJoke
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.components.detail.SequelDetailSheet
+import com.anisequel.ui.components.detail.rememberDetailHandoff
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
@@ -66,7 +69,11 @@ internal fun RecommendationMediaSheet(
     // route: without it the title this preview opens is the one place in the
     // app where a face in the cast row cannot be tapped.
     val profiles = rememberPersonProfileHost(repository)
-    var currentId by remember(mediaId) { mutableIntStateOf(mediaId) }
+    val detailHandoff = rememberDetailHandoff()
+    // Saveable, keyed on the root id: pushing a studio from this preview
+    // disposes the composition, and returning must open the same title the
+    // reader left rather than resetting to the recommendation's root.
+    var currentId by rememberSaveable(mediaId) { mutableStateOf(mediaId) }
     // The id's namespace, carried with it. A credit tap can land on a manga
     // (a creator's works, a source novel in the relations), and an id alone
     // resolves against whichever namespace AniList prefers - the fetch then
@@ -74,7 +81,7 @@ internal fun RecommendationMediaSheet(
     // credit does nothing" report. The root recommendation is anime (the
     // dataset is), so ANIME is only the starting value; every hop replaces it
     // with the node it came from, and a hop with no type keeps the current.
-    var currentType by remember(mediaId) { mutableStateOf("ANIME") }
+    var currentType by rememberSaveable(mediaId) { mutableStateOf("ANIME") }
     // Keyed on the root id, not on the current one: a relation must not clear the
     // page that is already open. The sheet owns the history of replaced titles,
     // and it cannot keep that history if this host removes it for the length of
@@ -94,40 +101,52 @@ internal fun RecommendationMediaSheet(
         loading = false
     }
 
-    BackHandler(onBack = onDismiss)
+    BackHandler(enabled = !detailHandoff.hidden, onBack = onDismiss)
 
     val loaded = media
     if (loaded != null) {
         val planning = rememberPlanningAddHost(repository, canWrite = entryEditor != null)
         val planningStatuses by planning.statuses.collectAsStateWithLifecycle()
-        SequelDetailSheet(
-            subject = AnimeDetailSubject.Media(loaded),
-            onDismiss = onDismiss,
-            onAddToPlanning = { _ -> },
-            onLoadDetail = { _, _ -> },
-            // This is the recommendation system's standalone preview: it has no
-            // MediaDetailHost, so there is no friends store to ask. Passing the
-            // no-op explicitly keeps that a decision rather than an omitted default.
-            onLoadFriends = { _, _ -> },
-            isDetailLoading = loading,
-            canWriteToAniList = entryEditor != null,
-            entryEditor = entryEditor,
-            onOpenMedia = { node ->
-                currentId = node.id
-                currentType = node.type ?: currentType
-            },
-            onOpenStudio = onOpenStudio,
-            onOpenCharacter = profiles.onOpenCharacter,
-            onOpenStaff = profiles.onOpenStaff,
-            quickAddStatuses = planningStatuses,
-            onAddMediaToPlanning = planning.onAddToPlanning,
-            onAddMediaToWatching = planning.onAddToWatching
-        )
-        // The person page, over this preview. An appearance tap swaps the
-        // preview's title for the appearance's, the way its own relations do.
-        profiles.Sheet { appearance ->
-            currentId = appearance.id
-            currentType = appearance.type ?: currentType
+        if (!detailHandoff.hidden) {
+            SequelDetailSheet(
+                subject = AnimeDetailSubject.Media(loaded),
+                onDismiss = {
+                    profiles.discardSuspendedAppearance()
+                    onDismiss()
+                },
+                onAddToPlanning = { _ -> },
+                onLoadDetail = { _, _ -> },
+                // This is the recommendation system's standalone preview: it has no
+                // MediaDetailHost, so there is no friends store to ask. Passing the
+                // no-op explicitly keeps that a decision rather than an omitted default.
+                onLoadFriends = { _, _ -> },
+                isDetailLoading = loading,
+                canWriteToAniList = entryEditor != null,
+                entryEditor = entryEditor,
+                onOpenMedia = { node ->
+                    currentId = node.id
+                    currentType = node.type ?: currentType
+                },
+                onOpenStudio = { id, name ->
+                    detailHandoff.onNavigate()
+                    onOpenStudio(id, name)
+                },
+                onOpenCharacter = profiles.onOpenCharacter,
+                onOpenStaff = profiles.onOpenStaff,
+                personOriginKey = profiles.appearanceOriginKey,
+                onReturnToPerson = { profiles.restoreSuspended() },
+                quickAddStatuses = planningStatuses,
+                onAddMediaToPlanning = planning.onAddToPlanning,
+                onAddMediaToWatching = planning.onAddToWatching
+            )
+            // The person page, over this preview. An appearance tap swaps the
+            // preview's title for the appearance's, the way its own relations do.
+            profiles.Sheet(
+                originKey = loaded.namespaceKey
+            ) { appearance ->
+                currentId = appearance.id
+                currentType = appearance.type ?: currentType
+            }
         }
         return
     }

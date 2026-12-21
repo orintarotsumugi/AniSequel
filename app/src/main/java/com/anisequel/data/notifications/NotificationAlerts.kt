@@ -57,20 +57,33 @@ internal object NotificationAlerts {
         SystemNotifications.ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return 0
         var posted = 0
+        val coverDeadlineNanos =
+            System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(COVER_FETCH_BUDGET_MILLIS)
         drafts.asReversed().forEach { draft ->
             val id = notificationIdFor(draft.key)
-            val ids = draft.notificationIds.toIntArray()
+            // Android can revoke POST_NOTIFICATIONS while this loop runs. Check
+            // before every draft so the rest of the group stays pending instead
+            // of throwing halfway through or marking unposted events delivered.
+            if (!SystemNotifications.hasRuntimePermission(context)) return posted
             // A retry after process death re-posts the same id. If the tray still
             // holds exactly these events, there is nothing new to say and no
             // second sound to make. A group that gained a member has a different
-            // set, so it updates and alerts normally.
+            // set, so it updates and alerts normally; the same set in a different
+            // order is still the same events.
             val alreadyShown = manager.activeNotifications.any { active ->
                 active.id == id &&
-                    active.notification.extras
-                        ?.getIntArray(SystemNotifications.EXTRA_NOTIFICATION_IDS)
-                        ?.contentEquals(ids) == true
+                    notificationIdsMatch(
+                        stored = active.notification.extras
+                            ?.getIntArray(SystemNotifications.EXTRA_NOTIFICATION_IDS),
+                        incoming = draft.notificationIds
+                    )
             }
-            if (!alreadyShown) manager.notify(id, build(context, draft, id))
+            if (!alreadyShown) {
+                val delivered = postNotificationSafely {
+                    manager.notify(id, build(context, draft, id, coverDeadlineNanos))
+                }
+                if (!delivered) return posted
+            }
             // A duplicate still counts as handled: the caller saves the delivery
             // cursor on a non-zero result, and zero would call this
             // PermissionBlocked even though the tray already had the events.
@@ -80,20 +93,39 @@ internal object NotificationAlerts {
     }
 
     /**
-     * Removes every AniSequel post from the tray.
+     * Removes every AniSequel alert post from the tray.
      *
      * Called on sign-out, on disabling background alerts and when the signed-in
-     * account changes. `cancelAll` is correct here because the app has exactly
-     * two sources of notifications - this one and the diagnostic test post - and
-     * both belong to the session that just ended. It would be wrong the day the
-     * app posts an update-download notification that must outlive a sign-out.
+     * account changes. Only entries this pipeline owns are cancelled: a blanket
+     * `cancelAll` would also delete an unrelated notification another feature
+     * posts later (for example an update download that must outlive sign-out).
      */
     fun cancelAll(context: Context) {
-        context.getSystemService(NotificationManager::class.java)?.cancelAll()
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.activeNotifications.forEach { active ->
+            val extras = active.notification.extras
+            val owned = isOwnedAlertNotification(
+                id = active.id,
+                hasOwnedMarker = extras
+                    ?.getBoolean(SystemNotifications.EXTRA_OWNED_ALERT, false) == true,
+                carriesGroupIds = extras
+                    ?.containsKey(SystemNotifications.EXTRA_NOTIFICATION_IDS) == true
+            )
+            if (owned) manager.cancel(active.tag, active.id)
+        }
     }
 
-    private fun build(context: Context, draft: NotificationAlertDraft, id: Int): Notification {
+    private fun build(
+        context: Context,
+        draft: NotificationAlertDraft,
+        id: Int,
+        coverDeadlineNanos: Long
+    ): Notification {
+        // Bound the whole post pass, not just each request: several drafts at
+        // eight seconds each could outlive WorkManager's background window.
+        val loadCover: (String?) -> Bitmap? = { url -> fetchCover(url, coverDeadlineNanos) }
         val cover = loadCover(draft.imageUrl)
+        val ids = canonicalNotificationIds(draft.notificationIds)
         val builder = Notification.Builder(context, SystemNotifications.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(draft.title)
@@ -105,10 +137,8 @@ internal object NotificationAlerts {
             .setAutoCancel(true)
             .addExtras(
                 Bundle().apply {
-                    putIntArray(
-                        SystemNotifications.EXTRA_NOTIFICATION_IDS,
-                        draft.notificationIds.toIntArray()
-                    )
+                    putBoolean(SystemNotifications.EXTRA_OWNED_ALERT, true)
+                    putIntArray(SystemNotifications.EXTRA_NOTIFICATION_IDS, ids)
                 }
             )
             .setContentIntent(openIntent(context, draft, id))
@@ -139,13 +169,18 @@ internal object NotificationAlerts {
      * has no interceptors on purpose: the AniList auth interceptor must never see
      * a public image request, the same rule the other public clients follow.
      */
-    private fun loadCover(url: String?): Bitmap? {
+    private fun fetchCover(url: String?, deadlineNanos: Long): Bitmap? {
         if (url.isNullOrBlank()) return null
+        val timeoutMillis = remainingCoverFetchMillis(deadlineNanos)
+        if (timeoutMillis <= 0L) return null
         return try {
             val request = Request.Builder().url(url).build()
-            imageClient.newCall(request).execute().use { response ->
+            val call = imageClient.newCall(request)
+            call.timeout().timeout(timeoutMillis, TimeUnit.MILLISECONDS)
+            call.execute().use { response ->
                 if (!response.isSuccessful) return null
-                val bytes = response.body?.bytes() ?: return null
+                val body = response.body ?: return null
+                val bytes = readCappedBytes(body.source(), body.contentLength()) ?: return null
                 decodeCover(bytes)
             }
         } catch (_: Exception) {
@@ -189,7 +224,7 @@ internal object NotificationAlerts {
             putExtra(SystemNotifications.EXTRA_OPEN_ROUTE, route)
             putExtra(
                 SystemNotifications.EXTRA_NOTIFICATION_IDS,
-                draft.notificationIds.toIntArray()
+                canonicalNotificationIds(draft.notificationIds)
             )
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
