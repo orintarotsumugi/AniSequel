@@ -306,6 +306,28 @@ class UpdateManifestPublicationTest {
         )
     }
 
+    /**
+     * The upload step finalizes the artifact just before the comment step, but
+     * the Actions API can still return an empty artifact list a moment later.
+     * PR #258 hit that race, uploaded `anisequel-apks`, and immediately warned
+     * that it was missing. A bounded retry keeps the warning meaningful.
+     */
+    @Test
+    fun `the PR artifact link waits for the just-uploaded artifact`() {
+        val step = workflow
+            .substringAfter("- name: Tell reviewers where the APK is")
+            .substringBefore("- name:", "")
+        assertTrue(
+            "the APK comment step queries the artifacts API once and can miss the " +
+                "artifact that was just uploaded",
+            step.contains("for attempt in 1 2 3 4 5 6") && step.contains("sleep 2")
+        )
+        assertTrue(
+            "the retry must still surface a missing artifact as a warning",
+            step.contains("::warning::anisequel-apks artifact not found")
+        )
+    }
+
     // ---- the important-release floor -------------------------------------------
 
     private fun manifestWithFloor(versionCode: Long, floor: Long?) = UpdateManifest(

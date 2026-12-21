@@ -8,6 +8,8 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -110,6 +112,17 @@ class BetterPostersApi(
 
     private val lock = Any()
     private var diskLoaded = false
+
+    /**
+     * Orders disk snapshots that were captured under [lock] but written by
+     * different coroutines. Without it, a slower write of an older map could
+     * replace a newer file, losing every id learned in between.
+     */
+    private val snapshotWriteMutex = Mutex()
+    private var nextSnapshotVersion = 0L
+    private var lastWrittenSnapshotVersion = 0L
+
+    private data class SnapshotWrite(val version: Long, val ids: Map<String, String>)
 
     /**
      * btttr's poster for [anilistId], or null when the title has no IMDb id, btttr
@@ -247,7 +260,11 @@ class BetterPostersApi(
                     val snapshot = synchronized(lock) {
                         if (completed) imdbIds[anilistId] = result
                         inFlight.remove(anilistId)
-                        if (completed && result?.imdb != null) snapshotLocked() else null
+                        if (completed && result?.imdb != null) {
+                            SnapshotWrite(++nextSnapshotVersion, snapshotLocked())
+                        } else {
+                            null
+                        }
                     }
                     // Before the write, and outside any suspension: a cancelled
                     // leader must still release the cards awaiting its answer.
@@ -327,40 +344,45 @@ class BetterPostersApi(
      *
      * The body is small (a few hundred short strings), and the write is atomic by
      * rename so a process death mid-write cannot leave a half-parsed cache behind.
-     * Two cards landing at once can both write; the later write is a superset, and
-     * the rename is what makes the race harmless.
+     * Two cards landing at once can both capture a map; the snapshot's version
+     * plus [snapshotWriteMutex] means an older capture can never overwrite a newer
+     * one when the IO happens to finish out of order.
      */
-    private suspend fun writeSnapshot(ids: Map<String, String>) {
+    private suspend fun writeSnapshot(snapshot: SnapshotWrite) {
         val file = cacheFile ?: return
-        withContext(Dispatchers.IO) {
-            runCatching {
-                file.parentFile?.mkdirs()
-                val json = storedIdsAdapter.toJson(ids)
-                // Sibling temp + atomic move. The old rename fallback wrote the
-                // JSON directly over the live file, which truncated it in place
-                // and made a process death mid-write leave an empty or half
-                // cache that the next launch could not parse.
-                val temporary = File.createTempFile("${file.name}.", ".tmp", file.parentFile)
-                try {
-                    temporary.writeText(json)
+        snapshotWriteMutex.withLock {
+            if (snapshot.version <= lastWrittenSnapshotVersion) return@withLock
+            val wrote = withContext(Dispatchers.IO) {
+                runCatching {
+                    file.parentFile?.mkdirs()
+                    val json = storedIdsAdapter.toJson(snapshot.ids)
+                    // Sibling temp + atomic move. The old rename fallback wrote the
+                    // JSON directly over the live file, which truncated it in place
+                    // and made a process death mid-write leave an empty or half
+                    // cache that the next launch could not parse.
+                    val temporary = File.createTempFile("${file.name}.", ".tmp", file.parentFile)
                     try {
-                        Files.move(
-                            temporary.toPath(),
-                            file.toPath(),
-                            StandardCopyOption.REPLACE_EXISTING,
-                            StandardCopyOption.ATOMIC_MOVE
-                        )
-                    } catch (_: AtomicMoveNotSupportedException) {
-                        Files.move(
-                            temporary.toPath(),
-                            file.toPath(),
-                            StandardCopyOption.REPLACE_EXISTING
-                        )
+                        temporary.writeText(json)
+                        try {
+                            Files.move(
+                                temporary.toPath(),
+                                file.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING,
+                                StandardCopyOption.ATOMIC_MOVE
+                            )
+                        } catch (_: AtomicMoveNotSupportedException) {
+                            Files.move(
+                                temporary.toPath(),
+                                file.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING
+                            )
+                        }
+                    } finally {
+                        runCatching { temporary.delete() }
                     }
-                } finally {
-                    runCatching { temporary.delete() }
-                }
+                }.isSuccess
             }
+            if (wrote) lastWrittenSnapshotVersion = snapshot.version
         }
     }
 

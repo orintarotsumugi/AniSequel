@@ -62,7 +62,7 @@ internal sealed interface ThemeSongsFetch {
 
 /** Whether this answer is still inside its freshness window at [nowMillis]. */
 internal fun ThemeSongsFetch.Success.isFreshAt(nowMillis: Long): Boolean =
-    nowMillis - storedAtMillis <= ThemeSongsRepository.FRESH_TTL_MILLIS
+    !isCacheEntryExpired(nowMillis, storedAtMillis, ThemeSongsRepository.FRESH_TTL_MILLIS)
 
 /**
  * Whether AnimeThemes can answer for this AniList namespace.
@@ -426,7 +426,7 @@ class ThemeSongsRepository(
         ThemeSongsFetch.Success(
             themes = themes,
             storedAtMillis = storedAtMillis,
-            isStale = nowMillis() - storedAtMillis > FRESH_TTL_MILLIS
+            isStale = isCacheEntryExpired(nowMillis(), storedAtMillis, FRESH_TTL_MILLIS)
         )
 
     companion object {

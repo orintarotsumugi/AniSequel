@@ -306,6 +306,9 @@ object AppStorageManager {
 
     @OptIn(ExperimentalCoilApi::class)
     private fun clearCoverArtwork(app: Context) {
+        // Both tiers, matching the Settings clear action: the decoded memory
+        // cache used to keep serving posters after the disk cache was emptied.
+        runCatching { app.imageLoader.memoryCache?.clear() }
         val cleared = runCatching {
             app.imageLoader.diskCache?.clear()
             true

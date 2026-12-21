@@ -8,8 +8,13 @@ import androidx.navigation.navArgument
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.domain.usecase.profileIdentityFromRoute
+import com.anisequel.ui.screens.library.LibraryLoadingView
 import com.anisequel.ui.screens.profile.LibraryType
+import com.anisequel.ui.screens.profile.ProfileErrorView
 import com.anisequel.ui.screens.profile.SEGMENT_ACTIVITY
+import com.anisequel.ui.viewmodel.AuthUiState
+import com.anisequel.ui.viewmodel.DashboardUiState
+import com.anisequel.ui.viewmodel.DashboardViewModel
 import com.anisequel.ui.viewmodel.MediaDetailHost
 
 /**
@@ -24,6 +29,19 @@ fun NavGraphBuilder.profileDestinations(
     aniListRepository: AniListRepository,
     detailHost: MediaDetailHost,
     signedInViewer: ViewerProfile?,
+    /**
+     * The session, which is known long before [signedInViewer] is.
+     *
+     * While a session exists but the viewer query has not answered, the own
+     * profile route below used to fall through to the demo fixture and build
+     * its ViewModels against `DEMO_USERNAME`; the same window Library and Tier
+     * List guard against. The scanned and by-id routes are public profiles and
+     * do not need a session, so only the own route waits.
+     */
+    authenticated: AuthUiState.Authenticated?,
+    /** The viewer query's failure, when the account query is what failed. */
+    dashboardError: DashboardUiState.Error?,
+    mainDashboardViewModel: DashboardViewModel?,
     onSignInAgain: () -> Unit,
     /**
      * Opens the reader's own Library page scoped to a media type.
@@ -67,6 +85,31 @@ fun NavGraphBuilder.profileDestinations(
             }
         )
     ) { backStackEntry ->
+        // The same cold-start window `libraryDestinations` and
+        // `tierListDestinations` document: the bar can open this page before
+        // the dashboard's viewer query answers, and falling through to
+        // `DEMO_USERNAME` in that window showed the reader somebody else's
+        // fixture and built the profile ViewModels around the wrong account.
+        // The profile is only owned by a real viewer once the id arrives, so
+        // wait rather than guess. A signed-out visitor has `authenticated ==
+        // null` and legitimately opens the demo fixture, so it still falls
+        // through below.
+        if (signedInViewer == null && authenticated != null) {
+            if (dashboardError != null) {
+                ProfileErrorView(
+                    message = dashboardError.message,
+                    kind = dashboardError.kind,
+                    canRetry = dashboardError.canRetry,
+                    isAuthError = dashboardError.isAuthError,
+                    onRetry = { mainDashboardViewModel?.loadData() },
+                    onSignInAgain = onSignInAgain
+                )
+            } else {
+                LibraryLoadingView(message = "Connecting to AniList to find your profile\u2026")
+            }
+            return@composable
+        }
+
         // Read off the route rather than from a shared flag, so the request
         // travels with the destination. A flag would outlive the visit and
         // re-open the Activity tab on the *next* profile the user opened,
@@ -89,6 +132,7 @@ fun NavGraphBuilder.profileDestinations(
             // view - keyed off the same source as `userId` so the two can
             // never describe different people.
             viewerId = signedInViewer?.id,
+            signedIn = authenticated != null,
             isDemo = signedInViewer == null,
             navController = navController,
             onSignInAgain = onSignInAgain,
