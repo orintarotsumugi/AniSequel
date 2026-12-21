@@ -61,7 +61,7 @@ internal data class CoverFlightCurve(
      */
     fun offset(origin: Rect, target: Rect, progress: Float): Offset {
         val p = progress.coerceIn(0f, 1f)
-        val arc = sin(PI * p).toFloat()
+        val arc = arcAt(p)
         if (isStraight || arc == 0f) return Offset.Zero
         val dx = target.center.x - origin.center.x
         val dy = target.center.y - origin.center.y
@@ -78,14 +78,23 @@ internal data class CoverFlightCurve(
         )
     }
 
-    fun scaleAt(progress: Float): Float {
-        val arc = sin(PI * progress.coerceIn(0f, 1f)).toFloat()
-        return 1f + zoom * arc
-    }
+    fun scaleAt(progress: Float): Float = 1f + zoom * arcAt(progress)
 
-    fun rotationAt(progress: Float): Float {
-        val arc = sin(PI * progress.coerceIn(0f, 1f)).toFloat()
-        return tilt * arc
+    fun rotationAt(progress: Float): Float = tilt * arcAt(progress)
+
+    /**
+     * `sin(PI * p)`, forced to exactly zero at both ends.
+     *
+     * The identity says sin(PI) is zero, but in floating point it is about
+     * 1.2e-16; multiplied by the tilt that gave the landed copy a non-zero
+     * rotation and a bow at the endpoint that the test rightly refused to call
+     * exact. The ends are the hand-off to the real card/hero, so they must be
+     * bit-for-bit the identity rather than merely close.
+     */
+    private fun arcAt(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        if (p == 0f || p == 1f) return 0f
+        return sin(PI * p).toFloat()
     }
 
     companion object {
