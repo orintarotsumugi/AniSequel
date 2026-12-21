@@ -248,9 +248,7 @@ fun SequelDetailSheet(
     // pop branch below re-points the host at the page underneath, so its subject
     // never swings back to the popped one. See `DetailSubjectStack.adoptExternal`.
     LaunchedEffect(subject) {
-        val fromPerson = personOriginKey != null &&
-            subject.media.namespaceKey != personOriginKey
-        if (fromPerson) {
+        if (subjectStack.isPersonAppearanceSelection(subject, personOriginKey)) {
             subjectStack.adoptExternal(subject, fromPerson = true)
         } else {
             subjectStack.adoptExternal(subject)
@@ -590,19 +588,11 @@ fun SequelDetailSheet(
             onShowAppearanceChange = { showAppearance = it },
             showComments = showComments,
             onShowCommentsChange = { visible ->
-                if (visible) {
-                    detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.COMMENTS)
-                } else if (showComments) {
-                    detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.INFO)
-                }
+                updateCommentsTab(detailTabMemory, shownSubject, visible, showComments)
             },
             showWatchOrder = showWatchOrder,
             onShowWatchOrderChange = { visible ->
-                if (visible) {
-                    detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.WATCH_ORDER)
-                } else if (showWatchOrder) {
-                    detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.INFO)
-                }
+                updateWatchOrderTab(detailTabMemory, shownSubject, visible, showWatchOrder)
             },
             commentsStore = commentsStore,
             commentsListState = commentsListState,
@@ -618,12 +608,64 @@ fun SequelDetailSheet(
             infoListState = infoListState,
             posterUrl = posterUrl
         )
-        if (showPoster) {
-            PosterExporterDialog(
-                media = shownSubject.media,
-                onDismiss = { showPoster = false }
-            )
-        }
+        PosterExporterDialogIfShown(
+            show = showPoster,
+            media = shownSubject.media,
+            onDismiss = { showPoster = false }
+        )
         }
         }
     }
+
+/**
+ * Tells whether a host-selected subject is the person sheet's appearance tap.
+ *
+ * The origin key stays set while the appearance page is on the stack, so the
+ * namespace comparison is what separates the tap itself from a later refresh
+ * of a relation pushed above it. Kept out of the sheet so its Back handler and
+ * long composition body do not absorb another branch.
+ */
+private fun DetailSubjectStack.isPersonAppearanceSelection(
+    subject: AnimeDetailSubject,
+    personOriginKey: String?
+): Boolean = personOriginKey != null && subject.media.namespaceKey != personOriginKey
+
+private fun updateCommentsTab(
+    detailTabMemory: DetailPageTabMemory,
+    shownSubject: AnimeDetailSubject,
+    visible: Boolean,
+    wasComments: Boolean
+) {
+    if (visible) {
+        detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.COMMENTS)
+    } else if (wasComments) {
+        detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.INFO)
+    }
+}
+
+private fun updateWatchOrderTab(
+    detailTabMemory: DetailPageTabMemory,
+    shownSubject: AnimeDetailSubject,
+    visible: Boolean,
+    wasWatchOrder: Boolean
+) {
+    if (visible) {
+        detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.WATCH_ORDER)
+    } else if (wasWatchOrder) {
+        detailTabMemory.select(shownSubject.media.namespaceKey, DetailPageTab.INFO)
+    }
+}
+
+@Composable
+private fun PosterExporterDialogIfShown(
+    show: Boolean,
+    media: MediaNode,
+    onDismiss: () -> Unit
+) {
+    if (show) {
+        PosterExporterDialog(
+            media = media,
+            onDismiss = onDismiss
+        )
+    }
+}
