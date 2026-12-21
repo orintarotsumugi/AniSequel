@@ -233,6 +233,32 @@ class PersonProfileStore(
     }
 
     /**
+     * Puts the open person away so a title appearance can be shown, returning
+     * the state that was showing so it can be restored later.
+     *
+     * Closing the person for good was the old appearance path, and it lost which
+     * character or creator the reader came from: Back from the appearance's Info
+     * page closed the title window instead of stepping back to that person. This
+     * hides the sheet without forgetting it; [restoreSuspended] brings the same
+     * page back on the next Back press. The state is held by the host's session
+     * rather than only by this store, because a studio opened from the appearance
+     * page disposes this destination's composition while the reader is away.
+     */
+    fun suspendForAppearance(): PersonProfileState? {
+        val shown = _state.value
+        if (shown == PersonProfileState.Closed) return null
+        pending = null
+        _state.value = PersonProfileState.Closed
+        return shown
+    }
+
+    /** Shows a person hidden by [suspendForAppearance], or closes if there was none. */
+    fun restoreSuspended(state: PersonProfileState?) {
+        pending = null
+        _state.value = state ?: PersonProfileState.Closed
+    }
+
+    /**
      * Re-runs the request that failed, if there is one.
      *
      * The id has to survive the failure for this to work, so it is carried on

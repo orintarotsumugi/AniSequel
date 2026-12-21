@@ -3,8 +3,12 @@ package com.anisequel.ui.viewmodel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.anisequel.data.model.PersonKind
 import com.anisequel.data.model.PersonProfileState
 import com.anisequel.data.model.ProfileAppearance
@@ -42,6 +46,7 @@ import com.anisequel.ui.components.detail.PersonProfileSheet
  */
 class PersonProfileHost internal constructor(
     private val store: PersonProfileStore,
+    private val session: PersonProfileSessionViewModel,
     /**
      * Whether this host can open profiles at all.
      *
@@ -51,6 +56,38 @@ class PersonProfileHost internal constructor(
      */
     private val enabled: Boolean
 ) {
+    /**
+     * The namespace key of the title whose Info page was showing when a person's
+     * appearance was tapped, or null when no appearance is suspended.
+     */
+    val appearanceOriginKey: String? get() = session.appearanceOriginKey
+
+    /** Whether Back from the current Info page should restore a suspended person. */
+    val hasSuspendedAppearance: Boolean get() = session.suspended != null
+
+    /**
+     * Brings back the person hidden by an appearance tap and clears the origin.
+     *
+     * Does nothing when no appearance was suspended, so the caller can call this
+     * unconditionally on Back.
+     */
+    fun restoreSuspended() {
+        val suspended = session.suspended ?: return
+        session.suspended = null
+        session.appearanceOriginKey = null
+        store.restoreSuspended(suspended)
+    }
+
+    /**
+     * Drops a suspended person without showing it again.
+     *
+     * Called when the Info page is dismissed for good, so a later title opened
+     * from the host does not inherit a Back route into a person from minutes ago.
+     */
+    fun discardSuspendedAppearance() {
+        session.suspended = null
+        session.appearanceOriginKey = null
+    }
     /** Handed to `SequelDetailSheet`. Null draws captions; see the class KDoc. */
     val onOpenCharacter: ((Int) -> Unit)? =
         if (enabled) store::openCharacter else null
@@ -79,7 +116,10 @@ class PersonProfileHost internal constructor(
      * different screen's state, and the sheet cannot reach any of them.
      */
     @Composable
-    fun Sheet(onOpenAppearance: (ProfileAppearance) -> Unit) {
+    fun Sheet(
+        originKey: String?,
+        onOpenAppearance: (ProfileAppearance) -> Unit
+    ) {
         // Compared against `Closed` rather than null-checked: the state is not
         // nullable, and `Closed` is the answer meaning "nobody is looking at this".
         val state by store.state.collectAsStateWithLifecycle()
@@ -108,10 +148,15 @@ class PersonProfileHost internal constructor(
                 null
             },
             onOpenAppearance = { appearance ->
-                // Close first, then hand the title over. The host opens it with its
-                // own state, and leaving this sheet drawn over it would cover the
-                // very thing the reader just tapped their way to.
-                store.close()
+                // Suspend instead of closing. The sheet still has to leave the
+                // screen so it does not cover the Info page the host is about to
+                // open, but Back from that page is an undo of this tap and has to
+                // restore the same person. The state lives in the destination's
+                // session ViewModel, not only in this store, so a studio opened
+                // from the appearance page does not lose it when the host's
+                // composition is disposed.
+                session.suspended = store.suspendForAppearance()
+                session.appearanceOriginKey = originKey
                 onOpenAppearance(appearance)
             },
             onSetFavourite = onSetFavourite
@@ -137,7 +182,23 @@ fun rememberPersonProfileHost(
     DisposableEffect(store) {
         onDispose { store.dispose() }
     }
-    return remember(store, repository != null) {
-        PersonProfileHost(store, enabled = repository != null)
+    val session = viewModel<PersonProfileSessionViewModel>()
+    return remember(store, session, repository != null) {
+        PersonProfileHost(store, session, enabled = repository != null)
     }
+}
+
+/**
+ * Holds the person hidden by an appearance tap across the pushed route.
+ *
+ * Scoped to the destination's `NavBackStackEntry` for the same reason
+ * [DetailSelectionViewModel] and [DetailSubjectStackViewModel] are: opening a
+ * studio from the appearance's Info page disposes the host's composition, and a
+ * plain `remember` would lose the person and its origin title. The store itself
+ * is recreated with the composition on return, so [PersonProfileHost.restoreSuspended]
+ * hands the saved state straight back to it.
+ */
+internal class PersonProfileSessionViewModel : ViewModel() {
+    var suspended: PersonProfileState? by mutableStateOf(null)
+    var appearanceOriginKey: String? by mutableStateOf(null)
 }

@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.anisequel.MainActivity
@@ -57,11 +58,13 @@ internal object SystemNotifications {
     /** Every notification id in the tapped group, so a tap can mark them read. */
     const val EXTRA_NOTIFICATION_IDS = "anisequel.notifications.ids"
 
+    /** Marks a tray entry as owned by the alert pipeline, for targeted cancellation. */
+    const val EXTRA_OWNED_ALERT = "anisequel.notifications.owned"
+
     private const val CHANNEL_NAME = "AniSequel alerts"
     private const val CHANNEL_DESCRIPTION =
         "AniList activity and title alerts, plus the inbox test post. Background checks " +
             "are periodic; AniList has no instant push stream."
-    private const val TEST_NOTIFICATION_ID = 2101
     private const val TEST_REQUEST_CODE = 2102
 
     /** Why Android would or would not show a post, in the four states a fix differs for. */
@@ -168,9 +171,15 @@ internal object SystemNotifications {
             .setContentIntent(openInbox)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_STATUS)
+            .addExtras(
+                Bundle().apply {
+                    putBoolean(EXTRA_OWNED_ALERT, true)
+                }
+            )
             .build()
-        manager.notify(TEST_NOTIFICATION_ID, notification)
-        return true
+        // The permission can be revoked between the check above and this call;
+        // Android then throws SecurityException instead of silently dropping it.
+        return postNotificationSafely { manager.notify(TEST_NOTIFICATION_ID, notification) }
     }
 
     /**

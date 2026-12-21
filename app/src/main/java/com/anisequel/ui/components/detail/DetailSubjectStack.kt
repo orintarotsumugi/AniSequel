@@ -1,6 +1,7 @@
 package com.anisequel.ui.components.detail
 
 import androidx.compose.runtime.mutableStateListOf
+import androidx.lifecycle.ViewModel
 import com.anisequel.data.model.namespaceKey
 
 /**
@@ -29,23 +30,42 @@ import com.anisequel.data.model.namespaceKey
  * every host wires to its own selection), so a slow response for the popped
  * page never changes the host's subject back - it only refreshes a page that is
  * still on the stack, through the same-namespace branch.
+ *
+ * ## Pages opened from a person sheet
+ *
+ * A title tapped in a person's appearances row is marked [fromPerson]. Back from
+ * that page is an undo of the appearance tap: it should restore the person sheet
+ * the reader was on, over the title that person was opened from. The marker stays
+ * on the page across its own detail refresh - the fetch answers the same page -
+ * and is dropped when that page is popped. [currentFromPerson] lets the detail
+ * window make that decision before the generic [canGoBack] branch.
  */
 internal class DetailSubjectStack(initial: AnimeDetailSubject) {
 
-    private val pages = mutableStateListOf(initial)
+    private data class Page(
+        val subject: AnimeDetailSubject,
+        val fromPerson: Boolean = false
+    )
 
-    val current: AnimeDetailSubject get() = pages.last()
+    private val pages = mutableStateListOf(Page(initial))
+
+    val current: AnimeDetailSubject get() = pages.last().subject
+
+    /** Whether the top page was opened by tapping an appearance on a person sheet. */
+    val currentFromPerson: Boolean get() = pages.last().fromPerson
 
     val canGoBack: Boolean get() = pages.size > 1
 
     fun push(page: AnimeDetailSubject) {
-        pages.add(page)
+        pages.add(Page(page, fromPerson = false))
     }
 
     fun replaceCurrent(page: AnimeDetailSubject) {
         val index = pages.lastIndex
-        if (pages[index].media.namespaceKey == page.media.namespaceKey) {
-            pages[index] = page
+        if (pages[index].subject.media.namespaceKey == page.media.namespaceKey) {
+            // Keeping the origin marker matters: the detail fetch answering this
+            // page must not make Back forget that it came from a person sheet.
+            pages[index] = pages[index].copy(subject = page)
         }
     }
 
@@ -58,11 +78,17 @@ internal class DetailSubjectStack(initial: AnimeDetailSubject) {
      * arrives this way - and it pushes, so the page underneath stays reachable
      * by Back instead of being kept *instead of* the tapped one.
      */
-    fun adoptExternal(page: AnimeDetailSubject) {
+    fun adoptExternal(page: AnimeDetailSubject, fromPerson: Boolean = false) {
         if (page.media.namespaceKey == current.media.namespaceKey) {
-            replaceCurrent(page)
+            // A refresh of the page already on top keeps its own origin. The
+            // host's subject is also re-adopted when returning from a pushed
+            // route, and a relation above an appearance page must not suddenly
+            // claim to be that appearance just because the origin key is still
+            // set underneath it.
+            val index = pages.lastIndex
+            pages[index] = pages[index].copy(subject = page)
         } else {
-            push(page)
+            pages.add(Page(page, fromPerson = fromPerson))
         }
     }
 
@@ -70,5 +96,29 @@ internal class DetailSubjectStack(initial: AnimeDetailSubject) {
         if (!canGoBack) return false
         pages.removeAt(pages.lastIndex)
         return true
+    }
+}
+
+/**
+ * Keeps a detail window's [DetailSubjectStack] alive while another destination
+ * covers its host.
+ *
+ * `SequelDetailSheet` is a dialog owned by whichever screen opened it, and
+ * `NavHost` disposes the covered destination's composition. Plain `remember`
+ * lost the nested pages on any pushed route - a studio credit, a friend's
+ * profile - so coming back to a relation or a person-appearance page made Back
+ * close the whole window instead of stepping through the history. The
+ * destination's `NavBackStackEntry` retains its ViewModel for the round trip,
+ * which is the same mechanism `rememberDetailSelection` uses for the selected
+ * title.
+ */
+internal class DetailSubjectStackViewModel : ViewModel() {
+    private var stack: DetailSubjectStack? = null
+
+    fun stackFor(subject: AnimeDetailSubject): DetailSubjectStack =
+        stack ?: DetailSubjectStack(subject).also { stack = it }
+
+    fun clear() {
+        stack = null
     }
 }

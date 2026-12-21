@@ -1,6 +1,7 @@
 package com.anisequel
 
 import com.anisequel.data.notifications.NotificationLaunchPayload
+import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -106,5 +107,39 @@ class NotificationLaunchPayloadTest {
                 handledToken = null
             )
         )
+    }
+
+    @Test
+    fun `a new intent without a route clears the pending alert destination`() {
+        val activity = source("app/src/main/java/com/anisequel/MainActivity.kt")
+        assertFalse(
+            "reading an intent without a route returns before clearing the old pending route",
+            activity.contains("?.takeIf { it.isNotBlank() }\n            ?: return")
+        )
+        assertTrue(activity.contains("pendingNotificationRoute = route"))
+        assertTrue(activity.contains("route?.let { intent?.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS) }"))
+        assertTrue(
+            "a new intent latches widget/inbox flags instead of replacing the pending request",
+            activity.contains(
+                "openProfileActivityRequest = intent.getBooleanExtra(EXTRA_WIDGET_OPEN_ACTIVITY, false)"
+            )
+        )
+    }
+
+    private fun source(path: String): String =
+        Regex("""/[*][\s\S]*?[*]/""")
+            .replace(File(findProjectRoot(), path).readText()) { "" }
+            .lines()
+            .filterNot { it.trimStart().startsWith("//") }
+            .joinToString("\n")
+
+    private fun findProjectRoot(): File {
+        val start = File(System.getProperty("user.dir") ?: ".")
+        var candidate: File? = start
+        while (candidate != null) {
+            if (File(candidate, "gradle.properties").isFile) return candidate
+            candidate = candidate.parentFile
+        }
+        error("could not locate gradle.properties from $start")
     }
 }
