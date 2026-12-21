@@ -346,6 +346,27 @@ class PersonProfileTest {
     }
 
     /**
+     * An appearance tap hides the person without forgetting them; Back restores
+     * the same page intact, including its kind and id. Closing for good used to
+     * leave Back with nowhere to go but the host's list.
+     */
+    @Test
+    fun `an appearance suspends the person and restores it`() = runTest {
+        val store = PersonProfileStore(repository = FakeRepository(), scope = this)
+        store.openCharacter(8, "Faye Valentine")
+        runCurrent()
+        val shown = loaded(store)
+        val suspended = store.suspendForAppearance()
+        assertEquals(shown, suspended)
+        assertEquals(PersonProfileState.Closed, store.state.value)
+        store.restoreSuspended(suspended)
+        assertEquals(shown, store.state.value)
+        // A restore with nothing suspended closes rather than leaving a stale page.
+        store.restoreSuspended(null)
+        assertEquals(PersonProfileState.Closed, store.state.value)
+    }
+
+    /**
      * A host with no repository draws captions rather than buttons that can only
      * fail, so the store answers rather than throwing on that path.
      */

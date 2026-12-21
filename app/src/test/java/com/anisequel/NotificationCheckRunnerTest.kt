@@ -14,6 +14,7 @@ import com.anisequel.domain.notifications.NotificationAlertDraft
 import com.anisequel.domain.notifications.NotificationAlertPreferences
 import com.anisequel.domain.notifications.NotificationDeliveryState
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,14 +66,20 @@ class NotificationCheckRunnerTest {
         }
     }
 
-    private class FakeSink(var allowed: Boolean = true) : NotificationDeliverySink {
+    private class FakeSink(
+        var allowed: Boolean = true,
+        var maxToPost: Int? = null,
+        var failure: Throwable? = null
+    ) : NotificationDeliverySink {
         val delivered = mutableListOf<NotificationAlertDraft>()
 
         override fun canDeliver(): Boolean = allowed
 
         override fun deliver(drafts: List<NotificationAlertDraft>): Int {
-            delivered += drafts
-            return drafts.size
+            failure?.let { throw it }
+            val toPost = maxToPost?.let { minOf(it, drafts.size) } ?: drafts.size
+            delivered += drafts.take(toPost)
+            return toPost
         }
     }
 
@@ -161,6 +168,69 @@ class NotificationCheckRunnerTest {
         assertFalse(failure.retryable)
         assertTrue(failure.invalidSession)
         assertEquals(0, cursors.saves)
+    }
+
+    @Test
+    fun `a partial post keeps the whole group pending instead of dropping the rest`() = runBlocking {
+        val source = FakeSource().apply { pages = listOf(page(listOf(902, 901))) }
+        val cursors = FakeCursors(
+            NotificationDeliveryState(baselineEstablished = true, deliveredThroughId = 900)
+        )
+        val sink = FakeSink(maxToPost = 1)
+        val runner = NotificationCheckRunner(source, cursors, sink)
+
+        val outcome = runner.run(accountId = 7, preferences = prefs, nowEpochMillis = 1_000)
+
+        assertTrue(outcome is NotificationCheckOutcome.Failed)
+        val failure = outcome as NotificationCheckOutcome.Failed
+        assertTrue(failure.retryable)
+        assertEquals("partial delivery", failure.reason)
+        assertEquals(0, cursors.saves)
+        assertEquals(900, cursors.state.deliveredThroughId)
+        assertEquals(1, sink.delivered.size)
+    }
+
+    @Test
+    fun `cancellation while fetching a page is rethrown instead of becoming a failure`() = runBlocking {
+        val cancellation = CancellationException("worker stopped")
+        val source = FakeSource().apply { failure = cancellation }
+        val cursors = FakeCursors(
+            NotificationDeliveryState(baselineEstablished = true, deliveredThroughId = 900)
+        )
+        val runner = NotificationCheckRunner(source, cursors, FakeSink())
+
+        val thrown = try {
+            runner.run(accountId = 7, preferences = prefs, nowEpochMillis = 1_000)
+            null
+        } catch (failure: Throwable) {
+            failure
+        }
+
+        assertTrue(thrown === cancellation)
+        assertEquals(0, cursors.saves)
+        assertEquals(900, cursors.state.deliveredThroughId)
+    }
+
+    @Test
+    fun `cancellation while posting is rethrown instead of becoming a failure`() = runBlocking {
+        val cancellation = CancellationException("worker stopped")
+        val source = FakeSource().apply { pages = listOf(page(listOf(901))) }
+        val cursors = FakeCursors(
+            NotificationDeliveryState(baselineEstablished = true, deliveredThroughId = 900)
+        )
+        val sink = FakeSink(failure = cancellation)
+        val runner = NotificationCheckRunner(source, cursors, sink)
+
+        val thrown = try {
+            runner.run(accountId = 7, preferences = prefs, nowEpochMillis = 1_000)
+            null
+        } catch (failure: Throwable) {
+            failure
+        }
+
+        assertTrue(thrown === cancellation)
+        assertEquals(0, cursors.saves)
+        assertEquals(900, cursors.state.deliveredThroughId)
     }
 
     @Test

@@ -1,6 +1,39 @@
 {
   "versions": [
     {
+      "version": "3.3.9",
+      "entries": [
+        {
+          "title": "Notification checks survive permission and session changes",
+          "detail": "Test posts and alert loops now treat a mid-flight notification-permission revocation as failed delivery instead of crashing, keep partially posted groups pending for retry, rethrow coroutine cancellation, and bind the remembered active account to a digest of the current token so an account switch cannot save one session's cursor under another."
+        },
+        {
+          "title": "Alert artwork and duplicate checks are bounded",
+          "detail": "Cover downloads cap response bytes, reject chunked oversized artwork and share one total fetch budget so a large group cannot exhaust the worker's runtime. Retry dedupe compares event ids as a set, so the same group in a different order stays silent."
+        },
+        {
+          "title": "Clearing alerts and replacing notification taps are scoped",
+          "detail": "Sign-out and account switches cancel only notifications owned by the alert pipeline instead of every app notification. A newly delivered widget, test-post or deep-link intent clears a pending alert route instead of navigating to the stale destination."
+        },
+        {
+          "title": "Cover flights share one varied, curved motion",
+          "detail": "Title-page poster flights and the full-screen cover reveal now use the same seeded travel curve: a small bow away from the straight line, horizontal drift, vertical lift, a brief zoom and a slight tilt, chosen per open so successive flights do not repeat the same path. Both ends still land exactly on the card and the hero or pager frame, and the close reuses the same curve on the way back."
+        },
+        {
+          "title": "Cover flights resize consistently between both viewers",
+          "detail": "The title-page copy and the viewer copy now read one shared geometry helper for their travelling rectangle, corner shape, scale and rotation, with rounded pixel sizes clamped to at least one pixel. The viewer's reveal now lifts and tilts alongside the sheet flight instead of only interpolating corners."
+        },
+        {
+          "title": "Back from studios returns to the title page",
+          "detail": "Opening a studio from a title's Info page now hides the page instead of clearing the selection, so Back returns to the same title and then to the host screen. The nested detail history, including relation hops, is kept on the destination's ViewModel while the pushed route covers the host and is cleared only when the title is dismissed for good. Every host that draws the title page uses this handoff, including recommendations, Next Up, search, schedule and notifications."
+        },
+        {
+          "title": "Person appearances return to the same character or creator",
+          "detail": "Tapping a title in a character's or creator's appearances list now suspends the person sheet instead of closing it. Back from that title restores the same person sheet over the previous Info page, and the following Back continues unwinding the title history. Forward and reverse page transitions use the same reverse animation across these routes."
+        }
+      ]
+    },
+    {
       "version": "3.3.8",
       "entries": [
         {

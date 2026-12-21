@@ -50,7 +50,8 @@ class PersonPortraitViewerTest {
         // nothing visible, which is the reported failure verbatim.
         assertTrue(
             "the notification route never draws the person sheet its callbacks open",
-            source.contains("profiles.Sheet { appearance -> navigated = appearance.toMediaNode() }")
+            source.contains("profiles.Sheet(") &&
+                source.contains("navigated = appearance.toMediaNode()")
         )
     }
 
@@ -77,7 +78,8 @@ class PersonPortraitViewerTest {
         // The callback is required at this layer and navigates at the graph.
         assertTrue(
             "the recommendation preview does not forward the studio callback",
-            preview.contains("onOpenStudio = onOpenStudio")
+            preview.contains("onOpenStudio = { id, name ->") &&
+                preview.contains("onOpenStudio(id, name)")
         )
         assertTrue(
             "the recommendation graph does not navigate to the studio page",

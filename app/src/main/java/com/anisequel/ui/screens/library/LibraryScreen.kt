@@ -29,6 +29,7 @@ import com.anisequel.ui.components.StateCrossfade
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.components.detail.SequelDetailSheet
+import com.anisequel.ui.components.detail.rememberDetailHandoff
 import com.anisequel.ui.screens.profile.ProfileErrorView
 import com.anisequel.ui.screens.profile.RememberedLibraryView
 import com.anisequel.ui.viewmodel.MediaDetailHost
@@ -125,6 +126,7 @@ fun LibraryScreen(
     // something to draw on the first frame. The fetched detail supersedes it
     // once it lands.
     var selectedMedia by rememberDetailSelection()
+    val detailHandoff = rememberDetailHandoff()
 
     val selectedSubject = selectedMedia?.let { summary ->
         AnimeDetailSubject.Media(detailNodes.detailFor(summary)?.withSummaryProgress(summary) ?: summary)
@@ -245,10 +247,14 @@ fun LibraryScreen(
     // distinction [com.anisequel.data.model.ArrivingEntry] draws. Its list
     // status travels on the node itself, so the action row draws the badge
     // rather than offering to add a title that is already there.
-    selectedSubject?.let { subject ->
+    if (selectedSubject != null && !detailHandoff.hidden) {
+        val subject = selectedSubject
         SequelDetailSheet(
             subject = subject,
-            onDismiss = { selectedMedia = null },
+            onDismiss = {
+                profiles.discardSuspendedAppearance()
+                selectedMedia = null
+            },
             onAddToPlanning = {},
             onAddToWatching = {},
             quickAddStatuses = quickAddStatuses,
@@ -270,13 +276,15 @@ fun LibraryScreen(
             // detail so the reader's own progress survives the hop.
             onOpenMedia = { media -> selectedMedia = media },
             onOpenStudio = { id, name ->
-                // Close first: the studio page is pushed by the caller and a sheet
-                // left open would be its own window over it.
-                selectedMedia = null
+                // Hide the window for the pushed route without clearing the
+                // selection: Back restores the Info page the reader left.
+                detailHandoff.onNavigate()
                 onOpenStudio(id, name)
             },
             onOpenCharacter = profiles.onOpenCharacter,
-            onOpenStaff = profiles.onOpenStaff
+            onOpenStaff = profiles.onOpenStaff,
+            personOriginKey = profiles.appearanceOriginKey,
+            onReturnToPerson = { profiles.restoreSuspended() }
         )
     }
 
@@ -285,5 +293,9 @@ fun LibraryScreen(
     // tapped a face in the cast would find themselves unable to get back. A tap on
     // the titles row replaces the title underneath rather than stacking a third
     // window - that row is how you walk from a cast member to the next season.
-    profiles.Sheet { appearance -> selectedMedia = appearance.toMediaNode() }
+    profiles.Sheet(
+        originKey = selectedMedia?.namespaceKey
+    ) { appearance ->
+        selectedMedia = appearance.toMediaNode()
+    }
 }

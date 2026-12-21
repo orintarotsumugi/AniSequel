@@ -12,6 +12,7 @@ import androidx.navigation.NavHostController
 import com.anisequel.data.notifications.NotificationAlertStore
 import com.anisequel.data.notifications.NotificationAlerts
 import com.anisequel.data.notifications.NotificationAlertsScheduler
+import com.anisequel.data.notifications.NotificationSessionBinding
 import com.anisequel.data.repository.NotificationPreferencesStore
 import com.anisequel.data.repository.NotificationReadStore
 import com.anisequel.domain.notifications.NotificationAlertPreferences
@@ -75,11 +76,14 @@ internal fun NotificationAlertSchedulingEffect(
             else -> return@LaunchedEffect
         }
         val account = viewerId ?: return@LaunchedEffect
+        val token = (authState as? AuthUiState.Authenticated)?.token ?: return@LaunchedEffect
         // Record the account before waiting on DataStore: a periodic worker may
         // run in that window, and the cursor it reads must belong to the session
-        // whose token it is holding. Scheduling itself still waits for the saved
-        // preference, so the placeholder cannot cancel an existing schedule.
-        store.recordActiveAccount(account)
+        // whose token it is holding. The fingerprint lets the worker refuse a
+        // stored id left behind by a different token/account. Scheduling itself
+        // still waits for the saved preference, so the placeholder cannot cancel
+        // an existing schedule.
+        store.recordActiveAccount(account, NotificationSessionBinding.fingerprint(token))
         if (lastAccount != null && lastAccount != account) {
             NotificationAlerts.cancelAll(context)
         }

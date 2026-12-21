@@ -6,11 +6,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.detailFor
 import com.anisequel.data.model.mediaCoverKey
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.withSummaryProgress
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.components.detail.SequelDetailSheet
+import com.anisequel.ui.components.detail.rememberDetailHandoff
 import com.anisequel.ui.viewmodel.MediaDetailHost
 import com.anisequel.ui.viewmodel.rememberPersonProfileHost
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
@@ -48,33 +50,45 @@ fun NextUpMediaDetail(
     )
     val quickAddStatuses by planningAdd.statuses.collectAsStateWithLifecycle()
     val profiles = rememberPersonProfileHost(repository)
+    val detailHandoff = rememberDetailHandoff()
 
     val subject = details.detailFor(media)?.withSummaryProgress(media) ?: media
     val key = subject.mediaCoverKey
 
-    SequelDetailSheet(
-        subject = AnimeDetailSubject.Media(subject),
-        onDismiss = onDismiss,
-        onAddToPlanning = {},
-        onAddToWatching = {},
-        onLoadDetail = detailHost.onLoadDetail,
-        onLoadFriends = detailHost.onLoadFriends,
-        friends = friends[key].orEmpty(),
-        isFriendsLoading = key in friendsLoading,
-        isDetailLoading = key in loading,
-        canWriteToAniList = canWrite && entryEditor != null,
-        entryEditor = entryEditor,
-        quickAddStatuses = quickAddStatuses,
-        onAddMediaToPlanning = planningAdd.onAddToPlanning,
-        onAddMediaToWatching = planningAdd.onAddToWatching,
-        onOpenMedia = onOpenMedia,
-        onOpenStudio = { id, name ->
-            onDismiss()
-            onOpenStudio(id, name)
-        },
-        onOpenCharacter = profiles.onOpenCharacter,
-        onOpenStaff = profiles.onOpenStaff
-    )
+    if (!detailHandoff.hidden) {
+        SequelDetailSheet(
+            subject = AnimeDetailSubject.Media(subject),
+            onDismiss = {
+                profiles.discardSuspendedAppearance()
+                onDismiss()
+            },
+            onAddToPlanning = {},
+            onAddToWatching = {},
+            onLoadDetail = detailHost.onLoadDetail,
+            onLoadFriends = detailHost.onLoadFriends,
+            friends = friends[key].orEmpty(),
+            isFriendsLoading = key in friendsLoading,
+            isDetailLoading = key in loading,
+            canWriteToAniList = canWrite && entryEditor != null,
+            entryEditor = entryEditor,
+            quickAddStatuses = quickAddStatuses,
+            onAddMediaToPlanning = planningAdd.onAddToPlanning,
+            onAddMediaToWatching = planningAdd.onAddToWatching,
+            onOpenMedia = onOpenMedia,
+            onOpenStudio = { id, name ->
+                detailHandoff.onNavigate()
+                onOpenStudio(id, name)
+            },
+            onOpenCharacter = profiles.onOpenCharacter,
+            onOpenStaff = profiles.onOpenStaff,
+            personOriginKey = profiles.appearanceOriginKey,
+            onReturnToPerson = { profiles.restoreSuspended() }
+        )
+    }
 
-    profiles.Sheet { appearance -> onOpenMedia(appearance.toMediaNode()) }
+    profiles.Sheet(
+        originKey = media.namespaceKey
+    ) { appearance ->
+        onOpenMedia(appearance.toMediaNode())
+    }
 }

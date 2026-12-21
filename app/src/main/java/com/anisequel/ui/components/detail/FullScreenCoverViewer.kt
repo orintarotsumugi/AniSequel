@@ -188,6 +188,12 @@ fun FullScreenCoverViewer(
     // a tablet.
     val zoom = remember(media.namespaceKey) { CoverZoomState() }
 
+    // One flight shape per viewer open; the entrance and the close both read it,
+    // so the artwork returns along the path it arrived on.
+    val flightCurve = remember(media.namespaceKey) {
+        CoverFlightCurve.random(kotlin.random.Random.nextInt())
+    }
+
     // LiveChart's poster and visuals, fetched off the UI thread after the dialog
     // opens so it never delays the AniList sources. Empty until it arrives - or
     // forever, if the search finds no close match or the request fails.
@@ -565,7 +571,8 @@ fun FullScreenCoverViewer(
                     origin = start,
                     target = target,
                     progress = { reveal.value },
-                    originCornerPx = originCornerPx
+                    originCornerPx = originCornerPx,
+                    curve = flightCurve
                 )
             }
         }
