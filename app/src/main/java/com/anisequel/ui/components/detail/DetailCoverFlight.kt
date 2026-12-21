@@ -8,7 +8,6 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -38,11 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import androidx.compose.foundation.Image
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
@@ -54,6 +50,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
 /**
  * How long the page may take to lay out its hero before the flight gives up.
@@ -160,58 +157,6 @@ internal object DetailCoverFlight {
         recent.value
     }
 }
-
-/**
- * The corner radius a shape draws, in pixels, or null for a shape that is not a
- * rounded rectangle.
- *
- * The flight used to clip to the page's shape from its first frame, so a card
- * saved with the settings' 0dp corner took off with an 18dp corner and a 28dp
- * capsule took off with an 18dp one too: the copy was never quite the card it
- * came from. Reading the corner out of the shapes both ends already use is what
- * lets the copy start as the card and land as the hero without a second
- * per-corner setting to keep in sync.
- */
-internal fun Shape.cornerRadiusPx(size: Size, density: Density): Float? = when (this) {
-    is RoundedCornerShape -> topStart.toPx(size, density)
-    is AbsoluteRoundedCornerShape -> topStart.toPx(size, density)
-    else -> null
-}
-
-/**
- * The shape the copy draws on this frame: the card's corner at take-off, the
- * page's at the landing, and the straight line between them in between.
- *
- * Falls back to the target shape when either end is not a rounded rectangle, so
- * an unknown shape keeps the old behaviour rather than snapping to a square.
- */
-private fun flightShape(
-    startCornerPx: Float?,
-    targetShape: Shape,
-    progress: Float,
-    size: Size,
-    density: Density
-): Shape {
-    val start = startCornerPx ?: return targetShape
-    val end = targetShape.cornerRadiusPx(size, density) ?: return targetShape
-    return RoundedCornerShape(lerp(start, end, progress.coerceIn(0f, 1f)))
-}
-
-/**
- * The page's poster shadow, shared with the copy so the hand-off at the landing
- * does not change it. The two heroes used to spell the same 18dp literal twice;
- * a copy carrying a different number by accident is invisible in review and
- * visible on every open.
- */
-internal val HERO_POSTER_ELEVATION = 18.dp
-
-/**
- * The page's poster hairline width, shared with the copy for the same reason as
- * [HERO_POSTER_ELEVATION]: the landing used to hide the page's poster and show a
- * copy with no frame, so the frame re-appeared on the frame after the flight
- * ended. Both heroes draw one dp; both record it so the copy cannot drift.
- */
-internal val HERO_POSTER_BORDER_WIDTH = 1.dp
 
 /**
  * The page's poster place, written by whichever hero is on screen.
@@ -410,7 +355,13 @@ internal fun SheetCoverFlight(
     onReady: () -> Unit,
     /** The copy has no picture to draw; the page keeps its own entrance. */
     onFailed: () -> Unit,
-    progress: () -> Float
+    progress: () -> Float,
+    /**
+     * The flight's shape, shared with the viewer's reveal. Chosen once per open
+     * and kept for the close, so the poster returns along the same path it took
+     * in instead of picking a new one mid-flight.
+     */
+    curve: CoverFlightCurve = CoverFlightCurve.Straight
 ) {
     if (!target.filled || target.rect.width <= 0f || target.rect.height <= 0f) return
     val context = LocalContext.current
@@ -433,10 +384,22 @@ internal fun SheetCoverFlight(
             // measured at that size, so `ContentScale.Crop` re-cuts it for the
             // shape the box has on this frame - see the KDoc for what the old
             // one-factor layer scale did to the hand-off.
-            .coverTravelBounds(origin = origin, target = target.rect, progress = progress)
+            .coverTravelBounds(
+                origin = origin,
+                target = target.rect,
+                progress = progress,
+                curve = curve
+            )
             .graphicsLayer {
                 alpha = if (visible) 1f else 0f
                 val p = progress().coerceIn(0f, 1f)
+                // The same curve the viewer uses: a brief lift and tilt at the
+                // midpoint that vanishes at both ends, so the hand-off stays
+                // pixel-exact while every open takes a slightly different path.
+                val scale = curve.scaleAt(p)
+                scaleX = scale
+                scaleY = scale
+                rotationZ = curve.rotationAt(p)
                 // The shadow ends at the page's own elevation and starts at the
                 // card's, so neither hand-off changes it; the extra lift in the
                 // middle is what reads as carried rather than resized. Zero over
@@ -540,7 +503,9 @@ internal class DetailCoverFlightState(
      * a rounded rectangle. Carried to [SheetCoverFlight] so the copy takes off
      * with the corners the reader saw, whatever the Settings corner is.
      */
-    private val originCornerPx: Float? = null
+    private val originCornerPx: Float? = null,
+    /** This open's flight shape; see [CoverFlightCurve]. */
+    private val curve: CoverFlightCurve = CoverFlightCurve.Straight
 ) {
     private val onStage = mutableStateOf(false)
 
@@ -786,7 +751,8 @@ internal class DetailCoverFlightState(
             visible = onStage.value && painting.value,
             onReady = ::onCopyReady,
             onFailed = ::onCopyFailed,
-            progress = { progress.value }
+            progress = { progress.value },
+            curve = curve
         )
     }
 
@@ -861,8 +827,20 @@ internal fun rememberDetailCoverFlight(
     // 1 is "landed": a page with no origin starts settled, so every reader below
     // sees the poster on its first frame instead of a hidden one.
     val progress = remember(flightKey) { Animatable(if (origin == null) 1f else 0f) }
+    // One random curve per open, held for the close too. Remembered beside the
+    // state (not regenerated by layout) so recomposition and the reverse spring
+    // replay the same path instead of jittering.
+    val curve = remember(flightKey) {
+        if (origin == null) CoverFlightCurve.Straight else CoverFlightCurve.random(Random.nextInt())
+    }
     val state = remember(flightKey, origin) {
-        DetailCoverFlightState(origin?.rect, target, progress, origin?.cornerRadiusPx)
+        DetailCoverFlightState(
+            screenOrigin = origin?.rect,
+            target = target,
+            progress = progress,
+            originCornerPx = origin?.cornerRadiusPx,
+            curve = curve
+        )
     }
     LaunchedEffect(state) {
         if (origin == null) return@LaunchedEffect

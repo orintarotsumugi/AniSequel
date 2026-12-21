@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.anisequel.data.model.FollowUser
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.mediaCoverKey
 import com.anisequel.data.model.detailFor
 import com.anisequel.data.model.withSummaryProgress
@@ -55,6 +56,7 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.StateCrossfade
 import com.anisequel.ui.components.detail.EntryEditor
 import com.anisequel.ui.components.detail.SequelDetailSheet
+import com.anisequel.ui.components.detail.rememberDetailHandoff
 import com.anisequel.ui.viewmodel.MediaDetailHost
 import com.anisequel.ui.viewmodel.rememberDetailSelection
 import com.anisequel.ui.viewmodel.rememberPersonProfileHost
@@ -320,6 +322,7 @@ fun UserProfileScreen(
     // sheet has something to draw on the first frame. The fetched detail
     // supersedes it once it lands.
     var selectedMedia by rememberDetailSelection(viewModelKey)
+    val detailHandoff = rememberDetailHandoff()
 
     val selectedSubject = selectedMedia?.let { summary ->
         AnimeDetailSubject.Media(detailNodes.detailFor(summary)?.withSummaryProgress(summary) ?: summary)
@@ -696,10 +699,14 @@ fun UserProfileScreen(
     // The activity row's detail sheet. A plain media subject: an activity entry
     // is a show the person already tracks, so it has no parent - the same
     // distinction [com.anisequel.data.model.ArrivingEntry] draws.
-    selectedSubject?.let { subject ->
+    if (selectedSubject != null && !detailHandoff.hidden) {
+        val subject = selectedSubject
         SequelDetailSheet(
             subject = subject,
-            onDismiss = { selectedMedia = null },
+            onDismiss = {
+                profiles.discardSuspendedAppearance()
+                selectedMedia = null
+            },
             // A relation replaces the visible page rather than stacking a sheet;
             // the sheet keeps the page it replaced so Back returns to it. See
             // `InfoRelationsSection`. The summary is kept alongside the fetched
@@ -720,11 +727,13 @@ fun UserProfileScreen(
             canWriteToAniList = entryEditor != null,
             entryEditor = entryEditor,
             onOpenStudio = { id, name ->
-                selectedMedia = null
+                detailHandoff.onNavigate()
                 onOpenStudio(id, name)
             },
             onOpenCharacter = profiles.onOpenCharacter,
-            onOpenStaff = profiles.onOpenStaff
+            onOpenStaff = profiles.onOpenStaff,
+            personOriginKey = profiles.appearanceOriginKey,
+            onReturnToPerson = { profiles.restoreSuspended() }
         )
     }
 
@@ -733,7 +742,11 @@ fun UserProfileScreen(
     // tapped a face in the cast would find themselves unable to get back. A tap on
     // the titles row replaces the title underneath rather than stacking a third
     // window - that row is how you walk from a cast member to the next season.
-    profiles.Sheet { appearance -> selectedMedia = appearance.toMediaNode() }
+    profiles.Sheet(
+        originKey = selectedMedia?.namespaceKey
+    ) { appearance ->
+        selectedMedia = appearance.toMediaNode()
+    }
 
     // Both sheets are siblings of the tab content rather than children of a tab, for
     // the same reason: `AnimatedContent` composes the incoming tab alongside the

@@ -88,6 +88,8 @@ import com.anisequel.ui.navigation.mainBarClearance
 import com.anisequel.ui.components.detail.AnimeDetailSubject
 import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import com.anisequel.ui.components.detail.SequelDetailSheet
+import com.anisequel.ui.components.detail.rememberDetailHandoff
+import com.anisequel.data.model.namespaceKey
 import com.anisequel.ui.viewmodel.MediaDetailHost
 import com.anisequel.ui.viewmodel.rememberDetailSelection
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
@@ -189,6 +191,7 @@ fun NovaSearchScreen(
     var isSearching by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var selectedMedia by rememberDetailSelection()
+    val detailHandoff = rememberDetailHandoff()
     var requestGeneration by remember { mutableIntStateOf(0) }
     val details by detailHost.details.collectAsStateWithLifecycle()
     val loadingDetailIds by detailHost.loading.collectAsStateWithLifecycle()
@@ -332,13 +335,16 @@ fun NovaSearchScreen(
         }
     }
 
-    selectedMedia?.let { summary ->
+    selectedMedia?.takeIf { !detailHandoff.hidden }?.let { summary ->
         val subject = AnimeDetailSubject.Media(
             details.detailFor(summary)?.withSummaryProgress(summary) ?: summary
         )
         SequelDetailSheet(
             subject = subject,
-            onDismiss = { selectedMedia = null },
+            onDismiss = {
+                profiles.discardSuspendedAppearance()
+                selectedMedia = null
+            },
             onAddToPlanning = {},
             onAddToWatching = {},
             quickAddStatuses = quickAddStatuses,
@@ -355,14 +361,20 @@ fun NovaSearchScreen(
             entryEditor = entryEditor,
             onOpenMedia = { selectedMedia = it },
             onOpenStudio = { id, name ->
-                selectedMedia = null
+                detailHandoff.onNavigate()
                 onOpenStudio(id, name)
             },
             onOpenCharacter = profiles.onOpenCharacter,
-            onOpenStaff = profiles.onOpenStaff
+            onOpenStaff = profiles.onOpenStaff,
+            personOriginKey = profiles.appearanceOriginKey,
+            onReturnToPerson = { profiles.restoreSuspended() }
         )
     }
-    profiles.Sheet { appearance -> selectedMedia = appearance.toMediaNode() }
+    profiles.Sheet(
+        originKey = selectedMedia?.namespaceKey
+    ) { appearance ->
+        selectedMedia = appearance.toMediaNode()
+    }
 }
 
 /**

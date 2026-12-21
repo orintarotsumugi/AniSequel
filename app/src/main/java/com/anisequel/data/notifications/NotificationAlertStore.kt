@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.anisequel.domain.notifications.NotificationAlertPreferences
@@ -51,14 +52,18 @@ class NotificationAlertStore(private val context: Context) : NotificationCursorS
         val INTERVAL = intPreferencesKey("background_interval_minutes")
 
         /**
-         * The account the app last saw signed in.
+         * The account the app last saw signed in, plus a digest of the token it
+         * was recorded with.
          *
          * Written by the navigation graph when the dashboard resolves a viewer,
          * read by the worker so a periodic check costs one notification page
-         * instead of a viewer request as well. It is not an authorisation: the
-         * worker still needs a token, and the cursor is keyed by this id.
+         * instead of a viewer request as well. The digest binds the id to the
+         * current session: after a token/account switch the stored id is ignored
+         * and the worker resolves the real viewer before touching a cursor. It
+         * is not an authorisation and never stores the token itself.
          */
         val ACTIVE_ACCOUNT = intPreferencesKey("active_account_id")
+        val ACTIVE_ACCOUNT_TOKEN = stringPreferencesKey("active_account_token_fingerprint")
 
         fun baseline(accountId: Int) = booleanPreferencesKey("delivery_baseline_$accountId")
         fun cursor(accountId: Int) = intPreferencesKey("delivery_cursor_$accountId")
@@ -112,11 +117,20 @@ class NotificationAlertStore(private val context: Context) : NotificationCursorS
         }
     }
 
-    suspend fun activeAccountId(): Int? =
-        context.notificationAlertDataStore.data.first()[Keys.ACTIVE_ACCOUNT]
+    suspend fun activeAccountId(tokenFingerprint: String): Int? {
+        val stored = context.notificationAlertDataStore.data.first()
+        return NotificationSessionBinding.accountIdForFingerprint(
+            storedAccountId = stored[Keys.ACTIVE_ACCOUNT],
+            storedFingerprint = stored[Keys.ACTIVE_ACCOUNT_TOKEN],
+            currentFingerprint = tokenFingerprint
+        )
+    }
 
-    suspend fun recordActiveAccount(accountId: Int) {
-        context.notificationAlertDataStore.edit { it[Keys.ACTIVE_ACCOUNT] = accountId }
+    suspend fun recordActiveAccount(accountId: Int, tokenFingerprint: String) {
+        context.notificationAlertDataStore.edit {
+            it[Keys.ACTIVE_ACCOUNT] = accountId
+            it[Keys.ACTIVE_ACCOUNT_TOKEN] = tokenFingerprint
+        }
     }
 
     /**
@@ -128,7 +142,10 @@ class NotificationAlertStore(private val context: Context) : NotificationCursorS
      * fall back to the viewer lookup the worker already knows how to do.
      */
     suspend fun clearActiveAccount() {
-        context.notificationAlertDataStore.edit { it.remove(Keys.ACTIVE_ACCOUNT) }
+        context.notificationAlertDataStore.edit {
+            it.remove(Keys.ACTIVE_ACCOUNT)
+            it.remove(Keys.ACTIVE_ACCOUNT_TOKEN)
+        }
     }
 
     fun deliveryState(accountId: Int): Flow<NotificationDeliveryState> =

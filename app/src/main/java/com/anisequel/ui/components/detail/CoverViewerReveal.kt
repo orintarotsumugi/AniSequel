@@ -78,18 +78,35 @@ internal fun CoverRevealOverlay(
     target: Rect,
     progress: () -> Float,
     /** The pressed poster's corner radius in px, or null to keep the copy square. */
-    originCornerPx: Float? = null
+    originCornerPx: Float? = null,
+    /**
+     * The same curve the title-page flight uses, so a poster grows out of the
+     * grid on the same kind of path as it flies in from a card. Defaults to the
+     * straight line for callers with nothing to vary.
+     */
+    curve: CoverFlightCurve = CoverFlightCurve.Straight
 ) {
     if (target.width <= 0f || target.height <= 0f) return
     Box(
         modifier = Modifier
-            .coverTravelBounds(origin = origin, target = target, progress = progress)
+            .coverTravelBounds(
+                origin = origin,
+                target = target,
+                progress = progress,
+                curve = curve
+            )
             .graphicsLayer {
                 // Always clip to the travelling corner: a square origin is a 0px
                 // corner rather than an unclipped layer, so the landing never
                 // leaves a square copy sitting over a rounded pager frame.
                 val start = originCornerPx ?: 0f
                 val p = progress().coerceIn(0f, 1f)
+                // The brief lift and tilt land exactly at 1/0 at both ends, so
+                // the hand-off to the pager stays pixel-identical.
+                val scale = curve.scaleAt(p)
+                scaleX = scale
+                scaleY = scale
+                rotationZ = curve.rotationAt(p)
                 shape = RoundedCornerShape(lerp(start, 0f, p))
                 clip = true
             }
