@@ -833,8 +833,22 @@ jobs:
           # otherwise have to start. The download itself still goes through
           # GitHub's artifact UI - that is a deliberate constraint of the
           # artifact store, not something a link can bypass.
-          ARTIFACT_ID=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts" \
-            --jq '.artifacts[] | select(.name == "anisequel-apks") | .id' | head -1 || true)
+          # The upload step finalizes the artifact just before this step, but
+          # the Actions artifacts API can lag briefly: PR #258 uploaded artifact
+          # 17469773287 and this query still saw an empty list a line later.
+          # Poll for a few seconds so the warning below means the artifact is
+          # genuinely missing rather than simply not visible yet.
+          ARTIFACT_ID=""
+          for attempt in 1 2 3 4 5 6; do
+            ARTIFACT_ID=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts" \
+              --jq '.artifacts[] | select(.name == "anisequel-apks") | .id' | head -1 || true)
+            if [ -n "$ARTIFACT_ID" ]; then
+              break
+            fi
+            if [ "$attempt" -lt 6 ]; then
+              sleep 2
+            fi
+          done
 
           if [ -z "$ARTIFACT_ID" ]; then
             echo "::warning::anisequel-apks artifact not found; skipping the PR comment."
