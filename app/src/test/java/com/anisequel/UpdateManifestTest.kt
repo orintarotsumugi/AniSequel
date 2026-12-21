@@ -315,7 +315,7 @@ class UpdateManifestPublicationTest {
     @Test
     fun `the PR artifact link waits for the just-uploaded artifact`() {
         val step = workflow
-            .substringAfter("Tell reviewers where the APK is")
+            .substringAfter("- name: Tell reviewers where the APK is")
             .substringBefore("- name:", "")
         assertTrue(
             "the APK comment step queries the artifacts API once and can miss the " +
