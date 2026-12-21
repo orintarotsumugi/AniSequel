@@ -57,10 +57,10 @@ object ProfileRoutes {
      * tile asks for the Activity tab, and `"profile"` alone leaves the profile on
      * its default tab as before. [OWN_SEGMENT_ARG] opens one level deeper, on a
      * segment of the Activity tab - the route the bar's held Profile tab used to ask
-     * for when Messages was the one list nobody had a short way to. Nothing in the
-     * app produces it now (the hold navigates nowhere), but the argument stays
-     * because a link that names a segment still arrives with it, and a route pattern
-     * that dropped `&segment=` would match nothing and fail silently.
+     * for when Messages was the one list nobody had a short way to. The inbox's
+     * Message notifications and [OWN_MESSAGES] produce it now, so the argument is
+     * live rather than legacy: a route pattern that dropped `&segment=` would match
+     * nothing and fail silently.
      *
      * ## Why [OWN_SEGMENT_ARG] defaults to `""` rather than to null
      *
@@ -90,6 +90,16 @@ object ProfileRoutes {
 
     /** [OWN] opening directly on the Activity tab. Used by the widget. */
     const val OWN_ACTIVITY = "profile?tab=activity"
+
+    /**
+     * [OWN] opening on the Activity tab's inbox segment.
+     *
+     * Shared by the inbox's Message row and the system-notification route
+     * builder so the two cannot disagree about the literal; the domain object
+     * mirrors it as `NotificationDestinations.MESSAGES` because it cannot import
+     * this layer.
+     */
+    const val OWN_MESSAGES = "profile?tab=activity&segment=messages"
 
     /**
      * The tab a profile opens on when nothing asks for one in particular.
@@ -219,6 +229,17 @@ fun ProfileDestination(
      * on the side that cannot offer a write that would fail.
      */
     viewerId: Int? = null,
+    /**
+     * Whether a real session is behind this screen.
+     *
+     * Not the same fact as [isDemo]: the scanned and by-id routes hardcode
+     * `isDemo = false` so a public profile can still be fetched while signed out,
+     * and deriving the tier-list hop from `!isDemo` sent a signed-out reader to
+     * `popUpTo(DASHBOARD)` - a route that is not on their stack. Defaults to the
+     * viewer id being present, which is the only proxy available to a caller that
+     * does not pass it.
+     */
+    signedIn: Boolean = viewerId != null,
     /**
      * The tab this profile opens on, resolved from [ProfileRoutes.OWN_TAB_ARG].
      *
@@ -403,7 +424,7 @@ fun ProfileDestination(
         // bar's own tab left it pointing at Home - the same page, two behaviours,
         // decided by which door the reader used.
         onOpenTierList = {
-            navController.navigateToMainTab(MainTab.TIERS, signedIn = !isDemo)
+            navController.navigateToMainTab(MainTab.TIERS, signedIn = signedIn)
         },
         // The reader is on a title that credits a studio; the studio page is a place
         // like any other, so it is pushed with the same single-top rule as every

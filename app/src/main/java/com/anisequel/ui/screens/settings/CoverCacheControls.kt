@@ -20,5 +20,9 @@ internal fun Context.coverCacheBytes(): Long = imageLoader.diskCache?.size ?: 0L
 
 @OptIn(ExperimentalCoilApi::class)
 internal fun Context.clearCoverCache() {
+    // Memory as well as disk: clearing only the disk cache left every decoded
+    // poster in the live memory cache, so covers kept drawing after the reader
+    // asked to clear them (and the reported bytes looked wrong until restart).
+    imageLoader.memoryCache?.clear()
     imageLoader.diskCache?.clear()
 }

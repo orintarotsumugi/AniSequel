@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveNavigationBar
@@ -389,8 +390,25 @@ internal fun NavHostController.navigateToMainTab(tab: MainTab, signedIn: Boolean
     if (mainTabForRoute(currentDestination?.route) == tab) return
 
     val target = mainTabTarget(tab, signedIn)
+    // `popUpTo(homeRoute)` is a no-op when Home is not on the stack - a
+    // scanned `dashboard_user`, or a session whose start destination was
+    // Login - and every later tab tap then stacked another page instead of
+    // replacing the previous one. Fall back to the graph's start destination,
+    // which is the same anchor Navigation itself uses to find Home in the
+    // stacks that do not contain it.
+    val hasHome = try {
+        getBackStackEntry(target.homeRoute)
+        true
+    } catch (_: IllegalArgumentException) {
+        false
+    }
+    val anchor = if (hasHome) {
+        target.homeRoute
+    } else {
+        graph.findStartDestination().id
+    }
     navigate(target.route) {
-        popUpTo(target.homeRoute) { saveState = true }
+        popUpTo(anchor) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }

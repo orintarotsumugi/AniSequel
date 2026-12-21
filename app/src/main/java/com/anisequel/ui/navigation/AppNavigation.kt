@@ -188,7 +188,7 @@ object AppRoutes {
      * not if it were present and blank.
      */
     fun notificationThread(threadId: Int, commentId: Int?) =
-        "notifications/thread/$threadId?comment=${commentId ?: -1}"
+        "notifications/thread/$threadId?comment=${commentId?.takeIf { it > 0 } ?: -1}"
 }
 
 /** A state that never emits a real dashboard, for when there is no session VM. */
@@ -841,7 +841,25 @@ fun AppNavigation(
                 // reader off a page the bar is currently showing as theirs.
                 if (!currentRoute.isMainChromeRoute()) {
                     navController.navigate(AppRoutes.DASHBOARD) {
-                        popUpTo(AppRoutes.LOGIN) { inclusive = true }
+                        // `popUpTo(LOGIN)` does nothing when Login is not on
+                        // the stack (a cold start on DASHBOARD is the usual
+                        // case, because that is the start destination), which
+                        // let this push a second dashboard on top of the old
+                        // navigation state. Pop the session-only stack only
+                        // when it actually has the login route; otherwise
+                        // clear to the graph's own root the same way the
+                        // sign-out branch below does.
+                        val hasLogin = try {
+                            navController.getBackStackEntry(AppRoutes.LOGIN)
+                            true
+                        } catch (_: IllegalArgumentException) {
+                            false
+                        }
+                        if (hasLogin) {
+                            popUpTo(AppRoutes.LOGIN) { inclusive = true }
+                        } else {
+                            popUpTo(navController.graph.id) { inclusive = true }
+                        }
                     }
                 }
             }
@@ -1158,6 +1176,9 @@ fun AppNavigation(
                         aniListRepository = aniListRepository,
                         detailHost = detailHost,
                         signedInViewer = signedInViewer,
+                        authenticated = authenticated,
+                        dashboardError = dashboardError,
+                        mainDashboardViewModel = mainDashboardViewModel,
                         onSignInAgain = authViewModel::logout,
                         onOpenLibrary = openLibraryAtType
                     )
@@ -1290,21 +1311,35 @@ fun AppNavigation(
 }
 
 /**
- * The destinations the bottom bar treats as its own pages.
+ * The destinations an auth emission must not yank the reader off, in either
+ * direction.
  *
- * An auth emission is not a reason to move a reader off a page the bar is
- * showing as current, in either direction: a session that arrives while they
- * are on one of these leaves them there, and a session that goes replaces the
- * chart underneath it with the login screen instead of popping to Home. Naming
- * the set once keeps those two rules from drifting apart.
+ * The bar's own pages are the base of the set, and the signed-in surfaces
+ * pushed from them (notifications, their detail routes, the Other hub, Schedule
+ * and Next Up) are here too. Without those, a session that arrived while one
+ * was open navigated to Dashboard, and a session that dropped left a
+ * signed-in-only page on screen instead of replacing it with Login. Naming the
+ * set once keeps the two rules from drifting apart.
  */
-private fun String?.isMainChromeRoute(): Boolean =
+internal fun String?.isMainChromeRoute(): Boolean =
  this == AppRoutes.DASHBOARD ||
  this == AppRoutes.LIBRARY ||
  this == AppRoutes.SEARCH ||
  this == AppRoutes.TIER_LIST ||
  this == ProfileRoutes.OWN_ROUTE ||
- this == AppRoutes.SETTINGS
+ this == AppRoutes.SETTINGS ||
+ // The signed-in surfaces reached from the bar's pages. They were missing
+ // from the set, so an auth emission arriving while a notification or the
+ // Other hub was open either pulled the reader to Dashboard on sign-in or
+ // left a signed-in-only page on screen after the session dropped.
+ this == AppRoutes.SETTINGS_NOTIFICATIONS ||
+ this == AppRoutes.NOTIFICATIONS ||
+ this == AppRoutes.NOTIFICATION_MEDIA ||
+ this == AppRoutes.NOTIFICATION_ACTIVITY ||
+ this == AppRoutes.NOTIFICATION_THREAD ||
+ this == AppRoutes.OTHER ||
+ this == AppRoutes.SCHEDULE ||
+ this == AppRoutes.NEXT_UP
 
 /**
  * The demo profile's name.

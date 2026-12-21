@@ -104,7 +104,14 @@ class LiveChartCoverRepository(
                         // the deferred is marked cancelled rather than "no art".
                         throw cancelled
                     } catch (_: Exception) {
-                        LiveChartArtwork()
+                        val miss = LiveChartArtwork()
+                        // A dropped request is cached for [MISS_TTL_MILLIS] too,
+                        // exactly like a real "nothing close on LiveChart" answer:
+                        // the old branch returned an uncached empty, so reopening
+                        // the viewer re-hit the volunteer site immediately instead
+                        // of waiting out the miss window.
+                        synchronized(lock) { cache[key] = Cached(miss, nowMillis()) }
+                        miss
                     } finally {
                         synchronized(lock) { inFlight.remove(key) }
                     }
@@ -120,7 +127,7 @@ class LiveChartCoverRepository(
         synchronized(lock) {
             val entry = cache[key] ?: return null
             val ttl = if (entry.artwork.isEmpty) MISS_TTL_MILLIS else HIT_TTL_MILLIS
-            if (now - entry.storedAtMillis <= ttl) return entry.artwork
+            if (!isCacheEntryExpired(now, entry.storedAtMillis, ttl)) return entry.artwork
             cache.remove(key)
         }
         return null

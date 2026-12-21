@@ -1,6 +1,55 @@
 {
   "versions": [
     {
+      "version": "3.4.0",
+      "entries": [
+        {
+          "title": "Notification routes keep their encoding and thread sentinel",
+          "detail": "A star in a notification display name or media type is now percent-encoded so the route builder and the accepted-route check agree, malformed percent escapes and raw route characters are rejected instead of navigated, and non-positive comment ids collapse to the no-comment sentinel that the route validator already accepted."
+        },
+        {
+          "title": "Message notifications open the inbox segment through one route constant",
+          "detail": "Message notifications and the inbox's own row now share the same Activity-tab Messages route, so the two cannot drift apart, and the route validator pins the shared literal."
+        },
+        {
+          "title": "Profile and Next Up respect a session that is still loading",
+          "detail": "The viewer's own profile now waits with the same loading and retry states as Library and Tier List instead of building against the demo fixture while the viewer query is pending, and the tier-list shortcut follows the real session rather than the demo flag. Next Up's waiting copy now follows whether a session exists, so the signed-out demo is told it is signed out instead of waiting for a session."
+        },
+        {
+          "title": "Signed-in pages stay put across auth changes",
+          "detail": "Notification detail routes, the notifications inbox and settings, the Other hub, Schedule and Next Up now count as pages an auth emission must not pull the reader off, and the signed-in navigation branch no longer pushes a duplicate dashboard when Login is not on the stack."
+        },
+        {
+          "title": "Tab switches no longer stack pages when Home is absent",
+          "detail": "Switching main tabs from a stack without the current Home route now falls back to the graph's start destination as the pop anchor instead of pushing every tab on top of the last, and tab-change joke moments keep the last real tab across pushed screens."
+        },
+        {
+          "title": "Caches treat future-dated entries as expired",
+          "detail": "Snapshot files, repository memory caches, theme-song answers and LiveChart covers now use one expiry rule that rejects any entry stamped after the current clock instead of subtracting into a negative age and treating it as fresh forever. Clock rollbacks or restored files can no longer pin stale answers indefinitely, and paged-cache eviction drops those entries first."
+        },
+        {
+          "title": "Snapshot writes keep pending removals and protect the just-written entry",
+          "detail": "The snapshot store now clears dirty marks and advances its persist count only after the file actually lands, so a failed serialization or unwritable directory retries the removal from disk instead of forgetting it. Eviction protects the keys from the current write or batch even when their timestamps are older or tied, instead of sorting by timestamp and potentially dropping the payload that just paid for the write."
+        },
+        {
+          "title": "LiveChart dropped requests stay inside the miss window",
+          "detail": "A failed LiveChart fetch now stores its empty artwork for the same ten-minute miss window as a real no-match answer, so reopening the cover viewer no longer immediately re-hits the volunteer site."
+        },
+        {
+          "title": "BetterPosters mapping snapshots cannot overwrite newer ones",
+          "detail": "Snapshots captured by concurrent poster lookups are versioned and written through one mutex, so a slower write of an older map cannot replace a newer file and forget ids learned in between. The existing unique temp file and atomic move are kept."
+        },
+        {
+          "title": "Clearing cover artwork also clears Coil's memory cache",
+          "detail": "Both the Settings cover clear action and the Storage shelf's Cover artwork clear now empty Coil's memory cache before clearing disk, so decoded posters stop drawing after the reader asked to remove them."
+        },
+        {
+          "title": "Widget covers keep atomic fallback writes and recent access",
+          "detail": "When a widget cover rename fails, the complete temp file now replaces the target with a filesystem move instead of a non-atomic copy over the live cache, and a successful saved-cover read refreshes its modification time so pruning keeps the covers the launcher actually uses."
+        }
+      ]
+    },
+    {
       "version": "3.3.9",
       "entries": [
         {

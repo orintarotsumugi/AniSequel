@@ -68,6 +68,19 @@ class PagedCacheEvictionTest {
     }
 
     @Test
+    fun `a future-dated page is treated as expired, not fresh`() {
+        val stamps = buildMap {
+            (1..40).forEach { index -> put("live$index", now - index * 1_000L) }
+            put("future", now + ttl)
+        }
+        val dropped = expiredThenOldestKeys(stamps, now, ttl, ceiling = 40)
+        assertTrue(
+            "a stamp after now is a clock rollback, not a fresh page",
+            dropped.contains("future")
+        )
+    }
+
+    @Test
     fun `every expired entry goes, not just enough to clear the ceiling`() {
         val stamps = (1..41).associate { index -> "p$index" to now - 10 * ttl }
         // All of them are outside the TTL, so all of them are wrong answers being

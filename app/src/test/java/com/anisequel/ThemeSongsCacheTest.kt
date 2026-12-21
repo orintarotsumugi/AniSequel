@@ -10,9 +10,11 @@ import com.anisequel.data.repository.SnapshotStore
 import com.anisequel.data.repository.ThemeSongsCacheEntry
 import com.anisequel.data.repository.ThemeSongsFetch
 import com.anisequel.data.repository.ThemeSongsRepository
+import com.anisequel.data.repository.isFreshAt
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -236,6 +238,19 @@ class ThemeSongsCacheTest {
             "the answer is in memory even though the disk refused it",
             listOf(aTheme),
             repo.cached(42, "ANIME")?.themes
+        )
+    }
+
+    @Test
+    fun `a theme answer with a future timestamp is not fresh`() {
+        val answer = ThemeSongsFetch.Success(
+            themes = emptyList(),
+            storedAtMillis = now + 60_000,
+            isStale = false
+        )
+        assertFalse(
+            "a clock rollback must not turn one theme fetch into a permanent cache hit",
+            answer.isFreshAt(now)
         )
     }
 

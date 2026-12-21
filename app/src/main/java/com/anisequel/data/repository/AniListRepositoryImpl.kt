@@ -243,7 +243,9 @@ internal fun <K> expiredThenOldestKeys(
     ceiling: Int
 ): List<K> {
     if (stamps.size <= ceiling) return emptyList()
-    val (expired, fresh) = stamps.entries.partition { nowMillis - it.value > ttlMillis }
+    val (expired, fresh) = stamps.entries.partition {
+        isCacheEntryExpired(nowMillis, it.value, ttlMillis)
+    }
     if (expired.size >= stamps.size - ceiling) {
         return expired.map { it.key }
     }
@@ -907,7 +909,7 @@ class AniListRepositoryImpl(
      */
     private fun <T> cachedValue(cache: ConcurrentHashMap<String, CachedValue<T>>, key: String): T? {
         val entry = cache[key] ?: return null
-        if (nowMillis() - entry.storedAtMillis > listCacheTtlMillis()) {
+        if (isCacheEntryExpired(nowMillis(), entry.storedAtMillis, listCacheTtlMillis())) {
             cache.remove(key)
             return null
         }
@@ -938,7 +940,7 @@ class AniListRepositoryImpl(
     private fun cachedOverview(key: String): UserOverview? {
         val entry = overviewCache[key] ?: return null
         val ttl = listCacheTtlMillis()
-        if (nowMillis() - entry.storedAtMillis > ttl) {
+        if (isCacheEntryExpired(nowMillis(), entry.storedAtMillis, ttl)) {
             overviewCache.remove(key)
             overviewHtmlRefreshAttempts.remove(key)
             return null
@@ -973,7 +975,7 @@ class AniListRepositoryImpl(
     private fun cachedList(key: String): MediaListCollection? {
         val entry = listCache[key] ?: return null
         val ttl = listCacheTtlMillis()
-        if (nowMillis() - entry.storedAtMillis > ttl) {
+        if (isCacheEntryExpired(nowMillis(), entry.storedAtMillis, ttl)) {
             listCache.remove(key)
             return null
         }
@@ -1144,7 +1146,7 @@ class AniListRepositoryImpl(
     /** Memory half of [knownViewer]; see [VIEWER_PROFILE_WINDOW_MILLIS]. */
     private fun cachedViewer(): ViewerProfile? {
         val entry = viewerCache ?: return null
-        if (nowMillis() - entry.storedAtMillis > VIEWER_PROFILE_WINDOW_MILLIS) {
+        if (isCacheEntryExpired(nowMillis(), entry.storedAtMillis, VIEWER_PROFILE_WINDOW_MILLIS)) {
             viewerCache = null
             return null
         }
@@ -1373,7 +1375,7 @@ class AniListRepositoryImpl(
 
     private fun cachedPlanning(key: String): List<MediaNode>? {
         val entry = planningCache[key] ?: return null
-        if (nowMillis() - entry.storedAtMillis > listCacheTtlMillis()) {
+        if (isCacheEntryExpired(nowMillis(), entry.storedAtMillis, listCacheTtlMillis())) {
             planningCache.remove(key)
             return null
         }
@@ -1816,7 +1818,7 @@ class AniListRepositoryImpl(
      * seconds, the app's clock is milliseconds.
      */
     private fun isDetailStale(node: MediaNode, storedAtMillis: Long): Boolean {
-        if (nowMillis() - storedAtMillis > detailWindowMillis(node)) return true
+        if (isCacheEntryExpired(nowMillis(), storedAtMillis, detailWindowMillis(node))) return true
         // An explicit next airing that has passed makes the record provably wrong.
         node.nextAiringEpisode?.airingAt?.let { airingAtSeconds ->
             if (nowMillis() >= airingAtSeconds * 1000L) return true
@@ -2167,7 +2169,7 @@ class AniListRepositoryImpl(
     /** Memory half of [knownCover], on the list's window. */
     private fun cachedCover(key: MediaCoverKey): MediaCover? {
         val entry = coverCache[key] ?: return null
-        if (nowMillis() - entry.storedAtMillis > listCacheTtlMillis()) {
+        if (isCacheEntryExpired(nowMillis(), entry.storedAtMillis, listCacheTtlMillis())) {
             coverCache.remove(key)
             return null
         }
