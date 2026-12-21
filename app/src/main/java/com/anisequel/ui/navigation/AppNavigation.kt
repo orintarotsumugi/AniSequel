@@ -300,6 +300,90 @@ private fun LaunchRequestEffects(
     }
 }
 
+/**
+ * React to auth state changes to navigate automatically.
+ *
+ * Kept out of [AppNavigation] itself: its size had already crossed CodeFactor's
+ * complexity threshold, and the sign-in/sign-out branches below were the last
+ * per-effect decision needed inside the app root. The rules are unchanged; only
+ * the ownership of the effect moved.
+ */
+@Composable
+private fun AuthNavigationEffect(
+    navController: NavHostController,
+    authState: AuthUiState
+) {
+    LaunchedEffect(authState) {
+        // The first-run branch above returns before NavHost composes, so this
+        // effect can be the first post-setup composition's effect while the
+        // controller still has no destination. There is no page to leave and no
+        // back stack to pop; the graph's own start destination is already the
+        // signed-in page.
+        if (navController.currentDestination == null) return@LaunchedEffect
+        when (authState) {
+            is AuthUiState.Authenticated -> {
+                val currentRoute = navController.currentDestination?.route
+                // The Library and the viewer's own profile join Settings here:
+                // an auth emission that lands while the reader is reading either
+                // of them is not a reason to yank them off it. The bar already
+                // shows the page as current, and Home is one tap away - the
+                // emission is about the session, not about where they were.
+                // Every one of the bar's pages belongs to this set, including the
+                // optional ones: an auth emission is not a reason to pull a
+                // reader off a page the bar is currently showing as theirs.
+                if (!currentRoute.isMainChromeRoute()) {
+                    navController.navigate(AppRoutes.DASHBOARD) {
+                        // `popUpTo(LOGIN)` does nothing when Login is not on
+                        // the stack (a cold start on DASHBOARD is the usual
+                        // case, because that is the start destination), which
+                        // let this push a second dashboard on top of the old
+                        // navigation state. Pop the session-only stack only
+                        // when it actually has the login route; otherwise
+                        // clear to the graph's own root the same way the
+                        // sign-out branch below does.
+                        val hasLogin = try {
+                            navController.getBackStackEntry(AppRoutes.LOGIN)
+                            true
+                        } catch (_: IllegalArgumentException) {
+                            false
+                        }
+                        if (hasLogin) {
+                            popUpTo(AppRoutes.LOGIN) { inclusive = true }
+                        } else {
+                            popUpTo(navController.graph.id) { inclusive = true }
+                        }
+                    }
+                }
+            }
+            is AuthUiState.Unauthenticated -> {
+                val currentRoute = navController.currentDestination?.route
+                // The tier list is named here for the same reason the other two
+                // are. It reads one person's saved work and needs no session of
+                // its own, so nothing would ever move the user off it - which is
+                // precisely the failure: an AniList 401 that lands while the list
+                // is open would drop the session and leave the ranking on screen
+                // with no dashboard, no sign-in and no way forward but Back.
+                //
+                // The Library and the viewer's own profile are the same failure
+                // now that the bar made them pages: both fall back to the demo
+                // fixture when the session goes (`isDemo`), so nothing would move
+                // the reader off them either - and a dropped session would leave
+                // them looking at demo data with no dashboard, no sign-in and no
+                // way forward but Back.
+                if (currentRoute.isMainChromeRoute()) {
+                    // `popUpTo(0)` is not a destination - it popped nothing and
+                    // left the dashboard underneath the login screen, so signing
+                    // out and back in replayed the old dashboard state.
+                    navController.navigate(AppRoutes.LOGIN) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                }
+            }
+            else -> {}
+        }
+    }
+}
+
 @Composable
 fun AppNavigation(
     authRepository: AuthRepository,
@@ -820,76 +904,7 @@ fun AppNavigation(
     // across the navigation call itself.
     val notificationThreadSeedStore = remember { NotificationThreadSeedStore() }
 
-    // React to auth state changes to navigate automatically.
-    LaunchedEffect(authState) {
-        // The first-run branch above returns before NavHost composes, so this
-        // effect can be the first post-setup composition's effect while the
-        // controller still has no destination. There is no page to leave and no
-        // back stack to pop; the graph's own start destination is already the
-        // signed-in page.
-        if (navController.currentDestination == null) return@LaunchedEffect
-        when (authState) {
-            is AuthUiState.Authenticated -> {
-                val currentRoute = navController.currentDestination?.route
-                // The Library and the viewer's own profile join Settings here:
-                // an auth emission that lands while the reader is reading either
-                // of them is not a reason to yank them off it. The bar already
-                // shows the page as current, and Home is one tap away - the
-                // emission is about the session, not about where they were.
-                // Every one of the bar's pages belongs to this set, including the
-                // optional ones: an auth emission is not a reason to pull a
-                // reader off a page the bar is currently showing as theirs.
-                if (!currentRoute.isMainChromeRoute()) {
-                    navController.navigate(AppRoutes.DASHBOARD) {
-                        // `popUpTo(LOGIN)` does nothing when Login is not on
-                        // the stack (a cold start on DASHBOARD is the usual
-                        // case, because that is the start destination), which
-                        // let this push a second dashboard on top of the old
-                        // navigation state. Pop the session-only stack only
-                        // when it actually has the login route; otherwise
-                        // clear to the graph's own root the same way the
-                        // sign-out branch below does.
-                        val hasLogin = try {
-                            navController.getBackStackEntry(AppRoutes.LOGIN)
-                            true
-                        } catch (_: IllegalArgumentException) {
-                            false
-                        }
-                        if (hasLogin) {
-                            popUpTo(AppRoutes.LOGIN) { inclusive = true }
-                        } else {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                        }
-                    }
-                }
-            }
-            is AuthUiState.Unauthenticated -> {
-                val currentRoute = navController.currentDestination?.route
-                // The tier list is named here for the same reason the other two
-                // are. It reads one person's saved work and needs no session of
-                // its own, so nothing would ever move the user off it - which is
-                // precisely the failure: an AniList 401 that lands while the list
-                // is open would drop the session and leave the ranking on screen
-                // with no dashboard, no sign-in and no way forward but Back.
-                //
-                // The Library and the viewer's own profile are the same failure
-                // now that the bar made them pages: both fall back to the demo
-                // fixture when the session goes (`isDemo`), so nothing would move
-                // the reader off them either - and a dropped session would leave
-                // them looking at demo data with no dashboard, no sign-in and no
-                // way forward but Back.
-                if (currentRoute.isMainChromeRoute()) {
-                    // `popUpTo(0)` is not a destination - it popped nothing and
-                    // left the dashboard underneath the login screen, so signing
-                    // out and back in replayed the old dashboard state.
-                    navController.navigate(AppRoutes.LOGIN) {
-                        popUpTo(navController.graph.id) { inclusive = true }
-                    }
-                }
-            }
-            else -> {}
-        }
-    }
+    AuthNavigationEffect(navController = navController, authState = authState)
 
     LaunchRequestEffects(
         navController = navController,
