@@ -630,6 +630,176 @@ class PosterStudioLayoutTest {
         )
     }
 
+    @Test
+    fun `saving a template asks for but suggests a unique name`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterTemplateLibrary.kt")
+        assertTrue(
+            "Save current look bypasses the name dialog again",
+            code.contains("onClick = { naming = state.suggestedTemplateName }") &&
+                code.contains("title = \"Save template\"") &&
+                code.contains("initial = suggested")
+        )
+        assertFalse(
+            "Save current look writes a template with no chance to name it",
+            code.contains("viewModel.saveAsTemplate(state.suggestedTemplateName)")
+        )
+    }
+
+    /**
+     * The renderer scales the canvas once and plans in design units; a spot circle
+     * clipped against the canvas' raw pixel size was clipped by a rectangle that
+     * had already been left behind by that transform, while the plan had the page
+     * rectangle in its own units.
+     */
+    @Test
+    fun `spot circles are clipped in design units`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/render/PosterRenderer.kt")
+        assertTrue(
+            "PosterCircle is clipped against canvas pixels again",
+            code.contains("bounds = shape.clip")
+        )
+        assertFalse(
+            "PosterCircle is back to the untransformed canvas rectangle",
+            code.contains("bounds = Rect(0f, 0f, size.width, size.height)")
+        )
+    }
+
+    @Test
+    fun `the renderer applies the planner's tracking to every line`() {
+        val paint = source("app/src/main/java/com/anisequel/ui/poster/render/PosterPaint.kt")
+        val renderer = source("app/src/main/java/com/anisequel/ui/poster/render/PosterRenderer.kt")
+        assertTrue(
+            "PosterPaint no longer sets letterSpacing from tracking",
+            paint.contains("letterSpacing = tracking")
+        )
+        assertTrue(
+            "paintFor dropped the block style's tracking",
+            renderer.contains("tracking = block.style.tracking")
+        )
+    }
+
+    @Test
+    fun `edits typed before the stored draft loads win over the draft`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterExporterViewModel.kt")
+        assertTrue(
+            "the initial load overwrites edits made while it was in flight",
+            code.contains("if (designChanged) current.design else loadedDesign") &&
+                code.contains("key in locallyEditedKeys -> current.edits") &&
+                code.contains("val mergedEdits = loadedEdits + allEdits")
+        )
+        assertTrue(
+            "flush writes untouched defaults over the stored draft",
+            code.contains("if (designChanged) persistDesign(_state.value.design)") &&
+                code.contains("if (key != null && key in locallyEditedKeys)")
+        )
+    }
+
+    @Test
+    fun `override fields stop at the domain caps`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterContentControls.kt")
+        assertTrue(
+            "the title field accepts past MAX_TITLE_OVERRIDE_LENGTH",
+            code.contains("it.take(MAX_TITLE_OVERRIDE_LENGTH)")
+        )
+        assertTrue(
+            "the synopsis field accepts past MAX_SYNOPSIS_OVERRIDE_LENGTH",
+            code.contains("it.take(MAX_SYNOPSIS_OVERRIDE_LENGTH)")
+        )
+    }
+
+    /**
+     * Placement controls belong to the Text tab, not the bottom of Design.
+     *
+     * Alignment, spacing and text size used to be repeated behind the theme and
+     * layout grids, so a reader had to scroll past ten look cards to move the
+     * words - and the Design tab quietly owned settings that had nothing to do
+     * with the theme. The four-tab panel keeps one owner per group of controls.
+     */
+    @Test
+    fun `placement controls live in the Text tab`() {
+        val panel = source("app/src/main/java/com/anisequel/ui/poster/PosterControlsPanel.kt")
+        assertTrue(
+            "the panel no longer offers the four studio pages",
+            panel.contains("listOf(\"Design\", \"Text\", \"Content\", \"Output\")")
+        )
+        assertTrue(
+            "the Text page is not wired to TextTab",
+            panel.contains("1 -> TextTab(state, viewModel)")
+        )
+        val text = source("app/src/main/java/com/anisequel/ui/poster/PosterTextControls.kt")
+        assertTrue(
+            "the Text tab no longer owns alignment, spacing and text size",
+            text.contains("internal fun TextTab(") &&
+                text.contains("chooseAlignment") &&
+                text.contains("chooseDensity") &&
+                text.contains("setSpacing") &&
+                text.contains("setTextScale") &&
+                text.contains("setDisplayScale") &&
+                text.contains("\"Reset placement\"")
+        )
+        val design = source("app/src/main/java/com/anisequel/ui/poster/PosterDesignControls.kt")
+        assertFalse(
+            "placement controls drifted back into the Design tab",
+            design.contains("chooseAlignment") ||
+                design.contains("chooseDensity") ||
+                design.contains("setSpacing") ||
+                design.contains("setTextScale") ||
+                design.contains("setDisplayScale")
+        )
+    }
+
+    /**
+     * The gallery's detail card describes the poster the planner draws.
+     *
+     * A hand-written "uppercase" or "over art" label per theme is how a gallery
+     * ends up advertising a treatment the theme never applies, so every trait
+     * has to come from the same `posterThemeSpec` the renderer reads.
+     */
+    @Test
+    fun `theme detail traits are read from the theme spec`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterDesignControls.kt")
+        assertTrue(
+            "the design tab no longer resolves the selected theme's spec",
+            code.contains("posterThemeSpec(state.design.theme, accent)")
+        )
+        assertTrue(
+            "the theme detail card no longer derives its composition traits from the spec",
+            code.contains("spec.headlineOverArt") &&
+                code.contains("spec.uppercaseHeadline") &&
+                code.contains("spec.printsMasthead") &&
+                code.contains("spec.outlinedChips") &&
+                code.contains("spec.denseHeadline")
+        )
+        assertTrue(
+            "the theme gallery and its detail card lost their tags",
+            code.contains("testTag(\"poster_theme_gallery\")") &&
+                code.contains("testTag(\"poster_theme_detail\")")
+        )
+    }
+
+    /**
+     * The saved-template library is a full-height sheet, not a capped dialog.
+     *
+     * It has to leave through the shared hide-then-report funnel, or Apply, Save
+     * and Close would teleport the sheet away while a swipe still animates out.
+     */
+    @Test
+    fun `the template library is a full-height sheet`() {
+        val code = source("app/src/main/java/com/anisequel/ui/poster/PosterTemplateLibrary.kt")
+        assertTrue(
+            "the template library is no longer a Material 3 sheet with the shared state",
+            code.contains("ModalBottomSheet(") &&
+                code.contains("rememberFullHeightSheetState()") &&
+                code.contains("rememberSheetDismissal(sheetState, onDismiss)")
+        )
+        assertTrue(
+            "the template library lost its screen-reader tags",
+            code.contains("testTag(\"poster_template_library\")") &&
+                code.contains("testTag = \"poster_template_save\"") &&
+                code.contains("poster_template_\${template.name}")
+        )
+    }
+
     private fun findProjectRoot(): File {
         var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (!File(candidate, "gradle.properties").isFile) {

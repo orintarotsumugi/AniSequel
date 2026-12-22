@@ -87,7 +87,10 @@ private fun DrawScope.drawShape(shape: PosterShape) {
             }
         }
         is PosterCircle -> drawPosterCircle(
-            bounds = Rect(0f, 0f, size.width, size.height),
+            // Design units, like every other coordinate inside withTransform;
+            // `size` here is still the canvas' pixel size and clipped the spot
+            // circle to a rectangle the transform had already left behind.
+            bounds = shape.clip,
             center = shape.center,
             radius = shape.radius,
             color = shape.color
@@ -203,5 +206,9 @@ private fun paintFor(block: PosterTextBlock): PosterPaint = PosterPaint(
         else -> FontFamily.SansSerif
     },
     size = block.style.size,
-    weight = block.style.weight
+    weight = block.style.weight,
+    // The planner measures tracking into every line's width; without it here
+    // the drawn line ran narrower than its planned slot (or wider for
+    // negative tracking), so labels drifted and end-aligned lines pulled in.
+    tracking = block.style.tracking
 )
