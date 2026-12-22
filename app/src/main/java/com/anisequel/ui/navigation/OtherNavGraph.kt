@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.composable
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.data.repository.NextUpStore
 import com.anisequel.data.repository.QuickAddPreferences

@@ -18,6 +18,10 @@
         {
           "title": "Schedule rows keep anime and manga identities apart",
           "detail": "Nova Schedule keyed both airing and upcoming rows by the numeric media id alone. Anime and manga number independently, so a show and a manga sharing an id produced duplicate LazyColumn keys and crashed composition. The keys now include the media namespace, matching the currently arriving row."
+        },
+        {
+          "title": "Scrolling works on the first swipe after Back",
+          "detail": "Leaving a screen or Settings page left the outgoing content on top and hit-testable for the whole exit transition, so the revealed page's first drag was delivered to the page that was already leaving and swallowed by its scrollable; the second attempt worked once the outgoing content was disposed. Exiting content is now placed out of hit testing while drawing in place, so the revealed page accepts the first gesture."
         }
       ]
     },

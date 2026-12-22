@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.composable
 import com.anisequel.data.repository.AniListPlanningSource
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.data.repository.NextUpStore
