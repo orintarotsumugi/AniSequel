@@ -162,6 +162,28 @@ internal fun TierBoardScreen(
         onZoomChange = onZoomChange
     )
 
+    // Button and reset changes keep the viewport centre over the same board point,
+    // the same way a pinch keeps the fingers' centroid fixed. Pinch anchors itself
+    // in the board's pointer handler, so the board's callback stays a plain set and
+    // does not get the adjustment twice.
+    val applyAnchoredZoom: (Float) -> Unit = remember(zoom, scrollState, viewport) {
+        { target ->
+            val oldZoom = zoom.value
+            val newZoom = clampTierZoom(target)
+            if (newZoom != oldZoom) {
+                val focalY = viewport.viewportTop + viewport.viewportHeight / 2f
+                val delta = tierZoomAnchorScrollDelta(
+                    focalY = focalY,
+                    boardTop = viewport.boardTop,
+                    oldZoom = oldZoom,
+                    newZoom = newZoom
+                )
+                zoom.set(newZoom)
+                if (delta != 0f) scrollState.dispatchRawDelta(delta)
+            }
+        }
+    }
+
     // Whether the board is in view-only mode. Remembered across rotation, but
     // never written to the store: it exists for the length of one look at the
     // board, not as a display preference, and persisting it would silently leave
@@ -209,18 +231,8 @@ internal fun TierBoardScreen(
     )
 
     // What a release at the pool poster's current position would file into, used
-    // for the row highlight, the caret and the hint while it is in the air. The
-    // release itself asks the resolver again with the live pointer; this is only
-    // the preview, and both come from the board's own layout so they agree.
-    val trayDrop = remember(trayDrag, viewport) {
-        derivedStateOf {
-            if (trayDrag.mediaId == null) {
-                null
-            } else {
-                viewport.dropResolver?.invoke(trayDrag.windowX, trayDrag.windowY)
-            }
-        }
-    }
+    // for the row highlight, the caret and the hint while it is in the air.
+    val trayDrop = rememberTierTrayDrop(trayDrag, viewport)
 
     val ranked = assignment.tierIdByMediaId.size
     val visibleCandidates = remember(candidates, filter) {
@@ -290,11 +302,7 @@ internal fun TierBoardScreen(
     SideEffect {
         viewport.bottomOcclusionPx = if (trayVisible) measuredTrayHeightPx else 0f
     }
-    val controlsBottom = if (trayVisible) {
-        TIER_TRAY_HEIGHT + TIER_TRAY_FLOAT_GAP + TIER_CONTROLS_GAP
-    } else {
-        CONTROLS_RESTING_GAP
-    }
+    val controlsBottom = tierBoardControlsBottom(trayVisible)
     val boardBottomInset = controlsBottom + TIER_CONTROLS_HEIGHT + 8.dp
 
     // The tray expands when the pool becomes non-empty, so the buttons above it
@@ -472,44 +480,12 @@ internal fun TierBoardScreen(
                 }
             }
 
-            AnimatedContent(
-                targetState = dragHint,
-                transitionSpec = {
-                    // Infix `togetherWith` binds looser than `+`, so the two
-                    // enter/exit pairs group without parentheses around each side.
-                    fadeIn(ExpressiveMotion.FastEffects) + scaleIn(
-                        initialScale = 0.92f,
-                        animationSpec = ExpressiveMotion.FastSpatial
-                    ) togetherWith
-                        fadeOut(ExpressiveMotion.FastEffects) + scaleOut(
-                            targetScale = 0.92f,
-                            animationSpec = ExpressiveMotion.FastSpatial
-                        )
-                },
+            TierBoardDragHint(
+                hint = dragHint,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 8.dp),
-                label = "tier_drag_hint"
-            ) { hint ->
-                if (hint != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(ExpressiveShapes.pill)
-                            .background(MaterialTheme.colorScheme.inverseSurface)
-                            .padding(horizontal = 16.dp, vertical = 9.dp)
-                            .testTag("tier_drag_hint")
-                    ) {
-                        Text(
-                            text = hint,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+                    .padding(top = 8.dp)
+            )
 
             TierBoardLockBanner(
                 visible = boardLocked,
@@ -549,9 +525,9 @@ internal fun TierBoardScreen(
                     zoom = zoom,
                     locked = boardLocked,
                     onToggleLock = { setLocked(!boardLocked) },
-                    onZoomOut = { zoom.set(zoom.value - TIER_ZOOM_STEP) },
-                    onZoomIn = { zoom.set(zoom.value + TIER_ZOOM_STEP) },
-                    onResetZoom = { zoom.set(1f) }
+                    onZoomOut = { applyAnchoredZoom(zoom.value - TIER_ZOOM_STEP) },
+                    onZoomIn = { applyAnchoredZoom(zoom.value + TIER_ZOOM_STEP) },
+                    onResetZoom = { applyAnchoredZoom(1f) }
                 )
             }
 
@@ -656,12 +632,87 @@ internal fun TierBoardScreen(
             onDisplayChange = onDisplayChange,
             // Through the local value the stepper writes, so reset cannot lose a
             // race with the debounced write of the zoom it replaced.
-            onResetZoom = { zoom.set(1f) },
+            onResetZoom = { applyAnchoredZoom(1f) },
             onClearPlacements = onClearPlacements
         )
     )
 }
 
+
+/**
+ * The preview of where a release at the pool poster's current position would
+ * file. The release itself asks the resolver again with the live pointer; both
+ * come from the board's own layout so they agree.
+ */
+@Composable
+private fun rememberTierTrayDrop(
+    trayDrag: TierTrayDrag,
+    viewport: TierBoardViewport
+): State<TierDrop?> = remember(trayDrag, viewport) {
+    derivedStateOf {
+        if (trayDrag.mediaId == null) {
+            null
+        } else {
+            viewport.dropResolver?.invoke(trayDrag.windowX, trayDrag.windowY)
+        }
+    }
+}
+
+/** The controls' resting bottom inset, lifted when the tray is showing. */
+private fun tierBoardControlsBottom(trayVisible: Boolean) =
+    if (trayVisible) {
+        TIER_TRAY_HEIGHT + TIER_TRAY_FLOAT_GAP + TIER_CONTROLS_GAP
+    } else {
+        CONTROLS_RESTING_GAP
+    }
+
+/**
+ * The pill that follows a drag near the screen's top edge. Kept outside the
+ * scrolling column so auto-scrolling the board cannot carry the hint away
+ * while the finger is still aiming.
+ */
+@Composable
+private fun TierBoardDragHint(
+    hint: String?,
+    modifier: Modifier = Modifier
+) {
+    AnimatedContent(
+        targetState = hint,
+        transitionSpec = {
+            // Infix `togetherWith` binds looser than `+`, so the two
+            // enter/exit pairs group without parentheses around each side.
+            fadeIn(ExpressiveMotion.FastEffects) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = ExpressiveMotion.FastSpatial
+            ) togetherWith
+                fadeOut(ExpressiveMotion.FastEffects) + scaleOut(
+                    targetScale = 0.92f,
+                    animationSpec = ExpressiveMotion.FastSpatial
+                )
+        },
+        modifier = modifier,
+        label = "tier_drag_hint"
+    ) { currentHint ->
+        if (currentHint != null) {
+            Box(
+                modifier = Modifier
+                    .clip(ExpressiveShapes.pill)
+                    .background(MaterialTheme.colorScheme.inverseSurface)
+                    .padding(horizontal = 16.dp, vertical = 9.dp)
+                    .testTag("tier_drag_hint")
+            ) {
+                Text(
+                    text = currentHint,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
 
 /**
  * Cancels a tray drag whose title has left the visible pool.

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +26,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,8 +36,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,13 +46,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.tier.TIER_LIST_NAME_MAX_LENGTH
 import com.anisequel.domain.tier.TierListDocument
 import com.anisequel.domain.tier.TierMediaType
+import com.anisequel.domain.tier.TierNewListScope
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveEmptyOrb
 import com.anisequel.ui.components.expressive.ExpressivePolygonSegmentedBar
@@ -119,8 +119,14 @@ internal data class TierLibrarySection(
  * Anime and manga are two libraries, not one library with a filter: their ids
  * collide and their lists cannot rank each other's titles. The switch is above the
  * "New list" button because that button creates a list *of the selected shelf*.
+ *
+ * ## New lists ask what to include before they open
+ *
+ * "New list" now opens [TierNewListDialog] instead of creating the list straight
+ * away, because the first filter is a real choice - in progress, planning, or
+ * everything - and carrying the previous board's filter over could hand a fresh
+ * list a search or genre that hides its whole shelf.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TierLibraryScreen(
     documents: List<TierListDocument>,
@@ -129,7 +135,7 @@ internal fun TierLibraryScreen(
     onSelectMediaType: (TierMediaType) -> Unit,
     onRetryLoad: () -> Unit,
     onOpen: (String) -> Unit,
-    onCreate: (TierMediaType) -> Unit,
+    onCreate: (TierMediaType, TierNewListScope) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     onNavigateBack: () -> Unit,
@@ -137,28 +143,16 @@ internal fun TierLibraryScreen(
 ) {
     var renaming by remember { mutableStateOf<TierListDocument?>(null) }
     var deleting by remember { mutableStateOf<TierListDocument?>(null) }
+    var pendingNewList by remember { mutableStateOf<TierMediaType?>(null) }
 
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("tier_library_screen"),
         topBar = {
-            TopAppBar(
-                title = { Text("Tier lists", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.testTag("tier_library_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+            TierLibraryTopBar(
+                count = documents.size,
+                onNavigateBack = onNavigateBack
             )
         }
     ) { scaffoldPadding ->
@@ -182,25 +176,14 @@ internal fun TierLibraryScreen(
             }
 
             item(key = "new") {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    ExpressivePrimaryButton(
-                        text = "New ${section.mediaType.label.lowercase(java.util.Locale.ROOT)} tier list",
-                        onClick = { onCreate(section.mediaType) },
-                        icon = AppVectorIcons.NewList,
-                        // Nothing to rank on a shelf this account does not have.
-                        // The empty state below says why rather than leaving a
-                        // button that opens a board with no pool behind it.
-                        enabled = !section.isUnavailable,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "A new list starts empty: rank it from your AniList " +
-                            "scores, or drag the titles in yourself.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                TierNewListCard(
+                    mediaType = section.mediaType,
+                    // Nothing to rank on a shelf this account does not have.
+                    // The empty state below says why rather than leaving a
+                    // button that opens a board with no pool behind it.
+                    enabled = !section.isUnavailable,
+                    onClick = { pendingNewList = section.mediaType }
+                )
             }
 
             if (documents.isEmpty()) {
@@ -222,7 +205,12 @@ internal fun TierLibraryScreen(
                         text = tierLibrarySubtitle(documents.size),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)
+                        modifier = Modifier.padding(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = 16.dp,
+                            bottom = 4.dp
+                        )
                     )
                 }
 
@@ -234,13 +222,20 @@ internal fun TierLibraryScreen(
                         onRename = { renaming = document },
                         onDelete = { deleting = document }
                     )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(start = 20.dp)
-                    )
                 }
             }
         }
+    }
+
+    pendingNewList?.let { mediaType ->
+        TierNewListDialog(
+            mediaType = mediaType,
+            onDismiss = { pendingNewList = null },
+            onConfirm = { scope ->
+                pendingNewList = null
+                onCreate(mediaType, scope)
+            }
+        )
     }
 
     renaming?.let { document ->
@@ -287,6 +282,144 @@ internal fun TierLibraryScreen(
 }
 
 /**
+ * The fixed header over the library: back, the tier-list mark, the title and the
+ * shelf's saved-list count.
+ *
+ * Replaces the plain `TopAppBar` so the mark and the count travel with the heading
+ * instead of the count appearing only above the rows. The back button keeps its
+ * original tag because it is the same action at the same edge.
+ */
+@Composable
+private fun TierLibraryTopBar(
+    count: Int,
+    onNavigateBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .statusBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onNavigateBack,
+                modifier = Modifier.testTag("tier_library_back_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back"
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(ExpressiveShapes.small)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppVectorIcons.TierBoard,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Tier lists",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = tierLibrarySubtitle(count),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The card that starts a new list: the mark, what the list will be, and the
+ * primary action.
+ *
+ * Kept as its own card rather than a bare button so the action has room for the
+ * scope copy ("watching, plan to watch, or everything") that the next dialog asks
+ * about, and so it reads as the first step rather than a control floating above
+ * the saved lists.
+ */
+@Composable
+private fun TierNewListCard(
+    mediaType: TierMediaType,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(ExpressiveShapes.small)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppVectorIcons.NewList,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Start a new list",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Choose what to rank: in progress, planning, or everything.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        ExpressivePrimaryButton(
+            text = "New ${mediaType.label.lowercase(java.util.Locale.ROOT)} tier list",
+            onClick = onClick,
+            icon = AppVectorIcons.NewList,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "A new list starts empty: rank it from your AniList " +
+                "scores, or drag the titles in yourself.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
  * The card that offers to carry on where you left off.
  *
  * The one list a person is most likely to want, given the space of a card rather
@@ -302,7 +435,7 @@ private fun TierContinueCard(list: TierListDocument, onOpen: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 20.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
             // Outside the fill, or the card's container paints at the unscaled
             // size while its contents shrink.
@@ -353,7 +486,7 @@ private fun TierContinueCard(list: TierListDocument, onOpen: () -> Unit) {
     }
 }
 
-/** One saved list, as a row: what it is, how far along, and what can be done to it. */
+/** One saved list, as a card row: what it is, how far along, and what can be done to it. */
 @Composable
 private fun TierListRow(
     document: TierListDocument,
@@ -368,10 +501,13 @@ private fun TierListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
             .defaultMinSize(minHeight = 64.dp)
             .bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(interactionSource = interactionSource, onClick = onOpen)
-            .padding(start = 20.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Two lists of the same shelf were rows of identical text until one of

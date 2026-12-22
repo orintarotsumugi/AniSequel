@@ -76,7 +76,7 @@ internal fun NotificationAlertSchedulingEffect(
             else -> return@LaunchedEffect
         }
         val account = viewerId ?: return@LaunchedEffect
-        val token = (authState as? AuthUiState.Authenticated)?.token ?: return@LaunchedEffect
+        val token = authState.token
         // Record the account before waiting on DataStore: a periodic worker may
         // run in that window, and the cursor it reads must belong to the session
         // whose token it is holding. The fingerprint lets the worker refuse a

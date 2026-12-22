@@ -249,10 +249,11 @@ object AppCustomVectors {
      *
      * It was the trophy, which is the picture for having *won* something, and the
      * trophy was already the anime rankings section's glyph - so one drawing meant two
-     * pages. A tier list is a board the reader builds: a column of labels with the
-     * titles filed against them, and a last row that is short because a tier is only
-     * ever as full as the reader's taste made it. Eight rounded blocks is the fewest
-     * that still reads at 24dp, the size the bar draws it at.
+     * pages. A tier list is a board the reader builds: four stacked rows, each a rank
+     * label with a title bar filed beside it, and the bars shorten as the tiers run
+     * out because a tier is only ever as full as the reader's taste made it. Four
+     * rows of two blocks is eight rounded blocks, the fewest that still reads as a
+     * ranked board at 24dp, the size the bar draws it at.
      */
     val TierBoard: ImageVector by lazy {
         ImageVector.Builder(
@@ -266,16 +267,16 @@ object AppCustomVectors {
                 fill = SolidColor(Color.White),
                 pathFillType = PathFillType.NonZero
             ) {
-                // The label column - one block per tier.
-                tierBlock(2.2f, 3f, 6.4f, 8f)
-                tierBlock(2.2f, 9.5f, 6.4f, 14.5f)
-                tierBlock(2.2f, 16f, 6.4f, 21f)
-                // The titles filed against them: two to a full row, one in the last.
-                tierBlock(7.6f, 3f, 14.4f, 8f)
-                tierBlock(15.6f, 3f, 22f, 8f)
-                tierBlock(7.6f, 9.5f, 14.4f, 14.5f)
-                tierBlock(15.6f, 9.5f, 22f, 14.5f)
-                tierBlock(7.6f, 16f, 14.4f, 21f)
+                // The rank label column, one square per row.
+                tierBlock(2f, 2.5f, 5.5f, 6f)
+                tierBlock(2f, 7.7f, 5.5f, 11.2f)
+                tierBlock(2f, 12.9f, 5.5f, 16.4f)
+                tierBlock(2f, 18.1f, 5.5f, 21.6f)
+                // The ranked titles: long rows up top, shorter rows lower down.
+                tierBlock(6.9f, 2.5f, 21.6f, 6f)
+                tierBlock(6.9f, 7.7f, 18.1f, 11.2f)
+                tierBlock(6.9f, 12.9f, 20.3f, 16.4f)
+                tierBlock(6.9f, 18.1f, 14.9f, 21.6f)
             }
         }.build()
     }
@@ -973,10 +974,12 @@ val FullscreenCollapse: ImageVector by lazy {
  * One rounded block of [AppCustomVectors.TierBoard].
  *
  * The corners are what make the glyph read as tiles at 24dp; eight hand-copied sets
- * of them is eight chances to round a different radius.
+ * of them is eight chances to round a different radius. The radius is a touch
+ * tighter than the old three-row block because these rows are shorter, and 1.1 on
+ * a 3.5-unit bar rounded the ends into capsules rather than tiles.
  */
 private fun PathBuilder.tierBlock(left: Float, top: Float, right: Float, bottom: Float) {
-    val radius = 1.1f
+    val radius = 0.95f
     moveTo(left + radius, top)
     lineTo(right - radius, top)
     quadTo(right, top, right, top + radius)
