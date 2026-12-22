@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -34,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,7 +66,7 @@ internal fun PosterControlsPanel(
     modifier: Modifier = Modifier
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    // No shared scroll state: one `ScrollState` for all three tabs meant the
+    // No shared scroll state: one `ScrollState` for all four tabs meant the
     // incoming page composed at the outgoing page's offset for its first
     // frame, and the effect that reset it ran after that frame had drawn - a
     // one-frame jump to wherever the last tab was scrolled. Each page now
@@ -73,7 +75,8 @@ internal fun PosterControlsPanel(
         modifier = modifier.fillMaxWidth(),
         shape = PANEL_CORNER,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 3.dp
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp
     ) {
         Column(
             modifier = Modifier
@@ -85,23 +88,43 @@ internal fun PosterControlsPanel(
                 .imePadding()
                 .testTag("poster_controls")
         ) {
-            // One segmented strip rather than three loose chips: the tabs are
-            // one choice (which page of controls is showing), so they sit in one
-            // capsule on one surface instead of reading as three independent
-            // buttons that happen to be in a row.
+            // A grabber-sized pill marks the panel as something the reader can
+            // dismiss with Customize, without implying a swipe gesture the docked
+            // panel does not have. It is only 4dp tall and the strip's own
+            // padding was trimmed to keep the tab bar at the height the dialog's
+            // budget (PANEL_TAB_BAR_HEIGHT) was measured against.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .background(
+                            MaterialTheme.colorScheme.outlineVariant,
+                            CircleShape
+                        )
+                )
+            }
+            // One segmented strip: the tabs are one choice (which page of
+            // controls is showing), so they sit in one capsule on one surface
+            // instead of reading as independent buttons that happen to be in a
+            // row. Four pages now: Design, Text (placement), Content, Output.
             Surface(
                 shape = RoundedCornerShape(percent = 50),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 6.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf("Design", "Content", "Output").forEachIndexed { index, label ->
+                    listOf("Design", "Text", "Content", "Output").forEachIndexed { index, label ->
                         ExpressiveStateChip(
                             label = label,
                             selected = tab == index,
@@ -133,7 +156,8 @@ internal fun PosterControlsPanel(
                 ) {
                     when (page) {
                         0 -> DesignTab(state, viewModel)
-                        1 -> ContentTab(state, viewModel)
+                        1 -> TextTab(state, viewModel)
+                        2 -> ContentTab(state, viewModel)
                         else -> OutputTab(state, viewModel)
                     }
                     Spacer(modifier = Modifier.height(4.dp))

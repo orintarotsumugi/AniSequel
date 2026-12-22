@@ -46,7 +46,9 @@ import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.synopsis
 import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_ENTRIES
 import com.anisequel.domain.poster.MAX_CUSTOM_TEXT_LENGTH
+import com.anisequel.domain.poster.MAX_SYNOPSIS_OVERRIDE_LENGTH
 import com.anisequel.domain.poster.MAX_TAGLINE_OVERRIDE_LENGTH
+import com.anisequel.domain.poster.MAX_TITLE_OVERRIDE_LENGTH
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterElementGroup
 import com.anisequel.domain.poster.PosterSynopsis
@@ -290,8 +292,11 @@ private fun TitleEditor(state: PosterExporterUiState, viewModel: PosterExporterV
     OutlinedTextField(
         value = draft,
         onValueChange = {
-            draft = it
-            viewModel.setTitleOverride(it)
+            // Cap the draft itself, not only the normalized state: the field
+            // used to keep accepting characters the poster could never store.
+            val next = it.take(MAX_TITLE_OVERRIDE_LENGTH)
+            draft = next
+            viewModel.setTitleOverride(next)
         },
         modifier = Modifier
             .fillMaxWidth()
@@ -439,8 +444,9 @@ private fun SynopsisEditor(state: PosterExporterUiState, viewModel: PosterExport
         OutlinedTextField(
             value = draft,
             onValueChange = {
-                draft = it
-                viewModel.setSynopsisOverride(it)
+                val next = it.take(MAX_SYNOPSIS_OVERRIDE_LENGTH)
+                draft = next
+                viewModel.setSynopsisOverride(next)
             },
             modifier = Modifier
                 .fillMaxWidth()

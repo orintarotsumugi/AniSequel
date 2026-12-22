@@ -73,7 +73,7 @@ enum class PosterLayout(val label: String, val blurb: String) {
     ),
     BANNER(
         label = "Banner",
-        blurb = "A tall key-art header with the facts set as a rail beneath it."
+        blurb = "A wide key-art header with the facts set as a rail beneath it."
     )
 }
 
