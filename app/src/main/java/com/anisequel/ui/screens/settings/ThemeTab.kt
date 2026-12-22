@@ -1,7 +1,6 @@
 package com.anisequel.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -60,6 +59,7 @@ import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.GuardedAnimatedContent
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -152,7 +152,7 @@ internal fun ThemeTab(
     // Settings page's own handler, which is what Back means on the shelf.
     BackHandler(enabled = section != null) { section = null }
 
-    AnimatedContent(
+    GuardedAnimatedContent(
         targetState = section,
         // The same push in and drop away the Settings pages use, so a level deeper
         // reads as a level deeper at both depths - see `settingsLevelTransition`.

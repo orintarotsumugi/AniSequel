@@ -218,28 +218,37 @@ object CrashReports {
             PrintWriter(writer).use { throwable.printStackTrace(it) }
         }.toString()
 
-        val report = buildString {
+        val prefix = buildString {
             appendLine(header)
             appendLine("Thread: $threadName")
             appendLine()
-            append(stack)
-            // After the stack, never before it: [headline] finds the
-            // exception as the first line after the header blank, and any
-            // section placed there would be read as the crash instead.
-            if (trailingSections.isNotBlank()) {
-                appendLine()
-                append(trailingSections)
-            }
         }
-        return if (report.length <= MAX_REPORT_CHARS) {
-            report
+        // After the stack, never before it: [headline] finds the exception as
+        // the first line after the header blank, and any section placed there
+        // would be read as the crash instead.
+        val trailing = if (trailingSections.isNotBlank()) "\n$trailingSections" else ""
+        val report = prefix + stack + trailing
+        if (report.length <= MAX_REPORT_CHARS) return report
+
+        // Keep the head of the trace and the session context together. Taking
+        // `report.take(MAX_REPORT_CHARS)` used to drop the trailing sections
+        // whenever a stack trace was long, losing exactly the frame/warning
+        // context the crash report was extended to carry. Reserve some room
+        // for them, then truncate only the stack tail (which is framework
+        // plumbing every crash shares) and say how much was dropped.
+        val maxTrailing = (MAX_REPORT_CHARS - prefix.length).coerceAtLeast(0) / 2
+        val keptTrailing = if (trailing.length > maxTrailing) {
+            trailing.take(maxTrailing) + "\n… session sections truncated."
         } else {
-            // The head, not the tail: the exception type and the frames nearest the
-            // throw are the part that identifies the bug, and the bottom of a long
-            // trace is framework plumbing every crash shares.
-            report.take(MAX_REPORT_CHARS) +
-                "\n… truncated, ${report.length - MAX_REPORT_CHARS} characters dropped."
+            trailing
         }
+        val noteReserve = 80
+        val stackBudget = (MAX_REPORT_CHARS - prefix.length - keptTrailing.length - noteReserve)
+            .coerceAtLeast(0)
+        val keptStack = stack.take(stackBudget)
+        val dropped = stack.length - keptStack.length
+        val note = if (dropped > 0) "\n… truncated, $dropped characters dropped." else ""
+        return prefix + keptStack + keptTrailing + note
     }
 
     /**
@@ -283,17 +292,43 @@ object CrashReports {
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /**
-     * The one line worth putting on a card: the exception the report is about.
+     * The one line worth putting on a card: the exception the report is about,
+     * plus the deepest `Caused by:` when the thrown exception wrapped another.
      *
      * [buildReport] writes a fixed header, a blank line, then the trace, so the
      * first non-blank line after that blank is `java.lang.IllegalStateException: …`
      * - the line that says whether this was a network failure, an out-of-memory, or
-     * something in the UI. Falling back to the first line keeps a hand-edited or
-     * older file from rendering an empty box.
+     * something in the UI. That outer exception is often a generic wrapper, so the
+     * root cause is carried beside it when present. Falling back to the first line
+     * keeps a hand-edited or older file from rendering an empty box.
      */
-    internal fun headline(report: String): String =
-        report.lineSequence().dropWhile { it.isNotBlank() }.firstOrNull { it.isNotBlank() }
-            ?: report.lineSequence().firstOrNull().orEmpty()
+    internal fun headline(report: String): String {
+        val lines = report.lineSequence().toList()
+        val exceptionIndex = firstExceptionLineIndex(lines)
+        val exceptionLine = if (exceptionIndex >= 0) {
+            lines[exceptionIndex]
+        } else {
+            lines.firstOrNull().orEmpty()
+        }
+        if (exceptionIndex < 0) return exceptionLine
+        val rootCause = lines.drop(exceptionIndex + 1)
+            .takeWhile { it.isNotBlank() }
+            .lastOrNull { it.startsWith("Caused by:") }
+            ?.removePrefix("Caused by:")
+            ?.trim()
+            .orEmpty()
+        return if (rootCause.isEmpty()) exceptionLine else "$exceptionLine\nCaused by: $rootCause"
+    }
+
+    private fun firstExceptionLineIndex(lines: List<String>): Int {
+        val blank = lines.indexOfFirst { it.isBlank() }
+        if (blank < 0) return -1
+        return lines.drop(blank + 1)
+            .indexOfFirst { it.isNotBlank() }
+            .takeIf { it >= 0 }
+            ?.let { blank + 1 + it }
+            ?: -1
+    }
 
     internal fun clearIn(directory: File): Boolean = runCatching {
         val file = File(directory, FILE_NAME)
