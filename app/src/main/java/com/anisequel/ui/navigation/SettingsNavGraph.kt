@@ -3,7 +3,6 @@ package com.anisequel.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.composable
 import com.anisequel.data.changelog.ChangelogRepository
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.ViewerProfile

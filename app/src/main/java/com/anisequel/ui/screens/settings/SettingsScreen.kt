@@ -1,7 +1,6 @@
 package com.anisequel.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +45,7 @@ import com.anisequel.data.repository.RefreshIntervalPreferences
 import com.anisequel.data.repository.SeasonalPreferences
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.GuardedAnimatedContent
 import com.anisequel.ui.viewmodel.AuthViewModel
 import com.anisequel.ui.viewmodel.rememberApiStatusProbe
 /** The key the [rememberSaveableStateHolder] files the shelf under. */
@@ -367,7 +367,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            AnimatedContent(
+            GuardedAnimatedContent(
                 targetState = page,
                 transitionSpec = { settingsLevelTransition() },
                 label = "settings_page_transition",
