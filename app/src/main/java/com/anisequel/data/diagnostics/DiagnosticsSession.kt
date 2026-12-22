@@ -39,8 +39,8 @@ import java.util.concurrent.Executor
  *    in a trim storm is a different bug from one that does not.
  *  - **StrictMode thread violations.** Disk or network work on the main
  *    thread, observed through a listener rather than the logcat penalty.
- *    The policy is restored to LAX on stop; nothing is made fatal, and the
- *    violations themselves are the warning.
+ *    The thread policy found at start is restored on stop; nothing is made
+ *    fatal, and the violations themselves are the warning.
  *
  * What it deliberately does not do: record which screen was showing, what
  * was tapped, or any content. Frame times and violation stack frames are
@@ -65,6 +65,15 @@ object DiagnosticsSession {
 
     @Volatile
     private var lastFrameNanos = 0L
+
+    /**
+     * The thread policy that was active before [start] installed the
+     * diagnostics one. Stop used to set LAX unconditionally while its KDoc
+     * promised to restore what StrictMode found; a host build or test policy
+     * was silently discarded on the way out.
+     */
+    @Volatile
+    private var previousThreadPolicy: StrictMode.ThreadPolicy? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -183,6 +192,7 @@ object DiagnosticsSession {
             (app as? Application)?.registerActivityLifecycleCallbacks(lifecycleCallbacks)
         }
         runCatching {
+            previousThreadPolicy = StrictMode.getThreadPolicy()
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy.Builder()
                     .detectAll()
@@ -216,7 +226,10 @@ object DiagnosticsSession {
         runCatching {
             (app as? Application)?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
         }
-        runCatching { StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.LAX) }
+        runCatching {
+            StrictMode.setThreadPolicy(previousThreadPolicy ?: StrictMode.ThreadPolicy.LAX)
+            previousThreadPolicy = null
+        }
         flushContext = null
     }
 

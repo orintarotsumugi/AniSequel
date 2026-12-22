@@ -1,7 +1,6 @@
 package com.anisequel.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import com.anisequel.ui.components.GuardedAnimatedContent
 
 /**
  * One part of a settings page that has outgrown a single scroll.
@@ -103,7 +103,7 @@ internal fun <T> SettingsShelf(
 
     BackHandler(enabled = section != null) { section = null }
 
-    AnimatedContent(
+    GuardedAnimatedContent(
         targetState = section,
         transitionSpec = { settingsLevelTransition() },
         label = "settings_shelf_transition",

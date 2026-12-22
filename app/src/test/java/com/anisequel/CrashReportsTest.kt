@@ -99,6 +99,56 @@ class CrashReportsTest {
     }
 
     @Test
+    fun `the headline names the root cause under the outer exception`() {
+        val root = IllegalArgumentException("inner failure")
+        val outer = IllegalStateException("outer wrapper", root)
+
+        val report = CrashReports.buildReport(
+            header = header,
+            threadName = "main",
+            throwable = outer
+        )
+
+        assertEquals(
+            "A generic wrapper exception should not hide the failure that caused it.",
+            "java.lang.IllegalStateException: outer wrapper\n" +
+                "Caused by: java.lang.IllegalArgumentException: inner failure",
+            CrashReports.headline(report)
+        )
+    }
+
+    @Test
+    fun `a long trace keeps the session sections after its truncated head`() {
+        val deep = IllegalStateException("deep").apply {
+            stackTrace = Array(1_000) { index ->
+                StackTraceElement("com.anisequel.Deep", "frame$index", "Deep.kt", index + 1)
+            }
+        }
+        val session = "Session frame health\n  Frames measured: 42\nWarnings (1)\n" +
+            "  [12:00:00] Main thread stalled for 300ms"
+
+        val report = CrashReports.buildReport(
+            header = header,
+            threadName = "main",
+            throwable = deep,
+            trailingSections = session
+        )
+
+        assertTrue("The cap still holds.", report.length < 25_000)
+        assertTrue("The dropped tail is still disclosed.", "truncated" in report)
+        assertTrue(
+            "The session context must survive truncation because it is the reason " +
+                "the report carries it.",
+            "Session frame health" in report
+        )
+        assertTrue("Warnings must survive too.", "Main thread stalled for 300ms" in report)
+        assertEquals(
+            "java.lang.IllegalStateException: deep",
+            CrashReports.headline(report)
+        )
+    }
+
+    @Test
     fun `a second crash replaces the first rather than appending to it`() {
         val directory = temporaryFolder.newFolder("diagnostics")
 

@@ -402,13 +402,20 @@ internal fun NavHostController.navigateToMainTab(tab: MainTab, signedIn: Boolean
     } catch (_: IllegalArgumentException) {
         false
     }
-    val anchor = if (hasHome) {
-        target.homeRoute
-    } else {
-        graph.findStartDestination().id
-    }
     navigate(target.route) {
-        popUpTo(anchor) { saveState = true }
+        // Keep the route and graph-id branches separate: a shared
+        // `val anchor = if (hasHome) target.homeRoute else graph.findStartDestination().id`
+        // has static type `Any`, so `popUpTo(anchor)` selects Navigation's generic
+        // `<T : Any> popUpTo(route: T)` overload instead of the String route or
+        // Int id overload. That stores the String as `popUpToRouteObject`, whose
+        // type-safe lookup later throws "Destination with route String cannot be
+        // found in navigation graph ..." on every tab switch from a stack without
+        // Home. This was the 3.4.0 regression.
+        if (hasHome) {
+            popUpTo(target.homeRoute) { saveState = true }
+        } else {
+            popUpTo(graph.findStartDestination().id) { saveState = true }
+        }
         launchSingleTop = true
         restoreState = true
     }
