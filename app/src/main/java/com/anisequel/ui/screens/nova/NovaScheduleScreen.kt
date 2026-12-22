@@ -179,7 +179,9 @@ fun NovaScheduleScreen(
                             }
                             items(
                                 items = airing,
-                                key = { "airing_${it.mediaId}" },
+                                // Anime and manga ids number independently. A shared
+                                // number must not produce two LazyColumn keys.
+                                key = { "airing_${it.namespaceKey}" },
                                 contentType = { "schedule_row" }
                             ) { entry ->
                                 ScheduleRow(
@@ -207,7 +209,7 @@ fun NovaScheduleScreen(
                             }
                             items(
                                 items = upcoming,
-                                key = { "upcoming_${it.mediaId}" },
+                                key = { "upcoming_${it.namespaceKey}" },
                                 contentType = { "schedule_row" }
                             ) { entry ->
                                 ScheduleRow(

@@ -14,6 +14,10 @@
         {
           "title": "Turning diagnostics off restores the previous StrictMode policy",
           "detail": "Stopping the diagnostics session used to force StrictMode to LAX while its documentation promised to restore the policy it found; it now saves and restores the previous thread policy."
+        },
+        {
+          "title": "Schedule rows keep anime and manga identities apart",
+          "detail": "Nova Schedule keyed both airing and upcoming rows by the numeric media id alone. Anime and manga number independently, so a show and a manga sharing an id produced duplicate LazyColumn keys and crashed composition. The keys now include the media namespace, matching the currently arriving row."
         }
       ]
     },
