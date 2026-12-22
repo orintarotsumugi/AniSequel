@@ -402,7 +402,7 @@ private fun CrashReportActions(
  * that matter than the whole trace can take them.
  */
 @Composable
-private fun CrashReportDialog(
+internal fun CrashReportDialog(
     report: String,
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
