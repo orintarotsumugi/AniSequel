@@ -112,18 +112,32 @@ class PosterExporterViewModel(
     private var designSaveJob: Job? = null
     private var editsSaveJob: Job? = null
     private val pendingEdits = linkedMapOf<String, PosterMediaEdits>()
+    // What the reader changed while the initial DataStore load was in flight.
+    // The load used to overwrite the design and the current title's edits a
+    // moment after the dialog opened, so an early slider drag or keystroke
+    // vanished under the stored draft.
+    private var designChanged = false
+    private val locallyEditedKeys = mutableSetOf<String>()
     private var noticeCounter = 0L
     private var customTextCounter = 0
 
     init {
         viewModelScope.launch {
-            val design = preferences.loadDesign()
+            val loadedDesign = preferences.loadDesign()
             val loadedEdits = preferences.loadAllEdits()
-            allEdits = loadedEdits
+            // Local edits win over the stored ones: `allEdits` already holds
+            // every updateEdits call made since the ViewModel was created.
+            val mergedEdits = loadedEdits + allEdits
+            allEdits = mergedEdits
             _state.update { current ->
-                val edits = mediaKey?.let { loadedEdits[it] } ?: current.edits
+                val key = mediaKey
+                val edits = when {
+                    key == null -> current.edits
+                    key in locallyEditedKeys -> current.edits
+                    else -> mergedEdits[key] ?: current.edits
+                }
                 current.copy(
-                    design = design,
+                    design = if (designChanged) current.design else loadedDesign,
                     edits = edits,
                     content = current.media?.let { media ->
                         resolvePosterContent(media, edits, coverUrl, bannerUrl, accentArgb)
@@ -170,6 +184,7 @@ class PosterExporterViewModel(
 
     fun updateDesign(change: (PosterDesign) -> PosterDesign) {
         val next = change(_state.value.design).normalized()
+        designChanged = true
         // Any change to the look means this is no longer the saved template it was
         // applied from - the library's row marked itself as current and went on
         // saying so after a theme, layout or shape change, so the row that was
@@ -194,6 +209,7 @@ class PosterExporterViewModel(
             )
         }
         val key = mediaKey ?: return
+        locallyEditedKeys += key
         allEdits = allEdits + (key to next)
         pendingEdits[key] = next
         editsSaveJob?.cancel()
@@ -346,6 +362,8 @@ class PosterExporterViewModel(
         // lines come from the template: see [withTemplate] for why the title,
         // synopsis and hidden genres stay.
         val edits = state.edits.withTemplate(template)
+        designChanged = true
+        mediaKey?.let { locallyEditedKeys += it }
         _state.update { current ->
             current.copy(
                 design = template.design,
@@ -448,9 +466,15 @@ class PosterExporterViewModel(
 
     /** Writes both drafts now. Called on dismiss, so a last-second drag is not lost. */
     fun flush() {
-        persistDesign(_state.value.design)
+        // Only write what the reader actually changed. Flushing an untouched
+        // draft before the initial load finished overwrote the stored design
+        // and edits with the defaults the dialog opened on.
+        if (designChanged) persistDesign(_state.value.design)
         editsSaveJob?.cancel()
-        persistEditsNow(_state.value.edits)
+        val key = mediaKey
+        if (key != null && key in locallyEditedKeys) {
+            persistEditsNow(_state.value.edits)
+        }
     }
 
     fun consumeNotice(id: Long) {
@@ -460,6 +484,7 @@ class PosterExporterViewModel(
     }
 
     private fun persistDesign(design: PosterDesign) {
+        designChanged = true
         // The pending debounce has to die first. It was scheduled with the design
         // that was current *then*, so letting it fire after a write made now means
         // the older value lands last and wins: apply a template within 250 ms of

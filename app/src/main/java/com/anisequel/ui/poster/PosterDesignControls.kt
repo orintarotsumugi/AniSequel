@@ -2,24 +2,27 @@ package com.anisequel.ui.poster
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,78 +31,96 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anisequel.domain.poster.MAX_DISPLAY_SCALE
-import com.anisequel.domain.poster.MAX_SPACING
-import com.anisequel.domain.poster.MAX_TEXT_SCALE
-import com.anisequel.domain.poster.MIN_DISPLAY_SCALE
-import com.anisequel.domain.poster.MIN_SPACING
-import com.anisequel.domain.poster.MIN_TEXT_SCALE
-import com.anisequel.domain.poster.PosterAlignment
-import com.anisequel.domain.poster.PosterDensity
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterEpisodeAccent
 import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterLayout
 import com.anisequel.domain.poster.PosterTheme
+import com.anisequel.ui.poster.render.PosterFontFamily
+import com.anisequel.ui.poster.render.PosterPaletteSpec
+import com.anisequel.ui.poster.render.PosterThemeSpec
 import com.anisequel.ui.poster.render.posterPalette
-import com.anisequel.ui.components.rememberBoundSliderState
-import com.anisequel.ui.components.expressive.ExpressiveStateChip
-import kotlin.math.roundToInt
+import com.anisequel.ui.poster.render.posterThemeSpec
 
-private val OPTION_CORNER = RoundedCornerShape(18.dp)
+private val OPTION_CORNER = RoundedCornerShape(20.dp)
 
+/**
+ * The Design tab: the look, and the layout that arranges it.
+ *
+ * Placement moved to its own tab (see `PosterTextControls.kt`): alignment,
+ * spacing and text size used to sit at the bottom of this page under ten look
+ * cards, so the controls that move the words were the last thing a reader
+ * scrolled to. What is left here is the two choices that decide what the poster
+ * is - the theme and the layout - plus the episode-count styling that belongs to
+ * the look.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterViewModel) {
     val accent = state.content?.accentArgb
+    val selectedPalette = posterPalette(state.design.theme, accent)
+    val selectedSpec = posterThemeSpec(state.design.theme, accent)
     ControlSection(
         title = "Theme",
         hint = "Each theme is a different poster, not a different tint."
     ) {
-        PosterTheme.entries.chunked(2).forEach { row ->
-            // Equal heights per row: the theme blurbs wrap to different line
-            // counts, and two cards of different heights side by side read as a
-            // mistake rather than a grid. The intrinsic height is the tallest
-            // card's; every card fills it.
-            Row(
-                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                row.forEach { theme ->
-                    val palette = posterPalette(theme, accent)
-                    OptionCard(
-                        label = theme.label,
-                        blurb = theme.blurb,
-                        selected = state.design.theme == theme,
-                        onClick = { viewModel.chooseTheme(theme) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        ThemeSchematic(
-                            theme = theme,
-                            paper = palette.paper,
-                            ink = palette.ink,
-                            accent = palette.accent
-                        )
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag("poster_theme_gallery"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PosterTheme.entries.chunked(2).forEach { row ->
+                // Equal heights per row: the theme blurbs wrap to different line
+                // counts, and two cards of different heights side by side read as
+                // a mistake rather than a grid. The intrinsic height is the
+                // tallest card's; every card fills it.
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    row.forEach { theme ->
+                        val palette = posterPalette(theme, accent)
+                        LookCard(
+                            label = theme.label,
+                            blurb = theme.blurb,
+                            selected = state.design.theme == theme,
+                            onClick = { viewModel.chooseTheme(theme) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            ThemeSchematic(
+                                theme = theme,
+                                paper = palette.paper,
+                                ink = palette.ink,
+                                accent = palette.accent,
+                                modifier = Modifier.size(54.dp, 70.dp)
+                            )
+                        }
                     }
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
-                if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
             }
+            ThemeDetailCard(spec = selectedSpec, palette = selectedPalette)
         }
     }
-    ControlSection(title = "Layout") {
+    ControlSection(
+        title = "Layout",
+        hint = "The same elements, arranged for a different job."
+    ) {
         PosterLayout.entries.chunked(2).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 row.forEach { layout ->
-                    val palette = posterPalette(state.design.theme, accent)
-                    OptionCard(
+                    LookCard(
                         label = layout.label,
                         blurb = layout.blurb,
                         selected = state.design.layout == layout,
@@ -108,52 +129,16 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
                     ) {
                         LayoutSchematic(
                             layout = layout,
-                            paper = palette.paper,
-                            ink = palette.ink,
-                            accent = palette.accent
+                            paper = selectedPalette.paper,
+                            ink = selectedPalette.ink,
+                            accent = selectedPalette.accent,
+                            modifier = Modifier.size(46.dp, 60.dp)
                         )
                     }
                 }
                 if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
             }
         }
-    }
-    ControlSection(title = "Alignment") {
-        ChipRow(
-            options = PosterAlignment.entries.map { alignment ->
-                ChipOption(
-                    label = alignment.label,
-                    selected = state.design.alignment == alignment,
-                    onClick = { viewModel.chooseAlignment(alignment) },
-                    onClickLabel = "Align ${alignment.label.lowercase()}"
-                )
-            }
-        )
-    }
-    ControlSection(
-        title = "Spacing",
-        hint = "The margins and the gaps, without touching the words."
-    ) {
-        ChipRow(
-            options = PosterDensity.entries.map { density ->
-                ChipOption(
-                    label = density.label,
-                    selected = state.design.density == density,
-                    onClick = { viewModel.chooseDensity(density) },
-                    onClickLabel = "Use ${density.label.lowercase()} spacing"
-                )
-            }
-        )
-        // Density is the three starting points; this is the rest of the range. They
-        // multiply, so a poster can be roomy and then opened up, and the slider
-        // still reads as a percentage of the shipped spacing the chips describe.
-        PercentSlider(
-            label = "Fine tune",
-            value = state.design.spacing,
-            range = MIN_SPACING..MAX_SPACING,
-            steps = 6,
-            onChange = viewModel::setSpacing
-        )
     }
     // Offered only when there is a count to style: as two unlabelled chip rows
     // under a heading it was always there - for a manga, and with Episodes
@@ -166,38 +151,49 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
             hint = "Set beside the score on every layout, because it is what a reader " +
                 "scanning a poster looks for first."
         ) {
-            Text(
-                text = "Colour",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            ChipRow(
-                options = PosterEpisodeAccent.entries.map { accent ->
-                    ChipOption(
-                        label = accent.label,
-                        selected = state.design.episodeAccent == accent,
-                        onClick = { viewModel.chooseEpisodeAccent(accent) },
-                        onClickLabel = "Colour the episode count in ${accent.label.lowercase()}"
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Colour",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    PosterChipRow(
+                        options = PosterEpisodeAccent.entries.map { accent ->
+                            ChipOption(
+                                label = accent.label,
+                                selected = state.design.episodeAccent == accent,
+                                onClick = { viewModel.chooseEpisodeAccent(accent) },
+                                onClickLabel = "Colour the episode count in ${accent.label.lowercase()}"
+                            )
+                        }
+                    )
+                    Text(
+                        text = "Effect behind the number",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    PosterChipRow(
+                        options = PosterEpisodeEffect.entries.map { effect ->
+                            ChipOption(
+                                label = effect.label,
+                                selected = state.design.episodeEffect == effect,
+                                onClick = { viewModel.chooseEpisodeEffect(effect) },
+                                onClickLabel = "Draw the episode count ${effect.label.lowercase()}"
+                            )
+                        }
                     )
                 }
-            )
-            Text(
-                text = "Effect behind the number",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            ChipRow(
-                options = PosterEpisodeEffect.entries.map { effect ->
-                    ChipOption(
-                        label = effect.label,
-                        selected = state.design.episodeEffect == effect,
-                        onClick = { viewModel.chooseEpisodeEffect(effect) },
-                        onClickLabel = "Draw the episode count ${effect.label.lowercase()}"
-                    )
-                }
-            )
+            }
         }
     } else if (state.content?.episodeCount != null) {
         // A bare sentence stood here saying styling appears once Episodes is on,
@@ -209,107 +205,89 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
             onAction = { viewModel.toggleElement(PosterElement.EPISODES) }
         )
     }
-    ControlSection(
-        title = "Text size",
-        hint = "Every line, then the headline on its own."
-    ) {
-        PercentSlider(
-            label = "All text",
-            value = state.design.textScale,
-            range = MIN_TEXT_SCALE..MAX_TEXT_SCALE,
-            steps = 8,
-            onChange = viewModel::setTextScale
-        )
-        PercentSlider(
-            label = "Headline",
-            value = state.design.displayScale,
-            range = MIN_DISPLAY_SCALE..MAX_DISPLAY_SCALE,
-            steps = 12,
-            onChange = viewModel::setDisplayScale
-        )
-        // The two looks a reader reaches for, so neither is a drag away. Both write
-        // the same two fields the sliders above do - a preset is a starting point,
-        // not a third mode that then has to stay in sync with them.
-        ChipRow(
-            options = TEXT_SIZE_PRESETS.map { preset ->
-                ChipOption(
-                    label = preset.label,
-                    selected = state.design.textScale == preset.textScale &&
-                        state.design.displayScale == preset.displayScale,
-                    onClick = {
-                        viewModel.setTextScale(preset.textScale)
-                        viewModel.setDisplayScale(preset.displayScale)
-                    },
-                    onClickLabel = "Use the ${preset.label.lowercase()} text size"
-                )
-            }
-        )
-    }
 }
 
-/** One starting point for the two text-size fields. */
-private data class TextSizePreset(
-    val label: String,
-    val textScale: Float,
-    val displayScale: Float
-)
-
-private val TEXT_SIZE_PRESETS = listOf(
-    TextSizePreset("Balanced", textScale = 1f, displayScale = 1f),
-    TextSizePreset("Quote card", textScale = 0.9f, displayScale = 1.32f),
-    TextSizePreset("Long title", textScale = 1f, displayScale = 0.74f)
-)
-
-/** One choice in a [ChipRow]. */
-private data class ChipOption(
-    val label: String,
-    val selected: Boolean,
-    val onClick: () -> Unit,
-    val onClickLabel: String
-)
-
 /**
- * An evenly divided row of exclusive chips.
+ * The selected theme in more detail than a blurb can carry:
  *
- * Alignment, spacing and the text-size presets are the same control three times -
- * equal weights, a 44dp target and the radio role - and had been written out three
- * times. A row also lays its chips out itself, so the copy that forgot
- * `minTouchTargetHeight` was the one that shipped a 32dp tap target.
+ * Its palette as four swatches, the typeface and weight the poster will actually
+ * be set in, and the composition traits read off [PosterThemeSpec] rather than
+ * written per theme here. A hand-written "uppercase" or "over art" line is how a
+ * gallery ends up describing a poster the planner never draws.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChipRow(options: List<ChipOption>) {
-    // A `Row` of its own rather than a `RowScope` extension: `ControlSection` gives
-    // its content a `ColumnScope`, so an extension could not be called from there
-    // at all - the three call sites are sections, not rows.
-    // More than three options wrap two to a row. Four equal-weight chips in one
-    // row squeezed the long labels the studio has ("Cover accent" in the accent
-    // section, the effect names) into wrapped, ragged chips; two per row keeps
-    // every label on one line at the cost of one extra row of height, which the
-    // panel's scroll area absorbs.
-    // At least one: chunked(0) throws, and an empty section should draw
-    // nothing rather than crash the studio.
-    val perRow = (if (options.size <= 3) options.size else 2).coerceAtLeast(1)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.chunked(perRow).forEach { rowOptions ->
+private fun ThemeDetailCard(spec: PosterThemeSpec, palette: PosterPaletteSpec) {
+    val type = spec.type
+    val family = when (type.display) {
+        PosterFontFamily.SERIF -> "Serif"
+        PosterFontFamily.SANS -> "Sans"
+    }
+    val weight = when {
+        type.displayWeight >= 850 -> "Black"
+        type.displayWeight >= 700 -> "Bold"
+        type.displayWeight >= 500 -> "Medium"
+        else -> "Regular"
+    }
+    val traits = buildList {
+        add(if (spec.headlineOverArt) "Headline over art" else "Headline under art")
+        add(if (palette.isDark) "Dark paper" else "Light paper")
+        if (spec.uppercaseHeadline) add("Uppercase headline")
+        if (spec.printsMasthead) add("Prints masthead")
+        if (spec.outlinedChips) add("Outlined chips")
+        if (spec.denseHeadline) add("Dense headline")
+    }
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().testTag("poster_theme_detail")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "${spec.id.label} · ${family} $weight",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = when (type.display) {
+                        PosterFontFamily.SERIF -> "Headlines are set in a serif; labels stay sans."
+                        PosterFontFamily.SANS -> "Everything is set in a sans."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                rowOptions.forEach { option ->
-                    ExpressiveStateChip(
-                        label = option.label,
-                        selected = option.selected,
-                        onClick = option.onClick,
-                        modifier = Modifier.weight(1f),
-                        minTouchTargetHeight = 44.dp,
-                        role = Role.RadioButton,
-                        onClickLabel = option.onClickLabel
-                    )
-                }
-                // An odd last row keeps the widths the full rows established
-                // instead of stretching its one chip across the panel.
-                if (rowOptions.size < perRow) {
-                    Spacer(modifier = Modifier.weight(1f))
+                PaletteSwatch("Paper", palette.paper, Modifier.weight(1f))
+                PaletteSwatch("Ink", palette.ink, Modifier.weight(1f))
+                PaletteSwatch("Accent", palette.accent, Modifier.weight(1f))
+                PaletteSwatch("Panel", palette.panel, Modifier.weight(1f))
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                traits.forEach { trait ->
+                    Surface(
+                        shape = RoundedCornerShape(percent = 50),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest
+                    ) {
+                        Text(
+                            text = trait,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -317,60 +295,47 @@ private fun ChipRow(options: List<ChipOption>) {
 }
 
 @Composable
-private fun PercentSlider(
-    label: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    onChange: (Float) -> Unit
-) {
-    val slider = rememberBoundSliderState(value = value, steps = steps, trackRange = range)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f)) {
-            // The label and the percentage share the line above the track. All four
-            // pieces used to sit in one row - label, track, percentage, Reset - and
-            // the track was what gave way: about half the panel wide on a phone,
-            // which is not enough travel to land on a step of a 13-step slider
-            // without dragging past the value twice. The percentage belongs with
-            // the name it describes, not on the far side of the control.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
+private fun PaletteSwatch(label: String, color: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .background(color, CircleShape)
+                // A hairline keeps a dark paper or a pale ink visible against
+                // the card it sits on; a bare circle vanished into a matching
+                // surface on some themes.
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                .then(
+                    Modifier.semantics {
+                        // The swatch is decorative beside its printed name; the
+                        // name carries the meaning for TalkBack.
+                        contentDescription = "$label colour"
+                    }
                 )
-                Text(
-                    text = "${(value * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Slider(state = slider, onValueChange = onChange)
-        }
-        Spacer(modifier = Modifier.width(4.dp))
-        // Disabled rather than absent: a button that appears on the first drag
-        // narrows the slider under the reader's thumb, mid-gesture.
-        TextButton(
-            onClick = { onChange(1f) },
-            enabled = value != 1f,
-            contentPadding = PaddingValues(horizontal = 10.dp)
-        ) { Text("Reset") }
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
 /**
  * One selectable look: its miniature, its name and one line on what it does.
  *
- * Theme and layout cards were two copies of this - same surface, same border
- * rule, same label and blurb, differing only in the schematic and in whether
- * the text sat beside it or under it - so a selected-state fix had to be made
- * twice and the two had already drifted (the layout card set no `onSurface`
- * colour on its label). One card now: schematic at the left at its own size,
- * name and blurb beside it, selected ring from the one place.
+ * Theme and layout cards are the same surface, border rule and selected ring,
+ * differing only in the schematic drawn inside the well at the top. The
+ * selected ring comes from one place so a change to it lands on both grids.
  */
 @Composable
-private fun OptionCard(
+private fun LookCard(
     label: String,
     blurb: String,
     selected: Boolean,
@@ -380,7 +345,12 @@ private fun OptionCard(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxHeight().semantics { this.selected = selected },
+        modifier = modifier
+            .fillMaxHeight()
+            .semantics {
+                this.selected = selected
+                role = Role.RadioButton
+            },
         shape = OPTION_CORNER,
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
@@ -396,13 +366,26 @@ private fun OptionCard(
             }
         )
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            schematic()
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(86.dp)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerLowest,
+                        RoundedCornerShape(14.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                schematic()
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
@@ -413,9 +396,9 @@ private fun OptionCard(
                     text = blurb,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    // Three lines: two cut the Cinematic and Zine blurbs mid-word at
-                    // card width, and a truncated explanation of the theme being
-                    // chosen is worse than a taller card.
+                    // Three lines: two cut the Cinematic and Zine blurbs mid-word
+                    // at card width, and a truncated explanation of the theme
+                    // being chosen is worse than a taller card.
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -435,9 +418,10 @@ private fun ThemeSchematic(
     theme: PosterTheme,
     paper: Color,
     ink: Color,
-    accent: Color
+    accent: Color,
+    modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = Modifier.size(44.dp, 56.dp)) {
+    Canvas(modifier = modifier) {
         drawRoundRect(
             color = paper,
             cornerRadius = CornerRadius(4.dp.toPx())
@@ -514,9 +498,10 @@ private fun LayoutSchematic(
     layout: PosterLayout,
     paper: Color,
     ink: Color,
-    accent: Color
+    accent: Color,
+    modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = Modifier.size(36.dp, 46.dp)) {
+    Canvas(modifier = modifier) {
         drawRoundRect(
             color = paper,
             cornerRadius = CornerRadius(4.dp.toPx())

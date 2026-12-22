@@ -6,20 +6,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.poster.MAX_TEMPLATE_NAME_LENGTH
@@ -41,6 +48,8 @@ import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterTemplate
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
+import com.anisequel.ui.components.rememberFullHeightSheetState
+import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.poster.render.PosterComposition
 import com.anisequel.ui.poster.render.PosterPlan
 import com.anisequel.ui.poster.render.PosterPlanner
@@ -65,6 +74,7 @@ import java.util.Date
  * a template that carried them would drop the last title's words onto the next
  * poster, which is the exact failure the per-title edits exist to prevent.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PosterTemplateLibrary(
     state: PosterExporterUiState,
@@ -73,16 +83,78 @@ internal fun PosterTemplateLibrary(
 ) {
     var renaming by remember { mutableStateOf<PosterTemplate?>(null) }
     var deleting by remember { mutableStateOf<PosterTemplate?>(null) }
+    var naming by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Saved templates") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("poster_template_library"),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+    // A full-height sheet rather than an AlertDialog: the library is a list that
+    // grows with every saved look, and a dialog capped the rows at 320dp while
+    // its own title and Close button took the rest of a small window. The sheet
+    // gets the height of the screen and leaves through the shared hide-then-
+    // report funnel, so applying a template does not teleport it away.
+    val sheetState = rememberFullHeightSheetState()
+    val dismissSheet = rememberSheetDismissal(sheetState, onDismiss)
+    ModalBottomSheet(
+        onDismissRequest = dismissSheet,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+                .testTag("poster_template_library"),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = AppVectorIcons.Library,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Saved templates",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (state.templates.isEmpty()) {
+                            "No saved looks yet"
+                        } else {
+                            "${state.templates.size} saved look" +
+                                if (state.templates.size == 1) "" else "s"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = dismissSheet) {
+                    Icon(
+                        imageVector = AppVectorIcons.Close,
+                        contentDescription = "Close saved templates"
+                    )
+                }
+            }
+            // The explanation lives in a tonal card so it reads as the
+            // library's own rule, not as a stray paragraph between two buttons.
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     // "Applying one keeps this title's own facts" was the one thing a
@@ -97,72 +169,84 @@ internal fun PosterTemplateLibrary(
                         "changes the look only: your title, synopsis and hidden genres " +
                         "stay as you left them.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(14.dp)
                 )
-                ExpressivePrimaryButton(
-                    text = "Save current look",
-                    icon = AppVectorIcons.NewList,
-                    onClick = {
-                        viewModel.saveAsTemplate(state.suggestedTemplateName)
-                        onDismiss()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "poster_template_save"
-                )
-                if (state.templates.isEmpty()) {
-                    Text(
-                        text = "Nothing saved yet. Save a look you like and it will be here " +
-                            "for the next title.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    // A ceiling, not a fixed height: one or two saved looks sat at
-                    // the top of a 320dp well of empty dialog. It still has to be
-                    // bounded so a long library scrolls inside the dialog instead
-                    // of pushing the buttons off it.
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 320.dp),
+            }
+            ExpressivePrimaryButton(
+                text = "Save current look",
+                icon = AppVectorIcons.NewList,
+                onClick = { naming = state.suggestedTemplateName },
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "poster_template_save"
+            )
+            if (state.templates.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(state.templates, key = { it.id }) { template ->
-                            // The template's own look, planned (not drawn to a
-                            // bitmap): the same pipeline the preview uses, at
-                            // thumbnail size, with this title's words so the
-                            // shape reads as the poster it would make.
-                            val plan = remember(template.id, template.design, state.content) {
-                                state.content?.let { content ->
-                                    PosterPlanner(
-                                        PosterComposition(content, template.design, template.customTexts)
-                                    ).plan()
-                                }
+                        Icon(
+                            imageVector = AppVectorIcons.Library,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(
+                            text = "Nothing saved yet. Save a look you like and it will be here " +
+                                "for the next title.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            } else {
+                // A ceiling, not a fixed height: a long library scrolls inside the
+                // sheet instead of pushing the header off it.
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(state.templates, key = { it.id }) { template ->
+                        // The template's own look, planned (not drawn to a
+                        // bitmap): the same pipeline the preview uses, at
+                        // thumbnail size, with this title's words so the
+                        // shape reads as the poster it would make.
+                        val plan = remember(template.id, template.design, state.content) {
+                            state.content?.let { content ->
+                                PosterPlanner(
+                                    PosterComposition(content, template.design, template.customTexts)
+                                ).plan()
                             }
-                            TemplateRow(
-                                template = template,
-                                plan = plan,
-                                active = template.id == state.activeTemplateId,
-                                onApply = {
-                                    viewModel.applyTemplate(template.id)
-                                    onDismiss()
-                                },
-                                onUpdate = {
-                                    viewModel.updateTemplate(template.id)
-                                    onDismiss()
-                                },
-                                onRename = { renaming = template },
-                                onDelete = { deleting = template }
-                            )
                         }
+                        TemplateRow(
+                            template = template,
+                            plan = plan,
+                            active = template.id == state.activeTemplateId,
+                            onApply = {
+                                viewModel.applyTemplate(template.id)
+                                dismissSheet()
+                            },
+                            onUpdate = {
+                                viewModel.updateTemplate(template.id)
+                                dismissSheet()
+                            },
+                            onRename = { renaming = template },
+                            onDelete = { deleting = template }
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
         }
-    )
+    }
 
     renaming?.let { template ->
         TemplateNameDialog(
@@ -183,6 +267,27 @@ internal fun PosterTemplateLibrary(
             onConfirm = { name ->
                 viewModel.renameTemplate(template.id, name)
                 renaming = null
+            }
+        )
+    }
+    naming?.let { suggested ->
+        TemplateNameDialog(
+            title = "Save template",
+            confirm = "Save",
+            initial = suggested,
+            onDismiss = { naming = null },
+            // The same duplicate rule as Rename: saving over an existing name
+            // used to create two rows with one label, and Delete/Apply act on an
+            // id the reader picks by reading that label.
+            isNameTaken = { candidate ->
+                state.templates.any { saved ->
+                    saved.name.equals(candidate, ignoreCase = true)
+                }
+            },
+            onConfirm = { name ->
+                viewModel.saveAsTemplate(name)
+                naming = null
+                dismissSheet()
             }
         )
     }
@@ -218,7 +323,7 @@ private fun TemplateRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = if (active) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
@@ -230,23 +335,49 @@ private fun TemplateRow(
             .testTag("poster_template_${template.name}")
     ) {
         Row(
-            modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
+            modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (plan != null) {
-                TemplateThumbnail(plan, modifier = Modifier.padding(end = 12.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.padding(end = 12.dp)
+                ) {
+                    TemplateThumbnail(plan, modifier = Modifier.padding(6.dp))
+                }
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = template.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = template.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (active) {
+                        Surface(
+                            shape = RoundedCornerShape(percent = 50),
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ) {
+                            Text(
+                                text = "Active",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = "${template.design.theme.label} · ${template.design.layout.label}",
                     style = MaterialTheme.typography.bodySmall,
@@ -403,8 +534,8 @@ private fun formatDate(epochMillis: Long): String =
  * dead space above and below - the shape, which is half of what a template is,
  * read as a gap rather than a decision.
  */
-private val TEMPLATE_THUMBNAIL_WIDTH = 72.dp
-private val TEMPLATE_THUMBNAIL_HEIGHT = 80.dp
+private val TEMPLATE_THUMBNAIL_WIDTH = 68.dp
+private val TEMPLATE_THUMBNAIL_HEIGHT = 76.dp
 
 /**
  * A template's miniature, drawn by the real renderer at badge size.
@@ -429,7 +560,7 @@ private fun TemplateThumbnail(plan: PosterPlan, modifier: Modifier = Modifier) {
                 .size((plan.size.width * fit).dp, (plan.size.height * fit).dp)
                 .clip(RoundedCornerShape(5.dp))
                 // A hairline edge: a Minimal, Square or Portrait template is cream
-                // paper on the dialog's own light surface, so the thumbnail had no
+                // paper on the sheet's own light surface, so the thumbnail had no
                 // boundary and read as a hole in the row rather than a poster.
                 .border(
                     width = 1.dp,

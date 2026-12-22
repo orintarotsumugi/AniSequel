@@ -12,6 +12,7 @@ import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterDensity
 import com.anisequel.domain.poster.PosterElement
+import com.anisequel.domain.poster.PosterEpisodeAccent
 import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterExportResolution
 import com.anisequel.domain.poster.PosterLayout
@@ -552,6 +553,84 @@ class PosterPipelineTest {
                 count.color != androidx.compose.ui.graphics.Color.Transparent
             )
         }
+    }
+
+    @Test
+    fun `paper episode ink is the page's paper, not poster ink`() {
+        PosterTheme.entries.forEach { theme ->
+            val palette = posterThemeSpec(theme, accentArgb = null).palette
+            val paper = PosterPlanner(
+                composition(
+                    detailed,
+                    PosterDesign(
+                        theme = theme,
+                        layout = PosterLayout.STACK,
+                        episodeAccent = PosterEpisodeAccent.PAPER
+                    )
+                )
+            ).plan().blocksOf(PosterBlock.EPISODE_VALUE).first().color
+            val ink = PosterPlanner(
+                composition(
+                    detailed,
+                    PosterDesign(
+                        theme = theme,
+                        layout = PosterLayout.STACK,
+                        episodeAccent = PosterEpisodeAccent.INK
+                    )
+                )
+            ).plan().blocksOf(PosterBlock.EPISODE_VALUE).first().color
+            assertEquals("$theme: Paper did not use the paper colour", palette.paper, paper)
+            assertTrue("$theme: Paper and Poster ink are still the same control", paper != ink)
+        }
+    }
+
+    @Test
+    fun `spotlight prints its trailing facts and reader lines`() {
+        val plan = PosterPlanner(
+            composition(detailed, PosterDesign(layout = PosterLayout.SPOTLIGHT))
+        ).plan()
+        assertTrue("Spotlight dropped the genres", plan.blocksOf(PosterBlock.CHIP).isNotEmpty())
+        assertTrue("Spotlight dropped the studio credit", plan.blocksOf(PosterBlock.CREDIT_LABEL).isNotEmpty())
+        assertTrue("Spotlight dropped the reader's lines", plan.blocksOf(PosterBlock.CUSTOM_TEXT).isNotEmpty())
+    }
+
+    @Test
+    fun `banner rail content starts below the rail panel's top`() {
+        PosterDimensionPreset.entries.forEach { preset ->
+            val plan = PosterPlanner(
+                composition(
+                    detailed,
+                    PosterDesign(layout = PosterLayout.BANNER, preset = preset)
+                )
+            ).plan()
+            val rail = plan.regions[PosterRegion.RAIL]
+            assertTrue("$preset: Banner claimed no rail", rail != null)
+            val railTop = rail?.top ?: 0f
+            val content = plan.blocks.filter {
+                it.block == PosterBlock.SCORE_VALUE || it.block == PosterBlock.CHIP
+            }
+            assertTrue("$preset: the rail planned no content", content.isNotEmpty())
+            content.forEach { block ->
+                assertTrue(
+                    "$preset: ${block.block} starts at ${block.bounds.top}, above the rail's inset " +
+                        "from $railTop",
+                    block.bounds.top >= railTop + 8f
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `tracking widens the planned line as well as the drawn one`() {
+        val plain = PosterTextStyle(
+            face = com.anisequel.ui.poster.render.PosterTextFace.SANS,
+            size = 40f
+        )
+        val spaced = plain.copy(tracking = 0.2f)
+        assertTrue(
+            "the planner ignores tracking",
+            PosterText.measure("FRIEREN", spaced) > PosterText.measure("FRIEREN", plain)
+        )
     }
 
     // -----------------------------------------------------------------------------

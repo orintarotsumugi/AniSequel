@@ -126,15 +126,20 @@ class PosterShowcaseTest {
 
     private fun assertDrawn(bitmap: Bitmap, name: String) {
         org.junit.Assert.assertTrue("$name: empty bitmap", bitmap.width > 0 && bitmap.height > 0)
+        // Scale the stride to the bitmap: a fixed 37px stride sampled only ~270
+        // points on the 540px preview, where a mostly flat paper poster could
+        // show 8 distinct colours despite the image containing hundreds. A
+        // harmless letter-spacing change then tripped the blank-canvas guard.
+        val step = maxOf(1, minOf(bitmap.width, bitmap.height) / 32)
         val colours = HashSet<Int>()
         var y = 0
         while (y < bitmap.height) {
             var x = 0
             while (x < bitmap.width) {
                 colours += bitmap.getPixel(x, y)
-                x += 37
+                x += step
             }
-            y += 37
+            y += step
         }
         org.junit.Assert.assertTrue(
             "$name: only ${colours.size} sampled colour(s) - the canvas wrote nothing",

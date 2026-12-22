@@ -86,17 +86,27 @@ internal fun spotlight(scene: PosterScene, planner: PosterPlanner) {
     val y = (bottom - anchored).coerceAtLeast(scene.height * 0.34f)
         .coerceAtMost(bottom)
 
+    // The genres, crew and reader lines sit above the anchored headline. The
+    // old call passed `y + anchored` - normally the bottom of the anchored
+    // block and the page floor - so trailing() always saw an empty range and
+    // silently omitted every one of those elements in Spotlight.
+    val trailingBottom = y - 16f
+    val trailingHeight = kit.trailingHeight(left, width, trailingBottom, scene.margin + 96f)
+    val trailingTop = trailingBottom - trailingHeight
+    val placeTrailing = trailingHeight > 0f && trailingTop >= scene.margin + 96f
     kit.synopsis(
         left = left,
         top = scene.margin + 96f,
         width = width * 0.74f,
-        bottom = y - 34f,
+        bottom = if (placeTrailing) trailingTop - 16f else y - 34f,
         maxLines = 7,
         size = scene.width * 0.024f,
         color = mutedInk
     )
     kit.bottomBlock(left, y, width, titleSize, titleLines, ink, mutedInk, accent, scoreSize = scene.width * 0.058f, metaSize = 22f)
-    kit.trailing(left, y + anchored, width, bottom)
+    if (placeTrailing) {
+        kit.trailing(left, trailingTop, width, trailingBottom)
+    }
 
     if (art) {
         // The frame the picture is printed inside, over the scrim.

@@ -22,7 +22,9 @@ class PosterPaint(
     val color: Color,
     private val family: FontFamily,
     private val size: Float,
-    private val weight: Int
+    private val weight: Int,
+    /** Extra advance per character, in ems, matching [PosterTextStyle.tracking]. */
+    tracking: Float = 0f
 ) {
     /** The top of a line box, from its baseline: what the plan places. */
     val ascent: Float get() = textPaint.fontMetrics.ascent
@@ -35,6 +37,7 @@ class PosterPaint(
             false
         )
         textSize = size
+        letterSpacing = tracking
         this.color = this@PosterPaint.color.toArgb()
         this.style = Paint.Style.FILL
     }
