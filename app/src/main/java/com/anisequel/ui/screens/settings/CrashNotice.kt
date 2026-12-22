@@ -51,6 +51,7 @@ internal fun CrashNoticeDialog() {
     val context = LocalContext.current
     var report by remember { mutableStateOf<String?>(null) }
     var dismissed by remember { mutableStateOf(false) }
+    var showingReport by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         report = withContext(Dispatchers.IO) { CrashReports.read(context) }
@@ -58,6 +59,22 @@ internal fun CrashNoticeDialog() {
 
     val text = report
     if (text == null || dismissed) return
+
+    if (showingReport) {
+        // Reuse the diagnostics card's scrollable, selectable report dialog so
+        // the launch notice can show the whole trace instead of only its
+        // headline; dismissing returns to the notice for this launch.
+        CrashReportDialog(
+            report = text,
+            onDismiss = { showingReport = false },
+            onCopy = {
+                copyToClipboard(context, text)
+                showingReport = false
+                dismissed = true
+            }
+        )
+        return
+    }
 
     AlertDialog(
         onDismissRequest = { dismissed = true },
@@ -100,6 +117,10 @@ internal fun CrashNoticeDialog() {
             // launch's notice) and simply leaves. Without it the only ways
             // out were Copy, Delete, or an undiscoverable back/outside tap -
             // a reader who had read the notice had no labelled way to say so.
+            TextButton(
+                onClick = { showingReport = true },
+                shapes = settingsButtonShapes()
+            ) { Text("Show report") }
             TextButton(
                 onClick = { dismissed = true },
                 shapes = settingsButtonShapes()

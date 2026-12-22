@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * The contract the main bottom bar rests on.
@@ -294,6 +295,47 @@ class MainTabsTest {
         assertEquals(
             ProfileRoutes.OWN_DEFAULT,
             mainTabTarget(MainTab.PROFILE, signedIn = false).route
+        )
+    }
+
+    /**
+     * The pop anchor must stay a String route or a graph id, never an `Any`.
+     *
+     * 3.4.0 computed one `anchor` from `String` and `Int` branches. Its static
+     * type became `Any`, so `popUpTo(anchor)` resolved to Navigation's generic
+     * `popUpTo<T : Any>(route: T)`, which stored the route as a type-safe
+     * object. Every tab switch from a stack without Home then threw
+     * `Destination with route String cannot be found in navigation graph ...`.
+     *
+     * This is a source check because the failing overload is selected at
+     * compile time and the graph itself needs a device to run. The branches
+     * are pinned too, so deleting the feature cannot make this pass vacuously.
+     */
+    @Test
+    fun `the pop anchor keeps typed route and id branches`() {
+        var dir = File(".").absoluteFile
+        while (!File(dir, "settings.gradle.kts").exists()) {
+            dir = dir.parentFile ?: error("no settings.gradle.kts above the working directory")
+        }
+        val source = File(
+            dir,
+            "app/src/main/java/com/anisequel/ui/navigation/MainTabs.kt"
+        ).readText()
+        val code = source.lines().filterNot { line ->
+            val trimmed = line.trimStart()
+            trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")
+        }.joinToString("\n")
+
+        assertFalse(
+            "MainTabs.kt calls popUpTo(anchor); an anchor inferred from String and " +
+                "Int is Any and selects Navigation's generic popUpTo<T>, which " +
+                "crashes looking up the String route as a type-safe object.",
+            Regex("""\bpopUpTo\s*\(\s*anchor\s*\)""").containsMatchIn(code)
+        )
+        assertTrue(
+            "the two typed popUpTo branches must both remain",
+            code.contains("popUpTo(target.homeRoute)") &&
+                code.contains("popUpTo(graph.findStartDestination().id)")
         )
     }
 
