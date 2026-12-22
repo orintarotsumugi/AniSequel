@@ -14,7 +14,8 @@ package com.anisequel.domain.tier
  *
  * [TierExportTheme.ANISEQUEL_DARK] is byte-for-byte the palette that was
  * hard-coded, so the default export does not change: a theme is an offer, not a
- * restyle of what already ships.
+ * restyle of what already ships. The newer papers deliberately sit beside it
+ * rather than replacing it.
  */
 
 /**
@@ -23,13 +24,19 @@ package com.anisequel.domain.tier
  * [TierListSvg.Palette.labelText] stays null in every theme: the tier gutter ink
  * is chosen per row by [tierLabelInk] from the row's own colour, and pinning one
  * ink to the paper would put it back under the contrast floor on amber rows.
+ *
+ * [tagline] is shown under the theme's name in the picker card. It is not sent
+ * into the document; it only helps someone pick a paper without decoding a
+ * colour swatch.
  */
 enum class TierExportTheme(
     val displayName: String,
+    val tagline: String,
     val palette: TierListSvg.Palette
 ) {
     ANISEQUEL_DARK(
         "AniSequel",
+        "The app's original dark paper",
         TierListSvg.Palette(
             background = 0xFF14110F,
             headingText = 0xFFFFFFFF,
@@ -41,90 +48,134 @@ enum class TierExportTheme(
     ),
     PAPER(
         "Paper",
+        "Warm cream with espresso ink",
         TierListSvg.Palette(
-            background = 0xFFF6F1E8,
-            headingText = 0xFF1C1915,
-            subheadingText = 0xB31C1915,
-            captionText = 0xE61C1915,
-            tileFill = 0xFFE7DFCE,
-            tileStroke = 0x261C1915
+            background = 0xFFF5ECDF,
+            headingText = 0xFF1D1711,
+            subheadingText = 0xB31D1711,
+            captionText = 0xE61D1711,
+            tileFill = 0xFFE7D9C4,
+            tileStroke = 0x261D1711
         )
     ),
     NOIR(
         "Noir",
+        "Deep black, bright ink",
         TierListSvg.Palette(
-            background = 0xFF000000,
-            headingText = 0xFFF5F5F5,
-            subheadingText = 0x99FFFFFF,
-            captionText = 0xE6FFFFFF,
-            tileFill = 0xFF1B1C21,
+            background = 0xFF08090B,
+            headingText = 0xFFF7F7F8,
+            subheadingText = 0x99F7F7F8,
+            captionText = 0xE6F7F7F8,
+            tileFill = 0xFF191B20,
             tileStroke = 0x33FFFFFF
         )
     ),
     PORCELAIN(
         "Porcelain",
+        "Clean white with cool grey tiles",
         TierListSvg.Palette(
-            background = 0xFFFFFFFF,
-            headingText = 0xFF101014,
-            subheadingText = 0x80101014,
-            captionText = 0xE6101014,
-            tileFill = 0xFFECECF1,
-            tileStroke = 0x1F101014
+            background = 0xFFFFFEFB,
+            headingText = 0xFF14151A,
+            subheadingText = 0x8014151A,
+            captionText = 0xE614151A,
+            tileFill = 0xFFEEF0F4,
+            tileStroke = 0x1F14151A
         )
     ),
     MIDNIGHT(
         "Midnight",
+        "Deep navy for late-night boards",
         TierListSvg.Palette(
-            background = 0xFF0B1020,
-            headingText = 0xFFEDF2FF,
-            subheadingText = 0xB3EDF2FF,
-            captionText = 0xE6EDF2FF,
-            tileFill = 0xFF182238,
-            tileStroke = 0x33FFFFFF
+            background = 0xFF091026,
+            headingText = 0xFFF0F5FF,
+            subheadingText = 0xB3F0F5FF,
+            captionText = 0xE6F0F5FF,
+            tileFill = 0xFF152242,
+            tileStroke = 0x334E7BFF
         )
     ),
     SAKURA(
         "Sakura",
+        "Soft blush pink and plum ink",
         TierListSvg.Palette(
-            background = 0xFFFBEEF2,
-            headingText = 0xFF3A1420,
-            subheadingText = 0x993A1420,
-            captionText = 0xE63A1420,
-            tileFill = 0xFFF6DCE4,
-            tileStroke = 0x263A1420
+            background = 0xFFFFEEF4,
+            headingText = 0xFF431325,
+            subheadingText = 0x99431325,
+            captionText = 0xE6431325,
+            tileFill = 0xFFF9D8E4,
+            tileStroke = 0x26431325
         )
     ),
     OCEAN(
         "Ocean",
+        "Deep sea teal with bright foam",
         TierListSvg.Palette(
-            background = 0xFF06222B,
-            headingText = 0xFFE6FBFF,
-            subheadingText = 0xB3E6FBFF,
-            captionText = 0xE6E6FBFF,
-            tileFill = 0xFF0E3A47,
-            tileStroke = 0x33FFFFFF
+            background = 0xFF04232E,
+            headingText = 0xFFE9FCFF,
+            subheadingText = 0xB3E9FCFF,
+            captionText = 0xE6E9FCFF,
+            tileFill = 0xFF0B3A4A,
+            tileStroke = 0x336BE4FF
         )
     ),
     SUNSET(
         "Sunset",
+        "Dusky red and an amber glow",
         TierListSvg.Palette(
-            background = 0xFF2A1210,
-            headingText = 0xFFFFE8D6,
-            subheadingText = 0xB3FFE8D6,
-            captionText = 0xE6FFE8D6,
-            tileFill = 0xFF47231C,
-            tileStroke = 0x33FFFFFF
+            background = 0xFF2B110D,
+            headingText = 0xFFFFEEDC,
+            subheadingText = 0xB3FFEEDC,
+            captionText = 0xE6FFEEDC,
+            tileFill = 0xFF492218,
+            tileStroke = 0x33FFC58A
         )
     ),
     LAVENDER(
         "Lavender",
+        "Pale lilac with violet ink",
         TierListSvg.Palette(
-            background = 0xFFF0EBFA,
-            headingText = 0xFF2A1A4A,
-            subheadingText = 0xB32A1A4A,
-            captionText = 0xE62A1A4A,
-            tileFill = 0xFFE2D8F5,
-            tileStroke = 0x262A1A4A
+            background = 0xFFF1ECFF,
+            headingText = 0xFF291A4D,
+            subheadingText = 0xB3291A4D,
+            captionText = 0xE6291A4D,
+            tileFill = 0xFFE2D9FA,
+            tileStroke = 0x26291A4D
+        )
+    ),
+    AURORA(
+        "Aurora",
+        "Night teal with a mint shimmer",
+        TierListSvg.Palette(
+            background = 0xFF071B22,
+            headingText = 0xFFE9FFF8,
+            subheadingText = 0xB3E9FFF8,
+            captionText = 0xE6E9FFF8,
+            tileFill = 0xFF10343C,
+            tileStroke = 0x3364F5C8
+        )
+    ),
+    EMBER(
+        "Ember",
+        "Charcoal warmed by orange light",
+        TierListSvg.Palette(
+            background = 0xFF1B0F0A,
+            headingText = 0xFFFFEEE2,
+            subheadingText = 0xB3FFEEE2,
+            captionText = 0xE6FFEEE2,
+            tileFill = 0xFF372014,
+            tileStroke = 0x33FF9E5E
+        )
+    ),
+    MATCHA(
+        "Matcha",
+        "Soft green paper and forest ink",
+        TierListSvg.Palette(
+            background = 0xFFF0F4E7,
+            headingText = 0xFF1F3119,
+            subheadingText = 0xB31F3119,
+            captionText = 0xE61F3119,
+            tileFill = 0xFFDEE9D0,
+            tileStroke = 0x261F3119
         )
     )
 }
@@ -168,19 +219,23 @@ private fun withAlpha(colorArgb: Long, alpha: Long): Long =
  */
 val TierExportBackgrounds: List<Long> = listOf(
     0xFF14110F, // AniSequel ink
-    0xFF000000, // Black
+    0xFF08090B, // Near black
     0xFFFFFFFF, // White
-    0xFFF6F1E8, // Cream
-    0xFF0B1020, // Midnight
-    0xFF0E2A2E, // Deep teal
-    0xFF241430, // Plum
-    0xFF12271C, // Forest
-    0xFFE8DCC8, // Sand
-    0xFFFBEEF2, // Sakura
-    0xFF06222B, // Ocean deep
-    0xFF2A1210, // Sunset plum
-    0xFFF0EBFA, // Lavender
-    0xFFFFF3D6 // Warm sand
+    0xFFF5ECDF, // Warm paper
+    0xFF091026, // Midnight navy
+    0xFF04232E, // Ocean teal
+    0xFF2B110D, // Sunset red
+    0xFFF1ECFF, // Lavender mist
+    0xFF071B22, // Aurora night
+    0xFF1B0F0A, // Ember charcoal
+    0xFFF0F4E7, // Matcha paper
+    0xFF10271B, // Forest floor
+    0xFF251431, // Plum wine
+    0xFFE8DBC5, // Sand
+    0xFFFFEEF4, // Sakura blush
+    0xFF1E2A45, // Slate blue
+    0xFF3A1E19, // Roasted brown
+    0xFFE7F3F0 // Sea glass
 )
 
 /**
@@ -224,22 +279,36 @@ enum class TierExportRowPreset(val displayName: String, val colors: List<Long>) 
     SUNSET(
         "Sunset",
         listOf(
-            0xFFE5484D, 0xFFF76B15, 0xFFFFC53D, 0xFFD93A6E, 0xFF9B5DE5, 0xFFF15BB5,
-            0xFFFF9E4F, 0xFFC9184A
+            0xFFD93A5C, 0xFFE86A2C, 0xFFFFB84D, 0xFFC7356B, 0xFF8E4FD8, 0xFFE754A6,
+            0xFFFF8C42, 0xFFB81D4E
         )
     ),
     OCEAN(
         "Ocean",
         listOf(
-            0xFF00B4D8, 0xFF0096C7, 0xFF48CAE4, 0xFF00F5D4, 0xFF4361EE, 0xFF4CC9F0,
-            0xFF06D6A0, 0xFF118AB2
+            0xFF00A8CC, 0xFF007FA3, 0xFF43C6E0, 0xFF00D9BC, 0xFF3A5CE8, 0xFF48B8E8,
+            0xFF00BF95, 0xFF0E7FA6
         )
     ),
     CANDY(
         "Candy",
         listOf(
-            0xFFFF70A6, 0xFFFFD670, 0xFF70D6FF, 0xFFB388FF, 0xFF8CE99A, 0xFFFFA8A8,
-            0xFFA0C4FF, 0xFFFFC6FF, 0xFFFDFFB6, 0xFFCAFFBF
+            0xFFFF6AA2, 0xFFFFD066, 0xFF68D2FF, 0xFFAD80FF, 0xFF86E396, 0xFFFFA3A3,
+            0xFF9CBFFF, 0xFFFFBCFF, 0xFFF7F7A8, 0xFFC2F7B8
+        )
+    ),
+    VAPORWAVE(
+        "Vaporwave",
+        listOf(
+            0xFFFF4FA3, 0xFFB14BFF, 0xFF4F8BFF, 0xFF35D6E8, 0xFFFF7E5F, 0xFFFFD166,
+            0xFF9D6BFF, 0xFF38E8C2
+        )
+    ),
+    FOREST(
+        "Forest",
+        listOf(
+            0xFF2F6B4F, 0xFF4F8A5B, 0xFF7BA05B, 0xFFA7B56A, 0xFF3F7D6A, 0xFF6B8F71,
+            0xFF8AA86E, 0xFF35695C
         )
     )
 }

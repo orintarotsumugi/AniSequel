@@ -827,7 +827,7 @@ class MainActivity : ComponentActivity() {
         // A new intent without a route must clear the pending destination too.
         pendingNotificationRoute = route
         pendingNotificationIds =
-            route?.let { intent?.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS) }
+            route?.let { intent.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS) }
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {

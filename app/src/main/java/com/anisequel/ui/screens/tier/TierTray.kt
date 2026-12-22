@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -56,6 +57,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.tierTileCornerRadius
 import com.anisequel.ui.components.AppVectorIcons
@@ -70,6 +73,7 @@ import com.anisequel.ui.components.expressive.ExpressiveCountBadge
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
+import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
 
 // ---------------------------------------------------------------------------
@@ -234,9 +238,17 @@ internal fun TierTray(
     var trayWindowX by remember { mutableFloatStateOf(0f) }
     var trayWindowY by remember { mutableFloatStateOf(0f) }
     var trayWidthPx by remember { mutableFloatStateOf(0f) }
+    var trayHeightPx by remember { mutableFloatStateOf(0f) }
+    // Read through a State rather than keyed into `pointerInput`: an in-flight
+    // gesture must survive the pool changing under it, or the handler is replaced
+    // without delivering `onDragCancel` and the ghost stays frozen.
+    val latestCandidates by rememberUpdatedState(candidates)
 
-    LaunchedEffect(enabled) {
-        if (!enabled) drag.mediaId = null
+    LaunchedEffect(enabled, collapsed) {
+        // Both locking and collapsing remove the pointer handler underneath a live
+        // gesture; without this the drag would outlive the handler that was going
+        // to clear it.
+        if (!enabled || collapsed) drag.mediaId = null
     }
 
     // Dimmed rather than hidden: dimming says "still yours, just not editable",
@@ -263,7 +275,10 @@ internal fun TierTray(
     TierTrayEdgeAutoScroll(
         mediaId = drag.mediaId,
         windowX = { drag.windowX },
+        windowY = { drag.windowY },
         trayLeft = { trayWindowX },
+        trayTop = { trayWindowY },
+        trayBottom = { trayWindowY + trayHeightPx },
         trayWidthPx = { trayWidthPx },
         listState = listState,
         density = density.density
@@ -295,8 +310,9 @@ internal fun TierTray(
                 trayWindowX = window.x
                 trayWindowY = window.y
                 trayWidthPx = coordinates.size.width.toFloat()
+                trayHeightPx = coordinates.size.height.toFloat()
             }
-            .pointerInput(candidates, listState, enabled, collapsed) {
+            .pointerInput(listState, enabled, collapsed) {
                 if (!enabled || collapsed) return@pointerInput
                 // Read outside the block and closed over by value: inside it the
                 // receiver is the pointer-input scope, which carries no Density.
@@ -317,8 +333,9 @@ internal fun TierTray(
                         // that wrong title into the tier the drop landed on.
                         val scroll = listState.firstVisibleItemIndex * (tileWidthPx + gapPx) +
                             listState.firstVisibleItemScrollOffset
+                        val pool = latestCandidates
                         val slot = trayItemAt(
-                            count = candidates.size,
+                            count = pool.size,
                             pointerX = offset.x + scroll,
                             pointerY = offset.y - postersTopPx,
                             tileWidthPx = tileWidthPx,
@@ -328,7 +345,7 @@ internal fun TierTray(
                         )
                         if (slot == null) return@detectDragGesturesAfterLongPress
 
-                        drag.mediaId = candidates[slot].mediaId
+                        drag.mediaId = pool[slot].mediaId
                         drag.windowX = trayWindowX + offset.x
                         drag.windowY = trayWindowY + offset.y
                         // The tile's own top edge, not half a poster above the
@@ -641,7 +658,10 @@ internal fun trayHeaderAction(enabled: Boolean, collapsed: Boolean): TierTrayHea
 private fun TierTrayEdgeAutoScroll(
     mediaId: Int?,
     windowX: () -> Float,
+    windowY: () -> Float,
     trayLeft: () -> Float,
+    trayTop: () -> Float,
+    trayBottom: () -> Float,
     trayWidthPx: () -> Float,
     listState: LazyListState,
     density: Float
@@ -649,7 +669,7 @@ private fun TierTrayEdgeAutoScroll(
     val edgeBandPx = remember(density) { 56.dp.value * density }
     LaunchedEffect(mediaId) {
         if (mediaId == null) return@LaunchedEffect
-        val maxStepPx = 10f * density
+        val maxStepPx = TIER_DRAG_MAX_SCROLL_DP * density
         var lastFrameNanos = 0L
         while (isActive) {
             val frameNanos = withFrameNanos { it }
@@ -663,7 +683,12 @@ private fun TierTrayEdgeAutoScroll(
             }
             lastFrameNanos = frameNanos
             val widthPx = trayWidthPx()
-            if (widthPx > 0f && edgeBandPx > 0f) {
+            val y = windowY()
+            // Only while the finger is inside the tray vertically: once the poster
+            // is carried up over the board the horizontal shelf should not keep
+            // sliding under it.
+            val withinTray = y >= trayTop() && y <= trayBottom()
+            if (withinTray && widthPx > 0f && edgeBandPx > 0f) {
                 val left = trayLeft()
                 val x = windowX()
                 val strength = when {
@@ -675,9 +700,42 @@ private fun TierTrayEdgeAutoScroll(
                 }
                 if (strength > 0f) {
                     val delta = tierAutoScrollDeltaPx(strength, maxStepPx, elapsedNanos)
-                    if (delta != 0f) listState.scroll { scrollBy(delta) }
+                    // Raw delta rather than `scroll { scrollBy(...) }`: launching a
+                    // scroll coroutine per frame queued behind the previous one and
+                    // kept scrolling after the finger stopped. `dispatchRawDelta`
+                    // applies immediately and stops when the caller stops asking.
+                    if (delta != 0f) listState.dispatchRawDelta(delta)
                 }
             }
+        }
+    }
+}
+
+/**
+ * The tray poster's cover request, decoded at the tray tile's size on the shared
+ * decode ladder.
+ *
+ * Passing the bare URL let Coil decode the full-size cover for a 64dp tile, and
+ * the ghost and tile each built their own request for the same image. A sized
+ * request keyed on the rung keeps both on one bitmap and avoids re-requesting it
+ * during a drag.
+ */
+@Composable
+private fun rememberTrayCoverRequest(coverUrl: String?): ImageRequest? {
+    val density = LocalDensity.current.density
+    val decodeWidth = remember(density) {
+        tierCoverDecodePx((TIER_TRAY_ITEM_WIDTH.value * density).roundToInt())
+    }
+    val decodeHeight = remember(density) {
+        tierCoverDecodePx((TIER_TRAY_ITEM_HEIGHT.value * density).roundToInt())
+    }
+    val context = LocalContext.current
+    return remember(coverUrl, context, decodeWidth, decodeHeight) {
+        coverUrl?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(decodeWidth, decodeHeight)
+                .build()
         }
     }
 }
@@ -692,6 +750,7 @@ private fun TierTrayTile(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val placeholder = rememberVectorPainter(AppVectorIcons.List)
+    val coverRequest = rememberTrayCoverRequest(candidate.coverUrl)
     val shape = remember {
         RoundedCornerShape(tierTileCornerRadius(TIER_TRAY_ITEM_WIDTH.value).dp)
     }
@@ -716,7 +775,7 @@ private fun TierTrayTile(
             .testTag("tier_tray_tile")
     ) {
         AsyncImage(
-            model = candidate.coverUrl,
+            model = coverRequest,
             contentDescription = candidate.title,
             modifier = Modifier
                 .width(TIER_TRAY_ITEM_WIDTH)
@@ -750,6 +809,7 @@ private fun TierTrayTile(
 @Composable
 internal fun TierTrayGhost(candidate: TierCandidate, modifier: Modifier = Modifier) {
     val placeholder = rememberVectorPainter(AppVectorIcons.List)
+    val coverRequest = rememberTrayCoverRequest(candidate.coverUrl)
     val shape = remember {
         RoundedCornerShape(tierTileCornerRadius(TIER_TRAY_ITEM_WIDTH.value).dp)
     }
@@ -783,7 +843,7 @@ internal fun TierTrayGhost(candidate: TierCandidate, modifier: Modifier = Modifi
             .testTag("tier_tray_ghost")
     ) {
         AsyncImage(
-            model = candidate.coverUrl,
+            model = coverRequest,
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,

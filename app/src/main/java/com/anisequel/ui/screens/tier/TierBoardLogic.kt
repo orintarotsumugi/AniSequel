@@ -98,6 +98,34 @@ internal fun clampTierZoom(value: Float): Float =
     if (value.isNaN()) TIER_MIN_ZOOM else value.coerceIn(TIER_MIN_ZOOM, TIER_MAX_ZOOM)
 
 /**
+ * How far to scroll so the board point under [focalY] stays there across a zoom.
+ *
+ * The board is laid out at `screenWidth / zoom` and then each box is placed at
+ * `y * zoom`, with the board's own top at [boardTop]. A point `d` below that top
+ * is at `d * newZoom / oldZoom` after the zoom, so to cancel the difference the
+ * scroll offset has to grow by `d * (newZoom / oldZoom - 1)`. Positive means
+ * scrolling down (the content moves up): zooming in pushes a point below the top
+ * downward and the viewport has to follow it.
+ *
+ * Returns zero for unusable inputs - an unmeasured board, a non-positive zoom or a
+ * non-finite focal point - because a NaN delta fed to `dispatchRawDelta` would
+ * poison the scroll offset for the rest of the visit. A focal point above the
+ * board is pinned to the board's top rather than scrolling it the other way.
+ */
+internal fun tierZoomAnchorScrollDelta(
+    focalY: Float,
+    boardTop: Float,
+    oldZoom: Float,
+    newZoom: Float
+): Float {
+    if (!focalY.isFinite() || !boardTop.isFinite()) return 0f
+    if (!oldZoom.isFinite() || !newZoom.isFinite()) return 0f
+    if (oldZoom <= 0f || newZoom <= 0f) return 0f
+    val focalInBoard = (focalY - boardTop).coerceAtLeast(0f)
+    return focalInBoard * (newZoom / oldZoom - 1f)
+}
+
+/**
  * The width in pixels a board poster is decoded at, for a tile drawn [drawnPx] wide.
  *
  * ## Why the decode size is not the drawn size

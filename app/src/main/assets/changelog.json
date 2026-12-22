@@ -1,6 +1,47 @@
 {
   "versions": [
     {
+      "version": "3.4.2",
+      "entries": [
+        {
+          "title": "Tier export sheet rebuilt with Material 3 Expressive controls",
+          "detail": "The tier-list export sheet now has a hero header with live title, format and theme pills, each group of choices in a rounded card, and spring-pressed capsule controls. The export name can be edited, cleared or reset to the saved list name with a character count. Progress uses a wavy bar, and Save is the primary capsule button above a quieter Share button."
+        },
+        {
+          "title": "More export themes, backgrounds and tier palettes",
+          "detail": "The export now offers twelve paper themes including new Aurora, Ember and Matcha palettes alongside refreshed looks, eighteen opaque background swatches, and ten row-colour presets including Vaporwave and Forest. Theme cards preview the paper, ink and row stripes together, while the AniSequel default keeps the exact palette earlier exports used."
+        },
+        {
+          "title": "Export preview frames the real board and can enlarge",
+          "detail": "The live preview keeps drawing the same export plan and real poster covers the renderer uses, now in a rounded, shadowed frame with a loading placeholder and the measured output size. Tap the framed preview or use its new Enlarge/Fit toggle to raise the preview height cap for closer inspection without changing the exported layout."
+        },
+        {
+          "title": "New tier lists ask what to include before opening",
+          "detail": "The library's New list button now opens a scope picker first - Watching now/Reading now, Plan to Watch/Plan to Read, or Everything - and creates the list with a fresh status filter for its shelf instead of inheriting the previous board's search, genres, airing status or studio filter. The default is titles in progress, so a new ranking does not open on a wall of planning entries."
+        },
+        {
+          "title": "Tier library layout and board icon refreshed",
+          "detail": "The tier library now has a dedicated header with the TierBoard mark and saved-list count, a card for starting a new list, and saved lists drawn as cards instead of divided rows. The TierBoard vector was redrawn as four stacked ranked rows inside the same 24x24 frame, with shorter bars toward the bottom."
+        },
+        {
+          "title": "Same-row reordering now saves and can be undone",
+          "detail": "Tier assignments are ordered maps, but map equality ignored order, so moving a poster within its row compared equal to the original and the store and undo history rejected it as a no-op. Assignment equality and hashing now include entry order, so same-row drops persist and appear in undo and redo."
+        },
+        {
+          "title": "Tray drags stay stable while the pool changes",
+          "detail": "The tray's long-press handler no longer restarts when the unranked list updates mid-drag, so an in-flight poster is not left with a frozen ghost and no cancel event. Locking or collapsing the tray now clears a live drag, and tray posters load covers at the tile's own decode size instead of requesting full-size artwork."
+        },
+        {
+          "title": "Tray auto-scroll tracks the finger and stops with it",
+          "detail": "Holding a dragged tray poster near an edge now scrolls the row with raw scroll deltas instead of launching a coroutine per frame, stops when the finger leaves the tray vertically, and shares the board's maximum auto-scroll speed."
+        },
+        {
+          "title": "Pinch and zoom buttons keep the view anchored",
+          "detail": "Zooming now compensates the scroll offset so the board point under the pinch centroid, or under the viewport centre for the zoom buttons and reset, stays in place instead of the board jumping away."
+        }
+      ]
+    },
+    {
       "version": "3.4.1",
       "entries": [
         {
