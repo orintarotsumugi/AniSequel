@@ -600,9 +600,54 @@ jobs:
           # failing command, so a red test run left this group open and the log folded
           # everything after it - including the failing test's own name.
           trap 'echo "::endgroup::"' EXIT
-          ./gradlew test --stacktrace ${GRADLE_PROFILE:+"$GRADLE_PROFILE"} \
-            -PanisequelVersionCode="${{ github.run_number }}" \
+
+          # Cold-cache runners occasionally cannot reach a plugin repository: main
+          # run 50880802269 failed at settings evaluation resolving the foojay
+          # plugin, ten minutes after the same cold-cache PR build resolved it and
+          # while the marker answered 200. Gradle reports that outage as "Plugin ...
+          # was not found", indistinguishable from a bad plugin version. Retry only
+          # repository/network-shaped failures, never a test or compile failure, and
+          # keep the final exit status so a persistent problem still fails the job.
+          args=(test --stacktrace)
+          if [ -n "$GRADLE_PROFILE" ]; then
+            args+=("$GRADLE_PROFILE")
+          fi
+          args+=(
+            -PanisequelVersionCode="${{ github.run_number }}"
             -PanisequelVersionName="${{ steps.version.outputs.version_name }}"
+          )
+          status=0
+          for attempt in 1 2 3; do
+            log_file="$RUNNER_TEMP/gradle-test-${attempt}.log"
+            run_args=("${args[@]}")
+            if [ "$attempt" -gt 1 ]; then
+              # A failed resolution can be remembered in the module cache; refresh
+              # only on retries so the successful first attempt keeps its cache.
+              run_args+=(--refresh-dependencies)
+            fi
+            set +e
+            ./gradlew "${run_args[@]}" 2>&1 | tee "$log_file"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            # A JUnit report means the suite actually ran; a test failure is not
+            # a repository outage, even if its message mentions a connection.
+            if compgen -G 'app/build/test-results/*/*.xml' > /dev/null; then
+              break
+            fi
+            if ! grep -Eiq \
+              'plugin \[id: .*\] was not found in any of the following sources|could not resolve plugin artifact|could not resolve all (files|dependencies)|could not (get|head)|could not download|connection (reset|refused|timed out)|connect timed out|read timed out|unknownhostexception|temporary failure in name resolution|ssl(handshake)?exception|no route to host|received status code (429|5[0-9][0-9])' \
+              "$log_file"; then
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Gradle hit a transient repository/network failure (attempt ${attempt}/3); retrying in $((attempt * 10))s"
+              sleep $((attempt * 10))
+            fi
+          done
+          exit "$status"
 
       # The check run's only failure annotation is "Process completed with exit code
       # 1", and the job log needs admin rights to download - so a red test step said

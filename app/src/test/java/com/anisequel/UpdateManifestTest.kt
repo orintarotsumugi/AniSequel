@@ -328,6 +328,33 @@ class UpdateManifestPublicationTest {
         )
     }
 
+    @Test
+    fun `a cold-cache plugin resolution failure is retried before failing`() {
+        val step = workflow
+            .substringAfter("- name: Unit tests")
+            .substringBefore("- name:", "")
+        assertTrue(
+            "the unit-test step must retry when a cold cache cannot resolve a plugin " +
+                "from the repository; main run 50880802269 failed this way before any test ran",
+            step.contains("for attempt in 1 2 3") &&
+                step.contains("was not found in any of the following sources")
+        )
+        assertTrue(
+            "a retry must refresh dependency metadata so Gradle does not reuse the " +
+                "failed resolution from the first attempt",
+            step.contains("--refresh-dependencies")
+        )
+        assertTrue(
+            "the retry must stop once JUnit reports exist, so a red test is never " +
+                "retried as a network outage",
+            step.contains("app/build/test-results/*/*.xml")
+        )
+        assertTrue(
+            "the final attempt must still fail the step instead of swallowing its exit code",
+            step.contains("exit \"${'$'}status\"")
+        )
+    }
+
     // ---- the important-release floor -------------------------------------------
 
     private fun manifestWithFloor(versionCode: Long, floor: Long?) = UpdateManifest(
