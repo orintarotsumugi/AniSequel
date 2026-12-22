@@ -115,9 +115,11 @@ internal class PosterFacts(composition: PosterComposition) {
     val episodeInk: androidx.compose.ui.graphics.Color = when (design.episodeAccent) {
         PosterEpisodeAccent.INK -> palette.ink
         PosterEpisodeAccent.ACCENT -> palette.accent
-        // The ink that is legible *on* the accent, so a paper-coloured headline is a
-        // headline on an accent swatch rather than invisible on the poster.
-        PosterEpisodeAccent.PAPER -> palette.ink.takeIf { palette.accent != it } ?: palette.paper
+        // The page's own paper colour, with ink as the fallback for a palette
+        // where the accent and paper coincide. The old branch returned `ink`
+        // whenever accent != ink - every shipped theme - so "Paper" and "Poster
+        // ink" were the same control.
+        PosterEpisodeAccent.PAPER -> palette.paper.takeIf { palette.accent != it } ?: palette.ink
         PosterEpisodeAccent.SECOND_INK -> palette.accentInk
     }
 

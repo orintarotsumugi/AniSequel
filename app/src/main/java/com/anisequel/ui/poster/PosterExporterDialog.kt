@@ -517,57 +517,63 @@ private fun PosterTopBar(
     onTemplates: () -> Unit,
     onExport: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        IconButton(onClick = onClose) {
-            Icon(
-                imageVector = AppVectorIcons.Close,
-                contentDescription = "Close the poster studio"
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = AppVectorIcons.Close,
+                    contentDescription = "Close the poster studio"
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Poster studio",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // A long title runs off both edges of a box that only clipped it: an
+                    // unbounded `maxLines = 1` leaves the start off-screen on a centred
+                    // measurement, so half a title was simply cut in silence. One line,
+                    // on the start, with the ellipsis the app uses everywhere else.
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = onTemplates) {
+                Icon(
+                    imageVector = AppVectorIcons.Library,
+                    contentDescription = if (hasTemplates) {
+                        "Saved templates"
+                    } else {
+                        "Saved templates, none yet"
+                    }
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            ExpressivePrimaryButton(
+                text = "Export",
+                icon = AppVectorIcons.Export,
+                onClick = onExport,
+                enabled = exportEnabled,
+                modifier = Modifier.height(42.dp),
+                testTag = "poster_open_export"
             )
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Poster studio",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                // A long title runs off both edges of a box that only clipped it: an
-                // unbounded `maxLines = 1` leaves the start off-screen on a centred
-                // measurement, so half a title was simply cut in silence. One line,
-                // on the start, with the ellipsis the app uses everywhere else.
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        IconButton(onClick = onTemplates) {
-            Icon(
-                imageVector = AppVectorIcons.Library,
-                contentDescription = if (hasTemplates) {
-                    "Saved templates"
-                } else {
-                    "Saved templates, none yet"
-                }
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        ExpressivePrimaryButton(
-            text = "Export",
-            icon = AppVectorIcons.Export,
-            onClick = onExport,
-            enabled = exportEnabled,
-            modifier = Modifier.height(42.dp),
-            testTag = "poster_open_export"
-        )
     }
 }
 
@@ -595,71 +601,81 @@ private fun PosterPreview(
         composition?.let { PosterPlanner(it).plan(logicalWidth, logicalHeight) }
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        )
     ) {
-        val availableWidth = with(density) { maxWidth.toPx() }
-        val availableHeight = with(density) { maxHeight.toPx() }
-        val scale = min(availableWidth / logicalWidth, availableHeight / logicalHeight)
-            .coerceAtLeast(0.01f)
-        val width = with(density) { (logicalWidth * scale).toDp() }
-        val height = with(density) { (logicalHeight * scale).toDp() }
-
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
-                .size(width, height)
-                .shadow(18.dp, RoundedCornerShape(10.dp))
-                .background(palette.paper, RoundedCornerShape(10.dp))
-                .semantics {
-                    contentDescription = listOfNotNull(
-                        composition?.content?.title?.let { "Poster preview for $it" },
-                        composition?.design?.layout?.let { "layout ${it.name.lowercase()}" }
-                    ).joinToString(", ").ifBlank { "Poster preview" }
-                }
-                .testTag("poster_preview")
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
         ) {
-            val current = plan
-            if (current != null) {
-                // `drawPoster` scales the plan to this canvas itself, in one
-                // transform, so the preview cannot scale the type a second time
-                // the way a transform here plus scaled paints in the renderer did.
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawPoster(current)
-                }
-            }
-            // Faded rather than switched: the poster underneath is already drawn
-            // when this is only the artwork arriving, so a hard cut showed the same
-            // picture twice in one frame.
-            AnimatedVisibility(
-                visible = loading,
-                enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects),
-                exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects)
+            val availableWidth = with(density) { maxWidth.toPx() }
+            val availableHeight = with(density) { maxHeight.toPx() }
+            val scale = min(availableWidth / logicalWidth, availableHeight / logicalHeight)
+                .coerceAtLeast(0.01f)
+            val width = with(density) { (logicalWidth * scale).toDp() }
+            val height = with(density) { (logicalHeight * scale).toDp() }
+
+            Box(
+                modifier = Modifier
+                    .size(width, height)
+                    .shadow(18.dp, RoundedCornerShape(10.dp))
+                    .background(palette.paper, RoundedCornerShape(10.dp))
+                    .semantics {
+                        contentDescription = listOfNotNull(
+                            composition?.content?.title?.let { "Poster preview for $it" },
+                            composition?.design?.layout?.let { "layout ${it.name.lowercase()}" }
+                        ).joinToString(", ").ifBlank { "Poster preview" }
+                    }
+                    .testTag("poster_preview")
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(palette.paper.copy(alpha = 0.86f)),
-                    contentAlignment = Alignment.Center
+                val current = plan
+                if (current != null) {
+                    // `drawPoster` scales the plan to this canvas itself, in one
+                    // transform, so the preview cannot scale the type a second time
+                    // the way a transform here plus scaled paints in the renderer did.
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawPoster(current)
+                    }
+                }
+                // Faded rather than switched: the poster underneath is already drawn
+                // when this is only the artwork arriving, so a hard cut showed the same
+                // picture twice in one frame.
+                AnimatedVisibility(
+                    visible = loading,
+                    enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects),
+                    exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(palette.paper.copy(alpha = 0.86f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        // The gated M3 indicator, not `CircularProgressIndicator`:
-                        // the plain one keeps morphing behind a stopped Activity and
-                        // ignores the app's Instant motion setting.
-                        ExpressiveLoadingIndicator(
-                            color = palette.accent,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Text(
-                            text = loadingLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.inkMuted
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // The gated M3 indicator, not `CircularProgressIndicator`:
+                            // the plain one keeps morphing behind a stopped Activity and
+                            // ignores the app's Instant motion setting.
+                            ExpressiveLoadingIndicator(
+                                color = palette.accent,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = loadingLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.inkMuted
+                            )
+                        }
                     }
                 }
             }
@@ -724,51 +740,59 @@ private fun PosterStatusLine(
         PosterStatusTone.WAITING -> MaterialTheme.colorScheme.onSurfaceVariant
         PosterStatusTone.MISSING -> MaterialTheme.colorScheme.error
     }
-    Row(
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
-        Text(
-            text = "${outputSize.width} × ${outputSize.height} px · $resolution · PNG",
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
-        )
-        trailing()
-        Surface(
-            shape = RoundedCornerShape(percent = 50),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Text(
+                text = "${outputSize.width} × ${outputSize.height} px · $resolution · PNG",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            trailing()
+            Surface(
+                shape = RoundedCornerShape(percent = 50),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(dot, CircleShape)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                // Crossfaded rather than replaced: the three states differ by a
-                // word or two, and swapping the string changed the chip's width in
-                // one frame and nudged the whole row.
-                AnimatedContent(
-                    targetState = status,
-                    transitionSpec = {
-                        fadeIn(animationSpec = ExpressiveMotion.FastEffects) togetherWith
-                            fadeOut(animationSpec = ExpressiveMotion.FastEffects) using null
-                    },
-                    label = "poster_status_label"
-                ) { label ->
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(dot, CircleShape)
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    // Crossfaded rather than replaced: the three states differ by a
+                    // word or two, and swapping the string changed the chip's width in
+                    // one frame and nudged the whole row.
+                    AnimatedContent(
+                        targetState = status,
+                        transitionSpec = {
+                            fadeIn(animationSpec = ExpressiveMotion.FastEffects) togetherWith
+                                fadeOut(animationSpec = ExpressiveMotion.FastEffects) using null
+                        },
+                        label = "poster_status_label"
+                    ) { label ->
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

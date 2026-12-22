@@ -1,6 +1,43 @@
 {
   "versions": [
     {
+      "version": "3.4.3",
+      "entries": [
+        {
+          "title": "Poster studio splits placement into its own Text tab",
+          "detail": "The controls panel now has four tabs - Design, Text, Content and Output. Alignment is a row of visual cards showing which edge the lines share, spacing combines density chips with a fine-tune slider, text size pairs the all-text and headline sliders with presets, and one contextual Reset placement button restores the placement defaults. Design no longer repeats those controls under the theme and layout grids."
+        },
+        {
+          "title": "Poster themes gain a richer gallery and a spec-driven detail card",
+          "detail": "Theme cards now show a larger schematic in a tonal well, and the selected theme appears in a detail card with its paper, ink, accent and panel swatches, typeface and weight, and composition traits read from the poster theme spec instead of written per theme. Layout cards use the same card treatment so the two grids stay consistent."
+        },
+        {
+          "title": "Saved templates open in a full-height bottom sheet",
+          "detail": "The template library moved from a capped alert dialog to a Material 3 bottom sheet with a tonal header, an explanation card, richer template rows over tonal thumbnail wells, and an empty state. Applying, updating or saving a template leaves through the sheet's hide-then-report dismissal, and the rename, save and delete dialogs keep their domain name cap and duplicate checks."
+        },
+        {
+          "title": "Poster export and output controls use card-based Material 3 layouts",
+          "detail": "The export sheet now has a tonal header, a spec summary card, a busy progress card and an error card while preserving the parked-dismissal and re-show behaviour. Output shows resolution and shape choices in cards with miniature ratio schematics and a summary card, and the studio shell adds a tonal top bar, a rounded preview stage and a status card."
+        },
+        {
+          "title": "Poster studio stops dropping Spotlights' facts and Banner's rail alignment",
+          "detail": "Spotlight now reserves and places the genres, crew and reader lines above its anchored headline instead of passing an empty range that silently omitted them, shortening the synopsis to make room. Banner's score and genre rows now start inside the rail panel below its accent bar instead of one unit above it, and its layout blurbs describe it as a wide header."
+        },
+        {
+          "title": "Poster paper episode accent and renderer tracking now match the design",
+          "detail": "The Paper episode colour now uses the page's paper instead of falling back to poster ink for every shipped theme, so Paper and Poster ink are distinct controls again. Text tracking measured by the planner is now applied by the renderer, and spotlight circles clip against the design-unit page rectangle rather than the canvas' untransformed pixel size."
+        },
+        {
+          "title": "Poster studio keeps early edits while the saved draft is loading",
+          "detail": "Design and title edits made before the stored draft finishes loading now win over that draft instead of being overwritten a moment later, and flushing an untouched dialog no longer writes default values over the stored design or edits. Title and synopsis override fields also stop at the domain length limits."
+        },
+        {
+          "title": "Saving a poster template asks for a unique name",
+          "detail": "Save current look now opens a naming dialog pre-filled with the suggested unique name and refuses duplicates instead of saving immediately, and the active template row shows an Active pill. Option cards give their text column weight so long labels no longer overflow the card."
+        }
+      ]
+    },
+    {
       "version": "3.4.2",
       "entries": [
         {

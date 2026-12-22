@@ -5,8 +5,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.anisequel.domain.poster.PosterTheme
 
-/** How tall the rail under the band is, in design units. */
-internal const val BANNER_RAIL_HEIGHT = 78f
+/** The gap under the accent bar before the wide frame's rail rows, in design units. */
+private const val BANNER_RAIL_INSET = 16f
 
 /**
  * BANNER: the wide frame, for a header or a share card.
@@ -192,7 +192,10 @@ private fun bannerRailRow(scene: PosterScene, kit: PosterLayoutKit, rail: Rect) 
     val available = scene.width - railMargin * 2f
     val scoreWidth = available * 0.34f
     val crewWidth = available - scoreWidth - scene.gutter
-    val railTop = rail.top + (BANNER_RAIL_HEIGHT * scene.width / 1080f - 80f) * 0.5f
+    // The rail's height depends on the frame and the band, not on a fixed
+    // constant: the old centring formula subtracted 80 from a 78-unit rail and
+    // put the score and genres one unit *above* the panel and its accent bar.
+    val railTop = rail.top + BANNER_RAIL_INSET * (scene.width / 1080f)
     kit.scoreRow(railMargin, railTop, scoreWidth, size = scene.width * 0.058f, withEpisodes = true)
     // No second metadata line here: the band already printed it above the
     // headline, and a rail copy of the same facts was the one element this
