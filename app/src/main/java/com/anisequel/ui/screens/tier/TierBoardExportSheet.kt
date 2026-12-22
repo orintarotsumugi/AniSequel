@@ -1,6 +1,12 @@
 package com.anisequel.ui.screens.tier
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -8,16 +14,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,9 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.tier.TierAssignment
@@ -43,13 +55,16 @@ import com.anisequel.domain.tier.TierExportBackgrounds
 import com.anisequel.domain.tier.TierExportRowPreset
 import com.anisequel.domain.tier.TierExportTheme
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveContainedLoadingIndicator
+import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
+import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.rememberSheetDismissal
-import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 /**
  * "Export tier list": render the whole board, then share or save it.
@@ -85,8 +100,8 @@ import kotlin.math.roundToInt
  * the cause: the choices were read in the same body that laid them out, so each
  * new option added another branch to the function that draws the sheet. The
  * intro, the name field, the preview and the actions are sections now, each
- * taking only the values it reads. The choices themselves stay here, because
- * they belong to one export and to nothing below it.
+ * taking only the values it reads, and each section is a card so a long sheet
+ * still reads as a small number of deliberate choices.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -245,6 +260,9 @@ internal fun TierExportSheet(
     // board too tall for the heap, which is why the caption below is a measurement
     // rather than the quality the person picked.
     var quality by rememberSaveable { mutableStateOf(TierExportQuality.ULTRA) }
+    // The preview can be enlarged in place; the taller cap is still the same
+    // real plan, just drawn bigger before the sheet's own scroll takes over.
+    var previewExpanded by rememberSaveable { mutableStateOf(false) }
     // Measured off the main thread: the layout pass is cheap but it is a full
     // pass over the assignment, and the sheet is opening at the same time.
     val sizeEstimate by produceState<TierExportSize?>(null, request, quality) {
@@ -306,48 +324,89 @@ internal fun TierExportSheet(
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .testTag("tier_export_sheet")
         ) {
-            TierExportIntro(titleCount)
+            TierExportIntro(
+                titleCount = titleCount,
+                format = format,
+                theme = style.theme
+            )
 
             if (titleCount > 0) {
-                TierExportNameField(
-                    headingText = headingText,
-                    onHeadingTextChange = { headingText = it }
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-                TierExportFormatPicker(
-                    selected = format,
-                    onSelect = { formatName = it.name }
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                TierExportStylePicker(
-                    style = style,
-                    onThemeChange = { themeName = it.name },
-                    onBackgroundChange = { argb ->
-                        backgroundIndex = tierExportBackgroundIndex(argb)
-                    },
-                    onRowPresetChange = { rowPresetName = it.name }
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                TierExportTitlePicker(
-                    showTitle = showTitle,
-                    onShowTitleChange = { showTitle = it },
-                    size = titleOptions.size,
-                    onSizeChange = { titleSizeName = it.name },
-                    font = titleOptions.font,
-                    onFontChange = { titleFontName = it.name },
-                    ink = titleOptions.ink,
-                    onInkChange = { titleInkName = it.name },
-                    align = titleOptions.align,
-                    onAlignChange = { titleAlignName = it.name }
-                )
-                if (format == TierExportFormat.PNG) {
-                    Spacer(modifier = Modifier.height(20.dp))
-                    TierExportQualityPicker(
-                        selected = quality,
-                        onSelect = { quality = it },
-                        estimate = sizeEstimate
+                Spacer(modifier = Modifier.height(16.dp))
+                TierExportSection(
+                    icon = AppVectorIcons.EditEntry,
+                    title = "Export name",
+                    supporting = "Change the text printed at the top of the image. " +
+                        "This export keeps its own name; your saved list is untouched."
+                ) {
+                    TierExportNameField(
+                        headingText = headingText,
+                        listName = listName,
+                        onHeadingTextChange = { headingText = it }
                     )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                TierExportSection(
+                    icon = AppVectorIcons.Export,
+                    title = "Format",
+                    supporting = "Pick the kind of file to save or share."
+                ) {
+                    TierExportFormatPicker(
+                        selected = format,
+                        onSelect = { formatName = it.name }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                TierExportSection(
+                    icon = AppVectorIcons.SectionAppearance,
+                    title = "Theme & colours",
+                    supporting = "Paper, background and tier palette for this export. " +
+                            "Your ranked board is untouched."
+                ) {
+                    TierExportStylePicker(
+                        style = style,
+                        onThemeChange = { themeName = it.name },
+                        onBackgroundChange = { argb ->
+                            backgroundIndex = tierExportBackgroundIndex(argb)
+                        },
+                        onRowPresetChange = { rowPresetName = it.name }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                TierExportSection(
+                    icon = AppVectorIcons.TextHeader,
+                    title = "Heading",
+                    supporting = "Size, typeface, ink and position for the name above."
+                ) {
+                    TierExportTitlePicker(
+                        showTitle = showTitle,
+                        onShowTitleChange = { showTitle = it },
+                        size = titleOptions.size,
+                        onSizeChange = { titleSizeName = it.name },
+                        font = titleOptions.font,
+                        onFontChange = { titleFontName = it.name },
+                        ink = titleOptions.ink,
+                        onInkChange = { titleInkName = it.name },
+                        align = titleOptions.align,
+                        onAlignChange = { titleAlignName = it.name }
+                    )
+                }
+
+                if (format == TierExportFormat.PNG) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    TierExportSection(
+                        icon = AppVectorIcons.FullscreenExpand,
+                        title = "Resolution",
+                        supporting = "The PNG's target width. Tall boards may scale down to fit memory."
+                    ) {
+                        TierExportQualityPicker(
+                            selected = quality,
+                            onSelect = { quality = it },
+                            estimate = sizeEstimate
+                        )
+                    }
                 }
 
                 // The preview stands last, directly above the actions: every
@@ -356,13 +415,23 @@ internal fun TierExportSheet(
                 // it draws the very plan the render will run. Checking it is
                 // the last thing before Save, not a sample buried between the
                 // style chips it was supposed to judge.
-                Spacer(modifier = Modifier.height(20.dp))
-                TierExportPreviewSection(
-                    plan = previewPlan,
-                    format = format,
-                    candidates = request.candidates,
-                    titleOptions = request.title
-                )
+                Spacer(modifier = Modifier.height(12.dp))
+                TierExportSection(
+                    icon = AppVectorIcons.Visibility,
+                    title = "Live preview",
+                    supporting = "Tap the preview or use Enlarge to inspect it; it draws " +
+                        "the same plan the PNG and SVG renderers use."
+                ) {
+                    TierExportPreviewSection(
+                        plan = previewPlan,
+                        format = format,
+                        candidates = request.candidates,
+                        titleOptions = request.title,
+                        estimate = sizeEstimate,
+                        expanded = previewExpanded,
+                        onToggleExpanded = { previewExpanded = !previewExpanded }
+                    )
+                }
             }
 
             TierExportError(session.error)
@@ -389,61 +458,78 @@ internal fun TierExportSheet(
     }
 }
 
-/** The sheet's opening: what it does, and how many titles the file will hold. */
-@Composable
-private fun TierExportIntro(titleCount: Int) {
-    Text(
-        text = "Export tier list",
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurface
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-        text = "Every tier and ranked poster in one file, not just what " +
-            "fits on screen. Filters and board title settings are kept.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(modifier = Modifier.height(12.dp))
-    Text(
-        text = "$titleCount ${if (titleCount == 1) "title" else "titles"}",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface
-    )
-}
-
 /**
  * The name written on this export, and the one promise it keeps.
  *
  * Renaming here must not read as renaming the list, so the caption says what it
- * does and the sheet keeps the value as its own.
+ * does and the sheet keeps the value as its own. The trailing clear keeps the
+ * field one tap from its fallback, and "Use list name" appears only when there
+ * is an edit to undo, so it does not sit there as a permanent second action.
  */
 @Composable
 private fun TierExportNameField(
     headingText: String,
+    listName: String,
     onHeadingTextChange: (String) -> Unit
 ) {
-    Spacer(modifier = Modifier.height(20.dp))
-    Text(
-        text = "Name on the image",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface
-    )
-    Spacer(modifier = Modifier.height(8.dp))
     OutlinedTextField(
         value = headingText,
         onValueChange = onHeadingTextChange,
         singleLine = true,
+        label = { Text("Name on the image") },
+        placeholder = { Text(listName) },
+        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
+        leadingIcon = {
+            Icon(
+                imageVector = AppVectorIcons.EditEntry,
+                contentDescription = null
+            )
+        },
+        trailingIcon = {
+            if (headingText.isNotEmpty()) {
+                IconButton(
+                    onClick = { onHeadingTextChange("") },
+                    modifier = Modifier.testTag("tier_export_name_clear")
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.Close,
+                        contentDescription = "Clear export name"
+                    )
+                }
+            }
+        },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("tier_export_name_field")
     )
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (headingText != listName) {
+            ExpressiveStateChip(
+                label = "Use list name",
+                selected = false,
+                onClick = { onHeadingTextChange(listName) },
+                role = Role.Button,
+                minTouchTargetHeight = 48.dp
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Text(
+            text = "${headingText.length} characters",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    Spacer(modifier = Modifier.height(4.dp))
     Text(
-        text = "Shown at the top of the image. Renaming here only " +
-            "changes this export - your saved list keeps its name.",
+        text = "Shown at the top of the image. Leave it blank to fall back to " +
+            "the list's own name.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -454,38 +540,101 @@ private fun TierExportNameField(
  *
  * The word for what the file is changes with the format, and the plan arrives
  * asynchronously (it is measured off the main thread), so both live here rather
- * than in the sheet's own body.
+ * than in the sheet's own body. The Enlarge toggle raises the height cap so a
+ * long board can be inspected without leaving the sheet; the plan itself is
+ * unchanged, so enlarging never invents geometry the export would not draw.
  */
 @Composable
 private fun TierExportPreviewSection(
     plan: TierExportPlan?,
     format: TierExportFormat,
     candidates: List<TierCandidate>,
-    titleOptions: TierExportTitleOptions
+    titleOptions: TierExportTitleOptions,
+    estimate: TierExportSize?,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit
 ) {
-    Text(
-        text = "Preview",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-        text = if (format == TierExportFormat.PNG) {
-            "Your board as it will export."
-        } else {
-            "Your board as it will export - same drawing, vector file."
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(modifier = Modifier.height(10.dp))
-    plan?.let {
-        TierExportActualPreview(
-            plan = it,
-            candidates = candidates,
-            titleOptions = titleOptions
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = when {
+                    format == TierExportFormat.SVG -> "SVG vector"
+                    estimate != null -> "PNG · ${estimate.width} x ${estimate.height} px"
+                    else -> "PNG image"
+                },
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (format == TierExportFormat.PNG) {
+                    "Your board as it will export."
+                } else {
+                    "Your board as it will export - same drawing, vector file."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        ExpressiveStateChip(
+            label = if (expanded) "Fit" else "Enlarge",
+            selected = expanded,
+            onClick = onToggleExpanded,
+            role = Role.Button,
+            minTouchTargetHeight = 48.dp
         )
+    }
+    Spacer(modifier = Modifier.height(10.dp))
+    val frameShape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(frameShape)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (expanded) "Fit preview" else "Enlarge preview",
+                onClick = onToggleExpanded
+            )
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(8.dp)
+            .testTag("tier_export_preview_toggle")
+    ) {
+        if (plan != null) {
+            TierExportActualPreview(
+                plan = plan,
+                candidates = candidates,
+                titleOptions = titleOptions,
+                modifier = Modifier.fillMaxWidth(),
+                maxHeight = if (expanded) {
+                    TIER_EXPORT_PREVIEW_HEIGHT_EXPANDED
+                } else {
+                    TIER_EXPORT_PREVIEW_HEIGHT_COLLAPSED
+                }
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (expanded) 240.dp else 150.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                ExpressiveContainedLoadingIndicator(
+                    modifier = Modifier.size(44.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Laying out your board...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
@@ -567,9 +716,9 @@ private fun tierExportBackgroundIndex(argb: Long?): Int =
  *
  * A filled tonal button rather than a text button, so the pair reads as one
  * decision with a clear first choice - the text button it replaces looked
- * disabled next to the full-width primary it sat under. Full width and the
- * same 48dp floor as everything else in the sheet; only the colours step
- * back.
+ * disabled next to the full-width primary it sat under. Full width, capsule
+ * shaped and the same 48dp floor as everything else in the sheet; only the
+ * colours step back.
  */
 @Composable
 private fun TierExportShareButton(
@@ -577,16 +726,22 @@ private fun TierExportShareButton(
     onClick: () -> Unit,
     enabled: Boolean
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
+        shape = ExpressiveShapes.pill,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         ),
+        interactionSource = interaction,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .bouncyPress(pressedScale = 0.97f, interactionSource = interaction)
             .testTag("tier_export_share_button")
     ) {
         Icon(
@@ -600,84 +755,4 @@ private fun TierExportShareButton(
             modifier = Modifier.padding(start = 8.dp)
         )
     }
-}
-
-/** The last failure, if there was one, in the sheet rather than in a snackbar. */
-@Composable
-private fun TierExportError(message: String?) {
-    if (message == null) return
-    Spacer(modifier = Modifier.height(10.dp))
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error
-    )
-}
-
-/**
- * The render's progress, while it is running.
- *
- * A determinate bar rather than the button's spinner: the renderer knows exactly
- * how many tiles it has drawn, and "42%" is an answer where an indeterminate bar
- * is only an apology. The bar is the same width as the buttons below it, so the
- * sheet does not jump sideways when it appears.
- */
-@Composable
-private fun TierExportProgress(progress: Float) {
-    Spacer(modifier = Modifier.height(14.dp))
-    Column(modifier = Modifier.testTag("tier_export_progress")) {
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "Rendering the image... ${(progress * 100).roundToInt()}%",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-/**
- * Why there is nothing to export - which depends on what the filters, the
- * library and the ranking each did.
- *
- * The cases are tried in the order that makes the previous one impossible:
- * nothing ranked; every placement filtered out; the library itself empty (the
- * shapes are still loading); otherwise the ranked titles are not in the library
- * any more - possibly some of them merely filtered out on top of that.
- */
-@Composable
-private fun TierExportEmptyHint(
-    ranked: Int,
-    visibleRanked: Int,
-    librarySize: Int
-) {
-    val scopeHidden = ranked > visibleRanked
-    val message = when {
-        ranked == 0 -> "Rank at least one title before exporting."
-        visibleRanked == 0 ->
-            "No ranked title is visible with the current filters. " +
-                "Clear one to include it in the image."
-        // The board keeps the slots for these placements - which is why the
-        // assignment is not empty - but an export has no poster to draw for
-        // them. With an empty library the titles have not arrived yet, and
-        // "rank a title" would be advice to redo work that is already done.
-        librarySize == 0 ->
-            "Your library has not loaded yet, so there are no posters to draw. " +
-                "The export will work once it does."
-        scopeHidden ->
-            "Some ranked titles are hidden by the current filters, and the rest " +
-                "are no longer in your library. Clear a filter to check."
-        else ->
-            "The ranked titles are no longer in your library, so there are no " +
-                "posters to draw. Rank a title you still have."
-    }
-    Spacer(modifier = Modifier.height(20.dp))
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
 }

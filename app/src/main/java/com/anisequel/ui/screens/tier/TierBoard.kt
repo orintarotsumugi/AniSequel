@@ -3,6 +3,7 @@ package com.anisequel.ui.screens.tier
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -357,7 +358,12 @@ private fun TierBoard(
     // is read through `rememberUpdatedState` for the same reason (a
     // `pointerInput(Unit)` block keeps the lambda from the composition that
     // installed it).
-    val pinchZoom = tierPinchZoom(zoom = zoom, onZoomChange = onZoomChange)
+    val pinchZoom = tierPinchZoom(
+        zoom = zoom,
+        onZoomChange = onZoomChange,
+        scrollState = scrollState,
+        viewport = viewport
+    )
 
     // The drag handler is *removed* rather than merely disabled while the board
     // is locked. Leaving a pointer input installed that ignores its drags still
@@ -432,7 +438,12 @@ private fun TierBoard(
  * [TierBoard] so the board's composition does not also hold the pointer loop.
  */
 @Composable
-private fun tierPinchZoom(zoom: Float, onZoomChange: (Float) -> Unit): Modifier {
+private fun tierPinchZoom(
+    zoom: Float,
+    onZoomChange: (Float) -> Unit,
+    scrollState: ScrollState,
+    viewport: TierBoardViewport
+): Modifier {
     val liveZoom by rememberUpdatedState(zoom)
     val applyZoom by rememberUpdatedState(onZoomChange)
     return Modifier.pointerInput(Unit) {
@@ -450,8 +461,23 @@ private fun tierPinchZoom(zoom: Float, onZoomChange: (Float) -> Unit): Modifier 
                 if (pressed >= 2) {
                     val factor = event.calculateZoom()
                     if (!factor.isNaN() && factor != 1f) {
-                        gestureZoom = clampTierZoom(gestureZoom * factor)
-                        applyZoom(gestureZoom)
+                        val oldZoom = gestureZoom
+                        val newZoom = clampTierZoom(oldZoom * factor)
+                        // The pinch centroid, not the board's top: zooming around
+                        // the top made the board jump away from the fingers. The
+                        // viewport's top is where the centroid sits in window
+                        // coordinates, which is what the anchor helper expects.
+                        val focalY = viewport.boardTop +
+                            event.calculateCentroid(useCurrent = true).y
+                        applyZoom(newZoom)
+                        val scrollDelta = tierZoomAnchorScrollDelta(
+                            focalY = focalY,
+                            boardTop = viewport.boardTop,
+                            oldZoom = oldZoom,
+                            newZoom = newZoom
+                        )
+                        if (scrollDelta != 0f) scrollState.dispatchRawDelta(scrollDelta)
+                        gestureZoom = newZoom
                         zooming = true
                     }
                     event.changes.forEach { if (it.pressed) it.consume() }

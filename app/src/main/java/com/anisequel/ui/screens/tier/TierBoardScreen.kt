@@ -162,6 +162,28 @@ internal fun TierBoardScreen(
         onZoomChange = onZoomChange
     )
 
+    // Button and reset changes keep the viewport centre over the same board point,
+    // the same way a pinch keeps the fingers' centroid fixed. Pinch anchors itself
+    // in the board's pointer handler, so the board's callback stays a plain set and
+    // does not get the adjustment twice.
+    val applyAnchoredZoom: (Float) -> Unit = remember(zoom, scrollState, viewport) {
+        { target ->
+            val oldZoom = zoom.value
+            val newZoom = clampTierZoom(target)
+            if (newZoom != oldZoom) {
+                val focalY = viewport.viewportTop + viewport.viewportHeight / 2f
+                val delta = tierZoomAnchorScrollDelta(
+                    focalY = focalY,
+                    boardTop = viewport.boardTop,
+                    oldZoom = oldZoom,
+                    newZoom = newZoom
+                )
+                zoom.set(newZoom)
+                if (delta != 0f) scrollState.dispatchRawDelta(delta)
+            }
+        }
+    }
+
     // Whether the board is in view-only mode. Remembered across rotation, but
     // never written to the store: it exists for the length of one look at the
     // board, not as a display preference, and persisting it would silently leave
@@ -549,9 +571,9 @@ internal fun TierBoardScreen(
                     zoom = zoom,
                     locked = boardLocked,
                     onToggleLock = { setLocked(!boardLocked) },
-                    onZoomOut = { zoom.set(zoom.value - TIER_ZOOM_STEP) },
-                    onZoomIn = { zoom.set(zoom.value + TIER_ZOOM_STEP) },
-                    onResetZoom = { zoom.set(1f) }
+                    onZoomOut = { applyAnchoredZoom(zoom.value - TIER_ZOOM_STEP) },
+                    onZoomIn = { applyAnchoredZoom(zoom.value + TIER_ZOOM_STEP) },
+                    onResetZoom = { applyAnchoredZoom(1f) }
                 )
             }
 
@@ -656,7 +678,7 @@ internal fun TierBoardScreen(
             onDisplayChange = onDisplayChange,
             // Through the local value the stepper writes, so reset cannot lose a
             // race with the debounced write of the zoom it replaced.
-            onResetZoom = { zoom.set(1f) },
+            onResetZoom = { applyAnchoredZoom(1f) },
             onClearPlacements = onClearPlacements
         )
     )
