@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anisequel.domain.tier.TierCandidate
@@ -71,18 +73,29 @@ private const val PREVIEW_TILES_PER_ROW = 5
 /** The gutter the plan lays rows out with (`planTierExport`'s labelGutter). */
 private const val PREVIEW_LABEL_GUTTER = 84f
 
+/** Corner radius of the rounded preview frame, in dp. */
+private val expressiveFrameCorner = 20.dp
+
 /** The tallest the miniature may grow, in dp, before it scales down instead. */
 private val PREVIEW_MAX_HEIGHT = 340.dp
+
+/** The taller cap used when the reader taps to enlarge the preview. */
+internal val TIER_EXPORT_PREVIEW_HEIGHT_COLLAPSED = PREVIEW_MAX_HEIGHT
+internal val TIER_EXPORT_PREVIEW_HEIGHT_EXPANDED = 640.dp
 
 @Composable
 internal fun TierExportActualPreview(
     plan: TierExportPlan,
     candidates: List<TierCandidate>,
     titleOptions: TierExportTitleOptions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxHeight: Dp = PREVIEW_MAX_HEIGHT
 ) {
     val layout = plan.layout
     val palette = plan.palette
+    // BoxWithConstraintsScope also exposes a `maxHeight`; capture the caller's
+    // cap before entering the scope so the scaling reads the intended value.
+    val heightCap = maxHeight
     val candidateById = remember(candidates) { candidates.associateBy { it.mediaId } }
     val knownTierIds = remember(plan.tiers) { plan.tiers.mapTo(HashSet()) { it.id } }
     // Group tiles by the row they were laid into once, rather than scanning every
@@ -98,10 +111,13 @@ internal fun TierExportActualPreview(
         grouped.mapValues { (_, items) -> items.sortedBy { it.x } }
     }
 
+    val frameShape = RoundedCornerShape(expressiveFrameCorner)
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
+            .clip(frameShape)
             .background(tierRowColor(palette.background))
+            .padding(10.dp)
             .testTag("tier_export_preview")
     ) {
         // One uniform scale for the whole board (never a squash): the width
@@ -109,7 +125,7 @@ internal fun TierExportActualPreview(
         // swallow the sheet, in which case the height cap decides instead.
         val unit = minOf(
             maxWidth.value / layout.width,
-            PREVIEW_MAX_HEIGHT.value / layout.height
+            heightCap.value / layout.height
         )
         val boardWidth = (layout.width * unit).dp
         val boardHeight = (layout.height * unit).dp
@@ -117,10 +133,15 @@ internal fun TierExportActualPreview(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .size(width = boardWidth, height = boardHeight)
+                .shadow(
+                    elevation = 6.dp,
+                    shape = RoundedCornerShape(10.dp),
+                    clip = false
+                )
                 .clip(RoundedCornerShape(10.dp))
                 .border(
                     1.dp,
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
                     RoundedCornerShape(10.dp)
                 )
                 .background(tierRowColor(palette.background))

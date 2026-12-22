@@ -177,9 +177,9 @@ fun TierListScreen(
                     }
                     viewModel.openList(listId)
                 },
-                onCreate = { mediaType ->
+                onCreate = { mediaType, scope ->
                     section = mediaType
-                    viewModel.createList(mediaType)
+                    viewModel.createList(mediaType, scope)
                 },
                 onRename = viewModel::renameList,
                 onDelete = viewModel::deleteList,

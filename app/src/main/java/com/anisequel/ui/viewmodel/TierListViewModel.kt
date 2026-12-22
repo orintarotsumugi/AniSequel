@@ -15,6 +15,7 @@ import com.anisequel.domain.tier.TierDisplay
 import com.anisequel.domain.tier.TierFilter
 import com.anisequel.domain.tier.TierListDocument
 import com.anisequel.domain.tier.TierMediaType
+import com.anisequel.domain.tier.TierNewListScope
 import com.anisequel.domain.tier.TierUndoEntry
 import com.anisequel.domain.tier.TierUndoStack
 import com.anisequel.domain.tier.defaultTierListName
@@ -272,13 +273,22 @@ class TierListViewModel(
      * change its type afterwards: the pool it ranks is what the ranking is of, and
      * an anime board relabelled as manga would keep placements for ids that mean
      * different titles in the other namespace.
+     *
+     * [scope] is the answer from the new-list dialog: it replaces the open board's
+     * filter with a fresh one for [mediaType], so a leftover search or genre chip
+     * from another list cannot make the new board look empty. Null keeps the old
+     * carry-over behaviour for callers that do not ask the question.
      */
-    fun createList(mediaType: TierMediaType = TierMediaType.ANIME) {
+    fun createList(
+        mediaType: TierMediaType = TierMediaType.ANIME,
+        scope: TierNewListScope? = null
+    ) {
         viewModelScope.launch {
             val name = defaultTierListName(library.value.documents.map { it.name })
             val id = preferences.createEmpty(name, mediaType = mediaType)
             _openedId.value = id
-            _filter.value = _filter.value.forMediaType(mediaType)
+            _filter.value = scope?.initialFilter(mediaType)
+                ?: _filter.value.forMediaType(mediaType)
             undoStack.clear()
             _undoLabel.value = null
             redoStack.clear()

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,30 +14,42 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anisequel.domain.tier.TierExportBackgrounds
 import com.anisequel.domain.tier.TierExportRowPreset
 import com.anisequel.domain.tier.TierExportTheme
 import com.anisequel.domain.tier.tierLabelInk
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.components.expressive.rememberStateColor
 
 /**
  * The export sheet's pickers: PNG or SVG, the paper theme and background, the
@@ -50,6 +63,11 @@ import com.anisequel.ui.components.expressive.ExpressiveStateChip
  * pickers are a different reason to change: how a choice is offered, against
  * when and where the file is written. The two meet only at
  * `TierExportStyleOptions`, the title options and the format enum.
+ *
+ * The pickers use expressive card and capsule choices rather than plain chips:
+ * a theme card carries its own paper, ink and row stripes so choosing a look
+ * does not require tapping through all of them to compare, and every control
+ * springs its colour and press scale through the shared tokens.
  */
 
 /** The file the export is written as: a rasterised PNG, or the vector document. */
@@ -58,7 +76,7 @@ enum class TierExportFormat {
 }
 
 /**
- * The format chips, with what each format is for under them.
+ * The format cards, with what each format is for under them.
  *
  * PNG is the picture to post; SVG is the document to keep - text stays text, the
  * file is sharp at any size, and the posters are embedded rather than linked, so
@@ -66,34 +84,96 @@ enum class TierExportFormat {
  * means something to the raster, which is why the quality picker leaves the
  * sheet when SVG is picked.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TierExportFormatPicker(
     selected: TierExportFormat,
     onSelect: (TierExportFormat) -> Unit
 ) {
-    Text(
-        text = "Format",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         TierExportFormat.entries.forEach { option ->
-            ExpressiveStateChip(
-                label = option.name,
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                modifier = Modifier.testTag("tier_export_format_${option.name.lowercase()}"),
-                minTouchTargetHeight = 48.dp
+            val isSelected = option == selected
+            val interaction = remember { MutableInteractionSource() }
+            val container = rememberStateColor(
+                active = isSelected,
+                whenInactive = MaterialTheme.colorScheme.surfaceContainerHigh,
+                whenActive = MaterialTheme.colorScheme.secondaryContainer,
+                animationSpec = ExpressiveMotion.FastEffects,
+                label = "tier_export_format_bg_${option.name}"
             )
+            val content = rememberStateColor(
+                active = isSelected,
+                whenInactive = MaterialTheme.colorScheme.onSurfaceVariant,
+                whenActive = MaterialTheme.colorScheme.onSecondaryContainer,
+                animationSpec = ExpressiveMotion.FastEffects,
+                label = "tier_export_format_fg_${option.name}"
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .bouncyPress(pressedScale = 0.96f, interactionSource = interaction)
+                    .heightIn(min = 64.dp)
+                    .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
+                    .background(container)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(option) }
+                    )
+                    .semantics {
+                        this.selected = isSelected
+                        this.role = Role.RadioButton
+                    }
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("tier_export_format_${option.name.lowercase()}"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (option == TierExportFormat.PNG) {
+                        AppVectorIcons.Export
+                    } else {
+                        AppVectorIcons.TextCode
+                    },
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = option.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = content
+                    )
+                    Text(
+                        text = if (option == TierExportFormat.PNG) {
+                            "Raster image"
+                        } else {
+                            "Vector file"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = content.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (isSelected) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = AppVectorIcons.CheckCircle,
+                        contentDescription = null,
+                        tint = content,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(10.dp))
     Text(
         text = if (selected == TierExportFormat.PNG) {
             "A PNG image for sharing anywhere."
@@ -111,12 +191,10 @@ internal fun TierExportFormatPicker(
  *
  * The preview of all three lives in the sheet itself
  * (`TierExportActualPreview`), drawn from the same plan the exporters run -
- * these chips only choose, they do not illustrate. The miniature used to sit
- * here between the theme chips and the backgrounds, sampled from three empty
- * tiles per row: it answered "what paper is this" while the reader was
- * trying to judge the paper against their actual covers.
+ * these controls only choose. The theme row is horizontally scrollable with a
+ * miniature of each paper, because ten visible swatches do not fit a phone
+ * column and a wrapped grid would bury the controls below it.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TierExportStylePicker(
     style: TierExportStyleOptions,
@@ -124,40 +202,30 @@ internal fun TierExportStylePicker(
     onBackgroundChange: (Long?) -> Unit,
     onRowPresetChange: (TierExportRowPreset) -> Unit
 ) {
-    Text(
-        text = "Style",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-        text = "The export's paper and row colours. The board itself is untouched.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(modifier = Modifier.height(10.dp))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    val themeSampleRows = remember(style.rowPreset) {
+        style.rowPreset.colors.take(3).ifEmpty {
+            TierExportRowPreset.CLASSIC.colors.take(3)
+        }
+    }
+    TierExportSubheading(text = "Paper theme")
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         TierExportTheme.entries.forEach { option ->
-            ExpressiveStateChip(
-                label = option.displayName,
+            TierExportThemeCard(
+                theme = option,
                 selected = option == style.theme,
+                sampleRowColors = themeSampleRows,
                 onClick = { onThemeChange(option) },
-                modifier = Modifier.testTag("tier_export_theme_${option.name.lowercase()}"),
-                minTouchTargetHeight = 48.dp
+                modifier = Modifier.testTag("tier_export_theme_${option.name.lowercase()}")
             )
         }
     }
 
-    Spacer(modifier = Modifier.height(14.dp))
-    Text(
-        text = "Background",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+    Spacer(modifier = Modifier.height(16.dp))
+    TierExportSubheading(text = "Custom background")
     Spacer(modifier = Modifier.height(8.dp))
     TierExportBackgroundSwatches(
         themeBackground = style.theme.palette.background,
@@ -175,26 +243,240 @@ internal fun TierExportStylePicker(
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    Spacer(modifier = Modifier.height(14.dp))
-    Text(
-        text = "Tier colours",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+    Spacer(modifier = Modifier.height(16.dp))
+    TierExportSubheading(text = "Tier colours")
     Spacer(modifier = Modifier.height(8.dp))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         TierExportRowPreset.entries.forEach { option ->
-            ExpressiveStateChip(
-                label = option.displayName,
+            TierExportRowPresetCard(
+                preset = option,
                 selected = option == style.rowPreset,
                 onClick = { onRowPresetChange(option) },
-                modifier = Modifier.testTag("tier_export_rows_${option.name.lowercase()}"),
-                minTouchTargetHeight = 48.dp
+                modifier = Modifier.testTag("tier_export_rows_${option.name.lowercase()}")
             )
         }
+    }
+}
+
+@Composable
+private fun TierExportSubheading(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+}
+
+/**
+ * A theme card: the paper, a heading sample and three row stripes in one
+ * miniature, with the name and tagline underneath.
+ *
+ * The miniature deliberately uses the chosen row preset instead of a fixed
+ * sample so the theme and the tier colours can be judged together. It does not
+ * draw the reader's covers - that is the preview's job below, from the real
+ * export plan - so this remains a style choice rather than a sample board.
+ */
+@Composable
+private fun TierExportThemeCard(
+    theme: TierExportTheme,
+    selected: Boolean,
+    sampleRowColors: List<Long>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val container = rememberStateColor(
+        active = selected,
+        whenInactive = MaterialTheme.colorScheme.surfaceContainerHigh,
+        whenActive = MaterialTheme.colorScheme.secondaryContainer,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "tier_export_theme_bg_${theme.name}"
+    )
+    val shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
+    val palette = theme.palette
+    Column(
+        modifier = modifier
+            .width(158.dp)
+            .bouncyPress(pressedScale = 0.96f, interactionSource = interaction)
+            .clip(shape)
+            .background(container)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .semantics {
+                this.selected = selected
+                this.role = Role.RadioButton
+            }
+            .padding(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(76.dp)
+                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
+                .background(tierRowColor(palette.background))
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        tierRowColor(palette.headingText).copy(alpha = 0.18f)
+                    },
+                    shape = RoundedCornerShape(ExpressiveShapes.MediumCorner)
+                )
+                .padding(9.dp)
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Aa",
+                        color = tierRowColor(palette.headingText),
+                        fontSize = 16.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (selected) {
+                        Icon(
+                            imageVector = AppVectorIcons.CheckCircle,
+                            contentDescription = null,
+                            tint = tierRowColor(palette.headingText),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(7.dp))
+                sampleRowColors.take(3).forEachIndexed { index, color ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (index == 0) 0.dp else 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 16.dp, height = 8.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(tierRowColor(color))
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(tierRowColor(palette.tileFill))
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = theme.displayName,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        Text(
+            text = theme.tagline,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 1.dp, bottom = 2.dp)
+        )
+    }
+}
+
+/**
+ * A row-colour preset card: up to five colour bars, a name, and the same
+ * selected ring the theme cards use. [TierExportRowPreset.YOURS] still shows a
+ * classic sample so the empty identity preset reads as "keep my rows" rather
+ * than an empty card.
+ */
+@Composable
+private fun TierExportRowPresetCard(
+    preset: TierExportRowPreset,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val container = rememberStateColor(
+        active = selected,
+        whenInactive = MaterialTheme.colorScheme.surfaceContainerHigh,
+        whenActive = MaterialTheme.colorScheme.secondaryContainer,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "tier_export_rows_bg_${preset.name}"
+    )
+    val shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
+    val colors = preset.colors.take(5).ifEmpty {
+        TierExportRowPreset.CLASSIC.colors.take(5)
+    }
+    Column(
+        modifier = modifier
+            .width(122.dp)
+            .bouncyPress(pressedScale = 0.96f, interactionSource = interaction)
+            .clip(shape)
+            .background(container)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .semantics {
+                this.selected = selected
+                this.role = Role.RadioButton
+            }
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    Color.Transparent
+                },
+                shape = shape
+            )
+            .padding(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            colors.forEach { color ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+                        .background(tierRowColor(color))
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = preset.displayName,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -207,7 +489,7 @@ internal fun TierExportStylePicker(
  * selected state - a bare clickable circle
  * gave a screen reader nothing to hold and a thumb less than the 48dp every
  * other chip in this sheet promises. The row scrolls sideways rather than
- * wrapping because eleven circles do not fit a phone column, and a wrapped
+ * wrapping because the swatches do not fit a phone column, and a wrapped
  * grid would read as three rows of decoration.
  */
 @Composable
@@ -247,23 +529,30 @@ internal fun TierExportSwatch(
     modifier: Modifier = Modifier,
     label: String = "Background colour"
 ) {
+    val interaction = remember { MutableInteractionSource() }
     val ring = if (isSelected) {
         Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
     } else {
         Modifier.border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape)
     }
     // The 40dp circle inside a 48dp target: the drawing keeps the size it
-    // always had, the thumb gets the sheet's 48dp promise, and the ripple is
-    // clipped to the target's circle rather than the drawing's.
+    // always had, the thumb gets the sheet's 48dp promise, and the spring
+    // press is clipped to the target's circle rather than the drawing's.
     Box(
         modifier = modifier
             .size(48.dp)
+            .bouncyPress(pressedScale = 0.92f, interactionSource = interaction)
             .clip(CircleShape)
             .semantics {
                 selected = isSelected
                 contentDescription = label
             }
-            .clickable(role = Role.RadioButton, onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -294,7 +583,6 @@ internal fun TierExportSwatch(
  * the reader's own name at exactly these settings, in the export's own paper,
  * which is the sample the old surface was approximating with a grey card.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TierExportTitlePicker(
     showTitle: Boolean,
@@ -315,13 +603,13 @@ internal fun TierExportTitlePicker(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Title",
-                style = MaterialTheme.typography.labelLarge,
+                text = "Show heading",
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "The list's name at the top of the image.",
+                text = "The name and title count at the top of the image.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -392,14 +680,73 @@ private fun <T> TierExportTitleOptionChips(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         options.forEach { option ->
-            ExpressiveStateChip(
+            TierExportChoiceChip(
                 label = label(option),
                 selected = option == selected,
                 onClick = { onSelect(option) },
-                modifier = Modifier.testTag(testTag(option)),
-                minTouchTargetHeight = 48.dp
+                modifier = Modifier.testTag(testTag(option))
             )
         }
+    }
+}
+
+/**
+ * A capsule choice with the shared spring feedback and radio semantics.
+ *
+ * The picker deliberately does not use the app's general `ExpressiveStateChip`
+ * here: that component applies its own test tag after the caller's modifier, and
+ * the export controls are addressed by their own tags in tests and by the
+ * accessibility surface. Keeping the local chip also lets the picker grow
+ * without changing a component shared with every filter sheet.
+ */
+@Composable
+private fun TierExportChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val container = rememberStateColor(
+        active = selected,
+        whenInactive = MaterialTheme.colorScheme.surfaceContainerHigh,
+        whenActive = MaterialTheme.colorScheme.secondaryContainer,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "tier_export_choice_bg_$label"
+    )
+    val content = rememberStateColor(
+        active = selected,
+        whenInactive = MaterialTheme.colorScheme.onSurfaceVariant,
+        whenActive = MaterialTheme.colorScheme.onSecondaryContainer,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "tier_export_choice_fg_$label"
+    )
+    Box(
+        modifier = modifier
+            .bouncyPress(pressedScale = 0.95f, interactionSource = interaction)
+            .heightIn(min = 48.dp)
+            .clip(ExpressiveShapes.pill)
+            .background(container)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .semantics {
+                this.selected = selected
+                this.role = Role.RadioButton
+            }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = content,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }
 
@@ -436,24 +783,16 @@ internal fun TierExportQualityPicker(
     onSelect: (TierExportQuality) -> Unit,
     estimate: TierExportSize?
 ) {
-    Text(
-        text = "Resolution",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface
-    )
-    Spacer(modifier = Modifier.height(8.dp))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         TierExportQuality.entries.forEach { option ->
-            ExpressiveStateChip(
+            TierExportChoiceChip(
                 label = option.label,
                 selected = option == selected,
                 onClick = { onSelect(option) },
-                modifier = Modifier.testTag("tier_export_quality_${option.width}"),
-                minTouchTargetHeight = 48.dp
+                modifier = Modifier.testTag("tier_export_quality_${option.width}")
             )
         }
     }

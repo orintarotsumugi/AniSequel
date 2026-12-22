@@ -117,7 +117,7 @@ class NotificationLaunchPayloadTest {
             activity.contains("?.takeIf { it.isNotBlank() }\n            ?: return")
         )
         assertTrue(activity.contains("pendingNotificationRoute = route"))
-        assertTrue(activity.contains("route?.let { intent?.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS) }"))
+        assertTrue(activity.contains("route?.let { intent.getIntArrayExtra(SystemNotifications.EXTRA_NOTIFICATION_IDS) }"))
         assertTrue(
             "a new intent latches widget/inbox flags instead of replacing the pending request",
             activity.contains(

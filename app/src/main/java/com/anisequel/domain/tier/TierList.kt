@@ -192,6 +192,39 @@ private fun buildSearchKey(title: String, alternatives: List<String>): String =
 data class TierAssignment(
     val tierIdByMediaId: Map<Int, String> = emptyMap()
 ) {
+    /**
+     * Equality includes iteration order, unlike `Map.equals`.
+     *
+     * Order *is* the row order (see [withPlacement]), but `Map.equals` ignores it:
+     * a same-row reorder produces a different map that compares equal to the one it
+     * replaced. The preference store's `changed == current` and the ViewModel's
+     * edit guard then treated the reorder as a no-op, so it was never written and
+     * never entered undo history.
+     */
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TierAssignment) return false
+        val mine = tierIdByMediaId
+        val theirs = other.tierIdByMediaId
+        if (mine.size != theirs.size) return false
+        val mineEntries = mine.entries.iterator()
+        val theirEntries = theirs.entries.iterator()
+        while (mineEntries.hasNext()) {
+            val left = mineEntries.next()
+            val right = theirEntries.next()
+            if (left.key != right.key || left.value != right.value) return false
+        }
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = 1
+        for (entry in tierIdByMediaId.entries) {
+            result = 31 * result + entry.hashCode()
+        }
+        return result
+    }
+
     fun tierOf(mediaId: Int): String? = tierIdByMediaId[mediaId]
 
     /** The ids filed under [tierId], in insertion order so a drag cannot reshuffle a row. */
