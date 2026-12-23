@@ -456,6 +456,125 @@ class UserOverviewLoadOrderTest {
         }
 
     /**
+     * A second pull while `load()` still owns the list fetch must keep the list.
+     *
+     * The first pull replaces the tab's fetch with a `listDeferred` child of
+     * `loadJob` and clears `listJob` because cancelling `loadJob` already owns
+     * that future. The next pull used to look only at `listJob`, conclude no
+     * fetch was running, and skip the list entirely - leaving `isLibraryLoading`
+     * true forever over an empty grid.
+     */
+    @Test
+    fun `a second pull during a load owned list fetch keeps the list`() =
+        runTest(testDispatcher) {
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            val thirdGate = CompletableDeferred<Unit>()
+            val repository = GatedListRepository(
+                listGate = null,
+                listGates = listOf(firstGate, secondGate, thirdGate)
+            )
+            val viewModel = UserOverviewViewModel(
+                repository,
+                userId = 1,
+                isOwnProfile = false
+            )
+            advanceUntilIdle()
+
+            viewModel.loadAnimeLibrary()
+            advanceUntilIdle()
+            assertEquals(1, repository.listCalls)
+
+            // First pull: the tab fetch is superseded and load owns the new one.
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertEquals(2, repository.listCalls)
+
+            // Second pull lands while that load-owned deferred is still running.
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertEquals(
+                "the second pull must re-issue the list it superseded",
+                3,
+                repository.listCalls
+            )
+
+            thirdGate.complete(Unit)
+            advanceUntilIdle()
+            val settled = viewModel.uiState.value as UserOverviewUiState.Success
+            assertFalse(
+                "a list nobody is fetching any more must not read as still counting",
+                settled.isLibraryLoading
+            )
+            assertEquals(11, settled.libraryAnime.single().media.id)
+
+            firstGate.complete(Unit)
+            secondGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                11,
+                (viewModel.uiState.value as UserOverviewUiState.Success)
+                    .libraryAnime.single().media.id
+            )
+        }
+
+    /**
+     * Opening the Library tab must not spend a second download for a list
+     * `load()` is already fetching.
+     *
+     * After a failed lazy fetch the pull retry starts a `listDeferred` child of
+     * `loadJob` with `listJob` null. The tab's `LaunchedEffect` calls
+     * `loadAnimeLibrary()` again; checking only `listJob` made that launch
+     * another chunked download beside the one already in flight.
+     */
+    @Test
+    fun `opening the Library tab does not duplicate a list fetch load already owns`() =
+        runTest(testDispatcher) {
+            val failedGate = CompletableDeferred<Unit>().apply { complete(Unit) }
+            val retryGate = CompletableDeferred<Unit>()
+            val repository = GatedListRepository(
+                listGate = null,
+                listGates = listOf(failedGate, retryGate),
+                listFails = true
+            )
+            val viewModel = UserOverviewViewModel(
+                repository,
+                userId = 1,
+                isOwnProfile = false
+            )
+            advanceUntilIdle()
+
+            viewModel.loadAnimeLibrary()
+            advanceUntilIdle()
+            assertEquals(1, repository.listCalls)
+            assertNotNull(
+                "the failed fetch must be on screen for the pull to retry it",
+                (viewModel.uiState.value as UserOverviewUiState.Success).libraryError
+            )
+
+            repository.listFails = false
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertEquals(2, repository.listCalls)
+
+            // The Library tab composes and asks for the list again.
+            viewModel.loadAnimeLibrary()
+            advanceUntilIdle()
+            assertEquals(
+                "the in-flight load-owned fetch already answers this request",
+                2,
+                repository.listCalls
+            )
+
+            retryGate.complete(Unit)
+            advanceUntilIdle()
+            val settled = viewModel.uiState.value as UserOverviewUiState.Success
+            assertFalse(settled.isLibraryLoading)
+            assertNull(settled.libraryError)
+            assertEquals(11, settled.libraryAnime.single().media.id)
+        }
+
+    /**
      * A failed manga fetch must be distinguishable from an empty manga list.
      *
      * `loadMangaLibrary` used to `onFailure = { }`, which left `mangaLibrary`
