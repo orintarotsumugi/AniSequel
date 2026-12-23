@@ -21,6 +21,7 @@ import com.anisequel.domain.usecase.profileIdentityFromRoute
 import com.anisequel.domain.usecase.shouldFetchProfileList
 import com.anisequel.ui.components.novamarkdown.novaDisplayDocument
 import com.anisequel.ui.components.novamarkdown.novaMediaCoverKeysIn
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -783,10 +784,7 @@ class UserOverviewViewModel(
                 // cannot be shown either way, and the list query is the
                 // expensive half of the pair.
                 listDeferred?.cancel()
-                if (activeListFetchGeneration == listFetchGeneration) {
-                    activeListFetchGeneration = null
-                    activeListFetchVersion = -1L
-                }
+                clearActiveListFetch(listFetchGeneration)
                 settleFailedOverview(error, listWasRequested = listDeferred != null)
                 return@launch
             }
@@ -802,10 +800,7 @@ class UserOverviewViewModel(
             // their list whatever their privacy setting says.
             if (!isOwnProfile && overview.isPrivateProfile) {
                 listDeferred?.cancel()
-                if (activeListFetchGeneration == listFetchGeneration) {
-                    activeListFetchGeneration = null
-                    activeListFetchVersion = -1L
-                }
+                clearActiveListFetch(listFetchGeneration)
                 loadedOverview = null
                 loadedList = null
                 _uiState.value = UserOverviewUiState.Error(
@@ -851,32 +846,13 @@ class UserOverviewViewModel(
             // "Nothing in this list yet" over an account with nine hundred entries,
             // with every chip reading (0) and no way to try again.
             val listResult = listDeferred?.await()
-            if (activeListFetchGeneration == listFetchGeneration) {
-                activeListFetchGeneration = null
-                activeListFetchVersion = -1L
-            }
+            clearActiveListFetch(listFetchGeneration)
             // A fetch that began before another fetch superseded it, or before a
             // write bumped the mutation version, must not publish its stale list
             // over the fresh page. The repository refuses the stale cache write
             // but still returns the collection as a success, so the guard has to
             // live here as well.
-            val superseded = listDeferred != null && listFetchGeneration != listGeneration
-            if (superseded) return@launch
-            val staleMutation = listDeferred != null &&
-                aniListRepository.listMutationVersion.value != listFetchVersion
-            if (staleMutation) {
-                // Ask again at the version the repository is now on - unless a
-                // fetch already started for that version is active, in which case
-                // it owns the publication.
-                val freshFetchActive = activeListFetchGeneration != null &&
-                    activeListFetchVersion == aniListRepository.listMutationVersion.value
-                if (!freshFetchActive) {
-                    launchAnimeListFetch(
-                        forceRefresh = false,
-                        overview = loadedOverview ?: overview,
-                        showLoading = loadedList == null
-                    )
-                }
+            if (isStaleListResult(listDeferred, listFetchGeneration, listFetchVersion, overview)) {
                 return@launch
             }
 
@@ -899,6 +875,43 @@ class UserOverviewViewModel(
                 isCached = usedSavedList
             )
         }
+    }
+
+    private fun clearActiveListFetch(generation: Long) {
+        if (activeListFetchGeneration == generation) {
+            activeListFetchGeneration = null
+            activeListFetchVersion = -1L
+        }
+    }
+
+    /**
+     * Returns true when [listDeferred]'s answer must not be published.
+     *
+     * A fetch superseded by another fetch is simply discarded. A fetch whose
+     * mutation version is older than the repository's asks again at the current
+     * version unless a fetch for that version is already active and owns the
+     * publication.
+     */
+    private fun isStaleListResult(
+        listDeferred: Deferred<Result<MediaListCollection>>?,
+        listFetchGeneration: Long,
+        listFetchVersion: Long,
+        overview: UserOverview
+    ): Boolean {
+        if (listDeferred == null) return false
+        if (listFetchGeneration != listGeneration) return true
+        val currentVersion = aniListRepository.listMutationVersion.value
+        if (currentVersion == listFetchVersion) return false
+        val freshFetchActive = activeListFetchGeneration != null &&
+            activeListFetchVersion == currentVersion
+        if (!freshFetchActive) {
+            launchAnimeListFetch(
+                forceRefresh = false,
+                overview = loadedOverview ?: overview,
+                showLoading = loadedList == null
+            )
+        }
+        return true
     }
 
     /**
