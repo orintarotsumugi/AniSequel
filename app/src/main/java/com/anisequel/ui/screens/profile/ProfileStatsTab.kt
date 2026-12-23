@@ -1,3 +1,20 @@
+/*
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-23: adapted the Type (Anime/Manga) and View (Count/Hours-
+ * or-Chapters/Mean Score) filters, the Overview/Genres/Tags/Years/People section
+ * grouping and the Length, Start Year, Voice Actors, Staff and Studios cards from
+ * `profile/StatsFragment.kt` and `profile/StatCharts.kt`. Reimplemented with
+ * AniSequel's Material 3 cards and kept the existing chart cards, formatters,
+ * test tags and semantics; no upstream Compose code was copied.
+ */
+
 package com.anisequel.ui.screens.profile
 
 import androidx.compose.foundation.background
@@ -31,10 +48,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.usecase.BucketTally
 import com.anisequel.domain.usecase.ListEntryInsights
-import com.anisequel.domain.usecase.ListInsights
+import com.anisequel.domain.usecase.ProfileMediaStats
 import com.anisequel.domain.usecase.SegmentTally
-import com.anisequel.ui.theme.AniSequelTheme
+import com.anisequel.domain.usecase.StatsMediaType
+import com.anisequel.domain.usecase.StatsMetric
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.viewmodel.UserOverviewUiState
 import kotlin.math.roundToInt
 
@@ -43,12 +62,13 @@ import kotlin.math.roundToInt
  *
  * ## Two sources, one screen
  *
- * Status, format, score, genre and tag come from AniList's aggregate `User.stats`
- * block. Country, release year, watch year and episode bands do not exist there -
- * AniList publishes no aggregate for any of them - so they are tallied from the
- * media list the app already downloaded. Both halves are on one screen on purpose:
- * a person looking at "how much anime is Japanese" wants the answer next to "what
- * fraction is completed", not three tabs apart.
+ * The expanded `statistics` block answers the anime and manga distributions
+ * Dantotsu's Stats screen charts (statuses, scores, formats, lengths, years,
+ * countries, genres, tags, people and studios) together with Count, Time and
+ * Mean Score for every row. Country/watch year/episode bands still fall back to
+ * the media list where AniList has no matching row, and older cached payloads
+ * fall back to the previous aggregate/entry insights via
+ * `BuildProfileStatsUseCase`. The Type and View chips apply to every chart.
  *
  * ## Why the counts here and on the dashboard cannot disagree
  *
@@ -57,6 +77,11 @@ import kotlin.math.roundToInt
  * AniList's 11,000-entry cap on `MediaListCollection`, and the cap is the only
  * case where they do not - so the header card says "from AniList" rather than
  * presenting both as the same number.
+ *
+ * Adapted from Dantotsu's Stats screen (`profile/StatsFragment.kt` and
+ * `profile/StatCharts.kt`): the Anime/Manga and Count/Time/Mean Score controls,
+ * Sections, and additional statistic cards. Existing AniSequel cards and chart
+ * semantics are preserved. See THIRD_PARTY_NOTICES.md.
  */
 @Composable
 fun ProfileStatsTab(
@@ -83,6 +108,10 @@ fun ProfileStatsTab(
      * the tab with the most to lose from it was the one not asking.
      */
     libraryError: String? = null,
+    mediaType: StatsMediaType = StatsMediaType.ANIME,
+    onSelectMediaType: (StatsMediaType) -> Unit = {},
+    metric: StatsMetric = StatsMetric.COUNT,
+    onSelectMetric: (StatsMetric) -> Unit = {},
     modifier: Modifier = Modifier,
     /**
      * Hoisted by the screen so this tab's scroll position outlives a tab switch.
@@ -93,6 +122,13 @@ fun ProfileStatsTab(
      */
     listState: LazyListState = rememberLazyListState()
 ) {
+    val mediaStats = state.profileStats.media(mediaType)
+    // Count the rows each section will actually draw under the selected filter.
+    // The old tab read these off `insights`, where tags are already capped at
+    // twelve; using the raw API list here would label "Tags (61)" beside twelve
+    // rows, and the chip is supposed to answer whether a section is worth opening.
+    val genreCount = mediaStats.genreChart(metric, mediaType).size
+    val tagCount = mediaStats.tagChart(metric, mediaType).size
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -126,11 +162,20 @@ fun ProfileStatsTab(
             }
         }
 
+        item(key = "stats_filters") {
+            StatsFilters(
+                selectedMedia = mediaType,
+                selectedMetric = metric,
+                onSelectMedia = onSelectMediaType,
+                onSelectMetric = onSelectMetric
+            )
+        }
+
         item(key = "stats_sections") {
             StatsSectionRow(
                 selected = section,
-                genreCount = state.insights.genres.size,
-                tagCount = state.insights.tags.size,
+                genreCount = genreCount,
+                tagCount = tagCount,
                 onSelect = onSelectSection
             )
         }
@@ -140,9 +185,11 @@ fun ProfileStatsTab(
         // viewport inside the first - which is what a `when` around a child
         // `LazyColumn` would have done.
         when (section) {
-            StatsSection.OVERVIEW -> overviewCharts(state)
-            StatsSection.GENRES -> genreChart(state.insights)
-            StatsSection.TAGS -> tagChart(state.insights)
+            StatsSection.OVERVIEW -> overviewCharts(state, mediaStats, mediaType, metric)
+            StatsSection.GENRES -> genreChart(mediaStats, mediaType, metric)
+            StatsSection.TAGS -> tagChart(mediaStats, mediaType, metric)
+            StatsSection.YEARS -> yearCharts(mediaStats, mediaType, metric)
+            StatsSection.PEOPLE -> peopleCharts(mediaStats, mediaType, metric)
         }
     }
 }
@@ -150,58 +197,113 @@ fun ProfileStatsTab(
 /**
  * The Overview: every distribution that is read in one pass.
  *
- * Kept as one scope rather than inlined so the `when` above reads as three named
- * destinations instead of seventy lines of cards between two of its braces.
+ * Kept as one scope rather than inlined so the `when` above reads as named
+ * destinations instead of hundreds of lines of cards between its braces.
  */
-private fun LazyListScope.overviewCharts(state: UserOverviewUiState.Success) {
+private fun LazyListScope.overviewCharts(
+    state: UserOverviewUiState.Success,
+    mediaStats: ProfileMediaStats,
+    mediaType: StatsMediaType,
+    metric: StatsMetric
+) {
     item(key = "summary") {
-        SummaryCard(state = state)
+        SummaryCard(state = state, mediaType = mediaType)
     }
 
     item(key = "score") {
-        ScoreDistributionCard(insights = state.insights)
+        val rows = mediaStats.scoreChart(metric, mediaType)
+        ScoreDistributionCard(rows = rows, metric = metric, mediaType = mediaType)
     }
 
-    item(key = "episodes") {
-        BarChartCard(
-            title = "Episode Count",
-            icon = AppVectorIcons.StatEpisodeCount,
-            rows = state.entryInsights.episodeBuckets,
-            labelWidth = 48.dp,
-            subtitle = episodeBucketSubtitle(state.entryInsights),
-            accentSlot = 1
-        )
+    val lengths = mediaStats.lengthChart(metric, mediaType)
+    if (lengths.isNotEmpty()) {
+        item(key = "length") {
+            BarChartCard(
+                title = "Length Distribution",
+                icon = AppVectorIcons.StatEpisodeCount,
+                rows = lengths,
+                labelWidth = 72.dp,
+                subtitle = metric.description(mediaType),
+                accentSlot = 1
+            )
+        }
+    }
+
+    if (mediaType == StatsMediaType.ANIME && metric == StatsMetric.COUNT) {
+        item(key = "episodes") {
+            BarChartCard(
+                title = "Episode Count",
+                icon = AppVectorIcons.StatEpisodeCount,
+                rows = state.entryInsights.episodeBuckets,
+                labelWidth = 48.dp,
+                subtitle = episodeBucketSubtitle(state.entryInsights),
+                accentSlot = 1
+            )
+        }
     }
 
     item(key = "status") {
-        StatusDistributionCard(distribution = state.insights.status)
+        if (metric == StatsMetric.COUNT) {
+            StatusDistributionCard(distribution = mediaStats.statusDistribution(mediaType))
+        } else {
+            BarChartCard(
+                title = "Status Distribution",
+                icon = AppVectorIcons.StatStatus,
+                rows = mediaStats.statusChart(metric, mediaType),
+                labelWidth = 92.dp,
+                subtitle = metric.description(mediaType),
+                accentSlot = 2
+            )
+        }
     }
 
     item(key = "format") {
-        FormatDistributionCard(insights = state.insights)
+        if (metric == StatsMetric.COUNT) {
+            val rows = mediaStats.formatChart(StatsMetric.COUNT, mediaType)
+            FormatDistributionCard(rows = rows, total = rows.sumOf { it.count })
+        } else {
+            BarChartCard(
+                title = "Format Distribution",
+                icon = AppVectorIcons.StatFormat,
+                rows = mediaStats.formatChart(metric, mediaType),
+                labelWidth = 92.dp,
+                subtitle = metric.description(mediaType),
+                accentSlot = 3
+            )
+        }
     }
 
-    if (state.entryInsights.countries.isNotEmpty()) {
+    val countries = mediaStats.countryChart(metric, mediaType)
+    if (countries.isNotEmpty()) {
         item(key = "country") {
             BarChartCard(
                 title = "Country Distribution",
                 icon = AppVectorIcons.StatCountry,
-                rows = state.entryInsights.countries,
+                rows = countries,
                 labelWidth = 92.dp,
-                subtitle = "Total entries: ${countryTotal(state.entryInsights)}",
+                subtitle = if (metric == StatsMetric.COUNT) {
+                    "Total entries: ${countries.sumOf { it.count }}"
+                } else {
+                    metric.description(mediaType)
+                },
                 accentSlot = 4
             )
         }
     }
 
-    if (state.insights.releaseYears.isNotEmpty()) {
+    val releaseYears = mediaStats.releaseYearChart(metric, mediaType)
+    if (releaseYears.isNotEmpty()) {
         item(key = "release_year") {
             BarChartCard(
                 title = "Release Year",
                 icon = AppVectorIcons.StatReleaseYear,
-                rows = state.insights.releaseYears,
+                rows = releaseYears,
                 labelWidth = 48.dp,
-                subtitle = "Total entries: ${state.insights.releaseYears.sumOf { it.count }}",
+                subtitle = if (metric == StatsMetric.COUNT) {
+                    "Total entries: ${releaseYears.sumOf { it.count }}"
+                } else {
+                    metric.description(mediaType)
+                },
                 // One hue, not the six-slot ramp: a year chart has too many rows
                 // for a rotating palette to mean anything, and rotating it makes
                 // neighbouring bars look like different categories.
@@ -211,7 +313,10 @@ private fun LazyListScope.overviewCharts(state: UserOverviewUiState.Success) {
         }
     }
 
-    if (state.entryInsights.watchYears.isNotEmpty()) {
+    if (mediaType == StatsMediaType.ANIME &&
+        metric == StatsMetric.COUNT &&
+        state.entryInsights.watchYears.isNotEmpty()
+    ) {
         item(key = "watch_year") {
             BarChartCard(
                 title = "Watch Year",
@@ -234,33 +339,132 @@ private fun LazyListScope.overviewCharts(state: UserOverviewUiState.Success) {
  * conditionally, so an empty chart was simply absent and the section could not
  * exist at all.
  */
-private fun LazyListScope.genreChart(insights: ListInsights) {
+private fun LazyListScope.genreChart(
+    mediaStats: ProfileMediaStats,
+    mediaType: StatsMediaType,
+    metric: StatsMetric
+) {
+    val rows = mediaStats.genreChart(metric, mediaType)
     item(key = "genres") {
         BarChartCard(
             title = "Genres",
             icon = AppVectorIcons.StatGenre,
-            rows = insights.genres,
+            rows = rows,
             labelWidth = 92.dp,
-            trailing = "${insights.genres.size}",
-            subtitle = "By entries on your list",
+            trailing = "${rows.size}",
+            subtitle = if (metric == StatsMetric.COUNT) {
+                "By entries on your list"
+            } else {
+                metric.description(mediaType)
+            },
             accentSlot = 1
         )
     }
 }
 
 /** The tag table on its own. See [genreChart] for why it is unconditional. */
-private fun LazyListScope.tagChart(insights: ListInsights) {
+private fun LazyListScope.tagChart(
+    mediaStats: ProfileMediaStats,
+    mediaType: StatsMediaType,
+    metric: StatsMetric
+) {
+    val rows = mediaStats.tagChart(metric, mediaType)
     item(key = "tags") {
         BarChartCard(
             title = "Tags",
             icon = AppVectorIcons.Tag,
-            rows = insights.tags,
+            rows = rows,
             labelWidth = 116.dp,
-            trailing = "${insights.tags.size}",
-            subtitle = "Your most frequent tags",
+            trailing = "${rows.size}",
+            subtitle = if (metric == StatsMetric.COUNT) {
+                "Your most frequent tags"
+            } else {
+                metric.description(mediaType)
+            },
             accentSlot = 4
         )
     }
+}
+
+/** Release Year and Start Year, as Dantotsu's Years section groups them. */
+private fun LazyListScope.yearCharts(
+    mediaStats: ProfileMediaStats,
+    mediaType: StatsMediaType,
+    metric: StatsMetric
+) {
+    val releaseRows = mediaStats.releaseYearChart(metric, mediaType)
+    item(key = "years_release") {
+        BarChartCard(
+            title = "Release Year",
+            icon = AppVectorIcons.StatReleaseYear,
+            rows = releaseRows,
+            labelWidth = 48.dp,
+            subtitle = yearSubtitle(releaseRows, metric, mediaType),
+            barColor = MaterialTheme.colorScheme.primary,
+            accentSlot = 0
+        )
+    }
+
+    val startRows = mediaStats.startYearChart(metric, mediaType)
+    item(key = "years_start") {
+        BarChartCard(
+            title = "Start Year",
+            icon = AppVectorIcons.StatWatchYear,
+            rows = startRows,
+            labelWidth = 48.dp,
+            subtitle = yearSubtitle(startRows, metric, mediaType),
+            barColor = MaterialTheme.colorScheme.primary,
+            accentSlot = 3
+        )
+    }
+}
+
+/** Voice Actors, Staff and Studios from Dantotsu's People section. */
+private fun LazyListScope.peopleCharts(
+    mediaStats: ProfileMediaStats,
+    mediaType: StatsMediaType,
+    metric: StatsMetric
+) {
+    item(key = "people_voice_actors") {
+        BarChartCard(
+            title = "Voice Actors",
+            icon = AppVectorIcons.Mic,
+            rows = mediaStats.voiceActorChart(metric, mediaType),
+            labelWidth = 132.dp,
+            subtitle = metric.description(mediaType),
+            accentSlot = 1
+        )
+    }
+    item(key = "people_staff") {
+        BarChartCard(
+            title = "Staff",
+            icon = AppVectorIcons.FavouriteStaff,
+            rows = mediaStats.staffChart(metric, mediaType),
+            labelWidth = 132.dp,
+            subtitle = metric.description(mediaType),
+            accentSlot = 5
+        )
+    }
+    item(key = "people_studios") {
+        BarChartCard(
+            title = "Studios",
+            icon = AppVectorIcons.FavouriteStudios,
+            rows = mediaStats.studioChart(metric, mediaType),
+            labelWidth = 132.dp,
+            subtitle = metric.description(mediaType),
+            accentSlot = 4
+        )
+    }
+}
+
+private fun yearSubtitle(
+    rows: List<BucketTally>,
+    metric: StatsMetric,
+    mediaType: StatsMediaType
+): String = if (metric == StatsMetric.COUNT) {
+    "Total entries: ${rows.sumOf { it.count }}"
+} else {
+    metric.description(mediaType)
 }
 
 /**
@@ -275,17 +479,25 @@ private fun LazyListScope.tagChart(insights: ListInsights) {
  */
 @Composable
 private fun ScoreDistributionCard(
-    insights: ListInsights,
+    rows: List<BucketTally>,
+    metric: StatsMetric,
+    mediaType: StatsMediaType,
     modifier: Modifier = Modifier
 ) {
+    val maxScore = rows.maxOfOrNull { it.label.toIntOrNull() ?: 0 }
+        ?.takeIf { it > 0 } ?: 100
     ChartCard(
         title = "Score Distribution",
         icon = AppVectorIcons.StatScore,
         modifier = modifier,
-        trailing = insights.scores.sumOf { it.count }.takeIf { it > 0 }?.toString(),
+        trailing = if (metric == StatsMetric.COUNT) {
+            rows.sumOf { it.count }.takeIf { it > 0 }?.toString()
+        } else {
+            null
+        },
         accentSlot = 4
     ) {
-        if (insights.scores.isEmpty()) {
+        if (rows.isEmpty()) {
             Text(
                 text = "Nothing scored on this list yet",
                 style = MaterialTheme.typography.bodyMedium,
@@ -295,13 +507,17 @@ private fun ScoreDistributionCard(
             return@ChartCard
         }
 
-        insights.scores.forEach { row ->
-            ScoreRow(row = row, maxScore = insights.maxScore)
+        rows.forEach { row ->
+            ScoreRow(row = row, maxScore = maxScore)
         }
 
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "Out of 100, as AniList records it",
+            text = if (metric == StatsMetric.COUNT) {
+                "Out of 100, as AniList records it"
+            } else {
+                metric.description(mediaType)
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -353,11 +569,10 @@ private fun scoreColor(fraction: Float): Color {
  */
 @Composable
 private fun FormatDistributionCard(
-    insights: ListInsights,
+    rows: List<BucketTally>,
+    total: Int,
     modifier: Modifier = Modifier
 ) {
-    val total = insights.formats.sumOf { it.count }
-
     ChartCard(
         title = "Format Distribution",
         icon = AppVectorIcons.StatFormat,
@@ -365,7 +580,7 @@ private fun FormatDistributionCard(
         trailing = total.takeIf { it > 0 }?.toString(),
         accentSlot = 3
     ) {
-        if (insights.formats.isEmpty() || total <= 0) {
+        if (rows.isEmpty() || total <= 0) {
             Text(
                 text = "No formats recorded",
                 style = MaterialTheme.typography.bodyMedium,
@@ -375,7 +590,7 @@ private fun FormatDistributionCard(
             return@ChartCard
         }
 
-        val segments = insights.formats.mapIndexed { index, bucket ->
+        val segments = rows.mapIndexed { index, bucket ->
             SegmentTally(
                 label = bucket.label,
                 count = bucket.count,
@@ -387,7 +602,7 @@ private fun FormatDistributionCard(
         SegmentStrip(segments = segments)
         Spacer(modifier = Modifier.height(12.dp))
 
-        insights.formats.forEachIndexed { index, bucket ->
+        rows.forEachIndexed { index, bucket ->
             FormatRow(
                 label = bucket.label,
                 count = bucket.count,
@@ -458,8 +673,6 @@ private fun episodeBucketSubtitle(insights: ListEntryInsights): String? {
         "$entries entries have no episode count yet"
     }
 }
-
-private fun countryTotal(insights: ListEntryInsights): Int = insights.countries.sumOf { it.count }
 
 /**
  * "1 entry" / "258 entries", for the Watch Year chart's subtitle.

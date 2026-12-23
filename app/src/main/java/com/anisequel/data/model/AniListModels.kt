@@ -1,3 +1,20 @@
+/*
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-23: added the statistic row shapes selected by
+ * `getUserStatistics()` in `connections/anilist/AnilistQueries.kt` (statuses,
+ * scores, lengths, start years, countries, voice actors, staff and studios) and
+ * the per-row `minutesWatched`/`chaptersRead` fields for the Count/Time/Mean
+ * Score view. AniSequel's existing models and nullability conventions were kept,
+ * and Dantotsu's `mediaIds`/`characterIds` were deliberately omitted.
+ */
+
 package com.anisequel.data.model
 
 import com.squareup.moshi.Json
@@ -139,6 +156,21 @@ data class UserStatistics(
     val manga: MangaStats? = null
 )
 
+/**
+ * The statistics selections below follow Dantotsu's `getUserStatistics` query
+ * (`statistics { anime { ... } manga { ... } }` in
+ * `ani/dantotsu/connections/anilist/AnilistQueries.kt`) for the distributions it
+ * exposes beyond formats/years/genres/tags: statuses, scores, lengths, start years,
+ * countries, voice actors, staff and studios. The fields `minutesWatched` and
+ * `chaptersRead` on every row back the Count / Hours-or-Chapters / Mean Score view
+ * switcher, which Dantotsu's Stats screen applies to each chart.
+ *
+ * Dantotsu sorts these connections with `sort: ID`; the chart builder here sorts
+ * each distribution itself (chronologically for years/scores/lengths, by value for
+ * ranked lists), so the API ordering is deliberately not requested.
+ *
+ * See THIRD_PARTY_NOTICES.md for the attribution and change record.
+ */
 @JsonClass(generateAdapter = true)
 data class AnimeStats(
     val count: Int? = null,
@@ -158,7 +190,15 @@ data class AnimeStats(
     /** Per-genre tallies, replacing `stats.favouredGenres`. */
     val genres: List<UserGenreStatistic>? = null,
     /** Per-tag tallies, replacing `stats.favouredTags`. */
-    val tags: List<UserTagStatistic>? = null
+    val tags: List<UserTagStatistic>? = null,
+    val statuses: List<UserStatusStatistic>? = null,
+    val scores: List<UserScoreStatistic>? = null,
+    val lengths: List<UserLengthStatistic>? = null,
+    val startYears: List<UserStartYearStatistic>? = null,
+    val countries: List<UserCountryStatistic>? = null,
+    val voiceActors: List<UserVoiceActorStatistic>? = null,
+    val staff: List<UserStaffStatistic>? = null,
+    val studios: List<UserStudioStatistic>? = null
 )
 
 /**
@@ -173,14 +213,18 @@ data class UserFormatStatistic(
     /** `TV`, `MOVIE`, `OVA`, `ONA`, `SPECIAL`, `TV_SHORT`, `MUSIC` or null. */
     val format: String? = null,
     val count: Int? = null,
-    val meanScore: Double? = null
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
 )
 
 @JsonClass(generateAdapter = true)
 data class UserReleaseYearStatistic(
     val releaseYear: Int? = null,
     val count: Int? = null,
-    val meanScore: Double? = null
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -188,14 +232,96 @@ data class UserGenreStatistic(
     val genre: String? = null,
     val count: Int? = null,
     val meanScore: Double? = null,
-    val minutesWatched: Long? = null
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
 )
 
 @JsonClass(generateAdapter = true)
 data class UserTagStatistic(
     val tag: MediaTag? = null,
     val count: Int? = null,
-    val meanScore: Double? = null
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UserStatusStatistic(
+    val status: String? = null,
+    val count: Int? = null,
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UserScoreStatistic(
+    val score: Int? = null,
+    val count: Int? = null,
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UserLengthStatistic(
+    val length: String? = null,
+    val count: Int? = null,
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UserStartYearStatistic(
+    val startYear: Int? = null,
+    val count: Int? = null,
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UserCountryStatistic(
+    val country: String? = null,
+    val count: Int? = null,
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
+)
+
+/** A staff/voice-actor node inside a statistics row: id plus the shared name shape. */
+@JsonClass(generateAdapter = true)
+data class UserPersonNode(
+    val id: Int? = null,
+    val name: PersonName? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UserVoiceActorStatistic(
+    val voiceActor: UserPersonNode? = null,
+    val count: Int? = null,
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UserStaffStatistic(
+    val staff: UserPersonNode? = null,
+    val count: Int? = null,
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UserStudioStatistic(
+    val studio: StudioNode? = null,
+    val count: Int? = null,
+    val meanScore: Double? = null,
+    val minutesWatched: Long? = null,
+    val chaptersRead: Long? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -203,7 +329,19 @@ data class MangaStats(
     val count: Int? = null,
     val chaptersRead: Long? = null,
     val volumesRead: Long? = null,
-    val meanScore: Double? = null
+    val meanScore: Double? = null,
+    val formats: List<UserFormatStatistic>? = null,
+    val releaseYears: List<UserReleaseYearStatistic>? = null,
+    val genres: List<UserGenreStatistic>? = null,
+    val tags: List<UserTagStatistic>? = null,
+    val statuses: List<UserStatusStatistic>? = null,
+    val scores: List<UserScoreStatistic>? = null,
+    val lengths: List<UserLengthStatistic>? = null,
+    val startYears: List<UserStartYearStatistic>? = null,
+    val countries: List<UserCountryStatistic>? = null,
+    val voiceActors: List<UserVoiceActorStatistic>? = null,
+    val staff: List<UserStaffStatistic>? = null,
+    val studios: List<UserStudioStatistic>? = null
 )
 
 @JsonClass(generateAdapter = true)

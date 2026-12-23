@@ -317,6 +317,26 @@ class LibraryUiRegressionTest {
         )
     }
 
+    @Test
+    fun `pulling the Library re-reads the manga half too`() {
+        val screen = codeOnly(ui("screens/library/NovaLibraryScreen.kt"))
+        assertTrue(
+            "the manga type needs its own forced refresh callback",
+            screen.contains("onRefreshManga: () -> Unit")
+        )
+        assertTrue(
+            "pulling the Manga half must call the forced manga refresh",
+            screen.contains("if (isManga) onRefreshManga()")
+        )
+
+        val library = codeOnly(ui("screens/library/LibraryScreen.kt"))
+        assertTrue(
+            "the Library page must wire a forced manga refresh",
+            library.contains("onRefreshManga = {") &&
+                library.contains("overviewViewModel.loadMangaLibrary(forceRefresh = true)")
+        )
+    }
+
     private fun entry(
         id: Int,
         status: String? = null,

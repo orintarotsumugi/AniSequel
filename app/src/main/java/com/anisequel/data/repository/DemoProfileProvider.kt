@@ -1,3 +1,17 @@
+/*
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-23: expanded the demo fixture's anime/manga statistics to
+ * mirror the extra `getUserStatistics()` distributions and per-row metric fields
+ * used by the Stats tab. No upstream code was copied.
+ */
+
 package com.anisequel.data.repository
 
 import com.anisequel.data.model.ActivityHistoryDay
@@ -25,12 +39,21 @@ import com.anisequel.data.model.StatusAmount
 import com.anisequel.data.model.StudioConnection
 import com.anisequel.data.model.StudioNode
 import com.anisequel.data.model.UserAvatar
+import com.anisequel.data.model.UserCountryStatistic
 import com.anisequel.data.model.UserFormatStatistic
 import com.anisequel.data.model.UserGenreStatistic
+import com.anisequel.data.model.UserLengthStatistic
 import com.anisequel.data.model.UserOverview
+import com.anisequel.data.model.UserPersonNode
 import com.anisequel.data.model.UserReleaseYearStatistic
+import com.anisequel.data.model.UserScoreStatistic
+import com.anisequel.data.model.UserStaffStatistic
+import com.anisequel.data.model.UserStartYearStatistic
 import com.anisequel.data.model.UserStatistics
+import com.anisequel.data.model.UserStatusStatistic
+import com.anisequel.data.model.UserStudioStatistic
 import com.anisequel.data.model.UserTagStatistic
+import com.anisequel.data.model.UserVoiceActorStatistic
 
 /**
  * The demo profile screen's fixture.
@@ -86,15 +109,76 @@ object DemoProfileProvider {
                 count = 261,
                 episodesWatched = 3842,
                 minutesWatched = 92_208,
+                meanScore = 84.0,
                 formats = demoFormats(),
+                statuses = demoAnimeStatuses(),
+                scores = demoScoreStats(),
+                lengths = demoLengths(),
                 releaseYears = demoReleaseYears(),
+                startYears = demoStartYears(),
                 genres = demoGenres(),
-                tags = demoTags()
+                tags = demoTags(),
+                countries = demoCountries(),
+                voiceActors = demoVoiceActors(),
+                staff = demoStaff(),
+                studios = demoStudios()
             ),
             manga = MangaStats(
                 count = 21,
                 chaptersRead = 1_946,
-                volumesRead = 188
+                volumesRead = 188,
+                meanScore = 89.0,
+                formats = listOf(
+                    UserFormatStatistic("MANGA", 16, 89.0, chaptersRead = 1_522),
+                    UserFormatStatistic("ONE_SHOT", 3, 86.0, chaptersRead = 74),
+                    UserFormatStatistic("NOVEL", 2, 92.0, chaptersRead = 350)
+                ),
+                statuses = listOf(
+                    UserStatusStatistic("CURRENT", 13, 88.0, chaptersRead = 612),
+                    UserStatusStatistic("COMPLETED", 8, 90.5, chaptersRead = 1_334)
+                ),
+                scores = listOf(
+                    UserScoreStatistic(70, 2, 89.0, chaptersRead = 120),
+                    UserScoreStatistic(80, 5, 87.0, chaptersRead = 510),
+                    UserScoreStatistic(90, 8, 90.0, chaptersRead = 820),
+                    UserScoreStatistic(100, 6, 92.0, chaptersRead = 496)
+                ),
+                lengths = listOf(
+                    UserLengthStatistic("1-25", 7, 86.0, chaptersRead = 110),
+                    UserLengthStatistic("26-100", 9, 89.0, chaptersRead = 620),
+                    UserLengthStatistic("101+", 5, 92.0, chaptersRead = 1_216)
+                ),
+                releaseYears = listOf(
+                    UserReleaseYearStatistic(2015, 2, 88.0, chaptersRead = 210),
+                    UserReleaseYearStatistic(2019, 4, 87.0, chaptersRead = 430),
+                    UserReleaseYearStatistic(2022, 6, 90.0, chaptersRead = 590),
+                    UserReleaseYearStatistic(2024, 9, 91.0, chaptersRead = 716)
+                ),
+                startYears = listOf(
+                    UserStartYearStatistic(2023, 4, 88.0, chaptersRead = 310),
+                    UserStartYearStatistic(2024, 7, 90.0, chaptersRead = 680),
+                    UserStartYearStatistic(2025, 8, 89.0, chaptersRead = 850),
+                    UserStartYearStatistic(2026, 2, 90.0, chaptersRead = 106)
+                ),
+                genres = listOf(
+                    UserGenreStatistic("Fantasy", 12, 90.0, chaptersRead = 1_280),
+                    UserGenreStatistic("Action", 10, 86.0, chaptersRead = 1_020),
+                    UserGenreStatistic("Romance", 8, 89.0, chaptersRead = 760),
+                    UserGenreStatistic("Comedy", 7, 84.0, chaptersRead = 520)
+                ),
+                tags = listOf(
+                    UserTagStatistic(MediaTag(id = 1, name = "Male Protagonist"), 12, 88.0, chaptersRead = 1_100),
+                    UserTagStatistic(MediaTag(id = 5, name = "Magic"), 8, 90.0, chaptersRead = 820)
+                ),
+                countries = listOf(
+                    UserCountryStatistic("JP", 18, 89.0, chaptersRead = 1_700),
+                    UserCountryStatistic("KR", 2, 87.0, chaptersRead = 180),
+                    UserCountryStatistic("CN", 1, 88.0, chaptersRead = 66)
+                ),
+                staff = listOf(
+                    UserStaffStatistic(UserPersonNode(1, PersonName(full = "Tatsuki Fujimoto")), 4, 91.0, chaptersRead = 430),
+                    UserStaffStatistic(UserPersonNode(2, PersonName(full = "Hajime Isayama")), 3, 90.0, chaptersRead = 420)
+                )
             )
         ),
         createdAt = 1_587_561_600,
@@ -384,31 +468,67 @@ object DemoProfileProvider {
 
     /** Format tallies, in the shape `statistics.anime.formats` answers. */
     private fun demoFormats() = listOf(
-        UserFormatStatistic("TV", 104, 84.0),
-        UserFormatStatistic("MOVIE", 21, 88.0),
-        UserFormatStatistic("ONA", 6, 79.0),
-        UserFormatStatistic("SPECIAL", 4, 71.0)
+        UserFormatStatistic("TV", 104, 84.0, minutesWatched = 62_400L),
+        UserFormatStatistic("MOVIE", 21, 88.0, minutesWatched = 2_520L),
+        UserFormatStatistic("ONA", 6, 79.0, minutesWatched = 1_440L),
+        UserFormatStatistic("SPECIAL", 4, 71.0, minutesWatched = 360L)
+    )
+
+    private fun demoAnimeStatuses() = listOf(
+        UserStatusStatistic("CURRENT", 7, 80.0, minutesWatched = 2_100L),
+        UserStatusStatistic("COMPLETED", 128, 84.5, minutesWatched = 76_800L),
+        UserStatusStatistic("PAUSED", 8, 79.0, minutesWatched = 3_500L),
+        UserStatusStatistic("DROPPED", 4, 65.0, minutesWatched = 1_800L),
+        UserStatusStatistic("PLANNING", 114, 0.0, minutesWatched = 0L)
+    )
+
+    private fun demoScoreStats() = listOf(
+        UserScoreStatistic(50, 2, 72.0, minutesWatched = 480L),
+        UserScoreStatistic(60, 5, 70.0, minutesWatched = 1_400L),
+        UserScoreStatistic(70, 11, 74.0, minutesWatched = 3_600L),
+        UserScoreStatistic(75, 6, 78.0, minutesWatched = 2_200L),
+        UserScoreStatistic(80, 14, 82.0, minutesWatched = 5_100L),
+        UserScoreStatistic(85, 9, 86.0, minutesWatched = 3_300L),
+        UserScoreStatistic(90, 26, 91.0, minutesWatched = 9_800L),
+        UserScoreStatistic(95, 12, 94.0, minutesWatched = 4_600L),
+        UserScoreStatistic(100, 34, 97.0, minutesWatched = 12_400L)
+    )
+
+    private fun demoLengths() = listOf(
+        UserLengthStatistic("1-12", 42, 82.0, minutesWatched = 3_100L),
+        UserLengthStatistic("13-24", 96, 85.0, minutesWatched = 14_400L),
+        UserLengthStatistic("25-48", 58, 84.0, minutesWatched = 20_000L),
+        UserLengthStatistic("49+", 25, 86.0, minutesWatched = 17_500L)
     )
 
     /** Release-year tallies, in the shape `statistics.anime.releaseYears` answers. */
     private fun demoReleaseYears() = listOf(
-        UserReleaseYearStatistic(2006, 1, 72.0),
-        UserReleaseYearStatistic(2009, 1, 68.0),
-        UserReleaseYearStatistic(2011, 1, 81.0),
-        UserReleaseYearStatistic(2013, 2, 75.0),
-        UserReleaseYearStatistic(2014, 4, 88.0),
-        UserReleaseYearStatistic(2015, 3, 71.0),
-        UserReleaseYearStatistic(2016, 5, 90.0),
-        UserReleaseYearStatistic(2017, 2, 66.0),
-        UserReleaseYearStatistic(2018, 5, 84.0),
-        UserReleaseYearStatistic(2019, 9, 77.0),
-        UserReleaseYearStatistic(2020, 6, 92.0),
-        UserReleaseYearStatistic(2021, 12, 79.0),
-        UserReleaseYearStatistic(2022, 17, 85.0),
-        UserReleaseYearStatistic(2023, 20, 73.0),
-        UserReleaseYearStatistic(2024, 16, 88.0),
-        UserReleaseYearStatistic(2025, 12, 69.0),
-        UserReleaseYearStatistic(2026, 20, 82.0)
+        UserReleaseYearStatistic(2006, 1, 72.0, minutesWatched = 300L),
+        UserReleaseYearStatistic(2009, 1, 68.0, minutesWatched = 340L),
+        UserReleaseYearStatistic(2011, 1, 81.0, minutesWatched = 360L),
+        UserReleaseYearStatistic(2013, 2, 75.0, minutesWatched = 690L),
+        UserReleaseYearStatistic(2014, 4, 88.0, minutesWatched = 1_420L),
+        UserReleaseYearStatistic(2015, 3, 71.0, minutesWatched = 1_050L),
+        UserReleaseYearStatistic(2016, 5, 90.0, minutesWatched = 1_760L),
+        UserReleaseYearStatistic(2017, 2, 66.0, minutesWatched = 700L),
+        UserReleaseYearStatistic(2018, 5, 84.0, minutesWatched = 1_780L),
+        UserReleaseYearStatistic(2019, 9, 77.0, minutesWatched = 3_200L),
+        UserReleaseYearStatistic(2020, 6, 92.0, minutesWatched = 2_140L),
+        UserReleaseYearStatistic(2021, 12, 79.0, minutesWatched = 4_300L),
+        UserReleaseYearStatistic(2022, 17, 85.0, minutesWatched = 6_100L),
+        UserReleaseYearStatistic(2023, 20, 73.0, minutesWatched = 7_200L),
+        UserReleaseYearStatistic(2024, 16, 88.0, minutesWatched = 5_800L),
+        UserReleaseYearStatistic(2025, 12, 69.0, minutesWatched = 4_300L),
+        UserReleaseYearStatistic(2026, 20, 82.0, minutesWatched = 7_200L)
+    )
+
+    private fun demoStartYears() = listOf(
+        UserStartYearStatistic(2021, 8, 80.0, minutesWatched = 2_600L),
+        UserStartYearStatistic(2022, 24, 83.0, minutesWatched = 8_200L),
+        UserStartYearStatistic(2023, 56, 85.0, minutesWatched = 19_800L),
+        UserStartYearStatistic(2024, 72, 84.0, minutesWatched = 25_400L),
+        UserStartYearStatistic(2025, 68, 85.0, minutesWatched = 24_100L),
+        UserStartYearStatistic(2026, 33, 82.0, minutesWatched = 12_100L)
     )
 
     /** Genre tallies. `minutesWatched` is what the old `timeWatched` carried. */
@@ -423,10 +543,38 @@ object DemoProfileProvider {
 
     /** Tag tallies, with the tag objects the chart labels from. */
     private fun demoTags() = listOf(
-        UserTagStatistic(MediaTag(id = 1, name = "Male Protagonist"), 88, 74.0),
-        UserTagStatistic(MediaTag(id = 2, name = "Female Protagonist"), 61, 81.0),
-        UserTagStatistic(MediaTag(id = 3, name = "Ensemble Cast"), 44, 86.0),
-        UserTagStatistic(MediaTag(id = 4, name = "Isekai"), 39, 68.0)
+        UserTagStatistic(MediaTag(id = 1, name = "Male Protagonist"), 88, 74.0, minutesWatched = 29_000L),
+        UserTagStatistic(MediaTag(id = 2, name = "Female Protagonist"), 61, 81.0, minutesWatched = 21_000L),
+        UserTagStatistic(MediaTag(id = 3, name = "Ensemble Cast"), 44, 86.0, minutesWatched = 15_000L),
+        UserTagStatistic(MediaTag(id = 4, name = "Isekai"), 39, 68.0, minutesWatched = 12_000L)
+    )
+
+    private fun demoCountries() = listOf(
+        UserCountryStatistic("JP", 228, 84.0, minutesWatched = 80_100L),
+        UserCountryStatistic("CN", 18, 80.0, minutesWatched = 6_400L),
+        UserCountryStatistic("US", 9, 79.0, minutesWatched = 3_200L),
+        UserCountryStatistic("KR", 6, 83.0, minutesWatched = 2_500L)
+    )
+
+    private fun demoVoiceActors() = listOf(
+        UserVoiceActorStatistic(UserPersonNode(101, PersonName(full = "Kana Hanazawa")), 22, 85.0, minutesWatched = 8_200L),
+        UserVoiceActorStatistic(UserPersonNode(102, PersonName(full = "Yuichi Nakamura")), 18, 84.0, minutesWatched = 6_900L),
+        UserVoiceActorStatistic(UserPersonNode(103, PersonName(full = "Saori Hayami")), 15, 86.0, minutesWatched = 5_400L),
+        UserVoiceActorStatistic(UserPersonNode(104, PersonName(full = "Tomokazu Sugita")), 12, 83.0, minutesWatched = 4_800L)
+    )
+
+    private fun demoStaff() = listOf(
+        UserStaffStatistic(UserPersonNode(201, PersonName(full = "Hayao Miyazaki")), 8, 89.0, minutesWatched = 3_100L),
+        UserStaffStatistic(UserPersonNode(202, PersonName(full = "Yoko Kanno")), 7, 88.0, minutesWatched = 2_600L),
+        UserStaffStatistic(UserPersonNode(203, PersonName(full = "Hiroyuki Imaishi")), 6, 86.0, minutesWatched = 2_300L),
+        UserStaffStatistic(UserPersonNode(204, PersonName(full = "Akiyuki Shinbo")), 5, 84.0, minutesWatched = 1_900L)
+    )
+
+    private fun demoStudios() = listOf(
+        UserStudioStatistic(StudioNode(id = 1, name = "MAPPA"), 21, 85.0, minutesWatched = 8_900L),
+        UserStudioStatistic(StudioNode(id = 2, name = "ufotable"), 16, 87.0, minutesWatched = 6_700L),
+        UserStudioStatistic(StudioNode(id = 3, name = "Madhouse"), 14, 86.0, minutesWatched = 5_600L),
+        UserStudioStatistic(StudioNode(id = 4, name = "Kyoto Animation"), 11, 90.0, minutesWatched = 4_300L)
     )
 
     /**

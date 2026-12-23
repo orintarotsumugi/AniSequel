@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.repository.CommentMediaSettings
 import com.anisequel.data.repository.MediaPreferences
+import com.anisequel.domain.usecase.StatsMediaType
+import com.anisequel.domain.usecase.StatsMetric
 import com.anisequel.domain.usecase.canBrowseProfileLibrary
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -398,6 +400,8 @@ internal fun ProfileTabsContent(
     val overviewStatsListState = rememberLazyListState()
     val genreStatsListState = rememberLazyListState()
     val tagStatsListState = rememberLazyListState()
+    val yearStatsListState = rememberLazyListState()
+    val peopleStatsListState = rememberLazyListState()
     val socialGridState = rememberLazyGridState()
     // Its own state, not the Social tab's: two grids of a stranger's things that
     // share a scroll position would drop the reader halfway down one when they
@@ -412,6 +416,16 @@ internal fun ProfileTabsContent(
     // Tags on a tablet and turned it should not be handed Overview back.
     var statsSection by rememberSaveable(profileKey) {
         mutableStateOf(StatsSection.OVERVIEW)
+    }
+    // The Type (Anime/Manga) and View (Count/Time/Mean Score) filters from
+    // Dantotsu's Stats screen. Kept beside the section for the same reason: the
+    // tab is disposed on every switch away, and a reader who switched to Manga
+    // should not be handed Anime back on their return.
+    var statsMediaType by rememberSaveable(profileKey) {
+        mutableStateOf(StatsMediaType.ANIME)
+    }
+    var statsMetric by rememberSaveable(profileKey) {
+        mutableStateOf(StatsMetric.COUNT)
     }
 
     // The media type a header count tile asked the borrowed List tab for when
@@ -586,10 +600,16 @@ internal fun ProfileTabsContent(
                         libraryError = state.libraryError,
                         section = statsSection,
                         onSelectSection = { statsSection = it },
+                        mediaType = statsMediaType,
+                        onSelectMediaType = { statsMediaType = it },
+                        metric = statsMetric,
+                        onSelectMetric = { statsMetric = it },
                         listState = when (statsSection) {
                             StatsSection.OVERVIEW -> overviewStatsListState
                             StatsSection.GENRES -> genreStatsListState
                             StatsSection.TAGS -> tagStatsListState
+                            StatsSection.YEARS -> yearStatsListState
+                            StatsSection.PEOPLE -> peopleStatsListState
                         }
                     )
 
