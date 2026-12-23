@@ -86,16 +86,55 @@ class UserOverviewQueryTest {
         // so the belief was the stale thing and the charts were being sourced from a
         // block that now returns a 500.
         listOf(
-            "formats { format count meanScore }",
-            "releaseYears { releaseYear count meanScore }",
-            "genres { genre count meanScore minutesWatched }",
-            "tags { tag { id name } count meanScore }"
+            "formats { format count meanScore minutesWatched chaptersRead }",
+            "releaseYears { releaseYear count meanScore minutesWatched chaptersRead }",
+            "genres { genre count meanScore minutesWatched chaptersRead }",
+            "tags { tag { id name } count meanScore minutesWatched chaptersRead }"
         ).forEach { selection ->
             assertTrue(
                 "statistics.anime is missing $selection, which is what the Stats charts draw",
                 overview.contains(selection)
             )
         }
+    }
+
+    @Test
+    fun `reads the additional distributions Dantotsu exposes for both media types`() {
+        // The Stats tab's Type switch (Anime/Manga) and its Years/People/Overview
+        // cards need the Dantotsu `getUserStatistics` selection on both halves,
+        // with per-row metric fields so Count/Hours-Chapters/Mean Score can be
+        // switched without another request. See THIRD_PARTY_NOTICES.md.
+        val statistics = overview.substringAfter("statistics {")
+        val anime = statistics.substringAfter("anime {").substringBefore("manga {")
+        val manga = statistics.substringAfter("manga {").substringBefore("stats {")
+        listOf(
+            "statuses { status count meanScore minutesWatched chaptersRead }",
+            "scores { score count meanScore minutesWatched chaptersRead }",
+            "lengths { length count meanScore minutesWatched chaptersRead }",
+            "startYears { startYear count meanScore minutesWatched chaptersRead }",
+            "countries { country count meanScore minutesWatched chaptersRead }",
+            "voiceActors {",
+            "staff {",
+            "studios {"
+        ).forEach { selection ->
+            assertTrue("statistics.anime is missing $selection", anime.contains(selection))
+            assertTrue("statistics.manga is missing $selection", manga.contains(selection))
+        }
+        assertTrue("statistics.manga is missing its own formats", manga.contains("formats {"))
+        assertTrue("statistics.manga is missing its own genres", manga.contains("genres {"))
+        assertTrue("statistics.manga is missing its own tags", manga.contains("tags {"))
+    }
+
+    @Test
+    fun `does not ask for person id lists that have no chart consumer`() {
+        // Dantotsu's fragment also selects `mediaIds`/`characterIds`; nothing on
+        // AniSequel's Stats tab reads them, so they stay out of the document.
+        // GraphQL comments can mention the field names, so inspect only selections.
+        val selections = overview.lineSequence()
+            .map { line -> line.substringBefore('#') }
+            .joinToString("\n")
+        assertFalse(selections.contains("mediaIds"))
+        assertFalse(selections.contains("characterIds"))
     }
 
     @Test

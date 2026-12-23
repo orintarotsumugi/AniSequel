@@ -1,6 +1,23 @@
+/*
+ * Adapted from Dantotsu (https://github.com/itsmechinmoy/Dantotsu) by
+ * itsmechinmoy (https://github.com/itsmechinmoy) - an amazing app.
+ *
+ * Dantotsu is licensed under the Unabandon Public License (UPL), which
+ * incorporates the GNU General Public License v3. See
+ * https://github.com/itsmechinmoy/Dantotsu/blob/main/LICENSE.md and
+ * THIRD_PARTY_NOTICES.md in this repository.
+ *
+ * Changes on 2026-12-23: adapted the additional Years and People section groups
+ * and the Anime/Manga plus Count/Hours-or-Chapters/Mean Score filter rows from
+ * `profile/StatsFragment.kt`. Reimplemented with AniSequel's Material 3
+ * Expressive chips; kept the existing Overview/Genres/Tags labels, counts and
+ * test tags, and added radio semantics to the single-choice rows.
+ */
+
 package com.anisequel.ui.screens.profile
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -9,11 +26,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.anisequel.domain.usecase.StatsMediaType
+import com.anisequel.domain.usecase.StatsMetric
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import java.util.Locale
 
 /**
- * The three groups the Stats tab is read in.
+ * The five groups the Stats tab is read in.
+ *
+ * Those are AniSequel's Overview/Genres/Tags plus the Years and People sections
+ * from Dantotsu's Stats screen (see THIRD_PARTY_NOTICES.md); Genres and Tags stay
+ * separate here where Dantotsu combines them.
  *
  * ## Why this exists rather than one long scroll
  *
@@ -39,7 +64,70 @@ import com.anisequel.ui.components.expressive.ExpressiveStateChip
 enum class StatsSection(val label: String) {
     OVERVIEW("Overview"),
     GENRES("Genres"),
-    TAGS("Tags")
+    TAGS("Tags"),
+    YEARS("Years"),
+    PEOPLE("People")
+}
+
+/**
+ * The Type (Anime/Manga) and View (Count/Hours-or-Chapters/Mean Score) filters.
+ *
+ * Same two controls as Dantotsu's Stats screen, but rendered with AniSequel's
+ * Material 3 Expressive chips. Radio semantics are explicit because exactly one
+ * option is active in each row.
+ */
+@Composable
+fun StatsFilters(
+    selectedMedia: StatsMediaType,
+    selectedMetric: StatsMetric,
+    onSelectMedia: (StatsMediaType) -> Unit,
+    onSelectMetric: (StatsMetric) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .widthIn(max = ProfileMaxContentWidth)
+            .fillMaxWidth()
+            .testTag("stats_filters"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().testTag("stats_media_filter"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp)
+        ) {
+            items(StatsMediaType.entries, key = { it.name }) { option ->
+                ExpressiveStateChip(
+                    label = option.label,
+                    selected = option == selectedMedia,
+                    onClick = { onSelectMedia(option) },
+                    minTouchTargetHeight = 44.dp,
+                    role = Role.RadioButton,
+                    modifier = Modifier.testTag(
+                        "stats_media_${option.name.lowercase(Locale.ROOT)}"
+                    )
+                )
+            }
+        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().testTag("stats_metric_filter"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp)
+        ) {
+            items(StatsMetric.entries, key = { it.name }) { option ->
+                ExpressiveStateChip(
+                    label = option.label(selectedMedia),
+                    selected = option == selectedMetric,
+                    onClick = { onSelectMetric(option) },
+                    minTouchTargetHeight = 44.dp,
+                    role = Role.RadioButton,
+                    modifier = Modifier.testTag(
+                        "stats_metric_${option.name.lowercase(Locale.ROOT)}"
+                    )
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -76,17 +164,18 @@ fun StatsSectionRow(
                 // (8)" would be a count of cards, which is a fact about the layout
                 // rather than about the person.
                 label = when (option) {
-                    StatsSection.OVERVIEW -> option.label
                     StatsSection.GENRES -> "${option.label} ($genreCount)"
                     StatsSection.TAGS -> "${option.label} ($tagCount)"
+                    else -> option.label
                 },
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 // 44dp, not the chip's own ~30dp: this row is the only way into the
-                // two sections, and a mis-tap on a phone held in one hand leaves the
+                // sections, and a mis-tap on a phone held in one hand leaves the
                 // reader on a screen they believe they asked to leave.
                 minTouchTargetHeight = 44.dp,
-                modifier = Modifier.testTag("stats_section_${option.name.lowercase(java.util.Locale.ROOT)}")
+                role = Role.RadioButton,
+                modifier = Modifier.testTag("stats_section_${option.name.lowercase(Locale.ROOT)}")
             )
         }
     }

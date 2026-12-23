@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "version": "3.4.4",
+      "entries": [
+        {
+          "title": "Profile stats gain Type and View filters",
+          "detail": "The Stats tab now has Anime/Manga and Count/Hours-or-Chapters/Mean Score chips, so every chart, the summary card and the section counts answer the selected media and metric. Anime time is hours watched, manga time is chapters read, and mean scores come from the aggregate rows."
+        },
+        {
+          "title": "New profile stats for length, start years, people and studios",
+          "detail": "The Stats tab adds Length Distribution and Start Year cards, plus Years and People sections covering voice actors, staff and studios. Existing status, score, format, country, genre and tag charts remain, and cached older payloads fall back to the previous insights."
+        },
+        {
+          "title": "Profile stats query requests the expanded Dantotsu distributions",
+          "detail": "The profile overview request now asks for status, score, length, start year, country, voice actor, staff and studio statistics for both anime and manga, with per-row watch time and chapter fields. The unavailable favourite fields are still never requested."
+        },
+        {
+          "title": "Manga summary and demo profile statistics updated",
+          "detail": "The summary card shows manga entries, chapters and volumes alongside mean score, and the demo profile's anime and manga statistics cover the new distributions so the expanded Stats tab can be previewed without an account."
+        }
+      ]
+    },
+    {
       "version": "3.4.3",
       "entries": [
         {

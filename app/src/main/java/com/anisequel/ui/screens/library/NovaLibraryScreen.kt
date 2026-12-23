@@ -73,6 +73,15 @@ fun NovaLibraryScreen(
     mangaError: String?,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
+    /**
+     * A forced re-read of the manga half for pull-to-refresh.
+     *
+     * Separate from [onLoadManga] because that call is the guarded lazy load the
+     * type chip runs on every switch; pulling has to supersede the rows already
+     * on screen, or the Manga half stayed at the version the pull was meant to
+     * replace. Mirrors `ProfileLibraryTab`'s `refreshVisibleHalves`.
+     */
+    onRefreshManga: () -> Unit,
     onLoadManga: () -> Unit,
     onOpenDetail: (MediaNode) -> Unit,
     onOpenProfile: () -> Unit,
@@ -273,7 +282,10 @@ fun NovaLibraryScreen(
 
         NovaLibraryBody(
             isRefreshing = isRefreshing,
-            onRefresh = onRefresh,
+            onRefresh = {
+                onRefresh()
+                if (isManga) onRefreshManga()
+            },
             rememberedAnswered = remembered.answered,
             awaitingAnime = awaitingAnime,
             visible = visible,

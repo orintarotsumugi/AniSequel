@@ -216,6 +216,11 @@ fun LibraryScreen(
                             mangaError = mangaError,
                             isRefreshing = state.isRefreshing,
                             onRefresh = { overviewViewModel.refresh() },
+                            // Pulling the Manga half must actually re-read it, not
+                            // just refresh the profile and leave the rows stale.
+                            onRefreshManga = {
+                                overviewViewModel.loadMangaLibrary(forceRefresh = true)
+                            },
                             onLoadManga = { overviewViewModel.loadMangaLibrary() },
                             onOpenDetail = { selectedMedia = it },
                             onOpenProfile = onOpenProfile,
