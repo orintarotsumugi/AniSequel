@@ -604,6 +604,8 @@ internal fun ProfileTabsContent(
                         onSelectMediaType = { statsMediaType = it },
                         metric = statsMetric,
                         onSelectMetric = { statsMetric = it },
+                        onOpenStaff = onOpenStaff,
+                        onOpenStudio = onOpenStudio,
                         listState = when (statsSection) {
                             StatsSection.OVERVIEW -> overviewStatsListState
                             StatsSection.GENRES -> genreStatsListState

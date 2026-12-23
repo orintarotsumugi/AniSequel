@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.4.5",
+      "entries": [
+        {
+          "title": "AniList rate-limit notice is now an in-app countdown toast",
+          "detail": "When AniList returns too many requests, an in-app Material 3 Expressive toast now appears at the top of the screen with the wait shown as a live M:SS countdown and a progress bar. It updates every second and stays visible until the cooldown ends instead of disappearing after a system Toast, and it draws over open sheets without blocking the rest of the screen."
+        },
+        {
+          "title": "Profile Stats gets a Material 3 Expressive redesign",
+          "detail": "The Stats tab now uses icon-bearing Anime/Manga and Count/Hours-or-Chapters/Mean Score selectors with spring press feedback, icon section chips, richer tonal chart cards with pill bars, and a summary grid of tonal tiles that animates when switching media type. Existing labels, counts, semantics and test tags are preserved."
+        },
+        {
+          "title": "People cards show avatars and open person and studio pages",
+          "detail": "Voice Actors, Staff and Studios are now avatar cards with animated share bars. Voice actors and staff show their AniList portraits and open the person sheet, while studios use the app's studio icon and open the studio page. The profile overview query now requests portrait images for voice actors and staff."
+        }
+      ]
+    },
+    {
       "version": "3.4.4",
       "entries": [
         {

@@ -13,6 +13,10 @@
  * `profile/StatsFragment.kt` and `profile/StatCharts.kt`. Reimplemented with
  * AniSequel's Material 3 cards and kept the existing chart cards, formatters,
  * test tags and semantics; no upstream Compose code was copied.
+ *
+ * Changes on 2026-12-23 (Stats redesign): People now uses the avatar cards with
+ * person/studio navigation callbacks, and list items animate into place with the
+ * shared ExpressiveMotion tokens. Chart labels and test tags are unchanged.
  */
 
 package com.anisequel.ui.screens.profile
@@ -29,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -36,6 +41,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.usecase.BucketTally
 import com.anisequel.domain.usecase.ListEntryInsights
+import com.anisequel.domain.usecase.PeopleTally
 import com.anisequel.domain.usecase.ProfileMediaStats
 import com.anisequel.domain.usecase.SegmentTally
 import com.anisequel.domain.usecase.StatsMediaType
@@ -112,6 +119,10 @@ fun ProfileStatsTab(
     onSelectMediaType: (StatsMediaType) -> Unit = {},
     metric: StatsMetric = StatsMetric.COUNT,
     onSelectMetric: (StatsMetric) -> Unit = {},
+    /** Opens a voice actor or staff member's person sheet; null leaves rows inert. */
+    onOpenStaff: ((Int) -> Unit)? = null,
+    /** Opens a studio page from the Studios card; null leaves rows inert. */
+    onOpenStudio: ((Int, String?) -> Unit)? = null,
     modifier: Modifier = Modifier,
     /**
      * Hoisted by the screen so this tab's scroll position outlives a tab switch.
@@ -167,7 +178,8 @@ fun ProfileStatsTab(
                 selectedMedia = mediaType,
                 selectedMetric = metric,
                 onSelectMedia = onSelectMediaType,
-                onSelectMetric = onSelectMetric
+                onSelectMetric = onSelectMetric,
+                modifier = Modifier.animateItem()
             )
         }
 
@@ -176,7 +188,8 @@ fun ProfileStatsTab(
                 selected = section,
                 genreCount = genreCount,
                 tagCount = tagCount,
-                onSelect = onSelectSection
+                onSelect = onSelectSection,
+                modifier = Modifier.animateItem()
             )
         }
 
@@ -189,7 +202,13 @@ fun ProfileStatsTab(
             StatsSection.GENRES -> genreChart(mediaStats, mediaType, metric)
             StatsSection.TAGS -> tagChart(mediaStats, mediaType, metric)
             StatsSection.YEARS -> yearCharts(mediaStats, mediaType, metric)
-            StatsSection.PEOPLE -> peopleCharts(mediaStats, mediaType, metric)
+            StatsSection.PEOPLE -> peopleCharts(
+                mediaStats = mediaStats,
+                mediaType = mediaType,
+                metric = metric,
+                onOpenStaff = onOpenStaff,
+                onOpenStudio = onOpenStudio
+            )
         }
     }
 }
@@ -207,12 +226,21 @@ private fun LazyListScope.overviewCharts(
     metric: StatsMetric
 ) {
     item(key = "summary") {
-        SummaryCard(state = state, mediaType = mediaType)
+        SummaryCard(
+            state = state,
+            mediaType = mediaType,
+            modifier = Modifier.animateItem()
+        )
     }
 
     item(key = "score") {
         val rows = mediaStats.scoreChart(metric, mediaType)
-        ScoreDistributionCard(rows = rows, metric = metric, mediaType = mediaType)
+        ScoreDistributionCard(
+            rows = rows,
+            metric = metric,
+            mediaType = mediaType,
+            modifier = Modifier.animateItem()
+        )
     }
 
     val lengths = mediaStats.lengthChart(metric, mediaType)
@@ -224,7 +252,8 @@ private fun LazyListScope.overviewCharts(
                 rows = lengths,
                 labelWidth = 72.dp,
                 subtitle = metric.description(mediaType),
-                accentSlot = 1
+                accentSlot = 1,
+                modifier = Modifier.animateItem()
             )
         }
     }
@@ -237,14 +266,18 @@ private fun LazyListScope.overviewCharts(
                 rows = state.entryInsights.episodeBuckets,
                 labelWidth = 48.dp,
                 subtitle = episodeBucketSubtitle(state.entryInsights),
-                accentSlot = 1
+                accentSlot = 1,
+                modifier = Modifier.animateItem()
             )
         }
     }
 
     item(key = "status") {
         if (metric == StatsMetric.COUNT) {
-            StatusDistributionCard(distribution = mediaStats.statusDistribution(mediaType))
+            StatusDistributionCard(
+                distribution = mediaStats.statusDistribution(mediaType),
+                modifier = Modifier.animateItem()
+            )
         } else {
             BarChartCard(
                 title = "Status Distribution",
@@ -252,7 +285,8 @@ private fun LazyListScope.overviewCharts(
                 rows = mediaStats.statusChart(metric, mediaType),
                 labelWidth = 92.dp,
                 subtitle = metric.description(mediaType),
-                accentSlot = 2
+                accentSlot = 2,
+                modifier = Modifier.animateItem()
             )
         }
     }
@@ -260,7 +294,11 @@ private fun LazyListScope.overviewCharts(
     item(key = "format") {
         if (metric == StatsMetric.COUNT) {
             val rows = mediaStats.formatChart(StatsMetric.COUNT, mediaType)
-            FormatDistributionCard(rows = rows, total = rows.sumOf { it.count })
+            FormatDistributionCard(
+                rows = rows,
+                total = rows.sumOf { it.count },
+                modifier = Modifier.animateItem()
+            )
         } else {
             BarChartCard(
                 title = "Format Distribution",
@@ -268,7 +306,8 @@ private fun LazyListScope.overviewCharts(
                 rows = mediaStats.formatChart(metric, mediaType),
                 labelWidth = 92.dp,
                 subtitle = metric.description(mediaType),
-                accentSlot = 3
+                accentSlot = 3,
+                modifier = Modifier.animateItem()
             )
         }
     }
@@ -286,7 +325,8 @@ private fun LazyListScope.overviewCharts(
                 } else {
                     metric.description(mediaType)
                 },
-                accentSlot = 4
+                accentSlot = 4,
+                modifier = Modifier.animateItem()
             )
         }
     }
@@ -308,7 +348,8 @@ private fun LazyListScope.overviewCharts(
                 // for a rotating palette to mean anything, and rotating it makes
                 // neighbouring bars look like different categories.
                 barColor = MaterialTheme.colorScheme.primary,
-                accentSlot = 0
+                accentSlot = 0,
+                modifier = Modifier.animateItem()
             )
         }
     }
@@ -325,7 +366,8 @@ private fun LazyListScope.overviewCharts(
                 labelWidth = 48.dp,
                 subtitle = "Finished ${finishedEntriesLabel(state.entryInsights.watchYears)}",
                 barColor = MaterialTheme.colorScheme.primary,
-                accentSlot = 5
+                accentSlot = 5,
+                modifier = Modifier.animateItem()
             )
         }
     }
@@ -357,7 +399,8 @@ private fun LazyListScope.genreChart(
             } else {
                 metric.description(mediaType)
             },
-            accentSlot = 1
+            accentSlot = 1,
+            modifier = Modifier.animateItem()
         )
     }
 }
@@ -381,7 +424,8 @@ private fun LazyListScope.tagChart(
             } else {
                 metric.description(mediaType)
             },
-            accentSlot = 4
+            accentSlot = 4,
+            modifier = Modifier.animateItem()
         )
     }
 }
@@ -401,7 +445,8 @@ private fun LazyListScope.yearCharts(
             labelWidth = 48.dp,
             subtitle = yearSubtitle(releaseRows, metric, mediaType),
             barColor = MaterialTheme.colorScheme.primary,
-            accentSlot = 0
+            accentSlot = 0,
+            modifier = Modifier.animateItem()
         )
     }
 
@@ -414,7 +459,8 @@ private fun LazyListScope.yearCharts(
             labelWidth = 48.dp,
             subtitle = yearSubtitle(startRows, metric, mediaType),
             barColor = MaterialTheme.colorScheme.primary,
-            accentSlot = 3
+            accentSlot = 3,
+            modifier = Modifier.animateItem()
         )
     }
 }
@@ -423,36 +469,49 @@ private fun LazyListScope.yearCharts(
 private fun LazyListScope.peopleCharts(
     mediaStats: ProfileMediaStats,
     mediaType: StatsMediaType,
-    metric: StatsMetric
+    metric: StatsMetric,
+    onOpenStaff: ((Int) -> Unit)?,
+    onOpenStudio: ((Int, String?) -> Unit)?
 ) {
+    val openPerson: ((PeopleTally) -> Unit)? =
+        onOpenStaff?.let { open -> { tally -> tally.id?.let(open) } }
+    val openStudio: ((PeopleTally) -> Unit)? =
+        onOpenStudio?.let { open -> { tally -> tally.id?.let { open(it, tally.label) } } }
+
     item(key = "people_voice_actors") {
-        BarChartCard(
+        PeopleChartCard(
             title = "Voice Actors",
             icon = AppVectorIcons.Mic,
-            rows = mediaStats.voiceActorChart(metric, mediaType),
-            labelWidth = 132.dp,
+            rows = mediaStats.voiceActorPeople(metric, mediaType),
+            fallbackIcon = AppVectorIcons.Mic,
             subtitle = metric.description(mediaType),
-            accentSlot = 1
+            accentSlot = 1,
+            onOpen = openPerson,
+            modifier = Modifier.animateItem()
         )
     }
     item(key = "people_staff") {
-        BarChartCard(
+        PeopleChartCard(
             title = "Staff",
             icon = AppVectorIcons.FavouriteStaff,
-            rows = mediaStats.staffChart(metric, mediaType),
-            labelWidth = 132.dp,
+            rows = mediaStats.staffPeople(metric, mediaType),
+            fallbackIcon = AppVectorIcons.FavouriteStaff,
             subtitle = metric.description(mediaType),
-            accentSlot = 5
+            accentSlot = 5,
+            onOpen = openPerson,
+            modifier = Modifier.animateItem()
         )
     }
     item(key = "people_studios") {
-        BarChartCard(
+        PeopleChartCard(
             title = "Studios",
             icon = AppVectorIcons.FavouriteStudios,
-            rows = mediaStats.studioChart(metric, mediaType),
-            labelWidth = 132.dp,
+            rows = mediaStats.studioPeople(metric, mediaType),
+            fallbackIcon = AppVectorIcons.Studio,
             subtitle = metric.description(mediaType),
-            accentSlot = 4
+            accentSlot = 4,
+            onOpen = openStudio,
+            modifier = Modifier.animateItem()
         )
     }
 }
@@ -498,17 +557,14 @@ private fun ScoreDistributionCard(
         accentSlot = 4
     ) {
         if (rows.isEmpty()) {
-            Text(
-                text = "Nothing scored on this list yet",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("chart_empty_note")
-            )
+            EmptyChartNote("Nothing scored on this list yet")
             return@ChartCard
         }
 
         rows.forEach { row ->
-            ScoreRow(row = row, maxScore = maxScore)
+            key(row.label) {
+                ScoreRow(row = row, maxScore = maxScore)
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -581,12 +637,7 @@ private fun FormatDistributionCard(
         accentSlot = 3
     ) {
         if (rows.isEmpty() || total <= 0) {
-            Text(
-                text = "No formats recorded",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("chart_empty_note")
-            )
+            EmptyChartNote("No formats recorded")
             return@ChartCard
         }
 
@@ -658,7 +709,7 @@ private fun FormatRow(label: String, count: Int, share: Float, color: Color) {
             text = "${(share * 100).roundToInt()}%",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(42.dp),
+            modifier = Modifier.widthIn(min = 42.dp),
             textAlign = TextAlign.End
         )
     }

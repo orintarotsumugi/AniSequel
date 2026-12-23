@@ -126,6 +126,23 @@ class UserOverviewQueryTest {
     }
 
     @Test
+    fun `people cards ask for voice actor and staff portraits on both media types`() {
+        val statistics = overview.substringAfter("statistics {")
+        val anime = statistics.substringAfter("anime {").substringBefore("manga {")
+        val manga = statistics.substringAfter("manga {").substringBefore("stats {")
+        listOf(anime to "anime", manga to "manga").forEach { (block, name) ->
+            assertTrue(
+                "statistics.$name voiceActors must select image { large } for People avatars",
+                block.contains("voiceActor { id name { full native alternative } image { large } }")
+            )
+            assertTrue(
+                "statistics.$name staff must select image { large } for People avatars",
+                block.contains("staff { id name { full native alternative } image { large } }")
+            )
+        }
+    }
+
+    @Test
     fun `does not ask for person id lists that have no chart consumer`() {
         // Dantotsu's fragment also selects `mediaIds`/`characterIds`; nothing on
         // AniSequel's Stats tab reads them, so they stay out of the document.
