@@ -2,10 +2,17 @@ package com.anisequel
 
 import com.anisequel.data.model.AnimeStats
 import com.anisequel.data.model.MangaStats
+import com.anisequel.data.model.MediaImage
+import com.anisequel.data.model.PersonName
+import com.anisequel.data.model.StudioNode
 import com.anisequel.data.model.UserFormatStatistic
+import com.anisequel.data.model.UserPersonNode
 import com.anisequel.data.model.UserScoreStatistic
+import com.anisequel.data.model.UserStaffStatistic
 import com.anisequel.data.model.UserStartYearStatistic
 import com.anisequel.data.model.UserStatusStatistic
+import com.anisequel.data.model.UserStudioStatistic
+import com.anisequel.data.model.UserVoiceActorStatistic
 import com.anisequel.domain.usecase.BucketTally
 import com.anisequel.domain.usecase.BuildProfileStatsUseCase
 import com.anisequel.domain.usecase.ListInsights
@@ -114,5 +121,67 @@ class BuildProfileStatsUseCaseTest {
         // The legacy payload carried no minutes, so Time stays empty rather
         // than drawing a fabricated zero.
         assertTrue(stats.anime.formatChart(StatsMetric.TIME, StatsMediaType.ANIME).isEmpty())
+    }
+
+    @Test
+    fun `people rows keep their identity and portrait for the avatar cards`() {
+        val stats = useCase(
+            animeStats = AnimeStats(
+                voiceActors = listOf(
+                    UserVoiceActorStatistic(
+                        voiceActor = UserPersonNode(
+                            id = 2,
+                            name = PersonName(full = "Quiet Actor"),
+                            image = MediaImage(large = "https://img/large-2.png")
+                        ),
+                        count = 1
+                    ),
+                    UserVoiceActorStatistic(
+                        voiceActor = UserPersonNode(
+                            id = 1,
+                            name = PersonName(full = "Busy Actor"),
+                            image = MediaImage(
+                                large = "https://img/large-1.png",
+                                medium = "https://img/medium-1.png"
+                            )
+                        ),
+                        count = 5
+                    )
+                ),
+                staff = listOf(
+                    UserStaffStatistic(
+                        staff = UserPersonNode(
+                            id = 10,
+                            name = PersonName(full = "Staff Member"),
+                            image = MediaImage(medium = "https://img/medium-10.png")
+                        ),
+                        count = 3
+                    )
+                ),
+                studios = listOf(
+                    UserStudioStatistic(
+                        studio = StudioNode(id = 20, name = "Studio Name"),
+                        count = 4
+                    )
+                )
+            )
+        )
+
+        val actors = stats.anime.voiceActorPeople(StatsMetric.COUNT, StatsMediaType.ANIME)
+        assertEquals(listOf("Busy Actor", "Quiet Actor"), actors.map { it.label })
+        assertEquals(listOf(1, 2), actors.map { it.id })
+        assertEquals(listOf(5, 1), actors.map { it.value })
+        // Large wins over medium; no image on a studio row because AniList
+        // exposes no studio logo in the statistic node.
+        assertEquals("https://img/large-1.png", actors.first().imageUrl)
+        assertEquals(1f, actors.first().share, 0.0001f)
+
+        val staff = stats.anime.staffPeople(StatsMetric.COUNT, StatsMediaType.ANIME).single()
+        assertEquals(10, staff.id)
+        assertEquals("https://img/medium-10.png", staff.imageUrl)
+
+        val studio = stats.anime.studioPeople(StatsMetric.COUNT, StatsMediaType.ANIME).single()
+        assertEquals(20, studio.id)
+        assertEquals(null, studio.imageUrl)
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -90,42 +92,44 @@ fun ChartCard(
     accentSlot: Int = 0,
     content: @Composable () -> Unit
 ) {
+    val accent = chartSlotColor(accentSlot)
     Card(
         modifier = modifier
             .widthIn(max = maxWidth)
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .testTag("chart_card"),
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            chartSlotColor(accentSlot).copy(alpha = 0.28f)
+            accent.copy(alpha = 0.30f)
         )
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(chartSlotColor(accentSlot).copy(alpha = 0.16f)),
+                        .size(38.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(accent.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = chartSlotColor(accentSlot),
-                        modifier = Modifier.size(18.dp)
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
@@ -135,7 +139,12 @@ fun ChartCard(
                     Text(
                         text = trailing,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(ExpressiveShapes.pill)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -308,11 +317,15 @@ fun BarChartCard(
         }
 
         rows.forEachIndexed { index, row ->
-            BarRow(
-                row = row,
-                labelWidth = labelWidth,
-                color = barColor ?: chartSlotColor(index)
-            )
+            // Keyed so filtering or reordering rows on a metric switch keeps
+            // each bar's spring state with its own row.
+            key(row.label) {
+                BarRow(
+                    row = row,
+                    labelWidth = labelWidth,
+                    color = barColor ?: chartSlotColor(index)
+                )
+            }
         }
 
         if (subtitle != null) {
@@ -373,8 +386,8 @@ internal fun BarRow(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(10.dp)
-                .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+                .height(12.dp)
+                .clip(ExpressiveShapes.pill)
                 .background(trackColor)
                 .drawBehind {
                     val barWidth = size.width * width.value
@@ -394,7 +407,8 @@ internal fun BarRow(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
-            modifier = Modifier.width(38.dp)
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(min = 42.dp)
         )
     }
 }
@@ -402,7 +416,7 @@ internal fun BarRow(
 private const val MIN_BAR_SHARE = 0.02f
 
 @Composable
-private fun EmptyChartNote(message: String) {
+internal fun EmptyChartNote(message: String) {
     Text(
         text = message,
         style = MaterialTheme.typography.bodyMedium,
