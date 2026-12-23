@@ -456,6 +456,125 @@ class UserOverviewLoadOrderTest {
         }
 
     /**
+     * A second pull while `load()` still owns the list fetch must keep the list.
+     *
+     * The first pull replaces the tab's fetch with a `listDeferred` child of
+     * `loadJob` and clears `listJob` because cancelling `loadJob` already owns
+     * that future. The next pull used to look only at `listJob`, conclude no
+     * fetch was running, and skip the list entirely - leaving `isLibraryLoading`
+     * true forever over an empty grid.
+     */
+    @Test
+    fun `a second pull during a load owned list fetch keeps the list`() =
+        runTest(testDispatcher) {
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            val thirdGate = CompletableDeferred<Unit>()
+            val repository = GatedListRepository(
+                listGate = null,
+                listGates = listOf(firstGate, secondGate, thirdGate)
+            )
+            val viewModel = UserOverviewViewModel(
+                repository,
+                userId = 1,
+                isOwnProfile = false
+            )
+            advanceUntilIdle()
+
+            viewModel.loadAnimeLibrary()
+            advanceUntilIdle()
+            assertEquals(1, repository.listCalls)
+
+            // First pull: the tab fetch is superseded and load owns the new one.
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertEquals(2, repository.listCalls)
+
+            // Second pull lands while that load-owned deferred is still running.
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertEquals(
+                "the second pull must re-issue the list it superseded",
+                3,
+                repository.listCalls
+            )
+
+            thirdGate.complete(Unit)
+            advanceUntilIdle()
+            val settled = viewModel.uiState.value as UserOverviewUiState.Success
+            assertFalse(
+                "a list nobody is fetching any more must not read as still counting",
+                settled.isLibraryLoading
+            )
+            assertEquals(11, settled.libraryAnime.single().media.id)
+
+            firstGate.complete(Unit)
+            secondGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                11,
+                (viewModel.uiState.value as UserOverviewUiState.Success)
+                    .libraryAnime.single().media.id
+            )
+        }
+
+    /**
+     * Opening the Library tab must not spend a second download for a list
+     * `load()` is already fetching.
+     *
+     * After a failed lazy fetch the pull retry starts a `listDeferred` child of
+     * `loadJob` with `listJob` null. The tab's `LaunchedEffect` calls
+     * `loadAnimeLibrary()` again; checking only `listJob` made that launch
+     * another chunked download beside the one already in flight.
+     */
+    @Test
+    fun `opening the Library tab does not duplicate a list fetch load already owns`() =
+        runTest(testDispatcher) {
+            val failedGate = CompletableDeferred<Unit>().apply { complete(Unit) }
+            val retryGate = CompletableDeferred<Unit>()
+            val repository = GatedListRepository(
+                listGate = null,
+                listGates = listOf(failedGate, retryGate),
+                listFails = true
+            )
+            val viewModel = UserOverviewViewModel(
+                repository,
+                userId = 1,
+                isOwnProfile = false
+            )
+            advanceUntilIdle()
+
+            viewModel.loadAnimeLibrary()
+            advanceUntilIdle()
+            assertEquals(1, repository.listCalls)
+            assertNotNull(
+                "the failed fetch must be on screen for the pull to retry it",
+                (viewModel.uiState.value as UserOverviewUiState.Success).libraryError
+            )
+
+            repository.listFails = false
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertEquals(2, repository.listCalls)
+
+            // The Library tab composes and asks for the list again.
+            viewModel.loadAnimeLibrary()
+            advanceUntilIdle()
+            assertEquals(
+                "the in-flight load-owned fetch already answers this request",
+                2,
+                repository.listCalls
+            )
+
+            retryGate.complete(Unit)
+            advanceUntilIdle()
+            val settled = viewModel.uiState.value as UserOverviewUiState.Success
+            assertFalse(settled.isLibraryLoading)
+            assertNull(settled.libraryError)
+            assertEquals(11, settled.libraryAnime.single().media.id)
+        }
+
+    /**
      * A failed manga fetch must be distinguishable from an empty manga list.
      *
      * `loadMangaLibrary` used to `onFailure = { }`, which left `mangaLibrary`
@@ -545,6 +664,190 @@ class UserOverviewLoadOrderTest {
         }
 
     /**
+     * A write during the borrowed profile's first list download must supersede
+     * it, not skip it.
+     *
+     * `refreshListsAfterMutation` used to return when the list job was active,
+     * on the theory that the in-flight read would publish the same answer - but
+     * that read began before the write and lands the old progress. The page has
+     * to cancel it and start a fresh read.
+     */
+    @Test
+    fun `a mutation during a borrowed first list fetch supersedes it`() =
+        runTest(testDispatcher) {
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            val repository = GatedListRepository(
+                listGate = null,
+                listGates = listOf(firstGate, secondGate)
+            )
+            val viewModel = UserOverviewViewModel(
+                repository,
+                userId = 1,
+                isOwnProfile = false
+            )
+            advanceUntilIdle()
+
+            viewModel.loadAnimeLibrary()
+            advanceUntilIdle()
+            assertEquals(1, repository.listCalls)
+
+            repository.listProgress = 13
+            repository.mutationVersion.value = 1L
+            advanceUntilIdle()
+
+            assertEquals(
+                "the pre-write fetch must be superseded by a fresh one",
+                2,
+                repository.listCalls
+            )
+
+            secondGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                13,
+                (viewModel.uiState.value as UserOverviewUiState.Success)
+                    .libraryAnime.single().progress ?: -1
+            )
+
+            // The old answer landing afterwards must not put progress back.
+            firstGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                13,
+                (viewModel.uiState.value as UserOverviewUiState.Success)
+                    .libraryAnime.single().progress ?: -1
+            )
+        }
+
+    /**
+     * `load()`'s list future outliving a mutation refresh must not publish over it.
+     *
+     * That future is a child of `loadJob`, not `listJob`, so the post-mutation
+     * refresh does not cancel it. It used to await and install its pre-write
+     * collection afterwards, undoing the fresh answer that had already landed.
+     */
+    @Test
+    fun `a stale load list result cannot overwrite the fresh list`() =
+        runTest(testDispatcher) {
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            val repository = GatedListRepository(
+                listGate = null,
+                listGates = listOf(firstGate, secondGate)
+            )
+            val viewModel = UserOverviewViewModel(repository, userId = 1)
+            advanceUntilIdle()
+            assertEquals(1, repository.listCalls)
+
+            repository.listProgress = 13
+            repository.mutationVersion.value = 1L
+            advanceUntilIdle()
+            assertEquals(2, repository.listCalls)
+
+            secondGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                13,
+                (viewModel.uiState.value as UserOverviewUiState.Success)
+                    .libraryAnime.single().progress ?: -1
+            )
+
+            // The initial load's list result arrives late with the old progress.
+            firstGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                "the stale load result must not overwrite the fresh list",
+                13,
+                (viewModel.uiState.value as UserOverviewUiState.Success)
+                    .libraryAnime.single().progress ?: -1
+            )
+        }
+
+    /**
+     * A write while the manga half is loaded must re-read it too.
+     *
+     * The Anime half already followed list mutations; the Manga half only
+     * refreshed when it was already loaded, and a fetch that had been asked for
+     * but was in flight or failed was skipped.
+     */
+    @Test
+    fun `a mutation re-reads the manga half that is on screen`() =
+        runTest(testDispatcher) {
+            val repository = GatedListRepository(
+                listGate = CompletableDeferred<Unit>().apply { complete(Unit) },
+                mangaGate = CompletableDeferred<Unit>().apply { complete(Unit) }
+            )
+            val viewModel = UserOverviewViewModel(repository, userId = 1)
+            advanceUntilIdle()
+
+            viewModel.loadMangaLibrary()
+            advanceUntilIdle()
+            assertEquals(1, repository.mangaCalls)
+            assertEquals(
+                3,
+                viewModel.mangaLibrary.value?.single()?.progress
+            )
+
+            repository.mangaProgress = 4
+            repository.mutationVersion.value = 1L
+            advanceUntilIdle()
+
+            assertEquals("the manga half must be re-read", 2, repository.mangaCalls)
+            assertEquals(
+                "and publish what the server now says",
+                4,
+                viewModel.mangaLibrary.value?.single()?.progress
+            )
+        }
+
+    /**
+     * A forced manga refresh supersedes an in-flight fetch and its stale
+     * `finally` must not clear the newer fetch's spinner.
+     */
+    @Test
+    fun `a forced manga refresh supersedes an in-flight fetch`() =
+        runTest(testDispatcher) {
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            val repository = GatedListRepository(
+                listGate = CompletableDeferred<Unit>().apply { complete(Unit) },
+                mangaGate = null,
+                mangaGates = listOf(firstGate, secondGate)
+            )
+            val viewModel = UserOverviewViewModel(repository, userId = 1)
+            advanceUntilIdle()
+
+            viewModel.loadMangaLibrary()
+            advanceUntilIdle()
+            assertEquals(1, repository.mangaCalls)
+            assertTrue(viewModel.isLoadingManga.value)
+
+            repository.mangaProgress = 4
+            viewModel.loadMangaLibrary(forceRefresh = true)
+            advanceUntilIdle()
+            assertEquals(
+                "a forced pull must supersede the stale in-flight read",
+                2,
+                repository.mangaCalls
+            )
+            assertTrue(
+                "the superseded fetch's finally must not clear the new spinner",
+                viewModel.isLoadingManga.value
+            )
+
+            secondGate.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(viewModel.isLoadingManga.value)
+            assertEquals(4, viewModel.mangaLibrary.value?.single()?.progress)
+
+            // The cancelled first read's gate resolving later changes nothing.
+            firstGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(4, viewModel.mangaLibrary.value?.single()?.progress)
+        }
+
+    /**
      * The prefetch leaves the demo alone.
      *
      * The demo has no manga list to read - `mangaLibraryProblem` says so on the
@@ -584,7 +887,13 @@ class UserOverviewLoadOrderTest {
         /** Whether the manga fetch fails. Mutable so the retry test can flip it. */
         var mangaFails: Boolean = false,
         /** Whether the anime list fetch fails. Mutable so the retry test can flip it. */
-        var listFails: Boolean = false
+        var listFails: Boolean = false,
+        /** Per-call anime gates, so a superseding fetch can be held separately. */
+        private val listGates: List<CompletableDeferred<Unit>> = emptyList(),
+        /** The manga gate for callers that do not need per-call gates. */
+        private val mangaGate: CompletableDeferred<Unit>? = null,
+        /** Per-call manga gates. */
+        private val mangaGates: List<CompletableDeferred<Unit>> = emptyList()
     ) : AniListRepository {
 
         /** How many times the anime list was asked for, to pin *that* a retry happened. */
@@ -597,6 +906,9 @@ class UserOverviewLoadOrderTest {
 
         /** The progress the fake's completed entry reports, so a save can change it. */
         var listProgress: Int = 12
+
+        /** The progress the fake's manga entry reports. */
+        var mangaProgress: Int = 3
 
         /** The write signal, bumped by a test that pretends an entry was saved. */
         val mutationVersion = MutableStateFlow(0L)
@@ -620,12 +932,19 @@ class UserOverviewLoadOrderTest {
             forceRefresh: Boolean
         ): Result<MediaListCollection> {
             listCalls++
+            val callIndex = listCalls
+            // Capture before the gate: a superseded call has to be able to land
+            // with the progress it started with, so a stale-result test can tell
+            // it apart from the fresh call.
+            val progressAtStart = listProgress
             // The gate is held *before* the failure, so a test can watch a
             // download that is still in flight and only then see it land a
             // failure - the window a pull-to-refresh lands in.
-            listGate?.await()
+            (listGates.getOrNull(callIndex - 1) ?: listGate)?.await()
             if (listFails) return Result.failure(RuntimeException("rate limited"))
-            if (listGate == null) return Result.failure(RuntimeException("no list for you"))
+            if (listGates.isEmpty() && listGate == null) {
+                return Result.failure(RuntimeException("no list for you"))
+            }
             return Result.success(
                 MediaListCollection(
                     lists = listOf(
@@ -635,7 +954,7 @@ class UserOverviewLoadOrderTest {
                             entries = listOf(
                                 MediaListEntryItem(
                                     status = "COMPLETED",
-                                    progress = listProgress,
+                                    progress = progressAtStart,
                                     media = MediaNode(
                                         id = 11,
                                         title = MediaTitle(english = "Bocchi the Rock!")
@@ -658,6 +977,9 @@ class UserOverviewLoadOrderTest {
             forceRefresh: Boolean
         ): Result<MediaListCollection> {
             mangaCalls++
+            val callIndex = mangaCalls
+            val progressAtStart = mangaProgress
+            (mangaGates.getOrNull(callIndex - 1) ?: mangaGate)?.await()
             if (mangaFails) {
                 return Result.failure(RuntimeException("rate limited"))
             }
@@ -670,7 +992,7 @@ class UserOverviewLoadOrderTest {
                             entries = listOf(
                                 MediaListEntryItem(
                                     status = "CURRENT",
-                                    progress = 3,
+                                    progress = progressAtStart,
                                     media = MediaNode(
                                         id = 21,
                                         title = MediaTitle(english = "Yotsuba&!")

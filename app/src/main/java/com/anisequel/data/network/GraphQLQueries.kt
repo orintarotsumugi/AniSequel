@@ -13,6 +13,13 @@
  * in `anilistGraphql.kt` and the `options { profileColor }` selection from
  * `getUserProfile()` in `AnilistQueries.kt`. No query code or renderer was
  * copied; the rest of this file's GraphQL documents remain AniSequel's.
+ *
+ * Changes on 2026-12-23: expanded GET_USER_OVERVIEW's `statistics.anime` and
+ * `statistics.manga` with the distributions selected by `getUserStatistics()`
+ * in `AnilistQueries.kt` (statuses, scores, lengths, start years, countries,
+ * voice actors, staff, studios and per-row `minutesWatched`/`chaptersRead`).
+ * Dantotsu's `mediaIds`/`characterIds` were not copied; this file's `stats`
+ * block and the rest of its documents remain AniSequel's.
  */
 
 package com.anisequel.data.network
@@ -293,22 +300,85 @@ object GraphQLQueries {
             # `ani/dantotsu/connections/anilist/AnilistQueries.kt`
             # (`options{profileColor}`); see THIRD_PARTY_NOTICES.md.
             options { profileColor }
+            # The full distribution set follows Dantotsu's getUserStatistics
+            # fragment in `ani/dantotsu/connections/anilist/AnilistQueries.kt`,
+            # which is where statuses, scores, lengths, start years, countries,
+            # people and the per-row metric fields come from. Only the fields
+            # the screen reads are selected; Dantotsu's `mediaIds`/`characterIds`
+            # are not needed for aggregate charts. See THIRD_PARTY_NOTICES.md.
             statistics {
               anime {
                 count
-                episodesWatched
-                minutesWatched
                 meanScore
-                formats { format count meanScore }
-                releaseYears { releaseYear count meanScore }
-                genres { genre count meanScore minutesWatched }
-                tags { tag { id name } count meanScore }
+                minutesWatched
+                episodesWatched
+                formats { format count meanScore minutesWatched chaptersRead }
+                statuses { status count meanScore minutesWatched chaptersRead }
+                scores { score count meanScore minutesWatched chaptersRead }
+                lengths { length count meanScore minutesWatched chaptersRead }
+                releaseYears { releaseYear count meanScore minutesWatched chaptersRead }
+                startYears { startYear count meanScore minutesWatched chaptersRead }
+                genres { genre count meanScore minutesWatched chaptersRead }
+                tags { tag { id name } count meanScore minutesWatched chaptersRead }
+                countries { country count meanScore minutesWatched chaptersRead }
+                voiceActors {
+                  voiceActor { id name { full native alternative } }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
+                staff {
+                  staff { id name { full native alternative } }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
+                studios {
+                  studio { id name }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
               }
               manga {
                 count
+                meanScore
+                minutesWatched
                 chaptersRead
                 volumesRead
-                meanScore
+                formats { format count meanScore minutesWatched chaptersRead }
+                statuses { status count meanScore minutesWatched chaptersRead }
+                scores { score count meanScore minutesWatched chaptersRead }
+                lengths { length count meanScore minutesWatched chaptersRead }
+                releaseYears { releaseYear count meanScore minutesWatched chaptersRead }
+                startYears { startYear count meanScore minutesWatched chaptersRead }
+                genres { genre count meanScore minutesWatched chaptersRead }
+                tags { tag { id name } count meanScore minutesWatched chaptersRead }
+                countries { country count meanScore minutesWatched chaptersRead }
+                voiceActors {
+                  voiceActor { id name { full native alternative } }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
+                staff {
+                  staff { id name { full native alternative } }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
+                studios {
+                  studio { id name }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
               }
             }
             stats {

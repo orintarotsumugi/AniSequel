@@ -14,12 +14,14 @@ import com.anisequel.data.repository.AniListRepository
 import com.anisequel.domain.usecase.BuildActivityCalendarUseCase
 import com.anisequel.domain.usecase.BuildListEntryInsightsUseCase
 import com.anisequel.domain.usecase.BuildListInsightsUseCase
+import com.anisequel.domain.usecase.BuildProfileStatsUseCase
 import com.anisequel.domain.usecase.fetchProfileListEagerly
 import com.anisequel.domain.usecase.mangaLibraryProblem
 import com.anisequel.domain.usecase.profileIdentityFromRoute
 import com.anisequel.domain.usecase.shouldFetchProfileList
 import com.anisequel.ui.components.novamarkdown.novaDisplayDocument
 import com.anisequel.ui.components.novamarkdown.novaMediaCoverKeysIn
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -95,7 +97,8 @@ class UserOverviewViewModel(
     private val isOwnProfile: Boolean = true,
     private val buildActivityCalendar: BuildActivityCalendarUseCase = BuildActivityCalendarUseCase(),
     private val buildListInsights: BuildListInsightsUseCase = BuildListInsightsUseCase(),
-    private val buildListEntryInsights: BuildListEntryInsightsUseCase = BuildListEntryInsightsUseCase()
+    private val buildListEntryInsights: BuildListEntryInsightsUseCase = BuildListEntryInsightsUseCase(),
+    private val buildProfileStats: BuildProfileStatsUseCase = BuildProfileStatsUseCase()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<UserOverviewUiState>(UserOverviewUiState.Loading())
@@ -124,7 +127,8 @@ class UserOverviewViewModel(
         isDemo = isDemo,
         buildActivityCalendar = buildActivityCalendar,
         buildListInsights = buildListInsights,
-        buildListEntryInsights = buildListEntryInsights
+        buildListEntryInsights = buildListEntryInsights,
+        buildProfileStats = buildProfileStats
     )
 
     /**
@@ -149,6 +153,29 @@ class UserOverviewViewModel(
     private var listJob: Job? = null
 
     /**
+     * The job of whichever anime-list fetch is current, including the
+     * [Deferred] that [load] owns.
+     *
+     * [listJob] deliberately only points at the standalone fetch, because
+     * cancelling a load-owned deferred from outside would cancel the whole load.
+     * But the in-flight guards (`loadAnimeLibrary`, the pull's retry waiter and
+     * [load]'s `listWasFetching`) have to see both shapes: a fetch running as a
+     * child of `loadJob` is still a request this screen owes, and a second pull
+     * used to cancel it without seeing it and start no replacement.
+     */
+    private var activeListFetchJob: Job? = null
+
+    /**
+     * A pull-to-refresh retry waiting for an in-flight list fetch to land.
+     *
+     * Kept beside [listJob] rather than replacing it - replacing the active job
+     * with the waiting wrapper left the real download unreachable, so a mutation
+     * or a fresh load could cancel the wrapper and leave the old fetch running
+     * and free to publish its stale answer over the newer page.
+     */
+    private var listRetryJob: Job? = null
+
+    /**
      * The debounced re-read that follows a write made on another screen. Its own
      * handle rather than [listJob]: a burst of mutations restarts this one - see
      * [watchListMutations].
@@ -156,6 +183,26 @@ class UserOverviewViewModel(
     private var mutationJob: Job? = null
     private var loadedOverview: UserOverview? = null
     private var loadedList: MediaListCollection? = null
+
+    /**
+     * Whether the anime list has been asked for at all, including a lazy fetch
+     * that is still running or has failed.
+     *
+     * [loadedList] only records a landed answer; using it as the "this half is
+     * open" flag missed a mutation made while the first fetch was in flight or
+     * after a failure, which is exactly when the list is still stale.
+     */
+    private var animeListRequested = false
+
+    /**
+     * Every anime list fetch gets a generation and the mutation version it began
+     * at. A result whose generation was superseded, or whose mutation version is
+     * older than the repository's current one, is discarded instead of being
+     * published over a page that has already moved on.
+     */
+    private var listGeneration = 0L
+    private var activeListFetchGeneration: Long? = null
+    private var activeListFetchVersion: Long = -1L
 
     /**
      * The id the profile document answered with, for a profile opened *by name*.
@@ -308,6 +355,12 @@ class UserOverviewViewModel(
 
     private var mangaJob: Job? = null
 
+    /** Whether the manga half has ever actually been asked for. */
+    private var mangaRequested = false
+
+    /** Guards manga result/finally writes so a superseded fetch cannot clobber or clear a newer one. */
+    private var mangaGeneration = 0L
+
     /**
      * Record the id the overview answered with, for a profile opened by name.
      *
@@ -331,7 +384,10 @@ class UserOverviewViewModel(
      * network call one layer too late to matter.
      */
     fun loadMangaLibrary(forceRefresh: Boolean = false) {
-        if (_isLoadingManga.value) return
+        // A forced call - a pull-to-refresh or a post-mutation re-read - has to
+        // supersede an in-flight read rather than return behind it: that read
+        // started before the write or the pull and would land the old rows.
+        if (_isLoadingManga.value && !forceRefresh) return
         if (_mangaLibrary.value != null && !forceRefresh) return
         // Named rather than silent. The `return` this replaces left the Manga filter
         // of the Library page on a list that was never arriving: no entries, no
@@ -353,6 +409,11 @@ class UserOverviewViewModel(
             return
         }
 
+        mangaRequested = true
+        // Bump before cancelling so the cancelled fetch's `finally` sees it is no
+        // longer the current generation and cannot clear the new fetch's spinner.
+        val generation = ++mangaGeneration
+        val mutationVersion = aniListRepository.listMutationVersion.value
         mangaJob?.cancel()
         _isLoadingManga.value = true
         _mangaError.value = null
@@ -368,6 +429,11 @@ class UserOverviewViewModel(
                 val result = repositoryResult {
                     aniListRepository.getUserMangaList(id, forceRefresh)
                 }
+                // A newer forced refresh owns the state now; this answer is older.
+                // A write that landed during the read made it stale too, and the
+                // mutation watcher will ask again rather than paint these rows.
+                if (generation != mangaGeneration) return@launch
+                if (aniListRepository.listMutationVersion.value != mutationVersion) return@launch
                 result.fold(
                     onSuccess = { collection ->
                         _mangaLibrary.value = flattenLibrary(collection)
@@ -383,7 +449,7 @@ class UserOverviewViewModel(
                     }
                 )
             } finally {
-                _isLoadingManga.value = false
+                if (generation == mangaGeneration) _isLoadingManga.value = false
             }
         }
     }
@@ -400,7 +466,10 @@ class UserOverviewViewModel(
      * has opened, which is the lazy-loading rule the borrowed tab is built around.
      */
     fun refreshMangaLibraryIfLoaded() {
-        if (_mangaLibrary.value == null) return
+        // Requested, not loaded: a fetch still in flight or one that failed also
+        // needs the re-read, and the old check skipped both - leaving a mutation
+        // made during the first download unanswered.
+        if (!mangaRequested) return
         loadMangaLibrary(forceRefresh = true)
     }
 
@@ -452,56 +521,109 @@ class UserOverviewViewModel(
         // throwing minutes of them away to start again is the double spend the
         // guard exists to stop. So the forced call waits for it, and asks again
         // only if it landed a failure - a success was what the pull wanted.
-        if (listJob?.isActive == true) {
+        if (activeListFetchJob?.isActive == true) {
             if (!forceRefresh) return
-            val previous = listJob
-            listJob = viewModelScope.launch {
-                previous?.join()
-                if ((_uiState.value as? UserOverviewUiState.Success)?.libraryError == null) return@launch
-                // The guard above is still holding *this* job, so it has to be
-                // released before the re-ask or the second call would wait on
-                // this coroutine - which is waiting for itself - forever.
-                listJob = null
-                loadAnimeLibrary(forceRefresh = true)
-            }
+            scheduleListRetryAfterInFlightFetch()
             return
         }
         if (loadedList != null && !forceRefresh) return
 
-        listJob = viewModelScope.launch {
+        listRetryJob?.cancel()
+        listRetryJob = null
+        launchAnimeListFetch(
+            forceRefresh = forceRefresh,
+            overview = overview,
+            showLoading = true
+        )
+    }
+
+    /**
+     * Waits for the in-flight lazy fetch, then retries only if it failed.
+     *
+     * The waiting job is [listRetryJob], not [listJob]: putting the wrapper in
+     * [listJob] orphaned the real download, so cancelling the list job from a
+     * mutation or a fresh load cancelled only the waiter and left the old fetch
+     * running to publish its stale answer.
+     */
+    private fun scheduleListRetryAfterInFlightFetch() {
+        val active = activeListFetchJob?.takeIf { it.isActive } ?: return
+        listRetryJob?.cancel()
+        listRetryJob = viewModelScope.launch {
+            active.join()
+            // The fetch this pull waited on was cancelled or superseded. A newer
+            // fetch has already taken over otherwise; either way there is nothing
+            // to retry.
+            if (active.isCancelled || activeListFetchJob !== active) return@launch
+            val current = _uiState.value as? UserOverviewUiState.Success
+            if (current?.libraryError == null) return@launch
+            listJob = null
+            listRetryJob = null
+            loadAnimeLibrary(forceRefresh = true)
+        }
+    }
+
+    /**
+     * Starts one anime-list fetch and publishes it only if it is still current.
+     *
+     * The generation covers supersession by another fetch; the captured mutation
+     * version covers a write landing while the download is in flight. The
+     * repository refuses to *store* such a stale collection, but it still returns
+     * it as a success, so without this check the ViewModel would put the
+     * pre-write list straight back on screen.
+     */
+    private fun launchAnimeListFetch(
+        forceRefresh: Boolean,
+        overview: UserOverview,
+        showLoading: Boolean
+    ) {
+        val mutationVersion = aniListRepository.listMutationVersion.value
+        val generation = ++listGeneration
+        activeListFetchGeneration = generation
+        activeListFetchVersion = mutationVersion
+        animeListRequested = true
+        if (showLoading) {
             (_uiState.value as? UserOverviewUiState.Success)?.let { current ->
                 _uiState.value = current.copy(isLibraryLoading = true, libraryError = null)
             }
-            val result = fetchList(forceRefresh)
-            val list = result.getOrNull() ?: loadedList
-                ?: if (isDemo) null else lastKnownListForScreen()
-            loadedList = list
-            // The overview that is current *now*, not the one captured when this
-            // fetch started. A library download is forty sequential chunk requests -
-            // minutes - and a pull-to-refresh that lands inside that window writes a
-            // newer profile document into [loadedOverview] and cancels `loadJob`, but
-            // nothing cancels this one. Publishing the stale capture over it is how
-            // the bio, the favourites and the counts visibly went backwards to
-            // something the reader had just refreshed away, presented as live.
-            //
-            // Not cancelled here either, because the guard above exists to stop this
-            // download being spent twice per tap: throwing away four minutes of
-            // requests to re-issue them would be the worse trade.
-            _uiState.value = stateMapper.buildState(
-                overview = loadedOverview ?: overview,
-                list = list,
-                isRefreshing = false,
-                isLibraryLoading = false,
-                libraryError = if (list == null) {
-                    result.exceptionOrNull()?.message ?: "AniList didn't return this list."
-                } else {
-                    null
-                },
-                // Live list, live profile: only a list that had to be taken from
-                // memory or disk makes the page a saved copy.
-                isCached = result.getOrNull() == null && list != null
-            )
         }
+        val job = viewModelScope.launch {
+            try {
+                val result = fetchList(forceRefresh)
+                if (generation != listGeneration) return@launch
+                if (aniListRepository.listMutationVersion.value != mutationVersion) return@launch
+                val list = result.getOrNull() ?: loadedList
+                    ?: if (isDemo) null else lastKnownListForScreen()
+                loadedList = list
+                // The overview that is current *now*, not the one captured when this
+                // fetch started. A library download is forty sequential chunk requests -
+                // minutes - and a pull-to-refresh that lands inside that window writes a
+                // newer profile document into [loadedOverview] and cancels `loadJob`, but
+                // nothing cancels this one. Publishing the stale capture over it is how
+                // the bio, the favourites and the counts visibly went backwards to
+                // something the reader had just refreshed away, presented as live.
+                _uiState.value = stateMapper.buildState(
+                    overview = loadedOverview ?: overview,
+                    list = list,
+                    isRefreshing = false,
+                    isLibraryLoading = false,
+                    libraryError = if (list == null) {
+                        result.exceptionOrNull()?.message ?: "AniList didn't return this list."
+                    } else {
+                        null
+                    },
+                    // Live list, live profile: only a list that had to be taken from
+                    // memory or disk makes the page a saved copy.
+                    isCached = result.getOrNull() == null && list != null
+                )
+            } finally {
+                if (activeListFetchGeneration == generation) {
+                    activeListFetchGeneration = null
+                    activeListFetchVersion = -1L
+                }
+            }
+        }
+        listJob = job
+        activeListFetchJob = job
     }
 
     /**
@@ -545,30 +667,32 @@ class UserOverviewViewModel(
      */
     private suspend fun refreshListsAfterMutation() {
         val overview = loadedOverview ?: return
-        // A lazy library load in flight is already reading this list and would
-        // publish the same answer; a second download beside it is only two requests
-        // on a 30-a-minute budget. The page's own load is deliberately *not* in this
-        // guard: it started its list read before the write, so this one - started
-        // after it - lands second and wins, which is the order that leaves the
-        // fresh answer on screen.
-        val holdsList = loadedList != null || fetchListEagerly
-        if (holdsList && listJob?.isActive != true) {
-            val result = fetchList(forceRefresh = false)
-            val list = result.getOrNull() ?: loadedList
-            if (list != null) {
-                loadedList = list
-                _uiState.value = stateMapper.buildState(
-                    // The overview current *now*, not the one captured above: a
-                    // pull-to-refresh can land while this read is in flight, and
-                    // publishing the older document over it would take the bio and
-                    // the favourites backwards. The same reason [loadAnimeLibrary]
-                    // re-reads the field at its publish point.
+        // Requested rather than loaded: a lazy fetch still in flight or one that
+        // failed is also a half the reader has opened, and the old `loadedList !=
+        // null` check skipped both - so a write during the first download left
+        // the old answer on screen.
+        val holdsList = loadedList != null || fetchListEagerly || animeListRequested
+        if (holdsList) {
+            val currentVersion = aniListRepository.listMutationVersion.value
+            // A fetch that started at the current mutation version is already
+            // reading the post-write list; leave it alone rather than spend a
+            // second download. Anything older is cancelled below, because it
+            // would publish the pre-write list over this one.
+            val fetchingFresh = activeListFetchGeneration != null &&
+                activeListFetchVersion == currentVersion
+            if (!fetchingFresh) {
+                listGeneration++
+                listJob?.cancel()
+                listJob = null
+                listRetryJob?.cancel()
+                listRetryJob = null
+                activeListFetchGeneration = null
+                activeListFetchVersion = -1L
+                activeListFetchJob = null
+                launchAnimeListFetch(
+                    forceRefresh = false,
                     overview = loadedOverview ?: overview,
-                    list = list,
-                    isRefreshing = false,
-                    isLibraryLoading = false,
-                    libraryError = null,
-                    isCached = result.getOrNull() == null
+                    showLoading = false
                 )
             }
         }
@@ -590,9 +714,21 @@ class UserOverviewViewModel(
         // its list once per visit. Captured before the cancel because a cancelled
         // job answers `isActive` with false, and handed to
         // `shouldFetchProfileList` below so the request is re-issued instead of
-        // vanishing between "no list yet" and "no error either".
-        val listWasFetching = listJob?.isActive == true
+        // vanishing between "no list yet" and "no error either". The generation is
+        // the in-flight marker for both a [listJob] fetch and a `listDeferred`
+        // owned by the load being cancelled.
+        val listWasFetching = activeListFetchGeneration != null
+        // Invalidate any list fetch this reload supersedes, and cancel the waiting
+        // retry beside it. The generation bump makes a still-running borrowed
+        // fetch (a `listDeferred` child of an older loadJob) discard its answer.
+        listGeneration++
         listJob?.cancel()
+        listJob = null
+        listRetryJob?.cancel()
+        listRetryJob = null
+        activeListFetchGeneration = null
+        activeListFetchVersion = -1L
+        activeListFetchJob = null
         // Who this screen is about, decided once from the two route arguments.
         //
         // The by-id route used to read its argument as `getInt("userId") ?: 0`, so an
@@ -639,6 +775,8 @@ class UserOverviewViewModel(
             // was false, so the tab's pull-to-refresh refetched the bio and returned
             // the same failure note over the same empty grid, every pull, with no
             // other control on the page that meant "ask again".
+            var listFetchGeneration = 0L
+            var listFetchVersion = 0L
             val listDeferred = if (
                 shouldFetchProfileList(
                     fetchEagerly = fetchListEagerly,
@@ -649,7 +787,14 @@ class UserOverviewViewModel(
                     // request for that list - see the flag's own doc.
                     fetchInFlight = listWasFetching
                 )
-            ) async { fetchList(forceRefresh) } else null
+            ) {
+                listFetchVersion = aniListRepository.listMutationVersion.value
+                listFetchGeneration = ++listGeneration
+                activeListFetchGeneration = listFetchGeneration
+                activeListFetchVersion = listFetchVersion
+                animeListRequested = true
+                async { fetchList(forceRefresh) }.also { activeListFetchJob = it }
+            } else null
 
             val overview = overviewDeferred.await().getOrElse { error ->
                 // The list fetch is a child of this coroutine, so returning
@@ -658,6 +803,7 @@ class UserOverviewViewModel(
                 // cannot be shown either way, and the list query is the
                 // expensive half of the pair.
                 listDeferred?.cancel()
+                clearActiveListFetch(listFetchGeneration)
                 settleFailedOverview(error, listWasRequested = listDeferred != null)
                 return@launch
             }
@@ -673,6 +819,7 @@ class UserOverviewViewModel(
             // their list whatever their privacy setting says.
             if (!isOwnProfile && overview.isPrivateProfile) {
                 listDeferred?.cancel()
+                clearActiveListFetch(listFetchGeneration)
                 loadedOverview = null
                 loadedList = null
                 _uiState.value = UserOverviewUiState.Error(
@@ -718,6 +865,16 @@ class UserOverviewViewModel(
             // "Nothing in this list yet" over an account with nine hundred entries,
             // with every chip reading (0) and no way to try again.
             val listResult = listDeferred?.await()
+            clearActiveListFetch(listFetchGeneration)
+            // A fetch that began before another fetch superseded it, or before a
+            // write bumped the mutation version, must not publish its stale list
+            // over the fresh page. The repository refuses the stale cache write
+            // but still returns the collection as a success, so the guard has to
+            // live here as well.
+            if (isStaleListResult(listDeferred, listFetchGeneration, listFetchVersion, overview)) {
+                return@launch
+            }
+
             val liveList = listResult?.getOrNull()
             val list = resolveListAfterFetch(liveList, paintedList)
             val usedSavedList = liveList == null && list != null
@@ -737,6 +894,43 @@ class UserOverviewViewModel(
                 isCached = usedSavedList
             )
         }
+    }
+
+    private fun clearActiveListFetch(generation: Long) {
+        if (activeListFetchGeneration == generation) {
+            activeListFetchGeneration = null
+            activeListFetchVersion = -1L
+        }
+    }
+
+    /**
+     * Returns true when [listDeferred]'s answer must not be published.
+     *
+     * A fetch superseded by another fetch is simply discarded. A fetch whose
+     * mutation version is older than the repository's asks again at the current
+     * version unless a fetch for that version is already active and owns the
+     * publication.
+     */
+    private fun isStaleListResult(
+        listDeferred: Deferred<Result<MediaListCollection>>?,
+        listFetchGeneration: Long,
+        listFetchVersion: Long,
+        overview: UserOverview
+    ): Boolean {
+        if (listDeferred == null) return false
+        if (listFetchGeneration != listGeneration) return true
+        val currentVersion = aniListRepository.listMutationVersion.value
+        if (currentVersion == listFetchVersion) return false
+        val freshFetchActive = activeListFetchGeneration != null &&
+            activeListFetchVersion == currentVersion
+        if (!freshFetchActive) {
+            launchAnimeListFetch(
+                forceRefresh = false,
+                overview = loadedOverview ?: overview,
+                showLoading = loadedList == null
+            )
+        }
+        return true
     }
 
     /**
