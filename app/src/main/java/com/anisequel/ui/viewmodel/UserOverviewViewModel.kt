@@ -153,6 +153,19 @@ class UserOverviewViewModel(
     private var listJob: Job? = null
 
     /**
+     * The job of whichever anime-list fetch is current, including the
+     * [Deferred] that [load] owns.
+     *
+     * [listJob] deliberately only points at the standalone fetch, because
+     * cancelling a load-owned deferred from outside would cancel the whole load.
+     * But the in-flight guards (`loadAnimeLibrary`, the pull's retry waiter and
+     * [load]'s `listWasFetching`) have to see both shapes: a fetch running as a
+     * child of `loadJob` is still a request this screen owes, and a second pull
+     * used to cancel it without seeing it and start no replacement.
+     */
+    private var activeListFetchJob: Job? = null
+
+    /**
      * A pull-to-refresh retry waiting for an in-flight list fetch to land.
      *
      * Kept beside [listJob] rather than replacing it - replacing the active job
@@ -508,7 +521,7 @@ class UserOverviewViewModel(
         // throwing minutes of them away to start again is the double spend the
         // guard exists to stop. So the forced call waits for it, and asks again
         // only if it landed a failure - a success was what the pull wanted.
-        if (listJob?.isActive == true) {
+        if (activeListFetchJob?.isActive == true) {
             if (!forceRefresh) return
             scheduleListRetryAfterInFlightFetch()
             return
@@ -533,14 +546,14 @@ class UserOverviewViewModel(
      * running to publish its stale answer.
      */
     private fun scheduleListRetryAfterInFlightFetch() {
-        val active = listJob ?: return
+        val active = activeListFetchJob?.takeIf { it.isActive } ?: return
         listRetryJob?.cancel()
         listRetryJob = viewModelScope.launch {
             active.join()
             // The fetch this pull waited on was cancelled or superseded. A newer
             // fetch has already taken over otherwise; either way there is nothing
             // to retry.
-            if (active.isCancelled || listJob !== active) return@launch
+            if (active.isCancelled || activeListFetchJob !== active) return@launch
             val current = _uiState.value as? UserOverviewUiState.Success
             if (current?.libraryError == null) return@launch
             listJob = null
@@ -573,7 +586,7 @@ class UserOverviewViewModel(
                 _uiState.value = current.copy(isLibraryLoading = true, libraryError = null)
             }
         }
-        listJob = viewModelScope.launch {
+        val job = viewModelScope.launch {
             try {
                 val result = fetchList(forceRefresh)
                 if (generation != listGeneration) return@launch
@@ -609,6 +622,8 @@ class UserOverviewViewModel(
                 }
             }
         }
+        listJob = job
+        activeListFetchJob = job
     }
 
     /**
@@ -673,6 +688,7 @@ class UserOverviewViewModel(
                 listRetryJob = null
                 activeListFetchGeneration = null
                 activeListFetchVersion = -1L
+                activeListFetchJob = null
                 launchAnimeListFetch(
                     forceRefresh = false,
                     overview = loadedOverview ?: overview,
@@ -698,8 +714,10 @@ class UserOverviewViewModel(
         // its list once per visit. Captured before the cancel because a cancelled
         // job answers `isActive` with false, and handed to
         // `shouldFetchProfileList` below so the request is re-issued instead of
-        // vanishing between "no list yet" and "no error either".
-        val listWasFetching = listJob?.isActive == true && activeListFetchGeneration != null
+        // vanishing between "no list yet" and "no error either". The generation is
+        // the in-flight marker for both a [listJob] fetch and a `listDeferred`
+        // owned by the load being cancelled.
+        val listWasFetching = activeListFetchGeneration != null
         // Invalidate any list fetch this reload supersedes, and cancel the waiting
         // retry beside it. The generation bump makes a still-running borrowed
         // fetch (a `listDeferred` child of an older loadJob) discard its answer.
@@ -710,6 +728,7 @@ class UserOverviewViewModel(
         listRetryJob = null
         activeListFetchGeneration = null
         activeListFetchVersion = -1L
+        activeListFetchJob = null
         // Who this screen is about, decided once from the two route arguments.
         //
         // The by-id route used to read its argument as `getInt("userId") ?: 0`, so an
@@ -774,7 +793,7 @@ class UserOverviewViewModel(
                 activeListFetchGeneration = listFetchGeneration
                 activeListFetchVersion = listFetchVersion
                 animeListRequested = true
-                async { fetchList(forceRefresh) }
+                async { fetchList(forceRefresh) }.also { activeListFetchJob = it }
             } else null
 
             val overview = overviewDeferred.await().getOrElse { error ->
