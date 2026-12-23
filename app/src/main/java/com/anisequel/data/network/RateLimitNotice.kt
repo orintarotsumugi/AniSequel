@@ -14,15 +14,16 @@ import kotlinx.coroutines.flow.receiveAsFlow
  * it matters: a title page's detail request fails, the sheet shows a generic
  * retry button, and nothing tells the reader that retrying immediately is
  * guaranteed to fail too - that the thing to do is wait a minute. This object
- * is the app-wide channel for that message; `MainActivity` collects it and
- * shows a Toast, wherever in the app the request came from.
+ * is the app-wide channel for that message; `MainActivity` mounts
+ * `RateLimitToastHost`, which collects it and shows the in-app countdown toast
+ * for the whole cooldown, wherever in the app the request came from.
  *
  * ## Why reports are deduplicated
  *
  * A rate limit is never one request. A screen fires its list, viewer and
  * metadata queries together, every one of them comes back 429 in the same
  * second, and each would separately report a notice. The reader gets a stack of
- * identical toasts and can read none of them - the one fact worth delivering,
+ * identical notices and can read none of them - the one fact worth delivering,
  * "wait a minute", becomes the noise they are trying to get past. A report
  * arriving within [DEDUPE_WINDOW_MILLIS] of the previous *accepted* report is
  * therefore dropped, and the reader gets one notice per episode, whichever
@@ -57,13 +58,14 @@ object RateLimitNotice {
     /**
      * A queue, not a `SharedFlow` with no replay.
      *
-     * The collector is composed in `MainActivity`, and the first burst of
-     * requests starts before effects can subscribe. With a replay-less flow the
-     * first report - the one accepted report of the whole episode - was emitted
-     * into nothing and every report behind it was deduped, so the reader got no
-     * notice at all during the exact startup case this bus exists for. A channel
-     * keeps that first value until somebody collects it, and `receiveAsFlow`
-     * consumes it once, so a rotation does not replay an old toast.
+     * The collector is composed in the toast host at the Activity root, and the
+     * first burst of requests starts before effects can subscribe. With a
+     * replay-less flow the first report - the one accepted report of the whole
+     * episode - was emitted into nothing and every report behind it was deduped,
+     * so the reader got no notice at all during the exact startup case this bus
+     * exists for. A channel keeps that first value until somebody collects it,
+     * and `receiveAsFlow` consumes it once, so a rotation does not replay an old
+     * countdown.
      */
     private val _events = Channel<Int?>(capacity = Channel.BUFFERED)
 

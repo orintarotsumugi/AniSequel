@@ -15,6 +15,10 @@
  * contract, merges duplicate status tokens and falls back to ListInsights/
  * ListEntryInsights for cached payloads; no upstream Android or Compose code
  * was copied.
+ *
+ * Changes on 2026-12-23 (Stats redesign): kept the person/studio id and portrait
+ * URL from each statistics row and added PeopleTally-returning chart methods so
+ * the People cards can show avatars and open the matching person or studio page.
  */
 
 package com.anisequel.domain.usecase
@@ -87,7 +91,21 @@ data class ProfileStatRow(
     val chaptersRead: Long = 0L,
     val meanScore: Double? = null,
     /** Raw numeric position for charts that must stay chronological (years, score bands). */
-    val sortKey: Long? = null
+    val sortKey: Long? = null,
+    /** AniList id for people and studios; null for the aggregate-only rows. */
+    val id: Int? = null,
+    /** Portrait URL where AniList exposes one (voice actors and staff, no studios). */
+    val imageUrl: String? = null
+)
+
+/** One ranked person or studio row with the identity the People card needs. */
+data class PeopleTally(
+    val label: String,
+    val value: Int,
+    /** [value] as a fraction of the largest row in this same list, 0f..1f. */
+    val share: Float,
+    val id: Int? = null,
+    val imageUrl: String? = null
 )
 
 /**
@@ -152,6 +170,15 @@ data class ProfileMediaStats(
     fun studioChart(metric: StatsMetric, mediaType: StatsMediaType): List<BucketTally> =
         shape(studios, metric, mediaType, RowOrder.BY_VALUE_DESC, limit = DEFAULT_TOP_PEOPLE)
 
+    fun voiceActorPeople(metric: StatsMetric, mediaType: StatsMediaType): List<PeopleTally> =
+        shapePeople(voiceActors, metric, mediaType)
+
+    fun staffPeople(metric: StatsMetric, mediaType: StatsMediaType): List<PeopleTally> =
+        shapePeople(staff, metric, mediaType)
+
+    fun studioPeople(metric: StatsMetric, mediaType: StatsMediaType): List<PeopleTally> =
+        shapePeople(studios, metric, mediaType)
+
     /** The status chip-and-strip distribution for the Count metric. */
     fun statusDistribution(mediaType: StatsMediaType): StatusDistribution {
         val rows = statusChart(StatsMetric.COUNT, mediaType)
@@ -177,11 +204,50 @@ data class ProfileMediaStats(
         order: RowOrder,
         limit: Int = 0
     ): List<BucketTally> {
+        val ordered = valuedRows(rows, metric, mediaType, order)
+        val limited = if (limit > 0) ordered.take(limit) else ordered
+        val largest = limited.maxOfOrNull { it.second } ?: 0.0
+        if (largest <= 0.0) return emptyList()
+        return limited.map { (row, value) ->
+            BucketTally(
+                label = row.label,
+                count = row.displayValue(metric, mediaType, value),
+                share = (value / largest).toFloat().coerceIn(0f, 1f)
+            )
+        }
+    }
+
+    private fun shapePeople(
+        rows: List<ProfileStatRow>,
+        metric: StatsMetric,
+        mediaType: StatsMediaType
+    ): List<PeopleTally> {
+        val limited = valuedRows(rows, metric, mediaType, RowOrder.BY_VALUE_DESC)
+            .take(DEFAULT_TOP_PEOPLE)
+        val largest = limited.maxOfOrNull { it.second } ?: 0.0
+        if (largest <= 0.0) return emptyList()
+        return limited.map { (row, value) ->
+            PeopleTally(
+                label = row.label,
+                value = row.displayValue(metric, mediaType, value),
+                share = (value / largest).toFloat().coerceIn(0f, 1f),
+                id = row.id,
+                imageUrl = row.imageUrl
+            )
+        }
+    }
+
+    private fun valuedRows(
+        rows: List<ProfileStatRow>,
+        metric: StatsMetric,
+        mediaType: StatsMediaType,
+        order: RowOrder
+    ): List<Pair<ProfileStatRow, Double>> {
         val valued = rows.mapNotNull { row ->
             val value = row.valueFor(metric, mediaType) ?: return@mapNotNull null
             if (value <= 0.0) null else row to value
         }
-        val ordered = when (order) {
+        return when (order) {
             RowOrder.AS_IS -> valued
             RowOrder.BY_VALUE_DESC -> valued.sortedWith(
                 compareByDescending<Pair<ProfileStatRow, Double>> { it.second }
@@ -196,25 +262,20 @@ data class ProfileMediaStats(
                 valued
             }
         }
-        val limited = if (limit > 0) ordered.take(limit) else ordered
-        val largest = limited.maxOfOrNull { it.second } ?: 0.0
-        if (largest <= 0.0) return emptyList()
-        return limited.map { (row, value) ->
-            val display = when (metric) {
-                StatsMetric.COUNT -> row.count
-                StatsMetric.TIME -> if (mediaType == StatsMediaType.ANIME) {
-                    (row.minutesWatched / 60L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                } else {
-                    row.chaptersRead.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                }
-                StatsMetric.MEAN_SCORE -> value.roundToInt()
-            }
-            BucketTally(
-                label = row.label,
-                count = display,
-                share = (value / largest).toFloat().coerceIn(0f, 1f)
-            )
+    }
+
+    private fun ProfileStatRow.displayValue(
+        metric: StatsMetric,
+        mediaType: StatsMediaType,
+        value: Double
+    ): Int = when (metric) {
+        StatsMetric.COUNT -> count
+        StatsMetric.TIME -> if (mediaType == StatsMediaType.ANIME) {
+            (minutesWatched / 60L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        } else {
+            chaptersRead.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         }
+        StatsMetric.MEAN_SCORE -> value.roundToInt()
     }
 
     companion object {
@@ -549,7 +610,9 @@ class BuildProfileStatsUseCase {
         count = count ?: 0,
         minutesWatched = minutesWatched ?: 0L,
         chaptersRead = chaptersRead ?: 0L,
-        meanScore = meanScore
+        meanScore = meanScore,
+        id = voiceActor?.id,
+        imageUrl = voiceActor?.image?.bestUrl
     )
 
     private fun UserStaffStatistic.toProfileRow(label: String) = ProfileStatRow(
@@ -557,7 +620,9 @@ class BuildProfileStatsUseCase {
         count = count ?: 0,
         minutesWatched = minutesWatched ?: 0L,
         chaptersRead = chaptersRead ?: 0L,
-        meanScore = meanScore
+        meanScore = meanScore,
+        id = staff?.id,
+        imageUrl = staff?.image?.bestUrl
     )
 
     private fun UserStudioStatistic.toProfileRow(label: String) = ProfileStatRow(
@@ -565,7 +630,8 @@ class BuildProfileStatsUseCase {
         count = count ?: 0,
         minutesWatched = minutesWatched ?: 0L,
         chaptersRead = chaptersRead ?: 0L,
-        meanScore = meanScore
+        meanScore = meanScore,
+        id = studio?.id
     )
 }
 

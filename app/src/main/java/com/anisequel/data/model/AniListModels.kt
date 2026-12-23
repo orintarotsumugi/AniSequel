@@ -13,6 +13,10 @@
  * the per-row `minutesWatched`/`chaptersRead` fields for the Count/Time/Mean
  * Score view. AniSequel's existing models and nullability conventions were kept,
  * and Dantotsu's `mediaIds`/`characterIds` were deliberately omitted.
+ *
+ * Changes on 2026-12-23 (Stats redesign): `UserPersonNode` gained an optional
+ * `image` so the People cards can show voice-actor and staff portraits; this is
+ * an additive field on AniSequel's existing model, with no upstream code copied.
  */
 
 package com.anisequel.data.model
@@ -294,7 +298,9 @@ data class UserCountryStatistic(
 @JsonClass(generateAdapter = true)
 data class UserPersonNode(
     val id: Int? = null,
-    val name: PersonName? = null
+    val name: PersonName? = null,
+    /** Portrait selected for the People section's avatar rows. */
+    val image: MediaImage? = null
 )
 
 @JsonClass(generateAdapter = true)

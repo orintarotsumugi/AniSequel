@@ -20,6 +20,10 @@
  * voice actors, staff, studios and per-row `minutesWatched`/`chaptersRead`).
  * Dantotsu's `mediaIds`/`characterIds` were not copied; this file's `stats`
  * block and the rest of its documents remain AniSequel's.
+ *
+ * Changes on 2026-12-23 (Stats redesign): added `image { large }` to the
+ * voice-actor and staff statistic nodes for the People cards' avatars; the
+ * studio node keeps `id`/`name` because AniList exposes no studio logo there.
  */
 
 package com.anisequel.data.network
@@ -322,14 +326,14 @@ object GraphQLQueries {
                 tags { tag { id name } count meanScore minutesWatched chaptersRead }
                 countries { country count meanScore minutesWatched chaptersRead }
                 voiceActors {
-                  voiceActor { id name { full native alternative } }
+                  voiceActor { id name { full native alternative } image { large } }
                   count
                   meanScore
                   minutesWatched
                   chaptersRead
                 }
                 staff {
-                  staff { id name { full native alternative } }
+                  staff { id name { full native alternative } image { large } }
                   count
                   meanScore
                   minutesWatched
@@ -359,14 +363,14 @@ object GraphQLQueries {
                 tags { tag { id name } count meanScore minutesWatched chaptersRead }
                 countries { country count meanScore minutesWatched chaptersRead }
                 voiceActors {
-                  voiceActor { id name { full native alternative } }
+                  voiceActor { id name { full native alternative } image { large } }
                   count
                   meanScore
                   minutesWatched
                   chaptersRead
                 }
                 staff {
-                  staff { id name { full native alternative } }
+                  staff { id name { full native alternative } image { large } }
                   count
                   meanScore
                   minutesWatched
