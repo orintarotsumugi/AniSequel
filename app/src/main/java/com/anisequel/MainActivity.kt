@@ -29,9 +29,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.network.NetworkClient
-import com.anisequel.data.network.RateLimitNotice
-import com.anisequel.data.network.AniListErrorKind
-import com.anisequel.data.network.friendlyCopy
 import com.anisequel.data.network.SystemNotices
 import com.anisequel.data.notifications.NotificationLaunchPayload
 import com.anisequel.data.notifications.SystemNotifications
@@ -45,6 +42,7 @@ import com.anisequel.data.repository.StartupWarmup
 import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
+import com.anisequel.ui.components.RateLimitToastHost
 import com.anisequel.ui.components.update.UpdateController
 import com.anisequel.ui.components.update.UpdatePromptHost
 import com.anisequel.ui.components.update.rememberUpdateController
@@ -341,43 +339,14 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            // The app-wide rate-limit notice is collected at the composition
-            // root, not on a screen. The failure can come from anywhere:
-            // AniList is a shared bucket, so a request the dashboard started
-            // can be refused while a media sheet is on screen - a screen-owned
-            // error surface only covers its own requests, which is how the
-            // reader ends up looking at a dead spinner with no explanation.
-            //
-            // It is a Toast rather than a Scaffold snackbar on purpose. The
-            // places a 429 is most likely to land - the comment thread, a
-            // title page - are ModalBottomSheets, which are drawn over the
-            // host screen: a snackbar would be posted behind the sheet, where
-            // the reader is not looking, while a Toast draws over everything.
-            //
-            // Collecting in the composition is also the visibility guard: no
-            // composition means no collector, so a rate limit hit with no
-            // context to show a notice in stays silent.
-            LaunchedEffect(Unit) {
-                RateLimitNotice.events.collect { retryAfterSeconds ->
-                    Toast.makeText(
-                        this@MainActivity,
-                        rateLimitMessage(retryAfterSeconds, System.nanoTime().toString()),
-                        // Long rather than short: this is the only place the
-                        // reader is told that retrying immediately will fail,
-                        // and two seconds is not enough to read the wait.
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-
-            // The other failures and the one write confirmation that have no
-            // surface of their own where they happen. Same composition-root
-            // reasoning as the rate-limit notice above: a background refresh that
-            // comes back on a dead token has no sheet to put "sign in again" on,
-            // and a comment that lands after its sheet closed has no inline
-            // confirmation left to scroll into — a Toast is the only thing that
-            // reaches either. Deduplicated per kind in [SystemNotices], so one
-            // outage is one notice rather than one per in-flight request.
+            // The failures and write confirmation with no surface of their own
+            // where they happen. The rate-limit notice has its own in-app
+            // countdown toast mounted at the theme root below; these stay a
+            // system Toast because they are one-line transient remarks whose
+            // longest-lived case (a server outage) benefits from drawing over
+            // everything without another animated window. Deduplicated per kind
+            // in [SystemNotices], so one outage is one notice rather than one
+            // per in-flight request.
             LaunchedEffect(Unit) {
                 SystemNotices.events.collect { notice ->
                     Toast.makeText(
@@ -593,6 +562,13 @@ class MainActivity : ComponentActivity() {
                             // The lock gate still covers the app itself — a
                             // dialog is its own window either way.
                             CrashNoticeDialog()
+                            // The rate-limit countdown is collected at the
+                            // root, not on a screen: an AniList bucket is shared
+                            // across the app, so the 429 can land while a
+                            // modal sheet is on top. Its own non-focusable
+                            // dialog window draws above those sheets and stays
+                            // for the whole cooldown.
+                            RateLimitToastHost()
                         }
                     }
                 }
@@ -848,28 +824,6 @@ private fun systemNoticeMessage(notice: SystemNotices.Notice): String = when (no
         "No connection. Reconnect and it will load."
     SystemNotices.Notice.CommentPosted ->
         "Comment posted."
-}
-
-/**
- * The wording for an app-wide rate-limit notice.
- *
- * Uses the server's wait when there is one: the old copy always said "give it a
- * minute" and then appended "(about 5s)" when `Retry-After` was short, so the
- * one actionable number in the message contradicted the sentence around it.
- * Extracted from `onCreate` so that composable's collector stays a one-line
- * hand-off rather than another branch in an already busy Activity method.
- */
-internal fun rateLimitMessage(retryAfterSeconds: Int?, seed: String = "rate-limit"): String {
-    val wait = when {
-        retryAfterSeconds == null ->
-            "AniList has put us on cooldown. It will retry automatically when allowed."
-        retryAfterSeconds <= 1 ->
-            "AniList's cooldown is almost over. Retrying shortly."
-        else ->
-            "AniList asked us to wait about ${retryAfterSeconds} seconds. It will retry automatically."
-    }
-    val quip = AniListErrorKind.RATE_LIMITED.friendlyCopy().quipFor(seed)
-    return "$wait\n$quip"
 }
 
 /**

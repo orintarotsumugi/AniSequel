@@ -1860,18 +1860,26 @@ preference.
 ## App-wide notices
 
 Two failures the reader must be told about even when no screen asked for them,
-and the one write confirmation that has nowhere else to go, are raised on a
-process-wide channel and drawn as a `Toast` at the composition root
-(`MainActivity`). The reason is a hole no screen can cover: a *background*
-refresh - a silent re-fetch, a sheet's paging request, a comment still in flight
-after its sheet closed - has no surface left to explain itself on, so without a
-global notice it fails as a dead spinner or silent success.
+and the one write confirmation that has nowhere else to go, are raised on
+process-wide channels at the composition root (`MainActivity`). The reason is a
+hole no screen can cover: a *background* refresh - a silent re-fetch, a sheet's
+paging request, a comment still in flight after its sheet closed - has no
+surface left to explain itself on, so without a global notice it fails as a
+dead spinner or silent success.
 
 - **`RateLimitNotice`** carries only a 429, because a rate limit is a distinct
   instruction ("wait, do not tap") with a `Retry-After` number attached. It
   reports from the one place a 429 is classified (`AniListException`), so both
   roads that recognise one - the HTTP status and a GraphQL `status == 429` entry -
-  cannot drift into one notifying and the other going quiet.
+  cannot drift into one notifying and the other going quiet. It is drawn by
+  `RateLimitToastHost` as an in-app Material 3 Expressive countdown toast: a
+  non-focusable, non-dimming dialog window anchored to the top so it draws above
+  an open `ModalBottomSheet` without blocking the page, ticking once a second
+  from an elapsed-realtime deadline in an Activity-scoped ViewModel so rotation
+  resumes on the right second. It stays until the cooldown ends instead of
+  disappearing after a system Toast, and the remaining time is shown as a live
+  `m:ss` countdown and progress bar (`RateLimitCooldown` holds the pure clock
+  arithmetic).
 - **`SystemNotices`** carries the rest: `SessionExpired`, `ServerDown`, `Offline`
   (all raised from the same classification choke point, so reads *and* refused
   writes are covered in one place) and `CommentPosted` (raised only when a comment
@@ -1884,9 +1892,12 @@ otherwise post its own Toast. The window is **per kind**, not global: a server
 blip can clear in a minute, a dead token should not nag more than every five, and
 keying the window on the notice means one kind's storm cannot silence another's.
 
-This is deliberately a `Toast`, not a `Snackbar`: the failures land most often on
-`ModalBottomSheet`s, which live in their own window over the host screen, so a
-Scaffold snackbar would post behind the sheet where the reader is not looking.
+`SystemNotices` stays a system `Toast` rather than a `Snackbar`: the failures
+land most often on `ModalBottomSheet`s, which live in their own window over the
+host screen, so a Scaffold snackbar would post behind the sheet where the reader
+is not looking. The rate-limit notice uses its own dialog window for the same
+reason, with the added requirement that its countdown remain visible until it
+finishes rather than for the two or three seconds a platform Toast allows.
 
 ---
 
