@@ -9,6 +9,7 @@ import com.anisequel.data.network.AniListErrorKind
 import com.anisequel.domain.usecase.ActivityCalendar
 import com.anisequel.domain.usecase.ListEntryInsights
 import com.anisequel.domain.usecase.ListInsights
+import com.anisequel.domain.usecase.ProfileStats
 
 /**
  * The profile screen's state contract for the Home and Stats tabs.
@@ -69,6 +70,12 @@ sealed interface UserOverviewUiState {
         val insights: ListInsights,
         /** The three AniList does not aggregate: country, release year, watch year, episodes. */
         val entryInsights: ListEntryInsights,
+        /**
+         * Anime/manga statistics reshaped for the Stats tab's Type and View
+         * switches. Kept alongside [insights]/[entryInsights] so the legacy
+         * aggregate cards and their fallbacks stay intact.
+         */
+        val profileStats: ProfileStats = ProfileStats.Empty,
         val activity: ActivityCalendar,
         /**
          * Every anime on this person's list, flattened and de-duplicated.
@@ -95,6 +102,9 @@ sealed interface UserOverviewUiState {
         val minutesWatched: Long,
         val meanScore: Double?,
         val standardDeviation: Int?,
+        val mangaChaptersRead: Long = 0L,
+        val mangaVolumesRead: Long = 0L,
+        val mangaMeanScore: Double? = null,
         val isRefreshing: Boolean = false,
         /**
          * Whether the media list this profile's tallies are built from is still

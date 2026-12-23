@@ -991,14 +991,30 @@ class AniListRepositoryImpl(
      * whether another fetch is due.
      */
     private suspend fun knownList(key: String): MediaListCollection? {
-        cachedList(key)?.let { return it }
+        val epoch = listEpoch.get()
+        cachedList(key)?.let { cached ->
+            // A write landed between the epoch read and the memory lookup; the
+            // cached collection may be the pre-write one, so report a miss.
+            return if (epoch == listEpoch.get()) cached else null
+        }
         val stored = snapshots?.read(
             kind = SNAPSHOT_LIST,
             key = key,
             type = MediaListCollection::class.java,
             ttlMillis = listCacheTtlMillis()
         ) ?: return null
-        listCache[key] = CachedList(stored.value, stored.storedAtMillis)
+        val accepted = synchronized(cacheWriteLock) {
+            if (epoch == listEpoch.get()) {
+                listCache[key] = CachedList(stored.value, stored.storedAtMillis)
+                true
+            } else {
+                false
+            }
+        }
+        // A write landed while the snapshot was being read. Writing it into the
+        // freshly cleared cache would resurrect the pre-write list that
+        // invalidateLists() just dropped.
+        if (!accepted) return null
         return stored.value
     }
 
@@ -1214,19 +1230,28 @@ class AniListRepositoryImpl(
      * so nothing here extends a cache's life.
      */
     private suspend fun lastKnownList(key: String): MediaListCollection? {
-        listCache[key]?.let { return it.collection }
         val epoch = listEpoch.get()
+        listCache[key]?.let { cached ->
+            return if (epoch == listEpoch.get()) cached.collection else null
+        }
         val stored = snapshots?.read(
             kind = SNAPSHOT_LIST,
             key = key,
             type = MediaListCollection::class.java,
             ttlMillis = STALE_FALLBACK_WINDOW_MILLIS
         ) ?: return null
-        synchronized(cacheWriteLock) {
+        val accepted = synchronized(cacheWriteLock) {
             if (epoch == listEpoch.get()) {
                 listCache[key] = CachedList(stored.value, stored.storedAtMillis)
+                true
+            } else {
+                false
             }
         }
+        // A write landed while the snapshot was being read. Returning it anyway
+        // would hand the caller a pre-write collection - and the ViewModel would
+        // paint that fallback even though the cache had already moved on.
+        if (!accepted) return null
         return stored.value
     }
 
@@ -3449,6 +3474,13 @@ class AniListRepositoryImpl(
             request.variables.entries.sortedBy { it.key }.forEach { (key, value) ->
                 append(key).append('=').append(value).append(';')
             }
+            // A mutation clears every list-derived cache and bumps the epoch. A
+            // read issued after it must not join a pre-mutation request still in
+            // flight, or it would be handed the stale collection and store it
+            // under the new epoch. The epoch is part of the key for every read
+            // (detail and overview too) because each of them can carry a list
+            // entry that the invalidation just removed.
+            append("|epoch=").append(listEpoch.get())
         }
 
     /**
