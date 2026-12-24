@@ -3656,7 +3656,7 @@ internal fun NotificationNode.toInboxNotification(): InboxNotification? {
                 animeId = animeId
             )
 
-        (kind in FOLLOW_KINDS || typename in FOLLOW_TYPENAMES) ->
+        kind in FOLLOW_KINDS || typename in FOLLOW_TYPENAMES ->
             FollowNotification(
                 id = notificationId,
                 createdAt = createdAt,
