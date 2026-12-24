@@ -85,6 +85,8 @@ internal class UserOverviewStateMapper(
             scoreFormat = overview.mediaListOptions?.scoreFormat,
             isFollowing = overview.isFollowing ?: false,
             isFollower = overview.isFollower ?: false,
+            isFollowRequested = overview.isFollowRequested ?: false,
+            privacy = overview.privacy,
             isBlocked = overview.isBlocked ?: false,
             favouriteAnime = favourites?.anime?.nodes.orEmpty().distinctById(),
             favouriteManga = favourites?.manga?.nodes.orEmpty().distinctById(),

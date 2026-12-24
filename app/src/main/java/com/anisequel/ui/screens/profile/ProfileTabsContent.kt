@@ -468,11 +468,17 @@ internal fun ProfileTabsContent(
     // themselves, so a refresh that reports the same relationship is a no-op and
     // a refresh after following elsewhere adopts the new one.
     val followState by overviewViewModel.followStore.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.userId, state.isFollowing, state.isFollower) {
+    LaunchedEffect(
+        state.userId,
+        state.isFollowing,
+        state.isFollower,
+        state.isFollowRequested
+    ) {
         overviewViewModel.followStore.seed(
             userId = state.userId,
             isFollowing = state.isFollowing,
-            isFollower = state.isFollower
+            isFollower = state.isFollower,
+            isFollowRequested = state.isFollowRequested
         )
     }
     // The action row exists only where following and messaging mean something:
@@ -673,8 +679,8 @@ internal fun ProfileTabsContent(
                         onRequestFollowToggle = {
                             overviewViewModel.followStore.setConfirming(true)
                         },
-                        onConfirmFollowToggle = {
-                            overviewViewModel.followStore.confirmToggle()
+                        onConfirmFollowToggle = { note ->
+                            overviewViewModel.followStore.confirmToggle(note)
                         },
                         onCancelFollowToggle = {
                             overviewViewModel.followStore.setConfirming(false)

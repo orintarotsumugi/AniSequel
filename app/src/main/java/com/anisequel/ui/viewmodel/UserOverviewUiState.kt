@@ -59,6 +59,20 @@ sealed interface UserOverviewUiState {
          */
         val isFollowing: Boolean = false,
         val isFollower: Boolean = false,
+        /**
+         * Whether the viewer's follow request is pending approval.
+         *
+         * Carried from the profile query so the store and header keep the
+         * Requested state across reloads; false when the payload predates the
+         * field or there is no relationship.
+         */
+        val isFollowRequested: Boolean = false,
+        /**
+         * AniList's raw privacy value. The follow-request note field belongs
+         * only on `FOLLOWER_REQUESTS` profiles; the rest of the screen already
+         * uses the derived withheld state.
+         */
+        val privacy: String? = null,
         /** Whether the viewer has blocked this account; blocks hide the action row. */
         val isBlocked: Boolean = false,
         val favouriteAnime: List<MediaNode>,

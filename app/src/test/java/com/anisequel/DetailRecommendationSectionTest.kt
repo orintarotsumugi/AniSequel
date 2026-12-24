@@ -1,6 +1,12 @@
 package com.anisequel
 
+import com.anisequel.data.model.MediaNode
+import com.anisequel.ui.components.detail.info.DetailRecommendationPagingMemory
+import com.anisequel.ui.components.detail.info.DetailRecommendationPagingState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -101,4 +107,70 @@ class DetailRecommendationSectionTest {
             section.contains("recommendation.type.equals(wantedType, ignoreCase = true)")
         )
     }
+    @Test
+    fun thePagingStateLivesAboveTheLazyColumnRowAndSurvivesScrollOut() {
+        assertTrue(section.contains("LocalDetailRecommendationPagingMemory.current"))
+        assertTrue(section.contains("memory?.stateFor(namespace)"))
+        assertFalse(
+            "remembering the paging state inside the row discards appended pages " +
+                "every time the row scrolls out of the viewport",
+            section.contains("remember(namespace, media.recommendations)")
+        )
+        assertTrue(
+            "the next-page request has to use the claimed slot and release it in finally",
+            section.contains("pagingState.beginLoad()") &&
+                section.contains("pagingState.finishLoad()")
+        )
+        assertTrue(
+            "the load is launched in the page-level scope rather than the item's",
+            section.contains("scope.launch { loadNextPage() }")
+        )
+        assertTrue(
+            "InfoPageHost has to hoist the scope above the LazyColumn item",
+            host.contains("val recommendationScope = rememberCoroutineScope()") &&
+                host.contains("scope = recommendationScope")
+        )
+    }
+
+    @Test
+    fun pagingStateAppendsOnceAndRemembersAcrossReloads() {
+        val memory = DetailRecommendationPagingMemory()
+        val state = memory.stateFor("ANIME_1")
+        state.seed(hasNextPage = true)
+        assertTrue("the first load claims the in-flight slot", state.beginLoad())
+        assertFalse("a second request cannot overlap the first", state.beginLoad())
+
+        state.append(
+            listOf(MediaNode(id = 2, type = "ANIME"), MediaNode(id = 3, type = "ANIME")),
+            hasNextPage = true
+        )
+        state.finishLoad()
+        assertEquals(2, state.extraPages.size)
+        assertEquals(3, state.nextPage)
+        assertTrue(state.hasNextPage)
+
+        // A later detail refresh carrying the first-page flag must not undo a
+        // row that has already paged past it.
+        state.seed(hasNextPage = false)
+        assertTrue(state.hasNextPage)
+        assertSame(state, memory.stateFor("ANIME_1"))
+        assertNotSame(
+            "anime and manga share an id number and must not share pages",
+            state,
+            memory.stateFor("MANGA_1")
+        )
+    }
+
+    @Test
+    fun pagingMemoryIsBoundedAndKeepsTheRecentlyUsedTitle() {
+        val memory = DetailRecommendationPagingMemory(maxEntries = 2)
+        val first = memory.stateFor("ANIME_1")
+        val second = memory.stateFor("ANIME_2")
+        assertSame(first, memory.stateFor("ANIME_1"))
+        val third = memory.stateFor("ANIME_3")
+        assertSame("the newest title is kept", third, memory.stateFor("ANIME_3"))
+        assertSame("the touched title survives the eviction", first, memory.stateFor("ANIME_1"))
+        assertNotSame("the untouched title was evicted", second, memory.stateFor("ANIME_2"))
+    }
+
 }

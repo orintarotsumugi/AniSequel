@@ -112,10 +112,12 @@ internal data class ThemeSongsUiState(
 internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
     val artwork = media.bannerImage?.takeIf { it.isNotBlank() }
         ?: media.coverImage?.bestUrl
-    // The namespace, not the raw type: a summary's missing type used to make this
-    // fetch restart on the detail arrival. The type is still a key because an
-    // unknown type that turns out to be MANGA must stop the request and drop the
-    // loading rail rather than sit under a title that can never have themes.
+    // The namespace, not the raw type: a summary's missing type and the detail's
+    // ANIME resolve to the same namespace, so keying the effect on the type made
+    // every cold open fetch themes twice on the null -> ANIME fill. An unknown
+    // type that turns out to be MANGA changes the namespace, so that fill does
+    // restart the effect and the eligibility check inside it drops the rail as
+    // NotApplicable instead of leaving a loading state under a manga.
     //
     // The artwork is deliberately *not* a key. It is only the card's backdrop, and
     // the detail replacing a summary's cover with a banner used to restart this
@@ -129,9 +131,9 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
     // ui-state survived a relation hop whenever load, artwork and episode
     // count happened to match the previous title's - its retry then
     // incremented a dead state and the button did nothing.
-    val attemptState = remember(media.namespaceKey, media.type) { mutableIntStateOf(0) }
+    val attemptState = remember(media.namespaceKey) { mutableIntStateOf(0) }
     val retry = remember(attemptState) { { attemptState.intValue += 1 } }
-    var load by remember(media.namespaceKey, media.type) {
+    var load by remember(media.namespaceKey) {
         mutableStateOf(
             if (themeSongsEligible(media.type)) ThemeSongsState.Loading
             else ThemeSongsState.NotApplicable
@@ -140,7 +142,7 @@ internal fun rememberThemeSongs(media: MediaNode): ThemeSongsUiState {
     // The application context only derives the snapshot directory inside the
     // repository; it is never retained by the store.
     val appContext = LocalContext.current.applicationContext
-    LaunchedEffect(media.namespaceKey, media.type, attemptState.intValue) {
+    LaunchedEffect(media.namespaceKey, attemptState.intValue) {
         if (!themeSongsEligible(media.type)) {
             load = ThemeSongsState.NotApplicable
             return@LaunchedEffect
