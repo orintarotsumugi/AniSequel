@@ -18,6 +18,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -146,6 +148,67 @@ class MediaFriendsRefreshTest {
         pending.complete(Result.success(listOf(friend("Second"))))
         advanceUntilIdle()
         assertEquals(listOf("Second"), store.friends.value[key]?.map { it.name })
+    }
+
+    @Test
+    fun `the published friends map is bounded without dropping the newest entry`() = runTest {
+        val clock = TestClock()
+        val repository = FriendsRepository()
+        val store = storeFor(repository, testScheduler, clock)
+        val total = MediaDetailStore.MAX_ENTRIES + 1
+
+        repeat(total) { index -> store.loadFriends(index + 1, "ANIME") }
+        advanceUntilIdle()
+
+        assertTrue(
+            "the published friends map held ${store.friends.value.size} lists after " +
+                "$total fetches; the bounded friends cache must bound what the " +
+                "screens keep reachable too",
+            store.friends.value.size <= MediaDetailStore.MAX_ENTRIES
+        )
+        assertNotNull(
+            "the entry just fetched has to survive its own publication",
+            store.friends.value[MediaCoverKey("ANIME", total)]
+        )
+    }
+
+    @Test
+    fun `friends timestamps are pruned by cache membership rather than age`() = runTest {
+        val clock = TestClock()
+        val repository = FriendsRepository()
+        val store = storeFor(repository, testScheduler, clock)
+        val key = MediaCoverKey("ANIME", 1)
+
+        clock.advanceBy(700_000L)
+        store.loadFriends(1, "ANIME")
+        advanceUntilIdle()
+        assertEquals(1, repository.friendsRequests)
+
+        for (id in 2..MediaDetailStore.MAX_ENTRIES) {
+            clock.advanceBy(1_000L)
+            store.loadFriends(id, "ANIME")
+            advanceUntilIdle()
+        }
+        // Re-opening the old title touches its LRU position but not its timestamp.
+        clock.advanceBy(1_000L)
+        store.loadFriends(1, "ANIME")
+        advanceUntilIdle()
+        assertEquals(MediaDetailStore.MAX_ENTRIES, repository.friendsRequests)
+
+        val beforeEviction = repository.friendsRequests
+        clock.advanceBy(1_000L)
+        store.loadFriends(MediaDetailStore.MAX_ENTRIES + 1, "ANIME")
+        advanceUntilIdle()
+
+        clock.advanceBy(1_000L)
+        store.loadFriends(1, "ANIME")
+        advanceUntilIdle()
+        assertEquals(
+            "evicting a newer cache entry must not remove the still-cached title's timestamp",
+            beforeEviction + 1,
+            repository.friendsRequests
+        )
+        assertTrue(store.friends.value.containsKey(key))
     }
 
     // ---- helpers -----------------------------------------------------------------

@@ -40,6 +40,8 @@ enum class NotificationKind {
     THREAD_LIKE,
     THREAD_COMMENT_LIKE,
     FOLLOWING,
+    FOLLOW_REQUEST,
+    FOLLOW_REQUEST_ACCEPTED,
     RELATED_MEDIA_ADDITION,
     MEDIA_DATA_CHANGE,
     MEDIA_MERGE,
@@ -82,7 +84,9 @@ internal val NotificationKind.category: NotificationCategory?
         NotificationKind.ACTIVITY_MENTION,
         NotificationKind.THREAD_COMMENT_MENTION -> NotificationCategory.MENTIONS
         NotificationKind.ACTIVITY_MESSAGE -> NotificationCategory.MESSAGES
-        NotificationKind.FOLLOWING -> NotificationCategory.FOLLOWS
+        NotificationKind.FOLLOWING,
+        NotificationKind.FOLLOW_REQUEST,
+        NotificationKind.FOLLOW_REQUEST_ACCEPTED -> NotificationCategory.FOLLOWS
         NotificationKind.RELATED_MEDIA_ADDITION,
         NotificationKind.MEDIA_DATA_CHANGE,
         NotificationKind.MEDIA_MERGE,
@@ -126,7 +130,7 @@ enum class NotificationFilter(val label: String) {
         REPLIES -> kind in REPLY_KINDS
         MENTIONS -> kind in MENTION_KINDS
         LIKES -> kind in LIKE_KINDS
-        FOLLOWS -> kind == NotificationKind.FOLLOWING
+        FOLLOWS -> kind in FOLLOW_KINDS
         MEDIA_UPDATES -> kind in MEDIA_UPDATE_KINDS
         SUBMISSIONS -> kind in SUBMISSION_KINDS
     }
@@ -148,8 +152,12 @@ enum class NotificationFilter(val label: String) {
             NotificationKind.ACTIVITY_MENTION,
             NotificationKind.THREAD_COMMENT_MENTION
         )
-        val ACTIVITY_KINDS = LIKE_KINDS + REPLY_KINDS + MENTION_KINDS + setOf(
+        val FOLLOW_KINDS = setOf(
             NotificationKind.FOLLOWING,
+            NotificationKind.FOLLOW_REQUEST,
+            NotificationKind.FOLLOW_REQUEST_ACCEPTED
+        )
+        val ACTIVITY_KINDS = LIKE_KINDS + REPLY_KINDS + MENTION_KINDS + FOLLOW_KINDS + setOf(
             NotificationKind.ACTIVITY_REPLY_LIKE,
             NotificationKind.THREAD_COMMENT_LIKE
         )
@@ -323,10 +331,17 @@ data class FollowNotification(
     override val id: Int,
     override val createdAt: Int?,
     override val actor: NotificationActor?,
-    val context: String?
+    val context: String?,
+    override val kind: NotificationKind = NotificationKind.FOLLOWING,
+    /** The target user id, present on the 2026-12-23 follow-request members. */
+    val userId: Int? = null,
+    /** Optional note attached to a follow request. */
+    val note: String? = null,
+    /** Whether a follow request is still pending. */
+    val pending: Boolean? = null
 ) : InboxNotification {
-    override val kind = NotificationKind.FOLLOWING
     override val target = actor?.let { NotificationTarget.User(it.id, it.name) }
+        ?: userId?.let { NotificationTarget.User(it, null) }
         ?: NotificationTarget.None
 }
 

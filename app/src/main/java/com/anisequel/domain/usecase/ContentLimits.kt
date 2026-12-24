@@ -44,6 +44,16 @@ object ContentLimits {
     const val STATUS_MAX = 10_000
 
     /**
+     * `ToggleFollow.note` maximum, in characters.
+     *
+     * The 2026-12-23 schema added an optional note to a follow request. AniList
+     * documents a 400-character cap and ignores the note unless the mutation is
+     * creating a new request. The field clips on every keystroke so the counter
+     * and the text cannot disagree.
+     */
+    const val FOLLOW_REQUEST_NOTE_MAX = 400
+
+    /**
      * `SaveActivityMessage.message` minimum, in characters.
      *
      * One: a message needs content, and the DM composer has always refused a blank
@@ -154,6 +164,10 @@ object ContentLimits {
 
     /** A text-activity draft clipped to [STATUS_MAX]. See [clipReply]. */
     fun clipStatus(text: String): String = clipToCeiling(text, STATUS_MAX)
+
+    /** A follow-request note clipped to [FOLLOW_REQUEST_NOTE_MAX]. See [clipReply]. */
+    fun clipFollowRequestNote(text: String): String =
+        clipToCeiling(text, FOLLOW_REQUEST_NOTE_MAX)
 
     /**
      * [text] cut to at most [ceiling] `Char`s without splitting a character.

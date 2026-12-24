@@ -193,7 +193,9 @@ data class SaveTextActivityData(
 data class FollowRelationship(
     val id: Int? = null,
     val isFollowing: Boolean? = null,
-    val isFollower: Boolean? = null
+    val isFollower: Boolean? = null,
+    /** Pending follow request, returned directly since the 2026-12-23 schema. */
+    val isFollowRequested: Boolean? = null
 )
 
 /** Payload of the follow toggle. */

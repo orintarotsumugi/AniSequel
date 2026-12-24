@@ -652,9 +652,15 @@ interface AniListRepository {
      * Flips the viewer's follow of [userId], returning the relationship AniList
      * holds afterwards. One call both follows and unfollows - calling it twice
      * undoes the first, so callers guard against a double submit rather than
-     * treating a retry as harmless. Requires a session.
+     * treating a retry as harmless. [note] is the optional message sent with a
+     * new follow request to a `FOLLOWER_REQUESTS` account (max 400 characters;
+     * ignored by AniList when the mutation is not filing a request). Requires a
+     * session.
      */
-    suspend fun toggleFollow(userId: Int): Result<com.anisequel.data.model.FollowRelationship> =
+    suspend fun toggleFollow(
+        userId: Int,
+        note: String? = null
+    ): Result<com.anisequel.data.model.FollowRelationship> =
         unsupported("toggleFollow")
 
     /**

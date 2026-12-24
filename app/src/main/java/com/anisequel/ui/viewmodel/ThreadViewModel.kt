@@ -25,14 +25,16 @@ import kotlinx.coroutines.launch
  *
  * ## Why the page opens on the last page
  *
- * Thread comments page in ascending id order, so page one is the *oldest* row.
- * This page is reached from a notification, not from a forum index: opening at
- * the start would leave the comment the reader tapped far below the screen. The
- * first read therefore starts on `ceil(replyCount / perPage)` - the newest rows -
- * draws them newest first, and Older walks backwards from there. The inbox's own
- * copy of the target comment is kept in [UiState.seedComment] and drawn first, so
- * an old notification is still readable even when its page is beyond the API's
- * depth limit; a target that does land in the fetched page is highlighted in place.
+ * `GET_THREAD_COMMENTS` asks for `sort: [CREATED_AT]` ascending, so page one is
+ * the *oldest* page. This page is reached from a notification, not from a forum
+ * index: opening at the start would leave the comment the reader tapped far
+ * below the screen. The first read therefore starts on
+ * `ceil(replyCount / perPage)` - the newest rows - draws them newest first by
+ * `createdAt` (id as tie-break), and Older walks backwards from there. The
+ * inbox's own copy of the target comment is kept in [UiState.seedComment] and
+ * drawn first, so an old notification is still readable even when its page is
+ * beyond the API's depth limit; a target that does land in the fetched page is
+ * highlighted in place.
  *
  * An empty last page falls back to page one once: a thread whose reply count
  * counts a deleted tail can otherwise open on a page with no rows at all. The
@@ -102,7 +104,7 @@ class ThreadViewModel(
                 thread = threadNode,
                 comments = commentPage?.comments.orEmpty()
                     .distinctBy { it.id }
-                    .sortedByDescending { it.id },
+                    .newestFirst(),
                 hasMore = page > 1,
                 page = if (commentPage != null) page else 0,
                 loading = false,
@@ -128,7 +130,7 @@ class ThreadViewModel(
                 .onSuccess { page ->
                     val merged = (_state.value.comments + page.comments)
                         .distinctBy { it.id }
-                        .sortedByDescending { it.id }
+                        .newestFirst()
                     _state.value = _state.value.copy(
                         comments = merged,
                         // A page with no rows ends the walk even when more page
@@ -160,6 +162,21 @@ class ThreadViewModel(
         _state.value = current.copy(hasMore = true, commentsError = null)
         loadMore()
     }
+
+    /**
+     * Newest comment first, by `createdAt` with id as the tie-break.
+     *
+     * The server sorts the page by creation time ascending, but a cached or
+     * re-fetched page can still hold rows whose timestamps disagree with id
+     * order; ordering by the same field the server was asked to sort on keeps
+     * pages merged in one consistent order. A row without a timestamp sorts
+     * last rather than jumping above dated comments.
+     */
+    private fun List<ThreadComment>.newestFirst(): List<ThreadComment> =
+        sortedWith(
+            compareByDescending<ThreadComment> { it.createdAt ?: 0 }
+                .thenByDescending { it.id }
+        )
 
     /** The newest page, or page one for a thread too short to page. */
     private fun firstPageFor(thread: ThreadNode?): Int {

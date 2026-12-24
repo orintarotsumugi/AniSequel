@@ -30,6 +30,12 @@ data class NotificationNode(
     val animeId: Int? = null,
     val activityId: Int? = null,
     val commentId: Int? = null,
+    /** The target user id on follow notifications, present since 2026-12-23. */
+    val userId: Int? = null,
+    /** `FollowRequestNotification`: whether the request is still pending. */
+    val pending: Boolean? = null,
+    /** `FollowRequestNotification`: the optional message attached to the request. */
+    val note: String? = null,
     val user: FollowUser? = null,
     val media: MediaNode? = null,
     val activity: NotificationActivityNode? = null,

@@ -89,6 +89,25 @@ class CommentWindowQueryTest {
         assertTrue(likers.contains("avatar { large medium }"))
     }
 
+    /**
+     * The 2026-12-23 schema made thread comment ordering explicit. Asking for
+     * `CREATED_AT` ascending keeps the existing "open on the last page" model
+     * intact; the server's default order was id ascending, which is not the
+     * same guarantee once comments are edited or imported.
+     */
+    @Test
+    fun `thread comments ask for creation-time order`() {
+        val comments = GraphQLQueries.GET_THREAD_COMMENTS
+        assertTrue(
+            "GET_THREAD_COMMENTS must pin its sort or the pagination model rests on " +
+                "an undocumented default:\n$comments",
+            comments.contains("threadComments(threadId: ${'$'}threadId, sort: [CREATED_AT])")
+        )
+        assertTrue(comments.contains("createdAt"))
+        assertTrue(comments.contains("perPage"))
+        assertTrue(comments.contains("hasNextPage"))
+    }
+
     @Test
     fun `the window selects the fields the row draws`() {
         listOf("text", "likeCount", "isLiked", "createdAt", "user").forEach { field ->

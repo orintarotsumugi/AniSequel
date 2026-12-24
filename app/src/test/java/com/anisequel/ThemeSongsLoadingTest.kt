@@ -36,7 +36,7 @@ class ThemeSongsLoadingTest {
         // froze at its first value, so a retry after a relation hop relaunched
         // the effect the detail sheet had already cancelled - dead retry button.
         val effect = scroll
-            .substringAfter("LaunchedEffect(media.namespaceKey, media.type, attemptState.intValue)")
+            .substringAfter("LaunchedEffect(media.namespaceKey, attemptState.intValue)")
             .substringBefore("load = ThemeSongsState.Loading")
 
         assertFalse(

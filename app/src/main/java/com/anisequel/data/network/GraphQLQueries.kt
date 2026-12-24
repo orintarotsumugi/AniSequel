@@ -24,6 +24,15 @@
  * Changes on 2026-12-23 (Stats redesign): added `image { large }` to the
  * voice-actor and staff statistic nodes for the People cards' avatars; the
  * studio node keeps `id`/`name` because AniList exposes no studio logo there.
+ *
+ * Changes on 2026-12-24 (AniList API changelog of 2026-12-23): added
+ * `GET_USER_BY_NAME`'s `isFollowing` and `GET_USER_OVERVIEW`'s
+ * `isFollowRequested`, made `GET_THREAD_COMMENTS` explicitly sort
+ * `CREATED_AT`, added the follow-request notification fragments, the
+ * `ToggleFollow(note:)` argument and `Media.previousAiringEpisode`. The
+ * client-side ordering and visibility rules live in ThreadViewModel,
+ * isWithheldProfile and ProfileFollowStore; the rest of this file remains
+ * AniSequel's.
  */
 
 package com.anisequel.data.network
@@ -180,6 +189,10 @@ object GraphQLQueries {
             # request on the list that will not come. See `ViewerProfile`.
             privacy
             isBlocked
+            # `FOLLOWER_REQUESTS` only shows the list to approved followers, so
+            # the dashboard needs the viewer's follow state before spending a
+            # request on a withheld list. See `isWithheldProfile`.
+            isFollowing
             statistics {
               anime {
                 count
@@ -289,15 +302,22 @@ object GraphQLQueries {
             bannerImage
             createdAt
             updatedAt
-            # `privacy`/`isBlocked` are what let the screen say "this profile is
-            # private" instead of printing zeroes for a withheld list. Added to the
-            # schema in the 2026-11-23 privacy overhaul; a block behaves as private.
+            # `privacy`/`isBlocked`/`isFollowing` are what let the screen say
+            # "this profile is private" instead of printing zeroes for a withheld
+            # list. Added to the schema in the 2026-11-23 privacy overhaul; a block
+            # behaves as private, and `FOLLOWER_REQUESTS` is visible only while the
+            # viewer follows the account.
             privacy
             isBlocked
             # The viewer's relationship to this person, for the follow action.
             # Null for a signed-out viewer; the header shows no follow control then.
             isFollowing
             isFollower
+            # Explicit pending-request state, added to the schema on 2026-12-23.
+            # Before it, a request to an approval-required account could only be
+            # inferred from `ToggleFollow`'s answer; the server's flag now survives
+            # a reload instead of being forgotten.
+            isFollowRequested
             mediaListOptions { scoreFormat }
             # The profile highlight name or `#hex` that colours bio links and
             # accents. Selection follows Dantotsu's `getUserProfile` query in
@@ -1595,6 +1615,7 @@ object GraphQLQueries {
         coverImage { extraLarge large color }
         bannerImage
         nextAiringEpisode { episode airingAt }
+        previousAiringEpisode { episode airingAt }
         airingSchedule(notYetAired: true, perPage: 25) { nodes { episode airingAt } }
         startDate { year month day }
         endDate { year month day }
@@ -1844,21 +1865,23 @@ object GraphQLQueries {
     """.trimIndent()
 
     /**
-     * A page of one thread's comments, ascending id within the page.
+     * A page of one thread's comments, oldest first within the page.
      *
-     * `Page.threadComments` is the only threaded read AniList exposes. Its pages
-     * ascend, so page one is the oldest and the last page is the newest; the
-     * notification destination therefore asks for `ceil(replyCount / perPage)`
-     * and walks backwards, rather than opening a conversation at its first
-     * screen. The sort argument is deliberately omitted because the order is
-     * stable, and the client orders rows by id so a comment added mid-read does
-     * not move rows already on screen.
+     * `Page.threadComments` is the only threaded read AniList exposes. The
+     * 2026-12-23 API changelog exposed an explicit `sort` on this connection:
+     * `[CREATED_AT]` ascending is oldest-first, which keeps page one the oldest
+     * page and the last page the newest, so the notification destination still
+     * asks for `ceil(replyCount / perPage)` and walks backwards. The client
+     * orders rows by `createdAt` descending (id descending as the tie-break)
+     * rather than trusting page id order, so a comment added mid-read does not
+     * move rows already on screen and an edited or back-dated row still lands
+     * where its timestamp says.
      */
     val GET_THREAD_COMMENTS = """
         query GetThreadComments(${'$'}threadId: Int, ${'$'}page: Int, ${'$'}perPage: Int) {
           Page(page: ${'$'}page, perPage: ${'$'}perPage) {
             pageInfo { hasNextPage }
-            threadComments(threadId: ${'$'}threadId) {
+            threadComments(threadId: ${'$'}threadId, sort: [CREATED_AT]) {
               id
               threadId
               comment
@@ -2482,19 +2505,27 @@ object GraphQLQueries {
     /**
      * Follows or unfollows a user - AniList's one toggle for both directions.
      *
-     * `ToggleFollow(userId)` flips the viewer's relationship to that account and
-     * answers with the user it flipped, relationship fields included, so the
-     * header can adopt the server's answer rather than trusting its own optimism:
-     * the toggle is idempotent in AniList's implementation only in the sense that
-     * a second call flips back, which is exactly why the caller must not fire it
-     * twice and why the response - not the tap - is the authority.
+     * `ToggleFollow(userId, note)` flips the viewer's relationship to that
+     * account and answers with the user it flipped, relationship fields
+     * included, so the header can adopt the server's answer rather than trusting
+     * its own optimism: the toggle is idempotent in AniList's implementation only
+     * in the sense that a second call flips back, which is exactly why the caller
+     * must not fire it twice and why the response - not the tap - is the
+     * authority.
+     *
+     * `note` is optional and capped at 400 characters by AniList. The server
+     * ignores it unless the mutation is creating a new follow request, which is
+     * why `ProfileSocialActions` only offers the field for a `FOLLOWER_REQUESTS`
+     * profile before any request exists. `isFollowRequested` is returned directly
+     * by the 2026-12-23 schema instead of being inferred from the two flags.
      */
     val TOGGLE_FOLLOW = """
-        mutation ToggleFollow(${'$'}userId: Int) {
-          ToggleFollow(userId: ${'$'}userId) {
+        mutation ToggleFollow(${'$'}userId: Int, ${'$'}note: String) {
+          ToggleFollow(userId: ${'$'}userId, note: ${'$'}note) {
             id
             isFollowing
             isFollower
+            isFollowRequested
           }
         }
     """.trimIndent()
@@ -2679,7 +2710,11 @@ object GraphQLQueries {
      * than one row. The two person-submission fragments are what pushed it
      * over: the unused `recipient` block and `message.createdAt` in the
      * message fragment, plus `siteUrl` on the person entries, are what pay
-     * for them. Check an addition against the live endpoint; the 400 is
+     * for them. The 2026-12-23 follow-request fragments then pushed the
+     * document to 520, and the nested `activity.user` block - repeated ten
+     * times across the five activity members and never read, because the
+     * notification's own `user` is the actor - was dropped to bring it back
+     * under 500. Check an addition against the live endpoint; the 400 is
      * `Max query complexity should be 500 but got N`, not a partial page.
      */
     val GET_NOTIFICATIONS = """
@@ -2697,44 +2732,52 @@ object GraphQLQueries {
                 id type context createdAt
                 user { id name avatar { medium large } }
               }
+              ... on FollowRequestNotification {
+                id type userId context pending note createdAt
+                user { id name avatar { medium large } }
+              }
+              ... on FollowRequestAcceptedNotification {
+                id type userId context createdAt
+                user { id name avatar { medium large } }
+              }
               ... on ActivityLikeNotification {
                 id type activityId context createdAt
                 user { id name avatar { medium large } }
                 activity {
-                  ... on TextActivity { id type text createdAt siteUrl user { id name avatar { medium large } } }
-                  ... on ListActivity { id type status progress createdAt siteUrl user { id name avatar { medium large } } media { id type title { romaji english native } coverImage { medium large } } }
+                  ... on TextActivity { id type text createdAt siteUrl }
+                  ... on ListActivity { id type status progress createdAt siteUrl media { id type title { romaji english native } coverImage { medium large } } }
                 }
               }
               ... on ActivityReplyNotification {
                 id type activityId context createdAt
                 user { id name avatar { medium large } }
                 activity {
-                  ... on TextActivity { id type text createdAt siteUrl user { id name avatar { medium large } } }
-                  ... on ListActivity { id type status progress createdAt siteUrl user { id name avatar { medium large } } media { id type title { romaji english native } coverImage { medium large } } }
+                  ... on TextActivity { id type text createdAt siteUrl }
+                  ... on ListActivity { id type status progress createdAt siteUrl media { id type title { romaji english native } coverImage { medium large } } }
                 }
               }
               ... on ActivityReplySubscribedNotification {
                 id type activityId context createdAt
                 user { id name avatar { medium large } }
                 activity {
-                  ... on TextActivity { id type text createdAt siteUrl user { id name avatar { medium large } } }
-                  ... on ListActivity { id type status progress createdAt siteUrl user { id name avatar { medium large } } media { id type title { romaji english native } coverImage { medium large } } }
+                  ... on TextActivity { id type text createdAt siteUrl }
+                  ... on ListActivity { id type status progress createdAt siteUrl media { id type title { romaji english native } coverImage { medium large } } }
                 }
               }
               ... on ActivityReplyLikeNotification {
                 id type activityId context createdAt
                 user { id name avatar { medium large } }
                 activity {
-                  ... on TextActivity { id type text createdAt siteUrl user { id name avatar { medium large } } }
-                  ... on ListActivity { id type status progress createdAt siteUrl user { id name avatar { medium large } } media { id type title { romaji english native } coverImage { medium large } } }
+                  ... on TextActivity { id type text createdAt siteUrl }
+                  ... on ListActivity { id type status progress createdAt siteUrl media { id type title { romaji english native } coverImage { medium large } } }
                 }
               }
               ... on ActivityMentionNotification {
                 id type activityId context createdAt
                 user { id name avatar { medium large } }
                 activity {
-                  ... on TextActivity { id type text createdAt siteUrl user { id name avatar { medium large } } }
-                  ... on ListActivity { id type status progress createdAt siteUrl user { id name avatar { medium large } } media { id type title { romaji english native } coverImage { medium large } } }
+                  ... on TextActivity { id type text createdAt siteUrl }
+                  ... on ListActivity { id type status progress createdAt siteUrl media { id type title { romaji english native } coverImage { medium large } } }
                 }
               }
               ... on ActivityMessageNotification {

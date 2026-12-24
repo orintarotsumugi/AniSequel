@@ -161,11 +161,25 @@ private fun messageCopy(group: NotificationGroup, notification: MessageNotificat
     return AlertCopy(title = "${group.subject()} sent you a message", text = body)
 }
 
-private fun followCopy(group: NotificationGroup, notification: FollowNotification): AlertCopy =
-    AlertCopy(
-        title = "${group.subject()} followed you",
-        text = preview(notification.context) ?: "Open their profile in AniSequel."
-    )
+private fun followCopy(group: NotificationGroup, notification: FollowNotification): AlertCopy {
+    val subject = group.subject()
+    return when (notification.kind) {
+        NotificationKind.FOLLOW_REQUEST -> AlertCopy(
+            title = "$subject requested to follow you",
+            text = preview(notification.note)
+                ?: preview(notification.context)
+                ?: "Open AniSequel to review the request."
+        )
+        NotificationKind.FOLLOW_REQUEST_ACCEPTED -> AlertCopy(
+            title = "$subject accepted your follow request",
+            text = preview(notification.context) ?: "Open their profile in AniSequel."
+        )
+        else -> AlertCopy(
+            title = "$subject followed you",
+            text = preview(notification.context) ?: "Open their profile in AniSequel."
+        )
+    }
+}
 
 private fun mediaUpdateCopy(notification: MediaUpdateNotification): AlertCopy {
     val title = notification.media?.title?.takeIf(String::isNotBlank) ?: "Media update"

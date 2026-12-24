@@ -1,5 +1,8 @@
 package com.anisequel
 
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaTitle
+import com.anisequel.data.model.NextAiringEpisode
 import com.anisequel.data.network.GraphQLQueries
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -415,6 +418,50 @@ class MediaDetailQueryTest {
                 query.contains("nodes { episode airingAt }")
             )
         }
+    }
+
+    /**
+     * `previousAiringEpisode` is the documented complement to
+     * `nextAiringEpisode`: the 2026-12-23 schema added it so an Info page can
+     * name the episode that just aired instead of guessing from the schedule.
+     * The detail field list is shared by both media types, so it has to travel
+     * on every detail query.
+     */
+    @Test
+    fun `the detail query asks for the previous airing episode`() {
+        listOf(
+            GraphQLQueries.getMediaDetailQuery("ANIME"),
+            GraphQLQueries.getMediaDetailQuery("MANGA"),
+            GraphQLQueries.getMediaDetailQuery(null)
+        ).forEach { query ->
+            assertTrue(
+                "previousAiringEpisode is missing from the detail field list:\n$query",
+                query.contains("previousAiringEpisode")
+            )
+            assertTrue(
+                "the previous episode must select episode and airingAt:\n$query",
+                query.contains("previousAiringEpisode { episode airingAt }")
+            )
+        }
+    }
+
+    @Test
+    fun `withDetail carries the previous airing episode with the next one`() {
+        val list = MediaNode(
+            id = 1,
+            title = MediaTitle(romaji = "Show"),
+            nextAiringEpisode = NextAiringEpisode(4, 1_700_000_000)
+        )
+        val detail = MediaNode(
+            id = 1,
+            title = MediaTitle(romaji = "Show"),
+            nextAiringEpisode = NextAiringEpisode(5, 1_700_600_000),
+            previousAiringEpisode = NextAiringEpisode(4, 1_700_000_000)
+        )
+        val merged = list.withDetail(detail)
+        assertEquals(5, merged.nextAiringEpisode?.episode)
+        assertEquals(4, merged.previousAiringEpisode?.episode)
+        assertEquals(1_700_000_000L, merged.previousAiringEpisode?.airingAt)
     }
 
     /**
