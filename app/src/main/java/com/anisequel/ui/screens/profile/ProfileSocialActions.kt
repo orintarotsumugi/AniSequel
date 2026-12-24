@@ -18,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.anisequel.domain.usecase.ContentLimits
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.bouncyPress
@@ -62,9 +64,12 @@ internal fun ProfileSocialActions(
     username: String,
     followState: ProfileFollowStore.FollowState,
     isBlocked: Boolean,
+    /** True only for a `FOLLOWER_REQUESTS` profile, where a note can be attached. */
+    allowFollowRequestNote: Boolean = false,
     /** Arms the confirmation; the mutation itself waits for [onConfirmToggle]. */
     onRequestToggle: () -> Unit,
-    onConfirmToggle: () -> Unit,
+    /** Receives the optional note when filing a new follow request, otherwise null. */
+    onConfirmToggle: (String?) -> Unit,
     onCancelToggle: () -> Unit,
     onMessageClick: () -> Unit
 ) {
@@ -89,6 +94,11 @@ internal fun ProfileSocialActions(
     }
 
     var plusOpen by rememberSaveable(username) { mutableStateOf(false) }
+    var followNote by rememberSaveable(username) { mutableStateOf("") }
+    val cancelToggle = {
+        followNote = ""
+        onCancelToggle()
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // The second direction is stated by the relationship badge in the
@@ -181,8 +191,9 @@ internal fun ProfileSocialActions(
         // withdraws it - so the dialog has to say that, not the unfollow
         // story: nothing is in the feed yet to remove.
         val requested = followState.followRequested && !following
+        val showFollowNote = allowFollowRequestNote && !following && !requested
         AlertDialog(
-            onDismissRequest = onCancelToggle,
+            onDismissRequest = cancelToggle,
             title = {
                 Text(
                     when {
@@ -193,20 +204,47 @@ internal fun ProfileSocialActions(
                 )
             },
             text = {
-                Text(
-                    when {
-                        requested ->
-                            "$username has not accepted yet. Cancelling withdraws the request."
-                        following ->
-                            "Their activity will no longer appear in your following feed."
-                        else ->
-                            "Their activity will appear in your following feed."
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        when {
+                            requested ->
+                                "$username has not accepted yet. Cancelling withdraws the request."
+                            following ->
+                                "Their activity will no longer appear in your following feed."
+                            else ->
+                                "Their activity will appear in your following feed."
+                        }
+                    )
+                    if (showFollowNote) {
+                        OutlinedTextField(
+                            value = followNote,
+                            onValueChange = {
+                                followNote = ContentLimits.clipFollowRequestNote(it)
+                            },
+                            label = { Text("Note (optional)") },
+                            supportingText = {
+                                Text(
+                                    "Sent with your follow request · " +
+                                        "${followNote.length}/${ContentLimits.FOLLOW_REQUEST_NOTE_MAX}"
+                                )
+                            },
+                            maxLines = 3,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_follow_note")
+                        )
                     }
-                )
+                }
             },
             confirmButton = {
                 TextButton(
-                    onClick = onConfirmToggle,
+                    onClick = {
+                        val note = followNote
+                            .trim()
+                            .takeIf { showFollowNote && it.isNotBlank() }
+                        followNote = ""
+                        onConfirmToggle(note)
+                    },
                     modifier = Modifier.testTag("profile_follow_confirm")
                 ) {
                     Text(
@@ -220,7 +258,7 @@ internal fun ProfileSocialActions(
             },
             dismissButton = {
                 TextButton(
-                    onClick = onCancelToggle,
+                    onClick = cancelToggle,
                     modifier = Modifier.testTag("profile_follow_cancel")
                 ) {
                     Text("Cancel")

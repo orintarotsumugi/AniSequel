@@ -5,6 +5,7 @@ import com.anisequel.data.model.MediaFriend
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.repository.AniListRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -169,24 +170,25 @@ class MediaDetailStore(
     }
 
     /**
-     * Namespaces currently being fetched, so the guard above is per-title rather
-     * than per-number.
+     * Namespaces currently being fetched, mapped to the store generation that
+     * started them.
      *
-     * A plain set rather than a `StateFlow`: it is only read synchronously inside
-     * [load] and written inside the launched coroutine, and making it observable
-     * would mean the screens' spinner is driven by a flow that has to be mapped
-     * and scoped to answer a question - "is this one title loading" - that a set of
-     * ids answers directly. [loading] stays the observable, and stays keyed by id,
-     * because that is what its consumers look up by.
+     * A map rather than a set because a request from before [clear] can finish
+     * after a new request for the same title has started. Without the generation
+     * its `finally` removed the new request's in-flight marker and spinner, so a
+     * third open raced ahead while the second was still on the wire.
      */
-    private val inFlight = mutableSetOf<MediaCoverKey>()
+    private val detailInFlight = mutableMapOf<MediaCoverKey, Int>()
+
+    /** Detail requests by title so [clear] can cancel them, not merely ignore them. */
+    private val detailJobs = mutableMapOf<MediaCoverKey, Job>()
 
     private val _loading = MutableStateFlow<Set<MediaCoverKey>>(emptySet())
 
     /**
      * Which media ids are being fetched, for the screens' spinner.
      *
-     * Keyed by id rather than by [inFlight]'s key, because that is what the
+     * Keyed by id rather than by [detailInFlight]'s key, because that is what the
      * consumers ask - "is the title I have open still loading" - and a screen only
      * ever holds one title. Two namespaces sharing an id both appear here, which is
      * harmless for a spinner and is exactly the collision the fetch guard no longer
@@ -222,18 +224,35 @@ class MediaDetailStore(
     }
 
     /**
+     * The friends lists the screens read, snapshotted from a bounded LRU.
+     *
+     * This used to be `_friends.value + (key to friends)` with no eviction, so
+     * the friends cache was bounded while the published map kept every list the
+     * session had ever fetched. Like [published], the map has to lose the oldest
+     * entry when it crosses the same bound.
+     */
+    private val publishedFriends = object : LinkedHashMap<MediaCoverKey, List<MediaFriend>>(64, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<MediaCoverKey, List<MediaFriend>>?
+        ): Boolean = size > MAX_ENTRIES
+    }
+
+    /**
      * When each entry of [friendsCache] was fetched, for the freshness window.
      *
      * A map beside the cache rather than a field on the value, because the value is
      * the list the screens draw: wrapping it would mean publishing a pair to every
-     * card that only ever wants the list. Trimmed to the same size as the cache by
-     * the same "drop the oldest timestamp" loop [load] runs, so a long session on
-     * one account cannot grow it without bound.
+     * card that only ever wants the list. Pruned to the keys still in the cache
+     * after each write, so a long session on one account cannot grow it without
+     * bound and an evicted entry cannot take a live entry's timestamp with it.
      */
     private val friendsFetchedAt = mutableMapOf<MediaCoverKey, Long>()
 
     /** The generation matters when a clear is followed by a new request for this key. */
     private val friendsInFlight = mutableMapOf<MediaCoverKey, Int>()
+
+    /** Friends requests by title, cancelled together with the detail requests on [clear]. */
+    private val friendsJobs = mutableMapOf<MediaCoverKey, Job>()
 
     private val _friends = MutableStateFlow<Map<MediaCoverKey, List<MediaFriend>>>(emptyMap())
 
@@ -246,8 +265,9 @@ class MediaDetailStore(
     val friendsLoading: StateFlow<Set<MediaCoverKey>> = _friendsLoading.asStateFlow()
 
     private fun publishFriends(key: MediaCoverKey, friends: List<MediaFriend>) {
+        publishedFriends[key] = friends
         if (_friends.value[key] !== friends) {
-            _friends.value = _friends.value + (key to friends)
+            _friends.value = LinkedHashMap(publishedFriends)
         }
     }
 
@@ -290,7 +310,10 @@ class MediaDetailStore(
         // A stale copy is already on screen, so this is a background refresh like
         // [load]'s: the card keeps drawing what it has and must not flash a spinner.
         if (!stale) _friendsLoading.value = _friendsLoading.value + key
-        scope.launch {
+        // Lazy so the job is in [friendsJobs] before it can run or complete; a
+        // `clear()` on the next frame must find and cancel it.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val thisJob = coroutineContext[Job]
             try {
                 repositoryResult {
                     // Forced only when this is a refresh of an answer we already have.
@@ -306,13 +329,7 @@ class MediaDetailStore(
                     if (startedAtGeneration == this@MediaDetailStore.generation) {
                         friendsCache[key] = list
                         friendsFetchedAt[key] = now()
-                        // The *oldest* timestamp, for the reason [load] documents on
-                        // its own trim: a missing one reads as "never fetched" and
-                        // spends the session re-requesting this title.
-                        while (friendsFetchedAt.size > MAX_ENTRIES) {
-                            val oldest = friendsFetchedAt.minByOrNull { (_, at) -> at }?.key ?: break
-                            friendsFetchedAt.remove(oldest)
-                        }
+                        pruneFriendsFetchedAtToCache()
                         publishFriends(key, list)
                     }
                 }
@@ -327,8 +344,30 @@ class MediaDetailStore(
                     // set anyway would emit a state change on every refresh.
                     if (!stale) _friendsLoading.value = _friendsLoading.value - key
                 }
+                if (friendsJobs[key] == thisJob) friendsJobs.remove(key)
             }
         }
+        friendsJobs[key] = job
+        job.start()
+    }
+
+    /**
+     * Drops timestamps for entries the LRU has already evicted.
+     *
+     * The old trim removed the *oldest timestamp* whenever the timestamp map
+     * exceeded the bound. LRU membership and fetch age are different orders: after
+     * re-opening an old-but-still-cached title, the oldest timestamp belonged to
+     * that title, while the cache had evicted some other, newer fetch. Removing it
+     * made a cached entry read as never fetched and re-requested it on the next
+     * open. Keeping timestamps only for live cache keys avoids both stale entries
+     * and that false miss.
+     */
+    private fun pruneFetchedAtToCache() {
+        fetchedAt.keys.retainAll(cache.keys)
+    }
+
+    private fun pruneFriendsFetchedAtToCache() {
+        friendsFetchedAt.keys.retainAll(friendsCache.keys)
     }
 
     /**
@@ -369,17 +408,20 @@ class MediaDetailStore(
         // opening `manga/1` and then, before it landed, `anime/1`, silently kept
         // the manga's detail for both. The same collision as everywhere else here,
         // in the one place that decides whether a fetch happens at all.
-        if (isDemo || key in inFlight) return
+        if (isDemo || key in detailInFlight) return
 
         // A stale cache entry was already published above, so this fetch is a
         // background refresh: the sheet has content to draw and must not flash a
         // loading spinner over it. The in-flight guard still prevents a second
         // concurrent refresh for the same title.
         val backgroundRefresh = cached != null
-        inFlight += key
-        if (!backgroundRefresh) _loading.value = _loading.value + key
         val startedAtGeneration = generation
-        scope.launch {
+        detailInFlight[key] = startedAtGeneration
+        if (!backgroundRefresh) _loading.value = _loading.value + key
+        // Lazy for the same reason as the friends job: insert into [detailJobs]
+        // before it has any chance to finish, so [clear] can cancel it.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val thisJob = coroutineContext[Job]
             try {
                 // A repository that throws rather than returning a classified
                 // failure used to escape this launch: the `finally` below ran,
@@ -397,21 +439,7 @@ class MediaDetailStore(
                     if (startedAtGeneration == this@MediaDetailStore.generation) {
                         cache[key] = detail
                         fetchedAt[key] = now()
-                        // The *oldest* timestamp. This used to take
-                        // `fetchedAt.entries.first()` - HashMap iteration order,
-                        // which is arbitrary and could be the entry written on the
-                        // line above. Losing the newest timestamp is the costly
-                        // mistake: `load` reads a missing one as "never fetched",
-                        // so the title the reader is most likely to reopen spent
-                        // the rest of the session re-requesting its detail every
-                        // time it was opened.
-                        //
-                        // Only the timestamps are trimmed here; [cache] bounds
-                        // itself through `removeEldestEntry`.
-                        while (fetchedAt.size > MAX_ENTRIES) {
-                            val oldest = fetchedAt.minByOrNull { (_, at) -> at }?.key ?: break
-                            fetchedAt.remove(oldest)
-                        }
+                        pruneFetchedAtToCache()
                         publish(key, detail)
                         // The host's fold is a callback, and `onSuccess` rethrows
                         // anything its lambda throws - so a listener that fails would
@@ -428,12 +456,20 @@ class MediaDetailStore(
                 // A failed detail load is not worth interrupting the user over:
                 // the sheet shows what the summary query already had.
             } finally {
-                inFlight -= key
-                // A background refresh never claimed the loading indicator; only a
-                // fetch that had no cached detail to show did.
-                if (!backgroundRefresh) _loading.value = _loading.value - key
+                // A cleared request can finish after a new request for the same
+                // key starts; only its own generation may remove the new marker
+                // or clear the spinner the new request claimed.
+                if (detailInFlight[key] == startedAtGeneration) {
+                    detailInFlight.remove(key)
+                    // A background refresh never claimed the loading indicator;
+                    // only a fetch that had no cached detail to show did.
+                    if (!backgroundRefresh) _loading.value = _loading.value - key
+                }
+                if (detailJobs[key] == thisJob) detailJobs.remove(key)
             }
         }
+        detailJobs[key] = job
+        job.start()
     }
 
     /**
@@ -476,26 +512,32 @@ class MediaDetailStore(
     @Volatile
     private var generation = 0
 
-    /** Drops the cache; called when the collection it was built against changes. */
+    /** Drops the cache and cancels its in-flight loads; called when the account changes. */
     fun clear() {
         // Before anything is emptied, so a launch that observes the new value can
         // never write into the cache this call is clearing.
         generation++
+        val jobsToCancel = detailJobs.values.toList() + friendsJobs.values.toList()
+        detailJobs.clear()
+        friendsJobs.clear()
         cache.clear()
         fetchedAt.clear()
         // Cleared rather than left to drain: a launch that is still in flight for a
         // collection that no longer exists has nothing to fold its answer into, and
         // leaving it would keep a spinner turning over a list the reader has left.
-        // The launched coroutines still clear their own key on the way out.
-        inFlight.clear()
+        detailInFlight.clear()
         published.clear()
         _details.value = emptyMap()
         _loading.value = emptySet()
         friendsCache.clear()
         friendsFetchedAt.clear()
         friendsInFlight.clear()
+        publishedFriends.clear()
         _friendsLoading.value = emptySet()
         _friends.value = emptyMap()
+        // Cancelled after the maps are emptied so their `finally` blocks see that
+        // they no longer own a marker and cannot touch a new request's state.
+        jobsToCancel.forEach { it.cancel() }
     }
 
     /**

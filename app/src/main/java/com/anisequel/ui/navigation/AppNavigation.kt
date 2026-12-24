@@ -39,7 +39,9 @@ import com.anisequel.ui.components.cards.LocalPosterUniqueSeasons
 import com.anisequel.ui.components.cards.LocalScoreFormat
 import com.anisequel.ui.components.detail.RepositoryEntryEditor
 import com.anisequel.ui.components.detail.ScoreFormat
+import com.anisequel.ui.components.detail.info.DetailRecommendationPagingMemory
 import com.anisequel.ui.components.detail.info.LocalDetailRecommendationLoader
+import com.anisequel.ui.components.detail.info.LocalDetailRecommendationPagingMemory
 import com.anisequel.ui.components.detail.info.detailRecommendationLoader
 import com.anisequel.ui.components.detail.info.LocalFranchiseGraphLoader
 import com.anisequel.ui.components.detail.info.LocalWatchOrderLoader
@@ -1015,6 +1017,9 @@ fun AppNavigation(
             LocalPosterUniqueSeasons provides interfaceSettings.posterUniqueSeasons,
             LocalBetterPosters provides betterPosters,
             LocalDetailRecommendationLoader provides detailRecommendationLoader,
+            LocalDetailRecommendationPagingMemory provides remember {
+                DetailRecommendationPagingMemory()
+            },
             LocalWatchOrderLoader provides watchOrderLoader,
             LocalFranchiseGraphLoader provides franchiseGraphLoader,
             // The progress style outlives one title: the cards are the same

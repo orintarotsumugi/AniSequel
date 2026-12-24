@@ -654,7 +654,9 @@ internal fun kindIcon(kind: NotificationKind): ImageVector = when (kind) {
     NotificationKind.ACTIVITY_MENTION,
     NotificationKind.THREAD_COMMENT_MENTION -> AppVectorIcons.ProfilePerson
     NotificationKind.ACTIVITY_MESSAGE -> AppVectorIcons.ProfileMessages
-    NotificationKind.FOLLOWING -> AppVectorIcons.ProfileSocial
+    NotificationKind.FOLLOWING,
+    NotificationKind.FOLLOW_REQUEST,
+    NotificationKind.FOLLOW_REQUEST_ACCEPTED -> AppVectorIcons.ProfileSocial
     NotificationKind.RELATED_MEDIA_ADDITION,
     NotificationKind.MEDIA_DATA_CHANGE,
     NotificationKind.MEDIA_MERGE,

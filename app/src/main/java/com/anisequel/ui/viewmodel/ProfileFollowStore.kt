@@ -54,14 +54,14 @@ class ProfileFollowStore(
         /**
          * A follow request is waiting on an approval-required account.
          *
-         * AniList answers `ToggleFollow` with only the two direction flags, so
-         * a pending request has no field of its own: it is the answer "the
-         * viewer asked to follow and `isFollowing` still came back false".
-         * [confirmToggle] derives it from that answer - never from optimism,
-         * since the optimistic flip reads as following for the flight - and
-         * [seed] keeps it across refreshes of the same person, where the
-         * server's flags alone would silently downgrade a pending request to
-         * no relationship at all.
+         * Since the 2026-12-23 schema both the profile query and
+         * `ToggleFollow` answer `isFollowRequested` directly, and that server
+         * flag is preferred everywhere it is present. The older inference - the
+         * viewer asked to follow and `isFollowing` still came back false - stays
+         * as the fallback for responses without the field, so a pending request
+         * on an older payload is not lost. [seed] and [confirmToggle] never
+         * derive this from optimism, since the optimistic flip reads as
+         * following for the flight.
          */
         val followRequested: Boolean = false,
         val isPending: Boolean = false,
@@ -84,21 +84,34 @@ class ProfileFollowStore(
      * optimistic flip mid-request would make the button flicker back before the
      * answer, and the answer is about to replace both values anyway.
      */
-    fun seed(userId: Int, isFollowing: Boolean, isFollower: Boolean) {
+    fun seed(
+        userId: Int,
+        isFollowing: Boolean,
+        isFollower: Boolean,
+        isFollowRequested: Boolean? = null
+    ) {
         val current = _state.value
+        val requested = when {
+            isFollowing -> false
+            isFollowRequested != null -> isFollowRequested
+            // Older payloads omit the field: a pending request still survives a
+            // refresh that reports not-following, and following clears it.
+            current.userId == userId -> current.followRequested
+            else -> false
+        }
         _state.value = when {
             current.userId != userId ->
-                FollowState(userId = userId, isFollowing = isFollowing, isFollower = isFollower)
+                FollowState(
+                    userId = userId,
+                    isFollowing = isFollowing,
+                    isFollower = isFollower,
+                    followRequested = requested
+                )
             current.isPending -> current
-            // A pending request survives a refresh that still reports not-
-            // following: the flags cannot express it, so dropping the flag
-            // here would make the badge forget a request the server is still
-            // holding. A refresh that reports following clears it for the
-            // same reason - accepted elsewhere beats remembered here.
             else -> current.copy(
                 isFollowing = isFollowing,
                 isFollower = isFollower,
-                followRequested = current.followRequested && !isFollowing
+                followRequested = requested
             )
         }
     }
@@ -135,7 +148,7 @@ class ProfileFollowStore(
      * success adopts the server's relationship, failure restores the previous one
      * and keeps the reason.
      */
-    fun confirmToggle() {
+    fun confirmToggle(note: String? = null) {
         val current = _state.value
         val target = current.userId ?: return
         if (!current.confirming || current.isPending || !canToggle(target)) return
@@ -149,20 +162,26 @@ class ProfileFollowStore(
         )
         scope.launch {
             try {
-                repository.toggleFollow(target).fold(
+                repository.toggleFollow(target, note).fold(
                     onSuccess = { relationship ->
                         val serverFollowing = relationship.isFollowing ?: flipped
+                        val serverRequested = relationship.isFollowRequested
                         _state.value = _state.value.copy(
                             isFollowing = serverFollowing,
                             isFollower = relationship.isFollower
                                 ?: _state.value.isFollower,
-                            // Asked to follow, server says not following, and
-                            // no request was already pending: the account
-                            // requires approval and this answer is the request
-                            // being filed. If a request *was* pending, this tap
-                            // was its cancellation and the answer clears it.
-                            followRequested = flipped && !serverFollowing &&
-                                !current.followRequested,
+                            // Prefer the server's explicit flag. Older responses
+                            // omit it, so keep the inference as fallback: asked
+                            // to follow, server says not following, and no
+                            // request was already pending means the account
+                            // requires approval and this answer filed a request;
+                            // a pending request cancelled by this tap clears.
+                            followRequested = when {
+                                serverFollowing -> false
+                                serverRequested != null -> serverRequested
+                                else -> flipped && !serverFollowing &&
+                                    !current.followRequested
+                            },
                             isPending = false
                         )
                     },

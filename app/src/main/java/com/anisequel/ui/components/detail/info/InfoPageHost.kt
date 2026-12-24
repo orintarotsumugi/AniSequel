@@ -1,6 +1,7 @@
 package com.anisequel.ui.components.detail.info
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Modifier
@@ -32,6 +33,10 @@ internal fun InfoPageHost(
     infoBackdropTint: InfoBackdropTint = InfoBackdropTint.DEFAULT,
     showInfoWatchTime: Boolean = true
 ) {
+    // Hoisted out of the LazyColumn item that draws the recommendation row:
+    // scrolling that item off-screen disposes the section, and a page request
+    // launched in the item's own scope was cancelled on the way out.
+    val recommendationScope = rememberCoroutineScope()
     NovaInfoPage(
         args = args,
         modifier = modifier,
@@ -47,7 +52,8 @@ internal fun InfoPageHost(
             DetailRecommendationSection(
                 media = args.subject.media,
                 onOpenTitle = { node -> args.onOpenMedia(node) },
-                modifier = sectionModifier
+                modifier = sectionModifier,
+                scope = recommendationScope
             )
         }
     )

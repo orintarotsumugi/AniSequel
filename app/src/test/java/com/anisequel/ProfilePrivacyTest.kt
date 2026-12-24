@@ -48,6 +48,37 @@ class ProfilePrivacyTest {
     }
 
     @Test
+    fun `follower-only profiles are withheld unless the viewer follows them`() {
+        // 2026-12-23 added FOLLOWER_REQUESTS: visible only to approved followers.
+        assertTrue(UserOverview(id = 1, name = "a", privacy = "FOLLOWER_REQUESTS").isPrivateProfile)
+        assertTrue(
+            UserOverview(
+                id = 1,
+                name = "a",
+                privacy = "FOLLOWER_REQUESTS",
+                isFollowing = false
+            ).isPrivateProfile
+        )
+        assertFalse(
+            UserOverview(
+                id = 1,
+                name = "a",
+                privacy = "FOLLOWER_REQUESTS",
+                isFollowing = true
+            ).isPrivateProfile
+        )
+        assertTrue(ViewerProfile(id = 1, name = "a", privacy = "FOLLOWER_REQUESTS").isPrivateProfile)
+        assertFalse(
+            ViewerProfile(
+                id = 1,
+                name = "a",
+                privacy = "follower_requests",
+                isFollowing = true
+            ).isPrivateProfile
+        )
+    }
+
+    @Test
     fun `a withheld profile is recognised whatever the case of the enum`() {
         // Moshi reads the enum as a string; a lowercased value from a future
         // payload must not silently read as public.
@@ -108,5 +139,9 @@ class ProfilePrivacyTest {
             assertTrue("$screen query does not ask for privacy", query.contains("privacy"))
             assertTrue("$screen query does not ask for isBlocked", query.contains("isBlocked"))
         }
+        // The dashboard scans a user by name and must judge FOLLOWER_REQUESTS
+        // before fetching a withheld list; the profile query already asks for it.
+        assertTrue(GraphQLQueries.GET_USER_BY_NAME.contains("isFollowing"))
+        assertTrue(GraphQLQueries.GET_USER_OVERVIEW.contains("isFollowing"))
     }
 }

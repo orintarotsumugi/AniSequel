@@ -3115,11 +3115,17 @@ class AniListRepositoryImpl(
                 globalActivityCache.clear()
             }
 
-    override suspend fun toggleFollow(userId: Int): Result<FollowRelationship> =
+    override suspend fun toggleFollow(
+        userId: Int,
+        note: String?
+    ): Result<FollowRelationship> =
         execute(
             GraphQLRequest(
                 query = GraphQLQueries.TOGGLE_FOLLOW,
-                variables = mapOf("userId" to userId)
+                variables = mapOf(
+                    "userId" to userId,
+                    "note" to note
+                )
             ),
             apiService::toggleFollow
         ).mapRequire { data ->
@@ -3650,12 +3656,16 @@ internal fun NotificationNode.toInboxNotification(): InboxNotification? {
                 animeId = animeId
             )
 
-        typename == "FollowingNotification" || kind == NotificationKind.FOLLOWING ->
+        kind in FOLLOW_KINDS || typename in FOLLOW_TYPENAMES ->
             FollowNotification(
                 id = notificationId,
                 createdAt = createdAt,
                 actor = actor,
-                context = context
+                context = context,
+                kind = kind ?: NotificationKind.FOLLOWING,
+                userId = userId,
+                note = note,
+                pending = pending
             )
 
         typename == "ActivityMessageNotification" || kind == NotificationKind.ACTIVITY_MESSAGE ->
@@ -3784,6 +3794,18 @@ private fun NotificationPersonNode.toNotificationActor(fallbackName: String) = N
     avatarUrl = image?.large ?: image?.medium
 )
 
+private val FOLLOW_KINDS = setOf(
+    NotificationKind.FOLLOWING,
+    NotificationKind.FOLLOW_REQUEST,
+    NotificationKind.FOLLOW_REQUEST_ACCEPTED
+)
+
+private val FOLLOW_TYPENAMES = setOf(
+    "FollowingNotification",
+    "FollowRequestNotification",
+    "FollowRequestAcceptedNotification"
+)
+
 private val ACTIVITY_TYPENAMES = setOf(
     "ActivityLikeNotification",
     "ActivityReplyNotification",
@@ -3860,6 +3882,8 @@ private fun String?.toNotificationKind(): NotificationKind? = when (this?.upperc
     "THREAD_LIKE" -> NotificationKind.THREAD_LIKE
     "THREAD_COMMENT_LIKE" -> NotificationKind.THREAD_COMMENT_LIKE
     "FOLLOWING" -> NotificationKind.FOLLOWING
+    "FOLLOW_REQUEST" -> NotificationKind.FOLLOW_REQUEST
+    "FOLLOW_REQUEST_ACCEPTED" -> NotificationKind.FOLLOW_REQUEST_ACCEPTED
     "RELATED_MEDIA_ADDITION" -> NotificationKind.RELATED_MEDIA_ADDITION
     "MEDIA_DATA_CHANGE" -> NotificationKind.MEDIA_DATA_CHANGE
     "MEDIA_MERGE" -> NotificationKind.MEDIA_MERGE
@@ -3873,6 +3897,8 @@ private fun String?.toNotificationKind(): NotificationKind? = when (this?.upperc
 private fun String?.toTypenameKind(): NotificationKind? = when (this) {
     "AiringNotification" -> NotificationKind.AIRING
     "FollowingNotification" -> NotificationKind.FOLLOWING
+    "FollowRequestNotification" -> NotificationKind.FOLLOW_REQUEST
+    "FollowRequestAcceptedNotification" -> NotificationKind.FOLLOW_REQUEST_ACCEPTED
     "ActivityLikeNotification" -> NotificationKind.ACTIVITY_LIKE
     "ActivityReplyNotification" -> NotificationKind.ACTIVITY_REPLY
     "ActivityReplyLikeNotification" -> NotificationKind.ACTIVITY_REPLY_LIKE

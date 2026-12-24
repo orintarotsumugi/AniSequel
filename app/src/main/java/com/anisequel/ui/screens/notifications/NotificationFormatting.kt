@@ -32,6 +32,8 @@ internal fun NotificationKind.categoryLabel(): String = when (this) {
     NotificationKind.THREAD_COMMENT_MENTION -> "Mention"
     NotificationKind.ACTIVITY_MESSAGE -> "Message"
     NotificationKind.FOLLOWING -> "New follower"
+    NotificationKind.FOLLOW_REQUEST -> "Follow request"
+    NotificationKind.FOLLOW_REQUEST_ACCEPTED -> "Request accepted"
     NotificationKind.RELATED_MEDIA_ADDITION,
     NotificationKind.MEDIA_DATA_CHANGE,
     NotificationKind.MEDIA_MERGE,
@@ -93,7 +95,11 @@ internal fun NotificationGroup.headline(): String {
 
         is MessageNotification -> "$subject sent you a message"
 
-        is FollowNotification -> "$subject followed you"
+        is FollowNotification -> when (newest.kind) {
+            NotificationKind.FOLLOW_REQUEST -> "$subject requested to follow you"
+            NotificationKind.FOLLOW_REQUEST_ACCEPTED -> "$subject accepted your follow request"
+            else -> "$subject followed you"
+        }
 
         is MediaUpdateNotification -> when (newest.kind) {
             NotificationKind.RELATED_MEDIA_ADDITION -> "A related title was added"
@@ -153,7 +159,11 @@ internal fun NotificationGroup.contextLine(): String? {
             }
         }
         is MessageNotification -> (newest.body ?: newest.context)?.takeIf(String::isNotBlank)
-        is FollowNotification -> newest.context?.takeIf(String::isNotBlank)
+        is FollowNotification -> when (newest.kind) {
+            NotificationKind.FOLLOW_REQUEST ->
+                (newest.note ?: newest.context)?.takeIf(String::isNotBlank)
+            else -> newest.context?.takeIf(String::isNotBlank)
+        }
         is MediaUpdateNotification -> (newest.reason ?: newest.context ?: newest.deletedTitles.joinToString())
             .takeIf(String::isNotBlank)
         // The submitted title is already the media row's footer; repeating it

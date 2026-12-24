@@ -68,12 +68,14 @@ data class UserOverview(
     val createdAt: Int? = null,
     val updatedAt: Int? = null,
     /**
-     * AniList's `UserPrivacy` - `PUBLIC`, `SEMI_PUBLIC` or `PRIVATE`.
+     * AniList's `UserPrivacy` - `PUBLIC`, `SEMI_PUBLIC`, `PRIVATE` or
+     * `FOLLOWER_REQUESTS`.
      *
      * The bio and avatar stay visible on a private account, but the list, the
-     * statistics and the activity stream do not. Reading this is how the profile
-     * screen tells "a reader with nothing tracked" from "a reader who has not
-     * shared it" - two states that otherwise both print zero.
+     * statistics and the activity stream do not. `FOLLOWER_REQUESTS` shows them
+     * only to approved followers. Reading this is how the profile screen tells
+     * "a reader with nothing tracked" from "a reader who has not shared it" -
+     * two states that otherwise both print zero.
      */
     val privacy: String? = null,
     /** Whether a block is in force, which since 2026-11-23 behaves as private. */
@@ -90,6 +92,14 @@ data class UserOverview(
     val isFollowing: Boolean? = null,
     /** Whether this person follows the viewer. See [isFollowing]. */
     val isFollower: Boolean? = null,
+    /**
+     * Whether a follow request from the viewer is waiting for approval.
+     *
+     * Added to the API on 2026-12-23 so a pending request survives a reload
+     * instead of being reconstructed from the two direction flags. Nullable
+     * because payloads cached before the field existed omit it.
+     */
+    val isFollowRequested: Boolean? = null,
     /**
      * The scale this person's scores use.
      *
@@ -116,7 +126,11 @@ data class UserOverview(
 ) {
     /** True when AniList withholds this profile's list and statistics. */
     val isPrivateProfile: Boolean
-        get() = isWithheldProfile(privacy = privacy, isBlocked = isBlocked)
+        get() = isWithheldProfile(
+            privacy = privacy,
+            isBlocked = isBlocked,
+            isFollowing = isFollowing
+        )
 }
 
 /** `User.options` - the profile customisation fields the bio renderer reads. */

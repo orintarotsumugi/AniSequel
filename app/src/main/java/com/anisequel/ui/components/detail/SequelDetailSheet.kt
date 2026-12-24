@@ -365,6 +365,7 @@ fun SequelDetailSheet(
     DetailRefreshEffect(
         mediaId = shownSubject.mediaId,
         mediaType = shownSubject.media.type,
+        mediaKey = shownSubject.media.namespaceKey,
         onLoadDetail = onLoadDetail,
         onLoadFriends = onLoadFriends
     )

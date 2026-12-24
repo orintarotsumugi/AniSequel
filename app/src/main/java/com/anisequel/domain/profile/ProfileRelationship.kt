@@ -26,11 +26,10 @@ enum class ProfileRelationship(val displayName: String) {
 
     /**
      * The viewer asked to follow an account that requires approval and is
-     * still waiting. AniList has no field for a pending request on the user -
-     * [com.anisequel.data.model.FollowRelationship] answers only the two
-     * direction flags - so this state is inferred from the toggle's own
-     * answer: the viewer asked to follow and the server did not set the flag,
-     * which for an approval-required account means a request, not a follow.
+     * still waiting. The 2026-12-23 schema exposes `isFollowRequested` on both
+     * `User` and `ToggleFollow`, and the follow store prefers that flag; the
+     * older inference from the toggle's own answer remains the fallback for
+     * responses that predate the field.
      */
     REQUESTED("Requested"),
 

@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -251,29 +252,22 @@ internal fun NovaInfoPage(
         { openExternalUrlOrCopy(context, media.pageUrl) }
     }
 
-    var showCover by remember(media.namespaceKey) { mutableStateOf(false) }
-    // The poster's screen bounds at the moment it was tapped. The viewer grows out
-    // of that rectangle; null keeps the plain fade for the Extras card, which has no
-    // poster to grow from. Stored in screen space because the viewer is its own
-    // dialog window and converts into that window itself.
-    var coverOrigin by remember(media.namespaceKey) { mutableStateOf<Rect?>(null) }
-    // The hero poster's corner, recorded with the poster's real size so relative
-    // and percentage corners resolve correctly. Read from the same shape the hero
-    // draws, so the two cannot drift.
-    var heroCornerPx by remember(media.namespaceKey) { mutableStateOf<Float?>(null) }
+    // One state object per namespace, rather than three separately remembered
+    // values. A relation hop must close the viewer and drop the previous
+    // poster's rectangle and corner together; leaving any one behind reopened
+    // the new title's cover from the old title's bounds, or failed to dismiss
+    // at all. The class also keeps the "visible implies no stale origin"
+    // invariant in one place.
+    val coverViewer = remember(media.namespaceKey) { InfoCoverViewerState() }
     val pageView = LocalView.current
-    if (showCover) {
+    if (coverViewer.visible) {
+        val coverOrigin = coverViewer.origin
+        val heroCornerPx = coverViewer.cornerPx
         FullScreenCoverViewer(
             media = media,
             origin = coverOrigin,
             originCornerPx = heroCornerPx,
-            onDismiss = {
-                showCover = false
-                // Clear the poster origin so another entry into the viewer (the
-                // Extras artwork row) cannot reuse a stale poster rectangle.
-                coverOrigin = null
-                heroCornerPx = null
-            }
+            onDismiss = coverViewer::dismiss
         )
     }
 
@@ -300,7 +294,7 @@ internal fun NovaInfoPage(
             // treat the page as freshly opened, so sections composed at that
             // offset began a fade-and-rise until the effect closed the gate.
             // The initial answer is the state's own position instead.
-            var entranceOpen by remember(listState) {
+            var entranceOpen by rememberSaveable(media.namespaceKey, listState) {
                 mutableStateOf(
                     infoEntranceStartsOpen(
                         listState.firstVisibleItemIndex,
@@ -308,7 +302,7 @@ internal fun NovaInfoPage(
                     )
                 )
             }
-            LaunchedEffect(listState) {
+            LaunchedEffect(listState, media.namespaceKey) {
                 if (!entranceOpen) return@LaunchedEffect
                 snapshotFlow {
                     listState.firstVisibleItemIndex > 0 ||
@@ -335,11 +329,10 @@ internal fun NovaInfoPage(
                             relationLabel = subject.sequel?.relationLabel,
                             collapse = { collapse.value },
                             onOpenCover = { origin, corner ->
-                                coverOrigin = origin?.let {
-                                    toScreenRect(it, pageView.screenOffset())
-                                }
-                                heroCornerPx = corner
-                                showCover = true
+                                coverViewer.open(
+                                    origin?.let { toScreenRect(it, pageView.screenOffset()) },
+                                    corner
+                                )
                             },
                             onClose = onClose,
                             onOpenAppearance = onOpenAppearance,
@@ -368,11 +361,9 @@ internal fun NovaInfoPage(
                         franchiseGraph = franchiseGraph,
                         recommendationSection = recommendationSection,
                         onOpenCover = {
-                            // Not the poster, so no rectangle to expand from. Clearing the
-                            // previous one matters when a relation was opened first.
-                            coverOrigin = null
-                            heroCornerPx = null
-                            showCover = true
+                            // Not the poster, so no rectangle to expand from. Opening
+                            // with nulls also clears any previous title's bounds.
+                            coverViewer.open(origin = null, cornerPx = null)
                         }
                     )
                 }
@@ -821,14 +812,43 @@ private fun LazyListScope.novaPageItems(
 @Composable
 private fun rememberFranchiseGraph(media: MediaNode): List<WatchGraphEdge> {
     val loader = LocalFranchiseGraphLoader.current
-    var edges by remember(media.namespaceKey) {
+    // Keyed on the relations too: a detail refresh that replaces a summary's
+    // edges used to keep the old graph on screen until the new walk answered,
+    // and a host with no loader returned early leaving those stale edges there
+    // for the life of the page. Resetting the remembered state on both keys,
+    // and clearing it at the start of every walk, makes the graph describe the
+    // node currently passed in.
+    var edges by remember(media.namespaceKey, media.relations) {
         mutableStateOf<List<WatchGraphEdge>>(emptyList())
     }
     LaunchedEffect(media.namespaceKey, media.relations, loader) {
+        edges = emptyList()
         val active = loader ?: return@LaunchedEffect
         edges = active.load(media).getOrNull().orEmpty()
     }
     return edges
+}
+
+/** The full-screen cover viewer's open state and its origin, reset together per title. */
+internal class InfoCoverViewerState {
+    var visible by mutableStateOf(false)
+        private set
+    var origin by mutableStateOf<Rect?>(null)
+        private set
+    var cornerPx by mutableStateOf<Float?>(null)
+        private set
+
+    fun open(origin: Rect?, cornerPx: Float?) {
+        this.origin = origin
+        this.cornerPx = cornerPx
+        visible = true
+    }
+
+    fun dismiss() {
+        visible = false
+        origin = null
+        cornerPx = null
+    }
 }
 
 /**

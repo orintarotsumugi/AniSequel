@@ -167,6 +167,57 @@ class NotificationAlertCopyTest {
     }
 
     @Test
+    fun `a follow request alert names the request and prefers the note`() {
+        val alert = draft(
+            FollowNotification(
+                id = 45,
+                kind = NotificationKind.FOLLOW_REQUEST,
+                createdAt = 1_700_000_000,
+                actor = NotificationActor(9, "Ana", null),
+                context = "requested to follow you",
+                note = "I loved your reviews",
+                pending = true
+            )
+        )
+        assertNotNull(alert)
+        assertEquals("Ana requested to follow you", alert!!.title)
+        assertEquals("I loved your reviews", alert.text)
+        assertNull(alert.expandedText)
+    }
+
+    @Test
+    fun `a follow request without a note falls back to context`() {
+        val alert = draft(
+            FollowNotification(
+                id = 46,
+                kind = NotificationKind.FOLLOW_REQUEST,
+                createdAt = 1_700_000_000,
+                actor = NotificationActor(9, "Ana", null),
+                context = "requested to follow you"
+            )
+        )
+        assertNotNull(alert)
+        assertEquals("Ana requested to follow you", alert!!.title)
+        assertEquals("requested to follow you", alert.text)
+    }
+
+    @Test
+    fun `an accepted follow request says the request was accepted`() {
+        val alert = draft(
+            FollowNotification(
+                id = 47,
+                kind = NotificationKind.FOLLOW_REQUEST_ACCEPTED,
+                createdAt = 1_700_000_000,
+                actor = NotificationActor(9, "Ana", null),
+                context = "accepted your follow request"
+            )
+        )
+        assertNotNull(alert)
+        assertEquals("Ana accepted your follow request", alert!!.title)
+        assertEquals("accepted your follow request", alert.text)
+    }
+
+    @Test
     fun `a blank cover url is omitted rather than posted`() {
         val alert = draft(
             AiringNotification(
