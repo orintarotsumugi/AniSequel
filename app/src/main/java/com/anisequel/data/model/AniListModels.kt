@@ -98,13 +98,25 @@ data class ViewerProfile(
     val privacy: String? = null,
     /** Whether the viewer (or the account) is blocking this profile. */
     val isBlocked: Boolean? = null,
+    /**
+     * Whether the viewer follows this profile.
+     *
+     * `GET_USER_BY_NAME` selects it so `FOLLOWER_REQUESTS` can be judged before
+     * paying for a withheld list. Absent on payloads that do not ask for it;
+     * treated as "not following", which withholds a follower-only profile.
+     */
+    val isFollowing: Boolean? = null,
     /** The scoring scale this account uses for its lists. */
     val mediaListOptions: MediaListOptions? = null,
     val statistics: UserStatistics? = null
 ) {
     /** True when AniList will not answer this profile's list for the viewer. */
     val isPrivateProfile: Boolean
-        get() = isWithheldProfile(privacy = privacy, isBlocked = isBlocked)
+        get() = isWithheldProfile(
+            privacy = privacy,
+            isBlocked = isBlocked,
+            isFollowing = isFollowing
+        )
 }
 
 /**
@@ -113,12 +125,26 @@ data class ViewerProfile(
  * A block behaves exactly like the "Private" setting after the 2026-11-23
  * privacy overhaul, so both are the same answer to the one question every reader
  * of this flag is really asking: can this screen show the person's list?
+ *
+ * AniList's 2026-12-23 schema added `UserPrivacy.FOLLOWER_REQUESTS`, which
+ * exposes the list only to followers the owner has approved. That is withheld
+ * unless the server says the viewer follows the account; a signed-out or
+ * not-yet-following viewer sees nothing.
  */
-internal fun isWithheldProfile(privacy: String?, isBlocked: Boolean?): Boolean =
-    isBlocked == true || privacy.equals(PRIVATE_PRIVACY, ignoreCase = true)
+internal fun isWithheldProfile(
+    privacy: String?,
+    isBlocked: Boolean?,
+    isFollowing: Boolean? = null
+): Boolean =
+    isBlocked == true ||
+        privacy.equals(PRIVATE_PRIVACY, ignoreCase = true) ||
+        (privacy.equals(FOLLOWER_REQUESTS_PRIVACY, ignoreCase = true) && isFollowing != true)
 
 /** AniList's `UserPrivacy.PRIVATE`, as the enum spells it. */
 private const val PRIVATE_PRIVACY = "PRIVATE"
+
+/** AniList's `UserPrivacy.FOLLOWER_REQUESTS`, as the enum spells it. */
+private const val FOLLOWER_REQUESTS_PRIVACY = "FOLLOWER_REQUESTS"
 
 @JsonClass(generateAdapter = true)
 data class UserAvatar(
@@ -521,6 +547,15 @@ data class MediaNode(
     val mediaListEntry: SimpleMediaListEntry? = null,
     val nextAiringEpisode: NextAiringEpisode? = null,
     /**
+     * The episode that aired most recently, from the 2026-12-23 schema.
+     *
+     * Detail query only. `nextAiringEpisode` says nothing after the final
+     * episode has aired; this gives the last aired slot the same pair of fields
+     * without parsing the schedule connection. Declared beside the next-airing
+     * field so the two stay one shape.
+     */
+    val previousAiringEpisode: NextAiringEpisode? = null,
+    /**
      * The episodes that have not aired yet, from AniList's own schedule.
      *
      * Only the detail query asks for this. [nextAiringEpisode] is documented as
@@ -664,6 +699,7 @@ data class MediaNode(
         startDate = detail.startDate ?: startDate,
         endDate = detail.endDate ?: endDate,
         nextAiringEpisode = detail.nextAiringEpisode ?: nextAiringEpisode,
+        previousAiringEpisode = detail.previousAiringEpisode ?: previousAiringEpisode,
         airingSchedule = detail.airingSchedule ?: airingSchedule,
         studios = detail.studios ?: studios,
         source = detail.source ?: source,

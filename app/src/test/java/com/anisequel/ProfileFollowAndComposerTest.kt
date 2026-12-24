@@ -43,13 +43,24 @@ class ProfileFollowTest {
     ) : AniListRepository by UnsupportedRepository {
         var calls = 0
         var failure: Throwable? = null
+        var lastNote: String? = null
+        var requested: Boolean? = null
 
-        override suspend fun toggleFollow(userId: Int): Result<FollowRelationship> {
+        override suspend fun toggleFollow(
+            userId: Int,
+            note: String?
+        ): Result<FollowRelationship> {
             calls++
+            lastNote = note
             failure?.let { return Result.failure(it) }
             following = !following
             return Result.success(
-                FollowRelationship(id = userId, isFollowing = following, isFollower = follower)
+                FollowRelationship(
+                    id = userId,
+                    isFollowing = following,
+                    isFollower = follower,
+                    isFollowRequested = requested
+                )
             )
         }
     }
@@ -221,12 +232,86 @@ class ProfileFollowTest {
     }
 
     @Test
-    fun `the toggle document asks for both directions and the profile carries them`() {
+    fun `the server pending flag survives seeding and replaces the old inference`() = runTest {
+        val repository = FollowRepository()
+        val store = followStore(repository)
+        store.seed(
+            userId = 2,
+            isFollowing = false,
+            isFollower = false,
+            isFollowRequested = true
+        )
+        assertTrue(store.state.value.followRequested)
+
+        // An explicit false from the server clears a remembered request.
+        store.seed(
+            userId = 2,
+            isFollowing = false,
+            isFollower = false,
+            isFollowRequested = false
+        )
+        assertFalse(store.state.value.followRequested)
+    }
+
+    @Test
+    fun `a follow request note is forwarded with the toggle`() = runTest {
+        val repository = FollowRepository()
+        val store = followStore(repository)
+        store.seed(
+            userId = 2,
+            isFollowing = false,
+            isFollower = false,
+            isFollowRequested = false
+        )
+        store.setConfirming(true)
+        store.confirmToggle("please let me in")
+        advanceUntilIdle()
+
+        assertEquals("please let me in", repository.lastNote)
+        assertTrue(store.state.value.isFollowing)
+    }
+
+    @Test
+    fun `the server requested flag wins over the toggle inference`() = runTest {
+        val repository = FollowRepository(following = true).apply { requested = true }
+        val store = followStore(repository)
+        store.seed(userId = 2, isFollowing = false, isFollower = false)
+
+        store.setConfirming(true)
+        store.confirmToggle()
+        advanceUntilIdle()
+
+        assertFalse(store.state.value.isFollowing)
+        assertTrue(store.state.value.followRequested)
+        assertTrue(GraphQLQueries.TOGGLE_FOLLOW.contains("isFollowRequested"))
+    }
+
+    @Test
+    fun `a follow-request note is clipped to AniList's 400-character ceiling`() {
+        val note = "x".repeat(ContentLimits.FOLLOW_REQUEST_NOTE_MAX + 10)
+        assertEquals(
+            ContentLimits.FOLLOW_REQUEST_NOTE_MAX,
+            ContentLimits.clipFollowRequestNote(note).length
+        )
+        val emoji = "x".repeat(ContentLimits.FOLLOW_REQUEST_NOTE_MAX - 1) + "\uD83D\uDE00"
+        val clipped = ContentLimits.clipFollowRequestNote(emoji)
+        // The emoji straddles the ceiling, so the clip drops the whole code
+        // point: one char under the cap and never a lone high surrogate.
+        assertEquals(ContentLimits.FOLLOW_REQUEST_NOTE_MAX - 1, clipped.length)
+        assertFalse(clipped.last().isHighSurrogate())
+    }
+
+    @Test
+    fun `the toggle document carries the note and both relationship flags`() {
         assertTrue(GraphQLQueries.TOGGLE_FOLLOW.contains("ToggleFollow(userId:"))
+        assertTrue(GraphQLQueries.TOGGLE_FOLLOW.contains("note:"))
         assertTrue(GraphQLQueries.TOGGLE_FOLLOW.contains("isFollowing"))
         assertTrue(GraphQLQueries.TOGGLE_FOLLOW.contains("isFollower"))
+        assertTrue(GraphQLQueries.TOGGLE_FOLLOW.contains("isFollowRequested"))
         assertTrue(GraphQLQueries.GET_USER_OVERVIEW.contains("isFollowing"))
         assertTrue(GraphQLQueries.GET_USER_OVERVIEW.contains("isFollower"))
+        assertTrue(GraphQLQueries.GET_USER_OVERVIEW.contains("isFollowRequested"))
+        assertTrue(GraphQLQueries.GET_USER_BY_NAME.contains("isFollowing"))
     }
 
     @Test
@@ -236,13 +321,14 @@ class ProfileFollowTest {
             .build()
         val type = Types.newParameterizedType(GraphQLResponse::class.java, ToggleFollowData::class.java)
         val parsed = moshi.adapter<GraphQLResponse<ToggleFollowData>>(type)
-            .fromJson("""{"data":{"ToggleFollow":{"id":2,"isFollowing":true,"isFollower":false}}}""")!!
+            .fromJson("""{"data":{"ToggleFollow":{"id":2,"isFollowing":true,"isFollower":false,"isFollowRequested":false}}}""")!!
         // The !! pair on this first line is load-bearing: it smart-casts
         // `data`/`user` for the two assertions below, which is why they
         // need (and warn about) no !! of their own.
         assertEquals(2, parsed.data!!.user!!.id)
         assertEquals(true, parsed.data.user.isFollowing)
         assertEquals(false, parsed.data.user.isFollower)
+        assertEquals(false, parsed.data.user.isFollowRequested)
     }
 }
 

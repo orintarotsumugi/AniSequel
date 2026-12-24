@@ -26,8 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -50,6 +48,7 @@ import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterUrl
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.detail.detailCoverPressOrigin
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
@@ -72,26 +71,35 @@ import kotlinx.coroutines.launch
 internal fun DetailRecommendationSection(
     media: MediaNode,
     onOpenTitle: (MediaNode) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scope: CoroutineScope = rememberCoroutineScope()
 ) {
     val loader = LocalDetailRecommendationLoader.current
+    val memory = LocalDetailRecommendationPagingMemory.current
     val namespace = media.namespaceKey
-    val firstPage = remember(namespace, media.recommendations) {
+    val recommendations = media.recommendations
+    val firstPage = remember(namespace, recommendations) {
         media.aniListRecommendations()
     }
-    // Page state is keyed by namespace rather than id alone: AniList's anime and
-    // manga ids are separate counters, so a shared id must not append the other
-    // title's recommendations when the sheet switches namespaces.
-    var extraPages by remember(namespace, media.recommendations) {
-        mutableStateOf(emptyList<MediaNode>())
+    // Paging state lives in a bounded per-namespace memory above this
+    // LazyColumn item. Remembered here, it died whenever the row scrolled out
+    // of the viewport and reset again when a detail refresh replaced the
+    // connection, so every return to the row asked for page two from scratch.
+    // Keying the memory by namespace still keeps ANIME_1 and MANGA_1 apart.
+    val pagingState = remember(namespace, memory) {
+        memory?.stateFor(namespace) ?: DetailRecommendationPagingState()
     }
-    var nextPage by remember(namespace, media.recommendations) { mutableIntStateOf(2) }
-    var hasNextPage by remember(namespace, media.recommendations) {
-        mutableStateOf(media.recommendations?.pageInfo?.hasNextPage == true)
+    val extraPages = pagingState.extraPages
+    val hasNextPage = pagingState.hasNextPage
+    val isLoadingMore = pagingState.isLoadingMore
+    val loadFailed = pagingState.loadFailed
+
+    LaunchedEffect(pagingState, recommendations) {
+        if (recommendations != null) {
+            pagingState.seed(recommendations.pageInfo?.hasNextPage == true)
+        }
     }
-    var isLoadingMore by remember(namespace, media.recommendations) { mutableStateOf(false) }
-    var loadFailed by remember(namespace, media.recommendations) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+
     // Per title, like the page list: the rail was remembered once for the
     // lifetime of the dialog, so a relation hop opened the next title's
     // Recommendation row at the previous title's horizontal scroll offset - and
@@ -108,28 +116,36 @@ internal fun DetailRecommendationSection(
     }
 
     suspend fun loadNextPage() {
-        if (loader == null || isLoadingMore || !hasNextPage) return
-        isLoadingMore = true
-        loadFailed = false
-        loader.load(media.id, media.type, nextPage)
-            .onSuccess { page ->
-                val appended = media.aniListRecommendationNodes(page.recommendations)
-                extraPages = (extraPages + appended).distinctBy { it.id }
-                nextPage += 1
-                hasNextPage = page.hasNextPage
-            }
-            .onFailure { loadFailed = true }
-        isLoadingMore = false
+        val activeLoader = loader ?: return
+        if (!pagingState.beginLoad()) return
+        try {
+            activeLoader.load(media.id, media.type, pagingState.nextPage)
+                .onSuccess { page ->
+                    pagingState.append(
+                        media.aniListRecommendationNodes(page.recommendations),
+                        page.hasNextPage
+                    )
+                }
+                .onFailure { pagingState.fail() }
+        } finally {
+            // Also runs when the page scope is cancelled: a stranded
+            // isLoadingMore would leave the end card spinning for the session.
+            pagingState.finishLoad()
+        }
     }
 
     // One request per arrival at the end, not a poll: snapshotFlow emits when
     // the last visible index changes, and the effect restarts only after a page
     // has been appended. A failure keeps the end card's retry button instead.
-    LaunchedEffect(loader, namespace, items.size, hasNextPage) {
+    // The load is launched in the page-level scope, not the effect's: this row
+    // is a LazyColumn item, so scrolling it off-screen disposes the effect
+    // while a page request is still on the wire, and cancelling that request
+    // was the other way pages restarted at page one.
+    LaunchedEffect(loader, scope, pagingState, namespace, media.type, items.size, hasNextPage) {
         if (loader == null || !hasNextPage) return@LaunchedEffect
         snapshotFlow { nearEnd }
             .filter { it }
-            .collect { loadNextPage() }
+            .collect { scope.launch { loadNextPage() } }
     }
 
     if (items.isEmpty() && (loader == null || !hasNextPage)) return

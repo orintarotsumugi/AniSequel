@@ -35,6 +35,22 @@ class NotificationAlertPreferencesTest {
         assertTrue(onlyLikes.allows(NotificationKind.THREAD_COMMENT_LIKE))
         assertFalse(onlyLikes.allows(NotificationKind.ACTIVITY_REPLY))
         assertFalse(onlyLikes.allows(NotificationKind.FOLLOWING))
+        assertFalse(onlyLikes.allows(NotificationKind.FOLLOW_REQUEST))
+        assertFalse(onlyLikes.allows(NotificationKind.FOLLOW_REQUEST_ACCEPTED))
+
+        val onlyFollows = NotificationAlertPreferences(
+            follows = true,
+            airing = false,
+            likes = false,
+            replies = false,
+            mentions = false,
+            messages = false,
+            mediaUpdates = false,
+            submissions = false
+        )
+        assertTrue(onlyFollows.allows(NotificationKind.FOLLOWING))
+        assertTrue(onlyFollows.allows(NotificationKind.FOLLOW_REQUEST))
+        assertTrue(onlyFollows.allows(NotificationKind.FOLLOW_REQUEST_ACCEPTED))
 
         val onlyReplies = NotificationAlertPreferences(replies = true, airing = false, likes = false, mentions = false, messages = false, follows = false, mediaUpdates = false, submissions = false)
         assertTrue(onlyReplies.allows(NotificationKind.ACTIVITY_REPLY))

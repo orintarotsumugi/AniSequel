@@ -250,4 +250,26 @@ class InfoFloatingBarKeyingTest {
                 source.contains("LocalInfoEntranceOpen provides entranceOpen")
         )
     }
+    /**
+     * A same-tab return must keep the closed entrance gate, while a different
+     * title must start from its own position. The gate was remembered only on
+     * the listState, and AnimatedContent disposes the page on a tab switch;
+     * returning recreated the gate true and replayed the stagger over every
+     * section. rememberSaveable inside the page's SaveableStateProvider keeps it
+     * for the same title/tab and drops it for the next one.
+     */
+    @Test
+    fun `the entrance gate survives a same-tab return and resets per namespace`() {
+        val source = infoListPage.readText()
+        assertTrue(
+            "the entrance gate must be saveable per namespace so a tab return " +
+                "does not reopen the page entrance animation",
+            source.contains("rememberSaveable(media.namespaceKey, listState)")
+        )
+        assertTrue(
+            "the scroll watcher must follow the same namespace as the gate",
+            source.contains("LaunchedEffect(listState, media.namespaceKey)")
+        )
+    }
+
 }

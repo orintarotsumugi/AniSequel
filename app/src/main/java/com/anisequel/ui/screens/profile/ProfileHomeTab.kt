@@ -97,7 +97,8 @@ fun ProfileHomeTab(
      */
     followState: com.anisequel.ui.viewmodel.ProfileFollowStore.FollowState? = null,
     onRequestFollowToggle: () -> Unit = {},
-    onConfirmFollowToggle: () -> Unit = {},
+    /** Receives the optional follow-request note; null for plain follows/unfollows. */
+    onConfirmFollowToggle: (String?) -> Unit = {},
     onCancelFollowToggle: () -> Unit = {},
     onMessageProfileUser: () -> Unit = {},
     /**
@@ -169,6 +170,8 @@ fun ProfileHomeTab(
                             username = state.username,
                             followState = relationship,
                             isBlocked = state.isBlocked,
+                            allowFollowRequestNote =
+                                state.privacy.equals("FOLLOWER_REQUESTS", ignoreCase = true),
                             onRequestToggle = onRequestFollowToggle,
                             onConfirmToggle = onConfirmFollowToggle,
                             onCancelToggle = onCancelFollowToggle,

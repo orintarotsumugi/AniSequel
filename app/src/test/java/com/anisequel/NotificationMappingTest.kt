@@ -15,6 +15,7 @@ import com.anisequel.data.repository.parseNotifications
 import com.anisequel.domain.notifications.ActivityNotification
 import com.anisequel.domain.notifications.AiringNotification
 import com.anisequel.domain.notifications.CharacterSubmissionNotification
+import com.anisequel.domain.notifications.FollowNotification
 import com.anisequel.domain.notifications.MessageNotification
 import com.anisequel.domain.notifications.NotificationKind
 import com.anisequel.domain.notifications.NotificationTarget
@@ -87,6 +88,66 @@ class NotificationMappingTest {
         assertEquals("a reply", reply.context)
         assertEquals(4, page.serverUnreadCount)
         assertFalse(page.hasMore)
+    }
+
+    @Test
+    fun `follow requests and acceptances carry their kind, note, pending flag and target`() {
+        val rows = parseNotifications(
+            NotificationsData(
+                page = NotificationsPage(
+                    notifications = listOf(
+                        NotificationNode(
+                            id = 20,
+                            typename = "FollowRequestNotification",
+                            type = "FOLLOW_REQUEST",
+                            userId = 99,
+                            pending = true,
+                            note = "I loved your review",
+                            context = "requested to follow you",
+                            createdAt = 200,
+                            user = com.anisequel.data.model.FollowUser(
+                                id = 7,
+                                name = "Requester",
+                                avatar = com.anisequel.data.model.UserAvatar(large = "https://img/r.jpg")
+                            )
+                        ),
+                        NotificationNode(
+                            id = 21,
+                            typename = "FollowRequestAcceptedNotification",
+                            type = "FOLLOW_REQUEST_ACCEPTED",
+                            userId = 42,
+                            context = "accepted your follow request",
+                            createdAt = 210,
+                            user = com.anisequel.data.model.FollowUser(id = 8, name = "Approver")
+                        ),
+                        NotificationNode(
+                            id = 22,
+                            typename = "FollowRequestNotification",
+                            type = "FOLLOW_REQUEST",
+                            userId = 43,
+                            pending = false,
+                            note = "no sender payload",
+                            createdAt = 220
+                        )
+                    )
+                )
+            )
+        ).notifications
+
+        val request = rows.first { it.id == 20 } as FollowNotification
+        assertEquals(NotificationKind.FOLLOW_REQUEST, request.kind)
+        assertEquals("I loved your review", request.note)
+        assertEquals(true, request.pending)
+        assertEquals(99, request.userId)
+        assertEquals(NotificationTarget.User(7, "Requester"), request.target)
+
+        val accepted = rows.first { it.id == 21 } as FollowNotification
+        assertEquals(NotificationKind.FOLLOW_REQUEST_ACCEPTED, accepted.kind)
+        assertEquals(NotificationTarget.User(8, "Approver"), accepted.target)
+
+        val noActor = rows.first { it.id == 22 } as FollowNotification
+        assertEquals(false, noActor.pending)
+        assertEquals(NotificationTarget.User(43, null), noActor.target)
     }
 
     @Test
@@ -262,6 +323,8 @@ class NotificationMappingTest {
         val cases = listOf(
             "AiringNotification" to "AIRING",
             "FollowingNotification" to "FOLLOWING",
+            "FollowRequestNotification" to "FOLLOW_REQUEST",
+            "FollowRequestAcceptedNotification" to "FOLLOW_REQUEST_ACCEPTED",
             "ActivityMessageNotification" to "ACTIVITY_MESSAGE",
             "ActivityMentionNotification" to "ACTIVITY_MENTION",
             "ActivityReplyNotification" to "ACTIVITY_REPLY",
@@ -287,6 +350,8 @@ class NotificationMappingTest {
         val expected = mapOf(
             "AiringNotification" to NotificationKind.AIRING,
             "FollowingNotification" to NotificationKind.FOLLOWING,
+            "FollowRequestNotification" to NotificationKind.FOLLOW_REQUEST,
+            "FollowRequestAcceptedNotification" to NotificationKind.FOLLOW_REQUEST_ACCEPTED,
             "ActivityMessageNotification" to NotificationKind.ACTIVITY_MESSAGE,
             "ActivityMentionNotification" to NotificationKind.ACTIVITY_MENTION,
             "ActivityReplyNotification" to NotificationKind.ACTIVITY_REPLY,

@@ -151,11 +151,18 @@ internal fun DetailPaletteEffect(
 internal fun DetailRefreshEffect(
     mediaId: Int,
     mediaType: String?,
+    mediaKey: String,
     onLoadDetail: (Int, String?) -> Unit,
     onLoadFriends: (Int, String?) -> Unit
 ) {
     val resumed = rememberIsResumed()
-    LaunchedEffect(mediaId, mediaType, resumed) {
+    // The key is the namespace, not the raw type: a thin summary opens with no
+    // type and the detail fills in ANIME, but both are the same ANIME_id
+    // namespace in the store. Keying on the raw type re-ran this effect on that
+    // fill and sent a second detail and friends request for a title whose first
+    // answer was already in flight. A null -> MANGA fill still changes the
+    // namespace and refetches the manga, as it must.
+    LaunchedEffect(mediaId, mediaKey, resumed) {
         onLoadDetail(mediaId, mediaType)
         onLoadFriends(mediaId, mediaType)
         if (!resumed) return@LaunchedEffect
