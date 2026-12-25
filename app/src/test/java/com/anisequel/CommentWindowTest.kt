@@ -49,6 +49,19 @@ class CommentWindowTest {
     }
 
     @Test
+    fun `the newest page is clamped to AniList's five-thousand-entry depth`() {
+        assertEquals(200, CommentWindow.lastPage(replyCount = 10_000))
+        assertEquals(200, CommentWindow.lastPage(replyCount = 5_025))
+        assertEquals(200, CommentWindow.lastPage(replyCount = 5_000))
+        // A perPage larger than the depth cap still has page one.
+        assertEquals(1, CommentWindow.lastPage(replyCount = 10, perPage = 6_000))
+        // Both counts beyond the cap land on the same deepest page, so there is
+        // nothing to retarget; a guess inside the depth still retargets across it.
+        assertFalse(CommentWindow.needsRetarget(guessedReplyCount = 5_000, realReplyCount = 20_000))
+        assertTrue(CommentWindow.needsRetarget(guessedReplyCount = 4_975, realReplyCount = 5_025))
+    }
+
+    @Test
     fun `a guess on the same page as the truth is not worth a second request`() {
         // The feed said 30, the server says 28: both put the newest replies on
         // page 2, so the rows already fetched are the right rows. Re-fetching here

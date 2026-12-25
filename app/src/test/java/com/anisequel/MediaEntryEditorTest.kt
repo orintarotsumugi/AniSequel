@@ -8,6 +8,7 @@ import com.anisequel.data.model.MediaListEntryData
 import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.data.network.GraphQLQueries
 import com.anisequel.data.repository.toSaveVariables
+import com.anisequel.domain.usecase.ContentLimits
 import com.anisequel.ui.components.detail.formatScore
 import com.anisequel.ui.components.detail.statusLabel
 import com.anisequel.ui.components.detail.toDraft
@@ -255,6 +256,22 @@ class MediaEntryEditorTest {
             mapOf("year" to 2026, "month" to 10, "day" to 6),
             variables["completedAt"]
         )
+    }
+
+    @Test
+    fun `a note is clipped to AniList's 6000-character ceiling without splitting a surrogate`() {
+        val exact = "x".repeat(ContentLimits.NOTES_MAX)
+        assertEquals(ContentLimits.NOTES_MAX, ContentLimits.clipNotes(exact).length)
+
+        val tooLong = "x".repeat(ContentLimits.NOTES_MAX + 1)
+        assertEquals("x".repeat(ContentLimits.NOTES_MAX), ContentLimits.clipNotes(tooLong))
+
+        // 5,999 x's place the high surrogate at index 5,999 and the low at 6,000;
+        // a raw take(6,000) would keep half a character.
+        val emojiAtBoundary = "x".repeat(ContentLimits.NOTES_MAX - 1) + "\uD83D\uDE00"
+        val clipped = ContentLimits.clipNotes(emojiAtBoundary)
+        assertEquals("x".repeat(ContentLimits.NOTES_MAX - 1), clipped)
+        assertFalse("a lone high surrogate must not survive the clip", clipped.last().isHighSurrogate())
     }
 
     @Test

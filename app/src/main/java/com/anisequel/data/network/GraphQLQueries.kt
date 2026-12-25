@@ -235,6 +235,45 @@ object GraphQLQueries {
     """
 
     /**
+     * The distributions shared by both media halves of [GET_USER_OVERVIEW].
+     *
+     * Kept as one fragment: the anime and manga selections are the same set, and
+     * a second copy is how one half gains a chart field the other does not.
+     */
+    private const val USER_STATISTICS_DISTRIBUTION_FIELDS = """
+                formats { format count meanScore minutesWatched chaptersRead }
+                statuses { status count meanScore minutesWatched chaptersRead }
+                scores { score count meanScore minutesWatched chaptersRead }
+                lengths { length count meanScore minutesWatched chaptersRead }
+                releaseYears { releaseYear count meanScore minutesWatched chaptersRead }
+                startYears { startYear count meanScore minutesWatched chaptersRead }
+                genres { genre count meanScore minutesWatched chaptersRead }
+                tags { tag { id name } count meanScore minutesWatched chaptersRead }
+                countries { country count meanScore minutesWatched chaptersRead }
+                voiceActors {
+                  voiceActor { id name { full native alternative } image { large } }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
+                staff {
+                  staff { id name { full native alternative } image { large } }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
+                studios {
+                  studio { id name }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
+    """
+
+    /**
      * The profile screen's query: bio, statistics, favourites, and AniList's own
      * aggregate stats.
      *
@@ -336,36 +375,7 @@ object GraphQLQueries {
                 meanScore
                 minutesWatched
                 episodesWatched
-                formats { format count meanScore minutesWatched chaptersRead }
-                statuses { status count meanScore minutesWatched chaptersRead }
-                scores { score count meanScore minutesWatched chaptersRead }
-                lengths { length count meanScore minutesWatched chaptersRead }
-                releaseYears { releaseYear count meanScore minutesWatched chaptersRead }
-                startYears { startYear count meanScore minutesWatched chaptersRead }
-                genres { genre count meanScore minutesWatched chaptersRead }
-                tags { tag { id name } count meanScore minutesWatched chaptersRead }
-                countries { country count meanScore minutesWatched chaptersRead }
-                voiceActors {
-                  voiceActor { id name { full native alternative } image { large } }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
-                staff {
-                  staff { id name { full native alternative } image { large } }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
-                studios {
-                  studio { id name }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
+                $USER_STATISTICS_DISTRIBUTION_FIELDS
               }
               manga {
                 count
@@ -373,36 +383,7 @@ object GraphQLQueries {
                 minutesWatched
                 chaptersRead
                 volumesRead
-                formats { format count meanScore minutesWatched chaptersRead }
-                statuses { status count meanScore minutesWatched chaptersRead }
-                scores { score count meanScore minutesWatched chaptersRead }
-                lengths { length count meanScore minutesWatched chaptersRead }
-                releaseYears { releaseYear count meanScore minutesWatched chaptersRead }
-                startYears { startYear count meanScore minutesWatched chaptersRead }
-                genres { genre count meanScore minutesWatched chaptersRead }
-                tags { tag { id name } count meanScore minutesWatched chaptersRead }
-                countries { country count meanScore minutesWatched chaptersRead }
-                voiceActors {
-                  voiceActor { id name { full native alternative } image { large } }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
-                staff {
-                  staff { id name { full native alternative } image { large } }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
-                studios {
-                  studio { id name }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
+                $USER_STATISTICS_DISTRIBUTION_FIELDS
               }
             }
             stats {
@@ -1739,13 +1720,12 @@ object GraphQLQueries {
     /**
      * The viewer's own entry for one media, with every field the editor can change.
      *
-     * `userId` is passed when the caller has one, and omitted when it does not: an
-     * omitted `userId` is AniList's documented way of asking for the **authenticated
-     * viewer's** entry, which is exactly what the editor wants. The explicit id is
-     * the safer half of the pair - `RepositoryEntryEditor` supplies it when its
-     * host knows it - but it is not required, and a document that treated the
-     * omission as "somebody else's entry" would be solving a problem that does not
-     * exist.
+     * `userId` is **not** optional in practice. AniList's media-list guide says
+     * the user is not inferred from the bearer token: "Even when making authenticated
+     * requests, the user is not inferred. You will need to specify the user in the
+     * query to get the correct list (entry)." A document passing only `mediaId`
+     * therefore answers the wrong (or no) entry. The repository resolves the viewer's
+     * id before calling this document and always supplies it.
      *
      * `Viewer.mediaListOptions.scoreFormat` rides along in the same document.
      * `MediaList` has no score format of its own, and the editor's score control
@@ -2101,9 +2081,9 @@ object GraphQLQueries {
     /**
      * The people who liked one activity.
      *
-     * `ListActivity.likes` and `TextActivity.likes` are plain `[User]`, not
-     * paginated connections, so unlike replies this needs no page argument and
-     * always returns everyone who liked the activity. That is what lets the
+     * `ListActivity.likes`, `TextActivity.likes` and `MessageActivity.likes` are
+     * plain `[User]`, not paginated connections, so unlike replies this needs no
+     * page argument and always returns everyone who liked the activity. That is what lets the
      * sheet print "Liked by N" from the list it just drew instead of trusting a
      * count that could disagree with it.
      *
@@ -2113,8 +2093,10 @@ object GraphQLQueries {
      * sheet opens.
      *
      * `Activity(id:)` returns `ActivityUnion`, so the fragments are required;
-     * both members the feed can open the likers sheet for are listed, because a
-     * text post's id against a list-only document would answer an empty object.
+     * all three members the app can open the likers sheet for are listed: feed
+     * posts (`ListActivity`, `TextActivity`) and inbox messages
+     * (`MessageActivity`). A member without a fragment answers an empty object,
+     * which would make the sheet say nobody liked something that has likes.
      */
     val GET_ACTIVITY_LIKES = """
         query GetActivityLikes(${'$'}activityId: Int) {
@@ -2130,6 +2112,16 @@ object GraphQLQueries {
               }
             }
             ... on TextActivity {
+              id
+              likeCount
+              likes {
+                id
+                name
+                avatar { large medium }
+                bannerImage
+              }
+            }
+            ... on MessageActivity {
               id
               likeCount
               likes {
@@ -2384,19 +2376,22 @@ object GraphQLQueries {
     /**
      * Sends a direct message to `recipientId`.
      *
-     * `SaveActivityMessage`, **not** [SAVE_ACTIVITY_REPLY]: the reply mutation
-     * posts a comment on an activity, where this one delivers a message to one
-     * account. `private` is the composer's public/private choice - AniList treats a
-     * private message as one between the two accounts rather than one that also
-     * lands on the sender's profile stream.
+     * The live mutation is `SaveMessageActivity`, **not** [SAVE_ACTIVITY_REPLY]
+     * and not the retired `SaveActivityMessage` name: the schema has no
+     * `SaveActivityMessage` field, so a document using it fails validation before
+     * any message is sent. The reply mutation posts a comment on an activity,
+     * where this one delivers a message to one account. `private` is the
+     * composer's public/private choice - AniList treats a private message as one
+     * between the two accounts rather than one that also lands on the sender's
+     * profile stream.
      */
     val SAVE_ACTIVITY_MESSAGE = """
-        mutation SaveActivityMessage(
+        mutation SaveMessageActivity(
             ${'$'}recipientId: Int,
             ${'$'}message: String,
             ${'$'}private: Boolean
         ) {
-          SaveActivityMessage(
+          SaveMessageActivity(
               recipientId: ${'$'}recipientId,
               message: ${'$'}message,
               private: ${'$'}private
@@ -2411,8 +2406,7 @@ object GraphQLQueries {
      *
      * `SaveActivityReply`, **not** [SAVE_ACTIVITY_MESSAGE]. The latter is for
      * direct messages and takes a `recipientId`; posting a comment through it
-     * would look like a reply to this thread and deliver a private message
-     * instead. The names are close enough that this is worth stating.
+     * would look like a reply to this thread and deliver a message instead.
      *
      * The response is the created reply, which is exactly the shape the sheet
      * appends to its list, so a successful post needs no refetch.

@@ -45,10 +45,21 @@ object CommentWindow {
      */
     const val INITIAL_ROWS = PAGE_SIZE
 
-    /** The page holding the newest [replyCount] replies; page 1 when there are none. */
+    /**
+     * AniList refuses a `Page` whose `page * perPage` exceeds 5,000 entries.
+     *
+     * A thread count high enough to aim past that depth used to produce an
+     * invalid page argument and an error instead of opening near the newest
+     * reachable replies. Clamping [lastPage] keeps every request inside the
+     * depth AniList accepts.
+     */
+    const val MAX_PAGE_DEPTH_ENTRIES = 5_000
+
+    /** The page holding the newest reachable [replyCount] replies; page 1 when there are none. */
     fun lastPage(replyCount: Int, perPage: Int = PAGE_SIZE): Int {
         if (replyCount <= 0 || perPage <= 0) return 1
-        return (replyCount - 1) / perPage + 1
+        val deepestPage = (MAX_PAGE_DEPTH_ENTRIES / perPage).coerceAtLeast(1)
+        return ((replyCount - 1) / perPage + 1).coerceAtMost(deepestPage)
     }
 
     /**

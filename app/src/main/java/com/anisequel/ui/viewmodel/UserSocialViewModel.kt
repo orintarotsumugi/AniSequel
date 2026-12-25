@@ -11,7 +11,7 @@ import com.anisequel.domain.usecase.SocialChipAction
 import com.anisequel.domain.usecase.shouldStartSocialFetch
 import com.anisequel.domain.usecase.socialChipAction
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -122,8 +122,15 @@ class UserSocialViewModel(
                 }
                 load(selected, forceRefresh = true)
             }
-            SocialState.Idle,
-            is SocialState.Success -> Unit
+            is SocialState.Success -> {
+                // These rows belong to the previous account. Carrying them into
+                // `load` would publish them behind a refresh marker for the new
+                // id, so the old profile's followers would sit under the new
+                // profile's header until the fetch answered. Drop them first.
+                _state.value = SocialState.Loading(current.selected)
+                load(current.selected, forceRefresh = true)
+            }
+            SocialState.Idle -> Unit
         }
     }
 
@@ -185,21 +192,76 @@ class UserSocialViewModel(
         val previous = current
 
         loadJob = viewModelScope.launch {
-            val followersDeferred = async { fetchFollowers(forceRefresh) }
-            val followingDeferred = async { fetchFollowing(forceRefresh) }
+            val targetUserId = userId
+            var followersResult: Result<List<FollowUser>>? = null
+            var followingResult: Result<List<FollowUser>>? = null
 
-            val followersResult = followersDeferred.await()
-            val followingResult = followingDeferred.await()
-
-            // Whichever list the reader is *now* looking at, which a chip tap during
-            // the fetch may have changed from the one this job started for.
-            val shown = when (val live = _state.value) {
+            // Whichever list the reader is *now* looking at, which a chip tap
+            // during the fetch may have changed from the one this job started for.
+            fun shownList(): SocialList = when (val live = _state.value) {
                 is SocialState.Success -> live.selected
                 is SocialState.Loading -> live.list
                 is SocialState.Error -> live.list
                 SocialState.Idle -> selected
             }
-            val shownResult = if (shown == SocialList.FOLLOWERS) followersResult else followingResult
+
+            /**
+             * Publish the half that is already in when it is the half on screen.
+             *
+             * The two lists are separate round trips, so on a slow connection the
+             * followers list can arrive while the following prefetch is still on
+             * the wire. Waiting for both before showing anything charged the reader
+             * for a list they were not looking at. Only the shown list is published
+             * early, and only while the other half is still pending; a failure is
+             * left for the final state so its attribution stays exactly as before.
+             */
+            fun publishFirstIfShown(list: SocialList, result: Result<List<FollowUser>>) {
+                val rows = result.getOrNull() ?: return
+                if (shownList() != list) return
+                val live = _state.value
+                val base = live as? SocialState.Success
+                _state.value = SocialState.Success(
+                    selected = list,
+                    followers = if (list == SocialList.FOLLOWERS) {
+                        rows
+                    } else {
+                        base?.followers ?: previous?.followers ?: emptyList()
+                    },
+                    following = if (list == SocialList.FOLLOWING) {
+                        rows
+                    } else {
+                        base?.following ?: previous?.following ?: emptyList()
+                    },
+                    isRefreshing = true,
+                    failedList = base?.failedList,
+                    failureMessage = base?.failureMessage
+                )
+            }
+
+            coroutineScope {
+                launch {
+                    val result = fetchFollowers(targetUserId, forceRefresh)
+                    followersResult = result
+                    if (followingResult == null) {
+                        publishFirstIfShown(SocialList.FOLLOWERS, result)
+                    }
+                }
+                launch {
+                    val result = fetchFollowing(targetUserId, forceRefresh)
+                    followingResult = result
+                    if (followersResult == null) {
+                        publishFirstIfShown(SocialList.FOLLOWING, result)
+                    }
+                }
+            }
+
+            val followersOutcome = followersResult
+                ?: Result.failure(IllegalStateException("followers fetch did not complete"))
+            val followingOutcome = followingResult
+                ?: Result.failure(IllegalStateException("following fetch did not complete"))
+            val shown = shownList()
+            val shownResult =
+                if (shown == SocialList.FOLLOWERS) followersOutcome else followingOutcome
             val shownFailure = shownResult.exceptionOrNull()
             if (shownFailure != null) {
                 _state.value = SocialState.Error(
@@ -212,19 +274,19 @@ class UserSocialViewModel(
             }
 
             val failedList = when {
-                followersResult.isFailure -> SocialList.FOLLOWERS
-                followingResult.isFailure -> SocialList.FOLLOWING
+                followersOutcome.isFailure -> SocialList.FOLLOWERS
+                followingOutcome.isFailure -> SocialList.FOLLOWING
                 else -> null
             }
-            val failureMessage = followersResult.exceptionOrNull()?.message
-                ?: followingResult.exceptionOrNull()?.message
+            val failureMessage = followersOutcome.exceptionOrNull()?.message
+                ?: followingOutcome.exceptionOrNull()?.message
             _state.value = SocialState.Success(
                 selected = shown,
                 // A list that failed keeps whatever rows were already in memory
                 // rather than reporting them as an empty list, and `failedList`
                 // says that the emptiness - or the staleness - is not an answer.
-                followers = followersResult.getOrNull() ?: previous?.followers ?: emptyList(),
-                following = followingResult.getOrNull() ?: previous?.following ?: emptyList(),
+                followers = followersOutcome.getOrNull() ?: previous?.followers ?: emptyList(),
+                following = followingOutcome.getOrNull() ?: previous?.following ?: emptyList(),
                 isRefreshing = false,
                 failedList = failedList,
                 failureMessage = failureMessage
@@ -333,19 +395,29 @@ class UserSocialViewModel(
         }
     }
 
-    private suspend fun fetchFollowers(forceRefresh: Boolean): Result<List<FollowUser>> =
-        if (isDemo) {
-            Result.success(aniListRepository.getDemoFollowers())
-        } else {
-            aniListRepository.getUserFollowers(userId!!, forceRefresh)
-        }
+    private suspend fun fetchFollowers(
+        targetUserId: Int?,
+        forceRefresh: Boolean
+    ): Result<List<FollowUser>> = if (isDemo) {
+        Result.success(aniListRepository.getDemoFollowers())
+    } else {
+        val id = targetUserId ?: return Result.failure(
+            IllegalStateException("This profile hasn't finished loading yet.")
+        )
+        aniListRepository.getUserFollowers(id, forceRefresh)
+    }
 
-    private suspend fun fetchFollowing(forceRefresh: Boolean): Result<List<FollowUser>> =
-        if (isDemo) {
-            Result.success(aniListRepository.getDemoFollowing())
-        } else {
-            aniListRepository.getUserFollowing(userId!!, forceRefresh)
-        }
+    private suspend fun fetchFollowing(
+        targetUserId: Int?,
+        forceRefresh: Boolean
+    ): Result<List<FollowUser>> = if (isDemo) {
+        Result.success(aniListRepository.getDemoFollowing())
+    } else {
+        val id = targetUserId ?: return Result.failure(
+            IllegalStateException("This profile hasn't finished loading yet.")
+        )
+        aniListRepository.getUserFollowing(id, forceRefresh)
+    }
 
     class Factory(
         private val aniListRepository: AniListRepository,

@@ -427,13 +427,23 @@ class ActivityComposerDraftTest {
 class MessageWindowLimitsTest {
 
     @Test
-    fun `a one-character message is sendable, a blank one is not`() {
-        assertEquals(ReplyVerdict.Valid, ContentLimits.checkComposer("x", ContentLimits.MESSAGE_MIN, ContentLimits.MESSAGE_MAX))
-        assertEquals(ReplyVerdict.Blank, ContentLimits.checkComposer("   ", ContentLimits.MESSAGE_MIN, ContentLimits.MESSAGE_MAX))
+    fun `a one-character message is too short, a two-character one is sendable`() {
+        assertEquals(
+            ReplyVerdict.TooShort,
+            ContentLimits.checkComposer("x", ContentLimits.MESSAGE_MIN, ContentLimits.MESSAGE_MAX)
+        )
+        assertEquals(
+            ReplyVerdict.Valid,
+            ContentLimits.checkComposer("ok", ContentLimits.MESSAGE_MIN, ContentLimits.MESSAGE_MAX)
+        )
+        assertEquals(
+            ReplyVerdict.Blank,
+            ContentLimits.checkComposer("   ", ContentLimits.MESSAGE_MIN, ContentLimits.MESSAGE_MAX)
+        )
     }
 
     @Test
-    fun `the message window matches the direct-message composer's cap`() {
+    fun `the message window matches the live SaveMessageActivity ceiling`() {
         val atCap = "x".repeat(ContentLimits.MESSAGE_MAX)
         assertEquals(ReplyVerdict.Valid, ContentLimits.checkComposer(atCap, ContentLimits.MESSAGE_MIN, ContentLimits.MESSAGE_MAX))
         assertEquals(

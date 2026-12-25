@@ -41,7 +41,7 @@ import com.anisequel.ui.viewmodel.UserActivityViewModel
  * The two are different AniList operations and the sheet says so before either is
  * chosen. "New activity" is `SaveTextActivity` - a public post to the viewer's own
  * stream, with no recipient and no privacy to pick. "Send a message" is
- * `SaveActivityMessage` via the inbox's own conversation opening, where the
+ * `SaveMessageActivity` via the inbox's own conversation opening, where the
  * recipient is chosen here and the audience (private by default) is chosen in the
  * message composer itself. Routing a message through the activity composer, or a
  * status through the message mutation, would publish one thing while naming the

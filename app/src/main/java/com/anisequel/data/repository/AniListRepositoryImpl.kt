@@ -15,6 +15,7 @@ import com.anisequel.data.model.ActivityReply
 import com.anisequel.data.model.ActivityReplyWindow
 import com.anisequel.data.model.FollowRelationship
 import com.anisequel.data.model.FollowUser
+import com.anisequel.data.model.FollowUserList
 import com.anisequel.data.model.GraphQLRequest
 import com.anisequel.data.model.GraphQLResponse
 import com.anisequel.data.model.MessageNode
@@ -457,6 +458,16 @@ class AniListRepositoryImpl(
         const val SNAPSHOT_VIEWER = "viewer"
         const val SNAPSHOT_DETAIL = "detail"
         const val SNAPSHOT_COVER = "cover"
+
+        /**
+         * Followers and following lists, one entry per profile and side.
+         *
+         * Kept as its own kind rather than folded into [SNAPSHOT_OVERVIEW]
+         * because it answers a different screen and is invalidated by a
+         * different set of writes: a follow toggle drops all of it, while a
+         * profile refresh only rewrites the overview entry.
+         */
+        const val SNAPSHOT_SOCIAL = "social"
 
         /** The only key under [SNAPSHOT_VIEWER]: the signed-in viewer's own profile. */
         const val SNAPSHOT_VIEWER_KEY = "viewer"
@@ -919,9 +930,10 @@ class AniListRepositoryImpl(
     private fun <T> storeValue(
         cache: ConcurrentHashMap<String, CachedValue<T>>,
         key: String,
-        value: T
+        value: T,
+        storedAtMillis: Long = nowMillis()
     ) {
-        cache[key] = CachedValue(value, nowMillis())
+        cache[key] = CachedValue(value, storedAtMillis)
         // Checked before the stamps are read, not after: the eviction pass walks
         // every entry in the map, and a cache that is under its ceiling is the
         // ordinary case. Paying an O(n) copy per cached page to decide "no" is how
@@ -2302,22 +2314,27 @@ class AniListRepositoryImpl(
      * entry yet draw the right slider: the empty entry below still carries the
      * format, so a hundred-point account creating an entry for the first time
      * gets a 0-100 control instead of the old 0-10 guess.
+     *
+     * `userId` is always sent. AniList does not infer the user from the bearer
+     * token for `MediaList` - a query with only `mediaId` answers the wrong or
+     * no entry - so when the caller has no id it is resolved from the cached
+     * viewer, or from `getViewer()` when the cache is empty.
      */
     override suspend fun getMediaListEntry(
         mediaId: Int,
         userId: Int?
     ): Result<SimpleMediaListEntry> {
-        val variables = buildMap<String, Any?> {
-            put("mediaId", mediaId)
-            // Omitted rather than sent as null when the caller has no id, so the
-            // document stays valid: a null `userId` would be a deliberate request
-            // for "nobody's entry", which is never what this wants.
-            if (userId != null) put("userId", userId)
+        val resolvedUserId = userId ?: knownViewer()?.id ?: run {
+            val viewer = getViewer().getOrElse { return Result.failure(it) }
+            viewer.id
         }
         return execute(
             GraphQLRequest(
                 query = GraphQLQueries.GET_MEDIA_LIST_ENTRY,
-                variables = variables
+                variables = mapOf(
+                    "mediaId" to mediaId,
+                    "userId" to resolvedUserId
+                )
             ),
             apiService::getMediaListEntry
         ).map { data ->
@@ -2882,14 +2899,46 @@ class AniListRepositoryImpl(
         fetch: suspend (GraphQLRequest) -> Result<List<FollowUser>>
     ): Result<List<FollowUser>> {
         val key = "user:$userId:$which"
-        if (!forceRefresh) cachedValue(cache, key)?.let { return Result.success(it) }
+        if (!forceRefresh) {
+            cachedValue(cache, key)?.let { return Result.success(it) }
+            // A hit on disk keeps its original timestamp in memory, exactly as
+            // the overview snapshot does: renewing it on every read would make
+            // the TTL a function of how often the screen was opened rather than
+            // of how old the answer is.
+            val stored = snapshots?.read(
+                kind = SNAPSHOT_SOCIAL,
+                key = key,
+                type = FollowUserList::class.java,
+                ttlMillis = listCacheTtlMillis()
+            )
+            if (stored != null) {
+                cache[key] = CachedValue(stored.value.users, stored.storedAtMillis)
+                return Result.success(stored.value.users)
+            }
+        }
 
         val query = when (which) {
             "followers" -> GraphQLQueries.GET_USER_FOLLOWERS
             else -> GraphQLQueries.GET_USER_FOLLOWING
         }
         return fetch(GraphQLRequest(query = query, variables = mapOf("userId" to userId)))
-            .onSuccess { storeValue(cache, key, it) }
+            // Duplicate ids are not hypothetical: AniList has been observed to
+            // answer with the same account twice across a page boundary, and
+            // the grid keys its rows by id - a duplicate key crashes the lazy
+            // list instead of drawing the person once. Keeping the first copy
+            // preserves the server's order.
+            .map { users -> users.distinctBy { it.id } }
+            .onSuccess { users ->
+                val storedAt = nowMillis()
+                storeValue(cache, key, users, storedAt)
+                snapshots?.write(
+                    kind = SNAPSHOT_SOCIAL,
+                    key = key,
+                    type = FollowUserList::class.java,
+                    value = FollowUserList(users),
+                    storedAtMillis = storedAt
+                )
+            }
     }
 
     override suspend fun getMediaFriends(
@@ -3146,6 +3195,11 @@ class AniListRepositoryImpl(
             followingCache.clear()
             overviewCache.clear()
             overviewHtmlRefreshAttempts.clear()
+            // The disk tier answers the same read and would otherwise serve
+            // the pre-toggle lists back on the next launch, or on a memory
+            // miss after this clear.
+            snapshots?.removeKind(SNAPSHOT_SOCIAL)
+            snapshots?.removeKind(SNAPSHOT_OVERVIEW)
         }
 
     override suspend fun sendMessage(

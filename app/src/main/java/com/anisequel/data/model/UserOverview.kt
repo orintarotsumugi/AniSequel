@@ -545,3 +545,17 @@ data class FollowUser(
     val avatar: UserAvatar? = null,
     val bannerImage: String? = null
 )
+
+/**
+ * One followers or following list as stored by [SnapshotStore].
+ *
+ * `SnapshotStore.read` and `write` take a `Class<T>`, and a bare
+ * `List<FollowUser>` has no class literal; wrapping it in a one-field object is
+ * what lets the disk tier cache these lists alongside the overview and media
+ * list. The wrapper's shape is part of the snapshot payload only - it never
+ * reaches the UI or the network.
+ */
+@JsonClass(generateAdapter = true)
+data class FollowUserList(
+    val users: List<FollowUser> = emptyList()
+)
