@@ -124,8 +124,10 @@ class ActivityWrapUpRegressionTest {
             today = today
         )
         val shown = wrapUp.milestones
-        assertEquals(3, shown.size)
-        assertTrue(shown.all { it.unlocked })
+        // Three unlocked rows plus the next locked goal to chase.
+        assertEquals(4, shown.size)
+        assertEquals(3, shown.count { it.unlocked })
+        assertEquals(1, shown.count { !it.unlocked })
         assertEquals(5, wrapUp.unlockedMilestoneCount)
         assertEquals(5, countUnlockedMilestones(wrapUp))
     }

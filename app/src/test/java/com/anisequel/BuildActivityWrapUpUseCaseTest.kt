@@ -855,8 +855,9 @@ class BuildActivityWrapUpUseCaseTest {
             card.spotlights.map { it.label to it.value }
         )
         assertEquals(listOf("TV", "Movie", "OVA"), card.formats.map { it.label })
-        assertTrue(card.milestoneLine!!.contains("100 episodes"))
-        assertTrue(card.milestoneLine!!.contains("Next: 500 / 1000 chapters"))
+        val milestoneLine = requireNotNull(card.milestoneLine)
+        assertTrue(milestoneLine.contains("100 episodes"))
+        assertTrue(milestoneLine.contains("Next: 500 / 1000 chapters"))
     }
 
     @Test
