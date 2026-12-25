@@ -54,9 +54,13 @@ fun profileIdentityFromRoute(rawUserId: Int?, rawUsername: String?): ProfileIden
  * nothing on screen reports.
  */
 fun profileViewModelKey(username: String?, userId: Int?, isDemo: Boolean): String {
-    val who = when {
-        isDemo -> "demo"
-        else -> username?.takeIf { it.isNotBlank() } ?: "unnamed"
+    // The demo account keeps its established key, but a real username "demo"
+    // must not land on it: the real branch carries its own namespace.
+    if (isDemo) return "profile_demo_${userId ?: "byname"}"
+    val name = username?.takeIf { it.isNotBlank() }
+    return if (name != null) {
+        "profile_user_${name}_${userId ?: "byname"}"
+    } else {
+        "profile_unnamed_${userId ?: "byname"}"
     }
-    return "profile_${who}_${userId ?: "byname"}"
 }

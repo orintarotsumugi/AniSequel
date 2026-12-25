@@ -510,7 +510,7 @@ class BuildProfileStatsUseCase {
     private fun convertScore(score: Int, scoreFormat: String?): Int = when (scoreFormat) {
         "POINT_10" -> score * 10
         "POINT_5" -> score * 20
-        "POINT_3" -> score * 33
+        "POINT_3" -> (score * 100.0 / 3.0).roundToInt().coerceIn(0, 100)
         else -> score
     }
 

@@ -38,6 +38,18 @@
         {
           "title": "Material 3 moves to 1.5.0 stable",
           "detail": "The material3 dependency is now pinned to 1.5.0 stable instead of 1.5.0-beta02, keeping the Expressive components and shapes on the Compose 1.12 line and compileSdk 37 while dropping the beta. The 1.6 alpha line is skipped because it needs compileSdk 37.2 and newer Compose alpha artifacts."
+        },
+        {
+          "title": "Account caches now clear cleanly on sign-out",
+          "detail": "Signing out or switching accounts now bumps per-account cache generations so in-flight list, viewer, profile, detail, activity, friends and message requests cannot repopulate memory or disk after the clear. Token save and clear writes are serialized, and the Dantotsu comment session rechecks the saved AniList token under the same lock."
+        },
+        {
+          "title": "List statistics and activity insights are more accurate",
+          "detail": "Blank list statuses are excluded from insights and arriving rows fall back to the media entry's status instead of counting as active. Three-point scores map to exact hundred-point values, recent activity ignores future timestamps and uses a 64-bit window, Wrap-Up preserves unknown status tokens, missed sequels key anime and manga ids separately, and calendar or Wrap-Up defaults use UTC dates."
+        },
+        {
+          "title": "Profiles, replies, saves and Search reset handle edge cases",
+          "detail": "A real AniList user named demo no longer shares the demo profile's ViewModel key, reply mention matching folds case with the root locale, text clipping handles a non-positive ceiling without crashing, the mutation coalescer keeps the newest completed baseline when an older request finishes late, and resetting tab settings records the Search migration so the next launch does not re-enable a tab you turned off."
         }
       ]
     },

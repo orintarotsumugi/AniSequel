@@ -52,7 +52,7 @@ class BuildActivityWrapUpUseCase {
         animeStats: AnimeStats? = null,
         mangaStats: MangaStats? = null,
         collection: MediaListCollection? = null,
-        today: LocalDate = LocalDate.now(),
+        today: LocalDate = LocalDate.now(ZoneOffset.UTC),
         mangaCollection: MediaListCollection? = null
     ): ActivityWrapUp {
         val folded = foldHistory(history, today)

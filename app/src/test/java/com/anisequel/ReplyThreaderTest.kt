@@ -4,6 +4,7 @@ import com.anisequel.domain.usecase.ReplyThreader
 import com.anisequel.domain.usecase.ReplyThreader.Reply
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.Locale
 
 /**
  * The mention-only threading the comment sheet draws.
@@ -111,6 +112,24 @@ class ReplyThreaderTest {
         assertEquals(1, depths.getValue(2))
         assertEquals(2, depths.getValue(3))
         assertEquals(0, depths.getValue(4))
+    }
+
+    @Test
+    fun `mentions fold case with the root locale, not the device's`() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale("tr", "TR"))
+            assertEquals("iris", ReplyThreader.leadingMention("@IRIS hello"))
+            val depths = ReplyThreader.depths(
+                listOf(
+                    Reply(1, "IRIS", "root"),
+                    Reply(2, "ana", "@iris answered")
+                )
+            )
+            assertEquals(1, depths.getValue(2))
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     @Test

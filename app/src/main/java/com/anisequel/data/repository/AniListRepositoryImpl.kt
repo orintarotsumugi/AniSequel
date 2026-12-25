@@ -83,6 +83,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.HttpException
 import java.io.IOException
@@ -713,6 +715,28 @@ class AniListRepositoryImpl(
     private val listEpoch = AtomicInteger(0)
 
     /**
+     * Account generation for caches that only [clearDetailCache] invalidates.
+     *
+     * A viewer, overview, detail, friends or inbox fetch that was started for
+     * the previous session can finish after sign-out. Checking this epoch
+     * before the write keeps that answer out of the cleared cache and off disk.
+     */
+    private val sessionEpoch = AtomicInteger(0)
+
+    /** Bumped whenever a follow toggle invalidates follower/following lists. */
+    private val socialEpoch = AtomicInteger(0)
+
+    /** Bumped whenever an activity mutation or sign-out drops activity feeds. */
+    private val activityEpoch = AtomicInteger(0)
+
+    /**
+     * Serializes epoch-checked cache and snapshot writes with the invalidations
+     * that bump the epochs. Without this a clear could run between the check and
+     * the write, which is the exact resurrection the epochs are meant to stop.
+     */
+    private val cacheIoLock = Mutex()
+
+    /**
      * Makes "compare the epoch, then write the cache" one step.
      *
      * The two were separate: a Planning write could invalidate between the check
@@ -779,7 +803,7 @@ class AniListRepositoryImpl(
      * than a page's data. An empty value is kept because "this account has no
      * manga" is a fact worth not re-asking for on every refresh.
      */
-    private val mangaPreviewCache = mutableMapOf<Int, List<MediaNode>>()
+    private val mangaPreviewCache = ConcurrentHashMap<Int, List<MediaNode>>()
 
     /**
      * The tag vocabulary, once per process. Read-only public data, and the
@@ -927,6 +951,45 @@ class AniListRepositoryImpl(
         return entry.value
     }
 
+    private suspend fun <T> storeActivityValue(
+        cache: ConcurrentHashMap<String, CachedValue<T>>,
+        key: String,
+        value: T,
+        epoch: Int
+    ) {
+        cacheIoLock.withLock {
+            if (activityEpoch.get() != epoch) return@withLock
+            synchronized(cacheWriteLock) { storeValue(cache, key, value) }
+        }
+    }
+
+    private suspend fun <T> storeSessionValue(
+        cache: ConcurrentHashMap<String, CachedValue<T>>,
+        key: String,
+        value: T,
+        epoch: Int
+    ) {
+        cacheIoLock.withLock {
+            if (sessionEpoch.get() != epoch) return@withLock
+            synchronized(cacheWriteLock) { storeValue(cache, key, value) }
+        }
+    }
+
+    private suspend fun invalidateActivityCaches(
+        clearActivity: Boolean = true,
+        clearFollowing: Boolean = true,
+        clearGlobal: Boolean = true
+    ) {
+        cacheIoLock.withLock {
+            synchronized(cacheWriteLock) {
+                activityEpoch.incrementAndGet()
+                if (clearActivity) activityCache.clear()
+                if (clearFollowing) followingActivityCache.clear()
+                if (clearGlobal) globalActivityCache.clear()
+            }
+        }
+    }
+
     private fun <T> storeValue(
         cache: ConcurrentHashMap<String, CachedValue<T>>,
         key: String,
@@ -974,14 +1037,23 @@ class AniListRepositoryImpl(
      */
     private suspend fun knownOverview(key: String): UserOverview? {
         cachedOverview(key)?.let { return it }
+        val listEpochAtStart = listEpoch.get()
+        val socialEpochAtStart = socialEpoch.get()
         val stored = snapshots?.read(
             kind = SNAPSHOT_OVERVIEW,
             key = key,
             type = UserOverview::class.java,
             ttlMillis = listCacheTtlMillis()
         ) ?: return null
-        overviewCache[key] = CachedOverview(stored.value, stored.storedAtMillis)
-        return stored.value
+        val accepted = cacheIoLock.withLock {
+            if (listEpoch.get() != listEpochAtStart || socialEpoch.get() != socialEpochAtStart) {
+                false
+            } else {
+                overviewCache[key] = CachedOverview(stored.value, stored.storedAtMillis)
+                true
+            }
+        }
+        return if (accepted) stored.value else null
     }
 
     private fun cachedList(key: String): MediaListCollection? {
@@ -1042,16 +1114,16 @@ class AniListRepositoryImpl(
         epoch: Int
     ) {
         val storedAt = nowMillis()
-        val accepted = synchronized(cacheWriteLock) {
-            if (epoch != listEpoch.get()) {
-                false
-            } else {
+        cacheIoLock.withLock {
+            if (epoch != listEpoch.get()) return@withLock
+            synchronized(cacheWriteLock) {
                 listCache[key] = CachedList(collection, storedAt)
-                true
             }
+            // The snapshot write shares cacheIoLock with invalidateLists(), so
+            // a clear cannot run between the epoch check and the disk write and
+            // let the pre-mutation list be resurrected on disk.
+            snapshots?.write(SNAPSHOT_LIST, key, MediaListCollection::class.java, collection, storedAt)
         }
-        if (!accepted) return
-        snapshots?.write(SNAPSHOT_LIST, key, MediaListCollection::class.java, collection, storedAt)
     }
 
     /**
@@ -1080,21 +1152,24 @@ class AniListRepositoryImpl(
      * help the next screen that asks.
      */
     private suspend fun invalidateLists() {
-        synchronized(cacheWriteLock) {
-            listEpoch.incrementAndGet()
-            listCache.clear()
-            // A Planning add or removal changes this answer, and the type's whole
-            // pool is the input to every deck. Clearing it here keeps the feature
-            // from offering a title the reader just added to Planning.
-            planningCache.clear()
+        cacheIoLock.withLock {
+            synchronized(cacheWriteLock) {
+                listEpoch.incrementAndGet()
+                activityEpoch.incrementAndGet()
+                listCache.clear()
+                // A Planning add or removal changes this answer, and the type's whole
+                // pool is the input to every deck. Clearing it here keeps the feature
+                // from offering a title the reader just added to Planning.
+                planningCache.clear()
+                detailCache.clear()
+                activityCache.clear()
+                overviewCache.clear()
+                overviewHtmlRefreshAttempts.clear()
+            }
+            snapshots?.removeKind(SNAPSHOT_LIST)
+            snapshots?.removeKind(SNAPSHOT_OVERVIEW)
+            _listMutationVersion.update { it + 1 }
         }
-        detailCache.clear()
-        activityCache.clear()
-        overviewCache.clear()
-        overviewHtmlRefreshAttempts.clear()
-        snapshots?.removeKind(SNAPSHOT_LIST)
-        snapshots?.removeKind(SNAPSHOT_OVERVIEW)
-        _listMutationVersion.update { it + 1 }
     }
 
     /**
@@ -1112,10 +1187,11 @@ class AniListRepositoryImpl(
      */
     override suspend fun getViewer(): Result<ViewerProfile> {
         knownViewer()?.let { return Result.success(it) }
+        val epoch = sessionEpoch.get()
         return execute(GraphQLRequest(query = GraphQLQueries.GET_VIEWER), apiService::getViewer)
             .mapRequire { response ->
                 val profile = response.viewer.require("Viewer data not found")
-                storeViewer(profile)
+                storeViewer(profile, epoch)
                 profile
             }
     }
@@ -1183,14 +1259,22 @@ class AniListRepositoryImpl(
 
     private suspend fun knownViewer(): ViewerProfile? {
         cachedViewer()?.let { return it }
+        val epoch = sessionEpoch.get()
         val stored = snapshots?.read(
             kind = SNAPSHOT_VIEWER,
             key = SNAPSHOT_VIEWER_KEY,
             type = ViewerProfile::class.java,
             ttlMillis = VIEWER_PROFILE_WINDOW_MILLIS
         ) ?: return null
-        viewerCache = CachedViewer(stored.value, stored.storedAtMillis)
-        return stored.value
+        val accepted = cacheIoLock.withLock {
+            if (sessionEpoch.get() != epoch) {
+                false
+            } else {
+                viewerCache = CachedViewer(stored.value, stored.storedAtMillis)
+                true
+            }
+        }
+        return if (accepted) stored.value else null
     }
 
     /**
@@ -1204,27 +1288,44 @@ class AniListRepositoryImpl(
 
     override suspend fun lastKnownViewer(): ViewerProfile? {
         viewerAnyAge()?.let { return it }
+        val epoch = sessionEpoch.get()
         val stored = snapshots?.read(
             kind = SNAPSHOT_VIEWER,
             key = SNAPSHOT_VIEWER_KEY,
             type = ViewerProfile::class.java,
             ttlMillis = STALE_FALLBACK_WINDOW_MILLIS
         ) ?: return null
-        viewerCache = CachedViewer(stored.value, stored.storedAtMillis)
-        return stored.value
+        val accepted = cacheIoLock.withLock {
+            if (sessionEpoch.get() != epoch) {
+                false
+            } else {
+                viewerCache = CachedViewer(stored.value, stored.storedAtMillis)
+                true
+            }
+        }
+        return if (accepted) stored.value else null
     }
 
     override suspend fun lastKnownOverview(userId: Int?, userName: String?): UserOverview? {
         val key = overviewCacheKey(userId, userName)
         overviewCache[key]?.let { return it.overview }
+        val listEpochAtStart = listEpoch.get()
+        val socialEpochAtStart = socialEpoch.get()
         val stored = snapshots?.read(
             kind = SNAPSHOT_OVERVIEW,
             key = key,
             type = UserOverview::class.java,
             ttlMillis = STALE_FALLBACK_WINDOW_MILLIS
         ) ?: return null
-        overviewCache[key] = CachedOverview(stored.value, stored.storedAtMillis)
-        return stored.value
+        val accepted = cacheIoLock.withLock {
+            if (listEpoch.get() != listEpochAtStart || socialEpoch.get() != socialEpochAtStart) {
+                false
+            } else {
+                overviewCache[key] = CachedOverview(stored.value, stored.storedAtMillis)
+                true
+            }
+        }
+        return if (accepted) stored.value else null
     }
 
     override suspend fun lastKnownAnimeList(userId: Int): MediaListCollection? =
@@ -1267,10 +1368,13 @@ class AniListRepositoryImpl(
         return stored.value
     }
 
-    private suspend fun storeViewer(profile: ViewerProfile) {
+    private suspend fun storeViewer(profile: ViewerProfile, epoch: Int) {
         val storedAt = nowMillis()
-        viewerCache = CachedViewer(profile, storedAt)
-        snapshots?.write(SNAPSHOT_VIEWER, SNAPSHOT_VIEWER_KEY, ViewerProfile::class.java, profile, storedAt)
+        cacheIoLock.withLock {
+            if (sessionEpoch.get() != epoch) return@withLock
+            viewerCache = CachedViewer(profile, storedAt)
+            snapshots?.write(SNAPSHOT_VIEWER, SNAPSHOT_VIEWER_KEY, ViewerProfile::class.java, profile, storedAt)
+        }
     }
 
     override suspend fun getUserByName(userName: String): Result<ViewerProfile> {
@@ -1522,6 +1626,7 @@ class AniListRepositoryImpl(
 
     override suspend fun getUserMangaPreviews(userId: Int): Result<List<MediaNode>> {
         mangaPreviewCache[userId]?.let { cached -> return Result.success(cached) }
+        val epoch = sessionEpoch.get()
         return execute(
             GraphQLRequest(
                 query = GraphQLQueries.GET_MANGA_PREVIEW,
@@ -1531,7 +1636,10 @@ class AniListRepositoryImpl(
         ).map { data ->
             data.page?.mediaList.orEmpty().mapNotNull { entry -> entry.media }
         }.onSuccess { previews ->
-            mangaPreviewCache[userId] = previews
+            cacheIoLock.withLock {
+                if (sessionEpoch.get() != epoch) return@withLock
+                synchronized(cacheWriteLock) { mangaPreviewCache[userId] = previews }
+            }
         }
     }
 
@@ -1739,6 +1847,7 @@ class AniListRepositoryImpl(
         // typed one cannot collide either.
         val cacheKey = MediaCoverKey(mediaType ?: UNSPECIFIED_MEDIA_TYPE, mediaId)
         knownDetail(cacheKey)?.let { return Result.success(it) }
+        val listEpochAtStart = listEpoch.get()
         return execute(
             GraphQLRequest(
                 query = GraphQLQueries.getMediaDetailQuery(mediaType),
@@ -1750,13 +1859,7 @@ class AniListRepositoryImpl(
             apiService::getMediaDetail
         ).mapRequire {
             val node = it.media.require("That entry is no longer available on AniList.")
-            if (detailCache.size >= MAX_DETAIL_CACHE_NODES) {
-                // Soft cap: falling back to a fresh fetch on the next open
-                // is cheaper than holding every full cast/studio tree the
-                // user has ever tapped.
-                detailCache.clear()
-            }
-            storeDetail(cacheKey, node)
+            storeDetail(cacheKey, node, listEpochAtStart)
             node
         }
     }
@@ -1892,6 +1995,7 @@ class AniListRepositoryImpl(
      */
     private suspend fun knownDetail(key: MediaCoverKey): MediaNode? {
         cachedDetail(key)?.let { return it }
+        val epoch = listEpoch.get()
         val stored = snapshots?.read(
             kind = SNAPSHOT_DETAIL,
             key = snapshotKey(key),
@@ -1900,8 +2004,15 @@ class AniListRepositoryImpl(
         ) ?: return null
         if (isDetailStale(stored.value, stored.storedAtMillis)) return null
         val node = repairedViewerEntry(stored.value, key)
-        detailCache[key] = CachedDetail(node, stored.storedAtMillis)
-        return node
+        val accepted = cacheIoLock.withLock {
+            if (listEpoch.get() != epoch) {
+                false
+            } else {
+                synchronized(cacheWriteLock) { detailCache[key] = CachedDetail(node, stored.storedAtMillis) }
+                true
+            }
+        }
+        return if (accepted) node else null
     }
 
     /**
@@ -1970,14 +2081,25 @@ class AniListRepositoryImpl(
         return keys.mapNotNull { key -> cachedList(key) ?: knownList(key) }
     }
 
-    private suspend fun storeDetail(key: MediaCoverKey, node: MediaNode) {
+    private suspend fun storeDetail(key: MediaCoverKey, node: MediaNode, epoch: Int) {
         val storedAt = nowMillis()
-        detailCache[key] = CachedDetail(node, storedAt)
-        // The viewer's entry goes into the snapshot too, rather than being
-        // stripped: it is the fallback for a launch that has no list in hand to
-        // correct it from. Reading it back goes through [repairedViewerEntry],
-        // which prefers the live list whenever there is one.
-        snapshots?.write(SNAPSHOT_DETAIL, snapshotKey(key), MediaNode::class.java, node, storedAt)
+        cacheIoLock.withLock {
+            if (listEpoch.get() != epoch) return@withLock
+            synchronized(cacheWriteLock) {
+                if (detailCache.size >= MAX_DETAIL_CACHE_NODES) {
+                    // Soft cap: falling back to a fresh fetch on the next open
+                    // is cheaper than holding every full cast/studio tree the
+                    // user has ever tapped.
+                    detailCache.clear()
+                }
+                detailCache[key] = CachedDetail(node, storedAt)
+            }
+            // The viewer's entry goes into the snapshot too, rather than being
+            // stripped: it is the fallback for a launch that has no list in hand to
+            // correct it from. Reading it back goes through [repairedViewerEntry],
+            // which prefers the live list whenever there is one.
+            snapshots?.write(SNAPSHOT_DETAIL, snapshotKey(key), MediaNode::class.java, node, storedAt)
+        }
     }
 
     /**
@@ -2625,35 +2747,51 @@ class AniListRepositoryImpl(
         userId: Int?,
         userName: String?,
         key: String
-    ): Result<UserOverview> = execute(
-        GraphQLRequest(
-            query = GraphQLQueries.GET_USER_OVERVIEW,
-            variables = mapOf(
-                "userId" to userId,
-                "userName" to userName?.trim()
+    ): Result<UserOverview> {
+        val listEpochAtStart = listEpoch.get()
+        val socialEpochAtStart = socialEpoch.get()
+        return execute(
+            GraphQLRequest(
+                query = GraphQLQueries.GET_USER_OVERVIEW,
+                variables = mapOf(
+                    "userId" to userId,
+                    "userName" to userName?.trim()
+                )
+            ),
+            apiService::getUserOverview
+        ).mapRequire { data ->
+            val overview = data.user.require(
+                userName?.let { "No AniList user called \"$it\"." }
+                    ?: "AniList returned no profile for this account."
             )
-        ),
-        apiService::getUserOverview
-    ).mapRequire { data ->
-        val overview = data.user.require(
-            userName?.let { "No AniList user called \"$it\"." }
-                ?: "AniList returned no profile for this account."
-        )
-        storeOverview(key, overview)
-        overview
+            storeOverview(key, overview, listEpochAtStart, socialEpochAtStart)
+            overview
+        }
     }
 
-    private suspend fun storeOverview(key: String, overview: UserOverview) {
+    private suspend fun storeOverview(
+        key: String,
+        overview: UserOverview,
+        listEpochAtStart: Int,
+        socialEpochAtStart: Int
+    ) {
         val storedAt = nowMillis()
-        overviewCache[key] = CachedOverview(overview, storedAt)
-        // A response that still has no HTML (or an empty bio) must not trigger
-        // another refresh on the very next open of the same cached entry.
-        if (overview.aboutHtml.isNullOrBlank() && !overview.about.isNullOrBlank()) {
-            overviewHtmlRefreshAttempts[key] = storedAt
-        } else {
-            overviewHtmlRefreshAttempts.remove(key)
+        cacheIoLock.withLock {
+            if (listEpoch.get() != listEpochAtStart || socialEpoch.get() != socialEpochAtStart) {
+                return@withLock
+            }
+            synchronized(cacheWriteLock) {
+                overviewCache[key] = CachedOverview(overview, storedAt)
+                // A response that still has no HTML (or an empty bio) must not trigger
+                // another refresh on the very next open of the same cached entry.
+                if (overview.aboutHtml.isNullOrBlank() && !overview.about.isNullOrBlank()) {
+                    overviewHtmlRefreshAttempts[key] = storedAt
+                } else {
+                    overviewHtmlRefreshAttempts.remove(key)
+                }
+            }
+            snapshots?.write(SNAPSHOT_OVERVIEW, key, UserOverview::class.java, overview, storedAt)
         }
-        snapshots?.write(SNAPSHOT_OVERVIEW, key, UserOverview::class.java, overview, storedAt)
     }
 
     override fun getDemoProfile(): ViewerProfile = DemoDataProvider.getDemoViewer()
@@ -2681,6 +2819,7 @@ class AniListRepositoryImpl(
         val key = "user:$userId:page:$page"
         if (!forceRefresh) cachedValue(activityCache, key)?.let { return Result.success(it) }
 
+        val epoch = activityEpoch.get()
         return execute(
             GraphQLRequest(
                 query = GraphQLQueries.GET_USER_ACTIVITY,
@@ -2693,7 +2832,7 @@ class AniListRepositoryImpl(
             apiService::getUserActivity
         ).map { data ->
             val feedPage = parseActivityFeed(data)
-            storeValue(activityCache, key, feedPage)
+            storeActivityValue(activityCache, key, feedPage, epoch)
             feedPage
         }
     }
@@ -2705,6 +2844,7 @@ class AniListRepositoryImpl(
         val key = "following:page:$page"
         if (!forceRefresh) cachedValue(followingActivityCache, key)?.let { return Result.success(it) }
 
+        val epoch = activityEpoch.get()
         return execute(
             GraphQLRequest(
                 query = GraphQLQueries.GET_FOLLOWING_ACTIVITY,
@@ -2716,7 +2856,7 @@ class AniListRepositoryImpl(
             apiService::getFollowingActivity
         ).map { data ->
             val feedPage = parseActivityFeed(data)
-            storeValue(followingActivityCache, key, feedPage)
+            storeActivityValue(followingActivityCache, key, feedPage, epoch)
             feedPage
         }
     }
@@ -2728,6 +2868,7 @@ class AniListRepositoryImpl(
         val key = "global:page:$page"
         if (!forceRefresh) cachedValue(globalActivityCache, key)?.let { return Result.success(it) }
 
+        val epoch = activityEpoch.get()
         return execute(
             GraphQLRequest(
                 query = GraphQLQueries.GET_GLOBAL_ACTIVITY,
@@ -2739,7 +2880,7 @@ class AniListRepositoryImpl(
             apiService::getGlobalActivity
         ).map { data ->
             val feedPage = parseActivityFeed(data)
-            storeValue(globalActivityCache, key, feedPage)
+            storeActivityValue(globalActivityCache, key, feedPage, epoch)
             feedPage
         }
     }
@@ -2784,6 +2925,7 @@ class AniListRepositoryImpl(
         val key = "received:page:$page"
         if (!forceRefresh) cachedValue(receivedMessagesCache, key)?.let { return Result.success(it) }
 
+        val epoch = sessionEpoch.get()
         return execute(
             GraphQLRequest(
                 query = GraphQLQueries.GET_RECEIVED_MESSAGES,
@@ -2795,7 +2937,7 @@ class AniListRepositoryImpl(
             apiService::getReceivedMessages
         ).map { data ->
             val pageResult = parseReceivedMessages(data)
-            storeValue(receivedMessagesCache, key, pageResult)
+            storeSessionValue(receivedMessagesCache, key, pageResult, epoch)
             pageResult
         }
     }
@@ -2905,6 +3047,7 @@ class AniListRepositoryImpl(
             // the overview snapshot does: renewing it on every read would make
             // the TTL a function of how often the screen was opened rather than
             // of how old the answer is.
+            val readEpoch = socialEpoch.get()
             val stored = snapshots?.read(
                 kind = SNAPSHOT_SOCIAL,
                 key = key,
@@ -2912,8 +3055,17 @@ class AniListRepositoryImpl(
                 ttlMillis = listCacheTtlMillis()
             )
             if (stored != null) {
-                cache[key] = CachedValue(stored.value.users, stored.storedAtMillis)
-                return Result.success(stored.value.users)
+                val accepted = cacheIoLock.withLock {
+                    if (socialEpoch.get() != readEpoch) {
+                        false
+                    } else {
+                        synchronized(cacheWriteLock) {
+                            cache[key] = CachedValue(stored.value.users, stored.storedAtMillis)
+                        }
+                        true
+                    }
+                }
+                if (accepted) return Result.success(stored.value.users)
             }
         }
 
@@ -2921,6 +3073,7 @@ class AniListRepositoryImpl(
             "followers" -> GraphQLQueries.GET_USER_FOLLOWERS
             else -> GraphQLQueries.GET_USER_FOLLOWING
         }
+        val epoch = socialEpoch.get()
         return fetch(GraphQLRequest(query = query, variables = mapOf("userId" to userId)))
             // Duplicate ids are not hypothetical: AniList has been observed to
             // answer with the same account twice across a page boundary, and
@@ -2930,14 +3083,17 @@ class AniListRepositoryImpl(
             .map { users -> users.distinctBy { it.id } }
             .onSuccess { users ->
                 val storedAt = nowMillis()
-                storeValue(cache, key, users, storedAt)
-                snapshots?.write(
-                    kind = SNAPSHOT_SOCIAL,
-                    key = key,
-                    type = FollowUserList::class.java,
-                    value = FollowUserList(users),
-                    storedAtMillis = storedAt
-                )
+                cacheIoLock.withLock {
+                    if (socialEpoch.get() != epoch) return@withLock
+                    synchronized(cacheWriteLock) { storeValue(cache, key, users, storedAt) }
+                    snapshots?.write(
+                        kind = SNAPSHOT_SOCIAL,
+                        key = key,
+                        type = FollowUserList::class.java,
+                        value = FollowUserList(users),
+                        storedAtMillis = storedAt
+                    )
+                }
             }
     }
 
@@ -2950,6 +3106,7 @@ class AniListRepositoryImpl(
         val key = "media:${type ?: UNSPECIFIED_MEDIA_TYPE}:$mediaId:friends"
         if (!forceRefresh) cachedValue(friendsCache, key)?.let { return Result.success(it) }
 
+        val epoch = sessionEpoch.get()
         return execute(
             GraphQLRequest(
                 query = GraphQLQueries.getMediaFriendsQuery(type),
@@ -2972,7 +3129,7 @@ class AniListRepositoryImpl(
                 .mapNotNull { it.toMediaFriend() }
                 .distinctBy { it.userId }
                 .sortedForDisplay()
-        }.onSuccess { storeValue(friendsCache, key, it) }
+        }.onSuccess { storeSessionValue(friendsCache, key, it, epoch) }
     }
 
     override suspend fun getActivityReplies(activityId: Int): Result<List<ActivityReply>> =
@@ -3103,9 +3260,7 @@ class AniListRepositoryImpl(
             // The friends feed caches the same rows under its own keys and has
             // to go with them, or the same activity would disagree with itself
             // depending on which tab was opened second.
-            activityCache.clear()
-            followingActivityCache.clear()
-            globalActivityCache.clear()
+            invalidateActivityCaches()
         }
 
     override suspend fun toggleActivityReplyLike(replyId: Int): Result<ActivityLikeState> =
@@ -3142,9 +3297,7 @@ class AniListRepositoryImpl(
                 // The feed's `replyCount` is now one short of the truth, so the
                 // same cache drop the like does applies here - on both feeds,
                 // which carry the same activity under different keys.
-                activityCache.clear()
-                followingActivityCache.clear()
-                globalActivityCache.clear()
+                invalidateActivityCaches()
             }
 
     override suspend fun postTextActivity(text: String): Result<ProfileActivity> =
@@ -3160,8 +3313,7 @@ class AniListRepositoryImpl(
                 // The site-wide feed carries the same new post, so its cached pages
                 // are dropped too. The friends feed is deliberately left alone: it
                 // lists people the viewer follows, and the viewer is not one of them.
-                activityCache.clear()
-                globalActivityCache.clear()
+                invalidateActivityCaches(clearFollowing = false)
             }
 
     override suspend fun toggleFollow(
@@ -3190,16 +3342,22 @@ class AniListRepositoryImpl(
             // the cached overview carrying the old flags. Dropping all four is
             // cheaper than patching each, and is what stops a re-entry showing a
             // follow the reader just removed.
-            followingActivityCache.clear()
-            followersCache.clear()
-            followingCache.clear()
-            overviewCache.clear()
-            overviewHtmlRefreshAttempts.clear()
-            // The disk tier answers the same read and would otherwise serve
-            // the pre-toggle lists back on the next launch, or on a memory
-            // miss after this clear.
-            snapshots?.removeKind(SNAPSHOT_SOCIAL)
-            snapshots?.removeKind(SNAPSHOT_OVERVIEW)
+            cacheIoLock.withLock {
+                synchronized(cacheWriteLock) {
+                    socialEpoch.incrementAndGet()
+                    activityEpoch.incrementAndGet()
+                    followingActivityCache.clear()
+                    followersCache.clear()
+                    followingCache.clear()
+                    overviewCache.clear()
+                    overviewHtmlRefreshAttempts.clear()
+                }
+                // The disk tier answers the same read and would otherwise serve
+                // the pre-toggle lists back on the next launch, or on a memory
+                // miss after this clear.
+                snapshots?.removeKind(SNAPSHOT_SOCIAL)
+                snapshots?.removeKind(SNAPSHOT_OVERVIEW)
+            }
         }
 
     override suspend fun sendMessage(
@@ -3269,9 +3427,7 @@ class AniListRepositoryImpl(
                 // patching each page in place and is what stops a re-entry
                 // showing a count for a comment that no longer exists. Both
                 // feeds hold the same activity, so both are dropped.
-                activityCache.clear()
-                followingActivityCache.clear()
-                globalActivityCache.clear()
+                invalidateActivityCaches()
             }
 
     /**
@@ -3322,63 +3478,70 @@ class AniListRepositoryImpl(
     }
 
     override suspend fun clearDetailCache() {
-        detailCache.clear()
-        // A profile is public data, but this cache is the size of a cast walk, and
-        // the next account opened should not inherit the last one's.
-        personProfileCache.clear()
-        // The viewer's own profile is the one answer the next launch would read
-        // before anything else, so it goes first here - a 30-minute window is a
-        // window for the *same* person, not a grace period for the next one.
-        viewerCache = null
-        // The list is per-person data, so it has to go when the session does.
-        // A TTL alone would leave another person's finished list sitting in
-        // memory for up to an hour after sign-out.
-        //
-        // The epoch bump invalidates any fetch already in flight, so a request
-        // that started before sign-out cannot write the previous person's list
-        // back into the now-cleared cache.
-        listEpoch.incrementAndGet()
-        listCache.clear()
-        // Same reasoning for the profile, and it matters more here: the bio and
-        // the favourites are the most identifying thing the app holds about
-        // anyone, and a public-profile scan is exactly how someone else's ends
-        // up in this process.
-        overviewCache.clear()
-        overviewHtmlRefreshAttempts.clear()
-        // As are the activity feed and the follower lists, which are just as
-        // personal and are fetched for other people too. The friends cache is the
-        // same data one step further in: it holds which of the viewer's friends
-        // have a title on their list, which is friends-only information and must
-        // not survive a sign-out - it was simply missed here when it was added.
-        activityCache.clear()
-        followersCache.clear()
-        followingCache.clear()
-        friendsCache.clear()
-        // One account's favourite flags must not be applied to the next account's
-        // cached nodes. They are viewer-scoped data in exactly the same way the list
-        // is, and the store that folds them into its nodes outlives this clear.
-        _favouriteStates.value = emptyMap()
+        cacheIoLock.withLock {
+            synchronized(cacheWriteLock) {
+                // Every account-scoped fetch in flight is invalidated by these
+                // epoch bumps, so none of them can write the previous session's
+                // data back after the maps below are cleared.
+                listEpoch.incrementAndGet()
+                sessionEpoch.incrementAndGet()
+                socialEpoch.incrementAndGet()
+                activityEpoch.incrementAndGet()
+                detailCache.clear()
+                // A profile is public data, but this cache is the size of a cast walk, and
+                // the next account opened should not inherit the last one's.
+                personProfileCache.clear()
+                // The viewer's own profile is the one answer the next launch would read
+                // before anything else, so it goes first here - a 30-minute window is a
+                // window for the *same* person, not a grace period for the next one.
+                viewerCache = null
+                // The list is per-person data, so it has to go when the session does.
+                // A TTL alone would leave another person's finished list sitting in
+                // memory for up to an hour after sign-out.
+                listCache.clear()
+                mangaPreviewCache.clear()
+                // Same reasoning for the profile, and it matters more here: the bio and
+                // the favourites are the most identifying thing the app holds about
+                // anyone, and a public-profile scan is exactly how someone else's ends
+                // up in this process.
+                overviewCache.clear()
+                overviewHtmlRefreshAttempts.clear()
+                // As are the activity feed and the follower lists, which are just as
+                // personal and are fetched for other people too. The friends cache is the
+                // same data one step further in: it holds which of the viewer's friends
+                // have a title on their list, which is friends-only information and must
+                // not survive a sign-out - it was simply missed here when it was added.
+                activityCache.clear()
+                followersCache.clear()
+                followingCache.clear()
+                friendsCache.clear()
+                // One account's favourite flags must not be applied to the next account's
+                // cached nodes. They are viewer-scoped data in exactly the same way the list
+                // is, and the store that folds them into its nodes outlives this clear.
+                _favouriteStates.value = emptyMap()
 
-        // The friends feed and the inbox are viewer-only reads: both resolve from
-        // the token rather than from an id in the URL, so unlike every cache
-        // above their keys cannot keep two accounts apart on their own. Clearing
-        // here is the entire account boundary for them.
-        followingActivityCache.clear()
-        globalActivityCache.clear()
-        sentMessagesCache.clear()
-        receivedMessagesCache.clear()
-        // An inbox page request that started before sign-out can finish after
-        // this clears the map. The epoch move is what keeps the previous
-        // account response from landing under the next account cache key.
-        notificationCacheEpoch.incrementAndGet()
-        notificationsCache.clear()
-        // And the same again for the disk tier. This is the half that outlives
-        // the process: without this, signing out would clear what the app is
-        // holding and leave the list, the bio, the viewer's record and the
-        // progress inside every snapshotted detail node in the cache directory
-        // for the next account - and unlike the maps above, nothing about the
-        // process ending would ever take them away.
-        snapshots?.clear()
+                // The friends feed and the inbox are viewer-only reads: both resolve from
+                // the token rather than from an id in the URL, so unlike every cache
+                // above their keys cannot keep two accounts apart on their own. Clearing
+                // here is the entire account boundary for them.
+                followingActivityCache.clear()
+                globalActivityCache.clear()
+                sentMessagesCache.clear()
+                receivedMessagesCache.clear()
+                // An inbox page request that started before sign-out can finish after
+                // this clears the map. The epoch move is what keeps the previous
+                // account response from landing under the next account cache key.
+                notificationCacheEpoch.incrementAndGet()
+                notificationsCache.clear()
+            }
+            // And the same again for the disk tier. This is the half that outlives
+            // the process: without this, signing out would clear what the app is
+            // holding and leave the list, the bio, the viewer's record and the
+            // progress inside every snapshotted detail node in the cache directory
+            // for the next account - and unlike the maps above, nothing about the
+            // process ending would ever take them away.
+            snapshots?.clear()
+        }
     }
 
     /**

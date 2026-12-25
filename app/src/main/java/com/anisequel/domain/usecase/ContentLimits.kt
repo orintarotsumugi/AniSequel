@@ -191,6 +191,7 @@ object ContentLimits {
      * string this returns, so the two still agree.
      */
     private fun clipToCeiling(text: String, ceiling: Int): String {
+        if (ceiling <= 0) return ""
         if (text.length <= ceiling) return text
         val end = if (text[ceiling - 1].isHighSurrogate() && text[ceiling].isLowSurrogate()) {
             ceiling - 1

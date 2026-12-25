@@ -336,6 +336,19 @@ class BuildListEntryInsightsUseCaseTest {
     }
 
     @Test
+    fun `blank statuses are excluded from insights`() {
+        val insights = useCase(
+            collection(
+                entry(1, status = ""),
+                entry(2, status = "  "),
+                entry(3, status = "COMPLETED")
+            )
+        )
+
+        assertEquals(1, insights.countries.sumOf { it.count })
+    }
+
+    @Test
     fun `release years are two-digit and in ascending order`() {
         val insights = useCase(
             collection(

@@ -9,7 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.mainTabsDataStore: DataStore<Preferences> by preferencesDataStore(
+internal val Context.mainTabsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "anisequel_main_tabs"
 )
 
@@ -202,7 +202,10 @@ class MainTabPreferences(private val context: Context) {
             preferences.remove(Keys.SEARCH_TOP_BAR)
             preferences.remove(Keys.TIER_TOP_BAR)
             preferences.remove(Keys.NOTIFICATIONS_TOP_BAR)
-            preferences.remove(Keys.SEARCH_DEFAULTS_ENABLED)
+            // Keep (and establish) the migration marker: removing it made the
+            // next launch re-enable Search after the reader turned it off
+            // following a reset. Reset already restores the wanted defaults.
+            preferences[Keys.SEARCH_DEFAULTS_ENABLED] = true
         }
     }
 

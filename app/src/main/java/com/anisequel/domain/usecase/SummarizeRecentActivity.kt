@@ -54,10 +54,11 @@ class SummarizeRecentActivityUseCase {
         val entries = collection.lists?.flatMap { it.entries.orEmpty() }
             ?: return RecentActivitySummary.Empty
 
-        val cutoff = nowSeconds - windowSeconds
+        val now = nowSeconds.toLong()
+        val cutoff = now - windowSeconds.toLong()
         val recent = entries
             .mapNotNull { entry -> entry.updatedAt?.let { entry to it } }
-            .filter { (_, updatedAt) -> updatedAt >= cutoff }
+            .filter { (_, updatedAt) -> updatedAt.toLong() in cutoff..now }
             // One title counts once even if it somehow sits in two lists. The
             // newest touch of that title is the one the tile names.
             //
