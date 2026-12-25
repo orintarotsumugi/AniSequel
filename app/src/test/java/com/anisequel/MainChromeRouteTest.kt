@@ -2,6 +2,7 @@ package com.anisequel
 
 import com.anisequel.ui.navigation.AppRoutes
 import com.anisequel.ui.navigation.ProfileRoutes
+import com.anisequel.ui.navigation.WrapUpRoutes
 import com.anisequel.ui.navigation.isMainChromeRoute
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,6 +26,7 @@ class MainChromeRouteTest {
             AppRoutes.SEARCH,
             AppRoutes.TIER_LIST,
             ProfileRoutes.OWN_ROUTE,
+            WrapUpRoutes.ROUTE,
             AppRoutes.SETTINGS,
             AppRoutes.SETTINGS_NOTIFICATIONS,
             AppRoutes.NOTIFICATIONS,

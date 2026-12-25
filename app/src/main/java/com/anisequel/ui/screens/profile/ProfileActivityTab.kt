@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.FollowUser
 import com.anisequel.data.model.MediaNode
 import com.anisequel.domain.usecase.ActivityCalendar
+import com.anisequel.domain.usecase.ActivityWrapUp
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveEmptyOrb
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
@@ -91,6 +92,10 @@ data class ActivityFeedSource(
     val onOpenComments: (activityId: Int, knownReplyCount: Int) -> Unit,
     val onOpenLikers: (Int) -> Unit,
     val calendar: ActivityCalendar? = null,
+    /** The same history reshaped for the Wrap-Up entry card under the calendar. */
+    val wrapUp: ActivityWrapUp? = null,
+    /** Opens the Wrap-Up page; null when the host has no route to it. */
+    val onOpenWrapUp: (() -> Unit)? = null,
     val userName: String? = null,
     val userAvatar: String? = null,
     /**
@@ -254,6 +259,12 @@ fun ProfileActivityTab(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     ActivityCalendarCard(calendar = source.calendar)
+                    val wrapUp = source.wrapUp
+                    val onOpenWrapUp = source.onOpenWrapUp
+                    if (wrapUp != null && onOpenWrapUp != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        WrapUpEntryCard(wrapUp = wrapUp, onClick = onOpenWrapUp)
+                    }
                 }
             }
         }

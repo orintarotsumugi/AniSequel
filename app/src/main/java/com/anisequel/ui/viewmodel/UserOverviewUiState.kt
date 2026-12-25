@@ -7,6 +7,7 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.StudioNode
 import com.anisequel.data.network.AniListErrorKind
 import com.anisequel.domain.usecase.ActivityCalendar
+import com.anisequel.domain.usecase.ActivityWrapUp
 import com.anisequel.domain.usecase.ListEntryInsights
 import com.anisequel.domain.usecase.ListInsights
 import com.anisequel.domain.usecase.ProfileStats
@@ -91,6 +92,8 @@ sealed interface UserOverviewUiState {
          */
         val profileStats: ProfileStats = ProfileStats.Empty,
         val activity: ActivityCalendar,
+        /** The same activity history reshaped for the Wrap-Up page. */
+        val activityWrapUp: ActivityWrapUp = ActivityWrapUp.Empty,
         /**
          * Every anime on this person's list, flattened and de-duplicated.
          *

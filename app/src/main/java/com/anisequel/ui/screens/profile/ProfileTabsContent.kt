@@ -375,7 +375,9 @@ internal fun ProfileTabsContent(
      * preferences write and the tab switch; defaulted to a no-op so a host
      * with no Library page leaves the tiles inert rather than broken.
      */
-    onOpenOwnLibrary: (LibraryType) -> Unit = {}
+    onOpenOwnLibrary: (LibraryType) -> Unit = {},
+    /** Opens the profile's Wrap-Up page; null leaves the entry card out. */
+    onOpenWrapUp: (() -> Unit)? = null
 ) {
     // Hoisted above [AnimatedContent] so each tab keeps its own scroll position.
     //
@@ -586,6 +588,8 @@ internal fun ProfileTabsContent(
                         initialSegment = initialSegment,
                         initialActivityId = initialActivityId,
                         calendar = state.activity,
+                        wrapUp = state.activityWrapUp,
+                        onOpenWrapUp = onOpenWrapUp,
                         userName = state.username,
                         userAvatar = state.avatarUrl,
                         onOpenUser = onOpenUser,

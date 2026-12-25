@@ -3,6 +3,7 @@ package com.anisequel.ui.viewmodel
 import com.anisequel.data.model.MediaListCollection
 import com.anisequel.data.model.UserOverview
 import com.anisequel.domain.usecase.BuildActivityCalendarUseCase
+import com.anisequel.domain.usecase.BuildActivityWrapUpUseCase
 import com.anisequel.domain.usecase.BuildListEntryInsightsUseCase
 import com.anisequel.domain.usecase.BuildListInsightsUseCase
 import com.anisequel.domain.usecase.BuildProfileStatsUseCase
@@ -25,7 +26,8 @@ internal class UserOverviewStateMapper(
     private val buildActivityCalendar: BuildActivityCalendarUseCase,
     private val buildListInsights: BuildListInsightsUseCase,
     private val buildListEntryInsights: BuildListEntryInsightsUseCase,
-    private val buildProfileStats: BuildProfileStatsUseCase
+    private val buildProfileStats: BuildProfileStatsUseCase,
+    private val buildActivityWrapUp: BuildActivityWrapUpUseCase = BuildActivityWrapUpUseCase()
 ) {
     fun buildState(
         overview: UserOverview,
@@ -97,6 +99,11 @@ internal class UserOverviewStateMapper(
             entryInsights = entries,
             profileStats = profileStats,
             activity = buildActivityCalendar(aggregate?.activityHistory),
+            activityWrapUp = buildActivityWrapUp(
+                history = aggregate?.activityHistory,
+                animeStats = animeStats,
+                mangaStats = mangaStats
+            ),
             libraryAnime = flattenLibrary(list),
             animeCount = animeStats?.count ?: 0,
             mangaCount = mangaStats?.count ?: 0,
