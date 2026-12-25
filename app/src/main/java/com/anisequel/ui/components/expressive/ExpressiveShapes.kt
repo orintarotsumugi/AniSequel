@@ -2,8 +2,8 @@ package com.anisequel.ui.components.expressive
 
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.lerp
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
@@ -216,18 +217,38 @@ object ExpressiveShapes {
      * interpolation would run back out of the endpoint shape. Clamping keeps
      * the extreme frames at the destination rather than past it.
      *
-     * The percent-based endpoints survive the lerp because Compose's `lerp`
-     * evaluates both `CornerSize` endpoints at the component's *measured* size.
-     * So a `medium` (12dp fixed) -> `full` (percent 50) morph stays a true
-     * capsule at whatever height the control settles to, including one grown by
-     * the reader's text-size setting, rather than baking a radius from one
-     * layout pass.
+     * The percent-based endpoints survive the morph because each corner is a
+     * [CornerSize] evaluated at the component's *measured* size. So a `medium`
+     * (12dp fixed) -> `full` (percent 50) morph stays a true capsule at whatever
+     * height the control settles to, including one grown by the reader's
+     * text-size setting, rather than baking a radius from one layout pass.
+     *
+     * The interpolation is written out here rather than calling Compose's own
+     * `RoundedCornerShape` lerp: in Compose 1.12 that function is internal, so
+     * importing it fails compilation with INVISIBLE_REFERENCE.
      */
     fun morph(
         from: RoundedCornerShape,
         to: RoundedCornerShape,
         progress: Float
-    ): RoundedCornerShape = lerp(from, to, progress.coerceIn(0f, 1f))
+    ): RoundedCornerShape {
+        val t = progress.coerceIn(0f, 1f)
+        return RoundedCornerShape(
+            topStart = lerpCorner(from.topStart, to.topStart, t),
+            topEnd = lerpCorner(from.topEnd, to.topEnd, t),
+            bottomEnd = lerpCorner(from.bottomEnd, to.bottomEnd, t),
+            bottomStart = lerpCorner(from.bottomStart, to.bottomStart, t)
+        )
+    }
+
+    private fun lerpCorner(a: CornerSize, b: CornerSize, t: Float): CornerSize =
+        object : CornerSize {
+            override fun toPx(shapeSize: Size, density: Density): Float {
+                val start = a.toPx(shapeSize, density)
+                val end = b.toPx(shapeSize, density)
+                return start + (end - start) * t
+            }
+        }
 }
 
 /**

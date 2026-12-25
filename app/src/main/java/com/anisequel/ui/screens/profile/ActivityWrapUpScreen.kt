@@ -45,6 +45,10 @@ import com.anisequel.data.repository.OnboardingPreferences
 import com.anisequel.domain.usecase.ActivityWrapUp
 import com.anisequel.domain.usecase.WrapUpPeriodType
 import com.anisequel.domain.usecase.WrapUpSelection
+import com.anisequel.domain.usecase.archetype
+import com.anisequel.domain.usecase.mediaBalance
+import com.anisequel.domain.usecase.milestones
+import com.anisequel.domain.usecase.unlockedMilestoneCount
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveEmptyOrb
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
