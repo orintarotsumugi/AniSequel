@@ -2314,22 +2314,27 @@ class AniListRepositoryImpl(
      * entry yet draw the right slider: the empty entry below still carries the
      * format, so a hundred-point account creating an entry for the first time
      * gets a 0-100 control instead of the old 0-10 guess.
+     *
+     * `userId` is always sent. AniList does not infer the user from the bearer
+     * token for `MediaList` - a query with only `mediaId` answers the wrong or
+     * no entry - so when the caller has no id it is resolved from the cached
+     * viewer, or from `getViewer()` when the cache is empty.
      */
     override suspend fun getMediaListEntry(
         mediaId: Int,
         userId: Int?
     ): Result<SimpleMediaListEntry> {
-        val variables = buildMap<String, Any?> {
-            put("mediaId", mediaId)
-            // Omitted rather than sent as null when the caller has no id, so the
-            // document stays valid: a null `userId` would be a deliberate request
-            // for "nobody's entry", which is never what this wants.
-            if (userId != null) put("userId", userId)
+        val resolvedUserId = userId ?: knownViewer()?.id ?: run {
+            val viewer = getViewer().getOrElse { return Result.failure(it) }
+            viewer.id
         }
         return execute(
             GraphQLRequest(
                 query = GraphQLQueries.GET_MEDIA_LIST_ENTRY,
-                variables = variables
+                variables = mapOf(
+                    "mediaId" to mediaId,
+                    "userId" to resolvedUserId
+                )
             ),
             apiService::getMediaListEntry
         ).map { data ->
