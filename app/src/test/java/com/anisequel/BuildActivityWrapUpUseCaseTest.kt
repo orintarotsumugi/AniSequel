@@ -2,7 +2,13 @@ package com.anisequel
 
 import com.anisequel.data.model.ActivityHistoryDay
 import com.anisequel.data.model.AnimeStats
+import com.anisequel.data.model.FuzzyDate
 import com.anisequel.data.model.MangaStats
+import com.anisequel.data.model.MediaListCollection
+import com.anisequel.data.model.MediaListEntryItem
+import com.anisequel.data.model.MediaListGroup
+import com.anisequel.data.model.MediaNode
+import com.anisequel.data.model.MediaTitle
 import com.anisequel.data.model.PersonName
 import com.anisequel.data.model.StudioNode
 import com.anisequel.data.model.UserGenreStatistic
@@ -41,6 +47,45 @@ class BuildActivityWrapUpUseCaseTest {
         date = date.atStartOfDay().toEpochSecond(ZoneOffset.UTC).toInt(),
         amount = amount,
         level = level
+    )
+
+    private fun listEntry(
+        id: Int,
+        name: String,
+        status: String? = "COMPLETED",
+        progress: Int? = null,
+        episodes: Int? = null,
+        score: Double? = null,
+        completedYear: Int? = null,
+        completedMonth: Int? = null,
+        completedDay: Int? = null,
+        format: String = "TV"
+    ) = MediaListEntryItem(
+        status = status,
+        score = score,
+        progress = progress,
+        completedAt = if (completedYear != null) {
+            FuzzyDate(year = completedYear, month = completedMonth, day = completedDay)
+        } else {
+            null
+        },
+        media = MediaNode(
+            id = id,
+            title = MediaTitle(english = name),
+            format = format,
+            type = "ANIME",
+            episodes = episodes
+        )
+    )
+
+    private fun collection(vararg entries: MediaListEntryItem) = MediaListCollection(
+        lists = listOf(
+            MediaListGroup(
+                name = "Completed",
+                status = "COMPLETED",
+                entries = entries.toList()
+            )
+        )
     )
 
     @Test
@@ -235,5 +280,122 @@ class BuildActivityWrapUpUseCaseTest {
         assertEquals(0, future.totalChanges)
         assertEquals("Not started yet", future.subtitle)
         assertEquals(WrapUpPeriodType.MONTH, future.selection.type)
+    }
+
+    @Test
+    fun `completed titles are filtered by completion year and month`() {
+        val collection = collection(
+            listEntry(1, "November Early", progress = 12, episodes = 12, score = 90.0, completedYear = 2026, completedMonth = 11, completedDay = 5),
+            listEntry(2, "November Late", progress = 24, episodes = 24, score = 80.0, completedYear = 2026, completedMonth = 11, completedDay = 20),
+            listEntry(3, "February", progress = 12, episodes = 12, score = 70.0, completedYear = 2026, completedMonth = 2, completedDay = 10),
+            listEntry(4, "Last Year", progress = 1, episodes = 1, score = 95.0, completedYear = 2025, completedMonth = 7, completedDay = 1),
+            listEntry(5, "Still Watching", status = "CURRENT", progress = 5, episodes = 12)
+        )
+        val wrapUp = useCase(
+            history = emptyList(),
+            collection = collection,
+            today = today
+        )
+
+        val year = wrapUp.recap(WrapUpSelection.year(2026))
+        assertEquals(3, year.completedCount)
+        assertEquals(48, year.completedEpisodes)
+        assertEquals(
+            listOf("November Late", "November Early", "February"),
+            year.completedTitles.map { it.title }
+        )
+
+        val month = wrapUp.recap(WrapUpSelection.month(2026, 11))
+        assertEquals(2, month.completedCount)
+        assertEquals(36, month.completedEpisodes)
+        assertEquals(listOf("November Late", "November Early"), month.completedTitles.map { it.title })
+
+        val allTime = wrapUp.recap(WrapUpSelection.allTime)
+        assertEquals(4, allTime.completedCount)
+        assertEquals(49, allTime.completedEpisodes)
+        assertTrue(wrapUp.years.containsAll(listOf(2026, 2025)))
+        assertTrue(wrapUp.hasActivity)
+        assertEquals(WrapUpSelection.month(2026, 11), wrapUp.defaultSelection)
+    }
+
+    @Test
+    fun `year-only completion date counts in the year but not a month`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            collection = collection(
+                listEntry(1, "Year Only", progress = 4, episodes = 4, completedYear = 2024)
+            ),
+            today = today
+        )
+        assertEquals(1, wrapUp.recap(WrapUpSelection.year(2024)).completedCount)
+        assertEquals(0, wrapUp.recap(WrapUpSelection.month(2024, 1)).completedCount)
+        assertEquals(listOf(2024), wrapUp.years)
+        assertEquals(WrapUpSelection.year(2024), wrapUp.defaultSelection)
+    }
+
+    @Test
+    fun `most watched and top rated rank from the list`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            collection = collection(
+                listEntry(1, "Short Show", progress = 12, episodes = 12, score = 70.0, completedYear = 2026, completedMonth = 1, completedDay = 1),
+                listEntry(2, "Long Current", status = "CURRENT", progress = 20, episodes = 24, score = 90.0),
+                listEntry(3, "Finished Without Progress", status = "COMPLETED", progress = null, episodes = 13, score = 85.0, completedYear = 2026, completedMonth = 2, completedDay = 1),
+                listEntry(4, "Unscored Marathon", status = "CURRENT", progress = 100, episodes = 100)
+            ),
+            today = today
+        )
+        val library = wrapUp.library
+        assertEquals(listOf("Unscored Marathon", "Long Current", "Finished Without Progress", "Short Show"), library.mostWatched.map { it.title })
+        assertEquals(listOf("Long Current", "Finished Without Progress", "Short Show"), library.topRated.map { it.title })
+        assertEquals(3, library.scoredCount)
+        assertEquals((70.0 + 90.0 + 85.0) / 3.0, requireNotNull(library.averageScore), 0.001)
+        assertEquals(2, library.completedCount)
+    }
+
+    @Test
+    fun `otaku level follows the watch-hours tiers`() {
+        fun levelFor(hours: Long) = useCase(
+            history = emptyList(),
+            animeStats = AnimeStats(minutesWatched = hours * 60),
+            today = today
+        ).otakuLevel
+
+        val newcomer = levelFor(0)
+        assertEquals(1, newcomer.rank)
+        assertEquals("Newcomer", newcomer.title)
+        assertEquals("Weekend Watcher", newcomer.nextTitle)
+        assertEquals(0f, newcomer.progress, 0.001f)
+
+        val weekend = levelFor(10)
+        assertEquals("Weekend Watcher", weekend.title)
+        assertEquals(2, weekend.rank)
+
+        val seasonal = levelFor(60)
+        assertEquals("Seasonal Regular", seasonal.title)
+        assertEquals(3, seasonal.rank)
+        assertEquals("Binge Cadet", seasonal.nextTitle)
+        assertEquals(0.1f, seasonal.progress, 0.001f)
+
+        val legend = levelFor(3000)
+        assertEquals("Living Legend", legend.title)
+        assertEquals(8, legend.rank)
+        assertNull(legend.nextTitle)
+        assertEquals(1f, legend.progress, 0.001f)
+    }
+
+    @Test
+    fun `list completion dates feed the year selector without history`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            collection = collection(
+                listEntry(1, "Old Watch", progress = 12, episodes = 12, completedYear = 2023, completedMonth = 5, completedDay = 3)
+            ),
+            today = today
+        )
+        assertEquals(listOf(2023), wrapUp.years)
+        assertEquals(listOf(2023 to 5), wrapUp.months.map { it.year to it.month })
+        assertEquals("May 2023", wrapUp.recap(WrapUpSelection.month(2023, 5)).title)
+        assertEquals(1, wrapUp.recap(WrapUpSelection.month(2023, 5)).completedCount)
     }
 }

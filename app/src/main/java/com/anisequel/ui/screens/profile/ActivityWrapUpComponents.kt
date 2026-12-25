@@ -1,7 +1,6 @@
 package com.anisequel.ui.screens.profile
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -58,30 +58,33 @@ private fun factIcon(icon: WrapUpFactIcon): ImageVector = when (icon) {
 @Composable
 internal fun WrapUpModeBar(
     selectedType: WrapUpPeriodType,
+    hasMonths: Boolean,
+    hasYears: Boolean,
     onSelect: (WrapUpPeriodType) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val options = listOf(
-        SegmentedOption(label = "Month", icon = AppVectorIcons.Calendar),
-        SegmentedOption(label = "Year", icon = AppVectorIcons.StatReleaseYear),
-        SegmentedOption(label = "All time", icon = AppVectorIcons.Trophy)
-    )
-    val index = when (selectedType) {
-        WrapUpPeriodType.MONTH -> 0
-        WrapUpPeriodType.YEAR -> 1
-        WrapUpPeriodType.ALL_TIME -> 2
+    // Only offer a mode that has something to show. The old bar always drew
+    // Month and Year even when the history held no months or years, so tapping
+    // Year highlighted nothing and looked like a dead control.
+    val types = buildList {
+        if (hasMonths) add(WrapUpPeriodType.MONTH)
+        if (hasYears) add(WrapUpPeriodType.YEAR)
+        add(WrapUpPeriodType.ALL_TIME)
     }
+    if (types.size <= 1) return
+    val options = types.map { type ->
+        when (type) {
+            WrapUpPeriodType.MONTH -> SegmentedOption(label = "Month", icon = AppVectorIcons.Calendar)
+            WrapUpPeriodType.YEAR -> SegmentedOption(label = "Year", icon = AppVectorIcons.StatReleaseYear)
+            WrapUpPeriodType.ALL_TIME -> SegmentedOption(label = "All time", icon = AppVectorIcons.Trophy)
+        }
+    }
+    val index = types.indexOf(selectedType).coerceAtLeast(0)
     ExpressivePolygonSegmentedBar(
         options = options,
         selectedIndex = index,
         onSelect = { selectedIndex ->
-            onSelect(
-                when (selectedIndex) {
-                    0 -> WrapUpPeriodType.MONTH
-                    1 -> WrapUpPeriodType.YEAR
-                    else -> WrapUpPeriodType.ALL_TIME
-                }
-            )
+            types.getOrNull(selectedIndex)?.let(onSelect)
         },
         modifier = modifier
             .widthIn(max = ProfileMaxContentWidth)
@@ -124,6 +127,7 @@ internal fun WrapUpPeriodChips(
 }
 
 /** The entry card under the Activity History calendar. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WrapUpEntryCard(
     wrapUp: ActivityWrapUp,
@@ -132,10 +136,10 @@ internal fun WrapUpEntryCard(
 ) {
     val accent = MaterialTheme.colorScheme.tertiary
     Card(
+        onClick = onClick,
         modifier = modifier
             .widthIn(max = ProfileMaxContentWidth)
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick),
+            .fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -422,7 +426,7 @@ internal fun WrapUpWeekdayCard(
         modifier = modifier,
         accentSlot = 2,
         trailing = recap.weekdays.maxByOrNull { it.activeDays }?.let { day ->
-            if ((day.activeDays) > 0) "${day.label}s" else null
+            if (day.activeDays > 0) "${day.fullLabel}s" else null
         }
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
