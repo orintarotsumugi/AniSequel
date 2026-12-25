@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Which slice of the activity history a wrap-up is describing. */
 enum class WrapUpPeriodType { MONTH, YEAR, ALL_TIME }
@@ -136,6 +137,10 @@ data class WrapUpLibraryHighlights(
     val scoredCount: Int = 0,
     /** Scored titles grouped into out-of-ten bands, highest band first. */
     val scoreBands: List<WrapUpNamedCount> = emptyList(),
+    /** List entries grouped by anime format (TV, Movie, OVA...). */
+    val topFormats: List<WrapUpNamedCount> = emptyList(),
+    /** The month with the most completion dates, or null when none are dated. */
+    val bestCompletionMonth: WrapUpNamedCount? = null,
     val earliestCompletedDate: LocalDate? = null,
     val completedTitles: List<WrapUpTitle> = emptyList()
 ) {
@@ -221,7 +226,10 @@ data class WrapUpLifetimeStats(
     val lastActiveDate: LocalDate? = null,
     val activeDays: Int = 0,
     val longestStreak: Int = 0
-)
+) {
+    /** Watch time is the only input to the Otaku Level tier; zero minutes has no tier to show. */
+    val hasWatchTime: Boolean get() = minutesWatched > 0L
+}
 
 /**
  * The profile's activity history and list reshaped for the Wrap-Up page.
@@ -258,7 +266,16 @@ data class ActivityWrapUp(
 
     /** The recap for [selection], or an empty recap when there is nothing to show. */
     fun recap(selection: WrapUpSelection): WrapUpPeriodRecap {
-        val range = periodRange(selection) ?: return emptyRecap(selection)
+        val completed = completedForSelection(selection)
+        val range = periodRange(selection) ?: return emptyRecap(selection).copy(
+            // An undated completed title has no day span, so periodRange() is null
+            // even though the all-time recap has a completion to show. Returning
+            // the bare empty recap dropped it while hasActivity stayed true.
+            subtitle = if (completed.isNotEmpty()) "No dated activity" else "No activity yet",
+            completedTitles = completed.take(WRAP_UP_COMPLETED_TITLE_LIMIT),
+            completedCount = completed.size,
+            completedEpisodes = completed.sumOf { it.watchedEpisodes }
+        )
         val lastDay = minOf(range.end, today)
         val daysInPeriod = if (range.start.isAfter(lastDay)) {
             0
@@ -275,9 +292,12 @@ data class ActivityWrapUp(
         val weekdays = weekdayTallies(periodDays)
         val busiest = periodDays.maxByOrNull { it.amount }
         val comparison = buildComparison(range, selection, total, activeDays)
-        val completed = completedForSelection(selection)
         val title = periodTitle(selection)
         val subtitle = periodSubtitle(selection, range.start, lastDay, daysInPeriod)
+        val consistency = if (daysInPeriod > 0) activeDays.toFloat() / daysInPeriod else 0f
+        val averagePerDay = if (daysInPeriod > 0) total.toFloat() / daysInPeriod else 0f
+        val averagePerActiveDay = if (activeDays > 0) total.toFloat() / activeDays else 0f
+        val longest = longestStreak(periodDays)
         return WrapUpPeriodRecap(
             selection = selection,
             title = title,
@@ -287,13 +307,13 @@ data class ActivityWrapUp(
             daysInPeriod = daysInPeriod,
             totalChanges = total,
             activeDays = activeDays,
-            consistency = if (daysInPeriod > 0) activeDays.toFloat() / daysInPeriod else 0f,
-            longestStreak = longestStreak(periodDays),
+            consistency = consistency,
+            longestStreak = longest,
             currentStreak = currentStreak(periodDays, lastDay),
             busiestDate = busiest?.date,
             busiestAmount = busiest?.amount ?: 0,
-            averagePerDay = if (daysInPeriod > 0) total.toFloat() / daysInPeriod else 0f,
-            averagePerActiveDay = if (activeDays > 0) total.toFloat() / activeDays else 0f,
+            averagePerDay = averagePerDay,
+            averagePerActiveDay = averagePerActiveDay,
             weekdays = weekdays,
             bars = buildBars(selection, range.start, range.end, lastDay, periodDays),
             comparison = comparison,
@@ -302,10 +322,10 @@ data class ActivityWrapUp(
                 daysInPeriod = daysInPeriod,
                 totalChanges = total,
                 activeDays = activeDays,
-                consistency = if (daysInPeriod > 0) activeDays.toFloat() / daysInPeriod else 0f,
-                longestStreak = longestStreak(periodDays),
+                consistency = consistency,
+                longestStreak = longest,
                 busiest = busiest,
-                averagePerActiveDay = if (activeDays > 0) total.toFloat() / activeDays else 0f,
+                averagePerActiveDay = averagePerActiveDay,
                 comparison = comparison
             ),
             completedTitles = completed.take(WRAP_UP_COMPLETED_TITLE_LIMIT),
@@ -318,6 +338,7 @@ data class ActivityWrapUp(
 
     private fun completedForSelection(selection: WrapUpSelection): List<WrapUpTitle> {
         val matches = library.completedTitles.filter { title ->
+            if (completionAfterToday(title, today)) return@filter false
             when (selection.type) {
                 WrapUpPeriodType.MONTH -> title.completedYear == selection.year &&
                     title.completedMonth == selection.month
@@ -362,9 +383,15 @@ data class ActivityWrapUp(
         }
 
         WrapUpPeriodType.ALL_TIME -> {
-            val first = days.firstOrNull()?.date
-                ?: library.earliestCompletedDate?.takeIf { !it.isAfter(today) }
-                ?: today
+            // A completion date can predate the oldest activity bucket (a list
+            // imported with finished dates but no feed history), so start from
+            // whichever of the two is earlier instead of preferring activity.
+            // With neither, there is no span to describe; falling back to today
+            // made an empty recap claim "Since today" and "0 of 1 day".
+            val first = listOfNotNull(
+                days.minOfOrNull { it.date },
+                library.earliestCompletedDate?.takeIf { !it.isAfter(today) }
+            ).minOrNull() ?: return null
             PeriodRange(
                 start = first,
                 end = today,
@@ -384,6 +411,10 @@ data class ActivityWrapUp(
         activeDays: Int
     ): WrapUpComparison? {
         if (selection.type == WrapUpPeriodType.ALL_TIME) return null
+        // A period that has not started yet has nothing to compare; building
+        // against the previous period turned the future month's empty recap
+        // into a negative comparison fact.
+        if (range.start.isAfter(today)) return null
         val previousStart = range.previousStart ?: return null
         val previousEnd = range.previousEnd ?: return null
         val previousDays = days.filter { !it.date.isBefore(previousStart) && !it.date.isAfter(previousEnd) }
@@ -506,8 +537,8 @@ data class ActivityWrapUp(
             }
 
             WrapUpPeriodType.ALL_TIME -> {
-                val firstYear = periodDays.first().date.year
-                val lastYear = periodDays.last().date.year
+                val firstYear = periodDays.minOf { it.date.year }
+                val lastYear = periodDays.maxOf { it.date.year }
                 if (firstYear == lastYear) {
                     (1..12).map { month ->
                         val bucketStart = LocalDate.of(firstYear, month, 1)
@@ -538,8 +569,16 @@ data class ActivityWrapUp(
             }
         }
         val peak = raw.maxOfOrNull { it.changes } ?: 0
+        // Highlight the first bucket that hits the peak. This used to tint every
+        // equal column, which made "the peak" read as several.
+        var marked = false
         return raw.map { bar ->
-            if (peak > 0 && bar.changes == peak) bar.copy(highlight = true) else bar
+            if (!marked && peak > 0 && bar.changes == peak) {
+                marked = true
+                bar.copy(highlight = true)
+            } else {
+                bar
+            }
         }
     }
 
@@ -642,9 +681,14 @@ data class ActivityWrapUp(
         !comparison.hasPreviousActivity && totalChanges == 0 -> "0"
         !comparison.hasPreviousActivity -> "+${comparison.deltaChanges}"
         comparison.percentChange != null -> {
-            val pct = comparison.percentChange * 100f
-            val sign = if (pct > 0f) "+" else ""
-            "$sign${formatWhole(pct)}%"
+            val pct = (comparison.percentChange * 100f).roundToInt()
+            // A tiny drop rounded to zero used to print "-0%", which reads like
+            // an arithmetic error rather than "about the same".
+            when {
+                pct == 0 -> "0%"
+                pct > 0 -> "+$pct%"
+                else -> "$pct%"
+            }
         }
         comparison.deltaChanges > 0 -> "+${comparison.deltaChanges}"
         else -> comparison.deltaChanges.toString()
@@ -769,6 +813,12 @@ private fun formatFactDate(date: LocalDate, today: LocalDate): String {
 }
 
 private fun dayWord(count: Int): String = if (count == 1) "day" else "days"
+
+/** One shared day count so UI and export do not produce "1 days". */
+internal fun dayCountLabel(count: Int): String = "$count ${dayWord(count)}"
+
+/** The compact episode count used by title rows and completion summaries. */
+internal fun episodeCountLabel(count: Int): String = "$count ${if (count == 1) "ep" else "eps"}"
 
 private fun changeWord(count: Int): String = if (count == 1) "change" else "changes"
 

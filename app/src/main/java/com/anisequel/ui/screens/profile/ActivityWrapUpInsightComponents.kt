@@ -35,7 +35,7 @@ import kotlin.math.roundToInt
  * same row geometry so they read as one family instead of three experiments.
  */
 @Composable
-private fun WrapUpBreakdownRow(
+internal fun WrapUpBreakdownRow(
     label: String,
     value: String,
     fraction: Float,
@@ -95,7 +95,7 @@ internal fun WrapUpGenresCard(
     if (genres.isEmpty()) return
     val max = genres.maxOf { it.count }.coerceAtLeast(1)
     val accent = chartSlotColor(1)
-    ChartCard(
+    WrapUpCard(
         title = "Top genres",
         icon = AppVectorIcons.StatGenre,
         modifier = modifier,
@@ -129,7 +129,7 @@ internal fun WrapUpStatusCard(
         val percent = (rate * 100f).coerceIn(0f, 100f).roundToInt()
         "$percent% completed"
     }
-    ChartCard(
+    WrapUpCard(
         title = "List status",
         icon = AppVectorIcons.StatStatus,
         modifier = modifier,
@@ -159,7 +159,7 @@ internal fun WrapUpScoreDistributionCard(
     if (bands.isEmpty()) return
     val max = bands.maxOf { it.count }.coerceAtLeast(1)
     val accent = chartSlotColor(4)
-    ChartCard(
+    WrapUpCard(
         title = "Score distribution",
         icon = AppVectorIcons.StatScore,
         modifier = modifier,
