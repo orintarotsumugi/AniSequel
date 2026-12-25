@@ -58,7 +58,7 @@ import com.anisequel.ui.viewmodel.UserActivityViewModel
  * What has *not* changed is the write: [ActivityComposerStore] still owns the
  * draft, the in-flight flag and the failure, and still posts through
  * `SaveTextActivity` - a mutation with no recipient and no privacy argument, which
- * is why this sheet offers neither. A private message is `SaveActivityMessage`'s
+ * is why this sheet offers neither. A private message is `SaveMessageActivity`'s
  * job, reached from the creation hub and the profile actions, never from here.
  *
  * ## Draft ownership

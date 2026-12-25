@@ -12,10 +12,10 @@ import org.junit.Test
  *
  * ## Why the sibling mutations are pinned out
  *
- * `SaveTextActivity`, `SaveActivityReply` and `SaveActivityMessage` are one word
+ * `SaveTextActivity`, `SaveActivityReply` and `SaveMessageActivity` are one word
  * apart and all three take `text` or `message`. A new post sent through the reply
  * mutation needs a parent activity it does not have; sent through the message
- * mutation it becomes a private message to somebody. Both are silent: the request
+ * mutation it becomes a message to somebody. Both are silent: the request
  * succeeds and the wrong thing is written. The document has to name exactly the
  * one field that creates a top-level post.
  *
@@ -40,7 +40,20 @@ class TextActivityTest {
         assertFalse(mutation.contains("activityId"))
         assertFalse(mutation.contains("recipientId"))
         assertFalse(mutation.contains("SaveActivityReply"))
+        assertFalse(mutation.contains("SaveMessageActivity"))
+    }
+
+    @Test
+    fun `a direct message uses the live SaveMessageActivity mutation`() {
+        val mutation = GraphQLQueries.SAVE_ACTIVITY_MESSAGE
+
+        assertTrue(mutation.trimStart().startsWith("mutation SaveMessageActivity"))
+        assertTrue(mutation.contains("SaveMessageActivity("))
+        // The retired docs name is not a field on the live schema; a document
+        // using it fails validation before any message leaves the device.
         assertFalse(mutation.contains("SaveActivityMessage"))
+        assertFalse(mutation.contains("SaveActivityReply"))
+        assertTrue(mutation.contains("recipientId"))
     }
 
     @Test

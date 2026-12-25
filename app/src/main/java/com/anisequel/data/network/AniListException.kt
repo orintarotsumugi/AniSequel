@@ -135,10 +135,18 @@ internal fun GraphQLError.toAniListException(): AniListException {
 
     // AniList's own wording for an auth failure, which never overlaps with the
     // wording it uses for a bad query.
-    val reportsAuthFailure = text.contains("token", ignoreCase = true) ||
+    val reportsAuthFailure = text.contains("invalid token", ignoreCase = true) ||
+        text.contains("token expired", ignoreCase = true) ||
+        text.contains("token has expired", ignoreCase = true) ||
+        text.contains("expired token", ignoreCase = true) ||
         text.contains("unauthorized", ignoreCase = true) ||
         text.contains("unauthenticated", ignoreCase = true) ||
         text.contains("access denied", ignoreCase = true)
+
+    val validationMessages = validation.orEmpty()
+        .flatMap { (field, messages) ->
+            messages.filter { it.isNotBlank() }.map { detail -> "$field: $detail" }
+        }
 
     return when {
         status == 429 -> rateLimitedException(
@@ -149,6 +157,11 @@ internal fun GraphQLError.toAniListException(): AniListException {
         // one, and treating that 403 as a dead token offered to sign the reader
         // out of a session that was working perfectly - on somebody else's page.
         reportsPrivateProfile(text) -> privateProfileException()
+        // AniList's severe-outage response is a 403 whose body says the API is
+        // temporarily disabled for stability reasons. It must not take the 401/403
+        // branch below: that would call the reader's working token dead and offer
+        // to sign them out during an AniList incident.
+        reportsApiDisabled(text) -> serverException(code = status ?: 503)
         status == 401 || status == 403 -> sessionExpiredException()
         // 5xx before the wording checks, like the 429 above: a status carried on a
         // GraphQL error can arrive on an HTTP 200 (`rateLimitedException`'s note
@@ -159,6 +172,10 @@ internal fun GraphQLError.toAniListException(): AniListException {
         status != null && status in 500..599 -> serverException(code = status)
         status == 404 || text.contains("not found", ignoreCase = true) ->
             AniListException(AniListErrorKind.NOT_FOUND, text)
+        validationMessages.isNotEmpty() -> AniListException(
+            AniListErrorKind.INVALID_REQUEST,
+            "AniList rejected the request: ${validationMessages.joinToString("; ")}"
+        )
         reportsAuthFailure -> sessionExpiredException()
         else -> AniListException(AniListErrorKind.INVALID_REQUEST, text)
     }
@@ -181,6 +198,21 @@ internal fun reportsPrivateProfile(text: String): Boolean {
     val saysWithheld = text.contains("private", ignoreCase = true) ||
         text.contains("blocked", ignoreCase = true)
     return namesPerson && saysWithheld
+}
+
+/**
+ * Whether an error message is AniList's severe-outage shutdown.
+ *
+ * The API answers HTTP 403 with "The AniList API has been temporarily disabled
+ * due to severe stability issues..." when it is taken down for stability. Treated
+ * as an ordinary 403 it would be classified as a dead session, offering to sign
+ * the reader out while their token is fine and no retry would help until AniList
+ * comes back - a server outage is the honest classification.
+ */
+internal fun reportsApiDisabled(text: String): Boolean {
+    if (text.isBlank()) return false
+    return text.contains("temporarily disabled", ignoreCase = true) ||
+        text.contains("stability issues", ignoreCase = true)
 }
 
 /**
@@ -295,6 +327,12 @@ fun aniListHttpError(
     // account, and a private account's refusal is not a dead session.
     if (code == 403 && reportsPrivateProfile(reportedError?.message.orEmpty())) {
         return privateProfileException()
+    }
+    // A severe-outage 403 is AniList saying the whole API is down, not that the
+    // reader's token is dead. Classified as a server failure so the app raises
+    // ServerDown and offers a retry rather than signing the reader out.
+    if (code == 403 && reportsApiDisabled(reportedError?.message.orEmpty())) {
+        return serverException(code = code, cause = cause)
     }
     if (code == 401 || code == 403) {
         return sessionExpiredException(cause = cause)

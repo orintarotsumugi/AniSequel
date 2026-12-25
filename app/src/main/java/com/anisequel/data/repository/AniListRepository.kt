@@ -298,8 +298,10 @@ interface AniListRepository {
      * for an arriving show, and turning it into an error would draw a failure over
      * a form that is perfectly able to create the entry.
      *
-     * [userId] is the viewer's own id and is required by the editor; the demo and
-     * test doubles that do not implement this answer with [unsupported].
+     * [userId] is the viewer's own id. AniList does not infer the user from the
+     * bearer token for `MediaList`, so a null id is resolved by the repository
+     * (cached viewer, then `getViewer()`) rather than omitted. The demo and test
+     * doubles that do not implement this answer with [unsupported].
      */
     suspend fun getMediaListEntry(
         mediaId: Int,

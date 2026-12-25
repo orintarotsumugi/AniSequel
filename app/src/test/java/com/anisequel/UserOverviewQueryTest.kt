@@ -326,11 +326,12 @@ class UserOverviewQueryTest {
     fun `the likers query fragments both feed members too`() {
         val likes = GraphQLQueries.GET_ACTIVITY_LIKES
 
-        // Same union trap as replies: a text post's id against a list-only
-        // document answers an empty object, and the sheet would say nobody liked
-        // a post that has likes.
+        // Same union trap as replies: a member without its own fragment answers
+        // an empty object, and the sheet would say nobody liked a post or message
+        // that has likes.
         assertTrue(likes.contains("... on ListActivity"))
         assertTrue(likes.contains("... on TextActivity"))
+        assertTrue("inbox messages open the same likers sheet", likes.contains("... on MessageActivity"))
         assertTrue(likes.contains("likes"))
     }
 
@@ -346,6 +347,7 @@ class UserOverviewQueryTest {
         assertTrue(toggle.contains("type: ACTIVITY"))
         assertTrue(toggle.contains("... on ListActivity"))
         assertTrue(toggle.contains("... on TextActivity"))
+        assertTrue(toggle.contains("... on MessageActivity"))
     }
 
     @Test
@@ -354,11 +356,11 @@ class UserOverviewQueryTest {
 
         assertTrue(save.trimStart().startsWith("mutation"))
         assertTrue(save.contains("SaveActivityReply"))
-        // `SaveActivityMessage` takes a `messengerId` and posts a private message.
-        // The two names are one word apart, and posting a comment through the
-        // wrong one would silently DM the author instead.
-        assertFalse(save.contains("SaveActivityMessage"))
-        assertFalse(save.contains("messengerId"))
+        // `SaveMessageActivity` takes a `recipientId` and posts a message. The
+        // two names are one word apart, and posting a comment through the wrong
+        // one would silently send the author a message instead.
+        assertFalse(save.contains("SaveMessageActivity"))
+        assertFalse(save.contains("recipientId"))
     }
 
     @Test
