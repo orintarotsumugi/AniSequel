@@ -10,7 +10,7 @@ import java.util.Locale
  *
  * The tab has two lists - followers and following - and only ever draws one of
  * them, but the relationship between them is what makes the list useful: who
- * follows back, who is mutual, who is one-way. That answer comes from the pair
+ * follows back, who is mutual, who is one-sided. That answer comes from the pair
  * of ids, not from whichever list happens to be selected, and while it lived
  * inline in `ProfileSocialTab` it could only be checked by reading the
  * composable. Keeping it here lets `SocialPeopleViewsTest` pin the rules
@@ -31,7 +31,7 @@ enum class SocialPeopleFilter {
     MUTUALS,
 
     /** People in the selected list who are not in the other one. */
-    ONE_WAY
+    ONE_SIDED
 }
 
 /** A person's relationship with the profile whose Social tab is open. */
@@ -83,21 +83,21 @@ fun socialRelationshipLabel(relationship: SocialRelationship): String = when (re
  *
  * A three-column card has room for a couple of words under a portrait; the
  * full "Not following back" ellipsizes to a fragment there, so the card says
- * "One-way" and the row - which has the width for it - keeps the full sentence.
+ * "One-sided" and the row - which has the width for it - keeps the full sentence.
  */
 fun socialRelationshipShortLabel(relationship: SocialRelationship): String = when (relationship) {
     SocialRelationship.MUTUAL -> "Mutual"
     SocialRelationship.FOLLOWS_YOU -> "Follows you"
-    SocialRelationship.NOT_FOLLOWING_BACK -> "One-way"
+    SocialRelationship.NOT_FOLLOWING_BACK -> "One-sided"
 }
 
 /**
  * [people] narrowed to the selected [filter].
  *
- * `ONE_WAY` is the complement of `MUTUALS` rather than a set difference against
+ * `ONE_SIDED` is the complement of `MUTUALS` rather than a set difference against
  * the selected list's side: the two halves are fetched independently and may be
  * a moment out of step during a refresh, and "not mutual" is the honest answer
- * for a person whose other direction is not currently known to be one-way.
+ * for a person whose other direction is not currently known to be one-sided.
  */
 fun socialPeopleFiltered(
     people: List<FollowUser>,
@@ -108,7 +108,7 @@ fun socialPeopleFiltered(
     SocialPeopleFilter.EVERYONE -> people
     SocialPeopleFilter.MUTUALS ->
         people.filter { it.id in followerIds && it.id in followingIds }
-    SocialPeopleFilter.ONE_WAY ->
+    SocialPeopleFilter.ONE_SIDED ->
         people.filter { !(it.id in followerIds && it.id in followingIds) }
 }
 
