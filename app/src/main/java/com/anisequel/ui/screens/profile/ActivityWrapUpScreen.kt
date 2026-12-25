@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -430,82 +431,9 @@ private fun WrapUpList(
                 WrapUpArchetypeCard(archetype = wrapUp.archetype)
             }
 
-            if (wrapUp.library.bestCompletionMonth != null) {
-                item(key = "wrapup_best_month") {
-                    WrapUpBestMonthCard(library = wrapUp.library)
-                }
-            }
-
-            if (wrapUp.milestones.isNotEmpty()) {
-                item(key = "wrapup_milestones") {
-                    WrapUpMilestonesCard(
-                        milestones = wrapUp.milestones,
-                        unlockedCount = wrapUp.unlockedMilestoneCount
-                    )
-                }
-            }
-
-            if (wrapUp.mediaBalance.hasData) {
-                item(key = "wrapup_balance") {
-                    WrapUpMediaBalanceCard(balance = wrapUp.mediaBalance)
-                }
-            }
-
-            if (wrapUp.lifetime.topStudio != null ||
-                wrapUp.lifetime.topVoiceActor != null ||
-                wrapUp.lifetime.topStartYear != null
-            ) {
-                item(key = "wrapup_studio_spotlight") {
-                    WrapUpStudioSpotlightCard(lifetime = wrapUp.lifetime)
-                }
-            }
-
-            if (wrapUp.library.mostWatched.isNotEmpty()) {
-                item(key = "wrapup_most_watched") {
-                    WrapUpMostWatchedCard(library = wrapUp.library)
-                }
-            }
-
-            if (wrapUp.lifetime.topGenres.isNotEmpty()) {
-                item(key = "wrapup_genres") {
-                    WrapUpGenresCard(lifetime = wrapUp.lifetime)
-                }
-            }
-
-            if (wrapUp.library.topFormats.isNotEmpty()) {
-                item(key = "wrapup_formats") {
-                    WrapUpFormatsCard(library = wrapUp.library)
-                }
-            }
-
-            if (wrapUp.lifetime.listStatuses.isNotEmpty()) {
-                item(key = "wrapup_statuses") {
-                    WrapUpStatusCard(lifetime = wrapUp.lifetime)
-                }
-            }
-
-            if (wrapUp.library.averageScore != null || wrapUp.library.topRated.isNotEmpty()) {
-                item(key = "wrapup_scores") {
-                    WrapUpScoreCard(library = wrapUp.library)
-                }
-            }
-
-            if (wrapUp.library.scoreBands.isNotEmpty()) {
-                item(key = "wrapup_score_bands") {
-                    WrapUpScoreDistributionCard(library = wrapUp.library)
-                }
-            }
-
-            item(key = "wrapup_otaku") {
-                WrapUpOtakuLevelCard(
-                    lifetime = wrapUp.lifetime,
-                    level = wrapUp.otakuLevel
-                )
-            }
-
-            item(key = "wrapup_lifetime") {
-                WrapUpLifetimeCard(lifetime = wrapUp.lifetime)
-            }
+            wrapUpInsightItems(wrapUp)
+            wrapUpLibraryItems(wrapUp)
+            wrapUpClosingItems(wrapUp)
         }
         if (exportOpen) {
             val shareCard = buildWrapUpShareCard(wrapUp, selection, username)
@@ -518,6 +446,89 @@ private fun WrapUpList(
                 }
             )
         }
+    }
+}
+
+private fun LazyListScope.wrapUpInsightItems(wrapUp: ActivityWrapUp) {
+    if (wrapUp.library.bestCompletionMonth != null) {
+        item(key = "wrapup_best_month") {
+            WrapUpBestMonthCard(library = wrapUp.library)
+        }
+    }
+
+    if (wrapUp.milestones.isNotEmpty()) {
+        item(key = "wrapup_milestones") {
+            WrapUpMilestonesCard(
+                milestones = wrapUp.milestones,
+                unlockedCount = wrapUp.unlockedMilestoneCount
+            )
+        }
+    }
+
+    if (wrapUp.mediaBalance.hasData) {
+        item(key = "wrapup_balance") {
+            WrapUpMediaBalanceCard(balance = wrapUp.mediaBalance)
+        }
+    }
+
+    if (wrapUp.lifetime.topStudio != null ||
+        wrapUp.lifetime.topVoiceActor != null ||
+        wrapUp.lifetime.topStartYear != null
+    ) {
+        item(key = "wrapup_studio_spotlight") {
+            WrapUpStudioSpotlightCard(lifetime = wrapUp.lifetime)
+        }
+    }
+}
+
+private fun LazyListScope.wrapUpLibraryItems(wrapUp: ActivityWrapUp) {
+    if (wrapUp.library.mostWatched.isNotEmpty()) {
+        item(key = "wrapup_most_watched") {
+            WrapUpMostWatchedCard(library = wrapUp.library)
+        }
+    }
+
+    if (wrapUp.lifetime.topGenres.isNotEmpty()) {
+        item(key = "wrapup_genres") {
+            WrapUpGenresCard(lifetime = wrapUp.lifetime)
+        }
+    }
+
+    if (wrapUp.library.topFormats.isNotEmpty()) {
+        item(key = "wrapup_formats") {
+            WrapUpFormatsCard(library = wrapUp.library)
+        }
+    }
+
+    if (wrapUp.lifetime.listStatuses.isNotEmpty()) {
+        item(key = "wrapup_statuses") {
+            WrapUpStatusCard(lifetime = wrapUp.lifetime)
+        }
+    }
+}
+
+private fun LazyListScope.wrapUpClosingItems(wrapUp: ActivityWrapUp) {
+    if (wrapUp.library.averageScore != null || wrapUp.library.topRated.isNotEmpty()) {
+        item(key = "wrapup_scores") {
+            WrapUpScoreCard(library = wrapUp.library)
+        }
+    }
+
+    if (wrapUp.library.scoreBands.isNotEmpty()) {
+        item(key = "wrapup_score_bands") {
+            WrapUpScoreDistributionCard(library = wrapUp.library)
+        }
+    }
+
+    item(key = "wrapup_otaku") {
+        WrapUpOtakuLevelCard(
+            lifetime = wrapUp.lifetime,
+            level = wrapUp.otakuLevel
+        )
+    }
+
+    item(key = "wrapup_lifetime") {
+        WrapUpLifetimeCard(lifetime = wrapUp.lifetime)
     }
 }
 

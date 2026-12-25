@@ -54,7 +54,6 @@ private fun cleanGenreRows(
     rows.orEmpty().mapNotNull { row ->
         row.genre?.trim()?.takeIf { it.isNotEmpty() }?.let { name -> name to (row.count ?: 0) }
     }.filter { it.second > 0 }
-}
 
 /** Status breakdown plus the share of entries that reached Completed. */
 internal data class WrapUpStatusInsights(
