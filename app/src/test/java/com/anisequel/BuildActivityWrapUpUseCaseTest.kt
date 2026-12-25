@@ -22,10 +22,14 @@ import com.anisequel.domain.usecase.WrapUpFactIcon
 import com.anisequel.domain.usecase.WrapUpPeriodType
 import com.anisequel.domain.usecase.WrapUpSelection
 import com.anisequel.domain.usecase.WrapUpTitle
+import com.anisequel.domain.usecase.archetype
 import com.anisequel.domain.usecase.buildScoreBands
 import com.anisequel.domain.usecase.buildStatusInsights
 import com.anisequel.domain.usecase.buildTopGenres
+import com.anisequel.domain.usecase.mediaBalance
+import com.anisequel.domain.usecase.milestones
 import com.anisequel.ui.screens.profile.buildWrapUpShareCard
+import com.anisequel.ui.screens.profile.metaLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -595,5 +599,279 @@ class BuildActivityWrapUpUseCaseTest {
         assertEquals("8.5/10", card.topTitles.first().trailing)
         assertEquals("1", card.heroValue)
         assertEquals("list change", card.heroLabel)
+    }
+
+    @Test
+    fun `future completions are excluded from recaps months and years`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            collection = collection(
+                listEntry(
+                    1,
+                    "Next Year",
+                    progress = 12,
+                    episodes = 12,
+                    completedYear = 2027,
+                    completedMonth = 1,
+                    completedDay = 2
+                ),
+                listEntry(
+                    2,
+                    "Later This Month",
+                    progress = 12,
+                    episodes = 12,
+                    completedYear = 2026,
+                    completedMonth = 12,
+                    completedDay = 31
+                )
+            ),
+            today = today
+        )
+        assertTrue(wrapUp.months.isEmpty())
+        assertTrue(wrapUp.years.isEmpty())
+        assertEquals(0, wrapUp.library.completedCount)
+        assertEquals(0, wrapUp.recap(WrapUpSelection.month(2026, 12)).completedCount)
+        assertEquals(0, wrapUp.recap(WrapUpSelection.year(2027)).completedCount)
+        assertNull(wrapUp.library.bestCompletionMonth)
+    }
+
+    @Test
+    fun `invalid completion day is normalised to month precision`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            collection = collection(
+                listEntry(
+                    1,
+                    "February Thirty",
+                    progress = 12,
+                    episodes = 12,
+                    completedYear = 2026,
+                    completedMonth = 2,
+                    completedDay = 30
+                )
+            ),
+            today = today
+        )
+        val recap = wrapUp.recap(WrapUpSelection.year(2026))
+        assertEquals(1, recap.completedCount)
+        val title = recap.completedTitles.single()
+        assertNull(title.completedDay)
+        assertEquals(2, title.completedMonth)
+        assertEquals(LocalDate.of(2026, 2, 1), title.completedOn)
+        assertEquals(1, wrapUp.recap(WrapUpSelection.month(2026, 2)).completedCount)
+    }
+
+    @Test
+    fun `all time starts at the earliest completion when history starts later`() {
+        val wrapUp = useCase(
+            history = listOf(day(LocalDate.of(2026, 6, 1), 2)),
+            collection = collection(
+                listEntry(
+                    1,
+                    "Old Finish",
+                    progress = 12,
+                    episodes = 12,
+                    completedYear = 2025,
+                    completedMonth = 3,
+                    completedDay = 10
+                )
+            ),
+            today = today
+        )
+        val recap = wrapUp.recap(WrapUpSelection.allTime)
+        assertEquals(LocalDate.of(2025, 3, 10), recap.startDate)
+    }
+
+    @Test
+    fun `tiny comparison drop rounds to zero instead of minus zero`() {
+        val wrapUp = useCase(
+            history = listOf(
+                day(LocalDate.of(2026, 10, 4), 1000),
+                day(LocalDate.of(2026, 11, 2), 999)
+            ),
+            today = today
+        )
+        val fact = wrapUp.recap(WrapUpSelection.month(2026, 11))
+            .facts
+            .first { it.icon == WrapUpFactIcon.COMPARISON }
+        assertEquals("0%", fact.value)
+    }
+
+    @Test
+    fun `story cards derive archetype formats best month milestones and balance`() {
+        val wrapUp = useCase(
+            history = listOf(day(LocalDate.of(2026, 11, 2), 2)),
+            animeStats = AnimeStats(
+                count = 12,
+                episodesWatched = 120,
+                minutesWatched = 6000L,
+                genres = listOf(
+                    UserGenreStatistic(genre = "Action", count = 10),
+                    UserGenreStatistic(genre = "Drama", count = 4),
+                    UserGenreStatistic(genre = "Comedy", count = 2),
+                    UserGenreStatistic(genre = "Romance", count = 1)
+                ),
+                statuses = listOf(
+                    UserStatusStatistic(status = "COMPLETED", count = 9),
+                    UserStatusStatistic(status = "CURRENT", count = 3)
+                )
+            ),
+            mangaStats = MangaStats(
+                count = 6,
+                chaptersRead = 500L
+            ),
+            collection = collection(
+                listEntry(1, "A", progress = 12, episodes = 12, score = 90.0, completedYear = 2026, completedMonth = 11, completedDay = 5, format = "TV"),
+                listEntry(2, "B", progress = 12, episodes = 12, score = 80.0, completedYear = 2026, completedMonth = 11, completedDay = 10, format = "MOVIE"),
+                listEntry(3, "C", progress = 24, episodes = 24, score = 85.0, completedYear = 2026, completedMonth = 10, completedDay = 3, format = "TV"),
+                listEntry(4, "D", status = "CURRENT", progress = 5, episodes = 12, format = "OVA")
+            ),
+            today = today
+        )
+        assertEquals("Shonen Trailblazer", wrapUp.archetype.title)
+        assertEquals("Action", wrapUp.archetype.genre)
+        assertEquals(
+            listOf("TV" to 2, "Movie" to 1, "OVA" to 1),
+            wrapUp.library.topFormats.take(3).map { it.name to it.count }
+        )
+        val best = requireNotNull(wrapUp.library.bestCompletionMonth)
+        assertEquals("November 2026", best.name)
+        assertEquals(2, best.count)
+
+        val milestoneList = wrapUp.milestones
+        assertEquals("100 episodes", milestoneList.first().title)
+        assertTrue(milestoneList.first().unlocked)
+        val next = milestoneList.last()
+        assertFalse(next.unlocked)
+        assertEquals("Chapter chaser", next.title)
+        assertEquals("500 / 1000 chapters", next.detail)
+        assertEquals(0.5f, next.progress, 0.001f)
+
+        val balance = wrapUp.mediaBalance
+        assertEquals(12, balance.animeCount)
+        assertEquals(6, balance.mangaCount)
+        assertEquals(2f / 3f, balance.animeShare, 0.001f)
+        assertEquals(120, balance.episodesWatched)
+        assertEquals(500L, balance.chaptersRead)
+    }
+
+    @Test
+    fun `blank statuses are excluded from titles and lifetime`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            collection = collection(
+                listEntry(1, "Removed", status = "  ", progress = 500, episodes = 500, score = 99.0),
+                listEntry(2, "Kept", status = "COMPLETED", progress = 12, episodes = 12, score = 80.0)
+            ),
+            today = today
+        )
+        assertEquals(1, wrapUp.lifetime.animeCount)
+        assertEquals(12, wrapUp.lifetime.episodesWatched)
+        assertEquals(listOf("Kept"), wrapUp.library.mostWatched.map { it.title })
+        assertEquals(listOf("Kept"), wrapUp.library.topRated.map { it.title })
+    }
+
+    @Test
+    fun `lifetime falls back to list totals when statistics are zeroed`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            animeStats = AnimeStats(count = 0, episodesWatched = 0),
+            collection = collection(
+                listEntry(1, "Finished", progress = 12, episodes = 12),
+                listEntry(2, "Current", status = "CURRENT", progress = 5, episodes = 12)
+            ),
+            today = today
+        )
+        assertEquals(2, wrapUp.lifetime.animeCount)
+        assertEquals(17, wrapUp.lifetime.episodesWatched)
+    }
+
+    @Test
+    fun `top genres ignore blank anime rows and fall back to manga`() {
+        val genres = buildTopGenres(
+            animeStats = AnimeStats(
+                genres = listOf(
+                    UserGenreStatistic(genre = "  ", count = 5),
+                    UserGenreStatistic(genre = "Action", count = 0)
+                )
+            ),
+            mangaStats = MangaStats(
+                genres = listOf(
+                    UserGenreStatistic(genre = "Mystery", count = 3),
+                    UserGenreStatistic(genre = "Drama", count = 7)
+                )
+            )
+        )
+        assertEquals(listOf("Drama", "Mystery"), genres.map { it.name })
+    }
+
+    @Test
+    fun `tied leaders resolve deterministically by name`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            animeStats = AnimeStats(
+                studios = listOf(
+                    UserStudioStatistic(studio = StudioNode(name = "Zeta"), count = 5),
+                    UserStudioStatistic(studio = StudioNode(name = "Alpha"), count = 5)
+                )
+            ),
+            today = today
+        )
+        assertEquals("Alpha", wrapUp.lifetime.topStudio?.name)
+        assertEquals(5, wrapUp.lifetime.topStudio?.count)
+    }
+
+    @Test
+    fun `share card carries persona spotlights formats and milestones`() {
+        val wrapUp = useCase(
+            history = listOf(day(LocalDate.of(2026, 11, 2), 2)),
+            animeStats = AnimeStats(
+                count = 12,
+                episodesWatched = 120,
+                minutesWatched = 6000L,
+                genres = listOf(UserGenreStatistic(genre = "Action", count = 10)),
+                statuses = listOf(
+                    UserStatusStatistic(status = "COMPLETED", count = 9),
+                    UserStatusStatistic(status = "CURRENT", count = 3)
+                )
+            ),
+            mangaStats = MangaStats(count = 6, chaptersRead = 500L),
+            collection = collection(
+                listEntry(1, "A", progress = 12, episodes = 12, score = 90.0, completedYear = 2026, completedMonth = 11, completedDay = 5, format = "TV"),
+                listEntry(2, "B", progress = 12, episodes = 12, score = 80.0, completedYear = 2026, completedMonth = 11, completedDay = 10, format = "MOVIE"),
+                listEntry(3, "C", progress = 24, episodes = 24, score = 85.0, completedYear = 2026, completedMonth = 10, completedDay = 3, format = "TV"),
+                listEntry(4, "D", status = "CURRENT", progress = 5, episodes = 12, format = "OVA")
+            ),
+            today = today
+        )
+        val card = buildWrapUpShareCard(
+            wrapUp = wrapUp,
+            selection = WrapUpSelection.allTime,
+            username = "Rin"
+        )
+        assertEquals("Shonen Trailblazer", card.persona)
+        assertEquals(
+            listOf("Best month · 2 titles" to "November 2026", "Anime vs manga" to "12 / 6"),
+            card.spotlights.map { it.label to it.value }
+        )
+        assertEquals(listOf("TV", "Movie", "OVA"), card.formats.map { it.label })
+        assertTrue(card.milestoneLine!!.contains("100 episodes"))
+        assertTrue(card.milestoneLine!!.contains("Next: 500 / 1000 chapters"))
+    }
+
+    @Test
+    fun `meta line omits an unknown format instead of claiming TV`() {
+        val untitled = WrapUpTitle(
+            mediaId = 1,
+            title = "Mystery Format",
+            format = null
+        )
+        assertEquals("", untitled.metaLine())
+        assertEquals("TV • 12 eps", WrapUpTitle(
+            mediaId = 2,
+            title = "Known Format",
+            format = "TV",
+            watchedEpisodes = 12
+        ).metaLine())
     }
 }
