@@ -194,7 +194,7 @@ fun ProfileSocialTab(
     val mutualCount = successState
         ?.takeIf { !shownFailed && relationshipsKnown }
         ?.let { raw -> rawPeople.count { it.id in mutual } }
-    val oneWayCount = if (everyoneCount != null && mutualCount != null) {
+    val oneSidedCount = if (everyoneCount != null && mutualCount != null) {
         everyoneCount - mutualCount
     } else {
         null
@@ -254,7 +254,7 @@ fun ProfileSocialTab(
                         selected = effectiveFilter,
                         everyoneCount = everyoneCount,
                         mutualCount = mutualCount,
-                        oneWayCount = oneWayCount,
+                        oneSidedCount = oneSidedCount,
                         onSelect = { peopleFilter = it }
                     )
                 }
@@ -327,7 +327,7 @@ fun ProfileSocialTab(
                         "Showing ${filteredPeople.size} mutual of ${rawPeople.size}"
 
                     else ->
-                        "Showing ${filteredPeople.size} one-way of ${rawPeople.size}"
+                        "Showing ${filteredPeople.size} one-sided of ${rawPeople.size}"
                 }
                 Text(
                     text = countText,
@@ -449,8 +449,8 @@ private fun LazyGridScope.successStateItems(
                 searchQuery.isNotBlank() -> "No matches for \"$searchQuery\""
                 peopleFilter == SocialPeopleFilter.MUTUALS ->
                     "No mutual follows in this list"
-                peopleFilter == SocialPeopleFilter.ONE_WAY ->
-                    "No one-way follows in this list"
+                peopleFilter == SocialPeopleFilter.ONE_SIDED ->
+                    "No one-sided follows in this list"
                 else -> "Nobody in this view"
             }
             Text(

@@ -246,6 +246,8 @@ fun UserProfileScreen(
      * tabs content answers the tap itself, in place.
      */
     onOpenOwnLibrary: (LibraryType) -> Unit = {},
+    /** Opens this profile's Wrap-Up page; null leaves the entry card out. */
+    onOpenWrapUp: (() -> Unit)? = null,
     onSignInAgain: () -> Unit = {},
     /**
      * The tab the screen opens on.
@@ -627,6 +629,7 @@ fun UserProfileScreen(
                                 onOpenCharacter = profiles.onOpenCharacter,
                                 onOpenStaff = profiles.onOpenStaff,
                                 onOpenOwnLibrary = onOpenOwnLibrary,
+                                onOpenWrapUp = onOpenWrapUp,
                                 // The reader's arrangement follows them to every
                                 // profile. It was applied only to their own page,
                                 // which made the editor's promise - "this is how you
