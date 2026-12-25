@@ -87,7 +87,12 @@ internal fun WrapUpExportSheet(
                 if (closeAfterRender) onDismiss() else dismissSheet()
             },
             onFailure = {
-                if (closeAfterRender) closeAfterRender = false
+                if (closeAfterRender) {
+                    closeAfterRender = false
+                    // A swipe during the render already hid the sheet; bring it
+                    // back so the failure message is actually read.
+                    scope.launch { runCatching { sheetState.show() } }
+                }
             }
         )
     }
