@@ -826,6 +826,18 @@ that already answers both. The unresolved-id case publishes an `Error` and not a
 `Loading`, because `Loading`'s only exit is the answer to a request that branch
 never makes — a permanently spinning tab.
 
+The two halves no longer hold the shown grid until the slower prefetch lands: as
+soon as the selected list answers, while the other is still pending, the job
+publishes that half as a refreshing `Success`. A failure is still left to the
+final state so its `failedList` attribution is unchanged, and changing the
+profile drops the previous account's rows to `Loading` before fetching so they
+cannot appear behind the new header. Both lists are snapshotted under
+`SNAPSHOT_SOCIAL`, written with the same clock reading as the memory entry and
+dropped by a follow toggle or sign-out. The Mutuals and One-way viewpoints and the
+relationship badges are pure functions in `domain/usecase/SocialPeopleViews.kt`;
+the UI hides them while `failedList` is set, because a missing half would turn
+every follower into a false "not mutual".
+
 **A profile route says *who*, and "nobody" is an answer.** Three routes reach this
 screen — the viewer's own, a scanned username, and `profile_id/{userId}?name=` for
 anybody tapped in the Social grid. The by-id route used to read
