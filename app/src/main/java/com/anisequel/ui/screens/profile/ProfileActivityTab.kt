@@ -263,7 +263,7 @@ fun ProfileActivityTab(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                 ) {
-                    if (showCalendar && calendar != null) {
+                    if (showCalendar) {
                         ProfileSectionHeader(
                             title = "Activity History",
                             icon = AppVectorIcons.Calendar,
@@ -272,7 +272,7 @@ fun ProfileActivityTab(
                         Spacer(modifier = Modifier.height(10.dp))
                         ActivityCalendarCard(calendar = calendar)
                     }
-                    if (showWrapUpCard && wrapUp != null && onOpenWrapUp != null) {
+                    if (showWrapUpCard) {
                         if (showCalendar) Spacer(modifier = Modifier.height(12.dp))
                         WrapUpEntryCard(wrapUp = wrapUp, onClick = onOpenWrapUp)
                     }
