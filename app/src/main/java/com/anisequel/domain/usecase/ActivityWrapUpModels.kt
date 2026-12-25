@@ -428,7 +428,7 @@ data class ActivityWrapUp(
     private fun periodTitle(selection: WrapUpSelection): String = when (selection.type) {
         WrapUpPeriodType.MONTH -> {
             val month = selection.month?.let { runCatching { YearMonth.of(selection.year ?: 0, it) } }
-                .getOrNull()
+                ?.getOrNull()
             if (month != null) "${fullMonth(month.monthValue)} ${month.year}" else "Month"
         }
 
