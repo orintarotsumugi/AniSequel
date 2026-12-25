@@ -16,6 +16,14 @@
           "detail": "Each month or year now lists the anime you completed in that period with episode counts and scores, and all-time cards rank your most-watched anime and highest-rated titles beside your average score. An Otaku level card turns total watch hours into a named tier with progress to the next one, and the Wrap-Up entry card now appears even when a profile has no calendar grid to show."
         },
         {
+          "title": "Wrap-Up adds top genres, list status and score distribution cards",
+          "detail": "The Wrap-Up page now ranks your lifetime genres with bars scaled to the leader, splits anime and manga list entries by status with a completion percentage, and shows how your scored anime fall across out-of-ten bands. The cards read the same profile statistics and list data the rest of the page uses and stay hidden when their source has no rows."
+        },
+        {
+          "title": "Wrap-Up can be exported as a shareable PNG image",
+          "detail": "An Export image button on the Wrap-Up page opens a sheet that renders a fixed 1080 × 1920 dark card with your username, the selected month, year or all-time period, change totals, active days, streaks, consistency, completed count, top titles, top genres, list status and lifetime line. The image is drawn fresh without covers or network access and can be saved to Pictures/AniSequel or shared through the system chooser."
+        },
+        {
           "title": "Social filters rename One-way to One-sided and center all three chips",
           "detail": "The Social filter now labels its third viewpoint One-sided everywhere it appears, including the filter chip, compact relationship badge, result count line, empty state and accessibility label. Everyone, Mutuals and One-sided sit centered in a wrapping row so all three stay visible on narrow phones instead of pushing the last chip off-screen."
         }

@@ -105,7 +105,9 @@ data class WrapUpTitle(
     val completedMonth: Int? = null,
     val completedDay: Int? = null,
     /** Fuzzy completion date as AniList prints it, e.g. "Nov 2026" or "2026". */
-    val completedLabel: String? = null
+    val completedLabel: String? = null,
+    /** AniList's list status token for the entry, when the list supplied one. */
+    val status: String? = null
 ) {
     /** The completion date at day precision when AniList supplied a year. */
     val completedOn: LocalDate?
@@ -132,6 +134,8 @@ data class WrapUpLibraryHighlights(
     /** Mean of the scored list entries on POINT_100, or the stats mean. */
     val averageScore: Double? = null,
     val scoredCount: Int = 0,
+    /** Scored titles grouped into out-of-ten bands, highest band first. */
+    val scoreBands: List<WrapUpNamedCount> = emptyList(),
     val earliestCompletedDate: LocalDate? = null,
     val completedTitles: List<WrapUpTitle> = emptyList()
 ) {
@@ -190,7 +194,7 @@ data class WrapUpPeriodRecap(
     val hasActivity: Boolean get() = totalChanges > 0
 }
 
-/** A named leader in one of AniList's lifetime distributions. */
+/** A named leader or bucket in one of AniList's distributions. */
 data class WrapUpNamedCount(val name: String, val count: Int)
 
 /** Lifetime totals and favourites that do not belong to one period. */
@@ -204,6 +208,12 @@ data class WrapUpLifetimeStats(
     val animeMeanScore: Double? = null,
     val mangaMeanScore: Double? = null,
     val topGenre: WrapUpNamedCount? = null,
+    /** Ranked genre distribution from the profile statistics. */
+    val topGenres: List<WrapUpNamedCount> = emptyList(),
+    /** Entry counts per list status, anime and manga combined. */
+    val listStatuses: List<WrapUpNamedCount> = emptyList(),
+    /** Share of listed entries marked Completed, 0f..1f, or null if no entries. */
+    val completionRate: Float? = null,
     val topStudio: WrapUpNamedCount? = null,
     val topVoiceActor: WrapUpNamedCount? = null,
     val topStartYear: WrapUpNamedCount? = null,

@@ -36,7 +36,7 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 
-private fun WrapUpTitle.metaLine(): String {
+internal fun WrapUpTitle.metaLine(): String {
     val format = formatLabelOf(format, isManga = false)
     val episodes = when {
         watchedEpisodes > 0 && totalEpisodes != null -> "$watchedEpisodes / $totalEpisodes eps"
@@ -47,7 +47,7 @@ private fun WrapUpTitle.metaLine(): String {
     return listOfNotNull(format, episodes, completedLabel).joinToString(" • ")
 }
 
-private fun titleScore(score: Double?): String? =
+internal fun titleScore(score: Double?): String? =
     score?.takeIf { it > 0.0 }?.let { formatMeanScore(it) }
 
 @Composable

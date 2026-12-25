@@ -1,5 +1,6 @@
 package com.anisequel.ui.screens.profile
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,12 +9,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -151,6 +158,7 @@ fun ActivityWrapUpScreen(
                 }
                 WrapUpContent(
                     wrapUp = current.activityWrapUp,
+                    username = current.username,
                     isLibraryLoading = current.isLibraryLoading,
                     libraryError = current.libraryError,
                     isDemoMode = current.isDemoMode,
@@ -165,6 +173,7 @@ fun ActivityWrapUpScreen(
 @Composable
 private fun WrapUpContent(
     wrapUp: ActivityWrapUp,
+    username: String?,
     isLibraryLoading: Boolean,
     libraryError: String?,
     isDemoMode: Boolean,
@@ -230,6 +239,7 @@ private fun WrapUpContent(
     )
     WrapUpList(
         wrapUp = wrapUp,
+        username = username,
         selection = selection,
         recap = wrapUp.recap(selection),
         isLibraryLoading = isLibraryLoading,
@@ -274,6 +284,7 @@ private fun nextWrapUpSelection(
 @Composable
 private fun WrapUpList(
     wrapUp: ActivityWrapUp,
+    username: String?,
     selection: WrapUpSelection,
     recap: WrapUpPeriodRecap,
     isLibraryLoading: Boolean,
@@ -284,93 +295,159 @@ private fun WrapUpList(
     onSelectSelection: (WrapUpSelection) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    var exportOpen by rememberSaveable { mutableStateOf(false) }
     val showLibraryLoading = isLibraryLoading && !isDemoMode
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("activity_wrapup_list"),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        if (wrapUp.months.isNotEmpty() || wrapUp.years.isNotEmpty()) {
-            item(key = "wrapup_mode") {
-                WrapUpModeBar(
-                    selectedType = selection.type,
-                    hasMonths = wrapUp.months.isNotEmpty(),
-                    hasYears = wrapUp.years.isNotEmpty(),
-                    onSelect = onSelectType
-                )
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("activity_wrapup_list"),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (wrapUp.months.isNotEmpty() || wrapUp.years.isNotEmpty()) {
+                item(key = "wrapup_mode") {
+                    WrapUpModeBar(
+                        selectedType = selection.type,
+                        hasMonths = wrapUp.months.isNotEmpty(),
+                        hasYears = wrapUp.years.isNotEmpty(),
+                        onSelect = onSelectType
+                    )
+                }
             }
-        }
 
-        if (selection.type != WrapUpPeriodType.ALL_TIME) {
-            item(key = "wrapup_periods_${selection.type}") {
-                WrapUpPeriodChips(
-                    wrapUp = wrapUp,
-                    selection = selection,
-                    onSelect = onSelectSelection
-                )
+            if (selection.type != WrapUpPeriodType.ALL_TIME) {
+                item(key = "wrapup_periods_${selection.type}") {
+                    WrapUpPeriodChips(
+                        wrapUp = wrapUp,
+                        selection = selection,
+                        onSelect = onSelectSelection
+                    )
+                }
             }
-        }
 
-        if (showLibraryLoading || libraryError != null) {
-            item(key = "wrapup_library_note") {
-                WrapUpLibraryStatusNote(
-                    busy = libraryError == null,
-                    message = wrapUpLibraryNoteMessage(libraryError),
-                    onRetry = onRetryLibrary
-                )
-            }
-        }
-
-        item(key = "wrapup_recap") {
-            AnimatedContent(
-                targetState = recap,
-                transitionSpec = {
-                    fadeIn(animationSpec = ExpressiveMotion.FastEffects) togetherWith
-                        fadeOut(animationSpec = ExpressiveMotion.FastEffects) using null
-                },
-                label = "wrapup_recap"
-            ) { current ->
-                Column(
+            item(key = "wrapup_export") {
+                Row(
                     modifier = Modifier
                         .widthIn(max = ProfileMaxContentWidth)
                         .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    WrapUpHeroCard(recap = current)
-                    WrapUpFactsGrid(facts = current.facts)
-                    WrapUpCompletedCard(recap = current)
-                    WrapUpWeekdayCard(recap = current)
-                    WrapUpTimelineCard(recap = current)
+                    FilledTonalButton(
+                        onClick = { exportOpen = true },
+                        modifier = Modifier.testTag("wrapup_export_button")
+                    ) {
+                        Icon(
+                            imageVector = AppVectorIcons.Export,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Export image")
+                    }
                 }
             }
-        }
 
-        if (wrapUp.library.mostWatched.isNotEmpty()) {
-            item(key = "wrapup_most_watched") {
-                WrapUpMostWatchedCard(library = wrapUp.library)
+            if (showLibraryLoading || libraryError != null) {
+                item(key = "wrapup_library_note") {
+                    WrapUpLibraryStatusNote(
+                        busy = libraryError == null,
+                        message = wrapUpLibraryNoteMessage(libraryError),
+                        onRetry = onRetryLibrary
+                    )
+                }
+            }
+
+            item(key = "wrapup_recap") {
+                AnimatedContent(
+                    targetState = recap,
+                    transitionSpec = {
+                        fadeIn(animationSpec = ExpressiveMotion.FastEffects) togetherWith
+                            fadeOut(animationSpec = ExpressiveMotion.FastEffects) using null
+                    },
+                    label = "wrapup_recap"
+                ) { current ->
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = ProfileMaxContentWidth)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        WrapUpHeroCard(recap = current)
+                        WrapUpFactsGrid(facts = current.facts)
+                        WrapUpCompletedCard(recap = current)
+                        WrapUpWeekdayCard(recap = current)
+                        WrapUpTimelineCard(recap = current)
+                    }
+                }
+            }
+
+            if (wrapUp.library.mostWatched.isNotEmpty()) {
+                item(key = "wrapup_most_watched") {
+                    WrapUpMostWatchedCard(library = wrapUp.library)
+                }
+            }
+
+            if (wrapUp.lifetime.topGenres.isNotEmpty()) {
+                item(key = "wrapup_genres") {
+                    WrapUpGenresCard(lifetime = wrapUp.lifetime)
+                }
+            }
+
+            if (wrapUp.lifetime.listStatuses.isNotEmpty()) {
+                item(key = "wrapup_statuses") {
+                    WrapUpStatusCard(lifetime = wrapUp.lifetime)
+                }
+            }
+
+            if (wrapUp.library.averageScore != null || wrapUp.library.topRated.isNotEmpty()) {
+                item(key = "wrapup_scores") {
+                    WrapUpScoreCard(library = wrapUp.library)
+                }
+            }
+
+            if (wrapUp.library.scoreBands.isNotEmpty()) {
+                item(key = "wrapup_score_bands") {
+                    WrapUpScoreDistributionCard(library = wrapUp.library)
+                }
+            }
+
+            item(key = "wrapup_otaku") {
+                WrapUpOtakuLevelCard(
+                    lifetime = wrapUp.lifetime,
+                    level = wrapUp.otakuLevel
+                )
+            }
+
+            item(key = "wrapup_lifetime") {
+                WrapUpLifetimeCard(lifetime = wrapUp.lifetime)
             }
         }
-
-        if (wrapUp.library.averageScore != null || wrapUp.library.topRated.isNotEmpty()) {
-            item(key = "wrapup_scores") {
-                WrapUpScoreCard(library = wrapUp.library)
-            }
-        }
-
-        item(key = "wrapup_otaku") {
-            WrapUpOtakuLevelCard(
-                lifetime = wrapUp.lifetime,
-                level = wrapUp.otakuLevel
+        if (exportOpen) {
+            val shareCard = buildWrapUpShareCard(wrapUp, selection, username)
+            WrapUpExportSheet(
+                card = shareCard,
+                baseName = wrapUpExportBaseName(shareCard),
+                onDismiss = { exportOpen = false },
+                onResult = { message ->
+                    Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+                }
             )
         }
-
-        item(key = "wrapup_lifetime") {
-            WrapUpLifetimeCard(lifetime = wrapUp.lifetime)
-        }
     }
+}
+
+/** A filesystem-safe base name: period titles can contain spaces and punctuation. */
+private fun wrapUpExportBaseName(card: WrapUpShareCard): String {
+    val slug = card.periodTitle.lowercase()
+        .map { character -> if (character.isLetterOrDigit()) character else '-' }
+        .joinToString("")
+        .split('-')
+        .filter { it.isNotEmpty() }
+        .joinToString("-")
+    return "anisequel-wrapup-" + slug.ifEmpty { "summary" }
 }
 
 private fun wrapUpLibraryNoteMessage(libraryError: String?): String {
