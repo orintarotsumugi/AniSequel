@@ -99,7 +99,7 @@ class BuildActivityWrapUpUseCase {
             months = months,
             years = years,
             defaultSelection = defaultSelection,
-            lifetime = buildLifetime(animeStats, mangaStats, folded),
+            lifetime = buildLifetime(animeStats, mangaStats, folded, titles),
             library = library,
             today = today
         )
@@ -179,7 +179,8 @@ class BuildActivityWrapUpUseCase {
             completedYear = year,
             completedMonth = if (year != null) month else null,
             completedDay = if (year != null && month != null) day else null,
-            completedLabel = completedDate?.formatted
+            completedLabel = completedDate?.formatted,
+            status = status
         )
     }
 
@@ -226,6 +227,7 @@ class BuildActivityWrapUpUseCase {
             topRated = topRated,
             averageScore = average,
             scoredCount = scored.size,
+            scoreBands = buildScoreBands(titles),
             earliestCompletedDate = earliest,
             completedTitles = completed
         )
@@ -234,10 +236,13 @@ class BuildActivityWrapUpUseCase {
     private fun buildLifetime(
         animeStats: AnimeStats?,
         mangaStats: MangaStats?,
-        days: List<WrapUpDay>
+        days: List<WrapUpDay>,
+        titles: List<WrapUpTitle>
     ): WrapUpLifetimeStats {
         val first = days.firstOrNull()?.date
         val last = days.lastOrNull()?.date
+        val topGenres = buildTopGenres(animeStats, mangaStats)
+        val statusInsights = buildStatusInsights(animeStats, mangaStats, titles)
         return WrapUpLifetimeStats(
             animeCount = animeStats?.count ?: 0,
             mangaCount = mangaStats?.count ?: 0,
@@ -247,15 +252,10 @@ class BuildActivityWrapUpUseCase {
             volumesRead = mangaStats?.volumesRead ?: 0L,
             animeMeanScore = animeStats?.meanScore?.takeIf { it > 0.0 },
             mangaMeanScore = mangaStats?.meanScore?.takeIf { it > 0.0 },
-            topGenre = topNamed(
-                candidates = animeStats?.genres?.mapNotNull { row ->
-                    row.genre?.takeIf { it.isNotBlank() }?.let { it to (row.count ?: 0) }
-                }.orEmpty()
-            ) ?: topNamed(
-                candidates = mangaStats?.genres?.mapNotNull { row ->
-                    row.genre?.takeIf { it.isNotBlank() }?.let { it to (row.count ?: 0) }
-                }.orEmpty()
-            ),
+            topGenre = topGenres.firstOrNull(),
+            topGenres = topGenres,
+            listStatuses = statusInsights.statuses,
+            completionRate = statusInsights.completionRate,
             topStudio = topNamed(
                 candidates = animeStats?.studios?.mapNotNull { row ->
                     row.studio?.name?.takeIf { it.isNotBlank() }?.let { it to (row.count ?: 0) }

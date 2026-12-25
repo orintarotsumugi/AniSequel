@@ -13,6 +13,7 @@ import com.anisequel.data.model.PersonName
 import com.anisequel.data.model.StudioNode
 import com.anisequel.data.model.UserGenreStatistic
 import com.anisequel.data.model.UserStartYearStatistic
+import com.anisequel.data.model.UserStatusStatistic
 import com.anisequel.data.model.UserStudioStatistic
 import com.anisequel.data.model.UserVoiceActorStatistic
 import com.anisequel.data.model.UserPersonNode
@@ -20,6 +21,11 @@ import com.anisequel.domain.usecase.BuildActivityWrapUpUseCase
 import com.anisequel.domain.usecase.WrapUpFactIcon
 import com.anisequel.domain.usecase.WrapUpPeriodType
 import com.anisequel.domain.usecase.WrapUpSelection
+import com.anisequel.domain.usecase.WrapUpTitle
+import com.anisequel.domain.usecase.buildScoreBands
+import com.anisequel.domain.usecase.buildStatusInsights
+import com.anisequel.domain.usecase.buildTopGenres
+import com.anisequel.ui.screens.profile.buildWrapUpShareCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -397,5 +403,197 @@ class BuildActivityWrapUpUseCaseTest {
         assertEquals(listOf(2023 to 5), wrapUp.months.map { it.year to it.month })
         assertEquals("May 2023", wrapUp.recap(WrapUpSelection.month(2023, 5)).title)
         assertEquals(1, wrapUp.recap(WrapUpSelection.month(2023, 5)).completedCount)
+    }
+
+    @Test
+    fun `top genres merge duplicates drop empty rows and fall back to manga`() {
+        val anime = AnimeStats(
+            genres = listOf(
+                UserGenreStatistic(genre = "Action", count = 4),
+                UserGenreStatistic(genre = "Action", count = 6),
+                UserGenreStatistic(genre = "Drama", count = 8),
+                UserGenreStatistic(genre = "  ", count = 3),
+                UserGenreStatistic(genre = "Zero", count = 0)
+            )
+        )
+        val ranked = buildTopGenres(anime, null)
+        assertEquals(listOf("Action" to 10, "Drama" to 8), ranked.map { it.name to it.count })
+
+        val mangaOnly = buildTopGenres(
+            animeStats = AnimeStats(genres = emptyList()),
+            mangaStats = MangaStats(
+                genres = listOf(
+                    UserGenreStatistic(genre = "Romance", count = 5),
+                    UserGenreStatistic(genre = "Fantasy", count = 9)
+                )
+            )
+        )
+        assertEquals(listOf("Fantasy", "Romance"), mangaOnly.map { it.name })
+        assertTrue(buildTopGenres(null, null).isEmpty())
+    }
+
+    @Test
+    fun `status insights merge anime and manga with a completion rate`() {
+        val insights = buildStatusInsights(
+            animeStats = AnimeStats(
+                statuses = listOf(
+                    UserStatusStatistic(status = "COMPLETED", count = 6),
+                    UserStatusStatistic(status = "CURRENT", count = 2),
+                    UserStatusStatistic(status = "ON_HOLD", count = 1)
+                )
+            ),
+            mangaStats = MangaStats(
+                statuses = listOf(
+                    UserStatusStatistic(status = "COMPLETED", count = 4),
+                    UserStatusStatistic(status = "PLANNING", count = 1),
+                    UserStatusStatistic(status = "READING", count = 2)
+                )
+            ),
+            titles = emptyList()
+        )
+        assertEquals(10, insights.statuses.first { it.name == "Completed" }.count)
+        assertEquals(4, insights.statuses.first { it.name == "Watching" }.count)
+        assertEquals(1, insights.statuses.first { it.name == "On-Hold" }.count)
+        assertEquals(10f / 16f, insights.completionRate!!, 0.0001f)
+        assertFalse(insights.statuses.any { it.name == "Zero" })
+    }
+
+    @Test
+    fun `status insights fall back to list titles when statistics are absent`() {
+        val insights = buildStatusInsights(
+            animeStats = null,
+            mangaStats = null,
+            titles = listOf(
+                WrapUpTitle(mediaId = 1, title = "A", status = "COMPLETED"),
+                WrapUpTitle(mediaId = 2, title = "B", status = "COMPLETED"),
+                WrapUpTitle(mediaId = 3, title = "C", status = "CURRENT"),
+                WrapUpTitle(mediaId = 4, title = "D", status = null)
+            )
+        )
+        assertEquals(listOf("Watching" to 1, "Completed" to 2), insights.statuses.map { it.name to it.count })
+        assertEquals(2f / 3f, insights.completionRate!!, 0.0001f)
+
+        val empty = buildStatusInsights(null, null, emptyList())
+        assertTrue(empty.statuses.isEmpty())
+        assertNull(empty.completionRate)
+    }
+
+    @Test
+    fun `score bands group scored entries from ten down and skip empties`() {
+        val bands = buildScoreBands(
+            listOf(
+                WrapUpTitle(mediaId = 1, title = "A", score = 95.0),
+                WrapUpTitle(mediaId = 2, title = "B", score = 90.0),
+                WrapUpTitle(mediaId = 3, title = "C", score = 80.0),
+                WrapUpTitle(mediaId = 4, title = "D", score = 69.0),
+                WrapUpTitle(mediaId = 5, title = "E", score = 50.0),
+                WrapUpTitle(mediaId = 6, title = "F", score = null)
+            )
+        )
+        assertEquals(
+            listOf("9–10" to 2, "8–8.9" to 1, "6–6.9" to 1, "Under 6" to 1),
+            bands.map { it.name to it.count }
+        )
+        assertTrue(buildScoreBands(listOf(WrapUpTitle(mediaId = 1, title = "Unscored"))).isEmpty())
+        assertTrue(buildScoreBands(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `wrap up use case populates the wrapped distributions`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            animeStats = AnimeStats(
+                statuses = listOf(
+                    UserStatusStatistic(status = "COMPLETED", count = 3),
+                    UserStatusStatistic(status = "CURRENT", count = 1)
+                ),
+                genres = listOf(
+                    UserGenreStatistic(genre = "Comedy", count = 5),
+                    UserGenreStatistic(genre = "Action", count = 9)
+                )
+            ),
+            collection = collection(
+                listEntry(1, "High", score = 92.0, completedYear = 2026, completedMonth = 11, completedDay = 1),
+                listEntry(2, "Mid", score = 75.0, completedYear = 2026, completedMonth = 11, completedDay = 2)
+            ),
+            today = today
+        )
+        assertEquals(listOf("Action", "Comedy"), wrapUp.lifetime.topGenres.map { it.name })
+        assertEquals("Action", wrapUp.lifetime.topGenre?.name)
+        assertEquals(listOf("Watching" to 1, "Completed" to 3), wrapUp.lifetime.listStatuses.map { it.name to it.count })
+        assertEquals(0.75f, wrapUp.lifetime.completionRate!!, 0.0001f)
+        assertEquals(listOf("9–10" to 1, "7–7.9" to 1), wrapUp.library.scoreBands.map { it.name to it.count })
+    }
+
+    @Test
+    fun `share card carries username period stats titles and breakdowns`() {
+        val wrapUp = useCase(
+            history = listOf(
+                day(LocalDate.of(2026, 11, 2), 4),
+                day(LocalDate.of(2026, 11, 3), 2)
+            ),
+            animeStats = AnimeStats(
+                minutesWatched = 600L,
+                episodesWatched = 24,
+                statuses = listOf(
+                    UserStatusStatistic(status = "COMPLETED", count = 2),
+                    UserStatusStatistic(status = "CURRENT", count = 2)
+                ),
+                genres = listOf(
+                    UserGenreStatistic(genre = "Action", count = 10),
+                    UserGenreStatistic(genre = "Drama", count = 4)
+                )
+            ),
+            collection = collection(
+                listEntry(1, "First Finish", progress = 12, episodes = 12, score = 90.0, completedYear = 2026, completedMonth = 11, completedDay = 5),
+                listEntry(2, "Second Finish", progress = 24, episodes = 24, score = 80.0, completedYear = 2026, completedMonth = 11, completedDay = 20)
+            ),
+            today = today
+        )
+        val card = buildWrapUpShareCard(
+            wrapUp = wrapUp,
+            selection = WrapUpSelection.month(2026, 11),
+            username = "@Rin"
+        )
+        assertEquals("Rin", card.username)
+        assertEquals("November 2026", card.periodTitle)
+        assertEquals("6", card.heroValue)
+        assertEquals("list changes", card.heroLabel)
+        assertEquals(
+            listOf("Active days" to "2", "Longest streak" to "2 days", "Consistency" to "7%", "Completed" to "2"),
+            card.stats.map { it.label to it.value }
+        )
+        assertEquals("Watched in November 2026", card.topTitlesHeading)
+        assertEquals(listOf("Second Finish", "First Finish"), card.topTitles.map { it.title })
+        assertEquals("8/10", card.topTitles.first().trailing)
+        assertEquals(listOf("Action", "Drama"), card.genres.map { it.label })
+        assertEquals(1f, card.genres.first().fraction, 0.001f)
+        assertEquals(0.4f, card.genres.last().fraction, 0.001f)
+        assertEquals(listOf("Watching", "Completed"), card.statuses.map { it.label })
+        assertEquals("50% completed", card.completionText)
+        assertTrue(card.lifetimeLine!!.contains("10h watched"))
+        assertEquals("Made with AniSequel", card.footer)
+    }
+
+    @Test
+    fun `share card falls back to most watched and neutral name`() {
+        val wrapUp = useCase(
+            history = listOf(day(LocalDate.of(2026, 11, 2), 1)),
+            collection = collection(
+                listEntry(1, "Marathon", status = "CURRENT", progress = 50, episodes = 100, score = 85.0)
+            ),
+            today = today
+        )
+        val card = buildWrapUpShareCard(
+            wrapUp = wrapUp,
+            selection = WrapUpSelection.month(2026, 11),
+            username = "   "
+        )
+        assertEquals("AniSequel reader", card.username)
+        assertEquals("Most watched anime", card.topTitlesHeading)
+        assertEquals(listOf("Marathon"), card.topTitles.map { it.title })
+        assertEquals("8.5/10", card.topTitles.first().trailing)
+        assertEquals("1", card.heroValue)
+        assertEquals("list change", card.heroLabel)
     }
 }
