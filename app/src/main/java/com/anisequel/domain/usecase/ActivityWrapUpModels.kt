@@ -544,8 +544,33 @@ data class ActivityWrapUp(
         averagePerActiveDay: Float,
         comparison: WrapUpComparison?
     ): List<WrapUpFact> {
+        val facts = buildBaseFacts(
+            today = today,
+            daysInPeriod = daysInPeriod,
+            activeDays = activeDays,
+            consistency = consistency,
+            longestStreak = longestStreak,
+            busiest = busiest,
+            averagePerActiveDay = averagePerActiveDay
+        )
+        return if (comparison != null) {
+            facts + comparisonFact(comparison, totalChanges)
+        } else {
+            facts
+        }
+    }
+
+    private fun buildBaseFacts(
+        today: LocalDate,
+        daysInPeriod: Int,
+        activeDays: Int,
+        consistency: Float,
+        longestStreak: Int,
+        busiest: WrapUpDay?,
+        averagePerActiveDay: Float
+    ): List<WrapUpFact> {
         val percent = (consistency * 100f).coerceIn(0f, 100f)
-        val facts = mutableListOf(
+        return listOf(
             WrapUpFact(
                 icon = WrapUpFactIcon.CALENDAR,
                 label = "Active days",
@@ -566,11 +591,7 @@ data class ActivityWrapUp(
                 icon = WrapUpFactIcon.STREAK,
                 label = "Longest streak",
                 value = "$longestStreak ${dayWord(longestStreak)}",
-                detail = when {
-                    longestStreak <= 0 -> "no run yet"
-                    daysInPeriod > 0 && longestStreak >= daysInPeriod -> "every day"
-                    else -> "consecutive active days"
-                }
+                detail = streakDetail(longestStreak, daysInPeriod)
             ),
             WrapUpFact(
                 icon = WrapUpFactIcon.BUSIEST,
@@ -589,35 +610,46 @@ data class ActivityWrapUp(
                 detail = if (activeDays > 0) "changes per active day" else "nothing to average"
             )
         )
-        if (comparison != null) {
-            facts += WrapUpFact(
-                icon = WrapUpFactIcon.COMPARISON,
-                label = "vs ${comparison.previousLabel}",
-                value = when {
-                    !comparison.hasPreviousActivity && totalChanges == 0 -> "0"
-                    !comparison.hasPreviousActivity -> "+${comparison.deltaChanges}"
-                    comparison.percentChange != null -> {
-                        val pct = comparison.percentChange * 100f
-                        val sign = if (pct > 0f) "+" else ""
-                        "$sign${formatWhole(pct)}%"
-                    }
-                    comparison.deltaChanges > 0 -> "+${comparison.deltaChanges}"
-                    else -> comparison.deltaChanges.toString()
-                },
-                detail = when {
-                    !comparison.hasPreviousActivity ->
-                        "no activity in ${comparison.previousLabel}"
+    }
 
-                    comparison.deltaChanges == 0 -> "same ${changeWord(comparison.previousChanges)}"
-                    comparison.deltaChanges > 0 ->
-                        "${comparison.deltaChanges} more ${changeWord(comparison.deltaChanges)}"
+    private fun streakDetail(longestStreak: Int, daysInPeriod: Int): String = when {
+        longestStreak <= 0 -> "no run yet"
+        daysInPeriod > 0 && longestStreak >= daysInPeriod -> "every day"
+        else -> "consecutive active days"
+    }
 
-                    else ->
-                        "${-comparison.deltaChanges} fewer ${changeWord(-comparison.deltaChanges)}"
-                }
-            )
+    private fun comparisonFact(
+        comparison: WrapUpComparison,
+        totalChanges: Int
+    ): WrapUpFact = WrapUpFact(
+        icon = WrapUpFactIcon.COMPARISON,
+        label = "vs ${comparison.previousLabel}",
+        value = comparisonValue(comparison, totalChanges),
+        detail = comparisonDetail(comparison)
+    )
+
+    private fun comparisonValue(comparison: WrapUpComparison, totalChanges: Int): String = when {
+        !comparison.hasPreviousActivity && totalChanges == 0 -> "0"
+        !comparison.hasPreviousActivity -> "+${comparison.deltaChanges}"
+        comparison.percentChange != null -> {
+            val pct = comparison.percentChange * 100f
+            val sign = if (pct > 0f) "+" else ""
+            "$sign${formatWhole(pct)}%"
         }
-        return facts
+        comparison.deltaChanges > 0 -> "+${comparison.deltaChanges}"
+        else -> comparison.deltaChanges.toString()
+    }
+
+    private fun comparisonDetail(comparison: WrapUpComparison): String = when {
+        !comparison.hasPreviousActivity ->
+            "no activity in ${comparison.previousLabel}"
+
+        comparison.deltaChanges == 0 -> "same ${changeWord(comparison.previousChanges)}"
+        comparison.deltaChanges > 0 ->
+            "${comparison.deltaChanges} more ${changeWord(comparison.deltaChanges)}"
+
+        else ->
+            "${-comparison.deltaChanges} fewer ${changeWord(-comparison.deltaChanges)}"
     }
 
     private fun weekdayTallies(periodDays: List<WrapUpDay>): List<WrapUpWeekday> =

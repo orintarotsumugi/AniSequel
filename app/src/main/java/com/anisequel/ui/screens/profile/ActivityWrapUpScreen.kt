@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.domain.usecase.ActivityWrapUp
+import com.anisequel.domain.usecase.WrapUpPeriodRecap
 import com.anisequel.domain.usecase.WrapUpPeriodType
 import com.anisequel.domain.usecase.WrapUpSelection
 import com.anisequel.ui.components.AppVectorIcons
@@ -189,12 +190,6 @@ private fun WrapUpContent(
     var lastMonthYear by rememberSaveable { mutableIntStateOf(default.year ?: -1) }
     var lastMonth by rememberSaveable { mutableIntStateOf(default.month ?: -1) }
     var lastYear by rememberSaveable { mutableIntStateOf(default.year ?: -1) }
-    val selection = WrapUpSelection(
-        type = selectedType,
-        year = selectedYear.takeIf { it > 0 },
-        month = selectedMonth.takeIf { it > 0 }
-    )
-    val recap = wrapUp.recap(selection)
 
     fun applySelection(next: WrapUpSelection) {
         selectedType = next.type
@@ -207,82 +202,89 @@ private fun WrapUpContent(
         if (next.year != null) lastYear = next.year
     }
 
-    if (!wrapUp.hasActivity && isLibraryLoading && !isDemoMode) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            ExpressiveLoadingIndicator()
+    when {
+        !wrapUp.hasActivity && isLibraryLoading && !isDemoMode -> {
+            WrapUpLoading(modifier = modifier)
+            return
         }
-        return
+
+        !wrapUp.hasActivity && libraryError != null && !isDemoMode -> {
+            WrapUpLibraryError(
+                libraryError = libraryError,
+                onRetryLibrary = onRetryLibrary,
+                modifier = modifier
+            )
+            return
+        }
+
+        !wrapUp.hasActivity -> {
+            WrapUpEmpty(modifier = modifier)
+            return
+        }
     }
 
-    if (!wrapUp.hasActivity && libraryError != null && !isDemoMode) {
-        val reason = libraryError.trim().trimEnd('.')
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            ExpressiveEmptyOrb(icon = AppVectorIcons.Warning)
-            Text(
-                text = "Couldn't load this anime list",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 16.dp),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = if (reason.isNotEmpty()) {
-                    "$reason. Wrap-Up needs the list for completed titles, scores and most watched."
-                } else {
-                    "Wrap-Up needs the list for completed titles, scores and most watched."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 6.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            TextButton(
-                onClick = onRetryLibrary,
-                modifier = Modifier.padding(top = 8.dp)
-            ) {
-                Text(
-                    text = "Retry",
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+    val selection = WrapUpSelection(
+        type = selectedType,
+        year = selectedYear.takeIf { it > 0 },
+        month = selectedMonth.takeIf { it > 0 }
+    )
+    WrapUpList(
+        wrapUp = wrapUp,
+        selection = selection,
+        recap = wrapUp.recap(selection),
+        isLibraryLoading = isLibraryLoading,
+        libraryError = libraryError,
+        isDemoMode = isDemoMode,
+        onRetryLibrary = onRetryLibrary,
+        onSelectType = { type ->
+            nextWrapUpSelection(type, wrapUp, default, lastMonthYear, lastMonth, lastYear)
+                ?.let(::applySelection)
+        },
+        onSelectSelection = ::applySelection,
+        modifier = modifier
+    )
+}
+
+private fun nextWrapUpSelection(
+    type: WrapUpPeriodType,
+    wrapUp: ActivityWrapUp,
+    default: WrapUpSelection,
+    lastMonthYear: Int,
+    lastMonth: Int,
+    lastYear: Int
+): WrapUpSelection? = when (type) {
+    WrapUpPeriodType.MONTH -> {
+        val remembered = wrapUp.months.firstOrNull {
+            it.year == lastMonthYear && it.month == lastMonth
         }
-        return
+        remembered?.selection
+            ?: wrapUp.months.firstOrNull { it.selection == default }?.selection
+            ?: wrapUp.months.firstOrNull()?.selection
     }
 
-    if (!wrapUp.hasActivity) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            ExpressiveEmptyOrb(icon = AppVectorIcons.Calendar)
-            Text(
-                text = "No activity to wrap up yet",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 16.dp),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Update a listing or finish an episode, and your monthly recaps will appear here.",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 6.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        return
+    WrapUpPeriodType.YEAR -> {
+        wrapUp.years.firstOrNull { it == lastYear }
+            ?.let { WrapUpSelection.year(it) }
+            ?: wrapUp.years.firstOrNull()?.let { WrapUpSelection.year(it) }
     }
 
+    WrapUpPeriodType.ALL_TIME -> WrapUpSelection.allTime
+}
+
+@Composable
+private fun WrapUpList(
+    wrapUp: ActivityWrapUp,
+    selection: WrapUpSelection,
+    recap: WrapUpPeriodRecap,
+    isLibraryLoading: Boolean,
+    libraryError: String?,
+    isDemoMode: Boolean,
+    onRetryLibrary: () -> Unit,
+    onSelectType: (WrapUpPeriodType) -> Unit,
+    onSelectSelection: (WrapUpSelection) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val showLibraryLoading = isLibraryLoading && !isDemoMode
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -297,27 +299,7 @@ private fun WrapUpContent(
                     selectedType = selection.type,
                     hasMonths = wrapUp.months.isNotEmpty(),
                     hasYears = wrapUp.years.isNotEmpty(),
-                    onSelect = { type ->
-                        val next = when (type) {
-                            WrapUpPeriodType.MONTH -> {
-                                val remembered = wrapUp.months.firstOrNull {
-                                    it.year == lastMonthYear && it.month == lastMonth
-                                }
-                                remembered?.selection
-                                    ?: wrapUp.months.firstOrNull { it.selection == default }?.selection
-                                    ?: wrapUp.months.firstOrNull()?.selection
-                            }
-
-                            WrapUpPeriodType.YEAR -> {
-                                wrapUp.years.firstOrNull { it == lastYear }
-                                    ?.let { WrapUpSelection.year(it) }
-                                    ?: wrapUp.years.firstOrNull()?.let { WrapUpSelection.year(it) }
-                            }
-
-                            WrapUpPeriodType.ALL_TIME -> WrapUpSelection.allTime
-                        }
-                        if (next != null) applySelection(next)
-                    }
+                    onSelect = onSelectType
                 )
             }
         }
@@ -327,28 +309,16 @@ private fun WrapUpContent(
                 WrapUpPeriodChips(
                     wrapUp = wrapUp,
                     selection = selection,
-                    onSelect = ::applySelection
+                    onSelect = onSelectSelection
                 )
             }
         }
 
-        val showLibraryLoading = isLibraryLoading && !isDemoMode
         if (showLibraryLoading || libraryError != null) {
             item(key = "wrapup_library_note") {
                 WrapUpLibraryStatusNote(
                     busy = libraryError == null,
-                    message = if (libraryError != null) {
-                        val reason = libraryError.trim().trimEnd('.')
-                        if (reason.isNotEmpty()) {
-                            "Couldn't load this anime list - $reason. " +
-                                "History and lifetime highlights are still complete."
-                        } else {
-                            "Couldn't load this anime list. " +
-                                "History and lifetime highlights are still complete."
-                        }
-                    } else {
-                        "Loading this anime list - most watched, scores and completed titles are on their way."
-                    },
+                    message = wrapUpLibraryNoteMessage(libraryError),
                     onRetry = onRetryLibrary
                 )
             }
@@ -400,5 +370,97 @@ private fun WrapUpContent(
         item(key = "wrapup_lifetime") {
             WrapUpLifetimeCard(lifetime = wrapUp.lifetime)
         }
+    }
+}
+
+private fun wrapUpLibraryNoteMessage(libraryError: String?): String {
+    if (libraryError == null) {
+        return "Loading this anime list - most watched, scores and completed titles are on their way."
+    }
+    val reason = libraryError.trim().trimEnd('.')
+    return if (reason.isNotEmpty()) {
+        "Couldn't load this anime list - $reason. History and lifetime highlights are still complete."
+    } else {
+        "Couldn't load this anime list. History and lifetime highlights are still complete."
+    }
+}
+
+@Composable
+private fun WrapUpLoading(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        ExpressiveLoadingIndicator()
+    }
+}
+
+@Composable
+private fun WrapUpLibraryError(
+    libraryError: String,
+    onRetryLibrary: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val reason = libraryError.trim().trimEnd('.')
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        ExpressiveEmptyOrb(icon = AppVectorIcons.Warning)
+        Text(
+            text = "Couldn't load this anime list",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 16.dp),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = if (reason.isNotEmpty()) {
+                "$reason. Wrap-Up needs the list for completed titles, scores and most watched."
+            } else {
+                "Wrap-Up needs the list for completed titles, scores and most watched."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 6.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        TextButton(
+            onClick = onRetryLibrary,
+            modifier = Modifier.padding(top = 8.dp)
+        ) {
+            Text(
+                text = "Retry",
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun WrapUpEmpty(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        ExpressiveEmptyOrb(icon = AppVectorIcons.Calendar)
+        Text(
+            text = "No activity to wrap up yet",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 16.dp),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = "Update a listing or finish an episode, and your monthly recaps will appear here.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 6.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
