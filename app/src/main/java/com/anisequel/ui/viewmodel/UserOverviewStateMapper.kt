@@ -102,7 +102,8 @@ internal class UserOverviewStateMapper(
             activityWrapUp = buildActivityWrapUp(
                 history = aggregate?.activityHistory,
                 animeStats = animeStats,
-                mangaStats = mangaStats
+                mangaStats = mangaStats,
+                collection = list
             ),
             libraryAnime = flattenLibrary(list),
             animeCount = animeStats?.count ?: 0,

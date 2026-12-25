@@ -19,9 +19,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -138,10 +140,23 @@ fun ActivityWrapUpScreen(
                     .padding(padding)
             )
 
-            is UserOverviewUiState.Success -> WrapUpContent(
-                wrapUp = current.activityWrapUp,
-                modifier = Modifier.padding(padding)
-            )
+            is UserOverviewUiState.Success -> {
+                // The per-title cards need the anime list, which a borrowed
+                // profile does not download with the overview. Ask once the
+                // profile has answered; the ViewModel guards repeats and already
+                // has the list on the viewer's own profile and the demo.
+                LaunchedEffect(current.userId) {
+                    viewModel.loadAnimeLibrary()
+                }
+                WrapUpContent(
+                    wrapUp = current.activityWrapUp,
+                    isLibraryLoading = current.isLibraryLoading,
+                    libraryError = current.libraryError,
+                    isDemoMode = current.isDemoMode,
+                    onRetryLibrary = { viewModel.loadAnimeLibrary(forceRefresh = true) },
+                    modifier = Modifier.padding(padding)
+                )
+            }
         }
     }
 }
@@ -149,12 +164,31 @@ fun ActivityWrapUpScreen(
 @Composable
 private fun WrapUpContent(
     wrapUp: ActivityWrapUp,
+    isLibraryLoading: Boolean,
+    libraryError: String?,
+    isDemoMode: Boolean,
+    onRetryLibrary: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val default = wrapUp.defaultSelection
-    var selectedType by rememberSaveable { mutableStateOf(default.type) }
-    var selectedYear by rememberSaveable { mutableIntStateOf(default.year ?: -1) }
-    var selectedMonth by rememberSaveable { mutableIntStateOf(default.month ?: -1) }
+    // Keyed on the default so a first Success that only had history (or only had
+    // a list) adopts the default the list arriving later makes possible, instead
+    // of staying stuck on All Time from the empty map that preceded it.
+    var selectedType by rememberSaveable(default.type, default.year, default.month) {
+        mutableStateOf(default.type)
+    }
+    var selectedYear by rememberSaveable(default.type, default.year, default.month) {
+        mutableIntStateOf(default.year ?: -1)
+    }
+    var selectedMonth by rememberSaveable(default.type, default.year, default.month) {
+        mutableIntStateOf(default.month ?: -1)
+    }
+    // The last month and year the reader actually looked at. Without these,
+    // switching Month -> Year -> Month dropped the month on the way through
+    // Year and snapped back to the default month.
+    var lastMonthYear by rememberSaveable { mutableIntStateOf(default.year ?: -1) }
+    var lastMonth by rememberSaveable { mutableIntStateOf(default.month ?: -1) }
+    var lastYear by rememberSaveable { mutableIntStateOf(default.year ?: -1) }
     val selection = WrapUpSelection(
         type = selectedType,
         year = selectedYear.takeIf { it > 0 },
@@ -166,6 +200,61 @@ private fun WrapUpContent(
         selectedType = next.type
         selectedYear = next.year ?: -1
         selectedMonth = next.month ?: -1
+        if (next.type == WrapUpPeriodType.MONTH) {
+            if (next.year != null) lastMonthYear = next.year
+            if (next.month != null) lastMonth = next.month
+        }
+        if (next.year != null) lastYear = next.year
+    }
+
+    if (!wrapUp.hasActivity && isLibraryLoading && !isDemoMode) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            ExpressiveLoadingIndicator()
+        }
+        return
+    }
+
+    if (!wrapUp.hasActivity && libraryError != null && !isDemoMode) {
+        val reason = libraryError.trim().trimEnd('.')
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            ExpressiveEmptyOrb(icon = AppVectorIcons.Warning)
+            Text(
+                text = "Couldn't load this anime list",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 16.dp),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (reason.isNotEmpty()) {
+                    "$reason. Wrap-Up needs the list for completed titles, scores and most watched."
+                } else {
+                    "Wrap-Up needs the list for completed titles, scores and most watched."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 6.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(
+                onClick = onRetryLibrary,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Text(
+                    text = "Retry",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        return
     }
 
     if (!wrapUp.hasActivity) {
@@ -202,26 +291,35 @@ private fun WrapUpContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        item(key = "wrapup_mode") {
-            WrapUpModeBar(
-                selectedType = selection.type,
-                onSelect = { type ->
-                    val next = when (type) {
-                        WrapUpPeriodType.MONTH -> {
-                            wrapUp.months.firstOrNull { it.selection == default }
-                                ?.selection
-                                ?: wrapUp.months.firstOrNull()?.selection
-                        }
+        if (wrapUp.months.isNotEmpty() || wrapUp.years.isNotEmpty()) {
+            item(key = "wrapup_mode") {
+                WrapUpModeBar(
+                    selectedType = selection.type,
+                    hasMonths = wrapUp.months.isNotEmpty(),
+                    hasYears = wrapUp.years.isNotEmpty(),
+                    onSelect = { type ->
+                        val next = when (type) {
+                            WrapUpPeriodType.MONTH -> {
+                                val remembered = wrapUp.months.firstOrNull {
+                                    it.year == lastMonthYear && it.month == lastMonth
+                                }
+                                remembered?.selection
+                                    ?: wrapUp.months.firstOrNull { it.selection == default }?.selection
+                                    ?: wrapUp.months.firstOrNull()?.selection
+                            }
 
-                        WrapUpPeriodType.YEAR -> {
-                            wrapUp.years.firstOrNull()?.let { WrapUpSelection.year(it) }
-                        }
+                            WrapUpPeriodType.YEAR -> {
+                                wrapUp.years.firstOrNull { it == lastYear }
+                                    ?.let { WrapUpSelection.year(it) }
+                                    ?: wrapUp.years.firstOrNull()?.let { WrapUpSelection.year(it) }
+                            }
 
-                        WrapUpPeriodType.ALL_TIME -> WrapUpSelection.allTime
+                            WrapUpPeriodType.ALL_TIME -> WrapUpSelection.allTime
+                        }
+                        if (next != null) applySelection(next)
                     }
-                    if (next != null) applySelection(next)
-                }
-            )
+                )
+            }
         }
 
         if (selection.type != WrapUpPeriodType.ALL_TIME) {
@@ -230,6 +328,28 @@ private fun WrapUpContent(
                     wrapUp = wrapUp,
                     selection = selection,
                     onSelect = ::applySelection
+                )
+            }
+        }
+
+        val showLibraryLoading = isLibraryLoading && !isDemoMode
+        if (showLibraryLoading || libraryError != null) {
+            item(key = "wrapup_library_note") {
+                WrapUpLibraryStatusNote(
+                    busy = libraryError == null,
+                    message = if (libraryError != null) {
+                        val reason = libraryError.trim().trimEnd('.')
+                        if (reason.isNotEmpty()) {
+                            "Couldn't load this anime list - $reason. " +
+                                "History and lifetime highlights are still complete."
+                        } else {
+                            "Couldn't load this anime list. " +
+                                "History and lifetime highlights are still complete."
+                        }
+                    } else {
+                        "Loading this anime list - most watched, scores and completed titles are on their way."
+                    },
+                    onRetry = onRetryLibrary
                 )
             }
         }
@@ -251,10 +371,30 @@ private fun WrapUpContent(
                 ) {
                     WrapUpHeroCard(recap = current)
                     WrapUpFactsGrid(facts = current.facts)
+                    WrapUpCompletedCard(recap = current)
                     WrapUpWeekdayCard(recap = current)
                     WrapUpTimelineCard(recap = current)
                 }
             }
+        }
+
+        if (wrapUp.library.mostWatched.isNotEmpty()) {
+            item(key = "wrapup_most_watched") {
+                WrapUpMostWatchedCard(library = wrapUp.library)
+            }
+        }
+
+        if (wrapUp.library.averageScore != null || wrapUp.library.topRated.isNotEmpty()) {
+            item(key = "wrapup_scores") {
+                WrapUpScoreCard(library = wrapUp.library)
+            }
+        }
+
+        item(key = "wrapup_otaku") {
+            WrapUpOtakuLevelCard(
+                lifetime = wrapUp.lifetime,
+                level = wrapUp.otakuLevel
+            )
         }
 
         item(key = "wrapup_lifetime") {

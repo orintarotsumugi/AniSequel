@@ -1,0 +1,376 @@
+package com.anisequel.ui.screens.profile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.anisequel.data.model.formatLabelOf
+import com.anisequel.domain.usecase.WrapUpLifetimeStats
+import com.anisequel.domain.usecase.WrapUpLibraryHighlights
+import com.anisequel.domain.usecase.WrapUpOtakuLevel
+import com.anisequel.domain.usecase.WrapUpPeriodRecap
+import com.anisequel.domain.usecase.WrapUpPeriodType
+import com.anisequel.domain.usecase.WrapUpTitle
+import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
+import com.anisequel.ui.components.expressive.ExpressiveShapes
+
+private fun WrapUpTitle.metaLine(): String {
+    val format = formatLabelOf(format, isManga = false)
+    val episodes = when {
+        watchedEpisodes > 0 && totalEpisodes != null -> "$watchedEpisodes / $totalEpisodes eps"
+        watchedEpisodes > 0 -> "$watchedEpisodes eps"
+        totalEpisodes != null -> "$totalEpisodes eps"
+        else -> null
+    }
+    return listOfNotNull(format, episodes, completedLabel).joinToString(" • ")
+}
+
+private fun titleScore(score: Double?): String? =
+    score?.takeIf { it > 0.0 }?.let { formatMeanScore(it) }
+
+@Composable
+private fun WrapUpTitleRow(
+    title: WrapUpTitle,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    rank: Int? = null,
+    subtitle: String = title.metaLine(),
+    trailing: String? = titleScore(title.score)
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (rank != null) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(ExpressiveShapes.pill)
+                    .background(accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = rank.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accent
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = accent
+            )
+        }
+    }
+}
+
+/** Completed or finished titles whose completion date falls in the selected period. */
+@Composable
+internal fun WrapUpCompletedCard(
+    recap: WrapUpPeriodRecap,
+    modifier: Modifier = Modifier
+) {
+    if (recap.completedCount <= 0 || recap.completedTitles.isEmpty()) return
+    val accent = chartSlotColor(0)
+    val heading = when (recap.selection.type) {
+        WrapUpPeriodType.MONTH -> "Watched in ${recap.title}"
+        WrapUpPeriodType.YEAR -> "Watched in ${recap.selection.year ?: recap.title}"
+        WrapUpPeriodType.ALL_TIME -> "Completed titles"
+    }
+    ChartCard(
+        title = heading,
+        icon = AppVectorIcons.CheckCircle,
+        modifier = modifier,
+        accentSlot = 0,
+        trailing = "${recap.completedCount} ${if (recap.completedCount == 1) "title" else "titles"}"
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            recap.completedTitles.forEach { title ->
+                WrapUpTitleRow(title = title, accent = accent)
+            }
+            if (recap.completedCount > recap.completedTitles.size) {
+                Text(
+                    text = "Newest ${recap.completedTitles.size} of ${recap.completedCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+/** The list's longest watches by episode count. */
+@Composable
+internal fun WrapUpMostWatchedCard(
+    library: WrapUpLibraryHighlights,
+    modifier: Modifier = Modifier
+) {
+    if (library.mostWatched.isEmpty()) return
+    val accent = chartSlotColor(3)
+    ChartCard(
+        title = "Most watched anime",
+        icon = AppVectorIcons.Trending,
+        modifier = modifier,
+        accentSlot = 3,
+        trailing = library.completedCount
+            .takeIf { it > 0 }
+            ?.let { "$it completed" }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            library.mostWatched.forEachIndexed { index, title ->
+                WrapUpTitleRow(
+                    title = title,
+                    accent = accent,
+                    rank = index + 1
+                )
+            }
+        }
+    }
+}
+
+/** Lifetime average score and the list's highest-rated titles. */
+@Composable
+internal fun WrapUpScoreCard(
+    library: WrapUpLibraryHighlights,
+    modifier: Modifier = Modifier
+) {
+    val average = library.averageScore?.takeIf { it > 0.0 }
+    if (average == null && library.topRated.isEmpty()) return
+    val accent = chartSlotColor(4)
+    ChartCard(
+        title = "Score snapshot",
+        icon = AppVectorIcons.Star,
+        modifier = modifier,
+        accentSlot = 4,
+        trailing = library.scoredCount
+            .takeIf { it > 0 }
+            ?.let { "$it scored" }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (average != null) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = formatMeanScore(average),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = if (library.scoredCount > 0) {
+                            "average anime score"
+                        } else {
+                            "from your AniList score stats"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                }
+            }
+            if (library.topRated.isNotEmpty()) {
+                if (average != null) Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Top rated",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                library.topRated.forEachIndexed { index, title ->
+                    WrapUpTitleRow(
+                        title = title,
+                        accent = accent,
+                        rank = index + 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The watch-hours tier card. */
+@Composable
+internal fun WrapUpOtakuLevelCard(
+    lifetime: WrapUpLifetimeStats,
+    level: WrapUpOtakuLevel,
+    modifier: Modifier = Modifier
+) {
+    val accent = chartSlotColor(5)
+    ChartCard(
+        title = "Otaku level",
+        icon = AppVectorIcons.Trophy,
+        modifier = modifier,
+        accentSlot = 5,
+        trailing = "Level ${level.rank}"
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(ExpressiveShapes.pill)
+                        .background(accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.Trophy,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = level.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = level.blurb,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${formatWatchTime(lifetime.minutesWatched)} watched",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val nextTitle = level.nextTitle
+                val nextFloor = level.nextHoursFloor
+                Text(
+                    text = if (nextTitle != null && nextFloor != null) {
+                        val remaining = (nextFloor - level.watchHours).coerceAtLeast(1)
+                        "${remaining}h to $nextTitle"
+                    } else {
+                        "Top tier reached"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { level.progress.coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(ExpressiveShapes.pill),
+                color = accent,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
+        }
+    }
+}
+
+/** Loading or failure note for the list-derived cards. */
+@Composable
+internal fun WrapUpLibraryStatusNote(
+    busy: Boolean,
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .widthIn(max = ProfileMaxContentWidth)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (busy) {
+            ExpressiveLoadingIndicator(
+                modifier = Modifier.size(18.dp),
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else {
+            Icon(
+                imageVector = AppVectorIcons.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        if (!busy) {
+            Spacer(modifier = Modifier.width(8.dp))
+            TextButton(onClick = onRetry) {
+                Text(
+                    text = "Retry",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}

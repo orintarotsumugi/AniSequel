@@ -10,6 +10,10 @@
         {
           "title": "Wrap-Up adds weekday rhythm, timeline and lifetime highlights",
           "detail": "The new page shows which weekdays you tend to update your list, a timeline of weeks, months or years depending on the selected mode, and lifetime highlights for episodes, watch time, chapters, mean scores, top genre, studio, voice actor and release year. The Activity History calendar card and its existing behaviour are unchanged."
+        },
+        {
+          "title": "Wrap-Up adds completed titles, most watched, score snapshot and Otaku level",
+          "detail": "Each month or year now lists the anime you completed in that period with episode counts and scores, and all-time cards rank your most-watched anime and highest-rated titles beside your average score. An Otaku level card turns total watch hours into a named tier with progress to the next one, and the Wrap-Up entry card now appears even when a profile has no calendar grid to show."
         }
       ]
     },

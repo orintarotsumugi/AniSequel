@@ -229,6 +229,7 @@ fun ProfileActivityTab(
         focusActivityId = focusActivityId,
         state = source.state,
         calendar = source.calendar,
+        hasWrapUpCard = source.wrapUp != null && source.onOpenWrapUp != null,
         listState = listState,
         onLoadNextPage = source.onLoadNextPage,
         onOpenComments = source.onOpenComments,
@@ -244,7 +245,17 @@ fun ProfileActivityTab(
         horizontalAlignment = Alignment.CenterHorizontally,
         state = listState
     ) {
-        if (source.calendar != null && source.calendar.columns.isNotEmpty()) {
+        val calendar = source.calendar
+        val showCalendar = calendar != null && calendar.columns.isNotEmpty()
+        val wrapUp = source.wrapUp
+        val onOpenWrapUp = source.onOpenWrapUp
+        val showWrapUpCard = wrapUp != null && onOpenWrapUp != null
+        // The Wrap-Up card used to live inside the calendar's own branch, so a
+        // profile whose history had no calendar grid (or whose grid was withheld)
+        // could not open the recap at all even though the history and statistics
+        // behind it were loaded. One summary item now carries either half, which
+        // also keeps the feed-heading offset in focusStep unchanged.
+        if (showCalendar || showWrapUpCard) {
             item(key = "activity_calendar_section") {
                 Column(
                     modifier = Modifier
@@ -252,17 +263,17 @@ fun ProfileActivityTab(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                 ) {
-                    ProfileSectionHeader(
-                        title = "Activity History",
-                        icon = AppVectorIcons.Calendar,
-                        trailing = formatActivityChanges(source.calendar.totalChanges)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    ActivityCalendarCard(calendar = source.calendar)
-                    val wrapUp = source.wrapUp
-                    val onOpenWrapUp = source.onOpenWrapUp
-                    if (wrapUp != null && onOpenWrapUp != null) {
-                        Spacer(modifier = Modifier.height(12.dp))
+                    if (showCalendar && calendar != null) {
+                        ProfileSectionHeader(
+                            title = "Activity History",
+                            icon = AppVectorIcons.Calendar,
+                            trailing = formatActivityChanges(calendar.totalChanges)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ActivityCalendarCard(calendar = calendar)
+                    }
+                    if (showWrapUpCard && wrapUp != null && onOpenWrapUp != null) {
+                        if (showCalendar) Spacer(modifier = Modifier.height(12.dp))
                         WrapUpEntryCard(wrapUp = wrapUp, onClick = onOpenWrapUp)
                     }
                 }
@@ -360,6 +371,7 @@ private fun focusStep(
     focusActivityId: Int?,
     state: UserActivityViewModel.ActivityState,
     calendar: ActivityCalendar?,
+    hasWrapUpCard: Boolean,
     pagesLoaded: Int
 ): FocusStep {
     val target = focusActivityId?.takeIf { it > 0 } ?: return FocusStep.Wait
@@ -388,7 +400,7 @@ private fun focusStep(
     }
     // The calendar and the feed heading precede the first card; a failed refresh
     // adds one more row between the heading and the cards.
-    val calendarRows = if (calendar != null && calendar.columns.isNotEmpty()) 1 else 0
+    val calendarRows = if ((calendar != null && calendar.columns.isNotEmpty()) || hasWrapUpCard) 1 else 0
     val refreshRows = if (success.refreshError != null) 1 else 0
     return FocusStep.Scroll(beforeCards = calendarRows + 1 + refreshRows, index = index)
 }
@@ -410,6 +422,7 @@ private fun FocusActivityEffect(
     focusActivityId: Int?,
     state: UserActivityViewModel.ActivityState,
     calendar: ActivityCalendar?,
+    hasWrapUpCard: Boolean,
     listState: LazyListState,
     onLoadNextPage: () -> Unit,
     onOpenComments: (Int, Int) -> Unit,
@@ -423,7 +436,7 @@ private fun FocusActivityEffect(
     LaunchedEffect(focusActivityId, state) {
         if (focusActivityId == null || focusActivityId <= 0) return@LaunchedEffect
         if (focusedActivity.value) return@LaunchedEffect
-        when (val step = focusStep(focusActivityId, state, calendar, focusPagesLoaded.intValue)) {
+        when (val step = focusStep(focusActivityId, state, calendar, hasWrapUpCard, focusPagesLoaded.intValue)) {
             is FocusStep.Scroll -> {
                 listState.animateScrollToItem(step.beforeCards + step.index)
                 focusedActivity.value = true
