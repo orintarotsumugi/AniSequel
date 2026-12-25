@@ -177,11 +177,11 @@ class ReplyManagementQueryTest {
 
         assertTrue(
             "the delete has to drop the pages whose count it just moved:\n$deleteBlock",
-            deleteBlock.contains("activityCache.clear()")
+            deleteBlock.contains("invalidateActivityCaches()")
         )
         assertFalse(
             "the edit must not - the count did not move:\n$editBlock",
-            editBlock.contains("activityCache.clear()")
+            editBlock.contains("invalidateActivityCaches()")
         )
     }
 
