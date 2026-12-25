@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -44,9 +45,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.domain.usecase.ActivityWrapUp
-import com.anisequel.domain.usecase.WrapUpPeriodRecap
 import com.anisequel.domain.usecase.WrapUpPeriodType
 import com.anisequel.domain.usecase.WrapUpSelection
+import com.anisequel.domain.usecase.archetype
+import com.anisequel.domain.usecase.mediaBalance
+import com.anisequel.domain.usecase.milestones
+import com.anisequel.domain.usecase.unlockedMilestoneCount
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveEmptyOrb
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
@@ -56,6 +60,7 @@ import com.anisequel.ui.components.icons.Icons
 import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import com.anisequel.ui.viewmodel.UserOverviewUiState
 import com.anisequel.ui.viewmodel.UserOverviewViewModel
+import java.util.Locale
 
 /**
  * The Wrap-Up page: a monthly, yearly and all-time recap of the activity
@@ -157,6 +162,7 @@ fun ActivityWrapUpScreen(
                     viewModel.loadAnimeLibrary()
                 }
                 WrapUpContent(
+                    profileKey = current.userId,
                     wrapUp = current.activityWrapUp,
                     username = current.username,
                     isLibraryLoading = current.isLibraryLoading,
@@ -172,6 +178,7 @@ fun ActivityWrapUpScreen(
 
 @Composable
 private fun WrapUpContent(
+    profileKey: Int,
     wrapUp: ActivityWrapUp,
     username: String?,
     isLibraryLoading: Boolean,
@@ -181,26 +188,44 @@ private fun WrapUpContent(
     modifier: Modifier = Modifier
 ) {
     val default = wrapUp.defaultSelection
-    // Keyed on the default so a first Success that only had history (or only had
-    // a list) adopts the default the list arriving later makes possible, instead
-    // of staying stuck on All Time from the empty map that preceded it.
-    var selectedType by rememberSaveable(default.type, default.year, default.month) {
-        mutableStateOf(default.type)
-    }
-    var selectedYear by rememberSaveable(default.type, default.year, default.month) {
-        mutableIntStateOf(default.year ?: -1)
-    }
-    var selectedMonth by rememberSaveable(default.type, default.year, default.month) {
-        mutableIntStateOf(default.month ?: -1)
-    }
+    // Keyed on the profile, never on defaultSelection. Keying on the default
+    // reset every field whenever the anime list arrived and moved the default,
+    // clobbering a period the reader had already picked while it loaded. A
+    // LaunchedEffect below adopts a new default only until the first pick.
+    var selectedType by rememberSaveable(profileKey) { mutableStateOf(default.type) }
+    var selectedYear by rememberSaveable(profileKey) { mutableIntStateOf(default.year ?: -1) }
+    var selectedMonth by rememberSaveable(profileKey) { mutableIntStateOf(default.month ?: -1) }
     // The last month and year the reader actually looked at. Without these,
     // switching Month -> Year -> Month dropped the month on the way through
     // Year and snapped back to the default month.
-    var lastMonthYear by rememberSaveable { mutableIntStateOf(default.year ?: -1) }
-    var lastMonth by rememberSaveable { mutableIntStateOf(default.month ?: -1) }
-    var lastYear by rememberSaveable { mutableIntStateOf(default.year ?: -1) }
+    var lastMonthYear by rememberSaveable(profileKey) { mutableIntStateOf(default.year ?: -1) }
+    var lastMonth by rememberSaveable(profileKey) { mutableIntStateOf(default.month ?: -1) }
+    var lastYear by rememberSaveable(profileKey) { mutableIntStateOf(default.year ?: -1) }
+    var hasUserSelection by rememberSaveable(profileKey) { mutableStateOf(false) }
+
+    fun adoptDefaultSelection(next: WrapUpSelection) {
+        selectedType = next.type
+        selectedYear = next.year ?: -1
+        selectedMonth = next.month ?: -1
+        if (next.year != null) {
+            if (next.type == WrapUpPeriodType.MONTH) lastMonthYear = next.year
+            // The default is the fallback for Year mode too, so keep last year
+            // in step with it while the reader has not chosen otherwise.
+            lastYear = next.year
+        }
+        if (next.type == WrapUpPeriodType.MONTH && next.month != null) {
+            lastMonth = next.month
+        }
+    }
+
+    LaunchedEffect(default) {
+        wrapUpDefaultAdoption(hasUserSelection, default)?.let { next ->
+            adoptDefaultSelection(next)
+        }
+    }
 
     fun applySelection(next: WrapUpSelection) {
+        hasUserSelection = true
         selectedType = next.type
         selectedYear = next.year ?: -1
         selectedMonth = next.month ?: -1
@@ -208,7 +233,12 @@ private fun WrapUpContent(
             if (next.year != null) lastMonthYear = next.year
             if (next.month != null) lastMonth = next.month
         }
-        if (next.year != null) lastYear = next.year
+        // Only a Year selection is what "last year" means. Recording a month's
+        // year here clobbered a Year the reader had just looked at (Year 2024 ->
+        // Month Nov 2026 -> Year snapped forward to 2026).
+        if (next.type == WrapUpPeriodType.YEAR && next.year != null) {
+            lastYear = next.year
+        }
     }
 
     when {
@@ -241,7 +271,6 @@ private fun WrapUpContent(
         wrapUp = wrapUp,
         username = username,
         selection = selection,
-        recap = wrapUp.recap(selection),
         isLibraryLoading = isLibraryLoading,
         libraryError = libraryError,
         isDemoMode = isDemoMode,
@@ -254,6 +283,12 @@ private fun WrapUpContent(
         modifier = modifier
     )
 }
+
+/** The default to adopt while the reader has not picked a period yet. */
+internal fun wrapUpDefaultAdoption(
+    hasUserSelection: Boolean,
+    default: WrapUpSelection
+): WrapUpSelection? = if (hasUserSelection) null else default
 
 private fun nextWrapUpSelection(
     type: WrapUpPeriodType,
@@ -286,7 +321,6 @@ private fun WrapUpList(
     wrapUp: ActivityWrapUp,
     username: String?,
     selection: WrapUpSelection,
-    recap: WrapUpPeriodRecap,
     isLibraryLoading: Boolean,
     libraryError: String?,
     isDemoMode: Boolean,
@@ -337,6 +371,10 @@ private fun WrapUpList(
                 ) {
                     FilledTonalButton(
                         onClick = { exportOpen = true },
+                        // Exporting while the list is still arriving wrote a card
+                        // claiming "0 completed" with no titles. Wait for it.
+                        enabled = !showLibraryLoading,
+                        shape = com.anisequel.ui.components.expressive.ExpressiveShapes.pill,
                         modifier = Modifier.testTag("wrapup_export_button")
                     ) {
                         Icon(
@@ -361,14 +399,19 @@ private fun WrapUpList(
             }
 
             item(key = "wrapup_recap") {
+                // Key on the selection, not the recap object: when the anime
+                // list arrives the recap changes without the reader changing
+                // period, and re-running the crossfade blanked the whole block
+                // mid-scroll. Period changes still animate.
                 AnimatedContent(
-                    targetState = recap,
+                    targetState = selection,
                     transitionSpec = {
                         fadeIn(animationSpec = ExpressiveMotion.FastEffects) togetherWith
                             fadeOut(animationSpec = ExpressiveMotion.FastEffects) using null
                     },
                     label = "wrapup_recap"
-                ) { current ->
+                ) { shownSelection ->
+                    val current = wrapUp.recap(shownSelection)
                     Column(
                         modifier = Modifier
                             .widthIn(max = ProfileMaxContentWidth)
@@ -384,46 +427,13 @@ private fun WrapUpList(
                 }
             }
 
-            if (wrapUp.library.mostWatched.isNotEmpty()) {
-                item(key = "wrapup_most_watched") {
-                    WrapUpMostWatchedCard(library = wrapUp.library)
-                }
+            item(key = "wrapup_archetype") {
+                WrapUpArchetypeCard(archetype = wrapUp.archetype)
             }
 
-            if (wrapUp.lifetime.topGenres.isNotEmpty()) {
-                item(key = "wrapup_genres") {
-                    WrapUpGenresCard(lifetime = wrapUp.lifetime)
-                }
-            }
-
-            if (wrapUp.lifetime.listStatuses.isNotEmpty()) {
-                item(key = "wrapup_statuses") {
-                    WrapUpStatusCard(lifetime = wrapUp.lifetime)
-                }
-            }
-
-            if (wrapUp.library.averageScore != null || wrapUp.library.topRated.isNotEmpty()) {
-                item(key = "wrapup_scores") {
-                    WrapUpScoreCard(library = wrapUp.library)
-                }
-            }
-
-            if (wrapUp.library.scoreBands.isNotEmpty()) {
-                item(key = "wrapup_score_bands") {
-                    WrapUpScoreDistributionCard(library = wrapUp.library)
-                }
-            }
-
-            item(key = "wrapup_otaku") {
-                WrapUpOtakuLevelCard(
-                    lifetime = wrapUp.lifetime,
-                    level = wrapUp.otakuLevel
-                )
-            }
-
-            item(key = "wrapup_lifetime") {
-                WrapUpLifetimeCard(lifetime = wrapUp.lifetime)
-            }
+            wrapUpInsightItems(wrapUp)
+            wrapUpLibraryItems(wrapUp)
+            wrapUpClosingItems(wrapUp)
         }
         if (exportOpen) {
             val shareCard = buildWrapUpShareCard(wrapUp, selection, username)
@@ -439,9 +449,98 @@ private fun WrapUpList(
     }
 }
 
-/** A filesystem-safe base name: period titles can contain spaces and punctuation. */
-private fun wrapUpExportBaseName(card: WrapUpShareCard): String {
-    val slug = card.periodTitle.lowercase()
+private fun LazyListScope.wrapUpInsightItems(wrapUp: ActivityWrapUp) {
+    if (wrapUp.library.bestCompletionMonth != null) {
+        item(key = "wrapup_best_month") {
+            WrapUpBestMonthCard(library = wrapUp.library)
+        }
+    }
+
+    if (wrapUp.milestones.isNotEmpty()) {
+        item(key = "wrapup_milestones") {
+            WrapUpMilestonesCard(
+                milestones = wrapUp.milestones,
+                unlockedCount = wrapUp.unlockedMilestoneCount
+            )
+        }
+    }
+
+    if (wrapUp.mediaBalance.hasData) {
+        item(key = "wrapup_balance") {
+            WrapUpMediaBalanceCard(balance = wrapUp.mediaBalance)
+        }
+    }
+
+    if (wrapUp.lifetime.topStudio != null ||
+        wrapUp.lifetime.topVoiceActor != null ||
+        wrapUp.lifetime.topStartYear != null
+    ) {
+        item(key = "wrapup_studio_spotlight") {
+            WrapUpStudioSpotlightCard(lifetime = wrapUp.lifetime)
+        }
+    }
+}
+
+private fun LazyListScope.wrapUpLibraryItems(wrapUp: ActivityWrapUp) {
+    if (wrapUp.library.mostWatched.isNotEmpty()) {
+        item(key = "wrapup_most_watched") {
+            WrapUpMostWatchedCard(library = wrapUp.library)
+        }
+    }
+
+    if (wrapUp.lifetime.topGenres.isNotEmpty()) {
+        item(key = "wrapup_genres") {
+            WrapUpGenresCard(lifetime = wrapUp.lifetime)
+        }
+    }
+
+    if (wrapUp.library.topFormats.isNotEmpty()) {
+        item(key = "wrapup_formats") {
+            WrapUpFormatsCard(library = wrapUp.library)
+        }
+    }
+
+    if (wrapUp.lifetime.listStatuses.isNotEmpty()) {
+        item(key = "wrapup_statuses") {
+            WrapUpStatusCard(lifetime = wrapUp.lifetime)
+        }
+    }
+}
+
+private fun LazyListScope.wrapUpClosingItems(wrapUp: ActivityWrapUp) {
+    if (wrapUp.library.averageScore != null || wrapUp.library.topRated.isNotEmpty()) {
+        item(key = "wrapup_scores") {
+            WrapUpScoreCard(library = wrapUp.library)
+        }
+    }
+
+    if (wrapUp.library.scoreBands.isNotEmpty()) {
+        item(key = "wrapup_score_bands") {
+            WrapUpScoreDistributionCard(library = wrapUp.library)
+        }
+    }
+
+    item(key = "wrapup_otaku") {
+        WrapUpOtakuLevelCard(
+            lifetime = wrapUp.lifetime,
+            level = wrapUp.otakuLevel
+        )
+    }
+
+    item(key = "wrapup_lifetime") {
+        WrapUpLifetimeCard(lifetime = wrapUp.lifetime)
+    }
+}
+
+/**
+ * A filesystem-safe base name: period titles can contain spaces and punctuation.
+ *
+ * Lowercasing with Locale.ROOT (not the device locale) keeps "All Time" stable
+ * on Turkish devices, where lowercase() produces a dotless i that the exporter's
+ * ASCII filter strips into "all-t-me".
+ */
+internal fun wrapUpExportBaseName(card: WrapUpShareCard): String {
+    val slug = card.periodTitle.lowercase(Locale.ROOT)
         .map { character -> if (character.isLetterOrDigit()) character else '-' }
         .joinToString("")
         .split('-')
