@@ -235,6 +235,45 @@ object GraphQLQueries {
     """
 
     /**
+     * The distributions shared by both media halves of [GET_USER_OVERVIEW].
+     *
+     * Kept as one fragment: the anime and manga selections are the same set, and
+     * a second copy is how one half gains a chart field the other does not.
+     */
+    private const val USER_STATISTICS_DISTRIBUTION_FIELDS = """
+                formats { format count meanScore minutesWatched chaptersRead }
+                statuses { status count meanScore minutesWatched chaptersRead }
+                scores { score count meanScore minutesWatched chaptersRead }
+                lengths { length count meanScore minutesWatched chaptersRead }
+                releaseYears { releaseYear count meanScore minutesWatched chaptersRead }
+                startYears { startYear count meanScore minutesWatched chaptersRead }
+                genres { genre count meanScore minutesWatched chaptersRead }
+                tags { tag { id name } count meanScore minutesWatched chaptersRead }
+                countries { country count meanScore minutesWatched chaptersRead }
+                voiceActors {
+                  voiceActor { id name { full native alternative } image { large } }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
+                staff {
+                  staff { id name { full native alternative } image { large } }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
+                studios {
+                  studio { id name }
+                  count
+                  meanScore
+                  minutesWatched
+                  chaptersRead
+                }
+    """
+
+    /**
      * The profile screen's query: bio, statistics, favourites, and AniList's own
      * aggregate stats.
      *
@@ -336,36 +375,7 @@ object GraphQLQueries {
                 meanScore
                 minutesWatched
                 episodesWatched
-                formats { format count meanScore minutesWatched chaptersRead }
-                statuses { status count meanScore minutesWatched chaptersRead }
-                scores { score count meanScore minutesWatched chaptersRead }
-                lengths { length count meanScore minutesWatched chaptersRead }
-                releaseYears { releaseYear count meanScore minutesWatched chaptersRead }
-                startYears { startYear count meanScore minutesWatched chaptersRead }
-                genres { genre count meanScore minutesWatched chaptersRead }
-                tags { tag { id name } count meanScore minutesWatched chaptersRead }
-                countries { country count meanScore minutesWatched chaptersRead }
-                voiceActors {
-                  voiceActor { id name { full native alternative } image { large } }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
-                staff {
-                  staff { id name { full native alternative } image { large } }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
-                studios {
-                  studio { id name }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
+                $USER_STATISTICS_DISTRIBUTION_FIELDS
               }
               manga {
                 count
@@ -373,36 +383,7 @@ object GraphQLQueries {
                 minutesWatched
                 chaptersRead
                 volumesRead
-                formats { format count meanScore minutesWatched chaptersRead }
-                statuses { status count meanScore minutesWatched chaptersRead }
-                scores { score count meanScore minutesWatched chaptersRead }
-                lengths { length count meanScore minutesWatched chaptersRead }
-                releaseYears { releaseYear count meanScore minutesWatched chaptersRead }
-                startYears { startYear count meanScore minutesWatched chaptersRead }
-                genres { genre count meanScore minutesWatched chaptersRead }
-                tags { tag { id name } count meanScore minutesWatched chaptersRead }
-                countries { country count meanScore minutesWatched chaptersRead }
-                voiceActors {
-                  voiceActor { id name { full native alternative } image { large } }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
-                staff {
-                  staff { id name { full native alternative } image { large } }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
-                studios {
-                  studio { id name }
-                  count
-                  meanScore
-                  minutesWatched
-                  chaptersRead
-                }
+                $USER_STATISTICS_DISTRIBUTION_FIELDS
               }
             }
             stats {

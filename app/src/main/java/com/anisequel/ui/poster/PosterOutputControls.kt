@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -33,9 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -197,87 +194,66 @@ private fun ShapeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    PosterSelectableCard(
+        selected = selected,
         onClick = onClick,
-        modifier = modifier.semantics {
-            this.selected = selected
-            role = Role.RadioButton
-        },
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+        modifier = modifier
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Canvas(modifier = Modifier.size(46.dp, 44.dp)) {
-                val ratio = if (ratioWidth > 0 && ratioHeight > 0) {
-                    ratioWidth.toFloat() / ratioHeight.toFloat()
-                } else {
-                    1f
-                }
-                val padding = 4.dp.toPx()
-                val maxWidth = size.width - padding * 2f
-                val maxHeight = size.height - padding * 2f
-                val width: Float
-                val height: Float
-                if (ratio >= 1f) {
-                    width = maxWidth
-                    height = maxWidth / ratio
-                } else {
-                    height = maxHeight
-                    width = maxHeight * ratio
-                }
-                val topLeft = Offset(
-                    (size.width - width) / 2f,
-                    (size.height - height) / 2f
-                )
-                drawRoundRect(
-                    color = paper,
-                    topLeft = topLeft,
-                    size = Size(width, height),
-                    cornerRadius = CornerRadius(3.dp.toPx())
-                )
-                drawRoundRect(
-                    color = ink.copy(alpha = 0.35f),
-                    topLeft = topLeft,
-                    size = Size(width, height),
-                    cornerRadius = CornerRadius(3.dp.toPx()),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
-                )
-                drawRoundRect(
-                    color = accent.copy(alpha = 0.85f),
-                    topLeft = Offset(topLeft.x + width * 0.18f, topLeft.y + height * 0.18f),
-                    size = Size(width * 0.64f, height * 0.22f),
-                    cornerRadius = CornerRadius(3.dp.toPx())
-                )
+        Canvas(modifier = Modifier.size(46.dp, 44.dp)) {
+            val ratio = if (ratioWidth > 0 && ratioHeight > 0) {
+                ratioWidth.toFloat() / ratioHeight.toFloat()
+            } else {
+                1f
             }
-            Text(
-                text = if (preset == PosterDimensionPreset.CUSTOM) {
-                    preset.label
-                } else {
-                    "${preset.label} ${preset.ratioLabel}"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            val padding = 4.dp.toPx()
+            val maxWidth = size.width - padding * 2f
+            val maxHeight = size.height - padding * 2f
+            val width: Float
+            val height: Float
+            if (ratio >= 1f) {
+                width = maxWidth
+                height = maxWidth / ratio
+            } else {
+                height = maxHeight
+                width = maxHeight * ratio
+            }
+            val topLeft = Offset(
+                (size.width - width) / 2f,
+                (size.height - height) / 2f
+            )
+            drawRoundRect(
+                color = paper,
+                topLeft = topLeft,
+                size = Size(width, height),
+                cornerRadius = CornerRadius(3.dp.toPx())
+            )
+            drawRoundRect(
+                color = ink.copy(alpha = 0.35f),
+                topLeft = topLeft,
+                size = Size(width, height),
+                cornerRadius = CornerRadius(3.dp.toPx()),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+            )
+            drawRoundRect(
+                color = accent.copy(alpha = 0.85f),
+                topLeft = Offset(topLeft.x + width * 0.18f, topLeft.y + height * 0.18f),
+                size = Size(width * 0.64f, height * 0.22f),
+                cornerRadius = CornerRadius(3.dp.toPx())
             )
         }
+        Text(
+            text = if (preset == PosterDimensionPreset.CUSTOM) {
+                preset.label
+            } else {
+                "${preset.label} ${preset.ratioLabel}"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

@@ -1,6 +1,5 @@
 package com.anisequel.ui.poster
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,17 +15,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.poster.MAX_DISPLAY_SCALE
@@ -223,68 +217,47 @@ private fun AlignmentCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    PosterSelectableCard(
+        selected = selected,
         onClick = onClick,
-        modifier = modifier.semantics {
-            this.selected = selected
-            role = Role.RadioButton
-        },
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        modifier = modifier
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Canvas(modifier = Modifier.size(48.dp, 42.dp)) {
-                drawRoundRect(
-                    color = paper,
-                    cornerRadius = CornerRadius(6.dp.toPx())
-                )
-                drawRoundRect(
-                    color = ink.copy(alpha = 0.25f),
-                    size = size,
-                    cornerRadius = CornerRadius(6.dp.toPx()),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
-                )
-                val start = size.width * 0.16f
-                val usable = size.width - start * 2f
-                val widths = listOf(0.82f, 1f, 0.62f)
-                widths.forEachIndexed { index, fraction ->
-                    val width = usable * fraction
-                    val x = when (alignment) {
-                        PosterAlignment.START -> start
-                        PosterAlignment.CENTER -> (size.width - width) / 2f
-                        PosterAlignment.END -> size.width - start - width
-                    }
-                    val y = size.height * 0.26f + index * 10.dp.toPx()
-                    drawRoundRect(
-                        color = if (index == 0) accent else ink.copy(alpha = 0.55f),
-                        topLeft = Offset(x, y),
-                        size = Size(width, if (index == 0) 4.dp.toPx() else 2.5f.dp.toPx()),
-                        cornerRadius = CornerRadius(2.dp.toPx())
-                    )
-                }
-            }
-            Text(
-                text = alignment.label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+        Canvas(modifier = Modifier.size(48.dp, 42.dp)) {
+            drawRoundRect(
+                color = paper,
+                cornerRadius = CornerRadius(6.dp.toPx())
             )
+            drawRoundRect(
+                color = ink.copy(alpha = 0.25f),
+                size = size,
+                cornerRadius = CornerRadius(6.dp.toPx()),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+            )
+            val start = size.width * 0.16f
+            val usable = size.width - start * 2f
+            val widths = listOf(0.82f, 1f, 0.62f)
+            widths.forEachIndexed { index, fraction ->
+                val width = usable * fraction
+                val x = when (alignment) {
+                    PosterAlignment.START -> start
+                    PosterAlignment.CENTER -> (size.width - width) / 2f
+                    PosterAlignment.END -> size.width - start - width
+                }
+                val y = size.height * 0.26f + index * 10.dp.toPx()
+                drawRoundRect(
+                    color = if (index == 0) accent else ink.copy(alpha = 0.55f),
+                    topLeft = Offset(x, y),
+                    size = Size(width, if (index == 0) 4.dp.toPx() else 2.5f.dp.toPx()),
+                    cornerRadius = CornerRadius(2.dp.toPx())
+                )
+            }
         }
+        Text(
+            text = alignment.label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
