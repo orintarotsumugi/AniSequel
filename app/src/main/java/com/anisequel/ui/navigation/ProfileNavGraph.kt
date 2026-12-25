@@ -4,10 +4,13 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.domain.usecase.profileIdentityFromRoute
+import com.anisequel.domain.usecase.profileViewModelKey
 import com.anisequel.ui.screens.library.LibraryLoadingView
+import com.anisequel.ui.screens.profile.ActivityWrapUpScreen
 import com.anisequel.ui.screens.profile.LibraryType
 import com.anisequel.ui.screens.profile.ProfileErrorView
 import com.anisequel.ui.screens.profile.SEGMENT_ACTIVITY
@@ -15,6 +18,7 @@ import com.anisequel.ui.viewmodel.AuthUiState
 import com.anisequel.ui.viewmodel.DashboardUiState
 import com.anisequel.ui.viewmodel.DashboardViewModel
 import com.anisequel.ui.viewmodel.MediaDetailHost
+import com.anisequel.ui.viewmodel.UserOverviewViewModel
 
 /**
  * Destinations for user profiles:
@@ -211,6 +215,38 @@ fun NavGraphBuilder.profileDestinations(
             navController = navController,
             onSignInAgain = onSignInAgain,
             onOpenLibrary = onOpenLibrary
+        )
+    }
+
+    composable(
+        route = WrapUpRoutes.ROUTE,
+        arguments = WrapUpArguments
+    ) { backStackEntry ->
+        val identity = profileIdentityFromRoute(
+            rawUserId = backStackEntry.arguments?.getInt(WrapUpRoutes.USER_ID_ARG),
+            rawUsername = backStackEntry.arguments?.getString(WrapUpRoutes.USERNAME_ARG)
+        )
+        val demo = backStackEntry.arguments?.getBoolean(WrapUpRoutes.DEMO_ARG) ?: false
+        val viewModelKey = profileViewModelKey(
+            username = identity.username,
+            userId = identity.userId,
+            isDemo = demo
+        )
+        val overviewViewModel: UserOverviewViewModel = viewModel(
+            key = "$viewModelKey:wrapup",
+            factory = UserOverviewViewModel.Factory(
+                aniListRepository = aniListRepository,
+                userId = identity.userId,
+                username = identity.username,
+                isDemo = demo,
+                isOwnProfile = false
+            )
+        )
+        ActivityWrapUpScreen(
+            viewModel = overviewViewModel,
+            titleHint = identity.username,
+            onNavigateBack = { navController.popBackStack() },
+            onSignInAgain = onSignInAgain
         )
     }
 }

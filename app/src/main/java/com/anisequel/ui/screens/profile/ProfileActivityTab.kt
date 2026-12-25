@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.FollowUser
 import com.anisequel.data.model.MediaNode
 import com.anisequel.domain.usecase.ActivityCalendar
+import com.anisequel.domain.usecase.ActivityWrapUp
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveEmptyOrb
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
@@ -91,6 +92,10 @@ data class ActivityFeedSource(
     val onOpenComments: (activityId: Int, knownReplyCount: Int) -> Unit,
     val onOpenLikers: (Int) -> Unit,
     val calendar: ActivityCalendar? = null,
+    /** The same history reshaped for the Wrap-Up entry card under the calendar. */
+    val wrapUp: ActivityWrapUp? = null,
+    /** Opens the Wrap-Up page; null when the host has no route to it. */
+    val onOpenWrapUp: (() -> Unit)? = null,
     val userName: String? = null,
     val userAvatar: String? = null,
     /**
@@ -224,6 +229,7 @@ fun ProfileActivityTab(
         focusActivityId = focusActivityId,
         state = source.state,
         calendar = source.calendar,
+        hasWrapUpCard = source.wrapUp != null && source.onOpenWrapUp != null,
         listState = listState,
         onLoadNextPage = source.onLoadNextPage,
         onOpenComments = source.onOpenComments,
@@ -239,7 +245,17 @@ fun ProfileActivityTab(
         horizontalAlignment = Alignment.CenterHorizontally,
         state = listState
     ) {
-        if (source.calendar != null && source.calendar.columns.isNotEmpty()) {
+        val calendar = source.calendar
+        val showCalendar = calendar != null && calendar.columns.isNotEmpty()
+        val wrapUp = source.wrapUp
+        val onOpenWrapUp = source.onOpenWrapUp
+        val showWrapUpCard = wrapUp != null && onOpenWrapUp != null
+        // The Wrap-Up card used to live inside the calendar's own branch, so a
+        // profile whose history had no calendar grid (or whose grid was withheld)
+        // could not open the recap at all even though the history and statistics
+        // behind it were loaded. One summary item now carries either half, which
+        // also keeps the feed-heading offset in focusStep unchanged.
+        if (showCalendar || showWrapUpCard) {
             item(key = "activity_calendar_section") {
                 Column(
                     modifier = Modifier
@@ -247,13 +263,19 @@ fun ProfileActivityTab(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                 ) {
-                    ProfileSectionHeader(
-                        title = "Activity History",
-                        icon = AppVectorIcons.Calendar,
-                        trailing = formatActivityChanges(source.calendar.totalChanges)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    ActivityCalendarCard(calendar = source.calendar)
+                    if (showCalendar) {
+                        ProfileSectionHeader(
+                            title = "Activity History",
+                            icon = AppVectorIcons.Calendar,
+                            trailing = formatActivityChanges(calendar.totalChanges)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ActivityCalendarCard(calendar = calendar)
+                    }
+                    if (showWrapUpCard) {
+                        if (showCalendar) Spacer(modifier = Modifier.height(12.dp))
+                        WrapUpEntryCard(wrapUp = wrapUp, onClick = onOpenWrapUp)
+                    }
                 }
             }
         }
@@ -349,21 +371,31 @@ private fun focusStep(
     focusActivityId: Int?,
     state: UserActivityViewModel.ActivityState,
     calendar: ActivityCalendar?,
+    hasWrapUpCard: Boolean,
     pagesLoaded: Int
 ): FocusStep {
     val target = focusActivityId?.takeIf { it > 0 } ?: return FocusStep.Wait
-    val success = state as? UserActivityViewModel.ActivityState.Success
-        ?: return if (state is UserActivityViewModel.ActivityState.Error) {
-            FocusStep.OpenThread(target)
-        } else {
-            FocusStep.Wait
-        }
+    return when (val current = state) {
+        is UserActivityViewModel.ActivityState.Success ->
+            focusStepInFeed(current, target, calendar, hasWrapUpCard, pagesLoaded)
+
+        is UserActivityViewModel.ActivityState.Error -> FocusStep.OpenThread(target)
+        else -> FocusStep.Wait
+    }
+}
+
+private fun focusStepInFeed(
+    success: UserActivityViewModel.ActivityState.Success,
+    target: Int,
+    calendar: ActivityCalendar?,
+    hasWrapUpCard: Boolean,
+    pagesLoaded: Int
+): FocusStep {
     // The one extra page can be in flight. Its loading state is still a Success
     // carrying the old rows, and acting now would decide the target was absent
     // just before the page that contains it lands.
-    if (success.isLoadingMore || success.activities.isEmpty()) {
-        return if (success.isLoadingMore) FocusStep.Wait else FocusStep.OpenThread(target)
-    }
+    if (success.isLoadingMore) return FocusStep.Wait
+    if (success.activities.isEmpty()) return FocusStep.OpenThread(target)
     val index = success.activities.indexOfFirst { it.id == target }
     if (index < 0) {
         // One page is usually enough for a notification, but a day of likes can
@@ -375,11 +407,22 @@ private fun focusStep(
             FocusStep.OpenThread(target)
         }
     }
+    return FocusStep.Scroll(
+        beforeCards = focusBeforeCardRows(calendar, hasWrapUpCard, success.refreshError != null),
+        index = index
+    )
+}
+
+private fun focusBeforeCardRows(
+    calendar: ActivityCalendar?,
+    hasWrapUpCard: Boolean,
+    hasRefreshError: Boolean
+): Int {
     // The calendar and the feed heading precede the first card; a failed refresh
     // adds one more row between the heading and the cards.
-    val calendarRows = if (calendar != null && calendar.columns.isNotEmpty()) 1 else 0
-    val refreshRows = if (success.refreshError != null) 1 else 0
-    return FocusStep.Scroll(beforeCards = calendarRows + 1 + refreshRows, index = index)
+    val calendarRows = if (hasWrapUpCard || calendar?.columns?.isNotEmpty() == true) 1 else 0
+    val refreshRows = if (hasRefreshError) 1 else 0
+    return calendarRows + 1 + refreshRows
 }
 
 /**
@@ -399,6 +442,7 @@ private fun FocusActivityEffect(
     focusActivityId: Int?,
     state: UserActivityViewModel.ActivityState,
     calendar: ActivityCalendar?,
+    hasWrapUpCard: Boolean,
     listState: LazyListState,
     onLoadNextPage: () -> Unit,
     onOpenComments: (Int, Int) -> Unit,
@@ -412,7 +456,7 @@ private fun FocusActivityEffect(
     LaunchedEffect(focusActivityId, state) {
         if (focusActivityId == null || focusActivityId <= 0) return@LaunchedEffect
         if (focusedActivity.value) return@LaunchedEffect
-        when (val step = focusStep(focusActivityId, state, calendar, focusPagesLoaded.intValue)) {
+        when (val step = focusStep(focusActivityId, state, calendar, hasWrapUpCard, focusPagesLoaded.intValue)) {
             is FocusStep.Scroll -> {
                 listState.animateScrollToItem(step.beforeCards + step.index)
                 focusedActivity.value = true

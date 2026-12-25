@@ -1347,6 +1347,9 @@ internal fun String?.isMainChromeRoute(): Boolean =
  this == AppRoutes.SEARCH ||
  this == AppRoutes.TIER_LIST ||
  this == ProfileRoutes.OWN_ROUTE ||
+ // The profile's Wrap-Up child is reached from the Activity tab and would
+ // otherwise be pulled back to Dashboard by an auth emission that lands on it.
+ this == WrapUpRoutes.ROUTE ||
  this == AppRoutes.SETTINGS ||
  // The signed-in surfaces reached from the bar's pages. They were missing
  // from the set, so an auth emission arriving while a notification or the

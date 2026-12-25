@@ -4,6 +4,7 @@ import com.anisequel.ui.navigation.AppRoutes
 import com.anisequel.ui.navigation.MainTab
 import com.anisequel.ui.navigation.ProfileRoutes
 import com.anisequel.ui.navigation.StudioRoutes
+import com.anisequel.ui.navigation.WrapUpRoutes
 import com.anisequel.ui.navigation.enabledMainTabs
 import com.anisequel.ui.navigation.mainTabDestinations
 import com.anisequel.ui.navigation.mainTabForRoute
@@ -75,7 +76,8 @@ class MainTabsTest {
             // The route the profile is *navigated* with, as opposed to the pattern
             // `currentDestination.route` reports. Reaching this string from the
             // mapper would mean matching on a literal that never appears.
-            ProfileRoutes.OWN_DEFAULT
+            ProfileRoutes.OWN_DEFAULT,
+            WrapUpRoutes.ROUTE
         )
 
         pushed.forEach { route ->
