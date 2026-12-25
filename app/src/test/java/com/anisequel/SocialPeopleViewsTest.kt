@@ -19,7 +19,7 @@ import org.junit.Test
  * The Social tab's views and relationship badges.
  *
  * Followers and following are fetched independently, so a person can be in one
- * list, the other, or both. Those three cases are what the Mutuals and One-way
+ * list, the other, or both. Those three cases are what the Mutuals and One-sided
  * viewpoints and the badge labels answer; splitting them out of the composable
  * is what lets these assertions run in a plain JVM test instead of by reading
  * the grid.
@@ -48,7 +48,7 @@ class SocialPeopleViewsTest {
             "Not following back",
             socialRelationshipLabel(SocialRelationship.NOT_FOLLOWING_BACK)
         )
-        assertEquals("One-way", socialRelationshipShortLabel(SocialRelationship.NOT_FOLLOWING_BACK))
+        assertEquals("One-sided", socialRelationshipShortLabel(SocialRelationship.NOT_FOLLOWING_BACK))
         assertEquals("Mutual", socialRelationshipShortLabel(SocialRelationship.MUTUAL))
     }
 
@@ -80,7 +80,7 @@ class SocialPeopleViewsTest {
     }
 
     @Test
-    fun `the one-way filter is the complement of mutuals`() {
+    fun `the one-sided filter is the complement of mutuals`() {
         val people = listOf(alice, bob, carol)
 
         assertEquals(
@@ -89,7 +89,7 @@ class SocialPeopleViewsTest {
                 people = people,
                 followerIds = setOf(alice.id, bob.id),
                 followingIds = setOf(bob.id, carol.id),
-                filter = SocialPeopleFilter.ONE_WAY
+                filter = SocialPeopleFilter.ONE_SIDED
             )
         )
     }

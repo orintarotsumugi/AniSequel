@@ -3,11 +3,12 @@ package com.anisequel.ui.screens.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -205,28 +205,29 @@ internal fun SocialSelector(
 }
 
 /**
- * The second viewpoint row: everyone, mutuals, or one-way follows.
+ * The second viewpoint row: everyone, mutuals, or one-sided follows.
  *
  * Followers and following are fetched as two lists, and the interesting people
- * are the overlap or its complement. The row scrolls horizontally rather than
- * wrapping or ellipsizing the labels: on a narrow phone three count-bearing
- * chips do not fit, and a clipped "One-w..." chip is worse than a swipe.
+ * are the overlap or its complement. The three count-bearing chips sit centered
+ * in one wrapping row: a horizontally scrolling row hid the third chip off the
+ * right edge on a narrow phone, and a left-aligned row left the controls looking
+ * detached from the centered list selector above them. Wrapping keeps all three
+ * visible while still reading as one centered group at every width.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SocialFilterRow(
     selected: SocialPeopleFilter,
     everyoneCount: Int?,
     mutualCount: Int?,
-    oneWayCount: Int?,
+    oneSidedCount: Int?,
     onSelect: (SocialPeopleFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         SocialFilterChip(
             label = socialCountLabel("Everyone", everyoneCount),
@@ -243,11 +244,11 @@ internal fun SocialFilterRow(
             onClickLabel = "Show mutual follows"
         )
         SocialFilterChip(
-            label = socialCountLabel("One-way", oneWayCount),
-            selected = selected == SocialPeopleFilter.ONE_WAY,
-            onClick = { onSelect(SocialPeopleFilter.ONE_WAY) },
-            tag = "social_filter_one_way",
-            onClickLabel = "Show one-way follows"
+            label = socialCountLabel("One-sided", oneSidedCount),
+            selected = selected == SocialPeopleFilter.ONE_SIDED,
+            onClick = { onSelect(SocialPeopleFilter.ONE_SIDED) },
+            tag = "social_filter_one_sided",
+            onClickLabel = "Show one-sided follows"
         )
     }
 }
