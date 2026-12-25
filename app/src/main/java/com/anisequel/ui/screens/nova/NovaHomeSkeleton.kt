@@ -161,13 +161,13 @@ private fun HomeGreetingSkeleton(phase: State<Float>, maxWidth: Dp) {
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.58f), 34.dp, RoundedCornerShape(8.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.58f), 34.dp, RoundedCornerShape(ExpressiveShapes.SmallCorner))
         Spacer(Modifier.height(4.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.44f), 30.dp, RoundedCornerShape(8.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.44f), 30.dp, RoundedCornerShape(ExpressiveShapes.SmallCorner))
         Spacer(Modifier.height(8.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 16.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
         Spacer(Modifier.height(6.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.62f), 16.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.62f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
     }
 }
 
@@ -204,23 +204,23 @@ private fun HomeShortcutsSkeleton(phase: State<Float>, maxWidth: Dp) {
                                     phase,
                                     Modifier.size(12.dp),
                                     12.dp,
-                                    RoundedCornerShape(50)
+                                    ExpressiveShapes.full
                                 )
                                 Spacer(Modifier.width(5.dp))
-                                SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(5.dp))
+                                SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                                 Spacer(Modifier.width(2.dp))
                                 SkeletonBar(
                                     phase,
                                     Modifier.size(12.dp),
                                     12.dp,
-                                    RoundedCornerShape(50)
+                                    ExpressiveShapes.full
                                 )
                             }
                             SkeletonBar(
                                 phase,
                                 Modifier.fillMaxWidth(0.66f),
                                 16.dp,
-                                RoundedCornerShape(6.dp)
+                                RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                             )
                         }
                         ShimmerBox(
@@ -256,19 +256,19 @@ private fun HomeShortcutsSkeleton(phase: State<Float>, maxWidth: Dp) {
                             phase,
                             Modifier.size(14.dp),
                             14.dp,
-                            RoundedCornerShape(50)
+                            ExpressiveShapes.full
                         )
                         Spacer(Modifier.width(7.dp))
-                        SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(5.dp))
+                        SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                         Spacer(Modifier.width(4.dp))
                         SkeletonBar(
                             phase,
                             Modifier.size(12.dp),
                             12.dp,
-                            RoundedCornerShape(50)
+                            ExpressiveShapes.full
                         )
                     }
-                    SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(6.dp))
+                    SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 }
                 ShimmerBox(
                     modifier = Modifier
@@ -313,7 +313,7 @@ private fun ContinueCardSkeleton(phase: State<Float>) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.70f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
         ) {
             ShimmerBox(
                 modifier = Modifier.fillMaxSize(),
@@ -330,19 +330,19 @@ private fun ContinueCardSkeleton(phase: State<Float>) {
             )
         }
         Spacer(Modifier.height(7.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 14.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 14.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
         Spacer(Modifier.height(8.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 14.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 14.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
         Spacer(Modifier.height(12.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(), 4.dp, RoundedCornerShape(50))
+        SkeletonBar(phase, Modifier.fillMaxWidth(), 4.dp, ExpressiveShapes.full)
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(5.dp))
+            SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
             Spacer(Modifier.width(4.dp))
-            SkeletonBar(phase, Modifier.width(30.dp), 10.dp, RoundedCornerShape(5.dp))
+            SkeletonBar(phase, Modifier.width(30.dp), 10.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
         }
     }
 }
@@ -367,7 +367,7 @@ private fun HomeArrivingSkeleton(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkeletonBar(phase, Modifier.width(148.dp), 16.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.width(148.dp), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.width(8.dp))
                 SkeletonBar(
                     phase,
@@ -377,7 +377,7 @@ private fun HomeArrivingSkeleton(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkeletonBar(phase, Modifier.width(86.dp), 12.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.width(86.dp), 12.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.width(4.dp))
                 ShimmerBox(
                     modifier = Modifier.size(24.dp),
@@ -424,7 +424,7 @@ private fun ArrivingCardSkeleton(phase: State<Float>) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.70f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
         ) {
             ShimmerBox(
                 modifier = Modifier.fillMaxSize(),
@@ -449,11 +449,11 @@ private fun ArrivingCardSkeleton(phase: State<Float>) {
             )
         }
         Spacer(Modifier.height(7.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 16.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.92f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
         Spacer(Modifier.height(8.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 16.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.72f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
         Spacer(Modifier.height(4.dp))
-        SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 12.dp, RoundedCornerShape(5.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 12.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
         Spacer(Modifier.height(4.dp))
     }
 }
@@ -464,7 +464,7 @@ private fun CompactArrivingRowSkeleton(phase: State<Float>, titleFraction: Float
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
     ) {
         Row(
             modifier = Modifier
@@ -474,7 +474,7 @@ private fun CompactArrivingRowSkeleton(phase: State<Float>, titleFraction: Float
         ) {
             ShimmerBox(
                 modifier = Modifier.size(40.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
                 phase = phase
             )
             Spacer(Modifier.width(12.dp))
@@ -483,7 +483,7 @@ private fun CompactArrivingRowSkeleton(phase: State<Float>, titleFraction: Float
                     phase,
                     Modifier.fillMaxWidth(titleFraction),
                     14.dp,
-                    RoundedCornerShape(6.dp)
+                    RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(
@@ -500,7 +500,7 @@ private fun CompactArrivingRowSkeleton(phase: State<Float>, titleFraction: Float
                         phase,
                         Modifier.weight(1f),
                         10.dp,
-                        RoundedCornerShape(5.dp)
+                        RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                     )
                 }
             }
@@ -525,7 +525,7 @@ private fun SkeletonSectionHeading(
             .height(24.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SkeletonBar(phase, Modifier.width(titleWidth), 16.dp, RoundedCornerShape(6.dp))
+        SkeletonBar(phase, Modifier.width(titleWidth), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
         Spacer(Modifier.width(8.dp))
         SkeletonBar(
             phase,
@@ -608,12 +608,12 @@ private fun HomeRecommendationsSkeleton(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(4.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.58f), 11.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.58f), 11.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
             }
             Spacer(Modifier.width(8.dp))
-            SkeletonBar(phase, Modifier.width(72.dp), 14.dp, RoundedCornerShape(6.dp))
+            SkeletonBar(phase, Modifier.width(72.dp), 14.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
             Spacer(Modifier.width(12.dp))
             ShimmerBox(
                 modifier = Modifier.size(48.dp),

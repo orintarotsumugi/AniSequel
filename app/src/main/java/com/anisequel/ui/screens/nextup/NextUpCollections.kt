@@ -258,7 +258,7 @@ private fun CollectionRow(
             .fillMaxWidth()
             .testTag("next_up_collection_row")
             .clickable(onClickLabel = "Open details", onClick = onOpen),
-        shape = RoundedCornerShape(24.dp)
+        shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)
     ) {
         Row(
             modifier = Modifier
@@ -272,7 +272,7 @@ private fun CollectionRow(
                 modifier = Modifier
                     .width(62.dp)
                     .height(90.dp),
-                corner = 14.dp
+                corner = ExpressiveShapes.MediumCorner
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(

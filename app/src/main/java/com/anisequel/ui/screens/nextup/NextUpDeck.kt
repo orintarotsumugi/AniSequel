@@ -63,6 +63,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 @Composable
 fun NextUpDeck(
@@ -336,11 +337,11 @@ private fun StackLayer(media: DiscoveryMedia, depth: Int) {
         // used to be full DiscoveryCards with a no-op click each: that composed
         // titles, synopses and two extra click targets underneath the real card,
         // so a screen reader could focus a card that could not be tapped.
-        NovaSurface(shape = RoundedCornerShape(30.dp)) {
+        NovaSurface(shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeIncreasedCorner)) {
             NextUpCover(
                 media = media,
                 modifier = Modifier.fillMaxSize(),
-                corner = 0.dp
+                corner = ExpressiveShapes.NoneCorner
             )
         }
     }
@@ -510,7 +511,7 @@ private fun SwipeStamp(
                 fontWeight = FontWeight.ExtraBold,
                 color = contentColor,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                     .background(color.copy(alpha = 0.94f))
                     .padding(horizontal = 13.dp, vertical = 8.dp)
             )

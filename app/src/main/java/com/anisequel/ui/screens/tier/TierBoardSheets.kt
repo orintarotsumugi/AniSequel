@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +45,7 @@ import com.anisequel.domain.tier.TierPosterFit
 import com.anisequel.domain.tier.TierTileCorners
 import com.anisequel.domain.tier.TierTitleLength
 import com.anisequel.domain.tier.TierTitlePosition
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.components.rememberFullHeightSheetState
@@ -364,7 +364,7 @@ internal fun TierColorDialog(
                 TierColorPalette.chunked(4).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         row.forEach { color ->
-                            val shape = RoundedCornerShape(percent = 50)
+                            val shape = ExpressiveShapes.full
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)

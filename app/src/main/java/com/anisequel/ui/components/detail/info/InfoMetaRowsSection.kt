@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -406,7 +405,7 @@ private fun Chips(values: List<String>, border: BorderStroke) {
     ) {
         values.forEach { value ->
             Surface(
-                shape = RoundedCornerShape(percent = 50),
+                shape = ExpressiveShapes.full,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = border
             ) {

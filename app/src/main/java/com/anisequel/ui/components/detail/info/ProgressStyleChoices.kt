@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.ui.ProgressBarStyle
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The three bar styles, expanded inside the progress card rather than over it.
@@ -46,7 +47,7 @@ internal fun ProgressStyleChoices(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.58f),
         border = BorderStroke(
             1.dp,
@@ -72,7 +73,7 @@ internal fun ProgressStyleChoices(
                     val active = style == selected
                     Surface(
                         onClick = { onSelect(style) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
                         color = if (active) {
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f)
                         } else {

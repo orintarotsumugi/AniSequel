@@ -48,6 +48,7 @@ import com.anisequel.ui.screens.settings.motionDescription
 import com.anisequel.ui.theme.rememberDeviceDensityDpi
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /** The wizard's choices, bundled so one page can receive all of them in one value. */
 internal data class SetupDraft(
@@ -481,7 +482,7 @@ private fun OnboardingPerk(icon: ImageVector, title: String, detail: String) {
         Box(
             modifier = Modifier
                 .size(38.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                 .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center
         ) {

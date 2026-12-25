@@ -9,18 +9,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +29,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,13 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anisequel.data.repository.OnboardingPreferences
 import com.anisequel.domain.usecase.ActivityWrapUp
 import com.anisequel.domain.usecase.WrapUpPeriodType
 import com.anisequel.domain.usecase.WrapUpSelection
-import com.anisequel.domain.usecase.archetype
-import com.anisequel.domain.usecase.mediaBalance
-import com.anisequel.domain.usecase.milestones
-import com.anisequel.domain.usecase.unlockedMilestoneCount
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveEmptyOrb
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
@@ -61,6 +55,9 @@ import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import com.anisequel.ui.viewmodel.UserOverviewUiState
 import com.anisequel.ui.viewmodel.UserOverviewViewModel
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * The Wrap-Up page: a monthly, yearly and all-time recap of the activity
@@ -80,7 +77,9 @@ import java.util.Locale
  * [viewModel] is the same overview ViewModel the profile uses, built with
  * isOwnProfile = false so a stranger's profile opened here does not start the
  * expensive full-list download. The activity history and the lifetime
- * distributions are both in the profile answer itself.
+ * distributions are both in the profile answer itself. Both the anime and manga
+ * lists are requested here; the manga half is skipped in the demo because the
+ * demo fixture has no manga list and asking for one only reports an error.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,106 +91,31 @@ fun ActivityWrapUpScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isLoadingManga by viewModel.isLoadingManga.collectAsStateWithLifecycle()
+    val mangaError by viewModel.mangaError.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val onboardingPreferences = remember(context.applicationContext) {
+        OnboardingPreferences(context.applicationContext)
+    }
+    val tourCompleted: Boolean? by remember(onboardingPreferences) {
+        onboardingPreferences.wrapUpTourCompleted.map<Boolean, Boolean?> { it }
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val scope = rememberCoroutineScope()
+
+    val success = state as? UserOverviewUiState.Success
     val title = when (val current = state) {
         is UserOverviewUiState.Success -> "${current.username} Wrap-Up"
         else -> titleHint?.takeIf { it.isNotBlank() }?.let { "$it Wrap-Up" } ?: "Wrap-Up"
     }
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("activity_wrapup_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = title,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier
-                            .testTag("wrapup_back_button")
-                            .bouncyPress(pressedScale = 0.9f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        }
-    ) { padding ->
-        when (val current = state) {
-            is UserOverviewUiState.Loading -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                ExpressiveLoadingIndicator()
-            }
-
-            is UserOverviewUiState.Error -> ProfileErrorView(
-                message = current.message,
-                kind = current.kind,
-                canRetry = current.canRetry,
-                isAuthError = current.isAuthError,
-                onRetry = { viewModel.load() },
-                onSignInAgain = onSignInAgain,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            )
-
-            is UserOverviewUiState.Success -> {
-                // The per-title cards need the anime list, which a borrowed
-                // profile does not download with the overview. Ask once the
-                // profile has answered; the ViewModel guards repeats and already
-                // has the list on the viewer's own profile and the demo.
-                LaunchedEffect(current.userId) {
-                    viewModel.loadAnimeLibrary()
-                }
-                WrapUpContent(
-                    profileKey = current.userId,
-                    wrapUp = current.activityWrapUp,
-                    username = current.username,
-                    isLibraryLoading = current.isLibraryLoading,
-                    libraryError = current.libraryError,
-                    isDemoMode = current.isDemoMode,
-                    onRetryLibrary = { viewModel.loadAnimeLibrary(forceRefresh = true) },
-                    modifier = Modifier.padding(padding)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun WrapUpContent(
-    profileKey: Int,
-    wrapUp: ActivityWrapUp,
-    username: String?,
-    isLibraryLoading: Boolean,
-    libraryError: String?,
-    isDemoMode: Boolean,
-    onRetryLibrary: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+    val profileKey = success?.userId ?: 0
+    val wrapUp = success?.activityWrapUp ?: ActivityWrapUp.Empty
     val default = wrapUp.defaultSelection
+
     // Keyed on the profile, never on defaultSelection. Keying on the default
     // reset every field whenever the anime list arrived and moved the default,
-    // clobbering a period the reader had already picked while it loaded. A
-    // LaunchedEffect below adopts a new default only until the first pick.
+    // clobbering a period the reader had already picked while it loaded. The
+    // effect below adopts a new default only until the first pick.
     var selectedType by rememberSaveable(profileKey) { mutableStateOf(default.type) }
     var selectedYear by rememberSaveable(profileKey) { mutableIntStateOf(default.year ?: -1) }
     var selectedMonth by rememberSaveable(profileKey) { mutableIntStateOf(default.month ?: -1) }
@@ -202,6 +126,9 @@ private fun WrapUpContent(
     var lastMonth by rememberSaveable(profileKey) { mutableIntStateOf(default.month ?: -1) }
     var lastYear by rememberSaveable(profileKey) { mutableIntStateOf(default.year ?: -1) }
     var hasUserSelection by rememberSaveable(profileKey) { mutableStateOf(false) }
+    var exportOpen by rememberSaveable(profileKey) { mutableStateOf(false) }
+    var tourOpen by rememberSaveable(profileKey) { mutableStateOf(false) }
+    var tourAutoShown by rememberSaveable(profileKey) { mutableStateOf(false) }
 
     fun adoptDefaultSelection(next: WrapUpSelection) {
         selectedType = next.type
@@ -241,17 +168,237 @@ private fun WrapUpContent(
         }
     }
 
+    val hasActivity = success?.activityWrapUp?.hasActivity == true
+    LaunchedEffect(profileKey, tourCompleted, hasActivity) {
+        if (!tourAutoShown && shouldAutoShowWrapUpTour(tourCompleted, hasActivity)) {
+            tourAutoShown = true
+            tourOpen = true
+        }
+    }
+
+    fun closeTour() {
+        tourOpen = false
+        scope.launch {
+            try {
+                onboardingPreferences.setWrapUpTourCompleted(true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The tour is already closed; failing to save only means it can
+                // offer itself again on the next open.
+            }
+        }
+    }
+
+    val selection = WrapUpSelection(
+        type = selectedType,
+        year = selectedYear.takeIf { it > 0 },
+        month = selectedMonth.takeIf { it > 0 }
+    )
+    val showLibraryLoading = success != null && success.isLibraryLoading && !success.isDemoMode
+    val showMangaLibraryLoading = success != null && isLoadingManga && !success.isDemoMode
+    val canExport = success != null &&
+        success.activityWrapUp.hasActivity &&
+        !showLibraryLoading &&
+        !showMangaLibraryLoading
+
+    Scaffold(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("activity_wrapup_screen"),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = title,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier
+                            .testTag("wrapup_back_button")
+                            .bouncyPress(pressedScale = 0.9f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                },
+                actions = {
+                    if (success != null) {
+                        IconButton(
+                            onClick = { tourOpen = true },
+                            modifier = Modifier
+                                .testTag("wrapup_tour_button")
+                                .bouncyPress(pressedScale = 0.9f)
+                        ) {
+                            Icon(
+                                imageVector = AppVectorIcons.Info,
+                                contentDescription = "Wrap-Up tour"
+                            )
+                        }
+                        IconButton(
+                            onClick = { exportOpen = true },
+                            enabled = canExport,
+                            modifier = Modifier
+                                .testTag("wrapup_export_button")
+                                .bouncyPress(pressedScale = 0.9f)
+                        ) {
+                            Icon(
+                                imageVector = AppVectorIcons.Export,
+                                contentDescription = "Export image"
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        }
+    ) { padding ->
+        when (val current = state) {
+            is UserOverviewUiState.Loading -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                ExpressiveLoadingIndicator()
+            }
+
+            is UserOverviewUiState.Error -> ProfileErrorView(
+                message = current.message,
+                kind = current.kind,
+                canRetry = current.canRetry,
+                isAuthError = current.isAuthError,
+                onRetry = { viewModel.load() },
+                onSignInAgain = onSignInAgain,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            )
+
+            is UserOverviewUiState.Success -> {
+                // The per-title cards need both lists, which a borrowed profile
+                // does not download with the overview. Ask once the profile has
+                // answered; the ViewModel guards repeats and already has the
+                // anime list on the viewer's own profile and the demo. The demo
+                // has no manga list to read, so asking for one is skipped.
+                LaunchedEffect(current.userId, current.isDemoMode) {
+                    viewModel.loadAnimeLibrary()
+                    if (!current.isDemoMode) {
+                        viewModel.loadMangaLibrary()
+                    }
+                }
+                WrapUpContent(
+                    wrapUp = current.activityWrapUp,
+                    selection = selection,
+                    isLibraryLoading = current.isLibraryLoading,
+                    libraryError = current.libraryError,
+                    isMangaLibraryLoading = isLoadingManga,
+                    mangaError = mangaError,
+                    isDemoMode = current.isDemoMode,
+                    onRetryLibrary = { viewModel.loadAnimeLibrary(forceRefresh = true) },
+                    onRetryManga = { viewModel.loadMangaLibrary(forceRefresh = true) },
+                    onSelectType = { type ->
+                        nextWrapUpSelection(
+                            type = type,
+                            wrapUp = current.activityWrapUp,
+                            default = current.activityWrapUp.defaultSelection,
+                            lastMonthYear = lastMonthYear,
+                            lastMonth = lastMonth,
+                            lastYear = lastYear
+                        )?.let(::applySelection)
+                    },
+                    onSelectSelection = ::applySelection,
+                    modifier = Modifier.padding(padding)
+                )
+            }
+        }
+    }
+
+    if (exportOpen && success != null && success.activityWrapUp.hasActivity) {
+        val shareCard = buildWrapUpShareCard(success.activityWrapUp, selection, success.username)
+        WrapUpExportSheet(
+            card = shareCard,
+            baseName = wrapUpExportBaseName(shareCard),
+            onDismiss = { exportOpen = false },
+            onResult = { message ->
+                Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    if (tourOpen && success != null) {
+        WrapUpOnboardingDialog(
+            wrapUp = success.activityWrapUp,
+            selection = selection,
+            username = success.username,
+            onDismiss = ::closeTour,
+            onFinished = ::closeTour
+        )
+    }
+}
+
+/**
+ * Whether the Wrap-Up walk should open by itself.
+ *
+ * [tourCompleted] stays null until the stored flag has been read, so the tour
+ * does not flash open before the preference says it was already seen.
+ */
+internal fun shouldAutoShowWrapUpTour(
+    tourCompleted: Boolean?,
+    hasActivity: Boolean
+): Boolean = tourCompleted == false && hasActivity
+
+@Composable
+private fun WrapUpContent(
+    wrapUp: ActivityWrapUp,
+    selection: WrapUpSelection,
+    isLibraryLoading: Boolean,
+    libraryError: String?,
+    isMangaLibraryLoading: Boolean,
+    mangaError: String?,
+    isDemoMode: Boolean,
+    onRetryLibrary: () -> Unit,
+    onRetryManga: () -> Unit,
+    onSelectType: (WrapUpPeriodType) -> Unit,
+    onSelectSelection: (WrapUpSelection) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val showLibraryLoading = isLibraryLoading && !isDemoMode
+    val libraryProblem = libraryError.takeIf { !isDemoMode }
+    val showMangaLibraryLoading = isMangaLibraryLoading && !isDemoMode
+    val mangaProblem = mangaError.takeIf { !isDemoMode }
+
     when {
-        !wrapUp.hasActivity && isLibraryLoading && !isDemoMode -> {
+        !wrapUp.hasActivity && (showLibraryLoading || showMangaLibraryLoading) -> {
             WrapUpLoading(modifier = modifier)
             return
         }
 
-        !wrapUp.hasActivity && libraryError != null && !isDemoMode -> {
+        !wrapUp.hasActivity && libraryProblem != null -> {
             WrapUpLibraryError(
-                libraryError = libraryError,
+                libraryError = libraryProblem,
                 onRetryLibrary = onRetryLibrary,
                 modifier = modifier
+            )
+            return
+        }
+
+        !wrapUp.hasActivity && mangaProblem != null -> {
+            WrapUpLibraryError(
+                libraryError = mangaProblem,
+                onRetryLibrary = onRetryManga,
+                modifier = modifier,
+                isManga = true
             )
             return
         }
@@ -262,24 +409,18 @@ private fun WrapUpContent(
         }
     }
 
-    val selection = WrapUpSelection(
-        type = selectedType,
-        year = selectedYear.takeIf { it > 0 },
-        month = selectedMonth.takeIf { it > 0 }
-    )
     WrapUpList(
         wrapUp = wrapUp,
-        username = username,
         selection = selection,
         isLibraryLoading = isLibraryLoading,
         libraryError = libraryError,
+        isMangaLibraryLoading = isMangaLibraryLoading,
+        mangaError = mangaError,
         isDemoMode = isDemoMode,
         onRetryLibrary = onRetryLibrary,
-        onSelectType = { type ->
-            nextWrapUpSelection(type, wrapUp, default, lastMonthYear, lastMonth, lastYear)
-                ?.let(::applySelection)
-        },
-        onSelectSelection = ::applySelection,
+        onRetryManga = onRetryManga,
+        onSelectType = onSelectType,
+        onSelectSelection = onSelectSelection,
         modifier = modifier
     )
 }
@@ -319,133 +460,108 @@ private fun nextWrapUpSelection(
 @Composable
 private fun WrapUpList(
     wrapUp: ActivityWrapUp,
-    username: String?,
     selection: WrapUpSelection,
     isLibraryLoading: Boolean,
     libraryError: String?,
+    isMangaLibraryLoading: Boolean,
+    mangaError: String?,
     isDemoMode: Boolean,
     onRetryLibrary: () -> Unit,
+    onRetryManga: () -> Unit,
     onSelectType: (WrapUpPeriodType) -> Unit,
     onSelectSelection: (WrapUpSelection) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    var exportOpen by rememberSaveable { mutableStateOf(false) }
     val showLibraryLoading = isLibraryLoading && !isDemoMode
-    Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("activity_wrapup_list"),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (wrapUp.months.isNotEmpty() || wrapUp.years.isNotEmpty()) {
-                item(key = "wrapup_mode") {
-                    WrapUpModeBar(
-                        selectedType = selection.type,
-                        hasMonths = wrapUp.months.isNotEmpty(),
-                        hasYears = wrapUp.years.isNotEmpty(),
-                        onSelect = onSelectType
-                    )
-                }
+    val libraryProblem = libraryError.takeIf { !isDemoMode }
+    val showMangaLibraryLoading = isMangaLibraryLoading && !isDemoMode
+    val mangaProblem = mangaError.takeIf { !isDemoMode }
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("activity_wrapup_list"),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (wrapUp.months.isNotEmpty() || wrapUp.years.isNotEmpty()) {
+            item(key = "wrapup_mode") {
+                WrapUpModeBar(
+                    selectedType = selection.type,
+                    hasMonths = wrapUp.months.isNotEmpty(),
+                    hasYears = wrapUp.years.isNotEmpty(),
+                    onSelect = onSelectType
+                )
             }
+        }
 
-            if (selection.type != WrapUpPeriodType.ALL_TIME) {
-                item(key = "wrapup_periods_${selection.type}") {
-                    WrapUpPeriodChips(
-                        wrapUp = wrapUp,
-                        selection = selection,
-                        onSelect = onSelectSelection
-                    )
-                }
+        if (selection.type != WrapUpPeriodType.ALL_TIME) {
+            item(key = "wrapup_periods_${selection.type}") {
+                WrapUpPeriodChips(
+                    wrapUp = wrapUp,
+                    selection = selection,
+                    onSelect = onSelectSelection
+                )
             }
+        }
 
-            item(key = "wrapup_export") {
-                Row(
+        if (showLibraryLoading || libraryProblem != null) {
+            item(key = "wrapup_library_note") {
+                WrapUpLibraryStatusNote(
+                    busy = libraryProblem == null,
+                    message = wrapUpLibraryNoteMessage(libraryProblem),
+                    onRetry = onRetryLibrary
+                )
+            }
+        }
+
+        if (showMangaLibraryLoading || mangaProblem != null) {
+            item(key = "wrapup_manga_library_note") {
+                WrapUpLibraryStatusNote(
+                    busy = mangaProblem == null,
+                    message = wrapUpMangaLibraryNoteMessage(mangaProblem),
+                    onRetry = onRetryManga
+                )
+            }
+        }
+
+        item(key = "wrapup_recap") {
+            // Key on the selection, not the recap object: when the anime
+            // list arrives the recap changes without the reader changing
+            // period, and re-running the crossfade blanked the whole block
+            // mid-scroll. Period changes still animate.
+            AnimatedContent(
+                targetState = selection,
+                transitionSpec = {
+                    fadeIn(animationSpec = ExpressiveMotion.FastEffects) togetherWith
+                        fadeOut(animationSpec = ExpressiveMotion.FastEffects) using null
+                },
+                label = "wrapup_recap"
+            ) { shownSelection ->
+                val current = wrapUp.recap(shownSelection)
+                Column(
                     modifier = Modifier
                         .widthIn(max = ProfileMaxContentWidth)
                         .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    FilledTonalButton(
-                        onClick = { exportOpen = true },
-                        // Exporting while the list is still arriving wrote a card
-                        // claiming "0 completed" with no titles. Wait for it.
-                        enabled = !showLibraryLoading,
-                        shape = com.anisequel.ui.components.expressive.ExpressiveShapes.pill,
-                        modifier = Modifier.testTag("wrapup_export_button")
-                    ) {
-                        Icon(
-                            imageVector = AppVectorIcons.Export,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Export image")
-                    }
+                    WrapUpHeroCard(recap = current)
+                    WrapUpFactsGrid(facts = current.facts)
+                    WrapUpCompletedCard(recap = current)
+                    WrapUpMangaCompletedCard(recap = current)
+                    WrapUpWeekdayCard(recap = current)
+                    WrapUpTimelineCard(recap = current)
                 }
             }
-
-            if (showLibraryLoading || libraryError != null) {
-                item(key = "wrapup_library_note") {
-                    WrapUpLibraryStatusNote(
-                        busy = libraryError == null,
-                        message = wrapUpLibraryNoteMessage(libraryError),
-                        onRetry = onRetryLibrary
-                    )
-                }
-            }
-
-            item(key = "wrapup_recap") {
-                // Key on the selection, not the recap object: when the anime
-                // list arrives the recap changes without the reader changing
-                // period, and re-running the crossfade blanked the whole block
-                // mid-scroll. Period changes still animate.
-                AnimatedContent(
-                    targetState = selection,
-                    transitionSpec = {
-                        fadeIn(animationSpec = ExpressiveMotion.FastEffects) togetherWith
-                            fadeOut(animationSpec = ExpressiveMotion.FastEffects) using null
-                    },
-                    label = "wrapup_recap"
-                ) { shownSelection ->
-                    val current = wrapUp.recap(shownSelection)
-                    Column(
-                        modifier = Modifier
-                            .widthIn(max = ProfileMaxContentWidth)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        WrapUpHeroCard(recap = current)
-                        WrapUpFactsGrid(facts = current.facts)
-                        WrapUpCompletedCard(recap = current)
-                        WrapUpWeekdayCard(recap = current)
-                        WrapUpTimelineCard(recap = current)
-                    }
-                }
-            }
-
-            item(key = "wrapup_archetype") {
-                WrapUpArchetypeCard(archetype = wrapUp.archetype)
-            }
-
-            wrapUpInsightItems(wrapUp)
-            wrapUpLibraryItems(wrapUp)
-            wrapUpClosingItems(wrapUp)
         }
-        if (exportOpen) {
-            val shareCard = buildWrapUpShareCard(wrapUp, selection, username)
-            WrapUpExportSheet(
-                card = shareCard,
-                baseName = wrapUpExportBaseName(shareCard),
-                onDismiss = { exportOpen = false },
-                onResult = { message ->
-                    Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
-                }
-            )
+
+        item(key = "wrapup_archetype") {
+            WrapUpArchetypeCard(archetype = wrapUp.archetype)
         }
+
+        wrapUpInsightItems(wrapUp)
+        wrapUpLibraryItems(wrapUp)
+        wrapUpClosingItems(wrapUp)
     }
 }
 
@@ -488,6 +604,12 @@ private fun LazyListScope.wrapUpLibraryItems(wrapUp: ActivityWrapUp) {
         }
     }
 
+    if (wrapUp.mangaLibrary.mostWatched.isNotEmpty()) {
+        item(key = "wrapup_most_read_manga") {
+            WrapUpMostReadMangaCard(library = wrapUp.mangaLibrary)
+        }
+    }
+
     if (wrapUp.lifetime.topGenres.isNotEmpty()) {
         item(key = "wrapup_genres") {
             WrapUpGenresCard(lifetime = wrapUp.lifetime)
@@ -497,6 +619,16 @@ private fun LazyListScope.wrapUpLibraryItems(wrapUp: ActivityWrapUp) {
     if (wrapUp.library.topFormats.isNotEmpty()) {
         item(key = "wrapup_formats") {
             WrapUpFormatsCard(library = wrapUp.library)
+        }
+    }
+
+    if (wrapUp.mangaLibrary.topFormats.isNotEmpty()) {
+        item(key = "wrapup_manga_formats") {
+            WrapUpFormatsCard(
+                library = wrapUp.mangaLibrary,
+                title = "Top manga formats",
+                accentSlot = 2
+            )
         }
     }
 
@@ -514,9 +646,30 @@ private fun LazyListScope.wrapUpClosingItems(wrapUp: ActivityWrapUp) {
         }
     }
 
+    if (wrapUp.mangaLibrary.averageScore != null || wrapUp.mangaLibrary.topRated.isNotEmpty()) {
+        item(key = "wrapup_manga_scores") {
+            WrapUpScoreCard(
+                library = wrapUp.mangaLibrary,
+                title = "Manga score snapshot",
+                averageLabel = "average manga score",
+                accentSlot = 5
+            )
+        }
+    }
+
     if (wrapUp.library.scoreBands.isNotEmpty()) {
         item(key = "wrapup_score_bands") {
             WrapUpScoreDistributionCard(library = wrapUp.library)
+        }
+    }
+
+    if (wrapUp.mangaLibrary.scoreBands.isNotEmpty()) {
+        item(key = "wrapup_manga_score_bands") {
+            WrapUpScoreDistributionCard(
+                library = wrapUp.mangaLibrary,
+                title = "Manga score distribution",
+                accentSlot = 5
+            )
         }
     }
 
@@ -561,6 +714,18 @@ private fun wrapUpLibraryNoteMessage(libraryError: String?): String {
     }
 }
 
+private fun wrapUpMangaLibraryNoteMessage(mangaError: String?): String {
+    if (mangaError == null) {
+        return "Loading this manga list - most read, chapters and completed manga are on their way."
+    }
+    val reason = mangaError.trim().trimEnd('.')
+    return if (reason.isNotEmpty()) {
+        "Couldn't load this manga list - $reason. Anime highlights are still complete."
+    } else {
+        "Couldn't load this manga list. Anime highlights are still complete."
+    }
+}
+
 @Composable
 private fun WrapUpLoading(modifier: Modifier = Modifier) {
     Box(
@@ -575,9 +740,16 @@ private fun WrapUpLoading(modifier: Modifier = Modifier) {
 private fun WrapUpLibraryError(
     libraryError: String,
     onRetryLibrary: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isManga: Boolean = false
 ) {
     val reason = libraryError.trim().trimEnd('.')
+    val heading = if (isManga) "Couldn't load this manga list" else "Couldn't load this anime list"
+    val needs = if (isManga) {
+        "Wrap-Up needs the manga list for completed manga, scores and most read."
+    } else {
+        "Wrap-Up needs the list for completed titles, scores and most watched."
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -587,18 +759,14 @@ private fun WrapUpLibraryError(
     ) {
         ExpressiveEmptyOrb(icon = AppVectorIcons.Warning)
         Text(
-            text = "Couldn't load this anime list",
+            text = heading,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 16.dp),
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = if (reason.isNotEmpty()) {
-                "$reason. Wrap-Up needs the list for completed titles, scores and most watched."
-            } else {
-                "Wrap-Up needs the list for completed titles, scores and most watched."
-            },
+            text = if (reason.isNotEmpty()) "$reason. $needs" else needs,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 6.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant

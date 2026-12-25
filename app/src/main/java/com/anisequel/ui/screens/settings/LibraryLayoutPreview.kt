@@ -36,6 +36,7 @@ import com.anisequel.ui.components.cards.LocalCardDesign
 import com.anisequel.ui.components.cards.cardCoverAspect
 import com.anisequel.ui.components.cards.libraryRating
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * One Library mode, drawn as the page it produces.
@@ -78,7 +79,7 @@ internal fun LibraryViewPreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(300.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(10.dp)
                 .testTag("library_view_preview")
@@ -311,7 +312,7 @@ private fun MiniGrouped(entries: List<MediaListEntryItem>) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 38.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -398,7 +399,7 @@ private fun MiniTable(entries: List<MediaListEntryItem>) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -486,7 +487,7 @@ private fun MiniList(entries: List<MediaListEntryItem>) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -538,7 +539,7 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>, columns: Int) {
                     .fillMaxWidth()
                     .weight(1f)
                     .clipToBounds()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
             ) {
                 val hero = previewEntry(entries, 0)
                 MiniCover(
@@ -710,7 +711,7 @@ private fun MiniSpotlight(entries: List<MediaListEntryItem>) {
                 .fillMaxWidth()
                 .weight(1f)
                 .clipToBounds()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
         ) {
             MiniCover(
                 entry = entry,

@@ -44,6 +44,7 @@ import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.nova.NovaBackdrop
 import com.anisequel.ui.components.nova.NovaSectionHeading
 import com.anisequel.ui.components.nova.NovaSurface
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The "Other" hub.
@@ -271,7 +272,7 @@ private fun NovaFeatureCard(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                     .background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center
             ) {

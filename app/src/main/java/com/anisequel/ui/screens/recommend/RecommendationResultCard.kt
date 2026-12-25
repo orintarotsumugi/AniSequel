@@ -33,6 +33,7 @@ import com.anisequel.domain.recommend.RecommendationResult
 import com.anisequel.domain.recommend.RecommendationText
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.viewmodel.QuickAddStatus
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * One recommendation: art, the numbers that earned it, and why.
@@ -57,10 +58,10 @@ internal fun RecommendationResultCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner))
             .clickable(onClick = onOpen)
             .testTag("recommendation_result"),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -69,7 +70,7 @@ internal fun RecommendationResultCard(
                     modifier = Modifier
                         .width(84.dp)
                         .height(120.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
                 ) {
                     PosterPlaceholder(
                         title = anime.displayTitle,
@@ -180,7 +181,7 @@ internal fun RecommendationResultCard(
 @Composable
 private fun MatchPill(percentage: Double) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = ExpressiveShapes.full,
         color = MaterialTheme.colorScheme.primaryContainer
     ) {
         Text(
@@ -207,7 +208,7 @@ private fun TraitChip(text: String, emphasised: Boolean) {
     }
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(ExpressiveShapes.full)
             .background(container)
             .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {

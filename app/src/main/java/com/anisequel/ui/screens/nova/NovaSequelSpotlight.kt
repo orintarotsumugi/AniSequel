@@ -38,6 +38,7 @@ import com.anisequel.ui.components.cards.QuickAddPlanningButton
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.nova.NovaSurface
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * A missed sequel drawn as one wide still.
@@ -67,7 +68,7 @@ internal fun NovaSequelSpotlight(
             .fillMaxWidth()
             .bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onOpen)
-            .clip(RoundedCornerShape(22.dp)),
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner)),
         tonalElevation = true
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

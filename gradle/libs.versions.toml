@@ -46,17 +46,18 @@ composeBom = "2026.09.00"
 # morphing ButtonGroup only exist in the 1.5 line, so material3 is pinned above
 # the BOM deliberately. The BOM still governs everything else in the stack.
 #
-# beta02, not a later beta: it is the newest 1.5 release whose published POM
-# resolves against the Compose 1.12 line the BOM provides. The older pin was
-# 1.5.0-alpha14, held back because every release after it required compileSdk 37
-# (or, for alpha24+, Compose 1.12) while this app compiled against 36.1. Both of
-# those floors are now met here - see app/build.gradle.kts - so the pin moved
-# with them instead of staying on an alpha for a reason that no longer exists.
+# 1.5.0 is the newest *stable* release (2026-11-18). Its published POM resolves
+# against the Compose 1.12 line the BOM provides. The 1.6.0-alpha03 line is
+# newer but is not usable here: its AAR metadata requires compileSdk 37.2
+# (minCompileMinorSdk=2) and its POM pulls Compose 1.13/1.14 alpha artifacts,
+# while this app compiles against compileSdk 37.0 and the Compose 1.12 line.
+# Those are incompatible floors rather than a preference about alpha
+# dependencies, so the stable 1.5.0 release is the latest compatible pin.
 #
 # Keep this in step with the BOM in both directions: a material3 below the BOM's
 # Compose line is an AAR-metadata failure at build time, not a runtime bug, and a
 # BOM below this pin's Compose line is the same failure the other way round.
-material3 = "1.5.0-beta02"
+material3 = "1.5.0"
 # KSP2's own versioning, which since 2.3.0 is decoupled from the Kotlin version
 # above - it is not the old `2.2.10-2.0.2` shape. That is why this is safe to
 # move independently, and also why it is worth noticing if it ever goes back to

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.anisequel.ui.components.icons.Icons
 import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -127,7 +126,7 @@ internal fun TierBoardTopBar(
                                 .align(Alignment.TopEnd)
                                 .padding(top = 7.dp, end = 8.dp)
                                 .size(7.dp)
-                                .clip(RoundedCornerShape(percent = 50))
+                                .clip(ExpressiveShapes.full)
                                 .background(MaterialTheme.colorScheme.primary)
                         )
                     }

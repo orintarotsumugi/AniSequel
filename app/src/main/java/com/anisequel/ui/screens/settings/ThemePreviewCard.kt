@@ -206,7 +206,7 @@ fun ThemePreviewCard(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
-                        shape = RoundedCornerShape(percent = 50),
+                        shape = ExpressiveShapes.full,
                         // The scrim colour sits behind the label and moves it
                         // away from the ink, so the pill stays legible over any
                         // stop of the gradient.
@@ -277,7 +277,7 @@ fun ThemePreviewCard(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Surface(
-                                        shape = RoundedCornerShape(percent = 50),
+                                        shape = ExpressiveShapes.full,
                                         color = statusColors.successContainer,
                                         modifier = Modifier.padding(end = 6.dp)
                                     ) {

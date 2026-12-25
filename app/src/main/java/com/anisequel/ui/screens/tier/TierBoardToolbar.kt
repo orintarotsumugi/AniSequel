@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -164,7 +163,7 @@ internal fun TierZoomControls(
             modifier = Modifier
                 .width(44.dp)
                 .height(36.dp)
-                .clip(RoundedCornerShape(percent = 50))
+                .clip(ExpressiveShapes.full)
                 .bouncyPress(pressedScale = 0.92f, interactionSource = resetSource)
                 .clickable(
                     interactionSource = resetSource,
@@ -228,7 +227,7 @@ private fun LockTierButton(
     Box(
         modifier = modifier
             .size(36.dp)
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(ExpressiveShapes.full)
             // Press layer outside the fill; see `CompactTierButton`.
             .bouncyPress(pressedScale = 0.9f, interactionSource = interactionSource)
             .background(container)
@@ -310,7 +309,7 @@ private fun CompactTierButton(
     Box(
         modifier = modifier
             .size(36.dp)
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(ExpressiveShapes.full)
             // `bouncyPress` before the fill. A draw modifier written above the
             // `graphicsLayer` it holds paints at the unscaled size, so the
             // circular background would stay put while the glyph shrank - the

@@ -43,6 +43,7 @@ import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterExportResolution
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.poster.render.posterPalette
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The Output tab: the file the reader is about to write.
@@ -63,7 +64,7 @@ internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterVi
         hint = "How many pixels the file is drawn at."
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -145,7 +146,7 @@ internal fun OutputTab(state: PosterExporterUiState, viewModel: PosterExporterVi
     // The one place on this tab the file is spelled out: its size, its shape and
     // its resolution together, under the controls that set them.
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
@@ -226,20 +227,20 @@ private fun ShapeCard(
                 color = paper,
                 topLeft = topLeft,
                 size = Size(width, height),
-                cornerRadius = CornerRadius(3.dp.toPx())
+                cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
             )
             drawRoundRect(
                 color = ink.copy(alpha = 0.35f),
                 topLeft = topLeft,
                 size = Size(width, height),
-                cornerRadius = CornerRadius(3.dp.toPx()),
+                cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx()),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
             )
             drawRoundRect(
                 color = accent.copy(alpha = 0.85f),
                 topLeft = Offset(topLeft.x + width * 0.18f, topLeft.y + height * 0.18f),
                 size = Size(width * 0.64f, height * 0.22f),
-                cornerRadius = CornerRadius(3.dp.toPx())
+                cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
             )
         }
         Text(
@@ -315,7 +316,7 @@ private fun CustomSizeFields(state: PosterExporterUiState, viewModel: PosterExpo
         hint = "The proportion, in pixels. The resolution above sets the file's size."
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth()
         ) {

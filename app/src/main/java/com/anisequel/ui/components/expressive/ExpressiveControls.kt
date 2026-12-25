@@ -1,6 +1,5 @@
 package com.anisequel.ui.components.expressive
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -363,16 +361,29 @@ fun ExpressiveSegmentedBar(
                 animationSpec = ExpressiveMotion.SelectionScale,
                 label = "segmented_scale_$label"
             )
-            val cornerOuter: State<Dp> = animateDpAsState(
-                targetValue = if (selected) 18.dp else 12.dp,
-                animationSpec = ExpressiveMotion.FastSpatialDp,
-                label = "segmented_outer_$label"
+            val morphProgress: State<Float> = rememberShapeMorphProgress(
+                active = selected,
+                label = "segmented_morph_$label"
             )
-            val cornerInner: State<Dp> = animateDpAsState(
-                targetValue = if (selected) 8.dp else 4.dp,
-                animationSpec = ExpressiveMotion.FastSpatialDp,
-                label = "segmented_inner_$label"
-            )
+            // The two endpoint shapes are fixed per segment position; only the
+            // progress between them animates. Built once here rather than per
+            // frame in the layer below.
+            val restingShape = remember(index, options.size) {
+                segmentCornerShape(
+                    index = index,
+                    count = options.size,
+                    outer = ExpressiveShapes.MediumCorner,
+                    inner = ExpressiveShapes.ExtraSmallCorner
+                )
+            }
+            val selectedShape = remember(index, options.size) {
+                segmentCornerShape(
+                    index = index,
+                    count = options.size,
+                    outer = ExpressiveShapes.LargeCorner,
+                    inner = ExpressiveShapes.SmallCorner
+                )
+            }
             val containerColor = rememberStateColor(
                 active = selected,
                 whenInactive = MaterialTheme.colorScheme.surfaceContainer,
@@ -401,22 +412,14 @@ fun ExpressiveSegmentedBar(
                         val current = scale.value
                         scaleX = current
                         scaleY = current
-                        // Both corner springs are read in the layer's shape,
-                        // not in composition: a segment settling its radius
+                        // The morph progress is read in the layer's shape, not
+                        // in composition: a segment settling its corners
                         // invalidates this layer instead of rebuilding the row.
-                        val outer = cornerOuter.value
-                        val inner = cornerInner.value
-                        shape = when {
-                            index == 0 && options.size > 1 -> RoundedCornerShape(
-                                topStart = outer, bottomStart = outer,
-                                topEnd = inner, bottomEnd = inner
-                            )
-                            index == options.lastIndex && options.size > 1 -> RoundedCornerShape(
-                                topStart = inner, bottomStart = inner,
-                                topEnd = outer, bottomEnd = outer
-                            )
-                            else -> RoundedCornerShape(inner)
-                        }
+                        shape = ExpressiveShapes.morph(
+                            from = restingShape,
+                            to = selectedShape,
+                            progress = morphProgress.value
+                        )
                         clip = true
                     }
                     .background(containerColor)
@@ -524,7 +527,7 @@ fun ExpressiveStateChip(
     // whole chip - text, colours and semantics - on every frame of a selection
     // spring; a layer update is all that changes.
     val scale: State<Float> = chipScale(animateSelection, selected)
-    val cornerRadius: State<Dp> = chipCornerRadius(animateSelection, selected)
+    val morphProgress: State<Float> = chipMorphProgress(animateSelection, selected)
 
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -535,9 +538,14 @@ fun ExpressiveStateChip(
                 val currentScale = scale.value
                 scaleX = currentScale
                 scaleY = currentScale
-                // The clip is the layer's shape, so the radius spring is also
-                // consumed without a composition pass.
-                shape = RoundedCornerShape(cornerRadius.value)
+                // The clip is the layer's shape, so the morph is also consumed
+                // without a composition pass. Unselected is the medium chip
+                // shape; selected rounds all the way into a capsule.
+                shape = ExpressiveShapes.morph(
+                    from = ExpressiveShapes.medium,
+                    to = ExpressiveShapes.full,
+                    progress = morphProgress.value
+                )
                 clip = true
             }
             // Before the click, so the minimum is inside the hit area rather than
@@ -626,18 +634,42 @@ private fun chipScale(animateSelection: Boolean, selected: Boolean): State<Float
         remember(selected) { mutableFloatStateOf(if (selected) 1f else 0.97f) }
     }
 
-/** The corner-radius spring, or a fixed state when the chip does not animate. */
+/** The shape-morph spring, or a fixed state when the chip does not animate. */
 @Composable
-private fun chipCornerRadius(animateSelection: Boolean, selected: Boolean): State<Dp> =
+private fun chipMorphProgress(animateSelection: Boolean, selected: Boolean): State<Float> =
     if (animateSelection) {
-        animateDpAsState(
-            targetValue = if (selected) 12.dp else 20.dp,
-            animationSpec = ExpressiveMotion.FastSpatialDp,
-            label = "chip_corner_radius"
+        animateFloatAsState(
+            targetValue = if (selected) 1f else 0f,
+            animationSpec = ExpressiveMotion.FastSpatial,
+            label = "chip_morph"
         )
     } else {
-        remember(selected) { mutableStateOf(if (selected) 12.dp else 20.dp) }
+        remember(selected) { mutableFloatStateOf(if (selected) 1f else 0f) }
     }
+
+/**
+ * The per-position corner shape of an [ExpressiveSegmentedBar] segment.
+ *
+ * The strip's outer ends keep the bar's rounded corners while the joints
+ * between segments take the smaller inner radius, so a selected middle segment
+ * still reads as part of one control.
+ */
+private fun segmentCornerShape(
+    index: Int,
+    count: Int,
+    outer: Dp,
+    inner: Dp
+): RoundedCornerShape = when {
+    index == 0 && count > 1 -> RoundedCornerShape(
+        topStart = outer, bottomStart = outer,
+        topEnd = inner, bottomEnd = inner
+    )
+    index == count - 1 && count > 1 -> RoundedCornerShape(
+        topStart = inner, bottomStart = inner,
+        topEnd = outer, bottomEnd = outer
+    )
+    else -> RoundedCornerShape(inner)
+}
 
 /**
  * The segmented bar's two-line leading, as a share of `labelLarge`'s own line height.

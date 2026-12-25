@@ -58,8 +58,9 @@ import com.anisequel.domain.poster.alternateSpelling
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
-private val CUSTOM_TEXT_CORNER = RoundedCornerShape(16.dp)
+private val CUSTOM_TEXT_CORNER = RoundedCornerShape(ExpressiveShapes.LargeCorner)
 
 /**
  * The Content tab: what is on the poster, and the words themselves.
@@ -580,7 +581,7 @@ private fun SignalChip(
         else -> MaterialTheme.colorScheme.onSecondaryContainer
     }
     Surface(
-        shape = RoundedCornerShape(percent = 50),
+        shape = ExpressiveShapes.full,
         color = container,
         contentColor = contentColor,
         // A switch the reader can turn off, announced as one: a bare clickable
@@ -632,7 +633,7 @@ private fun GenreChip(label: String, onClick: () -> Unit) {
             )
             .semantics { selected = true }
             .testTag("poster_genre_$label"),
-        shape = RoundedCornerShape(percent = 50),
+        shape = ExpressiveShapes.full,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
     ) {

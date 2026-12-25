@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.anisequel.ui.components.icons.Icons
 import com.anisequel.ui.components.icons.filled.Visibility
 import com.anisequel.ui.components.icons.outlined.VisibilityOff
@@ -254,7 +253,7 @@ private fun SurfaceCount(count: Int, modifier: Modifier = Modifier) {
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(ExpressiveShapes.full)
             .background(container)
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .testTag("hidden_count_badge"),

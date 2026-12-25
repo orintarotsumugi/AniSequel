@@ -44,6 +44,7 @@ import com.anisequel.ui.navigation.MainTab
 import com.anisequel.ui.navigation.enabledMainTabs
 import com.anisequel.ui.navigation.mainTabDestinations
 import kotlin.math.roundToInt
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The bar-lift control's preview: a phone dummy with a floating bar and a
@@ -136,7 +137,7 @@ internal fun BottomBarLiftPreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(248.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(horizontal = 14.dp, vertical = 12.dp)
                 .testTag("bar_lift_phone_preview"),
@@ -182,7 +183,7 @@ private fun PhoneDummy(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner))
             .background(
                 Brush.verticalGradient(
                     listOf(
@@ -196,7 +197,7 @@ private fun PhoneDummy(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(23.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner))
                 .background(
                     Brush.verticalGradient(
                         listOf(
@@ -259,7 +260,7 @@ private fun PhoneDummy(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(22.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
                                 .background(
                                     MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f)
                                 )
@@ -273,7 +274,7 @@ private fun PhoneDummy(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
                                 .background(
                                     Brush.linearGradient(
                                         listOf(

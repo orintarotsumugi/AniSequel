@@ -23,6 +23,7 @@ class OnboardingPreferencesTest {
     @Before
     fun reset() = runTest {
         preferences().setCompleted(false)
+        preferences().setWrapUpTourCompleted(false)
     }
 
     @Test
@@ -34,5 +35,12 @@ class OnboardingPreferencesTest {
     fun `completed setup is persisted`() = runTest {
         preferences().setCompleted(true)
         assertTrue(preferences().completed.first())
+    }
+
+    @Test
+    fun `wrap up tour starts unseen and persists completion`() = runTest {
+        assertFalse(preferences().wrapUpTourCompleted.first())
+        preferences().setWrapUpTourCompleted(true)
+        assertTrue(preferences().wrapUpTourCompleted.first())
     }
 }

@@ -394,7 +394,7 @@ private fun ExpandableText(
             modifier = if (preview && !expanded) {
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
                     .padding(horizontal = 12.dp, vertical = 9.dp)
             } else {
@@ -424,7 +424,7 @@ private fun MediaContextStrip(group: NotificationGroup, title: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -432,7 +432,7 @@ private fun MediaContextStrip(group: NotificationGroup, title: String) {
         Box(
             modifier = Modifier
                 .size(width = 34.dp, height = 46.dp)
-                .clip(RoundedCornerShape(9.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
@@ -485,7 +485,7 @@ private fun MediaPoster(coverUrl: String?, type: String?) {
         modifier = Modifier
             .width(62.dp)
             .height(88.dp)
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {

@@ -25,6 +25,7 @@ import com.anisequel.domain.recommend.DatasetAnime
 import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.theme.LocalMadeForYouStyle
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * Home's compact recommendation rail.
@@ -174,7 +175,7 @@ private fun MadeForYouNote(
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .testTag("made_for_you_note"),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(modifier = Modifier.padding(16.dp)) {

@@ -37,6 +37,7 @@ import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import java.util.Locale
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The shapes the new Home's sequel list can take, drawn from the reader's own covers.
@@ -88,7 +89,7 @@ internal fun SequelStylePreview(
                 // button at all. 232dp is one real sequel card's height, so what the
                 // reader picks here is what they scroll past on Home.
                 .height(232.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(10.dp)
                 .testTag("home_sequel_style_preview")
@@ -220,7 +221,7 @@ private fun MiniSequelCard(entry: MediaListEntryItem?) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(118.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
         ) {
             MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
             sequelPreviewEyebrow(entry)?.let { eyebrow ->
@@ -273,7 +274,7 @@ private fun MiniSequelBanner(entry: MediaListEntryItem?) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
             .background(MaterialTheme.colorScheme.primaryContainer)
     ) {
         MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
@@ -338,7 +339,7 @@ private fun MiniSequelSpotlight(entry: MediaListEntryItem?) {
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
         ) {
             MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
             Box(
@@ -394,7 +395,7 @@ private fun MiniSequelShelf(entry: MediaListEntryItem?) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -405,7 +406,7 @@ private fun MiniSequelShelf(entry: MediaListEntryItem?) {
                 modifier = Modifier
                     .width(62.dp)
                     .height(84.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
             )
             Column(modifier = Modifier.weight(1f)) {
                 sequelPreviewEyebrow(entry)?.let { eyebrow ->
@@ -452,7 +453,7 @@ private fun MiniSequelRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         verticalAlignment = Alignment.CenterVertically
     ) {

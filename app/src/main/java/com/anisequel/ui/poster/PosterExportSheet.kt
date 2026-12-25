@@ -52,6 +52,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The last step: render the real file and hand it to the gallery or the chooser.
@@ -178,7 +179,7 @@ internal fun PosterExportSheet(
                 }
             }
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -232,7 +233,7 @@ internal fun PosterExportSheet(
             }
             if (session.busy) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.fillMaxWidth()
@@ -251,7 +252,7 @@ internal fun PosterExportSheet(
             }
             session.error?.let { message ->
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.fillMaxWidth().testTag("poster_export_error")
@@ -286,7 +287,7 @@ internal fun PosterExportSheet(
             OutlinedButton(
                 onClick = { session.share() },
                 enabled = !session.busy,
-                shape = RoundedCornerShape(percent = 50),
+                shape = ExpressiveShapes.full,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)

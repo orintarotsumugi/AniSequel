@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.domain.jokes.JokeDwell
 import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 
 private data class JokeToastPalette(
@@ -311,7 +311,7 @@ private fun JokeToastBody(
         // anything past the second character, and the field legitimately accepts a
         // multi-part emoji.
         Surface(
-            shape = RoundedCornerShape(percent = 50),
+            shape = ExpressiveShapes.full,
             color = accentColor.copy(alpha = if (golden) 0.22f else 0.14f),
             modifier = Modifier.heightIn(min = 30.dp)
         ) {
@@ -429,7 +429,7 @@ private fun JokeFavouriteButton(isFavourite: Boolean, onToggle: () -> Unit) {
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(ExpressiveShapes.full)
             .bouncyPress(pressedScale = 0.86f)
             .clickable(onClickLabel = label, role = Role.Button) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)

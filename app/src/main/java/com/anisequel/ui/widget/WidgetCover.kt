@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.util.LruCache
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -261,7 +262,7 @@ object WidgetCover {
         val color = colorHex?.let { parseColor(it) } ?: Color.TRANSPARENT
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         if (color != Color.TRANSPARENT) {
-            val radius = (8f * context.resources.displayMetrics.density)
+            val radius = (ExpressiveShapes.SmallCorner.value * context.resources.displayMetrics.density)
                 .coerceAtMost(min(width, height) / 2f)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
             Canvas(bitmap).drawRoundRect(
