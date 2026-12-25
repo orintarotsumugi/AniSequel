@@ -43,6 +43,16 @@ class RecentActivitySummaryTest {
     }
 
     @Test
+    fun `entries stamped in the future are not counted as recent`() {
+        val summary = useCase.execute(
+            collection = collection(entry(id = 6, updatedAt = now + 60, title = "Clock skew")),
+            nowSeconds = now
+        )
+
+        assertEquals(0, summary.count)
+    }
+
+    @Test
     fun `an empty collection is the empty summary`() {
         val summary = useCase.execute(MediaListCollection(emptyList()), nowSeconds = now)
 

@@ -45,14 +45,14 @@ class FindMissedSequelsUseCase {
         val lists = collection.lists ?: return emptyList()
         val allUserEntries = lists.flatMap { it.entries ?: emptyList() }
 
-        val completedMediaIds = mutableSetOf<Int>()
-        val watchingMediaIds = mutableSetOf<Int>()
-        val plannedMediaIds = mutableSetOf<Int>()
-        val otherListMediaIds = mutableSetOf<Int>()
+        val completedMediaIds = mutableSetOf<String>()
+        val watchingMediaIds = mutableSetOf<String>()
+        val plannedMediaIds = mutableSetOf<String>()
+        val otherListMediaIds = mutableSetOf<String>()
 
         for (entry in allUserEntries) {
             addListBucket(
-                mediaId = entry.media.id,
+                mediaKey = mediaKey(entry.media.type, entry.media.id),
                 status = entry.status ?: entry.media.mediaListEntry?.status,
                 episodes = entry.media.episodes,
                 progress = entry.progress,
@@ -64,8 +64,9 @@ class FindMissedSequelsUseCase {
         }
 
         val missedSequels = mutableListOf<MissedSequel>()
-        // Performance optimization: prevent duplicate candidate allocations during discovery
-        val seenSequelIds = mutableSetOf<Int>()
+        // Performance optimization: prevent duplicate candidate allocations during discovery.
+        // Keyed by namespace + id because AniList numbers anime and manga separately.
+        val seenSequelKeys = mutableSetOf<String>()
 
         for (entry in allUserEntries) {
             val entryStatus = entry.status ?: entry.media.mediaListEntry?.status
@@ -85,9 +86,10 @@ class FindMissedSequelsUseCase {
 
                 val sequelNode = edge.node
                 val sequelId = sequelNode.id
+                val sequelKey = mediaKey(sequelNode.type, sequelId)
 
                 val flags = listFlagsFor(
-                    sequelId = sequelId,
+                    sequelKey = sequelKey,
                     listStatus = sequelNode.mediaListEntry?.status,
                     completed = completedMediaIds,
                     watching = watchingMediaIds,
@@ -97,7 +99,7 @@ class FindMissedSequelsUseCase {
                 if (shouldSkipSequel(flags, sequelId, filterCriteria, includeHidden)) continue
 
                 // Dedup on the fly: the same sequel reachable from two parents is one gap
-                if (!seenSequelIds.add(sequelId)) continue
+                if (!seenSequelKeys.add(sequelKey)) continue
 
                 missedSequels.add(
                     MissedSequel(
@@ -131,22 +133,25 @@ private data class SequelListFlags(
 )
 
 /** Which bucket an entry belongs to; the same answer [discover] uses later. */
+private fun mediaKey(type: String?, id: Int): String =
+    "${type?.uppercase(java.util.Locale.ROOT) ?: "ANIME"}_$id"
+
 private fun addListBucket(
-    mediaId: Int,
+    mediaKey: String,
     status: String?,
     episodes: Int?,
     progress: Int?,
-    completed: MutableSet<Int>,
-    watching: MutableSet<Int>,
-    planned: MutableSet<Int>,
-    other: MutableSet<Int>
+    completed: MutableSet<String>,
+    watching: MutableSet<String>,
+    planned: MutableSet<String>,
+    other: MutableSet<String>
 ) {
     when {
-        status.equals("PLANNING", ignoreCase = true) -> planned.add(mediaId)
+        status.equals("PLANNING", ignoreCase = true) -> planned.add(mediaKey)
         status.equals("CURRENT", ignoreCase = true) ||
-            status.equals("WATCHING", ignoreCase = true) -> watching.add(mediaId)
-        isWatched(status, episodes, progress) -> completed.add(mediaId)
-        else -> other.add(mediaId)
+            status.equals("WATCHING", ignoreCase = true) -> watching.add(mediaKey)
+        isWatched(status, episodes, progress) -> completed.add(mediaKey)
+        else -> other.add(mediaKey)
     }
 }
 
@@ -173,20 +178,20 @@ private fun includedRelationApiValue(
 }?.apiValue
 
 private fun listFlagsFor(
-    sequelId: Int,
+    sequelKey: String,
     listStatus: String?,
-    completed: Set<Int>,
-    watching: Set<Int>,
-    planned: Set<Int>,
-    other: Set<Int>
+    completed: Set<String>,
+    watching: Set<String>,
+    planned: Set<String>,
+    other: Set<String>
 ): SequelListFlags = SequelListFlags(
-    watching = watching.contains(sequelId) ||
+    watching = watching.contains(sequelKey) ||
         listStatus.equals("CURRENT", ignoreCase = true) ||
         listStatus.equals("WATCHING", ignoreCase = true),
-    completed = completed.contains(sequelId) ||
+    completed = completed.contains(sequelKey) ||
         listStatus.equals("COMPLETED", ignoreCase = true),
-    other = other.contains(sequelId),
-    planned = planned.contains(sequelId) ||
+    other = other.contains(sequelKey),
+    planned = planned.contains(sequelKey) ||
         listStatus.equals("PLANNING", ignoreCase = true)
 )
 

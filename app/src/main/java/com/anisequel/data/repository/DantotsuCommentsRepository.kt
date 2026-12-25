@@ -72,16 +72,20 @@ class DantotsuCommentsRepository(
      * Returns null when the user is signed out (reads still work anonymously; mutations require
      * authentication).
      */
-    suspend fun ensureSession(forceRefresh: Boolean = false): CachedDantotsuSession? {
-        val anilistToken = authRepository.getAccessToken()?.takeIf { it.isNotBlank() }
-        if (anilistToken == null) {
-            if (activeSession != null || _currentUser.value != null) {
-                clearSession()
+    suspend fun ensureSession(forceRefresh: Boolean = false): CachedDantotsuSession? =
+        authMutex.withLock {
+            // Re-read the AniList token while holding the mutex: clearSession() also
+            // takes this lock, so sign-out cannot slip between a check made outside
+            // it and a new Dantotsu session authenticated with the revoked token.
+            val anilistToken = authRepository.getAccessToken()?.takeIf { it.isNotBlank() }
+            if (anilistToken == null) {
+                activeSession = null
+                verifiedThisLaunch = false
+                _currentUser.value = null
+                sessionStore.clearSession()
+                return@withLock null
             }
-            return null
-        }
-        val anilistHash = DantotsuCommentsSessionStore.tokenHash(anilistToken)
-        return authMutex.withLock {
+            val anilistHash = DantotsuCommentsSessionStore.tokenHash(anilistToken)
             val current = activeSession ?: sessionStore.readSession()?.also {
                 activeSession = it
                 _currentUser.value = it.user
@@ -133,7 +137,6 @@ class DantotsuCommentsRepository(
             sessionStore.saveSession(created)
             created
         }
-    }
 
     private suspend fun optionalAuthHeader(): String? {
         val cached = activeSession?.authToken

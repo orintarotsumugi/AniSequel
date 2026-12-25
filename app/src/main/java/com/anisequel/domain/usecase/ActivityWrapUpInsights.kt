@@ -81,7 +81,7 @@ internal fun buildStatusInsights(
     accumulateStatuses(merged, mangaStats?.statuses, isManga = true)
     if (merged.isEmpty()) {
         titles.forEach { title ->
-            val token = ListStatuses.normalize(title.status) ?: return@forEach
+            val token = statusToken(title.status) ?: return@forEach
             merged.getOrPut(token) { StatusTally() }.count += 1
             if (title.isManga) {
                 merged.getValue(token).hasManga = true
@@ -116,14 +116,16 @@ private fun accumulateStatuses(
     rows.orEmpty().forEach { row ->
         val count = row.count ?: 0
         if (count <= 0) return@forEach
-        val token = ListStatuses.normalize(row.status)
-            ?: row.status?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
-            ?: return@forEach
+        val token = statusToken(row.status) ?: return@forEach
         val tally = merged.getOrPut(token) { StatusTally() }
         tally.count += count
         if (isManga) tally.hasManga = true else tally.hasAnime = true
     }
 }
+
+private fun statusToken(raw: String?): String? =
+    ListStatuses.normalize(raw)
+        ?: raw?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
 
 private fun statusOrder(status: String): Int {
     val index = WRAP_UP_STATUS_ORDER.indexOf(status)

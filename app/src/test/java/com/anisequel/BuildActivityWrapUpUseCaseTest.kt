@@ -483,6 +483,20 @@ class BuildActivityWrapUpUseCaseTest {
     }
 
     @Test
+    fun `unknown status tokens are preserved by the title fallback`() {
+        val insights = buildStatusInsights(
+            animeStats = null,
+            mangaStats = null,
+            titles = listOf(
+                WrapUpTitle(mediaId = 1, title = "A", status = "BINGEING")
+            )
+        )
+        assertEquals("Bingeing", insights.statuses.single().name)
+        assertEquals(1, insights.statuses.single().count)
+        assertEquals(0f, insights.completionRate!!, 0.0001f)
+    }
+
+    @Test
     fun `score bands group scored entries from ten down and skip empties`() {
         val bands = buildScoreBands(
             listOf(

@@ -103,6 +103,49 @@ class FindMissedSequelsUseCaseTest {
         assertEquals(0, result.size)
     }
 
+    @Test
+    fun `anime and manga with the same id do not suppress each other`() {
+        fun sequel(id: Int, type: String) = MediaNode(
+            id = id,
+            title = MediaTitle(english = "Sequel $type $id"),
+            format = "TV",
+            type = type,
+            status = "FINISHED",
+            episodes = 12
+        )
+        val animeParent = MediaNode(
+            id = 100,
+            title = MediaTitle(english = "Anime parent"),
+            type = "ANIME",
+            status = "FINISHED",
+            episodes = 12,
+            relations = MediaRelations(
+                edges = listOf(MediaRelationEdge(relationType = "SEQUEL", node = sequel(200, "ANIME")))
+            )
+        )
+        val collection = MediaListCollection(
+            lists = listOf(
+                MediaListGroup(
+                    name = "Completed",
+                    status = "COMPLETED",
+                    entries = listOf(
+                        MediaListEntryItem(status = "COMPLETED", media = animeParent),
+                        MediaListEntryItem(
+                            status = "COMPLETED",
+                            media = sequel(200, "MANGA").copy(title = MediaTitle(english = "Manga 200"))
+                        )
+                    )
+                )
+            )
+        )
+
+        val result = useCase.execute(collection, FilterCriteria())
+
+        assertEquals(1, result.size)
+        assertEquals(200, result.single().sequelId)
+        assertEquals("ANIME", result.single().parentType)
+    }
+
     /**
      * "Don't show me this one again."
      *

@@ -64,6 +64,19 @@ class MutationCoalescer<K : Any, V>(
     private val committed = HashMap<K, V>()
 
     /**
+     * Generation of the newest write that actually completed, per key.
+     *
+     * Used to keep a slow older request from overwriting the baseline a newer
+     * write already recorded. It tracks completed writes rather than merely
+     * submitted ones because a pending write can be cancelled before it runs,
+     * and a cancelled generation must not veto the in-flight write it replaced.
+     */
+    private val committedGeneration = HashMap<K, Long>()
+
+    /** Next generation to hand out. Guarded by [lock]. */
+    private var nextGeneration = 0L
+
+    /**
      * Records what the server already holds for [key].
      *
      * Callers seed this from the entry they loaded. Without it, the first tap
@@ -109,6 +122,7 @@ class MutationCoalescer<K : Any, V>(
 
         pending.remove(key)?.cancel()
         pendingValues[key] = value
+        val generation = ++nextGeneration
         pending[key] = scope.launch {
             delay(windowMillis)
 
@@ -137,13 +151,14 @@ class MutationCoalescer<K : Any, V>(
             }
 
             synchronized(lock) {
-                // Only the newest write may become the baseline. A slow older
-                // request can finish after a newer one has already recorded its
-                // value; letting the older one write `committed` here would make
-                // the coalescer suppress the next tap against a value the server
-                // no longer holds.
-                if (pending[key] == null && inFlight[key] == null) {
+                // Only a newer completed write may replace the baseline. A slow
+                // older request can finish after a newer one has already recorded
+                // its value; letting the older one write `committed` here would
+                // make the coalescer suppress the next tap against a value the
+                // server no longer holds.
+                if (generation > (committedGeneration[key] ?: 0L)) {
                     committed[key] = value
+                    committedGeneration[key] = generation
                 }
             }
         }

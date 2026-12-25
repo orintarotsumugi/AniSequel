@@ -2,8 +2,11 @@ package com.anisequel
 
 import android.app.Application
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import com.anisequel.data.repository.MainTabPreferences
+import com.anisequel.data.repository.mainTabsDataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
@@ -139,6 +142,11 @@ class MainTabPreferencesTest {
     @Test
     fun `the search migration turns old stored off values on once`() = runTest {
         val preferences = preferences()
+        // @Before reset() now establishes the marker, so clear it to recreate
+        // the pre-3.3.2 install this migration exists for.
+        ApplicationProvider.getApplicationContext<Context>().mainTabsDataStore.edit { prefs ->
+            prefs.remove(booleanPreferencesKey("search_defaults_enabled"))
+        }
         // What every reader who finished the pre-3.3.2 first-run wizard had
         // stored: the wizard seeded its draft from the old off default and
         // saved it on Finish, without the reader choosing it.
@@ -179,6 +187,19 @@ class MainTabPreferencesTest {
 
         preferences.setSearchAnimeEnabled(false)
         assertFalse(preferences.searchAnimeEnabled.first())
+    }
+
+    @Test
+    fun `reset does not let the next launch re-enable search after a new choice`() = runTest {
+        val preferences = preferences()
+        preferences.reset()
+        preferences.setSearchTab(false)
+        preferences.migrateSearchDefaults()
+        assertFalse(
+            "reset has to record the migration, or every launch would undo the " +
+                "reader's choice to hide Search",
+            preferences.searchTab.first()
+        )
     }
 
     @Test
