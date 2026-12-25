@@ -294,6 +294,10 @@ data class ActivityWrapUp(
         val comparison = buildComparison(range, selection, total, activeDays)
         val title = periodTitle(selection)
         val subtitle = periodSubtitle(selection, range.start, lastDay, daysInPeriod)
+        val consistency = if (daysInPeriod > 0) activeDays.toFloat() / daysInPeriod else 0f
+        val averagePerDay = if (daysInPeriod > 0) total.toFloat() / daysInPeriod else 0f
+        val averagePerActiveDay = if (activeDays > 0) total.toFloat() / activeDays else 0f
+        val longest = longestStreak(periodDays)
         return WrapUpPeriodRecap(
             selection = selection,
             title = title,
@@ -303,13 +307,13 @@ data class ActivityWrapUp(
             daysInPeriod = daysInPeriod,
             totalChanges = total,
             activeDays = activeDays,
-            consistency = if (daysInPeriod > 0) activeDays.toFloat() / daysInPeriod else 0f,
-            longestStreak = longestStreak(periodDays),
+            consistency = consistency,
+            longestStreak = longest,
             currentStreak = currentStreak(periodDays, lastDay),
             busiestDate = busiest?.date,
             busiestAmount = busiest?.amount ?: 0,
-            averagePerDay = if (daysInPeriod > 0) total.toFloat() / daysInPeriod else 0f,
-            averagePerActiveDay = if (activeDays > 0) total.toFloat() / activeDays else 0f,
+            averagePerDay = averagePerDay,
+            averagePerActiveDay = averagePerActiveDay,
             weekdays = weekdays,
             bars = buildBars(selection, range.start, range.end, lastDay, periodDays),
             comparison = comparison,
@@ -318,10 +322,10 @@ data class ActivityWrapUp(
                 daysInPeriod = daysInPeriod,
                 totalChanges = total,
                 activeDays = activeDays,
-                consistency = if (daysInPeriod > 0) activeDays.toFloat() / daysInPeriod else 0f,
-                longestStreak = longestStreak(periodDays),
+                consistency = consistency,
+                longestStreak = longest,
                 busiest = busiest,
-                averagePerActiveDay = if (activeDays > 0) total.toFloat() / activeDays else 0f,
+                averagePerActiveDay = averagePerActiveDay,
                 comparison = comparison
             ),
             completedTitles = completed.take(WRAP_UP_COMPLETED_TITLE_LIMIT),

@@ -36,6 +36,7 @@ import com.anisequel.ui.components.expressive.expressiveShape
  * one bounds a `RoundedPolygon` token may be stretched to. Never use it on a
  * wide row or a full-width card - see [ExpressiveShapes].
  */
+@Composable
 internal fun wrapUpIconShape(slot: Int): Shape = when (((slot % 4) + 4) % 4) {
     0 -> expressiveShape(ExpressiveShapes.cookie)
     1 -> expressiveShape(ExpressiveShapes.burst)

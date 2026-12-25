@@ -329,7 +329,7 @@ internal fun mediaBalanceSplitWeights(balance: WrapUpMediaBalance): Pair<Float, 
         hasAnime && hasManga -> {
             val share = balance.animeShare.coerceIn(0f, 1f)
             val animeWeight = share.coerceIn(MIN_MEDIA_SPLIT_WEIGHT, 1f - MIN_MEDIA_SPLIT_WEIGHT)
-            animeWeight to (1f - animeWeight)
+            animeWeight to 1f - animeWeight
         }
         hasAnime -> 1f to 0f
         hasManga -> 0f to 1f
