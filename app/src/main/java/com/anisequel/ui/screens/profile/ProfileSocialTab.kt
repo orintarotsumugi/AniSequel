@@ -1,5 +1,6 @@
 package com.anisequel.ui.screens.profile
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -22,10 +24,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.FollowUser
+import com.anisequel.domain.usecase.SocialPeopleFilter
+import com.anisequel.domain.usecase.followerIdsOf
+import com.anisequel.domain.usecase.mutualIds
+import com.anisequel.domain.usecase.socialPeopleView
+import com.anisequel.domain.usecase.socialRelationship
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.viewmodel.SocialList
@@ -37,7 +45,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import java.util.Locale
 
 /**
  * The Social tab: the people who follow this account, and the people it follows.
@@ -124,6 +131,12 @@ fun ProfileSocialTab(
      */
     var asGrid by rememberSaveable { mutableStateOf(true) }
 
+    // The third viewpoint: everyone, the overlap between the two lists, or
+    // those who are only in one direction. Kept in saveable state like the
+    // search and sort above so a rotation does not silently widen the list the
+    // reader had narrowed.
+    var peopleFilter by rememberSaveable { mutableStateOf(SocialPeopleFilter.EVERYONE) }
+
     val successState = socialState as? UserSocialViewModel.SocialState.Success
     val currentSelected = socialState.selectedList()
     // The tab's entry trigger, keyed on what it actually loads rather than on
@@ -140,17 +153,50 @@ fun ProfileSocialTab(
     LaunchedEffect(currentSelected, socialState) {
         onEnsureLoaded(currentSelected)
     }
-    val rawPeople = successState?.peopleFor(currentSelected).orEmpty()
-    val filteredPeople = remember(rawPeople, searchQuery, sortByName) {
-        val matches = if (searchQuery.isBlank()) {
-            rawPeople
-        } else {
-            rawPeople.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
-        }
-        // `Locale.ROOT`, not the default: the name is somebody else's identifier,
-        // not a word being read aloud, and Turkish would otherwise sort every
-        // name containing an `i` to the end of the grid.
-        if (sortByName) matches.sortedBy { it.name.lowercase(Locale.ROOT) } else matches
+    // Distinct by id before keying the lazy grid: AniList has been seen to
+    // repeat an account across a page boundary, and a duplicate lazy key throws
+    // instead of drawing the person once. The repository already de-duplicates
+    // on fetch; this also covers demo rows and any cached pre-fix snapshot.
+    val rawPeople = remember(successState, currentSelected) {
+        successState?.peopleFor(currentSelected).orEmpty().distinctBy { it.id }
+    }
+    val followerIds = remember(successState?.followers) {
+        followerIdsOf(successState?.followers.orEmpty())
+    }
+    val followingIds = remember(successState?.following) {
+        followerIdsOf(successState?.following.orEmpty())
+    }
+    val mutual = remember(followerIds, followingIds) {
+        mutualIds(followerIds, followingIds)
+    }
+    // When one half failed, the other half's rows are still readable but cannot
+    // be classified honestly: a missing following list turns every follower
+    // into "not mutual" when the truth is simply unknown. Hide the relationship
+    // controls and badges until both answers are on screen rather than state a
+    // relationship the app has no evidence for.
+    val relationshipsKnown = successState?.let { it.failedList == null } == true
+    val effectiveFilter = if (relationshipsKnown) peopleFilter else SocialPeopleFilter.EVERYONE
+    val filteredPeople = remember(
+        rawPeople, followerIds, followingIds, effectiveFilter, searchQuery, sortByName
+    ) {
+        socialPeopleView(
+            people = rawPeople,
+            followerIds = followerIds,
+            followingIds = followingIds,
+            filter = effectiveFilter,
+            searchQuery = searchQuery,
+            sortByName = sortByName
+        )
+    }
+    val shownFailed = successState?.failedList == currentSelected
+    val everyoneCount = successState?.takeIf { !shownFailed }?.let { rawPeople.size }
+    val mutualCount = successState
+        ?.takeIf { !shownFailed && relationshipsKnown }
+        ?.let { raw -> rawPeople.count { it.id in mutual } }
+    val oneWayCount = if (everyoneCount != null && mutualCount != null) {
+        everyoneCount - mutualCount
+    } else {
+        null
     }
 
     // The grid keeps its three columns on a phone and stops growing into a
@@ -172,29 +218,46 @@ fun ProfileSocialTab(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            SocialSelector(
-                selected = currentSelected,
-                // A list that failed has no count to print. Reporting the rows this
-                // state still holds for it - which after a failure are the ones from
-                // before it, or none - as "Following (0)" states a fact about that
-                // person's account that nothing has evidence for, and it contradicts
-                // the failure the same state carries. `SocialSelector` omits the
-                // number for a null count, which is the honest label.
-                followersCount = successState
-                    ?.takeIf { it.failedList != SocialList.FOLLOWERS }
-                    ?.followers?.size,
-                followingCount = successState
-                    ?.takeIf { it.failedList != SocialList.FOLLOWING }
-                    ?.following?.size,
-                onSelect = { list ->
-                    searchQuery = ""
-                    onSelectList(list)
-                },
+            Column(
                 modifier = Modifier
                     .widthIn(max = ProfileMaxContentWidth)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-            )
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(12.dp)
+            ) {
+                SocialSelector(
+                    selected = currentSelected,
+                    // A list that failed has no count to print. Reporting the rows this
+                    // state still holds for it - which after a failure are the ones from
+                    // before it, or none - as "Following (0)" states a fact about that
+                    // person's account that nothing has evidence for, and it contradicts
+                    // the failure the same state carries. `SocialSelector` omits the
+                    // number for a null count, which is the honest label.
+                    followersCount = successState
+                        ?.takeIf { it.failedList != SocialList.FOLLOWERS }
+                        ?.followers?.size,
+                    followingCount = successState
+                        ?.takeIf { it.failedList != SocialList.FOLLOWING }
+                        ?.following?.size,
+                    onSelect = { list ->
+                        searchQuery = ""
+                        onSelectList(list)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (relationshipsKnown && rawPeople.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SocialFilterRow(
+                        selected = effectiveFilter,
+                        everyoneCount = everyoneCount,
+                        mutualCount = mutualCount,
+                        oneWayCount = oneWayCount,
+                        onSelect = { peopleFilter = it }
+                    )
+                }
+            }
         }
 
         if (successState?.isRefreshing == true && rawPeople.isNotEmpty()) {
@@ -250,10 +313,23 @@ fun ProfileSocialTab(
             }
         }
 
-        if (searchQuery.isNotBlank() && filteredPeople.isNotEmpty()) {
+        if (
+            (searchQuery.isNotBlank() || effectiveFilter != SocialPeopleFilter.EVERYONE) &&
+            filteredPeople.isNotEmpty()
+        ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
+                val countText = when {
+                    searchQuery.isNotBlank() ->
+                        "Showing ${filteredPeople.size} of ${rawPeople.size}"
+
+                    effectiveFilter == SocialPeopleFilter.MUTUALS ->
+                        "Showing ${filteredPeople.size} mutual of ${rawPeople.size}"
+
+                    else ->
+                        "Showing ${filteredPeople.size} one-way of ${rawPeople.size}"
+                }
                 Text(
-                    text = "Showing ${filteredPeople.size} of ${rawPeople.size}",
+                    text = countText,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -270,6 +346,10 @@ fun ProfileSocialTab(
             currentSelected = currentSelected,
             rawPeople = rawPeople,
             filteredPeople = filteredPeople,
+            followerIds = followerIds,
+            followingIds = followingIds,
+            relationshipsKnown = relationshipsKnown,
+            peopleFilter = effectiveFilter,
             asGrid = asGrid,
             searchQuery = searchQuery,
             onLoad = onLoad,
@@ -303,6 +383,10 @@ private fun LazyGridScope.socialStateItems(
     currentSelected: SocialList,
     rawPeople: List<FollowUser>,
     filteredPeople: List<FollowUser>,
+    followerIds: Set<Int>,
+    followingIds: Set<Int>,
+    relationshipsKnown: Boolean,
+    peopleFilter: SocialPeopleFilter,
     asGrid: Boolean,
     searchQuery: String,
     onLoad: (SocialList) -> Unit,
@@ -330,6 +414,10 @@ private fun LazyGridScope.socialStateItems(
             currentSelected = currentSelected,
             rawPeople = rawPeople,
             filteredPeople = filteredPeople,
+            followerIds = followerIds,
+            followingIds = followingIds,
+            relationshipsKnown = relationshipsKnown,
+            peopleFilter = peopleFilter,
             asGrid = asGrid,
             searchQuery = searchQuery,
             onLoad = onLoad,
@@ -343,6 +431,10 @@ private fun LazyGridScope.successStateItems(
     currentSelected: SocialList,
     rawPeople: List<FollowUser>,
     filteredPeople: List<FollowUser>,
+    followerIds: Set<Int>,
+    followingIds: Set<Int>,
+    relationshipsKnown: Boolean,
+    peopleFilter: SocialPeopleFilter,
     asGrid: Boolean,
     searchQuery: String,
     onLoad: (SocialList) -> Unit,
@@ -352,8 +444,16 @@ private fun LazyGridScope.successStateItems(
         emptyStateItems(state = state, currentSelected = currentSelected, onLoad = onLoad)
     } else if (filteredPeople.isEmpty()) {
         item(span = { GridItemSpan(maxLineSpan) }) {
+            val message = when {
+                searchQuery.isNotBlank() -> "No matches for \"$searchQuery\""
+                peopleFilter == SocialPeopleFilter.MUTUALS ->
+                    "No mutual follows in this list"
+                peopleFilter == SocialPeopleFilter.ONE_WAY ->
+                    "No one-way follows in this list"
+                else -> "Nobody in this view"
+            }
             Text(
-                text = "No matches for \"$searchQuery\"",
+                text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -381,6 +481,11 @@ private fun LazyGridScope.successStateItems(
         ) { person ->
             FollowerCard(
                 person = person,
+                relationship = if (relationshipsKnown) {
+                    socialRelationship(person.id, followerIds, followingIds)
+                } else {
+                    null
+                },
                 onClick = { onOpenUser(person) },
                 // Placement, so a follow landing or a search narrowing slides
                 // the survivors instead of popping them. The mode-scoped keys
@@ -406,6 +511,11 @@ private fun LazyGridScope.successStateItems(
         ) { person ->
             FollowerRow(
                 person = person,
+                relationship = if (relationshipsKnown) {
+                    socialRelationship(person.id, followerIds, followingIds)
+                } else {
+                    null
+                },
                 onClick = { onOpenUser(person) },
                 modifier = Modifier.animateItem(
                     placementSpec = ExpressiveMotion.DefaultSpatialOffset,

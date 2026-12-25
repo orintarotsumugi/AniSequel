@@ -10,7 +10,11 @@ import com.anisequel.data.model.CharacterProfileData
 import com.anisequel.data.model.DeleteMediaListEntryData
 import com.anisequel.data.model.EntityPreviewPages
 import com.anisequel.data.model.FollowersData
+import com.anisequel.data.model.FollowersPage
 import com.anisequel.data.model.FollowingData
+import com.anisequel.data.model.FollowingPage
+import com.anisequel.data.model.FollowRelationship
+import com.anisequel.data.model.FollowUser
 import com.anisequel.data.model.GraphQLRequest
 import com.anisequel.data.model.ReceivedMessagesData
 import com.anisequel.data.model.SentMessagesData
@@ -322,6 +326,7 @@ class RepositorySnapshotsTest {
         first.getViewer().getOrThrow()
         first.getUserAnimeList(VIEWER_ID).getOrThrow()
         first.getMediaDetail(MEDIA_ID, ANIME).getOrThrow()
+        first.getUserFollowers(VIEWER_ID).getOrThrow()
 
         first.clearDetailCache()
 
@@ -335,9 +340,62 @@ class RepositorySnapshotsTest {
         next.getViewer().getOrThrow()
         next.getUserAnimeList(VIEWER_ID).getOrThrow()
         next.getMediaDetail(MEDIA_ID, ANIME).getOrThrow()
+        next.getUserFollowers(VIEWER_ID).getOrThrow()
         assertEquals(2, service.viewerRequests)
         assertEquals(2, service.listRequests)
         assertEquals(2, service.detailRequests)
+        assertEquals(2, service.followersRequests)
+    }
+
+    @Test
+    fun `a second launch reuses the social lists from disk`() = runTest {
+        val first = launch()
+        val followers = first.getUserFollowers(VIEWER_ID).getOrThrow()
+        val following = first.getUserFollowing(VIEWER_ID).getOrThrow()
+        assertEquals(1, service.followersRequests)
+        assertEquals(1, service.followingRequests)
+
+        now += 5 * 60 * 1000L
+        val second = launch()
+        assertEquals(followers, second.getUserFollowers(VIEWER_ID).getOrThrow())
+        assertEquals(following, second.getUserFollowing(VIEWER_ID).getOrThrow())
+        assertEquals("a relaunch inside the window must not re-buy the follower lists", 1, service.followersRequests)
+        assertEquals(1, service.followingRequests)
+    }
+
+    @Test
+    fun `a social snapshot expires with the list window and force refresh bypasses it`() = runTest {
+        launch().getUserFollowers(VIEWER_ID).getOrThrow()
+        assertEquals(1, service.followersRequests)
+
+        now += LIST_WINDOW_MILLIS + 1
+        launch().getUserFollowers(VIEWER_ID).getOrThrow()
+        assertEquals("past the window the list is fetched again", 2, service.followersRequests)
+
+        launch().getUserFollowers(VIEWER_ID, forceRefresh = true).getOrThrow()
+        assertEquals("an explicit refresh must not be answered by the fresh disk copy", 3, service.followersRequests)
+    }
+
+    @Test
+    fun `a follow toggle drops the social snapshot`() = runTest {
+        val first = launch()
+        first.getUserFollowers(VIEWER_ID).getOrThrow()
+        first.getUserFollowing(VIEWER_ID).getOrThrow()
+        assertEquals(1, service.followersRequests)
+        assertEquals(1, service.followingRequests)
+
+        first.toggleFollow(2).getOrThrow()
+        assertEquals(1, service.toggleFollowRequests)
+
+        val after = launch()
+        after.getUserFollowers(VIEWER_ID).getOrThrow()
+        after.getUserFollowing(VIEWER_ID).getOrThrow()
+        assertEquals(
+            "the old relationship must not come back off disk after the toggle",
+            2,
+            service.followersRequests
+        )
+        assertEquals(2, service.followingRequests)
     }
 
     @Test
@@ -558,6 +616,9 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
     var detailRequests = 0
     var mutationRequests = 0
     var notificationRequests = 0
+    var followersRequests = 0
+    var followingRequests = 0
+    var toggleFollowRequests = 0
 
     /** Set by the cache-fence test to hold a page-two response open. */
     var notificationGate: CompletableDeferred<Unit>? = null
@@ -750,11 +811,25 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
 
     override suspend fun getUserFollowers(
         request: GraphQLRequest
-    ): GraphQLResponse<FollowersData> = notServed("getUserFollowers")
+    ): GraphQLResponse<FollowersData> {
+        followersRequests++
+        return GraphQLResponse(
+            data = FollowersData(
+                page = FollowersPage(followers = listOf(FollowUser(2, "Follower")))
+            )
+        )
+    }
 
     override suspend fun getUserFollowing(
         request: GraphQLRequest
-    ): GraphQLResponse<FollowingData> = notServed("getUserFollowing")
+    ): GraphQLResponse<FollowingData> {
+        followingRequests++
+        return GraphQLResponse(
+            data = FollowingData(
+                page = FollowingPage(following = listOf(FollowUser(3, "Followed")))
+            )
+        )
+    }
 
     override suspend fun getMediaFriends(
         request: GraphQLRequest
@@ -785,7 +860,14 @@ override suspend fun getActivityReplyLikers(request: GraphQLRequest): GraphQLRes
     ): GraphQLResponse<SaveTextActivityData> = notServed("saveTextActivity")
     override suspend fun toggleFollow(
         request: GraphQLRequest
-    ): GraphQLResponse<ToggleFollowData> = notServed("toggleFollow")
+    ): GraphQLResponse<ToggleFollowData> {
+        toggleFollowRequests++
+        return GraphQLResponse(
+            data = ToggleFollowData(
+                user = FollowRelationship(id = 2, isFollowing = true, isFollower = false)
+            )
+        )
+    }
 
     override suspend fun deleteActivityReply(
         request: GraphQLRequest
