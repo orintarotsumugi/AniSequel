@@ -258,11 +258,11 @@ class ExpressiveShapesTest {
             layoutDirection = LayoutDirection.Ltr,
             density = Density(1f)
         )
-        assertEquals(
+        // Compose returns a plain rectangle when every corner radius is zero,
+        // rather than a rounded outline with 0 radii.
+        assertTrue(
             "none must keep square corners",
-            0f,
-            (noneOutline as Outline.Rounded).roundRect.topLeftCornerRadius.x,
-            TOLERANCE
+            noneOutline is Outline.Rectangle
         )
     }
 

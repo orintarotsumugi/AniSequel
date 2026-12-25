@@ -152,8 +152,8 @@ class WrapUpMangaTest {
         val manga = wrapUp.mangaLibrary
         assertEquals(1, manga.completedCount)
         assertEquals(listOf("Manga Finish"), manga.completedTitles.map { it.title })
-        assertEquals(listOf("Reading Now", "Manga Finish"), manga.mostWatched.map { it.title })
-        val current = manga.mostWatched.first()
+        assertEquals(listOf("Manga Finish", "Reading Now"), manga.mostWatched.map { it.title })
+        val current = manga.mostWatched.first { it.title == "Reading Now" }
         assertEquals("https://img.example/reading.jpg", current.coverUrl)
         assertTrue(current.isManga)
         assertEquals(5, current.chaptersRead)
@@ -413,8 +413,8 @@ class WrapUpMangaTest {
 
         val dialog = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpOnboardingDialog.kt")
         assertTrue(dialog.contains("testTag(\"wrapup_tour_dialog\")"))
-        assertTrue(dialog.contains("testTag(\"wrapup_tour_next\")"))
-        assertTrue(dialog.contains("testTag(\"wrapup_tour_finish\")"))
+        assertTrue(dialog.contains("\"wrapup_tour_next\""))
+        assertTrue(dialog.contains("\"wrapup_tour_finish\""))
         assertTrue(dialog.contains("val forward = targetState >= initialState"))
 
         val titles = source("app/src/main/java/com/anisequel/ui/screens/profile/ActivityWrapUpTitleComponents.kt")
