@@ -148,7 +148,7 @@ private fun WrapUpTemplateCard(
         active = selected,
         whenInactive = MaterialTheme.colorScheme.surfaceContainerHighest,
         whenActive = MaterialTheme.colorScheme.secondaryContainer,
-        animationSpec = ExpressiveMotion.FastColorEffects,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "wrapup_template_bg_${template.name}"
     )
     val content = if (selected) {
@@ -242,7 +242,7 @@ private fun WrapUpSectionChip(
         active = enabled,
         whenInactive = MaterialTheme.colorScheme.surfaceContainerHighest,
         whenActive = MaterialTheme.colorScheme.secondaryContainer,
-        animationSpec = ExpressiveMotion.FastColorEffects,
+        animationSpec = ExpressiveMotion.FastEffects,
         label = "wrapup_section_bg_$tag"
     )
     val content = if (enabled) {
