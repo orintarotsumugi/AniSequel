@@ -52,7 +52,7 @@ class CommentWindowTest {
     fun `the newest page is clamped to AniList's five-thousand-entry depth`() {
         assertEquals(200, CommentWindow.lastPage(replyCount = 10_000))
         assertEquals(200, CommentWindow.lastPage(replyCount = 5_025))
-        assertEquals(199, CommentWindow.lastPage(replyCount = 5_000))
+        assertEquals(200, CommentWindow.lastPage(replyCount = 5_000))
         // A perPage larger than the depth cap still has page one.
         assertEquals(1, CommentWindow.lastPage(replyCount = 10, perPage = 6_000))
         // Both counts beyond the cap land on the same deepest page, so there is
