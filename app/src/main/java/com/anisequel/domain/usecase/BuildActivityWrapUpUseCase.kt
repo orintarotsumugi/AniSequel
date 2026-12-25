@@ -59,8 +59,15 @@ class BuildActivityWrapUpUseCase {
         val library = buildLibrary(titles, animeStats, today)
         val currentYm = YearMonth.from(today)
 
+        // A dated completion after today is not part of any elapsed period;
+        // folding it into the month/year options offered a future recap that
+        // could never match real history.
+        val completingTitles = titles.filter { title ->
+            (title.isCompleted || title.completedYear != null) &&
+                !completionAfterToday(title, today)
+        }
         val activityMonths = folded.map { YearMonth.from(it.date) }
-        val completionMonths = titles.mapNotNull { title ->
+        val completionMonths = completingTitles.mapNotNull { title ->
             val year = title.completedYear ?: return@mapNotNull null
             val month = title.completedMonth ?: return@mapNotNull null
             runCatching { YearMonth.of(year, month) }.getOrNull()
@@ -78,7 +85,7 @@ class BuildActivityWrapUpUseCase {
             }
         val years = (
             folded.map { it.date.year } +
-                titles.mapNotNull { it.completedYear }
+                completingTitles.mapNotNull { it.completedYear }
             )
             .filter { it in 1..today.year }
             .distinct()
@@ -144,7 +151,10 @@ class BuildActivityWrapUpUseCase {
             ?.flatMap { it.entries.orEmpty() }
             .orEmpty()
             .asSequence()
-            .filter { it.status != null }
+            // A blank status is the same as no status: AniList can return an
+            // empty string for an entry pulled off every list, and counting
+            // it as watched inflated the lifetime list totals.
+            .filter { !it.status.isNullOrBlank() }
             .filter { entry ->
                 val type = entry.media.type?.uppercase(Locale.ROOT)
                 type == null || type == "ANIME"
@@ -165,8 +175,16 @@ class BuildActivityWrapUpUseCase {
         }
         val completedDate = completedAt?.takeIf { (it.year ?: 0) > 0 }
         val year = completedDate?.year?.takeIf { it > 0 }
-        val month = completedDate?.month?.takeIf { it in 1..12 }
-        val day = completedDate?.day?.takeIf { it in 1..31 }
+        val month = if (year != null) completedDate?.month?.takeIf { it in 1..12 } else null
+        // AniList's fuzzy dates occasionally carry a day that does not exist in
+        // that month (e.g. Feb 30). Leaving it in made completedOn() silently
+        // return null, which lost the title from sorting and the all-time span.
+        val day = if (year != null && month != null) {
+            val lastDay = runCatching { YearMonth.of(year, month).lengthOfMonth() }.getOrNull()
+            completedDate?.day?.takeIf { value -> lastDay != null && value in 1..lastDay }
+        } else {
+            null
+        }
         val score = score?.takeIf { it > 0.0 }
         return WrapUpTitle(
             mediaId = media.id,
@@ -177,8 +195,8 @@ class BuildActivityWrapUpUseCase {
             totalEpisodes = totalEpisodes,
             isCompleted = isCompleted,
             completedYear = year,
-            completedMonth = if (year != null) month else null,
-            completedDay = if (year != null && month != null) day else null,
+            completedMonth = month,
+            completedDay = day,
             completedLabel = completedDate?.formatted,
             status = status
         )
@@ -190,7 +208,7 @@ class BuildActivityWrapUpUseCase {
         today: LocalDate
     ): WrapUpLibraryHighlights {
         val completed = titles
-            .filter { it.isCompleted || it.completedYear != null }
+            .filter { (it.isCompleted || it.completedYear != null) && !completionAfterToday(it, today) }
             .sortedWith(
                 compareByDescending<WrapUpTitle> { it.completedOn?.toEpochDay() ?: Long.MIN_VALUE }
                     .thenByDescending { it.score ?: 0.0 }
@@ -228,6 +246,8 @@ class BuildActivityWrapUpUseCase {
             averageScore = average,
             scoredCount = scored.size,
             scoreBands = buildScoreBands(titles),
+            topFormats = buildFormatBreakdown(titles),
+            bestCompletionMonth = buildBestCompletionMonth(titles, today),
             earliestCompletedDate = earliest,
             completedTitles = completed
         )
@@ -243,14 +263,27 @@ class BuildActivityWrapUpUseCase {
         val last = days.lastOrNull()?.date
         val topGenres = buildTopGenres(animeStats, mangaStats)
         val statusInsights = buildStatusInsights(animeStats, mangaStats, titles)
+        // The profile statistics block can be absent or zeroed (a borrowed
+        // profile whose stats have not loaded yet). The list entries already
+        // carry progress and episode counts, so fall back to them instead of
+        // showing a lifetime card of zeros beside a populated list.
+        val animeCount = animeStats?.count?.takeIf { it > 0 } ?: titles.size
+        val episodesWatched = animeStats?.episodesWatched?.takeIf { it > 0 }
+            ?: titles.sumOf { it.watchedEpisodes }
+        // Same fallback for the mean score: a borrowed profile can answer the
+        // list before statistics loaded, and the per-title scores already give
+        // the average the score card shows.
+        val scoredTitles = titles.mapNotNull { it.score?.takeIf { score -> score > 0.0 } }
+        val animeMeanScore = animeStats?.meanScore?.takeIf { it > 0.0 }
+            ?: scoredTitles.takeIf { it.isNotEmpty() }?.average()
         return WrapUpLifetimeStats(
-            animeCount = animeStats?.count ?: 0,
+            animeCount = animeCount,
             mangaCount = mangaStats?.count ?: 0,
-            episodesWatched = animeStats?.episodesWatched ?: 0,
+            episodesWatched = episodesWatched,
             minutesWatched = animeStats?.minutesWatched ?: 0L,
             chaptersRead = mangaStats?.chaptersRead ?: 0L,
             volumesRead = mangaStats?.volumesRead ?: 0L,
-            animeMeanScore = animeStats?.meanScore?.takeIf { it > 0.0 },
+            animeMeanScore = animeMeanScore,
             mangaMeanScore = mangaStats?.meanScore?.takeIf { it > 0.0 },
             topGenre = topGenres.firstOrNull(),
             topGenres = topGenres,
@@ -285,8 +318,18 @@ class BuildActivityWrapUpUseCase {
     }
 
     private fun topNamed(candidates: List<Pair<String, Int>>): WrapUpNamedCount? =
-        candidates.filter { it.second > 0 }
-            .maxByOrNull { it.second }
+        candidates
+            .mapNotNull { (name, count) ->
+                name.trim().takeIf { it.isNotEmpty() && count > 0 }?.let { it to count }
+            }
+            // AniList returns rows in no guaranteed order; two studios tied at
+            // the top used to flip between recomputations. Name order makes
+            // the leader stable and the exported card reproducible.
+            .sortedWith(
+                compareByDescending<Pair<String, Int>> { it.second }
+                    .thenBy { it.first.lowercase(Locale.ROOT) }
+            )
+            .firstOrNull()
             ?.let { WrapUpNamedCount(name = it.first, count = it.second) }
 
     private fun lifetimeLongestStreak(days: List<WrapUpDay>): Int {

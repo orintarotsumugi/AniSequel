@@ -2,6 +2,7 @@ package com.anisequel.domain.usecase
 
 import com.anisequel.data.model.AnimeStats
 import com.anisequel.data.model.MangaStats
+import com.anisequel.data.model.UserGenreStatistic
 import com.anisequel.data.model.UserStatusStatistic
 import com.anisequel.domain.list.ListStatuses
 import java.util.Locale
@@ -33,12 +34,11 @@ internal fun buildTopGenres(
     animeStats: AnimeStats?,
     mangaStats: MangaStats?
 ): List<WrapUpNamedCount> {
-    val rows = animeStats?.genres?.takeIf { it.isNotEmpty() } ?: mangaStats?.genres
-    return rows.orEmpty()
-        .mapNotNull { row ->
-            row.genre?.trim()?.takeIf { it.isNotEmpty() }?.let { name -> name to (row.count ?: 0) }
-        }
-        .filter { it.second > 0 }
+    // Clean each source before choosing; an anime genre list containing only
+    // blank/zero rows is effectively absent and must still fall back to manga.
+    val animeRows = cleanGenreRows(animeStats?.genres)
+    val rows = animeRows.ifEmpty { cleanGenreRows(mangaStats?.genres) }
+    return rows
         .groupBy({ it.first }, { it.second })
         .map { (name, counts) -> WrapUpNamedCount(name = name, count = counts.sum()) }
         .sortedWith(
@@ -46,6 +46,14 @@ internal fun buildTopGenres(
                 .thenBy { it.name.lowercase(Locale.ROOT) }
         )
         .take(WRAP_UP_TOP_GENRE_LIMIT)
+}
+
+private fun cleanGenreRows(
+    rows: List<UserGenreStatistic>?
+): List<Pair<String, Int>> =
+    rows.orEmpty().mapNotNull { row ->
+        row.genre?.trim()?.takeIf { it.isNotEmpty() }?.let { name -> name to (row.count ?: 0) }
+    }.filter { it.second > 0 }
 }
 
 /** Status breakdown plus the share of entries that reached Completed. */

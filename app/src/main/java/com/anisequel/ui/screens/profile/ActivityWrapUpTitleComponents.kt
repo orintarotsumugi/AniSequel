@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,16 +31,22 @@ import com.anisequel.domain.usecase.WrapUpOtakuLevel
 import com.anisequel.domain.usecase.WrapUpPeriodRecap
 import com.anisequel.domain.usecase.WrapUpPeriodType
 import com.anisequel.domain.usecase.WrapUpTitle
+import com.anisequel.domain.usecase.episodeCountLabel
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.WavyProgressBar
 
 internal fun WrapUpTitle.metaLine(): String {
-    val format = formatLabelOf(format, isManga = false)
+    // formatLabelOf(null) defaults to "TV", which is right for a picker but
+    // wrong on a recap row: it turned an unknown format into a claim that the
+    // title was a TV series. Omit it when AniList did not supply one.
+    val format = format?.takeIf { it.isNotBlank() }?.let { formatLabelOf(it, isManga = false) }
     val episodes = when {
-        watchedEpisodes > 0 && totalEpisodes != null -> "$watchedEpisodes / $totalEpisodes eps"
-        watchedEpisodes > 0 -> "$watchedEpisodes eps"
-        totalEpisodes != null -> "$totalEpisodes eps"
+        watchedEpisodes > 0 && totalEpisodes != null ->
+            "$watchedEpisodes / ${episodeCountLabel(totalEpisodes)}"
+        watchedEpisodes > 0 -> episodeCountLabel(watchedEpisodes)
+        totalEpisodes != null -> episodeCountLabel(totalEpisodes)
         else -> null
     }
     return listOfNotNull(format, episodes, completedLabel).joinToString(" • ")
@@ -49,6 +54,18 @@ internal fun WrapUpTitle.metaLine(): String {
 
 internal fun titleScore(score: Double?): String? =
     score?.takeIf { it > 0.0 }?.let { formatMeanScore(it) }
+
+/**
+ * The summary line above the completed titles.
+ *
+ * The recap's completedEpisodes value was already computed for every period
+ * but no card printed it, so the one number that tells the reader how much
+ * they finished in the period stayed invisible.
+ */
+internal fun completedEpisodesSummary(recap: WrapUpPeriodRecap): String? {
+    if (recap.completedEpisodes <= 0) return null
+    return "${episodeCountLabel(recap.completedEpisodes)} in completed titles"
+}
 
 @Composable
 private fun WrapUpTitleRow(
@@ -126,7 +143,7 @@ internal fun WrapUpCompletedCard(
         WrapUpPeriodType.YEAR -> "Watched in ${recap.selection.year ?: recap.title}"
         WrapUpPeriodType.ALL_TIME -> "Completed titles"
     }
-    ChartCard(
+    WrapUpCard(
         title = heading,
         icon = AppVectorIcons.CheckCircle,
         modifier = modifier,
@@ -134,6 +151,14 @@ internal fun WrapUpCompletedCard(
         trailing = "${recap.completedCount} ${if (recap.completedCount == 1) "title" else "titles"}"
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            completedEpisodesSummary(recap)?.let { summary ->
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
             recap.completedTitles.forEach { title ->
                 WrapUpTitleRow(title = title, accent = accent)
             }
@@ -157,7 +182,7 @@ internal fun WrapUpMostWatchedCard(
 ) {
     if (library.mostWatched.isEmpty()) return
     val accent = chartSlotColor(3)
-    ChartCard(
+    WrapUpCard(
         title = "Most watched anime",
         icon = AppVectorIcons.Trending,
         modifier = modifier,
@@ -187,7 +212,7 @@ internal fun WrapUpScoreCard(
     val average = library.averageScore?.takeIf { it > 0.0 }
     if (average == null && library.topRated.isEmpty()) return
     val accent = chartSlotColor(4)
-    ChartCard(
+    WrapUpCard(
         title = "Score snapshot",
         icon = AppVectorIcons.Star,
         modifier = modifier,
@@ -245,8 +270,11 @@ internal fun WrapUpOtakuLevelCard(
     level: WrapUpOtakuLevel,
     modifier: Modifier = Modifier
 ) {
+    // No watch time means no tier to celebrate; a zero-minute profile used to
+    // get a Level 1 "Newcomer" card with an empty progress bar.
+    if (!lifetime.hasWatchTime) return
     val accent = chartSlotColor(5)
-    ChartCard(
+    WrapUpCard(
         title = "Otaku level",
         icon = AppVectorIcons.Trophy,
         modifier = modifier,
@@ -312,12 +340,9 @@ internal fun WrapUpOtakuLevelCard(
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
-            LinearProgressIndicator(
+            WavyProgressBar(
                 progress = { level.progress.coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(ExpressiveShapes.pill),
+                modifier = Modifier.fillMaxWidth(),
                 color = accent,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
