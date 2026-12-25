@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.4.8",
+      "entries": [
+        {
+          "title": "Activity Wrap-Up turns your history into a monthly and yearly recap",
+          "detail": "A new Wrap-Up page opens from the Activity tab and summarizes the same AniList activity history the calendar already draws. It picks the latest completed month with activity by default, and can switch between monthly, yearly and all-time recaps with active days, consistency, longest and current streaks, busiest day, daily pace and comparison with the previous period."
+        },
+        {
+          "title": "Wrap-Up adds weekday rhythm, timeline and lifetime highlights",
+          "detail": "The new page shows which weekdays you tend to update your list, a timeline of weeks, months or years depending on the selected mode, and lifetime highlights for episodes, watch time, chapters, mean scores, top genre, studio, voice actor and release year. The Activity History calendar card and its existing behaviour are unchanged."
+        }
+      ]
+    },
+    {
       "version": "3.4.7",
       "entries": [
         {

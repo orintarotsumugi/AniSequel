@@ -38,6 +38,7 @@ import com.anisequel.data.repository.MediaPreferences
 import com.anisequel.data.model.FollowUser
 import com.anisequel.data.model.MediaNode
 import com.anisequel.domain.usecase.ActivityCalendar
+import com.anisequel.domain.usecase.ActivityWrapUp
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
@@ -125,6 +126,8 @@ fun ProfileActivityPage(
      */
     initialActivityId: Int? = null,
     calendar: ActivityCalendar?,
+    wrapUp: ActivityWrapUp? = null,
+    onOpenWrapUp: (() -> Unit)? = null,
     userName: String?,
     userAvatar: String?,
     onOpenUser: (FollowUser) -> Unit,
@@ -201,6 +204,8 @@ fun ProfileActivityPage(
     val ownFeed = remember(
         activityState,
         calendar,
+        wrapUp,
+        onOpenWrapUp,
         userName,
         userAvatar,
         chatView,
@@ -219,6 +224,8 @@ fun ProfileActivityPage(
             onOpenComments = { id, count -> activityViewModel.openComments(id, count, chatView) },
             onOpenLikers = { activityViewModel.openLikers(it) },
             calendar = calendar,
+            wrapUp = wrapUp,
+            onOpenWrapUp = onOpenWrapUp,
             userName = userName,
             userAvatar = userAvatar,
             // The compose action is the viewer's own, and only on their own page:

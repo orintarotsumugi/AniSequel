@@ -432,6 +432,15 @@ fun ProfileDestination(
         onOpenStudio = { studioId, name ->
             navController.navigateSingle(StudioRoutes.studio(studioId, name))
         },
+        onOpenWrapUp = {
+            navController.navigateSingle(
+                WrapUpRoutes.wrapUp(
+                    username = username,
+                    userId = userId,
+                    demo = isDemo
+                )
+            )
+        },
         onSignInAgain = onSignInAgain,
         onOpenOwnLibrary = onOpenLibrary,
         initialTab = initialTab,

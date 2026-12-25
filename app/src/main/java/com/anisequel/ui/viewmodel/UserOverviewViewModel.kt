@@ -12,6 +12,7 @@ import com.anisequel.data.network.AniListErrorKind
 import com.anisequel.data.network.AniListException
 import com.anisequel.data.repository.AniListRepository
 import com.anisequel.domain.usecase.BuildActivityCalendarUseCase
+import com.anisequel.domain.usecase.BuildActivityWrapUpUseCase
 import com.anisequel.domain.usecase.BuildListEntryInsightsUseCase
 import com.anisequel.domain.usecase.BuildListInsightsUseCase
 import com.anisequel.domain.usecase.BuildProfileStatsUseCase
@@ -98,7 +99,8 @@ class UserOverviewViewModel(
     private val buildActivityCalendar: BuildActivityCalendarUseCase = BuildActivityCalendarUseCase(),
     private val buildListInsights: BuildListInsightsUseCase = BuildListInsightsUseCase(),
     private val buildListEntryInsights: BuildListEntryInsightsUseCase = BuildListEntryInsightsUseCase(),
-    private val buildProfileStats: BuildProfileStatsUseCase = BuildProfileStatsUseCase()
+    private val buildProfileStats: BuildProfileStatsUseCase = BuildProfileStatsUseCase(),
+    private val buildActivityWrapUp: BuildActivityWrapUpUseCase = BuildActivityWrapUpUseCase()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<UserOverviewUiState>(UserOverviewUiState.Loading())
@@ -128,7 +130,8 @@ class UserOverviewViewModel(
         buildActivityCalendar = buildActivityCalendar,
         buildListInsights = buildListInsights,
         buildListEntryInsights = buildListEntryInsights,
-        buildProfileStats = buildProfileStats
+        buildProfileStats = buildProfileStats,
+        buildActivityWrapUp = buildActivityWrapUp
     )
 
     /**
