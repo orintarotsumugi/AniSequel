@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaListEntryItem
+import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.ui.components.cards.ListOwner
 import com.anisequel.ui.components.cards.LocalCardDesign
@@ -578,39 +579,11 @@ private fun MiniMosaic(entries: List<MediaListEntryItem>, columns: Int) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             repeat(columns) { index ->
-                val entry = previewEntry(entries, index + 1)
-                Column(modifier = Modifier.weight(1f)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clipToBounds()
-                    ) {
-                        MiniCover(
-                            entry = entry,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(cardCoverAspect(0.68f, design))
-                        )
-                        previewProgressLabel(entry)?.let { label ->
-                            MiniProgressPill(
-                                label = label,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(3.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = previewTitle(previewEntry(entries, index + 1)),
-                        style = miniCaptionStyle(),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                MiniPosterCell(
+                    entry = previewEntry(entries, index + 1),
+                    design = design,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -665,44 +638,60 @@ private fun MiniGroupedCovers(entries: List<MediaListEntryItem>, columns: Int) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 repeat(columns) { index ->
-                    val entry = group.getOrNull(index)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .clipToBounds()
-                        ) {
-                            MiniCover(
-                                entry = entry,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(cardCoverAspect(0.68f, design))
-                            )
-                            previewProgressLabel(entry)?.let { label ->
-                                MiniProgressPill(
-                                    label = label,
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(3.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(3.dp))
-                        // Grouped covers is a poster grid, not a wall: the Library
-                        // prints a name under every cover in this mode.
-                        Text(
-                            text = previewTitle(entry),
-                            style = miniCaptionStyle(),
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    MiniPosterCell(
+                        entry = group.getOrNull(index),
+                        design = design,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
+    }
+}
+
+/**
+ * One poster cell in the Mosaic and Grouped cover rows.
+ *
+ * Both modes draw the same cover, progress pill and one-line caption; sharing the
+ * cell is what keeps the two previews from drifting apart.
+ */
+@Composable
+private fun MiniPosterCell(
+    entry: MediaListEntryItem?,
+    design: CardDesign,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clipToBounds()
+        ) {
+            MiniCover(
+                entry = entry,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(cardCoverAspect(0.68f, design))
+            )
+            previewProgressLabel(entry)?.let { label ->
+                MiniProgressPill(
+                    label = label,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(3.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = previewTitle(entry),
+            style = miniCaptionStyle(),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

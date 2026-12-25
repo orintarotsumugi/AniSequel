@@ -3,6 +3,7 @@ package com.anisequel.ui.screens.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +48,10 @@ import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.theme.AniSequelTheme
+import com.anisequel.domain.usecase.SocialPeopleFilter
+import com.anisequel.domain.usecase.SocialRelationship
+import com.anisequel.domain.usecase.socialRelationshipLabel
+import com.anisequel.domain.usecase.socialRelationshipShortLabel
 import com.anisequel.ui.viewmodel.SocialList
 
 /**
@@ -172,6 +179,10 @@ internal fun SocialSelector(
             label = followersLabel,
             selected = selected == SocialList.FOLLOWERS,
             onClick = { onSelect(SocialList.FOLLOWERS) },
+            // Exactly one of the two is always selected, so a screen reader
+            // should announce a radio choice rather than an independent checkbox.
+            role = Role.RadioButton,
+            onClickLabel = "Show followers",
             // These two are this tab's only navigation, and at the chip's own
             // ~30dp height they were the smallest targets on the screen.
             minTouchTargetHeight = 48.dp,
@@ -183,6 +194,8 @@ internal fun SocialSelector(
             label = followingLabel,
             selected = selected == SocialList.FOLLOWING,
             onClick = { onSelect(SocialList.FOLLOWING) },
+            role = Role.RadioButton,
+            onClickLabel = "Show following",
             minTouchTargetHeight = 48.dp,
             modifier = Modifier
                 .weight(1f)
@@ -191,22 +204,151 @@ internal fun SocialSelector(
     }
 }
 
+/**
+ * The second viewpoint row: everyone, mutuals, or one-way follows.
+ *
+ * Followers and following are fetched as two lists, and the interesting people
+ * are the overlap or its complement. The row scrolls horizontally rather than
+ * wrapping or ellipsizing the labels: on a narrow phone three count-bearing
+ * chips do not fit, and a clipped "One-w..." chip is worse than a swipe.
+ */
+@Composable
+internal fun SocialFilterRow(
+    selected: SocialPeopleFilter,
+    everyoneCount: Int?,
+    mutualCount: Int?,
+    oneWayCount: Int?,
+    onSelect: (SocialPeopleFilter) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SocialFilterChip(
+            label = socialCountLabel("Everyone", everyoneCount),
+            selected = selected == SocialPeopleFilter.EVERYONE,
+            onClick = { onSelect(SocialPeopleFilter.EVERYONE) },
+            tag = "social_filter_everyone",
+            onClickLabel = "Show everyone"
+        )
+        SocialFilterChip(
+            label = socialCountLabel("Mutuals", mutualCount),
+            selected = selected == SocialPeopleFilter.MUTUALS,
+            onClick = { onSelect(SocialPeopleFilter.MUTUALS) },
+            tag = "social_filter_mutuals",
+            onClickLabel = "Show mutual follows"
+        )
+        SocialFilterChip(
+            label = socialCountLabel("One-way", oneWayCount),
+            selected = selected == SocialPeopleFilter.ONE_WAY,
+            onClick = { onSelect(SocialPeopleFilter.ONE_WAY) },
+            tag = "social_filter_one_way",
+            onClickLabel = "Show one-way follows"
+        )
+    }
+}
+
+@Composable
+private fun SocialFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    tag: String,
+    onClickLabel: String
+) {
+    ExpressiveStateChip(
+        label = label,
+        selected = selected,
+        onClick = onClick,
+        role = Role.RadioButton,
+        onClickLabel = onClickLabel,
+        minTouchTargetHeight = 48.dp,
+        modifier = Modifier.testTag(tag)
+    )
+}
+
+/**
+ * Who this person is relative to the profile whose tab is open.
+ *
+ * Colour alone would not carry the difference between "follows you" and "not
+ * following back" for a colour-blind reader, so the badge pairs a glyph with
+ * the word; [compact] drops the full phrase to the shorter card wording.
+ */
+@Composable
+internal fun SocialRelationshipBadge(
+    relationship: SocialRelationship,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val container = when (relationship) {
+        SocialRelationship.MUTUAL -> MaterialTheme.colorScheme.primaryContainer
+        SocialRelationship.FOLLOWS_YOU -> MaterialTheme.colorScheme.secondaryContainer
+        SocialRelationship.NOT_FOLLOWING_BACK -> MaterialTheme.colorScheme.tertiaryContainer
+    }
+    val content = when (relationship) {
+        SocialRelationship.MUTUAL -> MaterialTheme.colorScheme.onPrimaryContainer
+        SocialRelationship.FOLLOWS_YOU -> MaterialTheme.colorScheme.onSecondaryContainer
+        SocialRelationship.NOT_FOLLOWING_BACK -> MaterialTheme.colorScheme.onTertiaryContainer
+    }
+    val icon = when (relationship) {
+        SocialRelationship.MUTUAL -> AppVectorIcons.CheckDouble
+        SocialRelationship.FOLLOWS_YOU -> AppVectorIcons.FollowPerson
+        SocialRelationship.NOT_FOLLOWING_BACK -> AppVectorIcons.FollowingPerson
+    }
+    Row(
+        modifier = modifier
+            .clip(ExpressiveShapes.pill)
+            .background(container)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = content,
+            modifier = Modifier.size(12.dp)
+        )
+        Text(
+            text = if (compact) {
+                socialRelationshipShortLabel(relationship)
+            } else {
+                socialRelationshipLabel(relationship)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @Composable
 internal fun FollowerCard(
     person: FollowUser,
+    relationship: SocialRelationship?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
+            // The pressed scale has to wrap the surface it is scaling, so the
+            // press modifier stays before clip/background.
             .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(
                 interactionSource = interactionSource,
                 onClickLabel = "Open ${person.name}'s profile",
                 onClick = onClick
             )
-            .padding(bottom = 6.dp)
+            .padding(8.dp)
             .testTag("follower_card"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -218,13 +360,13 @@ internal fun FollowerCard(
                     .fillMaxWidth()
                     // Square, matching the reference. A 1:1 crop of a 220x220
                     // avatar is also what AniList serves, so nothing is
-                    // resampled. `shapes.large` and the hairline border are what
+                    // resampled. `shapes.medium` and the hairline border are what
                     // separate one face from the next: two hundred avatars on the
                     // app's surface colour used to bleed into each other into a
                     // single mosaic with no edges.
                     .aspectRatio(1f)
-                    .clip(MaterialTheme.shapes.large)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
+                    .clip(MaterialTheme.shapes.medium)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentScale = ContentScale.Crop,
                 placeholder = rememberVectorPainter(AppVectorIcons.ProfileSocial),
@@ -243,6 +385,13 @@ internal fun FollowerCard(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
+        if (relationship != null) {
+            Spacer(modifier = Modifier.height(5.dp))
+            SocialRelationshipBadge(
+                relationship = relationship,
+                compact = true
+            )
+        }
     }
 }
 
@@ -257,6 +406,7 @@ internal fun FollowerCard(
 @Composable
 internal fun FollowerRow(
     person: FollowUser,
+    relationship: SocialRelationship?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -299,15 +449,20 @@ internal fun FollowerRow(
                 fallback = rememberVectorPainter(AppVectorIcons.ProfileSocial)
             )
             Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = person.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = person.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (relationship != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    SocialRelationshipBadge(relationship = relationship)
+                }
+            }
         }
     }
 }

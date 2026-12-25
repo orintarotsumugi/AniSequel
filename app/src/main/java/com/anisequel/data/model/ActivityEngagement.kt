@@ -211,7 +211,11 @@ data class SaveActivityReplyData(
 )
 
 /**
- * Payload of a direct message sent through `SaveActivityMessage`.
+ * Payload of a direct message sent through `SaveMessageActivity`.
+ *
+ * The wire key is the live mutation's field name; `SaveActivityMessage` is not
+ * a mutation on the current schema and parsing it here left every send reading
+ * "No response from the message mutation".
  *
  * AniList answers with the created message as an activity-shaped object; the only
  * field this app needs back is its id, because the toast says "Sent" and the sent
@@ -219,7 +223,7 @@ data class SaveActivityReplyData(
  */
 @JsonClass(generateAdapter = true)
 data class SendActivityMessageData(
-    @Json(name = "SaveActivityMessage") val message: SentMessageId? = null
+    @Json(name = "SaveMessageActivity") val message: SentMessageId? = null
 )
 
 @JsonClass(generateAdapter = true)

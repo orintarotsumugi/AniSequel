@@ -748,7 +748,7 @@ private fun MessageReplyComposer(
             // The shared rich composer, bounded: this sheet is one scrolling
             // column, so the field carries its own height window instead of a
             // share of a fixed one (see CommentComposer's fillHeight). Its window
-            // is SaveActivityMessage's, not a comment's - the counter and the Send
+            // is SaveMessageActivity's, not a comment's - the counter and the Send
             // button read MESSAGE_MIN/MAX, and the refusal sentence says "message".
             CommentComposer(
                 draft = draft,

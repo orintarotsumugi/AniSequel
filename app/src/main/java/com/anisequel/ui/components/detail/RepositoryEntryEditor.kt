@@ -21,9 +21,9 @@ import com.anisequel.data.repository.AniListRepository
  *
  * There is nothing screen-specific to pass, which is why this is one class
  * rather than three: the entry on the tab is always the **viewer's own** for
- * that media. `AniListRepository.getMediaListEntry` asks under the session when
- * it is given no id, so opening a stranger's favourites tab offers *your* entry
- * for that title - the same thing the dashboard offers - never theirs.
+ * that media. `AniListRepository.getMediaListEntry` resolves the viewer's id
+ * when it is given none, so opening a stranger's favourites tab offers *your*
+ * entry for that title - the same thing the dashboard offers - never theirs.
  *
  * ## Why there is no post-save refresh here
  *
@@ -48,14 +48,14 @@ import com.anisequel.data.repository.AniListRepository
 class RepositoryEntryEditor(
     private val repository: AniListRepository,
     /**
-     * The signed-in viewer's id, or null to let AniList resolve the entry under
-     * the session.
+     * The signed-in viewer's id, or null to have the repository resolve it.
      *
-     * Null is a *valid* request here and not a signed-out one: `MediaList` in
-     * `GET_MEDIA_LIST_ENTRY` treats an omitted `userId` as the auth viewer, which
-     * is the same person the dashboard names explicitly. A null id with no
-     * session fails in the repository like any other call, and the tab surfaces
-     * that failure rather than drawing a form it cannot save.
+     * Null is a *valid* request here and not a signed-out one: the repository
+     * reads the cached viewer or calls `getViewer()`, then passes that id in
+     * `GET_MEDIA_LIST_ENTRY`. AniList does not infer the user from the bearer
+     * token for `MediaList`, so the id cannot simply be omitted from the query.
+     * A null id with no session fails during that lookup, and the tab surfaces
+     * the failure rather than drawing a form it cannot save.
      */
     private val viewerId: Int? = null
 ) : EntryEditor {

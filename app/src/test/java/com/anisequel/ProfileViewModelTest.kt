@@ -18,6 +18,7 @@ import com.anisequel.data.repository.AniListRepository
 import com.anisequel.ui.viewmodel.SocialList
 import com.anisequel.ui.viewmodel.UserActivityViewModel
 import com.anisequel.ui.viewmodel.UserSocialViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,6 +77,9 @@ class ProfileViewModelTest {
          */
         var followersFail: Boolean = false,
         var followingFail: Boolean = false,
+        /** Hold one half open so a test can observe the first answer on its own. */
+        var followersGate: CompletableDeferred<Unit>? = null,
+        var followingGate: CompletableDeferred<Unit>? = null,
         var likeResult: Result<ActivityLikeState> =
             Result.success(ActivityLikeState(isLiked = true, likeCount = 1)),
         var repliesResult: Result<List<ActivityReply>> = Result.success(emptyList()),
@@ -136,6 +140,7 @@ class ProfileViewModelTest {
             forceRefresh: Boolean
         ): Result<List<FollowUser>> {
             followersFetchCount++
+            followersGate?.await()
             if (followersFail) return Result.failure(AniListException(AniListErrorKind.SERVER, "followers unavailable"))
             return Result.success(followersResult)
         }
@@ -145,6 +150,7 @@ class ProfileViewModelTest {
             forceRefresh: Boolean
         ): Result<List<FollowUser>> {
             followingFetchCount++
+            followingGate?.await()
             if (followingFail) return Result.failure(AniListException(AniListErrorKind.SERVER, "following unavailable"))
             return Result.success(followingResult)
         }
@@ -321,6 +327,60 @@ class ProfileViewModelTest {
         assertNotNull("and it keeps the reason, for the tab to show on that chip", state.failureMessage)
         assertFalse("the fetch is over, so the marker must not stay up", state.isRefreshing)
     }
+
+    @Test
+    fun `the shown list is published before the slower prefetch finishes`() = runTest(testDispatcher) {
+        val followingGate = CompletableDeferred<Unit>()
+        val repository = FakeProfileRepository(
+            followersResult = listOf(FollowUser(1, "Follower1")),
+            followingResult = listOf(FollowUser(2, "Following1"))
+        )
+        repository.followingGate = followingGate
+        val viewModel = UserSocialViewModel(repository, userId = 1)
+
+        viewModel.load(SocialList.FOLLOWERS)
+        advanceUntilIdle()
+
+        val partial = viewModel.state.value as UserSocialViewModel.SocialState.Success
+        assertEquals(SocialList.FOLLOWERS, partial.selected)
+        assertEquals(listOf(1), partial.followers.map { it.id })
+        assertTrue("the shown half arrives while the prefetch is still on the wire", partial.isRefreshing)
+        assertTrue("the other half is not in yet", partial.following.isEmpty())
+
+        followingGate.complete(Unit)
+        advanceUntilIdle()
+
+        val done = viewModel.state.value as UserSocialViewModel.SocialState.Success
+        assertEquals(listOf(2), done.following.map { it.id })
+        assertFalse("the refresh marker must not outlive the second answer", done.isRefreshing)
+    }
+
+    @Test
+    fun `changing the user drops the previous profile's social rows before fetching`() =
+        runTest(testDispatcher) {
+            val repository = FakeProfileRepository(
+                followersResult = listOf(FollowUser(1, "Old"))
+            )
+            val viewModel = UserSocialViewModel(repository, userId = 1)
+            viewModel.load(SocialList.FOLLOWERS)
+            advanceUntilIdle()
+            assertEquals(1, (viewModel.state.value as UserSocialViewModel.SocialState.Success).followers.size)
+
+            repository.followersResult = listOf(FollowUser(2, "New"))
+            viewModel.updateUserId(2)
+
+            val reset = viewModel.state.value
+            assertTrue(
+                "the previous account's rows must not sit behind a refresh marker",
+                reset is UserSocialViewModel.SocialState.Loading
+            )
+            assertEquals(SocialList.FOLLOWERS, (reset as UserSocialViewModel.SocialState.Loading).list)
+
+            advanceUntilIdle()
+            val next = viewModel.state.value as UserSocialViewModel.SocialState.Success
+            assertEquals(listOf(2), next.followers.map { it.id })
+            assertEquals(2, repository.followersFetchCount)
+        }
 
     /**
      * A chip tap during a refresh of a list with no rows yet must still switch.

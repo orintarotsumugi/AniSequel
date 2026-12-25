@@ -54,22 +54,29 @@ object ContentLimits {
     const val FOLLOW_REQUEST_NOTE_MAX = 400
 
     /**
-     * `SaveActivityMessage.message` minimum, in characters.
+     * `SaveMessageActivity.message` minimum, in characters.
      *
-     * One: a message needs content, and the DM composer has always refused a blank
-     * draft rather than spending a request on AniList's behalf.
+     * Documented Min 2 on the live mutation (the same floor as a comment). The
+     * composer used to allow a single character, which AniList refuses with a
+     * validation error; checking it here keeps that refusal out of a round trip.
      */
-    const val MESSAGE_MIN = 1
+    const val MESSAGE_MIN = 2
 
     /**
-     * `SaveActivityMessage.message` maximum, in characters.
+     * `SaveMessageActivity.message` maximum, in characters.
      *
-     * The 2,000 the direct-message composer has always capped its field at
-     * (`MAX_REPLY_LENGTH` in `MessageDetailSheet`). Kept as the one number both the
-     * field clip and the counter read, so the rich DM editor cannot drift from the
-     * plain one it replaced.
+     * Documented Max 10000 on the live mutation. The old 2,000 cap was a local
+     * limit that rejected the long messages AniList actually accepts.
      */
-    const val MESSAGE_MAX = 2_000
+    const val MESSAGE_MAX = 10_000
+
+    /**
+     * `SaveMediaListEntry.notes` maximum, in characters.
+     *
+     * Documented Min 0, Max 6000. The editor's note field used to accept past
+     * 6,000 characters and only discover the server's cap when Save failed.
+     */
+    const val NOTES_MAX = 6_000
 
     /** Why [checkReply] refused a draft, or [Valid]. */
     enum class ReplyVerdict {
@@ -168,6 +175,9 @@ object ContentLimits {
     /** A follow-request note clipped to [FOLLOW_REQUEST_NOTE_MAX]. See [clipReply]. */
     fun clipFollowRequestNote(text: String): String =
         clipToCeiling(text, FOLLOW_REQUEST_NOTE_MAX)
+
+    /** A list-entry note clipped to [NOTES_MAX]. See [clipReply]. */
+    fun clipNotes(text: String): String = clipToCeiling(text, NOTES_MAX)
 
     /**
      * [text] cut to at most [ceiling] `Char`s without splitting a character.

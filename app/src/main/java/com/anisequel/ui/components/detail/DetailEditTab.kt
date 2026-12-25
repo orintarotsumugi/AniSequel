@@ -53,6 +53,7 @@ import com.anisequel.data.model.displayName
 import com.anisequel.data.model.hasNotAired
 import com.anisequel.data.model.isManga
 import com.anisequel.data.model.namespaceKey
+import com.anisequel.domain.usecase.ContentLimits
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -398,7 +399,11 @@ internal fun DetailEditTab(
             ) {
                 OutlinedTextField(
                     value = entryState.notes,
-                    onValueChange = { note -> state.draft = entryState.copy(notes = note) },
+                    // AniList caps notes at 6,000 characters; clip on every
+                    // keystroke so the field never accepts a note Save will reject.
+                    onValueChange = { note ->
+                        state.draft = entryState.copy(notes = ContentLimits.clipNotes(note))
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp)

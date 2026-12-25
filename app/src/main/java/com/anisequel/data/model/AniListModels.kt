@@ -39,7 +39,15 @@ data class GraphQLResponse<T>(
 @JsonClass(generateAdapter = true)
 data class GraphQLError(
     val message: String,
-    val status: Int? = null
+    val status: Int? = null,
+    /**
+     * Per-field validation messages AniList attaches to a rejected mutation:
+     * `{"score": ["The score may not be greater than 100."]}`.
+     *
+     * The `message` of such an error is just the literal word "validation", so
+     * without reading this map the reader is told nothing they can act on.
+     */
+    val validation: Map<String, List<String>>? = null
 )
 
 /**
