@@ -375,18 +375,27 @@ private fun focusStep(
     pagesLoaded: Int
 ): FocusStep {
     val target = focusActivityId?.takeIf { it > 0 } ?: return FocusStep.Wait
-    val success = state as? UserActivityViewModel.ActivityState.Success
-        ?: return if (state is UserActivityViewModel.ActivityState.Error) {
-            FocusStep.OpenThread(target)
-        } else {
-            FocusStep.Wait
-        }
+    return when (val current = state) {
+        is UserActivityViewModel.ActivityState.Success ->
+            focusStepInFeed(current, target, calendar, hasWrapUpCard, pagesLoaded)
+
+        is UserActivityViewModel.ActivityState.Error -> FocusStep.OpenThread(target)
+        else -> FocusStep.Wait
+    }
+}
+
+private fun focusStepInFeed(
+    success: UserActivityViewModel.ActivityState.Success,
+    target: Int,
+    calendar: ActivityCalendar?,
+    hasWrapUpCard: Boolean,
+    pagesLoaded: Int
+): FocusStep {
     // The one extra page can be in flight. Its loading state is still a Success
     // carrying the old rows, and acting now would decide the target was absent
     // just before the page that contains it lands.
-    if (success.isLoadingMore || success.activities.isEmpty()) {
-        return if (success.isLoadingMore) FocusStep.Wait else FocusStep.OpenThread(target)
-    }
+    if (success.isLoadingMore) return FocusStep.Wait
+    if (success.activities.isEmpty()) return FocusStep.OpenThread(target)
     val index = success.activities.indexOfFirst { it.id == target }
     if (index < 0) {
         // One page is usually enough for a notification, but a day of likes can
@@ -398,11 +407,22 @@ private fun focusStep(
             FocusStep.OpenThread(target)
         }
     }
+    return FocusStep.Scroll(
+        beforeCards = focusBeforeCardRows(calendar, hasWrapUpCard, success.refreshError != null),
+        index = index
+    )
+}
+
+private fun focusBeforeCardRows(
+    calendar: ActivityCalendar?,
+    hasWrapUpCard: Boolean,
+    hasRefreshError: Boolean
+): Int {
     // The calendar and the feed heading precede the first card; a failed refresh
     // adds one more row between the heading and the cards.
-    val calendarRows = if ((calendar != null && calendar.columns.isNotEmpty()) || hasWrapUpCard) 1 else 0
-    val refreshRows = if (success.refreshError != null) 1 else 0
-    return FocusStep.Scroll(beforeCards = calendarRows + 1 + refreshRows, index = index)
+    val calendarRows = if (hasWrapUpCard || calendar?.columns?.isNotEmpty() == true) 1 else 0
+    val refreshRows = if (hasRefreshError) 1 else 0
+    return calendarRows + 1 + refreshRows
 }
 
 /**
