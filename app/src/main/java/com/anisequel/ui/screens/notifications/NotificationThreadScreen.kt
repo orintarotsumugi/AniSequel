@@ -44,6 +44,7 @@ import com.anisequel.ui.components.novamarkdown.NovaMarkdownWithCovers
 import com.anisequel.ui.format.counted
 import com.anisequel.ui.screens.profile.formatFullTimestamp
 import com.anisequel.ui.viewmodel.ThreadViewModel
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * A forum thread notification, opened as a readable page rather than a browser.
@@ -258,7 +259,7 @@ private fun ThreadHeadCard(
     viewCount: Int?
 ) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -328,7 +329,7 @@ private fun CommentCard(
     label: String? = null
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
         color = if (highlighted) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
@@ -384,7 +385,7 @@ private fun MessageCard(
     onAction: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
         color = MaterialTheme.colorScheme.errorContainer,
         modifier = Modifier.fillMaxWidth()
     ) {

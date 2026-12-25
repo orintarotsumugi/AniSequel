@@ -366,7 +366,7 @@ private fun TierExportThemeCard(
                         Box(
                             modifier = Modifier
                                 .size(width = 16.dp, height = 8.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                                 .background(tierRowColor(color))
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -374,7 +374,7 @@ private fun TierExportThemeCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(8.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                                 .background(tierRowColor(palette.tileFill))
                         )
                     }

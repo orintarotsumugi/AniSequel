@@ -2,7 +2,7 @@ package com.anisequel.ui.components.expressive
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -72,18 +71,16 @@ fun ExpressivePrimaryButton(
     // The shape morph: the button rests as the theme's medium rounded rectangle
     // and rounds into a true capsule while it is pressed, which is Material 3
     // Expressive's press behaviour and the one shape change this control was
-    // missing. `PillCorner` is half of the 48dp height below, so the pressed
-    // shape is a capsule by measurement rather than by eye; the same radius is
-    // what `loading` already morphs to, so a tap that becomes a request is one
-    // continuous change instead of two.
-    val cornerRadius by animateDpAsState(
-        targetValue = if (loading || pressed) {
-            ExpressiveShapes.PillCorner
-        } else {
-            ExpressiveShapes.MediumCorner
-        },
-        animationSpec = ExpressiveMotion.FastSpatialDp,
-        label = "button_corner_radius"
+    // missing. The capsule endpoint is `ExpressiveShapes.full` (percent-based),
+    // so it stays a true capsule at whatever height the button settles to -
+    // including a button grown by the reader's text-size setting - rather than
+    // needing a radius fixed to one measured height. The same endpoint is what
+    // `loading` morphs to, so a tap that becomes a request is one continuous
+    // change instead of two.
+    val shapeProgress = animateFloatAsState(
+        targetValue = if (loading || pressed) 1f else 0f,
+        animationSpec = ExpressiveMotion.FastSpatial,
+        label = "button_shape_progress"
     )
 
     Button(
@@ -100,13 +97,17 @@ fun ExpressivePrimaryButton(
             // action and its label is `labelLarge`, which the reader's Text size
             // setting scales to 175%; at that size the label plus the button's
             // content padding is taller than 48dp, and the fixed height cut the
-            // words rather than growing. The pressed capsule radius is half of
-            // 48, so on a grown button the press reads as a soft pill instead of
-            // a true capsule - the trade for not losing the label.
+            // words rather than growing. The press morphs to the percent-based
+            // `full` capsule, so a grown button still becomes a true capsule
+            // instead of losing the rounding to a fixed 48dp radius.
             .heightIn(min = 48.dp)
             .bouncyPress(pressedScale = 0.96f, interactionSource = interactionSource)
             .testTag(testTag),
-        shape = RoundedCornerShape(cornerRadius),
+        shape = ExpressiveShapes.morph(
+            from = ExpressiveShapes.medium,
+            to = ExpressiveShapes.full,
+            progress = shapeProgress.value
+        ),
         colors = if (loading) {
             ButtonDefaults.buttonColors(
                 disabledContainerColor = MaterialTheme.colorScheme.primary,

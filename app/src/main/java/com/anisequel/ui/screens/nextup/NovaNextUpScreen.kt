@@ -378,7 +378,7 @@ private fun HeroCard(
     val undecided = current.pool.size - state.decided.count { it in state.poolByKey }
     val colors = MaterialTheme.colorScheme
     NovaSurface(
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeIncreasedCorner),
         tonalElevation = true,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -426,7 +426,7 @@ private fun HeroCard(
                 )
                 Spacer(modifier = Modifier.height(18.dp))
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner),
                     color = colors.surfaceContainerHigh.copy(alpha = 0.72f),
                     modifier = Modifier
                         .widthIn(max = 420.dp)
@@ -557,7 +557,7 @@ private fun NextUpQueuePreview(
     onOpenQueue: () -> Unit
 ) {
     NovaSurface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "Open details", onClick = onClick)
@@ -570,7 +570,7 @@ private fun NextUpQueuePreview(
             NextUpCover(
                 media = media,
                 modifier = Modifier.width(48.dp).height(66.dp),
-                corner = 12.dp
+                corner = ExpressiveShapes.MediumCorner
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -662,7 +662,7 @@ private fun CollectionShortcut(
     onClick: () -> Unit
 ) {
     NovaSurface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -722,7 +722,7 @@ private fun FiltersCard(
     onOpenFilters: () -> Unit
 ) {
     NovaSurface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpenFilters)

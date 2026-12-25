@@ -44,6 +44,7 @@ import com.anisequel.domain.recommend.RecommendationFilterOptions
 import com.anisequel.domain.recommend.RecommendationMode
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.PosterPlaceholder
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The choosing half of the recommendation page: mode, seed, genres and tags.
@@ -263,7 +264,7 @@ private fun SelectedSeedCard(seed: DatasetAnime) {
             modifier = Modifier
                 .width(56.dp)
                 .height(80.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
         ) {
             PosterPlaceholder(title = seed.displayTitle, modifier = Modifier.fillMaxSize())
             AsyncImage(
@@ -304,7 +305,7 @@ private fun SeedSearchRow(anime: DatasetAnime, onSelect: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
             .clickable(onClick = onSelect)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -358,7 +359,7 @@ internal fun RecommendationSectionCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(modifier = Modifier.padding(14.dp)) {

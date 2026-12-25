@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 private val CellSize = 13.dp
 private val CellGap = 3.dp
@@ -254,7 +255,7 @@ private fun WeekBreakdown(week: List<ActivityDay>) {
                     modifier = Modifier
                         .weight(1f)
                         .height(14.dp)
-                        .clip(RoundedCornerShape(percent = 50))
+                        .clip(ExpressiveShapes.full)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 ) {
                     if (day.inRange && day.count > 0) {
@@ -265,7 +266,7 @@ private fun WeekBreakdown(week: List<ActivityDay>) {
                                 // day would otherwise be a sliver indistinguishable
                                 // from an empty track.
                                 .fillMaxWidth((day.count.toFloat() / maxCount).coerceIn(0.12f, 1f))
-                                .clip(RoundedCornerShape(percent = 50))
+                                .clip(ExpressiveShapes.full)
                                 .background(legendColourFor(day.intensity))
                         )
                     }
@@ -469,7 +470,7 @@ private fun ActivityCellsCanvas(
         val cellSizePx = CellSize.toPx()
         val cellGapPx = CellGap.toPx()
         val pitchPx = cellSizePx + cellGapPx
-        val cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+        val cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
         val selectedStroke = Stroke(width = 2.dp.toPx())
 
         calendar.columns.forEachIndexed { colIdx, column ->
@@ -510,7 +511,7 @@ private fun ActivityDaySummary(day: ActivityDay?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("activity_calendar_selected_day"),
@@ -585,7 +586,7 @@ private fun CalendarLegend() {
                 modifier = Modifier
                     .padding(end = 4.dp)
                     .size(CellSize)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                     .background(legendColourFor(fraction))
             )
         }

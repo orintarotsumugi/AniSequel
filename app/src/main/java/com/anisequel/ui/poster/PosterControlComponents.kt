@@ -27,6 +27,7 @@ import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.rememberBoundSliderState
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /** One choice in a [PosterChipRow]. */
 internal data class ChipOption(
@@ -97,7 +98,7 @@ internal fun PosterSelectableCard(
             this.selected = selected
             role = Role.RadioButton
         },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {

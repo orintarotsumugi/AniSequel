@@ -4,10 +4,12 @@ import com.anisequel.domain.usecase.ActivityWrapUp
 import com.anisequel.domain.usecase.WrapUpNamedCount
 import com.anisequel.domain.usecase.WrapUpPeriodType
 import com.anisequel.domain.usecase.WrapUpSelection
+import com.anisequel.domain.usecase.WrapUpTitle
 import com.anisequel.domain.usecase.archetype
 import com.anisequel.domain.usecase.dayCountLabel
 import com.anisequel.domain.usecase.mediaBalance
 import com.anisequel.domain.usecase.milestones
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** One stat tile drawn on the exported Wrap-Up card. */
@@ -86,9 +88,24 @@ internal fun buildWrapUpShareCard(
         ?.removePrefix("@")
         ?.takeIf { it.isNotEmpty() }
         ?: "AniSequel reader"
-    val completed = recap.completedTitles.take(SHARE_TITLE_LIMIT)
+    // Each medium's recap is already newest-first, but concatenating them put
+    // every anime ahead of every manga regardless of date. Merge with the same
+    // order the recap uses so a manga finished later is printed first.
+    val completed = (recap.completedTitles + recap.completedMangaTitles)
+        .distinctBy { it.mediaId to it.isManga }
+        .sortedWith(
+            compareByDescending<WrapUpTitle> {
+                it.completedOn?.toEpochDay() ?: Long.MIN_VALUE
+            }
+                .thenByDescending { it.score ?: 0.0 }
+                .thenByDescending { if (it.isManga) it.chaptersRead else it.watchedEpisodes }
+                .thenBy { it.title.lowercase(Locale.ROOT) }
+        )
+        .take(SHARE_TITLE_LIMIT)
     val fallback = if (completed.isEmpty()) {
-        wrapUp.library.mostWatched.take(SHARE_TITLE_LIMIT)
+        wrapUp.library.mostWatched
+            .ifEmpty { wrapUp.mangaLibrary.mostWatched }
+            .take(SHARE_TITLE_LIMIT)
     } else {
         emptyList()
     }
@@ -96,7 +113,8 @@ internal fun buildWrapUpShareCard(
     val heading = when {
         titles.isEmpty() -> null
         completed.isNotEmpty() -> completedHeading(recap.selection.type, recap.selection.year, recap.title)
-        else -> "Most watched anime"
+        wrapUp.library.mostWatched.isNotEmpty() -> "Most watched anime"
+        else -> "Most read manga"
     }
     val lifetime = wrapUp.lifetime
     val archetype = wrapUp.archetype
@@ -138,7 +156,10 @@ internal fun buildWrapUpShareCard(
                 "Consistency",
                 "${(recap.consistency * 100f).coerceIn(0f, 100f).roundToInt()}%"
             ),
-            WrapUpShareStat("Completed", recap.completedCount.toString())
+            WrapUpShareStat(
+                "Completed",
+                (recap.completedCount + recap.completedMangaCount).toString()
+            )
         ),
         spotlights = spotlights,
         topTitlesHeading = heading,
@@ -151,7 +172,7 @@ internal fun buildWrapUpShareCard(
             )
         },
         genres = rowBreakdown(lifetime.topGenres, byTotal = false),
-        formats = rowBreakdown(wrapUp.library.topFormats, byTotal = false),
+        formats = rowBreakdown(combinedFormats(wrapUp), byTotal = false),
         statuses = rowBreakdown(lifetime.listStatuses, byTotal = true),
         completionText = completionText,
         milestoneLine = milestoneLine(wrapUp),
@@ -174,6 +195,18 @@ private fun completedHeading(type: WrapUpPeriodType, year: Int?, title: String):
  * status split, where the rows together are the list); the other mode uses the
  * largest row as the full bar so a small genre list still reads as ranked.
  */
+private fun combinedFormats(wrapUp: ActivityWrapUp): List<WrapUpNamedCount> {
+    val totals = linkedMapOf<String, Int>()
+    (wrapUp.library.topFormats + wrapUp.mangaLibrary.topFormats).forEach { row ->
+        totals[row.name] = (totals[row.name] ?: 0) + row.count
+    }
+    return totals.map { (name, count) -> WrapUpNamedCount(name = name, count = count) }
+        .sortedWith(
+            compareByDescending<WrapUpNamedCount> { it.count }
+                .thenBy { it.name.lowercase(Locale.ROOT) }
+        )
+}
+
 private fun rowBreakdown(
     rows: List<WrapUpNamedCount>,
     byTotal: Boolean
@@ -215,7 +248,9 @@ private fun lifetimeLine(wrapUp: ActivityWrapUp): String? {
         if (lifetime.chaptersRead > 0L) {
             add(countedLabel(lifetime.chaptersRead, "chapter", "chapters"))
         }
-        lifetime.animeMeanScore?.let { add("mean score ${formatMeanScore(it)}") }
+        (lifetime.animeMeanScore ?: lifetime.mangaMeanScore)?.let {
+            add("mean score ${formatMeanScore(it)}")
+        }
         lifetime.topStudio?.let { add("top studio ${it.name}") }
     }
     return parts.joinToString(" · ").takeIf { it.isNotEmpty() }

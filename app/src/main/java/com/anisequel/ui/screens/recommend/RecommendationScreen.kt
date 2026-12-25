@@ -53,6 +53,7 @@ import com.anisequel.ui.components.icons.automirrored.filled.ArrowBack
 import com.anisequel.ui.navigation.mainBarClearance
 import com.anisequel.ui.viewmodel.QuickAddStatus
 import com.anisequel.ui.viewmodel.rememberPlanningAddHost
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The recommendation destination: one page, top to bottom.
@@ -489,7 +490,7 @@ private fun RecommendationNotice(message: String, onDismiss: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
         color = MaterialTheme.colorScheme.errorContainer
     ) {
         Row(
@@ -526,7 +527,7 @@ private fun DatasetUnavailableCard(
     ) {
         if (configurationKey != null) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest
             ) {
                 Text(

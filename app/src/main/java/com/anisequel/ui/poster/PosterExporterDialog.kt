@@ -90,6 +90,7 @@ import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.theme.CoverColors
 import kotlinx.coroutines.launch
 import kotlin.math.min
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The poster studio, opened over the Nova page that already has the data.
@@ -519,7 +520,7 @@ private fun PosterTopBar(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+        shape = RoundedCornerShape(bottomStart = ExpressiveShapes.ExtraLargeCorner, bottomEnd = ExpressiveShapes.ExtraLargeCorner),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -603,7 +604,7 @@ private fun PosterPreview(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
@@ -626,8 +627,8 @@ private fun PosterPreview(
             Box(
                 modifier = Modifier
                     .size(width, height)
-                    .shadow(18.dp, RoundedCornerShape(10.dp))
-                    .background(palette.paper, RoundedCornerShape(10.dp))
+                    .shadow(18.dp, RoundedCornerShape(ExpressiveShapes.SmallCorner))
+                    .background(palette.paper, RoundedCornerShape(ExpressiveShapes.SmallCorner))
                     .semantics {
                         contentDescription = listOfNotNull(
                             composition?.content?.title?.let { "Poster preview for $it" },
@@ -741,7 +742,7 @@ private fun PosterStatusLine(
         PosterStatusTone.MISSING -> MaterialTheme.colorScheme.error
     }
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
@@ -763,7 +764,7 @@ private fun PosterStatusLine(
             )
             trailing()
             Surface(
-                shape = RoundedCornerShape(percent = 50),
+                shape = ExpressiveShapes.full,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Row(

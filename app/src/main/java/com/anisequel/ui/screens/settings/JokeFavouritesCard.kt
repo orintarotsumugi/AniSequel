@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.format.counted
 import com.anisequel.ui.components.expressive.bouncyPress
 
@@ -142,9 +142,10 @@ private fun JokeSavedLineRow(
  * the platform's touch-target minimum, and "Show this line" / "Remove" are the
  * two actions a reader uses most on a saved line.
  *
- * `RoundedCornerShape(percent = 50)` rather than a Material shape for the same
- * reason as every other capsule in this page: a polygon stretched to a 36dp
- * square is not a circle.
+ * `ExpressiveShapes.full` (a percent-50 rounded shape) rather than a fixed
+ * Material corner for the same reason as every other capsule in this page: a
+ * polygon stretched to a 36dp square is not a circle, and a dp radius only
+ * reads as one at the height it was sized for.
  */
 @Composable
 private fun JokeSavedLineAction(
@@ -160,7 +161,7 @@ private fun JokeSavedLineAction(
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(ExpressiveShapes.full)
             .bouncyPress(pressedScale = 0.86f, interactionSource = pressSource)
             .clickable(
                 interactionSource = pressSource,

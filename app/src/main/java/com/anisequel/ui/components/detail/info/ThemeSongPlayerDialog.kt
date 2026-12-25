@@ -683,7 +683,7 @@ private fun ColumnScope.ThemeSongPlayerStage(
         modifier = Modifier
             .fillMaxWidth()
             .weight(1f)
-            .then(if (fullscreen) Modifier else Modifier.clip(RoundedCornerShape(24.dp)))
+            .then(if (fullscreen) Modifier else Modifier.clip(RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)))
             .background(Color.White.copy(alpha = 0.06f))
     ) {
         if (checkingVideo) {

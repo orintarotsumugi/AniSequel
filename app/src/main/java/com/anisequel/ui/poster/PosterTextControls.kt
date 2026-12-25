@@ -35,6 +35,7 @@ import com.anisequel.domain.poster.PosterTheme
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.poster.render.posterPalette
 import kotlin.math.abs
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The Text tab: how type sits on the page.
@@ -75,7 +76,7 @@ internal fun TextTab(state: PosterExporterUiState, viewModel: PosterExporterView
         hint = "The margins and the gaps, without touching the words."
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -108,7 +109,7 @@ internal fun TextTab(state: PosterExporterUiState, viewModel: PosterExporterView
         hint = "Every line, then the headline on its own."
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -226,12 +227,12 @@ private fun AlignmentCard(
         Canvas(modifier = Modifier.size(48.dp, 42.dp)) {
             drawRoundRect(
                 color = paper,
-                cornerRadius = CornerRadius(6.dp.toPx())
+                cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
             )
             drawRoundRect(
                 color = ink.copy(alpha = 0.25f),
                 size = size,
-                cornerRadius = CornerRadius(6.dp.toPx()),
+                cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx()),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
             )
             val start = size.width * 0.16f
@@ -249,7 +250,7 @@ private fun AlignmentCard(
                     color = if (index == 0) accent else ink.copy(alpha = 0.55f),
                     topLeft = Offset(x, y),
                     size = Size(width, if (index == 0) 4.dp.toPx() else 2.5f.dp.toPx()),
-                    cornerRadius = CornerRadius(2.dp.toPx())
+                    cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
                 )
             }
         }

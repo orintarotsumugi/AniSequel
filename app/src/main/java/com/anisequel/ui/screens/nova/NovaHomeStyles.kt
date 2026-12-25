@@ -74,7 +74,7 @@ internal fun NovaSequelBanner(
             .fillMaxWidth()
             .bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onOpen)
-            .clip(RoundedCornerShape(22.dp)),
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner)),
         tonalElevation = true
     ) {
         // A minimum, not a height: the relation line, a two-line title and the
@@ -204,7 +204,7 @@ internal fun NovaSequelShelfCard(
             .fillMaxWidth()
             .bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onOpen),
-        shape = RoundedCornerShape(18.dp)
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
     ) {
         Row(
             modifier = Modifier.padding(8.dp),
@@ -214,11 +214,11 @@ internal fun NovaSequelShelfCard(
             Box(
                 modifier = Modifier
                     .size(width = 82.dp, height = 110.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                     // The page opens on this picture. Only the portrait covers fly:
                     // a full-width banner is a different crop of the same poster, and
                     // scaling it into a portrait would stretch it on the way in.
-                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(13.dp))
+                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(ExpressiveShapes.MediumCorner))
             ) {
                 PosterPlaceholder(
                     title = sequel.sequelTitle,
@@ -315,8 +315,8 @@ internal fun NovaSequelTicket(
                 drawCircle(Color.Black, radius, Offset(x, 0f), blendMode = BlendMode.Clear)
                 drawCircle(Color.Black, radius, Offset(x, size.height), blendMode = BlendMode.Clear)
             }
-            .clip(RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner)),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
         tonalElevation = true
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -324,8 +324,8 @@ internal fun NovaSequelTicket(
                 modifier = Modifier
                     .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
                     .size(width = 76.dp, height = 108.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
+                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(ExpressiveShapes.SmallCorner))
             ) {
                 PosterPlaceholder(
                     title = sequel.sequelTitle,
@@ -454,15 +454,15 @@ internal fun NovaSequelPolaroid(
             .graphicsLayer { rotationZ = tilt }
             .bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onOpen)
-            .clip(RoundedCornerShape(14.dp)),
-        shape = RoundedCornerShape(14.dp),
+            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner)),
+        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
         tonalElevation = true
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                     .background(paper)
                     .padding(8.dp)
             ) {
@@ -470,8 +470,8 @@ internal fun NovaSequelPolaroid(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(0.76f)
-                        .clip(RoundedCornerShape(2.dp))
-                        .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+                        .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 ) {
                     PosterPlaceholder(
                         title = sequel.sequelTitle,
@@ -587,22 +587,22 @@ internal fun NovaSequelDeck(
                 .matchParentSize()
                 .padding(start = 20.dp, top = 20.dp)
                 .graphicsLayer { alpha = 0.35f },
-            shape = RoundedCornerShape(20.dp)
+            shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner)
         ) {}
         NovaSurface(
             modifier = Modifier
                 .matchParentSize()
                 .padding(start = 10.dp, top = 10.dp)
                 .graphicsLayer { alpha = 0.6f },
-            shape = RoundedCornerShape(20.dp)
+            shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner)
         ) {}
         NovaSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
                 .clickable(interactionSource = interactionSource, indication = null, onClick = onOpen)
-                .clip(RoundedCornerShape(20.dp)),
-            shape = RoundedCornerShape(20.dp),
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner)),
+            shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
             tonalElevation = true
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -735,8 +735,8 @@ internal fun NovaSequelFilmstrip(
             .fillMaxWidth()
             .bouncyPress(pressedScale = 0.985f, interactionSource = interactionSource)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onOpen)
-            .clip(RoundedCornerShape(14.dp)),
-        shape = RoundedCornerShape(14.dp),
+            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner)),
+        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
         tonalElevation = true
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -752,7 +752,7 @@ internal fun NovaSequelFilmstrip(
                         .weight(1f)
                         .fillMaxHeight()
                         .padding(vertical = 7.dp)
-                        .clip(RoundedCornerShape(5.dp))
+                        .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 ) {
                     PosterPlaceholder(
                         title = sequel.sequelTitle,

@@ -83,7 +83,11 @@ internal fun buildStatusInsights(
         titles.forEach { title ->
             val token = ListStatuses.normalize(title.status) ?: return@forEach
             merged.getOrPut(token) { StatusTally() }.count += 1
-            merged.getValue(token).hasAnime = true
+            if (title.isManga) {
+                merged.getValue(token).hasManga = true
+            } else {
+                merged.getValue(token).hasAnime = true
+            }
         }
     }
     val statuses = merged.entries

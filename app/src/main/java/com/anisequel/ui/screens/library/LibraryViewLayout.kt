@@ -116,7 +116,7 @@ internal fun posterAspectRatio(
 }
 
 internal fun posterCornerShape(compact: Boolean): RoundedCornerShape =
-    RoundedCornerShape(if (compact) 12.dp else 16.dp)
+    RoundedCornerShape(if (compact) ExpressiveShapes.MediumCorner else ExpressiveShapes.LargeCorner)
 
 /**
  * One title as a dense row: the List mode.
@@ -169,7 +169,7 @@ internal fun LibraryListRow(
                     Modifier
                 }
             )
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .then(
                 if (onClick != null) {
@@ -193,9 +193,9 @@ internal fun LibraryListRow(
             modifier = Modifier
                 .width(40.dp)
                 .height(56.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
                 .background(coverColor ?: MaterialTheme.colorScheme.surfaceContainerHighest)
-                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(10.dp))
+                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(ExpressiveShapes.SmallCorner))
         ) {
             AsyncImage(
                 model = posterUrl,

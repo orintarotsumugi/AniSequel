@@ -79,14 +79,14 @@ fun DiscoveryCard(
         modifier = modifier
             .testTag(testTag)
             .then(interaction),
-        shape = RoundedCornerShape(30.dp)
+        shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeIncreasedCorner)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 NextUpCover(
                     media = media,
                     modifier = Modifier.fillMaxSize(),
-                    corner = 0.dp
+                    corner = ExpressiveShapes.NoneCorner
                 )
                 Box(
                     modifier = Modifier
@@ -149,7 +149,7 @@ fun DiscoveryCard(
                 }
                 score?.let { value ->
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.94f),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -202,7 +202,7 @@ fun DiscoveryCard(
                 }
                 Spacer(modifier = Modifier.height(11.dp))
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.66f),
                     modifier = Modifier.fillMaxWidth()
                 ) {

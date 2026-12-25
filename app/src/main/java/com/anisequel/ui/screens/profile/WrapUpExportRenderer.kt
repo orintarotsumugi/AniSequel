@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
@@ -22,14 +24,14 @@ import kotlinx.coroutines.withContext
 /**
  * Renders the Wrap-Up share card to a fixed 1080 x 1920 PNG.
  *
- * ## Why a fixed size and fixed palette
+ * ## Why a fixed size and fixed template palettes
  *
  * A shared recap is a document, not a screenshot. Capturing the screen would
  * carry the reader's display size, light/dark theme and what happened to be
  * scrolled into view; a fixed canvas gives every reader the same exported file
- * whatever their phone is doing. It also means the renderer never needs the
- * network or cover images - the card only prints numbers and titles the Wrap-Up
- * already computed.
+ * whatever their phone is doing. The chosen template supplies a fixed palette
+ * and drawn motifs, so the renderer never needs the network or cover images -
+ * the card only prints numbers and titles the Wrap-Up already computed.
  *
  * ## Why native text
  *
@@ -47,7 +49,10 @@ import kotlinx.coroutines.withContext
  * now returns its bottom edge, the meta block trims itself to the room left
  * above the footer, and every single-line value is fitted to its box.
  */
-internal suspend fun renderWrapUpBitmap(card: WrapUpShareCard): Bitmap =
+internal suspend fun renderWrapUpBitmap(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions = WrapUpExportOptions()
+): Bitmap =
     withContext(Dispatchers.Default) {
         val width = WRAP_UP_SHARE_WIDTH
         val height = WRAP_UP_SHARE_HEIGHT
@@ -60,7 +65,7 @@ internal suspend fun renderWrapUpBitmap(card: WrapUpShareCard): Bitmap =
                 canvas = canvas,
                 size = Size(width.toFloat(), height.toFloat())
             ) {
-                drawWrapUpShareCard(card)
+                drawWrapUpShareCard(card, options)
             }
         } catch (failure: Throwable) {
             // Same ownership rule as the poster: a failed or cancelled render
@@ -87,59 +92,190 @@ private const val SHARE_SPOTLIGHT_HEIGHT = 104f
 private const val SHARE_TITLE_BOX_HEIGHT = 68f
 private const val SHARE_TITLE_PITCH = 78f
 
-private val ShareBackgroundTop = Color(0xFF161226)
-private val ShareBackgroundBottom = Color(0xFF2A1A3D)
-private val ShareSurface = Color(0x1FFFFFFF)
-private val ShareOnSurface = Color(0xFFF7F2FF)
-private val ShareMuted = Color(0xFFB9AECF)
-private val ShareAccent = Color(0xFF9C7CFF)
-private val ShareAccentWarm = Color(0xFFFF9F6E)
-private val ShareAccentMint = Color(0xFF6FE3C1)
-private val ShareTrack = Color(0x2EFFFFFF)
-
-private fun DrawScope.drawWrapUpShareCard(card: WrapUpShareCard) {
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(ShareBackgroundTop, ShareBackgroundBottom),
-            startY = 0f,
-            endY = WRAP_UP_SHARE_HEIGHT.toFloat()
-        ),
-        topLeft = Offset.Zero,
-        size = Size(WRAP_UP_SHARE_WIDTH.toFloat(), WRAP_UP_SHARE_HEIGHT.toFloat())
-    )
-    // Soft accent washes behind the page; drawn as circles rather than images
-    // so the export carries no assets that could disagree with the theme.
-    drawCircle(
-        color = ShareAccent.copy(alpha = 0.22f),
-        radius = 360f,
-        center = Offset(WRAP_UP_SHARE_WIDTH - 60f, 120f)
-    )
-    drawCircle(
-        color = ShareAccentWarm.copy(alpha = 0.14f),
-        radius = 260f,
-        center = Offset(80f, 1640f)
-    )
+private fun DrawScope.drawWrapUpShareCard(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions
+) {
+    val palette = options.template.palette
+    drawShareBackground(options.template)
 
     var cursor = 56f
-    cursor = drawShareHeader(card, cursor)
-    cursor = drawShareHero(card, cursor + 26f)
-    cursor = drawShareStats(card, cursor + 24f)
-    if (card.spotlights.isNotEmpty()) {
-        cursor = drawShareSpotlights(card, cursor + 20f)
+    cursor = drawShareHeader(card, cursor, palette)
+    var contentBottom = drawShareHero(card, cursor + 26f, palette)
+    if (options.showStats && card.stats.isNotEmpty()) {
+        contentBottom = drawShareStats(card, contentBottom + 24f, palette)
     }
-    if (!card.topTitlesHeading.isNullOrBlank() && card.topTitles.isNotEmpty()) {
-        cursor = drawShareTitles(card, cursor + 30f)
+    if (options.showSpotlights && card.spotlights.isNotEmpty()) {
+        contentBottom = drawShareSpotlights(card, contentBottom + 20f, palette)
     }
-    cursor = drawShareBreakdowns(card, cursor + 32f)
-    drawShareMetaAndFooter(card, cursor + 28f)
+    if (options.showTitles &&
+        !card.topTitlesHeading.isNullOrBlank() &&
+        card.topTitles.isNotEmpty()
+    ) {
+        contentBottom = drawShareTitles(card, contentBottom + 30f, palette)
+    }
+    val hasBreakdowns = card.genres.isNotEmpty() ||
+        card.formats.isNotEmpty() ||
+        card.statuses.isNotEmpty()
+    if (options.showBreakdowns && hasBreakdowns) {
+        contentBottom = drawShareBreakdowns(card, contentBottom + 32f, palette)
+    }
+    // Spacing is added only when the preceding section was actually drawn:
+    // hiding a section used to leave a 20-32px hole and push the footer budget
+    // around for no reason.
+    drawShareMetaAndFooter(
+        card = card,
+        contentBottom = contentBottom + 28f,
+        palette = palette,
+        showHighlights = options.showHighlights
+    )
 }
 
-private fun DrawScope.drawShareHeader(card: WrapUpShareCard, top: Float): Float {
-    val badgePaint = sharePaint(22f, ShareAccent, bold = true)
+private fun DrawScope.drawShareBackground(template: WrapUpExportTemplate) {
+    val palette = template.palette
+    val width = WRAP_UP_SHARE_WIDTH.toFloat()
+    val height = WRAP_UP_SHARE_HEIGHT.toFloat()
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(palette.backgroundTop, palette.backgroundBottom),
+            startY = 0f,
+            endY = height
+        ),
+        topLeft = Offset.Zero,
+        size = Size(width, height)
+    )
+    // Soft accent washes and template motifs behind the page; drawn as shapes
+    // rather than images so the export carries no assets that could disagree
+    // with the palette selected in the sheet.
+    when (template) {
+        WrapUpExportTemplate.AURORA -> {
+            drawCircle(
+                color = palette.accent.copy(alpha = 0.22f),
+                radius = 360f,
+                center = Offset(width - 60f, 120f)
+            )
+            drawCircle(
+                color = palette.accentWarm.copy(alpha = 0.14f),
+                radius = 260f,
+                center = Offset(80f, 1640f)
+            )
+        }
+
+        WrapUpExportTemplate.MIDNIGHT -> {
+            drawCircle(
+                color = palette.accent.copy(alpha = 0.18f),
+                radius = 340f,
+                center = Offset(width - 40f, 150f)
+            )
+            drawCircle(
+                color = palette.accentMint.copy(alpha = 0.10f),
+                radius = 250f,
+                center = Offset(40f, 1710f)
+            )
+            SHARE_STAR_FIELD.forEachIndexed { index, point ->
+                drawCircle(
+                    color = if (index % 3 == 0) palette.onSurface else palette.accent,
+                    radius = if (index % 4 == 0) 3.5f else 2f,
+                    center = point,
+                    alpha = if (index % 2 == 0) 0.55f else 0.32f
+                )
+            }
+            for (line in 0..4) {
+                val y = height - 120f - line * 34f
+                drawLine(
+                    color = palette.accent.copy(alpha = 0.08f),
+                    start = Offset(0f, y),
+                    end = Offset(width, y - 70f),
+                    strokeWidth = 2f
+                )
+            }
+        }
+
+        WrapUpExportTemplate.SUNSET -> {
+            val sun = Offset(width - 110f, 250f)
+            drawCircle(
+                color = palette.accentWarm.copy(alpha = 0.16f),
+                radius = 180f,
+                center = sun
+            )
+            listOf(230f, 300f, 370f).forEachIndexed { index, radius ->
+                drawCircle(
+                    color = palette.accentWarm.copy(alpha = 0.14f - index * 0.03f),
+                    radius = radius,
+                    center = sun,
+                    style = Stroke(width = 3f)
+                )
+            }
+            drawCircle(
+                color = palette.accent.copy(alpha = 0.14f),
+                radius = 310f,
+                center = Offset(60f, 1710f)
+            )
+            for (line in 0..4) {
+                val y = height - 90f - line * 30f
+                drawLine(
+                    color = palette.accent.copy(alpha = 0.10f),
+                    start = Offset(0f, y),
+                    end = Offset(width, y),
+                    strokeWidth = 2f
+                )
+            }
+        }
+
+        WrapUpExportTemplate.SAKURA -> {
+            drawCircle(
+                color = palette.accent.copy(alpha = 0.18f),
+                radius = 330f,
+                center = Offset(width - 70f, 130f)
+            )
+            drawCircle(
+                color = palette.accentWarm.copy(alpha = 0.12f),
+                radius = 270f,
+                center = Offset(70f, 1700f)
+            )
+            SHARE_PETAL_FIELD.forEachIndexed { index, (center, degrees) ->
+                rotate(degrees = degrees, pivot = center) {
+                    drawOval(
+                        color = if (index % 2 == 0) {
+                            palette.accent.copy(alpha = 0.24f)
+                        } else {
+                            palette.accentWarm.copy(alpha = 0.18f)
+                        },
+                        topLeft = Offset(center.x - 28f, center.y - 11f),
+                        size = Size(56f, 22f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val SHARE_STAR_FIELD = listOf(
+    Offset(92f, 126f), Offset(214f, 86f), Offset(340f, 170f), Offset(468f, 104f),
+    Offset(612f, 196f), Offset(742f, 96f), Offset(846f, 214f), Offset(962f, 132f),
+    Offset(996f, 520f), Offset(78f, 610f), Offset(930f, 780f), Offset(154f, 1040f),
+    Offset(1002f, 1120f), Offset(70f, 1390f), Offset(944f, 1480f), Offset(184f, 1560f),
+    Offset(840f, 1720f), Offset(516f, 1810f)
+)
+
+private val SHARE_PETAL_FIELD = listOf(
+    Offset(116f, 236f) to -28f, Offset(292f, 142f) to 34f, Offset(462f, 248f) to -12f,
+    Offset(650f, 118f) to 48f, Offset(836f, 234f) to -38f, Offset(980f, 382f) to 22f,
+    Offset(92f, 770f) to 42f, Offset(998f, 860f) to -26f, Offset(156f, 1160f) to 18f,
+    Offset(936f, 1330f) to -34f, Offset(108f, 1560f) to 30f, Offset(858f, 1718f) to -18f,
+    Offset(620f, 1846f) to 42f
+)
+
+private fun DrawScope.drawShareHeader(
+    card: WrapUpShareCard,
+    top: Float,
+    palette: WrapUpExportPalette
+): Float {
+    val badgePaint = sharePaint(22f, palette.accent, bold = true)
     val badgeText = "ANISEQUEL WRAP-UP"
     val badgeWidth = badgePaint.measureText(badgeText) + 40f
     drawRoundRect(
-        color = ShareAccent.copy(alpha = 0.24f),
+        color = palette.accent.copy(alpha = 0.24f),
         topLeft = Offset(SHARE_MARGIN, top),
         size = Size(badgeWidth, SHARE_HEADER_BADGE_HEIGHT),
         cornerRadius = CornerRadius(SHARE_HEADER_BADGE_HEIGHT / 2f, SHARE_HEADER_BADGE_HEIGHT / 2f)
@@ -149,14 +285,14 @@ private fun DrawScope.drawShareHeader(card: WrapUpShareCard, top: Float): Float 
     // The persona sits in the same header row instead of adding another block:
     // the card already has enough vertical work to do below it.
     card.persona?.trim()?.takeIf { it.isNotEmpty() }?.let { persona ->
-        val paint = sharePaint(21f, ShareAccentWarm, bold = true)
+        val paint = sharePaint(21f, palette.accentWarm, bold = true)
         val maxPillWidth = (SHARE_CONTENT_WIDTH - badgeWidth - 16f).coerceAtLeast(0f)
         if (maxPillWidth >= 120f) {
             val label = fitText("Persona · $persona", paint, maxPillWidth - 36f)
             val pillWidth = (paint.measureText(label) + 36f).coerceAtMost(maxPillWidth)
             val x = SHARE_MARGIN + SHARE_CONTENT_WIDTH - pillWidth
             drawRoundRect(
-                color = ShareAccentWarm.copy(alpha = 0.16f),
+                color = palette.accentWarm.copy(alpha = 0.16f),
                 topLeft = Offset(x, top),
                 size = Size(pillWidth, SHARE_HEADER_BADGE_HEIGHT),
                 cornerRadius = CornerRadius(
@@ -169,35 +305,39 @@ private fun DrawScope.drawShareHeader(card: WrapUpShareCard, top: Float): Float 
     }
 
     var cursor = top + 64f
-    val namePaint = sharePaint(72f, ShareOnSurface, bold = true)
+    val namePaint = sharePaint(72f, palette.onSurface, bold = true)
     drawFittedText(card.username, SHARE_MARGIN, cursor, namePaint, SHARE_CONTENT_WIDTH)
     cursor += 86f
-    val periodPaint = sharePaint(36f, ShareAccentMint, bold = true)
+    val periodPaint = sharePaint(36f, palette.accentMint, bold = true)
     drawFittedText(card.periodTitle, SHARE_MARGIN, cursor, periodPaint, SHARE_CONTENT_WIDTH)
     cursor += 48f
     if (card.periodSubtitle.isNotBlank()) {
-        val subPaint = sharePaint(25f, ShareMuted)
+        val subPaint = sharePaint(25f, palette.muted)
         drawFittedText(card.periodSubtitle, SHARE_MARGIN, cursor, subPaint, SHARE_CONTENT_WIDTH)
         cursor += 34f
     }
     return cursor
 }
 
-private fun DrawScope.drawShareHero(card: WrapUpShareCard, top: Float): Float {
+private fun DrawScope.drawShareHero(
+    card: WrapUpShareCard,
+    top: Float,
+    palette: WrapUpExportPalette
+): Float {
     drawRoundRect(
-        color = ShareSurface,
+        color = palette.surface,
         topLeft = Offset(SHARE_MARGIN, top),
         size = Size(SHARE_CONTENT_WIDTH, SHARE_HERO_HEIGHT),
         cornerRadius = CornerRadius(36f, 36f)
     )
-    val valuePaint = sharePaint(100f, ShareOnSurface, bold = true)
-    val periodPaint = sharePaint(24f, ShareAccent, bold = true)
+    val valuePaint = sharePaint(100f, palette.onSurface, bold = true)
+    val periodPaint = sharePaint(24f, palette.accent, bold = true)
     val periodWidth = 360f
     val valueMaxWidth = SHARE_CONTENT_WIDTH - 80f - periodWidth
     // A five-digit change count used to run out of the hero tile; fit it to the
     // space left beside the period instead of assuming two digits.
     drawFittedText(card.heroValue, SHARE_MARGIN + 40f, top + 14f, valuePaint, valueMaxWidth)
-    val labelPaint = sharePaint(26f, ShareMuted)
+    val labelPaint = sharePaint(26f, palette.muted)
     drawFittedText(
         card.heroLabel,
         SHARE_MARGIN + 42f,
@@ -215,7 +355,11 @@ private fun DrawScope.drawShareHero(card: WrapUpShareCard, top: Float): Float {
     return top + SHARE_HERO_HEIGHT
 }
 
-private fun DrawScope.drawShareStats(card: WrapUpShareCard, top: Float): Float {
+private fun DrawScope.drawShareStats(
+    card: WrapUpShareCard,
+    top: Float,
+    palette: WrapUpExportPalette
+): Float {
     val tiles = card.stats.take(4)
     if (tiles.isEmpty()) return top
     val gap = 18f
@@ -227,21 +371,25 @@ private fun DrawScope.drawShareStats(card: WrapUpShareCard, top: Float): Float {
         val x = SHARE_MARGIN + column * (tileWidth + gap)
         val y = top + row * (SHARE_STAT_HEIGHT + gap)
         drawRoundRect(
-            color = ShareSurface,
+            color = palette.surface,
             topLeft = Offset(x, y),
             size = Size(tileWidth, SHARE_STAT_HEIGHT),
             cornerRadius = CornerRadius(28f, 28f)
         )
-        val valuePaint = sharePaint(42f, ShareOnSurface, bold = true)
+        val valuePaint = sharePaint(42f, palette.onSurface, bold = true)
         drawFittedText(stat.value, x + 26f, y + 16f, valuePaint, tileWidth - 52f)
-        val labelPaint = sharePaint(21f, ShareMuted)
+        val labelPaint = sharePaint(21f, palette.muted)
         drawFittedText(stat.label, x + 26f, y + 76f, labelPaint, tileWidth - 52f)
         bottom = y + SHARE_STAT_HEIGHT
     }
     return bottom
 }
 
-private fun DrawScope.drawShareSpotlights(card: WrapUpShareCard, top: Float): Float {
+private fun DrawScope.drawShareSpotlights(
+    card: WrapUpShareCard,
+    top: Float,
+    palette: WrapUpExportPalette
+): Float {
     val tiles = card.spotlights.take(2)
     if (tiles.isEmpty()) return top
     val gap = 18f
@@ -250,13 +398,13 @@ private fun DrawScope.drawShareSpotlights(card: WrapUpShareCard, top: Float): Fl
     tiles.forEachIndexed { index, stat ->
         val x = SHARE_MARGIN + index * (tileWidth + gap)
         drawRoundRect(
-            color = ShareSurface,
+            color = palette.surface,
             topLeft = Offset(x, top),
             size = Size(tileWidth, SHARE_SPOTLIGHT_HEIGHT),
             cornerRadius = CornerRadius(26f, 26f)
         )
-        val labelPaint = sharePaint(20f, ShareMuted)
-        val valuePaint = sharePaint(31f, ShareAccentMint, bold = true)
+        val labelPaint = sharePaint(20f, palette.muted)
+        val valuePaint = sharePaint(31f, palette.accentMint, bold = true)
         drawFittedText(stat.label, x + 24f, top + 18f, labelPaint, tileWidth - 48f)
         drawFittedText(stat.value, x + 24f, top + 52f, valuePaint, tileWidth - 48f)
         bottom = top + SHARE_SPOTLIGHT_HEIGHT
@@ -264,9 +412,13 @@ private fun DrawScope.drawShareSpotlights(card: WrapUpShareCard, top: Float): Fl
     return bottom
 }
 
-private fun DrawScope.drawShareTitles(card: WrapUpShareCard, top: Float): Float {
+private fun DrawScope.drawShareTitles(
+    card: WrapUpShareCard,
+    top: Float,
+    palette: WrapUpExportPalette
+): Float {
     var cursor = top
-    val headingPaint = sharePaint(27f, ShareAccentWarm, bold = true)
+    val headingPaint = sharePaint(27f, palette.accentWarm, bold = true)
     drawFittedText(
         card.topTitlesHeading.orEmpty(),
         SHARE_MARGIN,
@@ -278,20 +430,20 @@ private fun DrawScope.drawShareTitles(card: WrapUpShareCard, top: Float): Float 
     val rows = card.topTitles.take(4)
     rows.forEach { row ->
         drawRoundRect(
-            color = ShareSurface,
+            color = palette.surface,
             topLeft = Offset(SHARE_MARGIN, cursor),
             size = Size(SHARE_CONTENT_WIDTH, SHARE_TITLE_BOX_HEIGHT),
             cornerRadius = CornerRadius(22f, 22f)
         )
-        val numberPaint = sharePaint(26f, ShareAccent, bold = true)
+        val numberPaint = sharePaint(26f, palette.accent, bold = true)
         drawTextTop(
             row.rank.toString().padStart(2, '0'),
             SHARE_MARGIN + 22f,
             cursor + 18f,
             numberPaint
         )
-        val titlePaint = sharePaint(26f, ShareOnSurface, bold = true)
-        val metaPaint = sharePaint(20f, ShareMuted)
+        val titlePaint = sharePaint(26f, palette.onSurface, bold = true)
+        val metaPaint = sharePaint(20f, palette.muted)
         // Reserve the full trailing cell: 22px right edge + 86px max text +
         // 10px gap. 92f let a long trailing value run into the title.
         val trailingWidth = if (row.trailing != null) 118f else 22f
@@ -303,7 +455,7 @@ private fun DrawScope.drawShareTitles(card: WrapUpShareCard, top: Float): Float 
             drawFittedText(row.meta, textX, cursor + 38f, metaPaint, textWidth)
         }
         row.trailing?.let { trailing ->
-            val trailingPaint = sharePaint(28f, ShareAccentMint, bold = true)
+            val trailingPaint = sharePaint(28f, palette.accentMint, bold = true)
             drawRightText(
                 trailing,
                 SHARE_MARGIN + SHARE_CONTENT_WIDTH - 22f,
@@ -323,20 +475,24 @@ private data class ShareBreakdownColumn(
     val accent: Color
 )
 
-private fun DrawScope.drawShareBreakdowns(card: WrapUpShareCard, top: Float): Float {
+private fun DrawScope.drawShareBreakdowns(
+    card: WrapUpShareCard,
+    top: Float,
+    palette: WrapUpExportPalette
+): Float {
     val columns = buildList {
         if (card.genres.isNotEmpty()) {
-            add(ShareBreakdownColumn("TOP GENRES", card.genres, ShareAccent))
+            add(ShareBreakdownColumn("TOP GENRES", card.genres, palette.accent))
         }
         if (card.formats.isNotEmpty()) {
-            add(ShareBreakdownColumn("TOP FORMATS", card.formats, ShareAccentWarm))
+            add(ShareBreakdownColumn("TOP FORMATS", card.formats, palette.accentWarm))
         }
         if (card.statuses.isNotEmpty()) {
             add(
                 ShareBreakdownColumn(
                     title = card.completionText?.let { "STATUS · $it" } ?: "STATUS",
                     rows = card.statuses,
-                    accent = ShareAccentMint
+                    accent = palette.accentMint
                 )
             )
         }
@@ -352,7 +508,8 @@ private fun DrawScope.drawShareBreakdowns(card: WrapUpShareCard, top: Float): Fl
             x = SHARE_MARGIN + index * (columnWidth + gap),
             top = top,
             width = columnWidth,
-            accent = column.accent
+            accent = column.accent,
+            palette = palette
         )
         bottom = maxOf(bottom, end)
     }
@@ -365,13 +522,14 @@ private fun DrawScope.drawShareBreakdownColumn(
     x: Float,
     top: Float,
     width: Float,
-    accent: Color
+    accent: Color,
+    palette: WrapUpExportPalette
 ): Float {
     val headingPaint = sharePaint(20f, accent, bold = true)
     drawFittedText(title, x, top, headingPaint, width)
     var cursor = top + 36f
-    val labelPaint = sharePaint(20f, ShareOnSurface)
-    val valuePaint = sharePaint(20f, ShareMuted)
+    val labelPaint = sharePaint(20f, palette.onSurface)
+    val valuePaint = sharePaint(20f, palette.muted)
     val shownRows = rows.take(5)
     // Measure the widest count (e.g. 1000+) and keep 46px as the floor; the
     // fixed 46px column cut four-digit values down to an ellipsis.
@@ -384,7 +542,7 @@ private fun DrawScope.drawShareBreakdownColumn(
         cursor += 26f
         val barTop = cursor
         drawRoundRect(
-            color = ShareTrack,
+            color = palette.track,
             topLeft = Offset(x, barTop),
             size = Size(width, 10f),
             cornerRadius = CornerRadius(5f, 5f)
@@ -403,31 +561,38 @@ private fun DrawScope.drawShareBreakdownColumn(
 
 private data class ShareMetaBlock(val lines: List<String>, val paint: Paint)
 
-private fun DrawScope.drawShareMetaAndFooter(card: WrapUpShareCard, contentBottom: Float) {
-    val lifetimePaint = sharePaint(21f, ShareMuted)
-    val milestonePaint = sharePaint(21f, ShareAccentMint, bold = true)
-    val otakuPaint = sharePaint(23f, ShareAccentWarm, bold = true)
+private fun DrawScope.drawShareMetaAndFooter(
+    card: WrapUpShareCard,
+    contentBottom: Float,
+    palette: WrapUpExportPalette,
+    showHighlights: Boolean
+) {
+    val lifetimePaint = sharePaint(21f, palette.muted)
+    val milestonePaint = sharePaint(21f, palette.accentMint, bold = true)
+    val otakuPaint = sharePaint(23f, palette.accentWarm, bold = true)
 
     var blocks = buildList {
-        card.lifetimeLine?.takeIf { it.isNotBlank() }?.let { line ->
-            val wrapped = wrapLines(line, lifetimePaint, SHARE_CONTENT_WIDTH, maxLines = 2)
-            if (wrapped.isNotEmpty()) add(ShareMetaBlock(wrapped, lifetimePaint))
-        }
-        card.milestoneLine?.takeIf { it.isNotBlank() }?.let { line ->
-            add(
-                ShareMetaBlock(
-                    listOf(fitText(line, milestonePaint, SHARE_CONTENT_WIDTH)),
-                    milestonePaint
+        if (showHighlights) {
+            card.lifetimeLine?.takeIf { it.isNotBlank() }?.let { line ->
+                val wrapped = wrapLines(line, lifetimePaint, SHARE_CONTENT_WIDTH, maxLines = 2)
+                if (wrapped.isNotEmpty()) add(ShareMetaBlock(wrapped, lifetimePaint))
+            }
+            card.milestoneLine?.takeIf { it.isNotBlank() }?.let { line ->
+                add(
+                    ShareMetaBlock(
+                        listOf(fitText(line, milestonePaint, SHARE_CONTENT_WIDTH)),
+                        milestonePaint
+                    )
                 )
-            )
-        }
-        card.otakuLine?.takeIf { it.isNotBlank() }?.let { line ->
-            add(
-                ShareMetaBlock(
-                    listOf(fitText(line, otakuPaint, SHARE_CONTENT_WIDTH)),
-                    otakuPaint
+            }
+            card.otakuLine?.takeIf { it.isNotBlank() }?.let { line ->
+                add(
+                    ShareMetaBlock(
+                        listOf(fitText(line, otakuPaint, SHARE_CONTENT_WIDTH)),
+                        otakuPaint
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -470,7 +635,7 @@ private fun DrawScope.drawShareMetaAndFooter(card: WrapUpShareCard, contentBotto
     }
 
     drawLine(
-        color = ShareTrack,
+        color = palette.track,
         start = Offset(SHARE_MARGIN, SHARE_DIVIDER_TOP),
         end = Offset(SHARE_MARGIN + SHARE_CONTENT_WIDTH, SHARE_DIVIDER_TOP),
         strokeWidth = 2f
@@ -479,7 +644,7 @@ private fun DrawScope.drawShareMetaAndFooter(card: WrapUpShareCard, contentBotto
         card.footer,
         SHARE_MARGIN + SHARE_CONTENT_WIDTH,
         SHARE_FOOTER_TOP,
-        sharePaint(21f, ShareMuted),
+        sharePaint(21f, palette.muted),
         SHARE_CONTENT_WIDTH
     )
 }

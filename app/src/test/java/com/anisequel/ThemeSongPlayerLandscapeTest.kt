@@ -65,7 +65,7 @@ class ThemeSongPlayerLandscapeTest {
  )
  assertTrue(
  "the stage gives up its rounded clip only in the theatre",
- dialog.contains(".then(if (fullscreen) Modifier else Modifier.clip(RoundedCornerShape(24.dp)))")
+ dialog.contains(".then(if (fullscreen) Modifier else Modifier.clip(RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)))")
  )
  val dismiss = dialog.substringAfter("onDismissRequest = {").substringBefore("},,")
  assertTrue(

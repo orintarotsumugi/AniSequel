@@ -149,21 +149,23 @@ internal fun WrapUpStatusCard(
     }
 }
 
-/** How the scored anime are spread across out-of-ten bands. */
+/** How scored anime or manga are spread across out-of-ten bands. */
 @Composable
 internal fun WrapUpScoreDistributionCard(
     library: WrapUpLibraryHighlights,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    title: String = "Score distribution",
+    accentSlot: Int = 4
 ) {
     val bands = library.scoreBands
     if (bands.isEmpty()) return
     val max = bands.maxOf { it.count }.coerceAtLeast(1)
-    val accent = chartSlotColor(4)
+    val accent = chartSlotColor(accentSlot)
     WrapUpCard(
-        title = "Score distribution",
+        title = title,
         icon = AppVectorIcons.StatScore,
         modifier = modifier,
-        accentSlot = 4,
+        accentSlot = accentSlot,
         trailing = "${library.scoredCount} scored"
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

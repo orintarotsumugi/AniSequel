@@ -43,8 +43,9 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
-private val PANEL_CORNER = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+private val PANEL_CORNER = RoundedCornerShape(topStart = ExpressiveShapes.ExtraLargeCorner, topEnd = ExpressiveShapes.ExtraLargeCorner)
 
 @Composable
 internal fun PosterControlsPanel(
@@ -113,7 +114,7 @@ internal fun PosterControlsPanel(
             // instead of reading as independent buttons that happen to be in a
             // row. Four pages now: Design, Text (placement), Content, Output.
             Surface(
-                shape = RoundedCornerShape(percent = 50),
+                shape = ExpressiveShapes.full,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -212,7 +213,7 @@ internal fun ControlNotice(
     onAction: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth()
     ) {

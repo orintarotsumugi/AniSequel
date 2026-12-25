@@ -52,17 +52,34 @@ class BuildActivityWrapUpUseCase {
         animeStats: AnimeStats? = null,
         mangaStats: MangaStats? = null,
         collection: MediaListCollection? = null,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        mangaCollection: MediaListCollection? = null
     ): ActivityWrapUp {
         val folded = foldHistory(history, today)
-        val titles = buildTitles(collection)
-        val library = buildLibrary(titles, animeStats, today)
+        val titles = buildTitles(collection, isManga = false)
+        val mangaTitles = buildTitles(mangaCollection, isManga = true)
+        val library = buildLibrary(
+            titles = titles,
+            fallbackMeanScore = animeStats?.meanScore,
+            today = today,
+            isManga = false,
+            // The one Best month card covers both media, so the anime library
+            // carries the combined completion tally. A manga-only profile still
+            // gets that card even though its anime library has no titles.
+            bestMonthTitles = titles + mangaTitles
+        )
+        val mangaLibrary = buildLibrary(
+            titles = mangaTitles,
+            fallbackMeanScore = mangaStats?.meanScore,
+            today = today,
+            isManga = true
+        )
         val currentYm = YearMonth.from(today)
 
         // A dated completion after today is not part of any elapsed period;
         // folding it into the month/year options offered a future recap that
         // could never match real history.
-        val completingTitles = titles.filter { title ->
+        val completingTitles = (titles + mangaTitles).filter { title ->
             (title.isCompleted || title.completedYear != null) &&
                 !completionAfterToday(title, today)
         }
@@ -106,8 +123,9 @@ class BuildActivityWrapUpUseCase {
             months = months,
             years = years,
             defaultSelection = defaultSelection,
-            lifetime = buildLifetime(animeStats, mangaStats, folded, titles),
+            lifetime = buildLifetime(animeStats, mangaStats, folded, titles, mangaTitles),
             library = library,
+            mangaLibrary = mangaLibrary,
             today = today
         )
     }
@@ -146,7 +164,10 @@ class BuildActivityWrapUpUseCase {
      * must not be counted as watched; media with an explicit non-anime type is
      * skipped even though the query asks for anime, because fixtures can mix.
      */
-    private fun buildTitles(collection: MediaListCollection?): List<WrapUpTitle> =
+    private fun buildTitles(
+        collection: MediaListCollection?,
+        isManga: Boolean
+    ): List<WrapUpTitle> =
         collection?.lists
             ?.flatMap { it.entries.orEmpty() }
             .orEmpty()
@@ -157,20 +178,23 @@ class BuildActivityWrapUpUseCase {
             .filter { !it.status.isNullOrBlank() }
             .filter { entry ->
                 val type = entry.media.type?.uppercase(Locale.ROOT)
-                type == null || type == "ANIME"
+                val expected = if (isManga) "MANGA" else "ANIME"
+                type == null || type == expected
             }
             .distinctBy { it.media.id }
-            .map { it.toWrapUpTitle() }
+            .map { it.toWrapUpTitle(isManga) }
             .toList()
 
-    private fun MediaListEntryItem.toWrapUpTitle(): WrapUpTitle {
+    private fun MediaListEntryItem.toWrapUpTitle(isManga: Boolean): WrapUpTitle {
         val media = media
         val isCompleted = status?.uppercase(Locale.ROOT) == "COMPLETED"
-        val totalEpisodes = media.episodes?.takeIf { it > 0 }
+        val totalEpisodes = if (isManga) null else media.episodes?.takeIf { it > 0 }
+        val totalChapters = if (isManga) media.chapters?.takeIf { it > 0 } else null
+        val totalVolumes = if (isManga) media.volumes?.takeIf { it > 0 } else null
         val progress = progress?.coerceAtLeast(0) ?: 0
         val watched = when {
             isCompleted && progress > 0 -> progress
-            isCompleted -> totalEpisodes ?: 0
+            isCompleted -> (if (isManga) totalChapters else totalEpisodes) ?: 0
             else -> progress
         }
         val completedDate = completedAt?.takeIf { (it.year ?: 0) > 0 }
@@ -191,21 +215,28 @@ class BuildActivityWrapUpUseCase {
             title = media.title?.displayTitle ?: "Title #${media.id}",
             format = media.format,
             score = score,
-            watchedEpisodes = watched,
+            watchedEpisodes = if (isManga) 0 else watched,
             totalEpisodes = totalEpisodes,
             isCompleted = isCompleted,
             completedYear = year,
             completedMonth = month,
             completedDay = day,
             completedLabel = completedDate?.formatted,
-            status = status
+            status = status,
+            coverUrl = media.coverImage?.bestUrl,
+            isManga = isManga,
+            chaptersRead = if (isManga) watched else 0,
+            totalChapters = totalChapters,
+            totalVolumes = totalVolumes
         )
     }
 
     private fun buildLibrary(
         titles: List<WrapUpTitle>,
-        animeStats: AnimeStats?,
-        today: LocalDate
+        fallbackMeanScore: Double?,
+        today: LocalDate,
+        isManga: Boolean,
+        bestMonthTitles: List<WrapUpTitle> = titles
     ): WrapUpLibraryHighlights {
         val completed = titles
             .filter { (it.isCompleted || it.completedYear != null) && !completionAfterToday(it, today) }
@@ -214,10 +245,12 @@ class BuildActivityWrapUpUseCase {
                     .thenByDescending { it.score ?: 0.0 }
                     .thenBy { it.title.lowercase(Locale.ROOT) }
             )
+        val progressOf: (WrapUpTitle) -> Int =
+            if (isManga) { title -> title.chaptersRead } else { title -> title.watchedEpisodes }
         val mostWatched = titles
-            .filter { it.watchedEpisodes > 0 }
+            .filter { progressOf(it) > 0 }
             .sortedWith(
-                compareByDescending<WrapUpTitle> { it.watchedEpisodes }
+                compareByDescending<WrapUpTitle> { progressOf(it) }
                     .thenByDescending { it.score ?: 0.0 }
                     .thenBy { it.title.lowercase(Locale.ROOT) }
             )
@@ -226,14 +259,14 @@ class BuildActivityWrapUpUseCase {
             .filter { (it.score ?: 0.0) > 0.0 }
             .sortedWith(
                 compareByDescending<WrapUpTitle> { it.score ?: 0.0 }
-                    .thenByDescending { it.watchedEpisodes }
+                    .thenByDescending { progressOf(it) }
                     .thenBy { it.title.lowercase(Locale.ROOT) }
             )
             .take(WRAP_UP_LIST_LIMIT)
         val scored = titles.mapNotNull { it.score?.takeIf { score -> score > 0.0 } }
         val average = when {
             scored.isNotEmpty() -> scored.average()
-            animeStats?.meanScore?.let { it > 0.0 } == true -> animeStats.meanScore
+            fallbackMeanScore?.let { it > 0.0 } == true -> fallbackMeanScore
             else -> null
         }
         val earliest = completed
@@ -247,7 +280,7 @@ class BuildActivityWrapUpUseCase {
             scoredCount = scored.size,
             scoreBands = buildScoreBands(titles),
             topFormats = buildFormatBreakdown(titles),
-            bestCompletionMonth = buildBestCompletionMonth(titles, today),
+            bestCompletionMonth = buildBestCompletionMonth(bestMonthTitles, today),
             earliestCompletedDate = earliest,
             completedTitles = completed
         )
@@ -257,34 +290,43 @@ class BuildActivityWrapUpUseCase {
         animeStats: AnimeStats?,
         mangaStats: MangaStats?,
         days: List<WrapUpDay>,
-        titles: List<WrapUpTitle>
+        titles: List<WrapUpTitle>,
+        mangaTitles: List<WrapUpTitle>
     ): WrapUpLifetimeStats {
         val first = days.firstOrNull()?.date
         val last = days.lastOrNull()?.date
         val topGenres = buildTopGenres(animeStats, mangaStats)
-        val statusInsights = buildStatusInsights(animeStats, mangaStats, titles)
+        val statusInsights = buildStatusInsights(animeStats, mangaStats, titles + mangaTitles)
         // The profile statistics block can be absent or zeroed (a borrowed
         // profile whose stats have not loaded yet). The list entries already
         // carry progress and episode counts, so fall back to them instead of
         // showing a lifetime card of zeros beside a populated list.
         val animeCount = animeStats?.count?.takeIf { it > 0 } ?: titles.size
+        val mangaCount = mangaStats?.count?.takeIf { it > 0 } ?: mangaTitles.size
         val episodesWatched = animeStats?.episodesWatched?.takeIf { it > 0 }
             ?: titles.sumOf { it.watchedEpisodes }
+        val chaptersRead = mangaStats?.chaptersRead?.takeIf { it > 0L }
+            ?: mangaTitles.sumOf { it.chaptersRead.toLong() }
+        val volumesRead = mangaStats?.volumesRead?.takeIf { it > 0L }
+            ?: mangaTitles.filter { it.isCompleted }.sumOf { it.totalVolumes ?: 0 }.toLong()
         // Same fallback for the mean score: a borrowed profile can answer the
         // list before statistics loaded, and the per-title scores already give
         // the average the score card shows.
         val scoredTitles = titles.mapNotNull { it.score?.takeIf { score -> score > 0.0 } }
+        val scoredManga = mangaTitles.mapNotNull { it.score?.takeIf { score -> score > 0.0 } }
         val animeMeanScore = animeStats?.meanScore?.takeIf { it > 0.0 }
             ?: scoredTitles.takeIf { it.isNotEmpty() }?.average()
+        val mangaMeanScore = mangaStats?.meanScore?.takeIf { it > 0.0 }
+            ?: scoredManga.takeIf { it.isNotEmpty() }?.average()
         return WrapUpLifetimeStats(
             animeCount = animeCount,
-            mangaCount = mangaStats?.count ?: 0,
+            mangaCount = mangaCount,
             episodesWatched = episodesWatched,
             minutesWatched = animeStats?.minutesWatched ?: 0L,
-            chaptersRead = mangaStats?.chaptersRead ?: 0L,
-            volumesRead = mangaStats?.volumesRead ?: 0L,
+            chaptersRead = chaptersRead,
+            volumesRead = volumesRead,
             animeMeanScore = animeMeanScore,
-            mangaMeanScore = mangaStats?.meanScore?.takeIf { it > 0.0 },
+            mangaMeanScore = mangaMeanScore,
             topGenre = topGenres.firstOrNull(),
             topGenres = topGenres,
             listStatuses = statusInsights.statuses,
