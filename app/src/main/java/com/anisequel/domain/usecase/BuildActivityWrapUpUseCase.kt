@@ -175,13 +175,13 @@ class BuildActivityWrapUpUseCase {
         }
         val completedDate = completedAt?.takeIf { (it.year ?: 0) > 0 }
         val year = completedDate?.year?.takeIf { it > 0 }
-        val month = if (year != null) completedDate?.month?.takeIf { it in 1..12 } else null
+        val month = if (year != null) completedDate.month.takeIf { it in 1..12 } else null
         // AniList's fuzzy dates occasionally carry a day that does not exist in
         // that month (e.g. Feb 30). Leaving it in made completedOn() silently
         // return null, which lost the title from sorting and the all-time span.
         val day = if (year != null && month != null) {
             val lastDay = runCatching { YearMonth.of(year, month).lengthOfMonth() }.getOrNull()
-            completedDate?.day?.takeIf { value -> lastDay != null && value in 1..lastDay }
+            completedDate.day.takeIf { value -> lastDay != null && value in 1..lastDay }
         } else {
             null
         }
