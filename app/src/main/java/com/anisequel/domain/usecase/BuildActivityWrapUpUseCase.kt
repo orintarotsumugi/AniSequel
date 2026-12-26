@@ -1,3 +1,12 @@
+/*
+ * Contains Wrap-Up assembly logic originally written for AniSequel. The
+ * lifetime open-ended streak heuristic added on 2026-12-26 is adapted
+ * behaviour from AniSync (https://github.com/Marco-9456/AniSync) by Marco-9456
+ * / Mohammed.Aldakhil (https://github.com/Marco-9456), licensed under the GNU
+ * General Public License v3.0. Upstream reference: ActivityInsights.kt. See
+ * THIRD_PARTY_NOTICES.md.
+ */
+
 package com.anisequel.domain.usecase
 
 import com.anisequel.data.model.ActivityHistoryDay
@@ -185,18 +194,13 @@ class BuildActivityWrapUpUseCase {
             .map { it.toWrapUpTitle(isManga) }
             .toList()
 
-    private fun MediaListEntryItem.toWrapUpTitle(isManga: Boolean): WrapUpTitle {
-        val media = media
-        val isCompleted = status?.uppercase(Locale.ROOT) == "COMPLETED"
-        val totalEpisodes = if (isManga) null else media.episodes?.takeIf { it > 0 }
-        val totalChapters = if (isManga) media.chapters?.takeIf { it > 0 } else null
-        val totalVolumes = if (isManga) media.volumes?.takeIf { it > 0 } else null
-        val progress = progress?.coerceAtLeast(0) ?: 0
-        val watched = when {
-            isCompleted && progress > 0 -> progress
-            isCompleted -> (if (isManga) totalChapters else totalEpisodes) ?: 0
-            else -> progress
-        }
+    private data class CompletionDateParts(
+        val year: Int?,
+        val month: Int?,
+        val day: Int?
+    )
+
+    private fun MediaListEntryItem.completionDateParts(): CompletionDateParts {
         val completedDate = completedAt?.takeIf { (it.year ?: 0) > 0 }
         val year = completedDate?.year?.takeIf { it > 0 }
         val month = if (year != null) completedDate.month.takeIf { it in 1..12 } else null
@@ -209,6 +213,37 @@ class BuildActivityWrapUpUseCase {
         } else {
             null
         }
+        return CompletionDateParts(year = year, month = month, day = day)
+    }
+
+    private fun watchedAmount(
+        isManga: Boolean,
+        isCompleted: Boolean,
+        progress: Int,
+        totalEpisodes: Int?,
+        totalChapters: Int?
+    ): Int = when {
+        isCompleted && progress > 0 -> progress
+        isCompleted -> (if (isManga) totalChapters else totalEpisodes) ?: 0
+        else -> progress
+    }
+
+    private fun MediaListEntryItem.toWrapUpTitle(isManga: Boolean): WrapUpTitle {
+        val media = media
+        val isCompleted = status?.uppercase(Locale.ROOT) == "COMPLETED"
+        val totalEpisodes = if (isManga) null else media.episodes?.takeIf { it > 0 }
+        val totalChapters = if (isManga) media.chapters?.takeIf { it > 0 } else null
+        val totalVolumes = if (isManga) media.volumes?.takeIf { it > 0 } else null
+        val progress = progress?.coerceAtLeast(0) ?: 0
+        val watched = watchedAmount(
+            isManga = isManga,
+            isCompleted = isCompleted,
+            progress = progress,
+            totalEpisodes = totalEpisodes,
+            totalChapters = totalChapters
+        )
+        val completedDate = completedAt?.takeIf { (it.year ?: 0) > 0 }
+        val completedParts = completionDateParts()
         val score = score?.takeIf { it > 0.0 }
         return WrapUpTitle(
             mediaId = media.id,
@@ -218,9 +253,9 @@ class BuildActivityWrapUpUseCase {
             watchedEpisodes = if (isManga) 0 else watched,
             totalEpisodes = totalEpisodes,
             isCompleted = isCompleted,
-            completedYear = year,
-            completedMonth = month,
-            completedDay = day,
+            completedYear = completedParts.year,
+            completedMonth = completedParts.month,
+            completedDay = completedParts.day,
             completedLabel = completedDate?.formatted,
             status = status,
             coverUrl = media.coverImage?.bestUrl,
@@ -295,6 +330,7 @@ class BuildActivityWrapUpUseCase {
     ): WrapUpLifetimeStats {
         val first = days.firstOrNull()?.date
         val last = days.lastOrNull()?.date
+        val streakRun = longestStreakRun(days)
         val topGenres = buildTopGenres(animeStats, mangaStats)
         val statusInsights = buildStatusInsights(animeStats, mangaStats, titles + mangaTitles)
         // The profile statistics block can be absent or zeroed (a borrowed
@@ -344,18 +380,24 @@ class BuildActivityWrapUpUseCase {
                 }.orEmpty()
             ),
             topStartYear = topNamed(
+                // Merge both media: preferring anime whenever it had a row hid
+                // the release era a manga-heavy or mixed profile actually
+                // started most of its library in.
                 candidates = animeStats?.startYears?.mapNotNull { row ->
                     row.startYear?.let { "$it" to (row.count ?: 0) }
-                }.orEmpty()
-            ) ?: topNamed(
-                candidates = mangaStats?.startYears?.mapNotNull { row ->
+                }.orEmpty() + mangaStats?.startYears?.mapNotNull { row ->
                     row.startYear?.let { "$it" to (row.count ?: 0) }
                 }.orEmpty()
             ),
             firstActiveDate = first,
             lastActiveDate = last,
             activeDays = days.size,
-            longestStreak = lifetimeLongestStreak(days)
+            longestStreak = streakRun.length,
+            longestStreakOpenEnded = isOpenEndedStreak(
+                streakStart = streakRun.start,
+                historyStart = first,
+                historyEnd = last
+            )
         )
     }
 
@@ -364,26 +406,25 @@ class BuildActivityWrapUpUseCase {
             .mapNotNull { (name, count) ->
                 name.trim().takeIf { it.isNotEmpty() && count > 0 }?.let { it to count }
             }
+            // Fold casing variants of the same name before ranking so they add
+            // up instead of splitting one leader into two losers. The spelling
+            // is the lexicographically smallest variant so input order cannot
+            // change what the card prints.
+            .groupBy({ it.first.lowercase(Locale.ROOT) }, { it })
+            .map { (_, rows) ->
+                WrapUpNamedCount(
+                    name = rows.minOf { it.first },
+                    count = rows.sumOf { it.second }
+                )
+            }
             // AniList returns rows in no guaranteed order; two studios tied at
             // the top used to flip between recomputations. Name order makes
             // the leader stable and the exported card reproducible.
             .sortedWith(
-                compareByDescending<Pair<String, Int>> { it.second }
-                    .thenBy { it.first.lowercase(Locale.ROOT) }
+                compareByDescending<WrapUpNamedCount> { it.count }
+                    .thenBy { it.name.lowercase(Locale.ROOT) }
             )
             .firstOrNull()
-            ?.let { WrapUpNamedCount(name = it.first, count = it.second) }
-
-    private fun lifetimeLongestStreak(days: List<WrapUpDay>): Int {
-        if (days.isEmpty()) return 0
-        var best = 1
-        var run = 1
-        for (index in 1 until days.size) {
-            run = if (days[index].date == days[index - 1].date.plusDays(1)) run + 1 else 1
-            if (run > best) best = run
-        }
-        return best
-    }
 
     private companion object {
         const val WRAP_UP_LIST_LIMIT = 5

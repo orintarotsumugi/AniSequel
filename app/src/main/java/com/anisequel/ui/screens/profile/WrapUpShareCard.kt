@@ -1,3 +1,13 @@
+/*
+ * Contains Wrap-Up share-card logic originally written for AniSequel. The
+ * open-ended streak label and the export profile link added on 2026-12-26 are
+ * adapted behaviour from AniSync (https://github.com/Marco-9456/AniSync) by
+ * Marco-9456 / Mohammed.Aldakhil (https://github.com/Marco-9456), licensed under
+ * the GNU General Public License v3.0. Upstream references:
+ * ActivityInsights.kt and presentation/share/studio/ShareStudioScreen.kt. See
+ * THIRD_PARTY_NOTICES.md.
+ */
+
 package com.anisequel.ui.screens.profile
 
 import com.anisequel.domain.usecase.ActivityWrapUp
@@ -60,7 +70,9 @@ internal data class WrapUpShareCard(
     val milestoneLine: String? = null,
     val lifetimeLine: String?,
     val otakuLine: String?,
-    val footer: String = "Made with AniSequel"
+    val footer: String = "Made with AniSequel",
+    /** The profile link copied by the export sheet and attached to the share text. */
+    val link: String? = null
 )
 
 /**
@@ -80,7 +92,8 @@ internal data class WrapUpShareCard(
 internal fun buildWrapUpShareCard(
     wrapUp: ActivityWrapUp,
     selection: WrapUpSelection,
-    username: String?
+    username: String?,
+    profileLink: String? = null
 ): WrapUpShareCard {
     val recap = wrapUp.recap(selection)
     val name = username
@@ -91,7 +104,7 @@ internal fun buildWrapUpShareCard(
     // Each medium's recap is already newest-first, but concatenating them put
     // every anime ahead of every manga regardless of date. Merge with the same
     // order the recap uses so a manga finished later is printed first.
-    val completed = (recap.completedTitles + recap.completedMangaTitles)
+    val allCompleted = (recap.completedTitles + recap.completedMangaTitles)
         .distinctBy { it.mediaId to it.isManga }
         .sortedWith(
             compareByDescending<WrapUpTitle> {
@@ -101,19 +114,30 @@ internal fun buildWrapUpShareCard(
                 .thenByDescending { if (it.isManga) it.chaptersRead else it.watchedEpisodes }
                 .thenBy { it.title.lowercase(Locale.ROOT) }
         )
-        .take(SHARE_TITLE_LIMIT)
+    val completed = allCompleted.take(SHARE_TITLE_LIMIT)
+    val animeFallback = wrapUp.library.mostWatched
+    val mangaFallback = wrapUp.mangaLibrary.mostWatched
     val fallback = if (completed.isEmpty()) {
-        wrapUp.library.mostWatched
-            .ifEmpty { wrapUp.mangaLibrary.mostWatched }
-            .take(SHARE_TITLE_LIMIT)
+        // The screen keeps Most watched anime and Most read manga as two cards;
+        // the single exported titles block used to fall back to anime only,
+        // hiding every manga row whenever anime had anything in it. Interleave
+        // both lists in rank order so one medium cannot crowd out the other.
+        interleaveFallback(animeFallback, mangaFallback)
     } else {
         emptyList()
     }
     val titles = completed.ifEmpty { fallback }
     val heading = when {
         titles.isEmpty() -> null
-        completed.isNotEmpty() -> completedHeading(recap.selection.type, recap.selection.year, recap.title)
-        wrapUp.library.mostWatched.isNotEmpty() -> "Most watched anime"
+        completed.isNotEmpty() -> completedHeading(
+            type = recap.selection.type,
+            year = recap.selection.year,
+            title = recap.title,
+            hasAnime = allCompleted.any { !it.isManga },
+            hasManga = allCompleted.any { it.isManga }
+        )
+        animeFallback.isNotEmpty() && mangaFallback.isNotEmpty() -> "Most watched & most read"
+        animeFallback.isNotEmpty() -> "Most watched anime"
         else -> "Most read manga"
     }
     val lifetime = wrapUp.lifetime
@@ -151,7 +175,10 @@ internal fun buildWrapUpShareCard(
         heroLabel = if (recap.totalChanges == 1) "list change" else "list changes",
         stats = listOf(
             WrapUpShareStat("Active days", recap.activeDays.toString()),
-            WrapUpShareStat("Longest streak", dayCountLabel(recap.longestStreak)),
+            WrapUpShareStat(
+                "Longest streak",
+                dayCountLabel(recap.longestStreak, recap.longestStreakOpenEnded)
+            ),
             WrapUpShareStat(
                 "Consistency",
                 "${(recap.consistency * 100f).coerceIn(0f, 100f).roundToInt()}%"
@@ -178,14 +205,67 @@ internal fun buildWrapUpShareCard(
         milestoneLine = milestoneLine(wrapUp),
         lifetimeLine = lifetimeLine(wrapUp),
         otakuLine = otakuLine(wrapUp),
-        footer = "Made with AniSequel"
+        footer = "Made with AniSequel",
+        link = wrapUpProfileLink(profileLink, username)
     )
 }
 
-private fun completedHeading(type: WrapUpPeriodType, year: Int?, title: String): String = when (type) {
-    WrapUpPeriodType.MONTH -> "Watched in $title"
-    WrapUpPeriodType.YEAR -> "Watched in ${year ?: title}"
+/**
+ * The AniList profile URL the export studio copies and shares. An explicit
+ * profile link from AniList wins; otherwise a real username falls back to the
+ * canonical AniList user path, and a neutral placeholder gets no link rather
+ * than pointing at a profile that does not exist.
+ */
+internal fun wrapUpProfileLink(profileLink: String?, username: String?): String? {
+    profileLink?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    val handle = username
+        ?.trim()
+        ?.removePrefix("@")
+        ?.takeIf { it.isNotEmpty() }
+        ?: return null
+    return "https://anilist.co/user/$handle"
+}
+
+private fun completedHeading(
+    type: WrapUpPeriodType,
+    year: Int?,
+    title: String,
+    hasAnime: Boolean,
+    hasManga: Boolean
+): String = when (type) {
+    WrapUpPeriodType.MONTH -> "${completionVerb(hasAnime, hasManga)} in $title"
+    WrapUpPeriodType.YEAR -> "${completionVerb(hasAnime, hasManga)} in ${year ?: title}"
     WrapUpPeriodType.ALL_TIME -> "Completed titles"
+}
+
+/** Manga is read, anime is watched; a mixed list was "finished". */
+private fun completionVerb(hasAnime: Boolean, hasManga: Boolean): String = when {
+    hasAnime && hasManga -> "Finished"
+    hasManga -> "Read"
+    else -> "Watched"
+}
+
+/**
+ * Alternates anime and manga fallback rows so a full anime list cannot push
+ * every manga row past the card's title limit.
+ */
+private fun interleaveFallback(
+    anime: List<WrapUpTitle>,
+    manga: List<WrapUpTitle>
+): List<WrapUpTitle> {
+    val merged = ArrayList<WrapUpTitle>(SHARE_TITLE_LIMIT)
+    val seen = HashSet<Pair<Int, Boolean>>()
+    var index = 0
+    while (merged.size < SHARE_TITLE_LIMIT && (index < anime.size || index < manga.size)) {
+        if (index < anime.size) {
+            anime[index].takeIf { seen.add(it.mediaId to it.isManga) }?.let { merged.add(it) }
+        }
+        if (merged.size < SHARE_TITLE_LIMIT && index < manga.size) {
+            manga[index].takeIf { seen.add(it.mediaId to it.isManga) }?.let { merged.add(it) }
+        }
+        index++
+    }
+    return merged
 }
 
 /**
@@ -248,10 +328,19 @@ private fun lifetimeLine(wrapUp: ActivityWrapUp): String? {
         if (lifetime.chaptersRead > 0L) {
             add(countedLabel(lifetime.chaptersRead, "chapter", "chapters"))
         }
-        (lifetime.animeMeanScore ?: lifetime.mangaMeanScore)?.let {
-            add("mean score ${formatMeanScore(it)}")
+        val animeScore = lifetime.animeMeanScore
+        val mangaScore = lifetime.mangaMeanScore
+        if (animeScore != null && mangaScore != null) {
+            add("anime mean score ${formatMeanScore(animeScore)}")
+            add("manga mean score ${formatMeanScore(mangaScore)}")
+        } else {
+            (animeScore ?: mangaScore)?.let {
+                add("mean score ${formatMeanScore(it)}")
+            }
         }
         lifetime.topStudio?.let { add("top studio ${it.name}") }
+        lifetime.topVoiceActor?.let { add("voice actor ${it.name}") }
+        lifetime.topStartYear?.let { add("release era ${it.name}") }
     }
     return parts.joinToString(" · ").takeIf { it.isNotEmpty() }
 }

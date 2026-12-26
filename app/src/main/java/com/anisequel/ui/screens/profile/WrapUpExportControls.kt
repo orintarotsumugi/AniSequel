@@ -1,12 +1,28 @@
+/*
+ * The Wrap-Up export sheet's appearance controls: template, format, tone,
+ * background, dim, caption and which content sections are drawn into the PNG.
+ *
+ * The four-panel studio layout (template, size, tone, background, dim slider
+ * and caption field) is adapted from AniSync
+ * (https://github.com/Marco-9456/AniSync) by Marco-9456 / Mohammed.Aldakhil
+ * (https://github.com/Marco-9456), licensed under the GNU General Public
+ * License v3.0. Upstream references:
+ * presentation/share/studio/StudioPanels.kt and ShareStudioScreen.kt. AniSequel
+ * keeps its section-card layout and its offline bitmap renderer, so the
+ * artwork-blur background is replaced by the template motif background and the
+ * caption lives beside the section toggles instead of in a separate panel. See
+ * THIRD_PARTY_NOTICES.md.
+ */
+
 package com.anisequel.ui.screens.profile
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -22,30 +38,38 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressiveSegmentedBar
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.rememberStateColor
+import com.anisequel.ui.components.rememberBoundSliderState
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
- * The export sheet's appearance controls: background template and which content
- * sections are drawn into the PNG.
+ * The export sheet's appearance controls: template, format, tone, background,
+ * dim, caption and which content sections are drawn into the PNG.
  *
  * Split from the sheet for the same reason the TierBoard pickers are: choosing
  * a look is a different job from rendering, delivering and dismissing the file.
@@ -59,24 +83,17 @@ internal fun WrapUpExportControls(
     onOptionsChange: (WrapUpExportOptions) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = ExpressiveShapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("wrapup_export_controls")
+            .testTag("wrapup_export_controls"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        WrapUpExportSectionCard(
+            icon = AppVectorIcons.SectionAppearance,
+            title = "Background template",
+            supporting = "Pick the colours and motifs drawn behind the card."
         ) {
-            Text(
-                text = "Background template",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -86,6 +103,7 @@ internal fun WrapUpExportControls(
                 WrapUpExportTemplate.entries.forEach { template ->
                     WrapUpTemplateCard(
                         template = template,
+                        tone = options.tone,
                         selected = template == options.template,
                         onClick = { onOptionsChange(options.copy(template = template)) }
                     )
@@ -96,24 +114,111 @@ internal fun WrapUpExportControls(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 2.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-            )
-
+        WrapUpExportSectionCard(
+            icon = AppVectorIcons.Export,
+            title = "Format",
+            supporting = "Choose the shape of the exported file. Standard hugs its content; the others fit every section inside a fixed frame."
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WrapUpExportFormat.entries.forEach { format ->
+                    WrapUpFormatTile(
+                        format = format,
+                        selected = format == options.format,
+                        onClick = { onOptionsChange(options.withFormat(format)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
             Text(
-                text = "Sections to include",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Turn off anything you do not want on the image. The remaining " +
-                    "sections move up so no empty gap is left behind.",
+                text = options.format.description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        WrapUpExportSectionCard(
+            icon = AppVectorIcons.SectionBackground,
+            title = "Tone and background",
+            supporting = "Switch the polarity and what fills the page behind the card."
+        ) {
+            ExpressiveSegmentedBar(
+                options = WrapUpExportTone.entries.map { it.label },
+                selectedIndex = options.tone.ordinal,
+                onSelect = { index ->
+                    onOptionsChange(options.withTone(WrapUpExportTone.entries[index]))
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wrapup_tone_bar")
+            )
+            Text(
+                text = options.tone.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WrapUpExportBackground.entries.forEach { background ->
+                    WrapUpBackgroundTile(
+                        background = background,
+                        palette = options.palette,
+                        selected = background == options.background,
+                        onClick = { onOptionsChange(options.withBackground(background)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Text(
+                text = options.background.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            WrapUpDimSlider(
+                options = options,
+                onOptionsChange = onOptionsChange
+            )
+        }
+
+        WrapUpExportSectionCard(
+            icon = AppVectorIcons.EditEntry,
+            title = "Caption",
+            supporting = "Optional text drawn on the card and attached to the share message."
+        ) {
+            OutlinedTextField(
+                value = options.caption,
+                onValueChange = { onOptionsChange(options.withCaption(it)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wrapup_caption_field"),
+                singleLine = true,
+                label = { Text("Caption") },
+                placeholder = { Text("Add a short caption…") },
+                trailingIcon = {
+                    Text(
+                        text = "${options.caption.length}/${options.captionLimit}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .testTag("wrapup_caption_counter")
+                    )
+                }
+            )
+        }
+
+        WrapUpExportSectionCard(
+            icon = AppVectorIcons.CheckCircle,
+            title = "Sections to include",
+            supporting = "Turn off anything you do not want on the image. The remaining " +
+                "sections move up so no empty gap is left behind."
+        ) {
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -138,12 +243,120 @@ internal fun WrapUpExportControls(
 }
 
 @Composable
+private fun WrapUpDimSlider(
+    options: WrapUpExportOptions,
+    onOptionsChange: (WrapUpExportOptions) -> Unit
+) {
+    val slider = rememberBoundSliderState(value = options.dim)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (options.dimAllowed) 1f else 0.38f),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Dim",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "${(options.dim * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("wrapup_dim_value")
+            )
+        }
+        Slider(
+            state = slider,
+            onValueChange = { onOptionsChange(options.withDim(it)) },
+            enabled = options.dimAllowed,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("wrapup_dim_slider")
+        )
+        if (!options.dimAllowed) {
+            Text(
+                text = "Dim applies to Motif and Gradient backgrounds.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun WrapUpExportSectionCard(
+    icon: ImageVector,
+    title: String,
+    supporting: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
+                shape = shape
+            )
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = supporting,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
 private fun WrapUpTemplateCard(
     template: WrapUpExportTemplate,
+    tone: WrapUpExportTone,
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val palette = template.palette
+    val palette = template.paletteFor(tone)
     val container = rememberStateColor(
         active = selected,
         whenInactive = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -176,7 +389,7 @@ private fun WrapUpTemplateCard(
                 onClick = onClick
             )
             .padding(7.dp)
-            .testTag("wrapup_template_${template.name.lowercase()}"),
+            .testTag("wrapup_template_${template.name.lowercase(Locale.ROOT)}"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -222,6 +435,249 @@ private fun WrapUpTemplateCard(
         Text(
             text = template.label,
             style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = content,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+private data class FormatSilhouette(
+    val width: Dp,
+    val height: Dp,
+    val shape: RoundedCornerShape
+)
+
+private fun formatSilhouette(format: WrapUpExportFormat): FormatSilhouette = when (format) {
+    WrapUpExportFormat.STANDARD -> FormatSilhouette(
+        width = 22.dp,
+        height = 28.dp,
+        shape = RoundedCornerShape(7.dp)
+    )
+
+    WrapUpExportFormat.SQUARE -> FormatSilhouette(
+        width = 28.dp,
+        height = 28.dp,
+        shape = RoundedCornerShape(3.dp)
+    )
+
+    WrapUpExportFormat.PORTRAIT -> FormatSilhouette(
+        width = 25.dp,
+        height = 31.dp,
+        shape = RoundedCornerShape(3.dp)
+    )
+
+    WrapUpExportFormat.STORY -> FormatSilhouette(
+        width = 19.dp,
+        height = 34.dp,
+        shape = RoundedCornerShape(3.dp)
+    )
+}
+
+@Composable
+private fun formatTileContentColor(selected: Boolean): Color = if (selected) {
+    MaterialTheme.colorScheme.onSecondaryContainer
+} else {
+    MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+@Composable
+private fun formatTileBorderColor(selected: Boolean): Color = if (selected) {
+    MaterialTheme.colorScheme.primary
+} else {
+    MaterialTheme.colorScheme.outlineVariant
+}
+
+private fun formatTileBorderWidth(selected: Boolean): Dp = if (selected) 2.dp else 1.dp
+
+private fun formatTileFontWeight(selected: Boolean): FontWeight =
+    if (selected) FontWeight.Bold else FontWeight.Medium
+
+@Composable
+private fun formatSilhouetteFill(selected: Boolean): Color = if (selected) {
+    MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+} else {
+    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+}
+
+@Composable
+private fun formatSilhouetteOutline(selected: Boolean): Color = if (selected) {
+    MaterialTheme.colorScheme.primary
+} else {
+    MaterialTheme.colorScheme.outline
+}
+
+@Composable
+private fun WrapUpFormatSilhouette(
+    format: WrapUpExportFormat,
+    selected: Boolean
+) {
+    val silhouette = formatSilhouette(format)
+    val base = Modifier
+        .size(width = silhouette.width, height = silhouette.height)
+        .clip(silhouette.shape)
+        .background(formatSilhouetteFill(selected))
+    val modifier = if (format == WrapUpExportFormat.STANDARD) {
+        base.border(1.5.dp, formatSilhouetteOutline(selected), silhouette.shape)
+    } else {
+        base
+    }
+    Box(modifier = modifier)
+}
+
+@Composable
+private fun WrapUpFormatTile(
+    format: WrapUpExportFormat,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val container = rememberStateColor(
+        active = selected,
+        whenInactive = MaterialTheme.colorScheme.surfaceContainerHighest,
+        whenActive = MaterialTheme.colorScheme.secondaryContainer,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "wrapup_format_bg_${format.name}"
+    )
+    Column(
+        modifier = modifier
+            .clip(ExpressiveShapes.large)
+            .background(container)
+            .border(
+                width = formatTileBorderWidth(selected),
+                color = formatTileBorderColor(selected),
+                shape = ExpressiveShapes.large
+            )
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .padding(horizontal = 4.dp, vertical = 8.dp)
+            .testTag("wrapup_format_${format.name.lowercase(Locale.ROOT)}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier.height(36.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            WrapUpFormatSilhouette(format = format, selected = selected)
+        }
+        Text(
+            text = format.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = formatTileFontWeight(selected),
+            color = formatTileContentColor(selected),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun WrapUpBackgroundTile(
+    background: WrapUpExportBackground,
+    palette: WrapUpExportPalette,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val container = rememberStateColor(
+        active = selected,
+        whenInactive = MaterialTheme.colorScheme.surfaceContainerHighest,
+        whenActive = MaterialTheme.colorScheme.secondaryContainer,
+        animationSpec = ExpressiveMotion.FastEffects,
+        label = "wrapup_background_bg_${background.name}"
+    )
+    val content = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        modifier = modifier
+            .clip(ExpressiveShapes.large)
+            .background(container)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
+                shape = ExpressiveShapes.large
+            )
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .padding(horizontal = 4.dp, vertical = 8.dp)
+            .testTag("wrapup_background_${background.name.lowercase(Locale.ROOT)}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val swatchModifier = Modifier
+            .size(width = 44.dp, height = 32.dp)
+            .clip(shape)
+        when (background) {
+            WrapUpExportBackground.MOTIF -> Box(
+                modifier = swatchModifier.background(
+                    Brush.verticalGradient(
+                        listOf(palette.backgroundTop, palette.backgroundBottom)
+                    )
+                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(palette.accent.copy(alpha = 0.7f))
+                )
+            }
+
+            WrapUpExportBackground.GRADIENT -> Box(
+                modifier = swatchModifier.background(
+                    Brush.verticalGradient(
+                        listOf(palette.accent, palette.backgroundBottom)
+                    )
+                )
+            )
+
+            WrapUpExportBackground.SOLID -> Box(
+                modifier = swatchModifier
+                    .background(palette.backgroundBottom)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            )
+
+            WrapUpExportBackground.CLEAR -> Box(
+                modifier = swatchModifier.border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline,
+                    shape = shape
+                )
+            ) {
+                // A diagonal slash marks "no fill" without relying on a dashed
+                // stroke, which Compose's Box border cannot express.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .width(36.dp)
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outline)
+                )
+            }
+        }
+        Text(
+            text = background.label,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = content,
             textAlign = TextAlign.Center,

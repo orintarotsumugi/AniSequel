@@ -1,3 +1,12 @@
+/*
+ * Contains Wrap-Up UI originally written for AniSequel. The busiest-weekday
+ * line, busiest-month line and open-ended streak labels added on 2026-12-26
+ * are adapted behaviour from AniSync (https://github.com/Marco-9456/AniSync)
+ * by Marco-9456 / Mohammed.Aldakhil (https://github.com/Marco-9456), licensed
+ * under the GNU General Public License v3.0. Upstream references:
+ * ActivityInsights.kt and RecapStory.kt. See THIRD_PARTY_NOTICES.md.
+ */
+
 package com.anisequel.ui.screens.profile
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -39,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.usecase.ActivityWrapUp
 import com.anisequel.domain.usecase.WrapUpBar
+import com.anisequel.domain.usecase.busiestMonthSummary
+import com.anisequel.domain.usecase.busiestWeekdaySummary
 import com.anisequel.domain.usecase.WrapUpFact
 import com.anisequel.domain.usecase.WrapUpFactIcon
 import com.anisequel.domain.usecase.WrapUpLifetimeStats
@@ -327,7 +338,7 @@ internal fun WrapUpHeroCard(
                     )
                     WrapUpStatPill(
                         label = "Longest streak",
-                        value = dayCountLabel(recap.longestStreak),
+                        value = dayCountLabel(recap.longestStreak, recap.longestStreakOpenEnded),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -493,6 +504,7 @@ internal fun WrapUpWeekdayCard(
     modifier: Modifier = Modifier
 ) {
     val max = recap.weekdays.maxOfOrNull { it.activeDays } ?: 0
+    val insight = busiestWeekdaySummary(recap)
     WrapUpCard(
         title = "Weekly rhythm",
         icon = AppVectorIcons.Calendar,
@@ -548,6 +560,14 @@ internal fun WrapUpWeekdayCard(
                     )
                 }
             }
+            if (insight != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = insight,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -572,6 +592,7 @@ internal fun WrapUpTimelineCard(
     if (recap.bars.isEmpty()) return
     val max = recap.bars.maxOfOrNull { it.changes } ?: 0
     val many = recap.bars.size > 8
+    val insight = busiestMonthSummary(recap)
     WrapUpCard(
         title = "Activity timeline",
         icon = AppVectorIcons.StatScore,
@@ -579,21 +600,32 @@ internal fun WrapUpTimelineCard(
         accentSlot = 3,
         trailing = timelinePeakAmount(recap)?.let { "Peak $it" }
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (many) Modifier.horizontalScroll(rememberScrollState()) else Modifier
-                )
-                .height(150.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            recap.bars.forEach { bar ->
-                WrapUpTimelineBar(
-                    bar = bar,
-                    max = max,
-                    modifier = if (many) Modifier.width(30.dp) else Modifier.weight(1f)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (many) Modifier.horizontalScroll(rememberScrollState()) else Modifier
+                    )
+                    .height(150.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                recap.bars.forEach { bar ->
+                    WrapUpTimelineBar(
+                        bar = bar,
+                        max = max,
+                        modifier = if (many) Modifier.width(30.dp) else Modifier.weight(1f)
+                    )
+                }
+            }
+            if (insight != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = insight,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -684,7 +716,12 @@ internal fun wrapUpLifetimeItems(lifetime: WrapUpLifetimeStats): List<Pair<Strin
             add("Total active days" to lifetime.activeDays.toString())
         }
         if (lifetime.longestStreak > 0) {
-            add("Longest streak ever" to dayCountLabel(lifetime.longestStreak))
+            add(
+                "Longest streak ever" to dayCountLabel(
+                    lifetime.longestStreak,
+                    lifetime.longestStreakOpenEnded
+                )
+            )
         }
     }
     if (measures.isNotEmpty()) return measures

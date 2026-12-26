@@ -107,10 +107,7 @@ fun ActivityWrapUpScreen(
     val scope = rememberCoroutineScope()
 
     val success = state as? UserOverviewUiState.Success
-    val title = when (val current = state) {
-        is UserOverviewUiState.Success -> "${current.username} Wrap-Up"
-        else -> titleHint?.takeIf { it.isNotBlank() }?.let { "$it Wrap-Up" } ?: "Wrap-Up"
-    }
+    val title = wrapUpTitle(state, titleHint)
 
     val profileKey = success?.userId ?: 0
     val wrapUp = success?.activityWrapUp ?: ActivityWrapUp.Empty
@@ -120,58 +117,24 @@ fun ActivityWrapUpScreen(
     // reset every field whenever the anime list arrived and moved the default,
     // clobbering a period the reader had already picked while it loaded. The
     // effect below adopts a new default only until the first pick.
-    var selectedType by rememberSaveable(profileKey) { mutableStateOf(default.type) }
-    var selectedYear by rememberSaveable(profileKey) { mutableIntStateOf(default.year ?: -1) }
-    var selectedMonth by rememberSaveable(profileKey) { mutableIntStateOf(default.month ?: -1) }
-    // The last month and year the reader actually looked at. Without these,
-    // switching Month -> Year -> Month dropped the month on the way through
-    // Year and snapped back to the default month.
-    var lastMonthYear by rememberSaveable(profileKey) { mutableIntStateOf(default.year ?: -1) }
-    var lastMonth by rememberSaveable(profileKey) { mutableIntStateOf(default.month ?: -1) }
-    var lastYear by rememberSaveable(profileKey) { mutableIntStateOf(default.year ?: -1) }
-    var hasUserSelection by rememberSaveable(profileKey) { mutableStateOf(false) }
+    val selectionState = rememberSaveable(profileKey, saver = WrapUpSelectionState.Saver) {
+        WrapUpSelectionState(
+            initialType = default.type,
+            initialYear = default.year ?: -1,
+            initialMonth = default.month ?: -1
+        )
+    }
     var exportOpen by rememberSaveable(profileKey) { mutableStateOf(false) }
     var tourOpen by rememberSaveable(profileKey) { mutableStateOf(false) }
     var tourAutoShown by rememberSaveable(profileKey) { mutableStateOf(false) }
 
-    fun adoptDefaultSelection(next: WrapUpSelection) {
-        selectedType = next.type
-        selectedYear = next.year ?: -1
-        selectedMonth = next.month ?: -1
-        if (next.year != null) {
-            if (next.type == WrapUpPeriodType.MONTH) lastMonthYear = next.year
-            // The default is the fallback for Year mode too, so keep last year
-            // in step with it while the reader has not chosen otherwise.
-            lastYear = next.year
-        }
-        if (next.type == WrapUpPeriodType.MONTH && next.month != null) {
-            lastMonth = next.month
-        }
-    }
-
     LaunchedEffect(default) {
-        wrapUpDefaultAdoption(hasUserSelection, default)?.let { next ->
-            adoptDefaultSelection(next)
+        wrapUpDefaultAdoption(selectionState.hasUserSelection, default)?.let { next ->
+            selectionState.adoptDefault(next)
         }
     }
 
-    fun applySelection(next: WrapUpSelection) {
-        hasUserSelection = true
-        selectedType = next.type
-        selectedYear = next.year ?: -1
-        selectedMonth = next.month ?: -1
-        if (next.type == WrapUpPeriodType.MONTH) {
-            if (next.year != null) lastMonthYear = next.year
-            if (next.month != null) lastMonth = next.month
-        }
-        // Only a Year selection is what "last year" means. Recording a month's
-        // year here clobbered a Year the reader had just looked at (Year 2024 ->
-        // Month Nov 2026 -> Year snapped forward to 2026).
-        if (next.type == WrapUpPeriodType.YEAR && next.year != null) {
-            lastYear = next.year
-        }
-    }
-
+    val selection = selectionState.selection
     val hasActivity = success?.activityWrapUp?.hasActivity == true
     LaunchedEffect(profileKey, tourCompleted, hasActivity) {
         if (!tourAutoShown && shouldAutoShowWrapUpTour(tourCompleted, hasActivity)) {
@@ -194,11 +157,6 @@ fun ActivityWrapUpScreen(
         }
     }
 
-    val selection = WrapUpSelection(
-        type = selectedType,
-        year = selectedYear.takeIf { it > 0 },
-        month = selectedMonth.takeIf { it > 0 }
-    )
     val showLibraryLoading = success != null && success.isLibraryLoading && !success.isDemoMode
     val showMangaLibraryLoading = success != null && isLoadingManga && !success.isDemoMode
     val canExport = success != null &&
@@ -212,141 +170,223 @@ fun ActivityWrapUpScreen(
             .testTag("activity_wrapup_screen"),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = title,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier
-                            .testTag("wrapup_back_button")
-                            .bouncyPress(pressedScale = 0.9f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                actions = {
-                    if (success != null) {
-                        IconButton(
-                            onClick = { tourOpen = true },
-                            modifier = Modifier
-                                .testTag("wrapup_tour_button")
-                                .bouncyPress(pressedScale = 0.9f)
-                        ) {
-                            Icon(
-                                imageVector = AppVectorIcons.Info,
-                                contentDescription = "Wrap-Up tour"
-                            )
-                        }
-                        IconButton(
-                            onClick = { exportOpen = true },
-                            enabled = canExport,
-                            modifier = Modifier
-                                .testTag("wrapup_export_button")
-                                .bouncyPress(pressedScale = 0.9f)
-                        ) {
-                            Icon(
-                                imageVector = AppVectorIcons.Export,
-                                contentDescription = "Export image"
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+            WrapUpTopBar(
+                title = title,
+                showActions = success != null,
+                canExport = canExport,
+                onNavigateBack = onNavigateBack,
+                onOpenTour = { tourOpen = true },
+                onOpenExport = { exportOpen = true }
             )
         }
     ) { padding ->
-        when (val current = state) {
-            is UserOverviewUiState.Loading -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                ExpressiveLoadingIndicator()
-            }
-
-            is UserOverviewUiState.Error -> ProfileErrorView(
-                message = current.message,
-                kind = current.kind,
-                canRetry = current.canRetry,
-                isAuthError = current.isAuthError,
-                onRetry = { viewModel.load() },
-                onSignInAgain = onSignInAgain,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            )
-
-            is UserOverviewUiState.Success -> {
-                // The per-title cards need both lists, which a borrowed profile
-                // does not download with the overview. Ask once the profile has
-                // answered; the ViewModel guards repeats and already has the
-                // anime list on the viewer's own profile and the demo. The demo
-                // has no manga list to read, so asking for one is skipped.
-                LaunchedEffect(current.userId, current.isDemoMode) {
-                    viewModel.loadAnimeLibrary()
-                    if (!current.isDemoMode) {
-                        viewModel.loadMangaLibrary()
-                    }
-                }
-                WrapUpContent(
-                    wrapUp = current.activityWrapUp,
-                    selection = selection,
-                    isLibraryLoading = current.isLibraryLoading,
-                    libraryError = current.libraryError,
-                    isMangaLibraryLoading = isLoadingManga,
-                    mangaError = mangaError,
-                    isDemoMode = current.isDemoMode,
-                    onRetryLibrary = { viewModel.loadAnimeLibrary(forceRefresh = true) },
-                    onRetryManga = { viewModel.loadMangaLibrary(forceRefresh = true) },
-                    onSelectType = { type ->
-                        nextWrapUpSelection(
-                            type = type,
-                            wrapUp = current.activityWrapUp,
-                            default = current.activityWrapUp.defaultSelection,
-                            lastMonthYear = lastMonthYear,
-                            lastMonth = lastMonth,
-                            lastYear = lastYear
-                        )?.let(::applySelection)
-                    },
-                    onSelectSelection = ::applySelection,
-                    modifier = Modifier.padding(padding)
-                )
-            }
-        }
-    }
-
-    if (exportOpen && success != null && success.activityWrapUp.hasActivity) {
-        val shareCard = buildWrapUpShareCard(success.activityWrapUp, selection, success.username)
-        WrapUpExportSheet(
-            card = shareCard,
-            baseName = wrapUpExportBaseName(shareCard),
-            onDismiss = { exportOpen = false },
-            onResult = { message ->
-                Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
-            }
+        WrapUpStateContent(
+            state = state,
+            viewModel = viewModel,
+            selection = selection,
+            selectionState = selectionState,
+            isLoadingManga = isLoadingManga,
+            mangaError = mangaError,
+            onSignInAgain = onSignInAgain,
+            modifier = Modifier.padding(padding)
         )
     }
 
-    if (tourOpen && success != null) {
+    WrapUpExportOverlay(
+        visible = exportOpen,
+        success = success,
+        selection = selection,
+        onDismiss = { exportOpen = false },
+        onResult = { message ->
+            Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+        }
+    )
+
+    WrapUpTourOverlay(
+        visible = tourOpen,
+        success = success,
+        selection = selection,
+        onDismiss = ::closeTour
+    )
+}
+
+private fun wrapUpTitle(state: UserOverviewUiState, titleHint: String?): String =
+    when (state) {
+        is UserOverviewUiState.Success -> "${state.username} Wrap-Up"
+        else -> titleHint?.takeIf { it.isNotBlank() }?.let { "$it Wrap-Up" } ?: "Wrap-Up"
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WrapUpTopBar(
+    title: String,
+    showActions: Boolean,
+    canExport: Boolean,
+    onNavigateBack: () -> Unit,
+    onOpenTour: () -> Unit,
+    onOpenExport: () -> Unit
+) {
+    TopAppBar(
+        title = {
+            Text(
+                text = title,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        navigationIcon = {
+            IconButton(
+                onClick = onNavigateBack,
+                modifier = Modifier
+                    .testTag("wrapup_back_button")
+                    .bouncyPress(pressedScale = 0.9f)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back"
+                )
+            }
+        },
+        actions = {
+            if (showActions) {
+                IconButton(
+                    onClick = onOpenTour,
+                    modifier = Modifier
+                        .testTag("wrapup_tour_button")
+                        .bouncyPress(pressedScale = 0.9f)
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.Info,
+                        contentDescription = "Wrap-Up tour"
+                    )
+                }
+                IconButton(
+                    onClick = onOpenExport,
+                    enabled = canExport,
+                    modifier = Modifier
+                        .testTag("wrapup_export_button")
+                        .bouncyPress(pressedScale = 0.9f)
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.Export,
+                        contentDescription = "Export image"
+                    )
+                }
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background
+        )
+    )
+}
+
+@Composable
+private fun WrapUpStateContent(
+    state: UserOverviewUiState,
+    viewModel: UserOverviewViewModel,
+    selection: WrapUpSelection,
+    selectionState: WrapUpSelectionState,
+    isLoadingManga: Boolean,
+    mangaError: String?,
+    onSignInAgain: () -> Unit,
+    modifier: Modifier
+) {
+    when (state) {
+        is UserOverviewUiState.Loading -> Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            ExpressiveLoadingIndicator()
+        }
+
+        is UserOverviewUiState.Error -> ProfileErrorView(
+            message = state.message,
+            kind = state.kind,
+            canRetry = state.canRetry,
+            isAuthError = state.isAuthError,
+            onRetry = { viewModel.load() },
+            onSignInAgain = onSignInAgain,
+            modifier = modifier.fillMaxSize()
+        )
+
+        is UserOverviewUiState.Success -> {
+            // The per-title cards need both lists, which a borrowed profile
+            // does not download with the overview. Ask once the profile has
+            // answered; the ViewModel guards repeats and already has the
+            // anime list on the viewer's own profile and the demo. The demo
+            // has no manga list to read, so asking for one is skipped.
+            LaunchedEffect(state.userId, state.isDemoMode) {
+                viewModel.loadAnimeLibrary()
+                if (!state.isDemoMode) {
+                    viewModel.loadMangaLibrary()
+                }
+            }
+            WrapUpContent(
+                wrapUp = state.activityWrapUp,
+                selection = selection,
+                isLibraryLoading = state.isLibraryLoading,
+                libraryError = state.libraryError,
+                isMangaLibraryLoading = isLoadingManga,
+                mangaError = mangaError,
+                isDemoMode = state.isDemoMode,
+                onRetryLibrary = { viewModel.loadAnimeLibrary(forceRefresh = true) },
+                onRetryManga = { viewModel.loadMangaLibrary(forceRefresh = true) },
+                onSelectType = { type ->
+                    nextWrapUpSelection(
+                        type = type,
+                        wrapUp = state.activityWrapUp,
+                        default = state.activityWrapUp.defaultSelection,
+                        lastMonthYear = selectionState.lastMonthYear,
+                        lastMonth = selectionState.lastMonth,
+                        lastYear = selectionState.lastYear
+                    )?.let(selectionState::apply)
+                },
+                onSelectSelection = selectionState::apply,
+                modifier = modifier
+            )
+        }
+    }
+}
+
+@Composable
+private fun WrapUpExportOverlay(
+    visible: Boolean,
+    success: UserOverviewUiState.Success?,
+    selection: WrapUpSelection,
+    onDismiss: () -> Unit,
+    onResult: (String) -> Unit
+) {
+    if (visible && success != null && success.activityWrapUp.hasActivity) {
+        val shareCard = buildWrapUpShareCard(
+            wrapUp = success.activityWrapUp,
+            selection = selection,
+            username = success.username,
+            profileLink = success.siteUrl
+        )
+        WrapUpExportSheet(
+            card = shareCard,
+            baseName = wrapUpExportBaseName(shareCard),
+            onDismiss = onDismiss,
+            onResult = onResult
+        )
+    }
+}
+
+@Composable
+private fun WrapUpTourOverlay(
+    visible: Boolean,
+    success: UserOverviewUiState.Success?,
+    selection: WrapUpSelection,
+    onDismiss: () -> Unit
+) {
+    if (visible && success != null) {
         WrapUpOnboardingDialog(
             wrapUp = success.activityWrapUp,
             selection = selection,
             username = success.username,
-            onDismiss = ::closeTour,
-            onFinished = ::closeTour
+            onDismiss = onDismiss,
+            onFinished = onDismiss
         )
     }
 }
@@ -805,7 +845,8 @@ private fun WrapUpEmpty(modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "Update a listing or finish an episode, and your monthly recaps will appear here.",
+            text = "Update a listing or finish an episode or chapter, and your anime " +
+                "and manga recaps for the month, year and all time will appear here.",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 6.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant
