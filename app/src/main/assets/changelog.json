@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.5.3",
+      "entries": [
+        {
+          "title": "New Settings layout is available behind a top toggle",
+          "detail": "Settings now opens with a button that switches between the classic hub and a new layout: the new hub groups destinations into a two-column tile grid, and single-scroll pages gain a pinned section index that jumps to each card. The classic layout remains the default and every setting, action and stored preference behaves the same in both."
+        },
+        {
+          "title": "Settings rows show current values in the new layout",
+          "detail": "In the new layout, shelf rows inside Appearance, Interface, Type & display, Jokes and Library show their current value at rest, read from the same preferences the pages write through."
+        },
+        {
+          "title": "Updates open the installer when the download finishes",
+          "detail": "When an update download completes and AniSequel may install apps, the system installer opens automatically instead of showing a second Install button. If the install permission is still missing, granting it and returning finishes the hand-off the same way, and a failed required update now shows the actual download or verification reason."
+        }
+      ]
+    },
+    {
       "version": "3.5.2",
       "entries": [
         {
