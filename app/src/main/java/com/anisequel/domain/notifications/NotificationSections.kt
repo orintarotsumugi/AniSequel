@@ -88,6 +88,9 @@ private fun bucketFor(
     val new = section == NotificationSection.NEW
     return when {
         date == today -> NotificationDateBucket.TODAY
+        // A timestamp ahead of the device clock is not "this week"; without this
+        // guard a future row fell into EARLIER_THIS_WEEK / THIS_WEEK.
+        date.isAfter(today) -> NotificationDateBucket.OLDER
         date == today.minusDays(1) && new -> NotificationDateBucket.YESTERDAY
         !date.isBefore(weekStart) && new -> NotificationDateBucket.EARLIER_THIS_WEEK
         !date.isBefore(weekStart) -> NotificationDateBucket.THIS_WEEK

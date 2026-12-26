@@ -95,7 +95,7 @@ private fun WrapUpTitleCover(
     Box(
         modifier = modifier
             .size(width = 40.dp, height = 56.dp)
-            .clip(MaterialTheme.shapes.small)
+            .clip(ExpressiveShapes.small)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
@@ -415,7 +415,7 @@ internal fun WrapUpOtakuLevelCard(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(ExpressiveShapes.pill)
+                        .clip(wrapUpIconShape(5))
                         .background(accent.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -492,7 +492,7 @@ internal fun WrapUpLibraryStatusNote(
             .widthIn(max = ProfileMaxContentWidth)
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(ExpressiveShapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

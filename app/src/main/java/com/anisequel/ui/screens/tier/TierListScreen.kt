@@ -213,7 +213,9 @@ fun TierListScreen(
                 onTierScoreFloor = viewModel::setTierScoreFloor,
                 onFilterChange = viewModel::setFilter,
                 onDisplayChange = viewModel::setDisplay,
-                onZoomChange = viewModel::setZoom,
+                // Names the list explicitly: the debounced flush can run after
+                // `closeList()` has cleared the open id.
+                onZoomChange = { zoom -> viewModel.setZoomFor(openDocument.id, zoom) },
                 onDismissNotice = viewModel::dismissNotice,
                 onLeave = viewModel::closeList,
                 onRetryPoolLoad = { retryPoolFor(boardType) },

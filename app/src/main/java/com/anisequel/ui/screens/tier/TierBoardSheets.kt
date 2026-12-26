@@ -2,7 +2,6 @@ package com.anisequel.ui.screens.tier
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +15,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.tier.TierCaptionAlign
@@ -120,7 +124,9 @@ internal fun TierDisplaySheet(
                 Switch(
                     checked = display.showTitles,
                     onCheckedChange = { onDisplayChange(display.copy(showTitles = it)) },
-                    modifier = Modifier.testTag("tier_titles_switch")
+                    modifier = Modifier
+                        .semantics { contentDescription = "Show titles" }
+                        .testTag("tier_titles_switch")
                 )
             }
 
@@ -219,7 +225,9 @@ internal fun TierDisplaySheet(
                 Switch(
                     checked = display.showScores,
                     onCheckedChange = { onDisplayChange(display.copy(showScores = it)) },
-                    modifier = Modifier.testTag("tier_scores_switch")
+                    modifier = Modifier
+                        .semantics { contentDescription = "Show scores" }
+                        .testTag("tier_scores_switch")
                 )
             }
 
@@ -240,7 +248,9 @@ internal fun TierDisplaySheet(
                 Switch(
                     checked = display.showRowCounts,
                     onCheckedChange = { onDisplayChange(display.copy(showRowCounts = it)) },
-                    modifier = Modifier.testTag("tier_row_counts_switch")
+                    modifier = Modifier
+                        .semantics { contentDescription = "Row counts" }
+                        .testTag("tier_row_counts_switch")
                 )
             }
 
@@ -360,18 +370,22 @@ internal fun TierColorDialog(
         onDismissRequest = onDismiss,
         title = { Text("Colour for ${tier.label}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 TierColorPalette.chunked(4).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         row.forEach { color ->
                             val shape = ExpressiveShapes.full
+                            val selected = color == tier.colorArgb
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .clip(shape)
                                     .background(tierRowColor(color))
                                     .then(
-                                        if (color == tier.colorArgb) {
+                                        if (selected) {
                                             Modifier.border(
                                                 width = 3.dp,
                                                 color = MaterialTheme.colorScheme.onSurface,
@@ -381,7 +395,17 @@ internal fun TierColorDialog(
                                             Modifier
                                         }
                                     )
-                                    .clickable { onPick(color) }
+                                    // A bare unlabeled Box announced nothing and
+                                    // could not say which swatch was active; 44dp
+                                    // was also below the minimum touch target.
+                                    .selectable(
+                                        selected = selected,
+                                        role = Role.RadioButton,
+                                        onClick = { onPick(color) }
+                                    )
+                                    .semantics {
+                                        contentDescription = "Colour ${color.toString(16).uppercase()}"
+                                    }
                                     .testTag("tier_colour_${color.toString(16)}")
                             )
                         }
@@ -436,7 +460,9 @@ internal fun TierScoreFloorDialog(
                     Switch(
                         checked = enabled,
                         onCheckedChange = { enabled = it },
-                        modifier = Modifier.testTag("tier_band_switch")
+                        modifier = Modifier
+                            .semantics { contentDescription = "Rating band for ${tier.label}" }
+                            .testTag("tier_band_switch")
                     )
                 }
                 Slider(

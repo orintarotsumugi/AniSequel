@@ -276,7 +276,7 @@ internal fun KlipyResponse.toGifPage(fallbackPage: Int): GifPage {
     // `has_next` is the only honest end-of-results signal: the page can be short
     // because a content filter dropped rows while the index still has more behind
     // it, and reading the short list as the end stopped the grid early.
-    val next = if (data?.hasNext == true && rows.isNotEmpty()) {
+    val next = if (data?.hasNext == true) {
         ((data.currentPage ?: fallbackPage) + 1).toString()
     } else {
         null
@@ -516,8 +516,15 @@ internal fun GiphyResponse.toGifPage(fallbackOffset: Int): GifPage {
         val total = page.totalCount
         val nextOffset = offset + count
         // `total_count` is the only field that says "there is more"; an offset past
-        // it asked for a page that does not exist and appended nothing.
-        if (nextOffset < (total ?: 0) && nextOffset <= MAX_OFFSET) nextOffset.toString() else null
+        // it asked for a page that does not exist and appended nothing. A missing
+        // count on a full page means the answer was truncated, not that the index
+        // is empty, so keep asking until the server actually runs out.
+        val hasMore = if (total != null) {
+            nextOffset < total
+        } else {
+            count > 0 && rows.size >= count
+        }
+        if (hasMore && nextOffset <= MAX_OFFSET) nextOffset.toString() else null
     } else {
         null
     }

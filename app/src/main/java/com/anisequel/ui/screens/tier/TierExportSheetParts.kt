@@ -25,6 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.tier.TierExportTheme
@@ -203,7 +206,8 @@ internal fun TierExportError(message: String?) {
     Text(
         text = message,
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
     )
 }
 
@@ -216,7 +220,7 @@ internal fun TierExportError(message: String?) {
  * sheet does not jump sideways when it appears.
  */
 @Composable
-internal fun TierExportProgress(progress: Float) {
+internal fun TierExportProgress(progress: Float, format: TierExportFormat) {
     Spacer(modifier = Modifier.height(14.dp))
     Column(modifier = Modifier.testTag("tier_export_progress")) {
         WavyProgressBar(
@@ -225,7 +229,11 @@ internal fun TierExportProgress(progress: Float) {
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Rendering the image... ${(progress * 100).roundToInt()}%",
+            text = if (format == TierExportFormat.SVG) {
+                "Rendering the SVG... ${(progress * 100).roundToInt()}%"
+            } else {
+                "Rendering the image... ${(progress * 100).roundToInt()}%"
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

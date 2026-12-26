@@ -94,6 +94,17 @@ class PersonProfileStore(
     private var pending: Pair<PersonKind, Int>? = null
 
     /**
+     * Which request is the live one.
+     *
+     * The pending key alone cannot tell a stale answer for the same person from a
+     * fresh one after close-and-reopen: both read `pending == key`, so the older
+     * response landed last and overwrote the newer sheet. A generation bumped on
+     * every open, close and suspend makes that stale answer fail even when the key
+     * is identical.
+     */
+    private var requestGeneration = 0
+
+    /**
      * Profiles already fetched, so looking at the same person twice costs one request.
      *
      * A cast row is twenty-five faces and a reader taps through several of them,
@@ -124,6 +135,7 @@ class PersonProfileStore(
         val key = kind to id
         if (pending == key) return
         pending = key
+        val generation = ++requestGeneration
 
         // Answered synchronously, before the sheet can draw a spinner: the whole
         // point of remembering is that the reader never sees the page reload.
@@ -160,8 +172,10 @@ class PersonProfileStore(
             }
 
             // The guard. A response for a sheet the reader has already replaced is
-            // dropped rather than painted over whatever they are looking at now.
-            if (pending != key) return@launch
+            // dropped rather than painted over whatever they are looking at now -
+            // including the same person reopened after a close, which the pending
+            // key alone could not distinguish.
+            if (generation != requestGeneration || pending != key) return@launch
             pending = null
 
             _state.value = result.fold(
@@ -229,6 +243,7 @@ class PersonProfileStore(
 
     fun close() {
         pending = null
+        requestGeneration++
         _state.value = PersonProfileState.Closed
     }
 
@@ -248,6 +263,7 @@ class PersonProfileStore(
         val shown = _state.value
         if (shown == PersonProfileState.Closed) return null
         pending = null
+        requestGeneration++
         _state.value = PersonProfileState.Closed
         return shown
     }
@@ -255,6 +271,7 @@ class PersonProfileStore(
     /** Shows a person hidden by [suspendForAppearance], or closes if there was none. */
     fun restoreSuspended(state: PersonProfileState?) {
         pending = null
+        requestGeneration++
         _state.value = state ?: PersonProfileState.Closed
     }
 

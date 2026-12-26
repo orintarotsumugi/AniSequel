@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +46,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.tier.TierAssignment
@@ -54,6 +59,7 @@ import com.anisequel.domain.tier.TierDisplay
 import com.anisequel.domain.tier.TierExportBackgrounds
 import com.anisequel.domain.tier.TierExportRowPreset
 import com.anisequel.domain.tier.TierExportTheme
+import com.anisequel.domain.tier.withoutOrphans
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveContainedLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
@@ -216,8 +222,20 @@ internal fun TierExportSheet(
     // dismissal callback cannot read it directly; it reads the holder instead,
     // kept current by the SideEffect under the session.
     val sessionHolder = remember { mutableStateOf<TierExportSession?>(null) }
-    val dismissSheet = rememberSheetDismissal(sheetState) {
-        if (sessionHolder.value?.busy != true) onDismiss() else dismissBlocked = true
+    val sheetDismissal = rememberSheetDismissal(sheetState) {
+        val session = sessionHolder.value
+        when {
+            session?.busy == true -> dismissBlocked = true
+            !dismissBlocked || session?.error == null -> onDismiss()
+        }
+    }
+    // A dismissal requested while an export is running has to be remembered at
+    // the moment of the request, not after the hide animation: a failure landing
+    // during that animation would otherwise see no parked dismissal and let the
+    // sheet unmount with its error unread.
+    val dismissSheet: () -> Unit = {
+        if (sessionHolder.value?.busy == true) dismissBlocked = true
+        sheetDismissal()
     }
     // The session runs on a snapshot of the request, refreshed only while
     // idle. Keying the session itself on the live request recreated it the
@@ -233,9 +251,9 @@ internal fun TierExportSheet(
             context = context,
             scope = scope,
             request = sessionRequest,
+            initialError = sessionHolder.value?.error,
             onFailure = {
-                if (dismissBlocked) {
-                    dismissBlocked = false
+                if (dismissBlocked || sheetState.currentValue != SheetValue.Expanded) {
                     scope.launch { sheetState.show() }
                 }
             }
@@ -245,13 +263,21 @@ internal fun TierExportSheet(
     LaunchedEffect(request, session.busy) {
         if (!session.busy) sessionRequest = request
     }
+    // The parked-dismissal guard has done its job once a failure has brought the
+    // sheet back to rest; leaving it set would refuse the next swipe or close.
+    LaunchedEffect(sheetState.currentValue) {
+        if (sheetState.currentValue == SheetValue.Expanded) dismissBlocked = false
+    }
     // Placements whose title is no longer in the library are still in the
     // assignment so the board can keep the slot, but the exporter drops them -
     // there is no poster to draw - so the count here is a promise about the
-    // image, not about the stored document.
+    // image, not about the stored document. A tier deleted since a placement
+    // was saved is dropped first for the same reason: those placements never
+    // reach the image and must not inflate its title count either.
     val drawableIds = remember(candidates) { candidates.mapTo(HashSet()) { it.mediaId } }
-    val titleCount = remember(assignment, drawableIds) {
-        assignment.tierIdByMediaId.keys.count { it in drawableIds }
+    val liveAssignment = remember(assignment, tiers) { assignment.withoutOrphans(tiers) }
+    val titleCount = remember(liveAssignment, drawableIds) {
+        liveAssignment.tierIdByMediaId.keys.count { it in drawableIds }
     }
 
     // Resolution is a choice for this export, not a stored preference. 4K is the
@@ -266,6 +292,10 @@ internal fun TierExportSheet(
     // Measured off the main thread: the layout pass is cheap but it is a full
     // pass over the assignment, and the sheet is opening at the same time.
     val sizeEstimate by produceState<TierExportSize?>(null, request, quality) {
+        // Drop the previous measurement before starting the next one: the caption
+        // sits under the newly selected chip and must not show the old size as if
+        // it were the new one while the layout pass runs.
+        value = null
         value = if (titleCount == 0) {
             null
         } else {
@@ -424,6 +454,7 @@ internal fun TierExportSheet(
                 ) {
                     TierExportPreviewSection(
                         plan = previewPlan,
+                        request = request,
                         format = format,
                         candidates = request.candidates,
                         titleOptions = request.title,
@@ -444,7 +475,7 @@ internal fun TierExportSheet(
             if (titleCount == 0) {
                 TierExportEmptyHint(
                     ranked = ranked,
-                    visibleRanked = assignment.tierIdByMediaId.size,
+                    visibleRanked = liveAssignment.tierIdByMediaId.size,
                     librarySize = librarySize
                 )
             } else {
@@ -547,6 +578,7 @@ private fun TierExportNameField(
 @Composable
 private fun TierExportPreviewSection(
     plan: TierExportPlan?,
+    request: TierExportRequest,
     format: TierExportFormat,
     candidates: List<TierCandidate>,
     titleOptions: TierExportTitleOptions,
@@ -554,6 +586,12 @@ private fun TierExportPreviewSection(
     expanded: Boolean,
     onToggleExpanded: () -> Unit
 ) {
+    val previewState = rememberTierExportPreview(request)
+    val previewHeight = if (expanded) {
+        TIER_EXPORT_PREVIEW_HEIGHT_EXPANDED
+    } else {
+        TIER_EXPORT_PREVIEW_HEIGHT_COLLAPSED
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -599,40 +637,82 @@ private fun TierExportPreviewSection(
                 onClickLabel = if (expanded) "Fit preview" else "Enlarge preview",
                 onClick = onToggleExpanded
             )
+            .clearAndSetSemantics {
+                contentDescription = if (expanded) {
+                    "Fit preview of the exported tier list"
+                } else {
+                    "Enlarge preview of the exported tier list"
+                }
+                role = Role.Button
+                onClick(label = if (expanded) "Fit preview" else "Enlarge preview") {
+                    onToggleExpanded()
+                    true
+                }
+            }
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(8.dp)
             .testTag("tier_export_preview_toggle")
     ) {
-        if (plan != null) {
-            TierExportActualPreview(
-                plan = plan,
-                candidates = candidates,
-                titleOptions = titleOptions,
-                modifier = Modifier.fillMaxWidth(),
-                maxHeight = if (expanded) {
-                    TIER_EXPORT_PREVIEW_HEIGHT_EXPANDED
+        when (previewState) {
+            is TierExportPreviewState.Ready -> {
+                TierExportLivePreview(
+                    bitmap = previewState.bitmap,
+                    maxHeight = previewHeight,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            TierExportPreviewState.Failed -> {
+                if (plan != null) {
+                    TierExportActualPreview(
+                        plan = plan,
+                        candidates = candidates,
+                        titleOptions = titleOptions,
+                        modifier = Modifier.fillMaxWidth(),
+                        maxHeight = previewHeight
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Rendered preview unavailable - showing the layout preview.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 } else {
-                    TIER_EXPORT_PREVIEW_HEIGHT_COLLAPSED
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (expanded) 240.dp else 150.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "Preview unavailable. You can still save or share.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-            )
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (expanded) 240.dp else 150.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                ExpressiveContainedLoadingIndicator(
-                    modifier = Modifier.size(44.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Laying out your board...",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            }
+
+            TierExportPreviewState.Loading -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (expanded) 240.dp else 150.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    ExpressiveContainedLoadingIndicator(
+                        modifier = Modifier.size(44.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Rendering preview...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -654,7 +734,7 @@ private fun TierExportActions(
     quality: TierExportQuality
 ) {
     if (session.busy) {
-        TierExportProgress(progress = session.progress)
+        TierExportProgress(progress = session.progress, format = format)
     }
 
     Spacer(modifier = Modifier.height(20.dp))

@@ -82,8 +82,16 @@ class DantotsuCommentsSessionStore(
             clearSession()
             return@withContext null
         }
-        val anilistHash = prefs[Keys.ANILIST_TOKEN_HASH]?.takeIf { it.isNotBlank() } ?: return@withContext null
-        val userId = prefs[Keys.USER_ID]?.takeIf { it.isNotBlank() } ?: return@withContext null
+        val anilistHash = prefs[Keys.ANILIST_TOKEN_HASH]?.takeIf { it.isNotBlank() }
+        if (anilistHash == null) {
+            clearSession()
+            return@withContext null
+        }
+        val userId = prefs[Keys.USER_ID]?.takeIf { it.isNotBlank() }
+        if (userId == null) {
+            clearSession()
+            return@withContext null
+        }
         val issuedAt = prefs[Keys.ISSUED_AT_MILLIS] ?: 0L
         CachedDantotsuSession(
             authToken = authToken,

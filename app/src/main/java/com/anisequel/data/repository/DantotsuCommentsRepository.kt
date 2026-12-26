@@ -141,7 +141,13 @@ class DantotsuCommentsRepository(
     private suspend fun optionalAuthHeader(): String? {
         val cached = activeSession?.authToken
         if (cached != null) return cached
-        return runCatching { ensureSession()?.authToken }.getOrNull()
+        return try {
+            ensureSession()?.authToken
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun <T> withAuthenticatedCall(

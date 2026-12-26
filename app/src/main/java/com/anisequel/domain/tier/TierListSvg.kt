@@ -180,11 +180,11 @@ object TierListSvg {
         append("  </defs>\n")
         append("  <g clip-path=\"url(#heading-clip)\">\n")
 
-        // Baselines scale from the writer's original positions (58 and 82 at
-        // scale 1), so the default document is unchanged and a grown heading
-        // grows from the same margin the PNG grows from.
+        // Match the PNG painter's baselines (22 + 26*scale and titleY + 22*scale)
+        // rather than the old 34/58 offsets: the two formats drew the same
+        // heading at different heights, so a side-by-side export disagreed.
         append("    <text x=\"").append(num(headingX)).append("\" y=\"")
-            .append(num(PADDING + 34f * scale))
+            .append(num(22f + 26f * scale))
             .append("\" font-family=\"").append(escape(fontFamily)).append("\" ")
             .append("font-size=\"").append(num(26f * scale)).append("\" font-weight=\"700\"")
             .append(anchor).color("fill", palette.headingText)
@@ -192,7 +192,7 @@ object TierListSvg {
 
         layout.subtitle?.let { subtitle ->
             append("    <text x=\"").append(num(headingX)).append("\" y=\"")
-                .append(num(PADDING + 58f * scale))
+                .append(num(22f + 48f * scale))
                 .append("\" font-family=\"").append(escape(fontFamily)).append("\" ")
                 .append("font-size=\"").append(num(14f * scale)).append("\"")
                 .append(anchor).color("fill", palette.subheadingText)
@@ -398,10 +398,24 @@ object TierListSvg {
             val captionAnchor = if (captionLeftAligned) "start" else "middle"
             when (display.titlePosition) {
                 TierTitlePosition.UNDER_COVER -> {
+                    // Clip the caption to its reserved band: unlike the PNG,
+                    // which ellipsizes against the tile width, an SVG text node
+                    // has no measured width and would otherwise spill into the
+                    // neighbouring tile.
+                    val captionClip = "tile-${box.mediaId}-caption"
+                    val captionBand = (box.height - posterHeightForBox).takeIf { it > 0f } ?: 26f
+                    append("    <clipPath id=\"").append(captionClip).append("\">\n")
+                    append("      <rect x=\"").append(num(box.x))
+                        .append("\" y=\"").append(num(box.y + posterHeightForBox))
+                        .append("\" width=\"").append(num(box.width))
+                        .append("\" height=\"").append(num(captionBand))
+                        .append("\"/>\n")
+                    append("    </clipPath>\n")
                     append("    <text x=\"").append(num(captionX))
                         .append("\" y=\"").append(num(box.y + posterHeightForBox + 18f))
                         .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
                         .append("font-size=\"11\" text-anchor=\"").append(captionAnchor).append("\"")
+                        .append(" clip-path=\"url(#").append(captionClip).append(")\"")
                         .color("fill", palette.captionText)
                         .append(">").append(caption).append("</text>\n")
                 }
@@ -417,6 +431,7 @@ object TierListSvg {
                         .append("\" y=\"").append(num(box.y + 15f))
                         .append("\" font-family=\"system-ui,-apple-system,Segoe UI,Roboto,sans-serif\" ")
                         .append("font-size=\"11\" text-anchor=\"").append(captionAnchor).append("\"")
+                        .append(" clip-path=\"url(#").append(clipId).append(")\"")
                         // White, not the gutter's ink: this caption sits on
                         // the 55%-black scrim above the cover, where the row
                         // label's choice of ink has nothing to say.

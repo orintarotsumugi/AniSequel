@@ -12,7 +12,7 @@ destination instead — see `ui/screens/*/`.
 | `components/detail/` | The one title page — the sheet, the entry editor, the subject type that lets a sequel and a bare media share it. |
 | `components/detail/info/` | The Info page's sections. One file per section, plus the page shell. |
 | `components/cards/` | Poster cards and the controls that live on them. |
-| `components/expressive/` | The Material 3 Expressive layer: motion tokens, shapes, buttons, indicators. |
+| `components/expressive/` | The Material 3 Expressive layer: motion tokens, shapes, buttons, indicators. See `MATERIAL3_EXPRESSIVE.md`. |
 | `components/icons/` | Custom `ImageVector`s that `AppVectorIcons` re-exports. |
 | `components/nova/` | Nova chrome and the app-load greeting lines. |
 | `components/novamarkdown/` | NovaMarkdown: raw AniList Markdown parser, AST, Compose renderer and the dynamic SVG leaf. Pure — no state, no screens. |

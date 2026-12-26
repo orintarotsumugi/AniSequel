@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -263,7 +265,9 @@ internal fun TierFilterSheet(
                         onCheckedChange = { enabled ->
                             onFilterChange(filter.withStudiosEnabled(enabled))
                         },
-                        modifier = Modifier.testTag("tier_studio_switch")
+                        modifier = Modifier
+                            .semantics { contentDescription = "Studios" }
+                            .testTag("tier_studio_switch")
                     )
                 }
 

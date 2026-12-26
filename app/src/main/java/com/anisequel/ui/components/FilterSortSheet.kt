@@ -38,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.FilterCriteria
@@ -453,7 +455,9 @@ fun FilterSortSheet(
                 Switch(
                     checked = filterCriteria.includeUnreleased,
                     onCheckedChange = onToggleUnreleased,
-                    modifier = Modifier.testTag("toggle_unreleased_switch")
+                    modifier = Modifier
+                        .semantics { contentDescription = "Include Unreleased Sequels" }
+                        .testTag("toggle_unreleased_switch")
                 )
             }
 
@@ -477,7 +481,9 @@ fun FilterSortSheet(
                 Switch(
                     checked = filterCriteria.hideAlreadyPlanned,
                     onCheckedChange = onToggleHidePlanned,
-                    modifier = Modifier.testTag("toggle_hide_planned_switch")
+                    modifier = Modifier
+                        .semantics { contentDescription = "Hide Already in Planning" }
+                        .testTag("toggle_hide_planned_switch")
                 )
             }
 
@@ -506,7 +512,9 @@ fun FilterSortSheet(
                 Switch(
                     checked = filterCriteria.sequelReleasedThisYear,
                     onCheckedChange = onToggleSequelThisYear,
-                    modifier = Modifier.testTag("toggle_sequel_this_year_switch")
+                    modifier = Modifier
+                        .semantics { contentDescription = "Releasing this year" }
+                        .testTag("toggle_sequel_this_year_switch")
                 )
             }
 
@@ -530,7 +538,9 @@ fun FilterSortSheet(
                 Switch(
                     checked = filterCriteria.parentCompletedThisYear,
                     onCheckedChange = onToggleParentCompletedThisYear,
-                    modifier = Modifier.testTag("toggle_parent_completed_this_year_switch")
+                    modifier = Modifier
+                        .semantics { contentDescription = "Completed this year" }
+                        .testTag("toggle_parent_completed_this_year_switch")
                 )
             }
 
@@ -554,7 +564,9 @@ fun FilterSortSheet(
                 Switch(
                     checked = filterCriteria.includeCurrentlyWatching,
                     onCheckedChange = onToggleCurrentlyWatching,
-                    modifier = Modifier.testTag("toggle_currently_watching_switch")
+                    modifier = Modifier
+                        .semantics { contentDescription = "Include Currently Watching" }
+                        .testTag("toggle_currently_watching_switch")
                 )
             }
 
@@ -578,7 +590,9 @@ fun FilterSortSheet(
                 Switch(
                     checked = filterCriteria.includeInList,
                     onCheckedChange = onToggleInList,
-                    modifier = Modifier.testTag("toggle_in_list_switch")
+                    modifier = Modifier
+                        .semantics { contentDescription = "Include Sequels in My List" }
+                        .testTag("toggle_in_list_switch")
                 )
             }
 

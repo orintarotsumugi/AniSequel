@@ -691,14 +691,18 @@ private fun TierTrayEdgeAutoScroll(
             if (withinTray && widthPx > 0f && edgeBandPx > 0f) {
                 val left = trayLeft()
                 val x = windowX()
+                // Signed: the left band scrolls back towards the start, the
+                // right band forward. Both bands used to return the same positive
+                // strength, so holding a poster at the left edge scrolled the
+                // shelf away from the content the finger was asking for.
                 val strength = when {
                     x < left + edgeBandPx ->
-                        ((left + edgeBandPx - x) / edgeBandPx).coerceIn(0f, 1f)
+                        -((left + edgeBandPx - x) / edgeBandPx).coerceIn(0f, 1f)
                     x > left + widthPx - edgeBandPx ->
                         ((x - (left + widthPx - edgeBandPx)) / edgeBandPx).coerceIn(0f, 1f)
                     else -> 0f
                 }
-                if (strength > 0f) {
+                if (strength != 0f) {
                     val delta = tierAutoScrollDeltaPx(strength, maxStepPx, elapsedNanos)
                     // Raw delta rather than `scroll { scrollBy(...) }`: launching a
                     // scroll coroutine per frame queued behind the previous one and

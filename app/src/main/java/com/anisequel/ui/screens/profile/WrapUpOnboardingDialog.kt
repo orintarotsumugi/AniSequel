@@ -228,7 +228,7 @@ private fun WrapUpTourHeader(onSkip: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(ExpressiveShapes.small)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
