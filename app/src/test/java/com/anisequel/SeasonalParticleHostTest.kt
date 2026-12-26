@@ -356,11 +356,13 @@ class SeasonalParticleHostTest {
      */
     @Test
     fun `the device page is reachable and its cards are drawn once`() {
-        // The enum and the hub row stay in SettingsScreen; the dispatch body moved
-        // to SettingsPageContent. Concatenating keeps this pinned to the door and
-        // the destination rather than to the file that happens to hold the `when`.
+        // The enum stays in SettingsScreen, the hub row lives in SettingsHubRoot and
+        // the dispatch body moved to SettingsPageContent. Concatenating keeps this
+        // pinned to the door and the destination rather than to the file that
+        // happens to hold the `when`.
         val settings = source("app/src/main/java/com/anisequel/ui/screens/settings/SettingsScreen.kt") +
-            source("app/src/main/java/com/anisequel/ui/screens/settings/SettingsPageContent.kt")
+            source("app/src/main/java/com/anisequel/ui/screens/settings/SettingsPageContent.kt") +
+            source("app/src/main/java/com/anisequel/ui/screens/settings/SettingsHubRoot.kt")
         assertTrue("the enum has no device page", settings.contains("DEVICE("))
         assertTrue("the hub row is missing, so the page has no door", settings.contains("settings_row_device"))
         assertTrue("the page is not dispatched", settings.contains("SettingsPage.DEVICE -> DeviceManagerTab("))
@@ -419,11 +421,13 @@ class SeasonalParticleHostTest {
 
     @Test
     fun `the settings page exists and is reachable from the hub`() {
-        // The enum and the hub row stay in SettingsScreen; the dispatch body moved
-        // to SettingsPageContent. Concatenating keeps this pinned to the door and
-        // the destination rather than to the file that happens to hold the `when`.
+        // The enum stays in SettingsScreen, the hub row lives in SettingsHubRoot and
+        // the dispatch body moved to SettingsPageContent. Concatenating keeps this
+        // pinned to the door and the destination rather than to the file that
+        // happens to hold the `when`.
         val settings = source("app/src/main/java/com/anisequel/ui/screens/settings/SettingsScreen.kt") +
-            source("app/src/main/java/com/anisequel/ui/screens/settings/SettingsPageContent.kt")
+            source("app/src/main/java/com/anisequel/ui/screens/settings/SettingsPageContent.kt") +
+            source("app/src/main/java/com/anisequel/ui/screens/settings/SettingsHubRoot.kt")
         assertTrue("the enum has no seasonal page", settings.contains("SEASONAL("))
         assertTrue(
             "the hub row is missing, so the page has no door",

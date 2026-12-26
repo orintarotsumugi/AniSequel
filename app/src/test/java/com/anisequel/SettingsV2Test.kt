@@ -8,11 +8,13 @@ import java.io.File
 /**
  * The opt-in new Settings layout.
  *
- * The re-layout is deliberately a presentation branch over the same pages and
- * preferences: classic Settings stays the default, and the toggle only changes
- * which root the screen draws. These source-level guards pin the pieces that would
- * otherwise fail silently - the stored key, the reachable toggle, the anchor
- * registry used by the studio index, and the v2-only row values.
+ * The hub itself is shared: both layouts draw the same grouped-card shelf from
+ * SettingsV2Catalog, so the new look never forked the hub into a tile grid. The
+ * stored toggle now changes only the page-level additions - the pinned section
+ * index on flat pages and the row values one level down. These source-level
+ * guards pin the pieces that would otherwise fail silently: the stored key, the
+ * shared hub, the anchor registry used by the studio index, and the v2-only row
+ * values.
  */
 class SettingsV2Test {
 
@@ -54,17 +56,23 @@ class SettingsV2Test {
     }
 
     @Test
-    fun `both layouts stay reachable and classic remains the default branch`() {
+    fun `both layouts share the grouped-card hub without a top toggle`() {
         val screen = source(settings + "SettingsScreen.kt")
-        assertTrue("classic SettingsRoot was removed", screen.contains("SettingsRoot("))
-        assertTrue("the v2 root is not wired in", screen.contains("SettingsV2Root("))
+        assertTrue(
+            "the shared hub root is not wired in",
+            screen.contains("SettingsHubRoot(")
+        )
+        assertFalse(
+            "the removed classic root is back, duplicating the hub",
+            screen.contains("SettingsRoot(")
+        )
+        assertFalse(
+            "the removed tile-grid root is back",
+            screen.contains("SettingsV2Root(")
+        )
         assertTrue(
             "the v2 layout is not gated on the stored preference",
             screen.contains("if (settingsV2) {")
-        )
-        assertTrue(
-            "the layout toggle is missing from classic Settings",
-            screen.contains("SettingsLayoutToggle(")
         )
         assertTrue(
             "the v2 locals are not provided to the page tree",
@@ -75,18 +83,42 @@ class SettingsV2Test {
             screen.contains("SettingsV2Catalog.isStudio(destination)")
         )
 
-        val hub = source(settings + "SettingsV2Hub.kt")
-        assertTrue(
-            "the toggle is not a stable top-level control",
-            hub.contains("testTag = \"settings_layout_toggle\"")
+        val hub = source(settings + "SettingsHubRoot.kt")
+        assertFalse(
+            "the Try new Settings button is back",
+            hub.contains("SettingsLayoutToggle(") ||
+                hub.contains("settings_layout_toggle") ||
+                hub.contains("Try new Settings")
         )
+        assertFalse(
+            "the hub still takes the removed layout-toggle callback",
+            hub.contains("onToggleLayout")
+        )
+        assertFalse(
+            "SettingsScreen still wires the removed layout-toggle callback",
+            screen.contains("toggleSettingsLayout") ||
+                screen.contains("onToggleLayout")
+        )
+
         assertTrue(
-            "the v2 hub no longer uses the shared grouping catalog",
+            "the shared hub no longer uses the grouping catalog",
             hub.contains("SettingsV2Catalog.hubGroups")
         )
         assertTrue(
-            "the v2 hub is not a two-column grid",
-            hub.contains("chunked(2)")
+            "the hub no longer uses the old grouped-card surface",
+            hub.contains("SettingsHubGroup(")
+        )
+        assertTrue(
+            "the hub no longer places rows inside one card per section",
+            hub.contains("SettingsSectionLabel(group.label)")
+        )
+        assertFalse(
+            "the two-column tile grid is back",
+            hub.contains("chunked(2)") || hub.contains("SettingsV2Tile(")
+        )
+        assertFalse(
+            "the old tile-grid file is back",
+            File(root, settings + "SettingsV2Hub.kt").exists()
         )
     }
 
@@ -149,11 +181,13 @@ class SettingsV2Test {
     }
 
     @Test
-    fun `v2 controls use expressive shape and motion tokens`() {
-        val hub = source(settings + "SettingsV2Hub.kt")
+    fun `shared hub and v2 pages use expressive shape and motion tokens`() {
+        val components = source(settings + "SettingsHub.kt")
+        val root = source(settings + "SettingsHubRoot.kt")
         val studio = source(settings + "SettingsV2Studio.kt")
         listOf(
-            "SettingsV2Hub.kt" to hub,
+            "SettingsHub.kt" to components,
+            "SettingsHubRoot.kt" to root,
             "SettingsV2Studio.kt" to studio
         ).forEach { (name, code) ->
             assertFalse(
@@ -164,18 +198,23 @@ class SettingsV2Test {
                 "$name introduces an inline spring instead of an ExpressiveMotion token",
                 code.contains("spring(")
             )
+        }
+        listOf(
+            "SettingsHub.kt" to components,
+            "SettingsV2Studio.kt" to studio
+        ).forEach { (name, code) ->
             assertTrue(
                 "$name does not use bouncyPress for press feedback",
                 code.contains("bouncyPress(")
             )
         }
         assertTrue(
-            "the v2 tile no longer uses the shared extraLarge card shape",
-            hub.contains("ExpressiveShapes.extraLarge")
+            "the grouped-card shelf no longer uses the shared extraLarge card shape",
+            components.contains("ExpressiveShapes.extraLarge")
         )
         assertTrue(
-            "the v2 tile no longer uses the shared tile silhouette",
-            hub.contains("settingsTileShape(")
+            "the shelf rows no longer use the shared tile silhouette",
+            components.contains("settingsTileShape(")
         )
         assertTrue(
             "the v2 jump chip no longer uses the Material 3 Expressive full capsule",

@@ -7,27 +7,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.anisequel.BuildConfig
 import com.anisequel.data.changelog.ChangelogRepository
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.ViewerProfile
@@ -50,7 +43,6 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.GuardedAnimatedContent
 import com.anisequel.ui.viewmodel.AuthViewModel
 import com.anisequel.ui.viewmodel.rememberApiStatusProbe
-import kotlinx.coroutines.launch
 /** The key the [rememberSaveableStateHolder] files the shelf under. */
 private const val HUB_SAVEABLE_KEY = "settings_hub"
 
@@ -304,7 +296,7 @@ fun SettingsScreen(
     // Search is a mode of the shelf, not a destination of its own: the field sits
     // above the shelf, a non-empty query replaces the shelf with results, and Back
     // clears the query before it closes Settings. Keeping the query in this screen
-    // rather than in `SettingsRoot` also lets it survive opening a result and
+    // rather than in `SettingsHubRoot` also lets it survive opening a result and
     // coming back to the same answer list.
     var searchQuery by rememberSaveable { mutableStateOf("") }
     // A search result can point one level below a page. One string rather than one
@@ -338,9 +330,9 @@ fun SettingsScreen(
         else -> apiUi.reachability.shortLabel()
     }
     val settingsV2 by interfacePreferences.settingsV2.collectAsStateWithLifecycle(initialValue = false)
-    val scope = rememberCoroutineScope()
-    // Classic Settings never reads the v2 row-value map, so do not collect its
-    // extra preference flows until the new layout is actually on screen.
+    // The hub passes its summaries directly. The additional row-value map is only
+    // for shelves one level down in the new layout, so do not collect its extra
+    // preference flows until that layout is actually on screen.
     val v2RowValues = if (settingsV2) {
         rememberSettingsV2RowValues(
             themePreferences = themePreferences,
@@ -351,10 +343,6 @@ fun SettingsScreen(
     } else {
         emptyMap()
     }
-    val toggleSettingsLayout: () -> Unit = {
-        scope.launch { interfacePreferences.setSettingsV2(!settingsV2) }
-    }
-
     // The shelf and the pages are separate compositions, and `AnimatedContent`
     // disposes the outgoing one when its slide finishes - so `rememberScrollState`
     // inside a page started at the top every time the reader came back to it, and
@@ -403,36 +391,7 @@ fun SettingsScreen(
                     key = destination?.name ?: HUB_SAVEABLE_KEY
                 ) {
                     if (destination == null) {
-                        if (settingsV2) {
-                            SettingsV2Root(
-                                viewer = viewer,
-                                watchedCount = totalWatchedCount,
-                                missedCount = totalMissedCount,
-                                summaries = summaries,
-                                connectionLabel = connectionLabel,
-                                connectionHealthy = if (apiUi.isChecking) null else apiUi.reachability.health(),
-                                onClose = onNavigateBack,
-                                onOpen = {
-                                    targetSection = null
-                                    page = it
-                                },
-                                onOpenAccount = {
-                                    targetSection = null
-                                    page = SettingsPage.ACCOUNT
-                                },
-                                onOpenSearchResult = { result ->
-                                    targetSection = result.interfaceSection?.name
-                                        ?: result.themeSection?.name
-                                        ?: result.sectionName
-                                    page = result.page
-                                },
-                                onCheckConnection = { showConnectionCheck = true },
-                                searchQuery = searchQuery,
-                                onSearchQueryChange = { searchQuery = it },
-                                onToggleLayout = toggleSettingsLayout
-                            )
-                        } else {
-                        SettingsRoot(
+                        SettingsHubRoot(
                             viewer = viewer,
                             watchedCount = totalWatchedCount,
                             missedCount = totalMissedCount,
@@ -459,11 +418,8 @@ fun SettingsScreen(
                             },
                             onCheckConnection = { showConnectionCheck = true },
                             searchQuery = searchQuery,
-                            onSearchQueryChange = { searchQuery = it },
-                            isV2 = settingsV2,
-                            onToggleLayout = toggleSettingsLayout
+                            onSearchQueryChange = { searchQuery = it }
                         )
-                        }
                     } else {
                         Column(modifier = Modifier.fillMaxSize()) {
                             // A page that owns a nested stack draws the header for
@@ -550,274 +506,6 @@ fun SettingsScreen(
 }
 
 /**
- * The shelf.
- *
- * Three groups of three, with the account on its own card above them.
- *
- * ## Why three groups rather than five
- *
- * The shelf used to carry five labels, and two of them - "Library & dashboard"
- * and "This device" - headed exactly one row. A heading over a single row is a
- * hierarchy level that carries nothing: the reader parses a section with no
- * members, and it spends a label's worth of vertical space (26dp above, 10dp
- * below) to say so. Nine rows divide honestly into the three questions a reader
- * arrives with: what it looks like, what it shows, and what it runs on.
- *
- * ## Why the account is a card and not a row
- *
- * It used to be two rows - the account itself and a Connection check action -
- * and the action was the only non-page on the shelf, which made the screen's
- * contract ("every row opens a page") false. They are one subject, so they are
- * one card: identity, session state, and the connection chip that runs the same
- * check the row used to. See [SettingsAccountCard].
- *
- * ## Why the header and the search field do not scroll
- *
- * Header, field and nine rows is more than a screen, so the field used to leave
- * the screen exactly when a reader had scrolled past the rows it searches. Pinning
- * it costs about 120dp of viewport and keeps the one control that reaches every
- * setting available from every scroll position. Only the list below it scrolls,
- * and it still keeps its position across a page visit - see the
- * `rememberSaveableStateHolder` in `SettingsScreen`.
- *
- * ## Why every row now carries a value
- *
- * The subtitle says what is behind the row; the value says what is set. That is
- * the difference between a table of contents and a control panel, and it is what
- * spares the reader a page visit and a Back to answer "is OLED on?". See
- * [SettingsHubEntry.value] and [SettingsSummaries].
- */
-@Composable
-private fun SettingsRoot(
-    viewer: ViewerProfile?,
-    /** The dashboard's already-loaded counts, for the account card's second line. */
-    watchedCount: Int?,
-    missedCount: Int?,
-    summaries: SettingsSummaries,
-    connectionLabel: String,
-    connectionHealthy: Boolean?,
-    onClose: () -> Unit,
-    onOpen: (SettingsPage) -> Unit,
-    onOpenAccount: () -> Unit,
-    onOpenSearchResult: (SettingsSearchResult) -> Unit,
-    onCheckConnection: () -> Unit,
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    isV2: Boolean,
-    onToggleLayout: () -> Unit
-) {
-    // The one scroll both modes share. Hoisted out of the `verticalScroll` call so
-    // the mode swap below can put the reader back at the top of it: a reader who
-    // scrolled to the bottom of the shelf and then typed got results drawn at that
-    // offset, which on a short result list means the first answers are above the
-    // viewport they were typed into.
-    val hubScroll = rememberScrollState()
-    val searching = searchQuery.isNotBlank()
-    // Which mode the previous run of the effect below was in. The effect is keyed on
-    // the query as well as the mode, so without this every keystroke looked like a
-    // mode change and could not be told from the first one.
-    var wasSearching by remember { mutableStateOf(searching) }
-    LaunchedEffect(searching, searchQuery) {
-        // Animated, not `scrollTo`, when the mode changes: the list is moving out of
-        // the way of the field the reader is typing in, and a spring reads as the
-        // shelf getting out of the way rather than as a jump.
-        //
-        // A refined query is a different list, not a new mode, so it snaps instead.
-        // Before this, only `searching` was a key: typing a second word while
-        // scrolled through the first answer left the reader at that offset, with the
-        // best matches for the new query drawn above the viewport they were typing
-        // into - the same failure the mode change already fixed.
-        //
-        // The branches used to be the wrong way round: entering search took the
-        // `scrollTo` arm and leaving it took the animation, so the one change the
-        // comment above calls a mode change - the shelf giving way to the results -
-        // was the jump it was written to avoid. Refinement is the case that snaps.
-        val refining = searching && wasSearching
-        wasSearching = searching
-        if (hubScroll.value != 0) {
-            if (refining) hubScroll.scrollTo(0) else hubScroll.animateScrollTo(0)
-        }
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // The pinned half: the screen's name and the field that can reach every
-        // setting, available from any scroll position.
-        Column(
-            modifier = Modifier
-                .widthIn(max = MaxSettingsContentWidth)
-                .fillMaxWidth()
-        ) {
-            SettingsHubHeader(onClose = onClose)
-            SettingsLayoutToggle(
-                isV2 = isV2,
-                onToggle = onToggleLayout,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-            )
-            SettingsSearchBar(
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-            )
-        }
-
-        // The scrolling half. `weight` rather than `fillMaxSize` because the pinned
-        // half above has already taken its height.
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(hubScroll),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = MaxSettingsContentWidth)
-                    .fillMaxWidth()
-            ) {
-                // A plain swap, not an `AnimatedContent`.
-                //
-                // 2.5.4 wrapped this pair in one, and every card on the shelf landed
-                // on top of every other card. `AnimatedContent` places each *direct
-                // child* of its content lambda at the same origin - its measure policy
-                // is a Box with one position, not a Column - and the shelf branch
-                // below emits the account card, three labels and three groups as
-                // siblings. The last group drew on top, so the shelf showed three
-                // rows ("Device Manager", "Updates", "About & support") and the six
-                // above them sat underneath, unreadable and untappable. 2.5.3 was
-                // fine because the swap was the `if` right here: the crossfade was
-                // the regression, not a polish pass with a side effect.
-                //
-                // Not re-wrapped in a Column so the animation could come back safely.
-                // A crossfade was the wrong motion for this in the first place: both
-                // branches are lists the reader is about to read, and typing a query
-                // replaces one with the other instead of moving between two places.
-                if (searching) {
-                    SettingsSearchResults(
-                        query = searchQuery,
-                        onQueryChange = onSearchQueryChange,
-                        onOpen = onOpenSearchResult,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    // The account leads. It is the one answer that changes what every
-                    // row below it is looking at - a real AniList list or the built-in
-                    // demo - and it is now a card rather than a row, because it carries
-                    // a second control (the connection check).
-                    SettingsAccountCard(
-                        name = viewer?.name,
-                        // `large` first: the tile is 52dp, and AniList's medium
-                        // avatar is the one sized for a 36dp row.
-                        avatarUrl = viewer?.avatar?.let { it.large ?: it.medium },
-                        subtitle = accountSubtitle(viewer, watchedCount, missedCount),
-                        connectionLabel = connectionLabel,
-                        connectionHealthy = connectionHealthy,
-                        onOpenAccount = onOpenAccount,
-                        onCheckConnection = onCheckConnection,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                    )
-
-                    // One group per question, one tonal family per group, and no
-                    // heading over a group that holds a single row.
-                    SettingsSectionLabel("Look & layout")
-                    SettingsHubGroup(
-                        entries = listOf(
-                            SettingsPage.APPEARANCE.entry(
-                                "settings_row_appearance",
-                                onOpen,
-                                value = summaries.appearance
-                            ),
-                            SettingsPage.UI.entry(
-                                "settings_row_ui",
-                                onOpen,
-                                value = summaries.interfaceStyle
-                            ),
-                            SettingsPage.TYPE_AND_DISPLAY.entry(
-                                "settings_row_typedisplay",
-                                onOpen,
-                                value = summaries.type
-                            ),
-                            SettingsPage.APP_LOGO.entry(
-                                "settings_row_applogo",
-                                onOpen
-                            )
-                        ),
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
-
-                    SettingsSectionLabel("What it shows")
-                    SettingsHubGroup(
-                        entries = listOf(
-                            SettingsPage.LIBRARY.entry(
-                                "settings_row_library",
-                                onOpen,
-                                value = summaries.library
-                            ),
-                            SettingsPage.JOKES.entry(
-                                "settings_row_jokes",
-                                onOpen,
-                                value = summaries.jokes
-                            ),
-                            SettingsPage.SEASONAL.entry(
-                                "settings_row_seasonal",
-                                onOpen,
-                                value = summaries.seasonal
-                            ),
-                            SettingsPage.NOTIFICATIONS.entry(
-                                "settings_row_notifications",
-                                onOpen,
-                                value = summaries.notifications
-                            )
-                        ),
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
-
-                    SettingsSectionLabel("Device & app")
-                    SettingsHubGroup(
-                        entries = listOf(
-                            SettingsPage.DEVICE.entry(
-                                "settings_row_device",
-                                onOpen,
-                                value = summaries.device
-                            ),
-                            // No value: this app keeps no *last checked* answer, and a
-                            // row that said "Up to date" without having asked would be
-                            // the one lie on a screen of facts.
-                            SettingsPage.UPDATES.entry(
-                                "settings_row_updates",
-                                onOpen
-                            ),
-                            SettingsPage.ABOUT.entry(
-                                "settings_row_about",
-                                onOpen,
-                                value = summaries.about
-                            )
-                        ),
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
-                }
-                // A sibling of the shelf, never its parent. This was the last child
-                // of a crossfade branch in 2.5.4, which put it inside a container
-                // sized to the *other* mode - and the stamp could be placed over the
-                // rows it is meant to sit under, the overlap a screenshot showed as
-                // the version printed across "Device Manager". `!searching` keeps it
-                // out of a result list.
-                if (!searching) {
-                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        SettingsVersionFooter(
-                            versionName = BuildConfig.VERSION_NAME,
-                            versionCode = BuildConfig.VERSION_CODE
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * The shelf row for this page.
  *
  * The row and the page header used to spell the title and the subtitle out twice,
@@ -846,28 +534,6 @@ internal fun SettingsPage.entry(
     onClick = { onOpen(this) },
     value = value
 )
-
-/**
- * The account card's second line.
- *
- * "Your list, session and sign-in" described the *page* the card opens, which the
- * chevron already promises. The counts describe the list the card is about, and
- * they are the numbers the dashboard has already loaded - a reader who came to
- * Settings to check "is this my account" gets an answer with evidence. Both are
- * absent until the list's first load answers, and an absent count draws no claim
- * rather than a zero.
- */
-private fun accountSubtitle(viewer: ViewerProfile?, watched: Int?, missed: Int?): String {
-    if (viewer == null) return "Browsing the demo list - connect AniList to see your own"
-    val watchedLine = watched?.let { count ->
-        if (count == 1) "1 title in your list" else "$count titles in your list"
-    }
-    val missedLine = missed?.takeIf { it > 0 }?.let { count ->
-        if (count == 1) "1 sequel waiting" else "$count sequels waiting"
-    }
-    return listOfNotNull(watchedLine, missedLine).joinToString(" · ")
-        .ifEmpty { "Your list, session and sign-in" }
-}
 
 /** The chip's short verdict, because `ApiReachability.label` is a sentence. */
 private fun ApiReachability.shortLabel(): String = when (this) {

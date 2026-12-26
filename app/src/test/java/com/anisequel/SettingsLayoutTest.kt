@@ -67,46 +67,59 @@ class SettingsLayoutTest {
             hub.contains("fun SettingsHubRow(")
         )
 
-        val screen = source(settings + "SettingsScreen.kt")
-        listOf(
-            "SettingsSectionLabel(\"Look & layout\")",
-            "SettingsSectionLabel(\"What it shows\")",
-            "SettingsSectionLabel(\"Device & app\")"
-        ).forEach { label ->
-            assertTrue("the shelf lost its $label heading", screen.contains(label))
+        // Both layouts now share one hub root, which draws the same grouped cards
+        // from the catalog. Reading the root plus the catalog keeps both halves of
+        // the old guarantee: the labels exist, and the rows come from SettingsPage.
+        val root = source(settings + "SettingsHubRoot.kt")
+        val catalog = source(settings + "SettingsV2Catalog.kt")
+        listOf("Look & layout", "What it shows", "Device & app").forEach { label ->
+            assertTrue("the shelf lost its ${label} heading", catalog.contains("label = \"$label\""))
         }
+        assertTrue(
+            "the shared hub does not read the grouping catalog",
+            root.contains("SettingsV2Catalog.hubGroups.forEach")
+        )
+        assertTrue(
+            "the shared hub does not draw one grouped card per section",
+            root.contains("SettingsHubGroup(")
+        )
+        assertTrue(
+            "the shared hub no longer labels each grouped card",
+            root.contains("SettingsSectionLabel(group.label)")
+        )
         // A heading over a single row is the hierarchy this rework removed: it made
         // the reader parse a section with no members. The shelf has three groups and
         // every one of them holds destinations.
         assertFalse(
             "a one-row section is back, so the shelf has a label that names nothing",
-            screen.contains("SettingsSectionLabel(\"Library & dashboard\")") ||
-                screen.contains("SettingsSectionLabel(\"This device\")") ||
-                screen.contains("SettingsSectionLabel(\"Personalisation\")")
+            catalog.contains("label = \"Library & dashboard\"") ||
+                catalog.contains("label = \"This device\"") ||
+                catalog.contains("label = \"Personalisation\"")
         )
         assertTrue(
             "the rows are no longer built from the page enum, so a row can drift " +
                 "from the page it opens",
-            screen.contains("SettingsPage.APPEARANCE.entry(")
+            root.contains("page.entry(") &&
+                catalog.contains("SettingsPage.APPEARANCE")
         )
         // The account is a card, not a row, and the connection check is the chip on
         // it - the shelf's contract is "every row opens a page", and the old action
         // row was the one exception.
         assertTrue(
             "the account is no longer the card at the top of the shelf",
-            screen.contains("SettingsAccountCard(")
+            root.contains("SettingsAccountCard(")
         )
         // The chip is drawn by the card, which lives in SettingsHub.kt; the page
         // only places the card. Reading one file here is what made this assertion
         // fail on a build where the chip was drawn correctly.
         assertTrue(
             "the connection check lost its row tag",
-            screen.contains("settings_row_connection") ||
+            root.contains("settings_row_connection") ||
                 hub.contains("settings_row_connection")
         )
         assertFalse(
             "a Connection check action row is back, so the shelf is not all pages",
-            screen.contains("title = \"Connection check\"")
+            root.contains("title = \"Connection check\"")
         )
     }
 
@@ -131,7 +144,7 @@ class SettingsLayoutTest {
             hub.contains("entry.value") && hub.contains("stateDescription")
         )
 
-        val screen = source(settings + "SettingsScreen.kt")
+        val root = source(settings + "SettingsHubRoot.kt")
         val summaries = source(settings + "SettingsSummaries.kt")
         listOf(
             "summaries.appearance",
@@ -143,7 +156,7 @@ class SettingsLayoutTest {
             "summaries.device",
             "summaries.about"
         ).forEach { value ->
-            assertTrue("the shelf stopped reading $value", screen.contains(value))
+            assertTrue("the shelf stopped reading $value", root.contains(value))
         }
         // Assembled from the same preference instances the pages write through, or
         // the row and the page could describe two different stored values.
@@ -267,16 +280,16 @@ class SettingsLayoutTest {
      */
     @Test
     fun `typing in search returns the list to the top`() {
-        val screen = source(settings + "SettingsScreen.kt")
+        val root = source(settings + "SettingsHubRoot.kt")
         assertTrue(
             "the hub's scroll state is created inside `verticalScroll` again, so " +
                 "nothing can return it to the top when the mode changes",
-            screen.contains("val hubScroll = rememberScrollState()")
+            root.contains("val hubScroll = rememberScrollState()")
         )
         assertTrue(
             "the mode change no longer scrolls the list back to the top, so results " +
                 "can be drawn above the viewport they were typed into",
-            screen.contains("hubScroll.animateScrollTo(0)")
+            root.contains("hubScroll.animateScrollTo(0)")
         )
     }
 
@@ -291,9 +304,9 @@ class SettingsLayoutTest {
      */
     @Test
     fun `the build stamp follows the shelf and stays out of search mode`() {
-        val screen = source(settings + "SettingsScreen.kt")
-        val guard = screen.indexOf("if (!searching) {")
-        val stamp = screen.indexOf("SettingsVersionFooter(")
+        val root = source(settings + "SettingsHubRoot.kt")
+        val guard = root.indexOf("if (!searching) {")
+        val stamp = root.indexOf("SettingsVersionFooter(")
         assertTrue(
             "the build stamp has no guard keeping it out of the result list, so it " +
                 "is back inside the mode crossfade",
@@ -329,11 +342,13 @@ class SettingsLayoutTest {
 
     @Test
     fun `the interface page exists and the theme page is only about colour`() {
-        // The enum and the hub stay in SettingsScreen; the dispatch body moved to
-        // SettingsPageContent. Read both so this still pins the one requirement:
-        // picking the page opens the one composable that owns it.
+        // The enum stays in SettingsScreen, the hub rows live in SettingsHubRoot and
+        // the dispatch body moved to SettingsPageContent. Read all three so this
+        // still pins the one requirement: picking the page opens the one composable
+        // that owns it.
         val screen = source(settings + "SettingsScreen.kt") +
-            source(settings + "SettingsPageContent.kt")
+            source(settings + "SettingsPageContent.kt") +
+            source(settings + "SettingsHubRoot.kt")
         assertTrue("the enum has no interface page", screen.contains("UI(\"Interface\""))
         assertTrue(
             "the hub has no door to the interface page",
