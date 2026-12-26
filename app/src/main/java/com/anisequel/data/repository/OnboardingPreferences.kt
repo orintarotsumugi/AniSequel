@@ -21,6 +21,7 @@ class OnboardingPreferences(context: Context) {
 
     private object Keys {
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
+        val WRAP_UP_TOUR_COMPLETED = booleanPreferencesKey("wrap_up_tour_completed")
     }
 
     val completed: Flow<Boolean> = appContext.onboardingDataStore.data.map { preferences ->
@@ -40,6 +41,22 @@ class OnboardingPreferences(context: Context) {
     suspend fun setCompleted(completed: Boolean) {
         appContext.onboardingDataStore.edit { preferences ->
             preferences[Keys.SETUP_COMPLETED] = completed
+        }
+    }
+
+    /** Whether the Activity Wrap-Up walkthrough has been shown on this install. */
+    val wrapUpTourCompleted: Flow<Boolean> = appContext.onboardingDataStore.data.map { preferences ->
+        preferences[Keys.WRAP_UP_TOUR_COMPLETED] ?: false
+    }
+        // Same safe default as the setup flag: an unreadable file should show
+        // the tour again rather than locking it away forever.
+        .catch { error ->
+            if (error is IOException) emit(false) else throw error
+        }
+
+    suspend fun setWrapUpTourCompleted(completed: Boolean) {
+        appContext.onboardingDataStore.edit { preferences ->
+            preferences[Keys.WRAP_UP_TOUR_COMPLETED] = completed
         }
     }
 }

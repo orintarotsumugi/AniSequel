@@ -6,8 +6,8 @@
  * from gradle.properties here - they are asserted to match by
  * `VersionBaselineTest`, which is what keeps the two copies honest.
  */
-val BASELINE_VERSION_NAME = "3.4.9"
-val BASELINE_VERSION_CODE = 783
+val BASELINE_VERSION_NAME = "3.5.0"
+val BASELINE_VERSION_CODE = 784
 
 plugins {
   alias(libs.plugins.android.application)
@@ -23,7 +23,7 @@ android {
   // below - see that comment for why those two are deliberately different.
   namespace = "com.anisequel"
   // 37, because the Compose 1.12 line requires it: both `composeBom` 2026.09.00
-  // and `material3` 1.5.0-beta02 are compiled against API 37, and AAR metadata
+  // and `material3` 1.5.0 are compiled against API 37, and AAR metadata
   // checking fails the build below it. The floor moved twice to get here - 36.1
   // was the last version the previous pins accepted - and this is the only
   // reason it moved.

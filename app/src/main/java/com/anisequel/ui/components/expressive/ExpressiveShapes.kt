@@ -1,15 +1,20 @@
 package com.anisequel.ui.components.expressive
 
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
@@ -102,7 +107,7 @@ object ExpressiveShapes {
      * reads as a capsule while the box is exactly 100dp tall, and quietly stops
      * being one the moment the height or the text size changes.
      */
-    val pill: Shape = RoundedCornerShape(percent = 50)
+    val pill: RoundedCornerShape = RoundedCornerShape(percent = 50)
 
     /**
      * The same capsule as [pill].
@@ -112,61 +117,162 @@ object ExpressiveShapes {
      * the two are free to diverge later. They are identical today because both
      * want a capsule, and the bug was having them be anything else.
      */
-    val pillSoft: Shape = RoundedCornerShape(percent = 50)
+    val pillSoft: RoundedCornerShape = RoundedCornerShape(percent = 50)
 
-    // --- The corner radius scale ------------------------------------------------
+    // --- The official Material 3 corner radius scale ---------------------------
     //
     // These are *numbers*, not shapes: a corner radius in dp to hand to
-    // `RoundedCornerShape(...)`. They exist because the app had no scale at all -
-    // sixty-four inlined literals across fourteen different radii (5, 6, 7, 8, 9,
-    // 10, 12, 14, 16, 18, 20, 24, 28, 50). Corners two dp apart read as two
-    // unrelated shapes rather than as neighbours in a family, and that is what
-    // makes unrelated screens feel like they were drawn by different people.
+    // `RoundedCornerShape(...)`. Every one matches the ten-step Material 3
+    // shape scale documented at
+    // https://m3.material.io/styles/shape/corner-radius-scale
     //
-    // **These are the theme's values, not Material's.** The app already had a
-    // deliberate shape scale in `ExpressiveTheme.kt` - 6 / 10 / 14 / 18 / 24,
-    // crisper than M3's 4 / 8 / 12 / 16 / 28 while staying rounded on purpose, so cards read as curved
-    // panels rather than hard rectangles. The literals simply had not been moved
-    // onto it. These are the five steps of *that* scale, named, and read by
-    // [ExpressiveTheme.kt].
+    // The app previously invented its own 6 / 10 / 14 / 18 / 24 scale and left
+    // hundreds of literals (5, 6, 10, 12, 14, 16, 18, 20, 22, 24, 26, ...) beside
+    // it, which is why unrelated screens read as different shape families. The
+    // official steps are 0 / 4 / 8 / 12 / 16 / 20 / 28 / 32 / 48dp plus a fully
+    // rounded full shape, so UI code reads these tokens instead of inventing
+    // radii. See MATERIAL3_SHAPES.md for the source table and update checklist.
     //
-    // Naming them here is what stops the drift coming back: a new literal cannot
-    // be spelled next to an existing one without the mismatch being visible.
+    // Naming them here is what stops drift coming back: a new literal cannot be
+    // spelled next to an existing one without the mismatch being visible.
     //
-    // `RoundedCornerShape(percent = 50)` is deliberately absent - that is [pill],
-    // and a percentage is not a radius.
+    // `full` is deliberately absent from the dp scale - it is a percentage, not
+    // a radius, and is defined below as [pill] / [full].
 
-    /** 6dp — the theme's `extraSmall`. Chips, badges, dense list rows. */
-    val ExtraSmallCorner = 6.dp
+    /** 0dp — the `none` step. Sharp-cornered surfaces only where intended. */
+    val NoneCorner = 0.dp
 
-    /** 10dp — the theme's `small`. Small cards and controls. */
-    val SmallCorner = 10.dp
+    /** 4dp — the `extraSmall` step. Chips, badges and dense list rows. */
+    val ExtraSmallCorner = 4.dp
 
-    /** 14dp — the theme's `medium`. The default: cards, sheets, list items. */
-    val MediumCorner = 14.dp
+    /** 8dp — the `small` step. Small cards, menus and controls. */
+    val SmallCorner = 8.dp
 
-    /** 18dp — the theme's `large`. Panels and prominent surfaces. */
-    val LargeCorner = 18.dp
+    /** 12dp — the `medium` step. Cards, list items and dialogs. */
+    val MediumCorner = 12.dp
 
-    /** 24dp — the theme's `extraLarge`. Prominent sheets and hero cards. */
-    val ExtraLargeCorner = 24.dp
+    /** 16dp — the `large` step. Panels and larger cards. */
+    val LargeCorner = 16.dp
+
+    /** 20dp — the `largeIncreased` step. Added by M3 Expressive. */
+    val LargeIncreasedCorner = 20.dp
+
+    /** 28dp — the `extraLarge` step. Prominent sheets and hero cards. */
+    val ExtraLargeCorner = 28.dp
+
+    /** 32dp — the `extraLargeIncreased` step. Added by M3 Expressive. */
+    val ExtraLargeIncreasedCorner = 32.dp
+
+    /** 48dp — the `extraExtraLarge` step. Added by M3 Expressive. */
+    val ExtraExtraLargeCorner = 48.dp
 
     /**
-     * 24dp — half of a 48dp button, so a control at this radius is a true
-     * capsule by measurement.
+     * 24dp — half of a 48dp button, the radius an indicator needs to read as a
+     * capsule when it is half as tall as the control it fills.
      *
-     * A number rather than [pill] because it is compared against a `Dp` in
-     * `animateDpAsState` and [pill] is a `Shape`, which cannot be added to one.
+     * This is not a Material scale step and is kept as a fixed `Dp` for the few
+     * call sites whose height is pinned (or which pass a `Dp` radius directly).
+     * Controls that can grow - segmented bars, chips, press morphs - animate to
+     * [full] instead, because a fixed radius only reads as a capsule at one
+     * measured height.
      */
     val PillCorner = 24.dp
 
-    // Ready-to-use shapes constructed from the scale above.
-    val extraSmall: Shape = RoundedCornerShape(ExtraSmallCorner)
-    val small: Shape = RoundedCornerShape(SmallCorner)
-    val medium: Shape = RoundedCornerShape(MediumCorner)
-    val large: Shape = RoundedCornerShape(LargeCorner)
-    val extraLarge: Shape = RoundedCornerShape(ExtraLargeCorner)
+    // Ready-to-use shapes constructed from the official scale above. Declared
+    // as the concrete `RoundedCornerShape` rather than `Shape` so they can be
+    // handed to [morph] without a downcast; every `Shape` parameter still
+    // accepts them unchanged.
+    val none: RoundedCornerShape = RoundedCornerShape(NoneCorner)
+    val extraSmall: RoundedCornerShape = RoundedCornerShape(ExtraSmallCorner)
+    val small: RoundedCornerShape = RoundedCornerShape(SmallCorner)
+    val medium: RoundedCornerShape = RoundedCornerShape(MediumCorner)
+    val large: RoundedCornerShape = RoundedCornerShape(LargeCorner)
+    val largeIncreased: RoundedCornerShape = RoundedCornerShape(LargeIncreasedCorner)
+    val extraLarge: RoundedCornerShape = RoundedCornerShape(ExtraLargeCorner)
+    val extraLargeIncreased: RoundedCornerShape = RoundedCornerShape(ExtraLargeIncreasedCorner)
+    val extraExtraLarge: RoundedCornerShape = RoundedCornerShape(ExtraExtraLargeCorner)
+
+    /**
+     * The official `full` shape: fully rounded corners at any size.
+     *
+     * Material 3 Expressive renamed the old percentage-based pill to `full`.
+     * Compose Material 3 adds `Shapes.full` in 1.6.0-alpha02, while this app is
+     * pinned to material3 1.5.0, so the app owns this token until the
+     * dependency moves. It is the same capsule as [pill].
+     */
+    val full: RoundedCornerShape = RoundedCornerShape(percent = 50)
+
+    /**
+     * The shape a control should have [progress] of the way from [from] to [to].
+     *
+     * Material 3 Expressive morphs a control's outline between two shapes - a
+     * chip rounding into a capsule on selection, a button rounding while pressed
+     * - instead of snapping between two fixed radii. This wraps Compose
+     * foundation's `lerp` for [RoundedCornerShape] and is the one place that
+     * morph is spelled out, so every control shares the same behaviour.
+     *
+     * [progress] is clamped to `0f..1f` because [ExpressiveMotion] springs can
+     * overshoot their target on the bouncier motion styles. An overshoot is fine
+     * for a scale but not for a lever between two outlines: past `1f` the corner
+     * interpolation would run back out of the endpoint shape. Clamping keeps
+     * the extreme frames at the destination rather than past it.
+     *
+     * The percent-based endpoints survive the morph because each corner is a
+     * [CornerSize] evaluated at the component's *measured* size. So a `medium`
+     * (12dp fixed) -> `full` (percent 50) morph stays a true capsule at whatever
+     * height the control settles to, including one grown by the reader's
+     * text-size setting, rather than baking a radius from one layout pass.
+     *
+     * The interpolation is written out here rather than calling Compose's own
+     * `RoundedCornerShape` lerp: in Compose 1.12 that function is internal, so
+     * importing it fails compilation with INVISIBLE_REFERENCE.
+     */
+    fun morph(
+        from: RoundedCornerShape,
+        to: RoundedCornerShape,
+        progress: Float
+    ): RoundedCornerShape {
+        val t = progress.coerceIn(0f, 1f)
+        return RoundedCornerShape(
+            topStart = lerpCorner(from.topStart, to.topStart, t),
+            topEnd = lerpCorner(from.topEnd, to.topEnd, t),
+            bottomEnd = lerpCorner(from.bottomEnd, to.bottomEnd, t),
+            bottomStart = lerpCorner(from.bottomStart, to.bottomStart, t)
+        )
+    }
+
+    private fun lerpCorner(a: CornerSize, b: CornerSize, t: Float): CornerSize =
+        object : CornerSize {
+            override fun toPx(shapeSize: Size, density: Density): Float {
+                val start = a.toPx(shapeSize, density)
+                val end = b.toPx(shapeSize, density)
+                return start + (end - start) * t
+            }
+        }
 }
+
+/**
+ * A [State] driving the selection morph of a shape-shifting control.
+ *
+ * One shared progress value per control rather than a separate spring per
+ * corner: a chip that rounds into a capsule and a segment whose outer and inner
+ * corners move together need their corners to arrive as one shape, not as two
+ * springs that finish at slightly different times.
+ *
+ * Under [MotionStyle.INSTANT][com.anisequel.data.repository.MotionStyle] the
+ * default [ExpressiveMotion.FastSpatial] snaps, so a reader who asked for no
+ * motion gets the endpoint shape in one frame.
+ */
+@Composable
+fun rememberShapeMorphProgress(
+    active: Boolean,
+    label: String,
+    animationSpec: FiniteAnimationSpec<Float> = ExpressiveMotion.FastSpatial
+): State<Float> = animateFloatAsState(
+    targetValue = if (active) 1f else 0f,
+    animationSpec = animationSpec,
+    label = label
+)
 
 /**
  * Converts a decorative [RoundedPolygon] to a Compose [Shape].

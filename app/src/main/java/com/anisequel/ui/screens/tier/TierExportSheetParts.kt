@@ -58,7 +58,7 @@ internal fun TierExportIntro(
         Box(
             modifier = Modifier
                 .size(54.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
@@ -163,7 +163,7 @@ internal fun TierExportSection(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {

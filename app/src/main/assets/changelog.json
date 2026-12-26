@@ -1,6 +1,59 @@
 {
   "versions": [
     {
+      "version": "3.5.0",
+      "entries": [
+        {
+          "title": "Anime Wrap-Up rows now show covers",
+          "detail": "Completed titles and most-watched rows in Activity Wrap-Up now carry the poster from your AniList list, with a book placeholder when a cover is missing. Meta lines keep the format label, episode or chapter progress and completion date."
+        },
+        {
+          "title": "Wrap-Up adds manga recaps, covers and cards",
+          "detail": "Activity Wrap-Up now reads your manga list alongside anime. Each period gains a completed manga card with covers and a chapter total, while most read manga, top manga formats, a manga score snapshot and a manga score distribution sit beside the anime cards. Milestones, best month, status totals and the exported share image include manga completions, and a manga-only profile still has lifetime highlights."
+        },
+        {
+          "title": "Wrap-Up tour walks through the page on first visit",
+          "detail": "A four-step tour opens the first time Wrap-Up has activity and can be replayed from the top bar info button. It explains the recap, completed anime and manga, favourites and export image choices while showing live previews of your own cards, with Back, Next, Skip and Finish controls."
+        },
+        {
+          "title": "Wrap-Up top bar gains tour and export actions",
+          "detail": "The exported-image action moved from the list into the top bar beside the tour button, and stays disabled while the anime or manga list is still loading. Loading and failure notes now name the manga list separately, and the share image Completed stat counts anime and manga finishes together."
+        },
+        {
+          "title": "Wrap-Up exports add background templates and section toggles",
+          "detail": "The export sheet now offers Aurora, Midnight, Sunset and Sakura backgrounds and lets you toggle stats, spotlights, top titles, breakdowns and highlights on or off. The live preview and the saved or shared 1080 × 1920 PNG use the same template and section choices, and hidden sections close their spacing instead of leaving a gap or pushing the footer credit."
+        },
+        {
+          "title": "Wrap-Up fixes mixed anime and manga recap details",
+          "detail": "Share-image completions now merge anime and manga finishes newest first before taking the top four, top formats sum both libraries, and a manga-only profile keeps its mean score in the lifetime line. Clearing a private profile also drops cached manga rows so they cannot leak into the next profile's Wrap-Up."
+        },
+        {
+          "title": "App shapes now follow the official Material 3 scale",
+          "detail": "Corner radii across cards, controls, sheets and previews now use Material 3's ten-step shape scale (0, 4, 8, 12, 16, 20, 28, 32, 48dp and full) instead of one-off sharp literals and an invented scale. All eight shape slots available in the pinned Material 3 library are wired in the theme, and a MATERIAL3_SHAPES.md reference records the source values and update checklist."
+        },
+        {
+          "title": "Controls now morph and scale their shapes smoothly",
+          "detail": "Chips, segmented controls, pressed buttons, the hold-to-plan button and the theme-song card now animate between Material 3 shape steps with the shared spring motion, instead of switching corner radii or animating a fixed dp value. A morph clamps spring overshoot and re-evaluates a capsule at the control's measured size, so it stays fully rounded at any height. Remaining literal radius call sites are documented as intentional exceptions in MATERIAL3_SHAPES.md."
+        },
+        {
+          "title": "Material 3 moves to 1.5.0 stable",
+          "detail": "The material3 dependency is now pinned to 1.5.0 stable instead of 1.5.0-beta02, keeping the Expressive components and shapes on the Compose 1.12 line and compileSdk 37 while dropping the beta. The 1.6 alpha line is skipped because it needs compileSdk 37.2 and newer Compose alpha artifacts."
+        },
+        {
+          "title": "Account caches now clear cleanly on sign-out",
+          "detail": "Signing out or switching accounts now bumps per-account cache generations so in-flight list, viewer, profile, detail, activity, friends and message requests cannot repopulate memory or disk after the clear. Token save and clear writes are serialized, and the Dantotsu comment session rechecks the saved AniList token under the same lock."
+        },
+        {
+          "title": "List statistics and activity insights are more accurate",
+          "detail": "Blank list statuses are excluded from insights and arriving rows fall back to the media entry's status instead of counting as active. Three-point scores map to exact hundred-point values, recent activity ignores future timestamps and uses a 64-bit window, Wrap-Up preserves unknown status tokens, missed sequels key anime and manga ids separately, and calendar or Wrap-Up defaults use UTC dates."
+        },
+        {
+          "title": "Profiles, replies, saves and Search reset handle edge cases",
+          "detail": "A real AniList user named demo no longer shares the demo profile's ViewModel key, reply mention matching folds case with the root locale, text clipping handles a non-positive ceiling without crashing, the mutation coalescer keeps the newest completed baseline when an older request finishes late, and resetting tab settings records the Search migration so the next launch does not re-enable a tab you turned off."
+        }
+      ]
+    },
+    {
       "version": "3.4.9",
       "entries": [
         {

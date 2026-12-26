@@ -310,7 +310,7 @@ private fun ScheduleHeader(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
@@ -405,7 +405,7 @@ private fun ScheduleRow(
                 onClick = onClick
             )
             .testTag("nova_schedule_row"),
-        shape = RoundedCornerShape(26.dp)
+        shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)
     ) {
         Row(
             modifier = Modifier
@@ -418,8 +418,8 @@ private fun ScheduleRow(
                 modifier = Modifier
                     .width(84.dp)
                     .height(120.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .detailCoverPressOrigin(posterUrl, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
+                    .detailCoverPressOrigin(posterUrl, RoundedCornerShape(ExpressiveShapes.LargeCorner))
             ) {
                 PosterPlaceholder(
                     title = entry.title,

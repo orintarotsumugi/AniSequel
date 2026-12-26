@@ -96,7 +96,7 @@ private fun AnimeColourSwatch(
                 )
             }
             Surface(
-                shape = RoundedCornerShape(percent = 50),
+                shape = ExpressiveShapes.full,
                 color = if (retained) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {

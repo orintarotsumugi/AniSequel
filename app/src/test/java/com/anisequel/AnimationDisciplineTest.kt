@@ -913,10 +913,12 @@ class AnimationDisciplineTest {
         )
         val controls = ui("components/expressive/ExpressiveControls.kt")
         assertTrue(
-            "the segmented corners must be read inside the layer's shape",
-            controls.contains("cornerOuter.value") &&
-                controls.contains("cornerInner.value") &&
-                controls.contains("clip = true")
+            "the segmented corners must morph inside the layer's shape, reading " +
+                "the progress State rather than delegating it in composition",
+            controls.contains("shape = ExpressiveShapes.morph(") &&
+                controls.contains("progress = morphProgress.value") &&
+                controls.contains("clip = true") &&
+                !controls.contains("val morphProgress by")
         )
     }
 

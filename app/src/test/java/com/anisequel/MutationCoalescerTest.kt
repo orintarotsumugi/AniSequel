@@ -134,6 +134,43 @@ class MutationCoalescerTest {
         }
 
     @Test
+    fun `cancelling a pending write does not let an older completion lose the baseline`() = runTest {
+        val writes = mutableListOf<Int>()
+        val releaseFirstWrite = CompletableDeferred<Unit>()
+        val coalescer = MutationCoalescer<Int, Int>(
+            scope = backgroundScope,
+            windowMillis = 600,
+            commit = { _, value ->
+                writes += value
+                if (value == 7) releaseFirstWrite.await()
+            }
+        )
+        coalescer.seed(1, 5)
+
+        assertTrue(coalescer.submit(1, 7))
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(listOf(7), writes)
+
+        // Queue a revert to 5, then abandon it by asking for 7 again. The
+        // pending 5 never runs, so when 7 lands the server holds 7 and the
+        // baseline has to be 7 - otherwise a later 5 revert is dropped as a
+        // no-op against the old seeded 5.
+        assertTrue(coalescer.submit(1, 5))
+        assertFalse(coalescer.submit(1, 7))
+        releaseFirstWrite.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(
+            "a revert to 5 must be sent because the server ended on 7",
+            coalescer.submit(1, 5)
+        )
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(listOf(7, 5), writes)
+    }
+
+    @Test
     fun `flush waits for a write that is already in flight`() = runTest {
         val release = CompletableDeferred<Unit>()
         val coalescer = MutationCoalescer<Int, Int>(

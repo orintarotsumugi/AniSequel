@@ -180,7 +180,7 @@ private fun NovaLibraryRowSkeleton(
 ) {
     NovaSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp)
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
     ) {
         Row(
             modifier = Modifier
@@ -191,7 +191,7 @@ private fun NovaLibraryRowSkeleton(
         ) {
             ShimmerBox(
                 modifier = Modifier.size(width = 48.dp, height = 68.dp),
-                shape = RoundedCornerShape(11.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
                 phase = phase
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -199,7 +199,7 @@ private fun NovaLibraryRowSkeleton(
                     modifier = Modifier
                         .fillMaxWidth(if (index % 2 == 0) 0.78f else 0.58f)
                         .height(14.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                     phase = phase
                 )
                 Spacer(Modifier.height(5.dp))
@@ -207,7 +207,7 @@ private fun NovaLibraryRowSkeleton(
                     modifier = Modifier
                         .fillMaxWidth(0.48f)
                         .height(12.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                     phase = phase
                 )
                 Spacer(Modifier.height(6.dp))
@@ -224,7 +224,7 @@ private fun NovaLibraryRowSkeleton(
                         modifier = Modifier
                             .width(40.dp)
                             .height(10.dp),
-                        shape = RoundedCornerShape(5.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                         phase = phase
                     )
                 }
@@ -234,7 +234,7 @@ private fun NovaLibraryRowSkeleton(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(4.dp),
-                        shape = RoundedCornerShape(2.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                         phase = phase
                     )
                 }
@@ -265,7 +265,7 @@ private fun LibraryTableHeaderSkeleton(phase: State<Float>) {
             modifier = Modifier
                 .weight(1f)
                 .height(12.dp),
-            shape = RoundedCornerShape(5.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
             phase = phase
         )
         Box(
@@ -276,7 +276,7 @@ private fun LibraryTableHeaderSkeleton(phase: State<Float>) {
                 modifier = Modifier
                     .width(40.dp)
                     .height(10.dp),
-                shape = RoundedCornerShape(5.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                 phase = phase
             )
         }
@@ -289,7 +289,7 @@ private fun LibraryTableHeaderSkeleton(phase: State<Float>) {
                     modifier = Modifier
                         .width(28.dp)
                         .height(10.dp),
-                    shape = RoundedCornerShape(5.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                     phase = phase
                 )
             }
@@ -306,7 +306,7 @@ private fun LibraryTableRowSkeleton(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -314,7 +314,7 @@ private fun LibraryTableRowSkeleton(
     ) {
         ShimmerBox(
             modifier = Modifier.size(width = 40.dp, height = 56.dp),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
             phase = phase
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -322,7 +322,7 @@ private fun LibraryTableRowSkeleton(
                 modifier = Modifier
                     .fillMaxWidth(if (index % 3 == 0) 0.82f else 0.62f)
                     .height(14.dp),
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                 phase = phase
             )
             Spacer(Modifier.height(4.dp))
@@ -330,7 +330,7 @@ private fun LibraryTableRowSkeleton(
                 modifier = Modifier
                     .fillMaxWidth(0.54f)
                     .height(12.dp),
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                 phase = phase
             )
             Spacer(Modifier.height(4.dp))
@@ -338,7 +338,7 @@ private fun LibraryTableRowSkeleton(
                 modifier = Modifier
                     .fillMaxWidth(0.44f)
                     .height(10.dp),
-                shape = RoundedCornerShape(5.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                 phase = phase
             )
         }
@@ -350,7 +350,7 @@ private fun LibraryTableRowSkeleton(
                 modifier = Modifier
                     .width(38.dp)
                     .height(12.dp),
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                 phase = phase
             )
         }
@@ -363,7 +363,7 @@ private fun LibraryTableRowSkeleton(
                     modifier = Modifier
                         .width(28.dp)
                         .height(12.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                     phase = phase
                 )
             }
@@ -387,7 +387,7 @@ private fun LibraryGroupHeadingSkeleton(
             modifier = Modifier
                 .width(labelWidth)
                 .height(14.dp),
-            shape = RoundedCornerShape(6.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
             phase = phase
         )
         ShimmerBox(
@@ -492,7 +492,9 @@ private fun LibraryPosterSkeleton(
     val large = viewMode == LibraryViewMode.CARDS || hero || viewMode.usesWideStill
     val compact = viewMode == LibraryViewMode.COMPACT || viewMode == LibraryViewMode.SHELF
     val aspect = posterAspect(viewMode, design, large, hero)
-    val coverShape = RoundedCornerShape(if (compact) 12.dp else 16.dp)
+    val coverShape = RoundedCornerShape(
+        if (compact) ExpressiveShapes.MediumCorner else ExpressiveShapes.LargeCorner
+    )
     Column(modifier = Modifier.fillMaxWidth()) {
         LibraryPosterCoverSkeleton(
             phase = phase,
@@ -572,7 +574,7 @@ private fun LibraryPosterCaptionSkeleton(
             modifier = Modifier
                 .width(42.dp)
                 .height(10.dp),
-            shape = RoundedCornerShape(5.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
             phase = phase
         )
     }
@@ -582,7 +584,7 @@ private fun LibraryPosterCaptionSkeleton(
             modifier = Modifier
                 .fillMaxWidth(0.54f)
                 .height(10.dp),
-            shape = RoundedCornerShape(5.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
             phase = phase
         )
     }
@@ -600,7 +602,7 @@ private fun LibraryPosterTitleSkeleton(
         modifier = Modifier
             .fillMaxWidth(if (index % 3 == 0) 0.84f else 0.66f)
             .height(titleHeight),
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
         phase = phase
     )
     if (!titleAnimates) {
@@ -609,7 +611,7 @@ private fun LibraryPosterTitleSkeleton(
             modifier = Modifier
                 .fillMaxWidth(0.58f)
                 .height(titleHeight),
-            shape = RoundedCornerShape(6.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
             phase = phase
         )
     }

@@ -108,7 +108,15 @@ data class WrapUpTitle(
     /** Fuzzy completion date as AniList prints it, e.g. "Nov 2026" or "2026". */
     val completedLabel: String? = null,
     /** AniList's list status token for the entry, when the list supplied one. */
-    val status: String? = null
+    val status: String? = null,
+    /** Poster URL from the list's cover image, when AniList supplied one. */
+    val coverUrl: String? = null,
+    /** True when the entry came from the manga list instead of the anime list. */
+    val isManga: Boolean = false,
+    /** Chapters read for a manga entry; stays zero for anime rows. */
+    val chaptersRead: Int = 0,
+    val totalChapters: Int? = null,
+    val totalVolumes: Int? = null
 ) {
     /** The completion date at day precision when AniList supplied a year. */
     val completedOn: LocalDate?
@@ -191,10 +199,14 @@ data class WrapUpPeriodRecap(
     val bars: List<WrapUpBar>,
     val comparison: WrapUpComparison?,
     val facts: List<WrapUpFact>,
-    /** Completed titles whose completion date falls in this period, newest first. */
+    /** Completed anime whose completion date falls in this period, newest first. */
     val completedTitles: List<WrapUpTitle> = emptyList(),
     val completedCount: Int = 0,
-    val completedEpisodes: Int = 0
+    val completedEpisodes: Int = 0,
+    /** Completed manga whose completion date falls in this period, newest first. */
+    val completedMangaTitles: List<WrapUpTitle> = emptyList(),
+    val completedMangaCount: Int = 0,
+    val completedChapters: Int = 0
 ) {
     val hasActivity: Boolean get() = totalChanges > 0
 }
@@ -252,10 +264,12 @@ data class ActivityWrapUp(
     val defaultSelection: WrapUpSelection = WrapUpSelection.allTime,
     val lifetime: WrapUpLifetimeStats = WrapUpLifetimeStats(),
     val library: WrapUpLibraryHighlights = WrapUpLibraryHighlights(),
+    /** Manga counterparts of [library]; kept separate so each card can name its medium. */
+    val mangaLibrary: WrapUpLibraryHighlights = WrapUpLibraryHighlights(),
     val today: LocalDate = LocalDate.of(1970, 1, 1)
 ) {
     val hasActivity: Boolean
-        get() = days.isNotEmpty() || library.hasTitles ||
+        get() = days.isNotEmpty() || library.hasTitles || mangaLibrary.hasTitles ||
             lifetime.animeCount > 0 || lifetime.mangaCount > 0 ||
             lifetime.episodesWatched > 0 || lifetime.minutesWatched > 0 ||
             lifetime.chaptersRead > 0 || lifetime.volumesRead > 0
@@ -267,14 +281,19 @@ data class ActivityWrapUp(
     /** The recap for [selection], or an empty recap when there is nothing to show. */
     fun recap(selection: WrapUpSelection): WrapUpPeriodRecap {
         val completed = completedForSelection(selection)
+        val completedAnime = completed.filterNot { it.isManga }
+        val completedManga = completed.filter { it.isManga }
         val range = periodRange(selection) ?: return emptyRecap(selection).copy(
             // An undated completed title has no day span, so periodRange() is null
             // even though the all-time recap has a completion to show. Returning
             // the bare empty recap dropped it while hasActivity stayed true.
             subtitle = if (completed.isNotEmpty()) "No dated activity" else "No activity yet",
-            completedTitles = completed.take(WRAP_UP_COMPLETED_TITLE_LIMIT),
-            completedCount = completed.size,
-            completedEpisodes = completed.sumOf { it.watchedEpisodes }
+            completedTitles = completedAnime.take(WRAP_UP_COMPLETED_TITLE_LIMIT),
+            completedCount = completedAnime.size,
+            completedEpisodes = completedAnime.sumOf { it.watchedEpisodes },
+            completedMangaTitles = completedManga.take(WRAP_UP_COMPLETED_TITLE_LIMIT),
+            completedMangaCount = completedManga.size,
+            completedChapters = completedManga.sumOf { it.chaptersRead }
         )
         val lastDay = minOf(range.end, today)
         val daysInPeriod = if (range.start.isAfter(lastDay)) {
@@ -328,16 +347,21 @@ data class ActivityWrapUp(
                 averagePerActiveDay = averagePerActiveDay,
                 comparison = comparison
             ),
-            completedTitles = completed.take(WRAP_UP_COMPLETED_TITLE_LIMIT),
-            completedCount = completed.size,
-            completedEpisodes = completed.sumOf { it.watchedEpisodes }
+            completedTitles = completedAnime.take(WRAP_UP_COMPLETED_TITLE_LIMIT),
+            completedCount = completedAnime.size,
+            completedEpisodes = completedAnime.sumOf { it.watchedEpisodes },
+            completedMangaTitles = completedManga.take(WRAP_UP_COMPLETED_TITLE_LIMIT),
+            completedMangaCount = completedManga.size,
+            completedChapters = completedManga.sumOf { it.chaptersRead }
         )
     }
 
     fun isDefaultMonth(selection: WrapUpSelection): Boolean = selection == defaultSelection
 
     private fun completedForSelection(selection: WrapUpSelection): List<WrapUpTitle> {
-        val matches = library.completedTitles.filter { title ->
+        val source = (library.completedTitles + mangaLibrary.completedTitles)
+            .distinctBy { it.mediaId to it.isManga }
+        val matches = source.filter { title ->
             if (completionAfterToday(title, today)) return@filter false
             when (selection.type) {
                 WrapUpPeriodType.MONTH -> title.completedYear == selection.year &&
@@ -349,7 +373,7 @@ data class ActivityWrapUp(
         return matches.sortedWith(
             compareByDescending<WrapUpTitle> { it.completedOn?.toEpochDay() ?: Long.MIN_VALUE }
                 .thenByDescending { it.score ?: 0.0 }
-                .thenByDescending { it.watchedEpisodes }
+                .thenByDescending { if (it.isManga) it.chaptersRead else it.watchedEpisodes }
                 .thenBy { it.title.lowercase(Locale.ROOT) }
         )
     }
@@ -390,7 +414,8 @@ data class ActivityWrapUp(
             // made an empty recap claim "Since today" and "0 of 1 day".
             val first = listOfNotNull(
                 days.minOfOrNull { it.date },
-                library.earliestCompletedDate?.takeIf { !it.isAfter(today) }
+                library.earliestCompletedDate?.takeIf { !it.isAfter(today) },
+                mangaLibrary.earliestCompletedDate?.takeIf { !it.isAfter(today) }
             ).minOrNull() ?: return null
             PeriodRange(
                 start = first,
@@ -819,6 +844,10 @@ internal fun dayCountLabel(count: Int): String = "$count ${dayWord(count)}"
 
 /** The compact episode count used by title rows and completion summaries. */
 internal fun episodeCountLabel(count: Int): String = "$count ${if (count == 1) "ep" else "eps"}"
+
+/** The chapter count used by manga title rows and completion summaries. */
+internal fun chapterCountLabel(count: Int): String =
+    "$count ${if (count == 1) "chapter" else "chapters"}"
 
 private fun changeWord(count: Int): String = if (count == 1) "change" else "changes"
 

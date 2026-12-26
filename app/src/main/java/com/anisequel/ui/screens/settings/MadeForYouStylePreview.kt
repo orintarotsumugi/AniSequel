@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.formatLabel
 import com.anisequel.domain.ui.MadeForYouStyle
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * A miniature of the shelf each [MadeForYouStyle] draws, at the real shapes'
@@ -65,7 +66,7 @@ internal fun MadeForYouStylePreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (style == MadeForYouStyle.ROWS) 104.dp else 148.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(12.dp)
                 .testTag("made_for_you_style_preview")
@@ -176,7 +177,7 @@ private fun RowsPreview(entries: List<MediaListEntryItem>) {
                     // edge the way the real rail clips at the screen.
                     .requiredWidth(232.dp)
                     .height(68.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -188,7 +189,7 @@ private fun RowsPreview(entries: List<MediaListEntryItem>) {
                         modifier = Modifier
                             .width(40.dp)
                             .height(54.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
                     )
                     MiniMatchBadge(
                         entry = entry,

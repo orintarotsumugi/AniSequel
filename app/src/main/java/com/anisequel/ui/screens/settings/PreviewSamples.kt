@@ -21,6 +21,7 @@ import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.screens.profile.libraryProgressLabel
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 @Composable
 internal fun MiniCover(
@@ -34,7 +35,7 @@ internal fun MiniCover(
     val cover = entry?.media?.posterColor.toCoverColorOrNull()
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
             .then(
                 if (cover != null) {
                     Modifier.background(cover)

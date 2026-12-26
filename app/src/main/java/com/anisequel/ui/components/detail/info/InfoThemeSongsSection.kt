@@ -3,7 +3,6 @@ package com.anisequel.ui.components.detail.info
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -32,7 +31,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +70,7 @@ import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
+import com.anisequel.ui.components.expressive.rememberShapeMorphProgress
 
 /**
  * "Theme Songs": the one row on the title page fed by a second service.
@@ -414,7 +413,7 @@ private fun ThemeSongsLoading() {
                     .size(width = 212.dp, height = 124.dp)
                     .background(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner)
+                        shape = ExpressiveShapes.medium
                     )
             ) {
                 Column(
@@ -428,7 +427,7 @@ private fun ThemeSongsLoading() {
                             .size(width = 48.dp, height = 16.dp)
                             .background(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
-                                shape = RoundedCornerShape(percent = 50)
+                                shape = ExpressiveShapes.full
                             )
                     )
                     Box(
@@ -437,7 +436,7 @@ private fun ThemeSongsLoading() {
                             .height(10.dp)
                             .background(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
-                                shape = RoundedCornerShape(percent = 50)
+                                shape = ExpressiveShapes.full
                             )
                     )
                     Box(
@@ -446,7 +445,7 @@ private fun ThemeSongsLoading() {
                             .height(8.dp)
                             .background(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
-                                shape = RoundedCornerShape(percent = 50)
+                                shape = ExpressiveShapes.full
                             )
                     )
                 }
@@ -632,17 +631,22 @@ private fun ThemeSongCard(
     val interactionSource = remember { MutableInteractionSource() }
     val playInteraction = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    // The corner opens up under the finger. It is a draw-time shape change,
-    // not a size change: the card keeps its 212x124 slot while the corner
-    // grows, so the rail cannot reflow around a tap.
-    val cornerRadius by animateDpAsState(
-        targetValue = if (pressed) ExpressiveShapes.LargeCorner else ExpressiveShapes.MediumCorner,
-        animationSpec = ExpressiveMotion.FastSpatialDp,
+    // The corner opens up under the finger. It is a shape morph, not a size
+    // change: the card keeps its 212x124 slot while the corner grows, so the
+    // rail cannot reflow around a tap. The shared helper keeps the mechanics
+    // (spring token, INSTANT snap, clamped progress) identical to every other
+    // shape-shifting control.
+    val cornerProgress = rememberShapeMorphProgress(
+        active = pressed,
         label = "theme_card_corner"
     )
 
     Surface(
-        shape = RoundedCornerShape(cornerRadius),
+        shape = ExpressiveShapes.morph(
+            from = ExpressiveShapes.medium,
+            to = ExpressiveShapes.large,
+            progress = cornerProgress.value
+        ),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
         modifier = Modifier

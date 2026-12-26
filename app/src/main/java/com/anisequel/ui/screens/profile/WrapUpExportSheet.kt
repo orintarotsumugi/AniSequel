@@ -35,6 +35,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +88,9 @@ internal fun WrapUpExportSheet(
     val sheetState = rememberFullHeightSheetState()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var options by rememberSaveable(stateSaver = WrapUpExportOptionsSaver) {
+        mutableStateOf(WrapUpExportOptions())
+    }
     // A dismissal requested while rendering is parked until the render ends;
     // success closes the sheet and failure re-shows it so the message is read.
     var closeAfterRender by remember { mutableStateOf(false) }
@@ -101,6 +105,7 @@ internal fun WrapUpExportSheet(
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentCard by rememberUpdatedState(card)
     val currentBaseName by rememberUpdatedState(baseName)
+    val currentOptions by rememberUpdatedState(options)
     val session = remember(context, scope) {
         WrapUpExportSession(
             context = context,
@@ -121,7 +126,7 @@ internal fun WrapUpExportSheet(
             }
         )
     }
-    val preview = rememberWrapUpPreview(card)
+    val preview = rememberWrapUpPreview(card, options)
 
     ModalBottomSheet(
         onDismissRequest = dismissSheet,
@@ -211,16 +216,19 @@ internal fun WrapUpExportSheet(
                         )
                     }
                     Text(
-                        text = "A fixed dark card with your name, persona, the selected " +
-                            "period's totals, best month, top titles, genres, formats, " +
-                            "statuses and balance. Drawn fresh at full size, with no " +
-                            "covers or network needed.",
+                        text = "Choose a background template and exactly which sections " +
+                            "to include. The preview matches the full-size 1080 × 1920 PNG, " +
+                            "drawn fresh with no covers or network needed.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
             WrapUpExportPreview(state = preview)
+            WrapUpExportControls(
+                options = options,
+                onOptionsChange = { options = it }
+            )
             if (busy) {
                 Surface(
                     shape = ExpressiveShapes.medium,
@@ -273,12 +281,12 @@ internal fun WrapUpExportSheet(
                 text = "Save to gallery",
                 icon = AppVectorIcons.Download,
                 loading = busy,
-                onClick = { session.save(currentCard, currentBaseName) },
+                onClick = { session.save(currentCard, currentBaseName, currentOptions) },
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "wrapup_save_button"
             )
             OutlinedButton(
-                onClick = { session.share(currentCard, currentBaseName) },
+                onClick = { session.share(currentCard, currentBaseName, currentOptions) },
                 enabled = !busy,
                 shape = ExpressiveShapes.pill,
                 modifier = Modifier
@@ -324,20 +332,24 @@ private class WrapUpPreviewHolder {
 }
 
 @Composable
-private fun rememberWrapUpPreview(card: WrapUpShareCard): WrapUpPreviewState {
-    val holder = remember(card) { WrapUpPreviewHolder() }
+private fun rememberWrapUpPreview(
+    card: WrapUpShareCard,
+    options: WrapUpExportOptions
+): WrapUpPreviewState {
+    val holder = remember(card, options) { WrapUpPreviewHolder() }
     DisposableEffect(holder) {
         onDispose { holder.release() }
     }
     val state by produceState<WrapUpPreviewState>(
         initialValue = WrapUpPreviewState.Loading,
         key1 = card,
-        key2 = holder
+        key2 = options,
+        key3 = holder
     ) {
         if (holder.disposed) return@produceState
         value = WrapUpPreviewState.Loading
         val rendered = try {
-            renderWrapUpBitmap(card)
+            renderWrapUpBitmap(card, options)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Throwable) {
@@ -447,11 +459,24 @@ private class WrapUpExportSession(
 ) {
     private var inFlight = false
 
-    fun save(card: WrapUpShareCard, baseName: String) = start(WrapUpExportAction.SAVE, card, baseName)
+    fun save(
+        card: WrapUpShareCard,
+        baseName: String,
+        options: WrapUpExportOptions
+    ) = start(WrapUpExportAction.SAVE, card, baseName, options)
 
-    fun share(card: WrapUpShareCard, baseName: String) = start(WrapUpExportAction.SHARE, card, baseName)
+    fun share(
+        card: WrapUpShareCard,
+        baseName: String,
+        options: WrapUpExportOptions
+    ) = start(WrapUpExportAction.SHARE, card, baseName, options)
 
-    private fun start(action: WrapUpExportAction, card: WrapUpShareCard, baseName: String) {
+    private fun start(
+        action: WrapUpExportAction,
+        card: WrapUpShareCard,
+        baseName: String,
+        options: WrapUpExportOptions
+    ) {
         if (inFlight) return
         inFlight = true
         onBusy(true)
@@ -462,7 +487,7 @@ private class WrapUpExportSession(
             var failureMessage: String? = null
             var failed = false
             try {
-                bitmap = renderWrapUpBitmap(card)
+                bitmap = renderWrapUpBitmap(card, options)
                 val delivered = try {
                     when (action) {
                         WrapUpExportAction.SAVE -> withContext(Dispatchers.IO) {

@@ -31,6 +31,7 @@ import com.anisequel.ui.screens.settings.TypeSpecimenPreview
 import com.anisequel.ui.screens.settings.previewSamples
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.theme.ThemePalette
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The live previews first-run setup shows, drawn by the Settings components.
@@ -62,7 +63,7 @@ internal fun SetupWelcomePreview(draft: SetupDraft) {
 internal fun SetupSizePreview(draft: SetupDraft) {
     SetupLiveTheme(draft) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()

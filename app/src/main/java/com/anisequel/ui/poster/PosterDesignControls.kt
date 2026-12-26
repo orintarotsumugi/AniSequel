@@ -50,8 +50,9 @@ import com.anisequel.ui.poster.render.PosterPaletteSpec
 import com.anisequel.ui.poster.render.PosterThemeSpec
 import com.anisequel.ui.poster.render.posterPalette
 import com.anisequel.ui.poster.render.posterThemeSpec
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
-private val OPTION_CORNER = RoundedCornerShape(20.dp)
+private val OPTION_CORNER = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner)
 
 /**
  * The Design tab: the look, and the layout that arranges it.
@@ -152,7 +153,7 @@ internal fun DesignTab(state: PosterExporterUiState, viewModel: PosterExporterVi
                 "scanning a poster looks for first."
         ) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -238,7 +239,7 @@ private fun ThemeDetailCard(spec: PosterThemeSpec, palette: PosterPaletteSpec) {
         if (spec.denseHeadline) add("Dense headline")
     }
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().testTag("poster_theme_detail")
@@ -278,7 +279,7 @@ private fun ThemeDetailCard(spec: PosterThemeSpec, palette: PosterPaletteSpec) {
             ) {
                 traits.forEach { trait ->
                     Surface(
-                        shape = RoundedCornerShape(percent = 50),
+                        shape = ExpressiveShapes.full,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest
                     ) {
                         Text(
@@ -376,7 +377,7 @@ private fun LookCard(
                     .height(86.dp)
                     .background(
                         MaterialTheme.colorScheme.surfaceContainerLowest,
-                        RoundedCornerShape(14.dp)
+                        RoundedCornerShape(ExpressiveShapes.MediumCorner)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -424,13 +425,13 @@ private fun ThemeSchematic(
     Canvas(modifier = modifier) {
         drawRoundRect(
             color = paper,
-            cornerRadius = CornerRadius(4.dp.toPx())
+            cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
         )
         drawRoundRect(
             color = ink.copy(alpha = 0.28f),
             topLeft = Offset(0f, 0f),
             size = Size(size.width, size.height),
-            cornerRadius = CornerRadius(4.dp.toPx()),
+            cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx()),
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
         )
         when (theme) {
@@ -504,13 +505,13 @@ private fun LayoutSchematic(
     Canvas(modifier = modifier) {
         drawRoundRect(
             color = paper,
-            cornerRadius = CornerRadius(4.dp.toPx())
+            cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
         )
         drawRoundRect(
             color = ink.copy(alpha = 0.28f),
             topLeft = Offset(0f, 0f),
             size = Size(size.width, size.height),
-            cornerRadius = CornerRadius(4.dp.toPx()),
+            cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx()),
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
         )
         when (layout) {
@@ -582,7 +583,7 @@ private fun DrawScope.drawSchematicBlock(
         color = color,
         topLeft = Offset(x, y),
         size = Size(width, height),
-        cornerRadius = CornerRadius(3.dp.toPx())
+        cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
     )
 }
 
@@ -598,7 +599,7 @@ private fun DrawScope.schematicLines(
             color = ink.copy(alpha = if (index == 0) 0.8f else 0.35f),
             topLeft = Offset(startX, startY + gap * index),
             size = Size(width * if (index == 0) 1f else 0.72f, 2.dp.toPx()),
-            cornerRadius = CornerRadius(1.dp.toPx())
+            cornerRadius = CornerRadius(ExpressiveShapes.ExtraSmallCorner.toPx())
         )
     }
 }

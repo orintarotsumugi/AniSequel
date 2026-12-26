@@ -204,21 +204,23 @@ internal fun WrapUpBestMonthCard(
     }
 }
 
-/** Top formats folded from the anime list. */
+/** Top formats folded from an anime or manga list. */
 @Composable
 internal fun WrapUpFormatsCard(
     library: WrapUpLibraryHighlights,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    title: String = "Top formats",
+    accentSlot: Int = 0
 ) {
     val formats = library.topFormats
     if (formats.isEmpty()) return
     val max = formats.maxOf { it.count }.coerceAtLeast(1)
-    val accent = chartSlotColor(0)
+    val accent = chartSlotColor(accentSlot)
     WrapUpCard(
-        title = "Top formats",
+        title = title,
         icon = AppVectorIcons.StatStatus,
         modifier = modifier,
-        accentSlot = 0,
+        accentSlot = accentSlot,
         trailing = "Lifetime"
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

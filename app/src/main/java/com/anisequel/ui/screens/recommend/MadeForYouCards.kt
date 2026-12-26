@@ -37,6 +37,7 @@ import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.rememberShimmerPhase
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The three small shapes of the Home recommendation rail.
@@ -109,7 +110,7 @@ private fun MadeForYouPosterCard(
     Column(
         modifier = Modifier
             .width(width)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
             .clickable(onClick = onClick)
             .testTag("made_for_you_card")
     ) {
@@ -117,7 +118,7 @@ private fun MadeForYouPosterCard(
             modifier = Modifier
                 .width(width)
                 .height(height)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
         ) {
             PosterPlaceholder(title = anime.displayTitle, modifier = Modifier.fillMaxSize())
             anime.poster()?.let { url ->
@@ -166,7 +167,7 @@ private fun MadeForYouRowCard(
         modifier = Modifier
             .width(208.dp)
             .height(84.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(onClick = onClick)
             .padding(6.dp)
@@ -177,7 +178,7 @@ private fun MadeForYouRowCard(
             modifier = Modifier
                 .width(54.dp)
                 .height(72.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
         ) {
             PosterPlaceholder(title = anime.displayTitle, modifier = Modifier.fillMaxSize())
             anime.poster()?.let { url ->
@@ -224,7 +225,7 @@ private fun MatchBadge(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(ExpressiveShapes.full)
             .background(MaterialTheme.colorScheme.primaryContainer)
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
@@ -258,7 +259,7 @@ internal fun MadeForYouPlaceholders(
                     modifier = Modifier
                         .width(208.dp)
                         .height(84.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .padding(6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -267,7 +268,7 @@ internal fun MadeForYouPlaceholders(
                         modifier = Modifier
                             .width(54.dp)
                             .height(72.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
                         phase = phase
                     )
                     Spacer(Modifier.width(8.dp))
@@ -276,7 +277,7 @@ internal fun MadeForYouPlaceholders(
                             modifier = Modifier
                                 .fillMaxWidth(0.92f)
                                 .height(11.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                             phase = phase
                         )
                         Spacer(Modifier.height(4.dp))
@@ -284,7 +285,7 @@ internal fun MadeForYouPlaceholders(
                             modifier = Modifier
                                 .fillMaxWidth(0.68f)
                                 .height(11.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                             phase = phase
                         )
                         Spacer(Modifier.height(6.dp))
@@ -292,7 +293,7 @@ internal fun MadeForYouPlaceholders(
                             modifier = Modifier
                                 .fillMaxWidth(0.52f)
                                 .height(9.dp),
-                            shape = RoundedCornerShape(5.dp),
+                            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                             phase = phase
                         )
                     }
@@ -303,7 +304,7 @@ internal fun MadeForYouPlaceholders(
                         modifier = Modifier
                             .width(96.dp)
                             .height(136.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                         phase = phase
                     )
                     Spacer(Modifier.height(5.dp))
@@ -311,7 +312,7 @@ internal fun MadeForYouPlaceholders(
                         modifier = Modifier
                             .fillMaxWidth(0.92f)
                             .height(12.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                         phase = phase
                     )
                     Spacer(Modifier.height(4.dp))
@@ -319,7 +320,7 @@ internal fun MadeForYouPlaceholders(
                         modifier = Modifier
                             .fillMaxWidth(0.74f)
                             .height(12.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                         phase = phase
                     )
                     Spacer(Modifier.height(3.dp))
@@ -327,7 +328,7 @@ internal fun MadeForYouPlaceholders(
                         modifier = Modifier
                             .fillMaxWidth(0.56f)
                             .height(10.dp),
-                        shape = RoundedCornerShape(5.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                         phase = phase
                     )
                 }
@@ -337,7 +338,7 @@ internal fun MadeForYouPlaceholders(
                         modifier = Modifier
                             .width(72.dp)
                             .height(102.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                         phase = phase
                     )
                     Spacer(Modifier.height(5.dp))
@@ -345,7 +346,7 @@ internal fun MadeForYouPlaceholders(
                         modifier = Modifier
                             .fillMaxWidth(0.9f)
                             .height(10.dp),
-                        shape = RoundedCornerShape(5.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                         phase = phase
                     )
                     Spacer(Modifier.height(4.dp))
@@ -353,7 +354,7 @@ internal fun MadeForYouPlaceholders(
                         modifier = Modifier
                             .fillMaxWidth(0.68f)
                             .height(10.dp),
-                        shape = RoundedCornerShape(5.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                         phase = phase
                     )
                 }

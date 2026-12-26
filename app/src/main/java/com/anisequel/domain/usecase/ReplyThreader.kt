@@ -1,5 +1,7 @@
 package com.anisequel.domain.usecase
 
+import java.util.Locale
+
 /**
  * Works out which replies are answers to which, from the leading `@name`.
  *
@@ -70,7 +72,7 @@ object ReplyThreader {
 
             // Stored after the lookup, so a comment that mentions its own author
             // does not become its own parent.
-            reply.author?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { author ->
+            reply.author?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let { author ->
                 latestByAuthor[author] = reply.id
             }
         }
@@ -87,6 +89,6 @@ object ReplyThreader {
      */
     fun leadingMention(text: String?): String? {
         val trimmed = text?.trimStart() ?: return null
-        return LEADING_MENTION.find(trimmed)?.groupValues?.getOrNull(1)?.lowercase()
+        return LEADING_MENTION.find(trimmed)?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT)
     }
 }

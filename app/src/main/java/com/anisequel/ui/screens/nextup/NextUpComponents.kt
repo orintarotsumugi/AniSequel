@@ -132,7 +132,7 @@ fun NextUpFilterButton(
             modifier = Modifier
                 .size(48.dp)
                 .bouncyPress(pressedScale = 0.9f, interactionSource = interaction)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
                 .background(
                     if (activeCount > 0) {
                         MaterialTheme.colorScheme.primaryContainer
@@ -187,7 +187,7 @@ fun NextUpFilterButton(
 fun NextUpCover(
     media: DiscoveryMedia,
     modifier: Modifier = Modifier,
-    corner: Dp = 20.dp
+    corner: Dp = ExpressiveShapes.LargeIncreasedCorner
 ) {
     Box(
         modifier = modifier.clip(RoundedCornerShape(corner))

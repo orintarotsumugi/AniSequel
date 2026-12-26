@@ -44,7 +44,7 @@ class BuildListEntryInsightsUseCase {
         val entries = collection?.lists
             ?.flatMap { it.entries.orEmpty() }
             .orEmpty()
-            .filter { it.status != null }
+            .filter { !it.status.isNullOrBlank() }
 
         val countries = buckets(
             entries.mapNotNull { entry ->

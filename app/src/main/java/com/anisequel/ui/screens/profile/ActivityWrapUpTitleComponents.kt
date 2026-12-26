@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,25 +33,38 @@ import com.anisequel.domain.usecase.WrapUpOtakuLevel
 import com.anisequel.domain.usecase.WrapUpPeriodRecap
 import com.anisequel.domain.usecase.WrapUpPeriodType
 import com.anisequel.domain.usecase.WrapUpTitle
+import com.anisequel.domain.usecase.chapterCountLabel
 import com.anisequel.domain.usecase.episodeCountLabel
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.WavyProgressBar
+import coil.compose.AsyncImage
 
 internal fun WrapUpTitle.metaLine(): String {
     // formatLabelOf(null) defaults to "TV", which is right for a picker but
     // wrong on a recap row: it turned an unknown format into a claim that the
-    // title was a TV series. Omit it when AniList did not supply one.
-    val format = format?.takeIf { it.isNotBlank() }?.let { formatLabelOf(it, isManga = false) }
-    val episodes = when {
-        watchedEpisodes > 0 && totalEpisodes != null ->
-            "$watchedEpisodes / ${episodeCountLabel(totalEpisodes)}"
-        watchedEpisodes > 0 -> episodeCountLabel(watchedEpisodes)
-        totalEpisodes != null -> episodeCountLabel(totalEpisodes)
-        else -> null
+    // title was a TV series. Omit it when AniList did not supply one. Manga
+    // formats use the manga labels (Manhwa, Manhua...) instead.
+    val format = format?.takeIf { it.isNotBlank() }?.let { formatLabelOf(it, isManga = isManga) }
+    val progress = if (isManga) {
+        when {
+            chaptersRead > 0 && totalChapters != null ->
+                "$chaptersRead / ${chapterCountLabel(totalChapters)}"
+            chaptersRead > 0 -> chapterCountLabel(chaptersRead)
+            totalChapters != null -> chapterCountLabel(totalChapters)
+            else -> null
+        }
+    } else {
+        when {
+            watchedEpisodes > 0 && totalEpisodes != null ->
+                "$watchedEpisodes / ${episodeCountLabel(totalEpisodes)}"
+            watchedEpisodes > 0 -> episodeCountLabel(watchedEpisodes)
+            totalEpisodes != null -> episodeCountLabel(totalEpisodes)
+            else -> null
+        }
     }
-    return listOfNotNull(format, episodes, completedLabel).joinToString(" • ")
+    return listOfNotNull(format, progress, completedLabel).joinToString(" • ")
 }
 
 internal fun titleScore(score: Double?): String? =
@@ -65,6 +80,41 @@ internal fun titleScore(score: Double?): String? =
 internal fun completedEpisodesSummary(recap: WrapUpPeriodRecap): String? {
     if (recap.completedEpisodes <= 0) return null
     return "${episodeCountLabel(recap.completedEpisodes)} in completed titles"
+}
+
+internal fun completedChaptersSummary(recap: WrapUpPeriodRecap): String? {
+    if (recap.completedChapters <= 0) return null
+    return "${chapterCountLabel(recap.completedChapters)} in completed manga"
+}
+
+@Composable
+private fun WrapUpTitleCover(
+    coverUrl: String?,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(width = 40.dp, height = 56.dp)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center
+    ) {
+        if (coverUrl != null) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                imageVector = AppVectorIcons.SourceBook,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
 }
 
 @Composable
@@ -99,6 +149,8 @@ private fun WrapUpTitleRow(
             }
             Spacer(modifier = Modifier.width(10.dp))
         }
+        WrapUpTitleCover(coverUrl = title.coverUrl)
+        Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title.title,
@@ -174,6 +226,50 @@ internal fun WrapUpCompletedCard(
     }
 }
 
+/** Completed manga whose completion date falls in the selected period. */
+@Composable
+internal fun WrapUpMangaCompletedCard(
+    recap: WrapUpPeriodRecap,
+    modifier: Modifier = Modifier
+) {
+    if (recap.completedMangaCount <= 0 || recap.completedMangaTitles.isEmpty()) return
+    val accent = chartSlotColor(2)
+    val heading = when (recap.selection.type) {
+        WrapUpPeriodType.MONTH -> "Read in ${recap.title}"
+        WrapUpPeriodType.YEAR -> "Read in ${recap.selection.year ?: recap.title}"
+        WrapUpPeriodType.ALL_TIME -> "Completed manga"
+    }
+    WrapUpCard(
+        title = heading,
+        icon = AppVectorIcons.SourceBook,
+        modifier = modifier,
+        accentSlot = 2,
+        trailing = "${recap.completedMangaCount} ${if (recap.completedMangaCount == 1) "title" else "titles"}"
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            completedChaptersSummary(recap)?.let { summary ->
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+            recap.completedMangaTitles.forEach { title ->
+                WrapUpTitleRow(title = title, accent = accent)
+            }
+            if (recap.completedMangaCount > recap.completedMangaTitles.size) {
+                Text(
+                    text = "Newest ${recap.completedMangaTitles.size} of ${recap.completedMangaCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
+    }
+}
+
 /** The list's longest watches by episode count. */
 @Composable
 internal fun WrapUpMostWatchedCard(
@@ -203,20 +299,53 @@ internal fun WrapUpMostWatchedCard(
     }
 }
 
+/** The manga list's longest reads by chapter count. */
+@Composable
+internal fun WrapUpMostReadMangaCard(
+    library: WrapUpLibraryHighlights,
+    modifier: Modifier = Modifier
+) {
+    if (library.mostWatched.isEmpty()) return
+    val accent = chartSlotColor(2)
+    WrapUpCard(
+        title = "Most read manga",
+        icon = AppVectorIcons.SourceBook,
+        modifier = modifier,
+        accentSlot = 2,
+        trailing = library.completedCount
+            .takeIf { it > 0 }
+            ?.let { "$it completed" }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            library.mostWatched.forEachIndexed { index, title ->
+                WrapUpTitleRow(
+                    title = title,
+                    accent = accent,
+                    rank = index + 1
+                )
+            }
+        }
+    }
+}
+
 /** Lifetime average score and the list's highest-rated titles. */
 @Composable
 internal fun WrapUpScoreCard(
     library: WrapUpLibraryHighlights,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    title: String = "Score snapshot",
+    averageLabel: String = "average anime score",
+    fallbackLabel: String = "from your AniList score stats",
+    accentSlot: Int = 4
 ) {
     val average = library.averageScore?.takeIf { it > 0.0 }
     if (average == null && library.topRated.isEmpty()) return
-    val accent = chartSlotColor(4)
+    val accent = chartSlotColor(accentSlot)
     WrapUpCard(
-        title = "Score snapshot",
+        title = title,
         icon = AppVectorIcons.Star,
         modifier = modifier,
-        accentSlot = 4,
+        accentSlot = accentSlot,
         trailing = library.scoredCount
             .takeIf { it > 0 }
             ?.let { "$it scored" }
@@ -233,9 +362,9 @@ internal fun WrapUpScoreCard(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = if (library.scoredCount > 0) {
-                            "average anime score"
+                            averageLabel
                         } else {
-                            "from your AniList score stats"
+                            fallbackLabel
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

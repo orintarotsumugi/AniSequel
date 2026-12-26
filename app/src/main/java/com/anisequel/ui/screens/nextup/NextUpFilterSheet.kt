@@ -73,6 +73,7 @@ import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The filter sheet edits a draft; nothing reaches the deck until Apply.
@@ -525,11 +526,11 @@ private fun DateChoicePod(
     val valueColor = if (active) scheme.onPrimaryContainer else scheme.onSurface
     val actionColor = if (active) scheme.onPrimaryContainer else scheme.primary
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
         color = containerColor,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
             .clickable(onClick = onClick)
             .testTag(testTag)
             .semantics {

@@ -166,14 +166,14 @@ private fun NovaContinueCard(
                 // the page on either palette, the same edge the Nova surfaces
                 // carry. The shadow is drawn outside the clip so the rounded
                 // corners cast it rather than a square.
-                .shadow(2.dp, RoundedCornerShape(16.dp), clip = false)
-                .clip(RoundedCornerShape(16.dp))
+                .shadow(2.dp, RoundedCornerShape(ExpressiveShapes.LargeCorner), clip = false)
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
                 .border(
                     width = 1.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
                 )
-                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(16.dp))
+                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(ExpressiveShapes.LargeCorner))
         ) {
             // `coverTint ?: Color.Transparent` was a hole on a cold start: the rail is
             // the first thing Home draws, its covers are a disk read (or a round trip)
@@ -441,8 +441,8 @@ fun NovaSequelRow(
                 modifier = Modifier
                     .width(62.dp)
                     .height(92.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
+                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(ExpressiveShapes.SmallCorner))
             ) {
                 PosterPlaceholder(
                     title = sequel.sequelTitle,
@@ -578,7 +578,7 @@ fun NovaSequelCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(176.dp)
-                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(18.dp))
+                    .detailCoverPressOrigin(sequel.sequelCoverUrl, RoundedCornerShape(ExpressiveShapes.LargeCorner))
             ) {
                 PosterPlaceholder(
                     title = sequel.sequelTitle,

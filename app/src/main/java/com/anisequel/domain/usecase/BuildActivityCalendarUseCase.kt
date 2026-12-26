@@ -87,7 +87,7 @@ class BuildActivityCalendarUseCase {
     operator fun invoke(
         history: List<ActivityHistoryDay>?,
         weeks: Int = DEFAULT_WEEKS,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(ZoneOffset.UTC)
     ): ActivityCalendar {
         val weekCount = weeks.coerceAtLeast(1)
 

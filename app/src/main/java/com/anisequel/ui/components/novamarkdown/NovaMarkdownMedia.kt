@@ -65,6 +65,7 @@ import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.components.gifMediaCachePolicy
 import com.anisequel.ui.components.openExternalUrlOrCopy
 import com.anisequel.ui.components.detail.PersonPortraitViewer
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 @Composable
 internal fun NovaImageBlock(image: NovaBlock.Image) {
@@ -764,7 +765,7 @@ private const val MEDIA_EMBED_ASPECT = 16f / 9f
 private fun MediaEmbedPlayBadge() {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
             .background(Color(0xD9F22B2B))
             .size(width = 56.dp, height = 38.dp),
         contentAlignment = Alignment.Center

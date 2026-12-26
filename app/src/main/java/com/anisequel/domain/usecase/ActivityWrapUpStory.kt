@@ -133,7 +133,7 @@ internal fun buildFormatBreakdown(titles: List<WrapUpTitle>): List<WrapUpNamedCo
     titles
         .mapNotNull { title ->
             title.format?.takeIf { it.isNotBlank() }
-                ?.let { formatLabelOf(it, isManga = false) }
+                ?.let { formatLabelOf(it, isManga = title.isManga) }
         }
         .groupingBy { it }
         .eachCount()
@@ -252,7 +252,7 @@ val ActivityWrapUp.unlockedMilestoneCount: Int
 
 private fun milestoneSpecs(wrapUp: ActivityWrapUp): List<MilestoneSpec> {
     val lifetime = wrapUp.lifetime
-    val completed = wrapUp.library.completedCount
+    val completed = wrapUp.library.completedCount + wrapUp.mangaLibrary.completedCount
     val hours = lifetime.minutesWatched.coerceAtLeast(0L) / 60L
     return listOf(
         MilestoneSpec("episodes-100", "100 episodes", "100 episodes watched", lifetime.episodesWatched.toLong(), 100L, "episodes"),

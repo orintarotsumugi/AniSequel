@@ -47,7 +47,7 @@ configured, so a local release build always produces something installable. See
 
 ## Dependency versions that are pinned deliberately
 
-`androidx.compose.material3` is pinned to **1.5.0-beta02**, above the Compose
+`androidx.compose.material3` is pinned to **1.5.0**, above the Compose
 BOM. This is not inertia:
 
 - `1.4.0` stable ships the *theming* half of Expressive
@@ -55,11 +55,10 @@ BOM. This is not inertia:
   component set. `LoadingIndicator`, `ContainedLoadingIndicator`, the
   `Wavy*ProgressIndicators`, `SplitButton` and the morphing `ButtonGroup` only
   exist in the 1.5 line.
-- beta02 specifically, not a later beta: it is the newest 1.5 release whose
-  published POM resolves against the Compose 1.12 line the BOM provides. The
-  older `1.5.0-alpha14` pin existed because later releases needed compileSdk 37
-  (or Compose 1.12) while this app compiled against 36.1. Both floors are now
-  met: the app compiles against compileSdk 37 and the Compose 1.12 line.
+- 1.5.0 is the newest *stable* release, and its published POM resolves against
+  the Compose 1.12 line the BOM provides. The newer 1.6.0-alpha03 line requires
+  compileSdk 37.2 and Compose 1.13/1.14 alpha artifacts, which do not match this
+  app's compileSdk 37.0 / Compose 1.12 setup.
 
 The second one that looks like a mistake is **KSP 2.3.12 next to Kotlin 2.4.21**.
 Since KSP 2.3.0 its versioning is decoupled from the Kotlin version, so the two

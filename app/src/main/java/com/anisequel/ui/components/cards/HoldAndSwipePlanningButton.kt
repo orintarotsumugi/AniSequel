@@ -60,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.isManga
 import com.anisequel.ui.components.AppVectorIcons
@@ -276,8 +275,9 @@ private fun ActiveQuickAddPlanningButton(
     // far the hold had got, but the control kept the same outline throughout, so
     // the one gesture that means something different from a tap (hold = Watching,
     // tap = Planning) looked identical to it until the colour had already changed.
-    // `PillCorner` is more than half the 44dp height below, so `RoundedCornerShape`
-    // clamps it to a true capsule rather than an ellipse.
+    // `holdOutline` delegates to `ExpressiveShapes.morph`, whose `full` endpoint is
+    // percent-based and therefore a true capsule at any measured height rather than
+    // a radius that stops being one the moment the button grows.
     //
     // The shape is built inside the two `graphicsLayer` blocks that clip the button
     // ([holdOutline]); as a `val` here it was the last composition read of the
@@ -613,7 +613,7 @@ private fun BoxScope.HoldProgressFill(progress: () -> Float) {
  * should be *this* frame.
  */
 private fun holdOutline(fraction: Float): Shape =
-    RoundedCornerShape(lerp(ExpressiveShapes.SmallCorner, ExpressiveShapes.PillCorner, fraction))
+    ExpressiveShapes.morph(ExpressiveShapes.small, ExpressiveShapes.full, fraction)
 
 /**
  * What the button says: a spinner while saving, otherwise the icon and label

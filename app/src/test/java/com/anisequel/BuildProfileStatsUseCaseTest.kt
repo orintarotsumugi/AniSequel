@@ -70,6 +70,16 @@ class BuildProfileStatsUseCaseTest {
     }
 
     @Test
+    fun `three-point scores convert to exact hundred-point values`() {
+        val stats = useCase(
+            animeStats = AnimeStats(scores = listOf(UserScoreStatistic(score = 3, count = 1))),
+            scoreFormat = "POINT_3"
+        )
+
+        assertEquals("100", stats.anime.scoreChart(StatsMetric.COUNT, StatsMediaType.ANIME).single().label)
+    }
+
+    @Test
     fun `duplicate status tokens merge into one row`() {
         val stats = useCase(
             animeStats = AnimeStats(

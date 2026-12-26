@@ -69,7 +69,7 @@ internal fun SearchSkeleton() {
                         modifier = Modifier
                             .fillMaxWidth(0.46f)
                             .height(14.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                         phase = phase
                     )
                     Spacer(Modifier.height(4.dp))
@@ -77,7 +77,7 @@ internal fun SearchSkeleton() {
                         modifier = Modifier
                             .fillMaxWidth(0.34f)
                             .height(10.dp),
-                        shape = RoundedCornerShape(5.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                         phase = phase
                     )
                 }
@@ -124,21 +124,21 @@ internal fun SearchSkeleton() {
                             modifier = Modifier
                                 .fillMaxWidth(0.9f)
                                 .height(14.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                             phase = phase
                         )
                         ShimmerBox(
                             modifier = Modifier
                                 .fillMaxWidth(0.62f)
                                 .height(14.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                             phase = phase
                         )
                         ShimmerBox(
                             modifier = Modifier
                                 .fillMaxWidth(0.48f)
                                 .height(10.dp),
-                            shape = RoundedCornerShape(5.dp),
+                            shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                             phase = phase
                         )
                     }

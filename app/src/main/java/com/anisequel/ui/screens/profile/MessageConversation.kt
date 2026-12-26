@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.ActivityReply
 import com.anisequel.data.model.MessageNode
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.novamarkdown.NovaMarkdownWithCovers
 import java.time.Instant
 import java.time.ZoneId
@@ -231,10 +232,10 @@ private fun ConversationRow(line: ConversationLine) {
 @Composable
 private fun bubbleModifier(sent: Boolean, highlighted: Boolean): Modifier {
     val shape = RoundedCornerShape(
-        topStart = if (sent) 18.dp else 6.dp,
-        topEnd = if (sent) 6.dp else 18.dp,
-        bottomStart = 18.dp,
-        bottomEnd = 18.dp
+        topStart = if (sent) ExpressiveShapes.LargeCorner else ExpressiveShapes.ExtraSmallCorner,
+        topEnd = if (sent) ExpressiveShapes.ExtraSmallCorner else ExpressiveShapes.LargeCorner,
+        bottomStart = ExpressiveShapes.LargeCorner,
+        bottomEnd = ExpressiveShapes.LargeCorner
     )
     val surface = if (sent) {
         MaterialTheme.colorScheme.primaryContainer
