@@ -294,6 +294,60 @@ internal class CommentThreadWindow(
      * [reaimed] is what keeps either walk from becoming a loop around a thread
      * that is being posted to while it is open, which is normal on a live thread.
      */
+    private sealed interface WindowAction {
+        data class Reload(val page: Int, val asRefresh: Boolean) : WindowAction
+        data class MergeAndFollow(val nextPage: Int) : WindowAction
+        data object Merge : WindowAction
+    }
+
+    /**
+     * What a fetched page asks the window to do next.
+     *
+     * Split out of [loadWindow] so the re-aim/shrink/bridge rules are plain
+     * branches over the window numbers rather than nested calls inside a
+     * coroutine callback, and so each rule can be read as one sentence.
+     */
+    private fun windowAction(
+        window: ActivityReplyWindow,
+        page: Int,
+        guessCount: Int,
+        asRefresh: Boolean,
+        reaimed: Boolean
+    ): WindowAction {
+        val newestPage = CommentWindow.lastPage(window.replyCount)
+        if (!asRefresh && !reaimed &&
+            CommentWindow.needsRetarget(guessCount, window.replyCount)
+        ) {
+            // The count says the newest replies are on another page. Fetch
+            // that one instead, and only that one: a second re-aim would be
+            // a loop around a thread that is being posted to while it is
+            // open, which is normal on a live thread.
+            return WindowAction.Reload(page = newestPage, asRefresh = false)
+        }
+        if (asRefresh && !reaimed && page > newestPage) {
+            // The thread shrank since the page was cached (comments were
+            // deleted), so the page asked for no longer exists. Fetch the
+            // page that actually holds the newest replies instead of
+            // merging an empty page over the rows on screen.
+            return WindowAction.Reload(page = newestPage, asRefresh = true)
+        }
+        if (asRefresh && !reaimed && page < newestPage) {
+            if (newestPage - page > 1) {
+                // Comments kept arriving while the sheet was closed, on
+                // pages that were never fetched. A refresh of the tail
+                // would sit above the cached rows with the pages between
+                // them missing, so this reopens at the newest page exactly
+                // as a first open would. Older still walks back from there.
+                return WindowAction.Reload(page = newestPage, asRefresh = false)
+            }
+            // Exactly one page ahead: land this page's rows first (it is
+            // the page the cache ends on, so it fills the rows just below
+            // the new ones), then ask for the page that follows it.
+            return WindowAction.MergeAndFollow(nextPage = page + 1)
+        }
+        return WindowAction.Merge
+    }
+
     private suspend fun loadWindow(
         activityId: Int,
         page: Int,
@@ -312,66 +366,28 @@ internal class CommentThreadWindow(
         }
         result.fold(
             onSuccess = { window ->
-                val newestPage = CommentWindow.lastPage(window.replyCount)
-                if (!asRefresh && !reaimed &&
-                    CommentWindow.needsRetarget(guessCount, window.replyCount)
-                ) {
-                    // The count says the newest replies are on another page. Fetch
-                    // that one instead, and only that one: a second re-aim would be
-                    // a loop around a thread that is being posted to while it is
-                    // open, which is normal on a live thread.
-                    loadWindow(
+                when (val action = windowAction(window, page, guessCount, asRefresh, reaimed)) {
+                    is WindowAction.Reload -> loadWindow(
                         activityId = activityId,
-                        page = newestPage,
+                        page = action.page,
                         guessCount = window.replyCount,
+                        asRefresh = action.asRefresh,
                         reaimed = true
                     )
-                    return@fold
-                }
-                if (asRefresh && !reaimed && page > newestPage) {
-                    // The thread shrank since the page was cached (comments were
-                    // deleted), so the page asked for no longer exists. Fetch the
-                    // page that actually holds the newest replies instead of
-                    // merging an empty page over the rows on screen.
-                    loadWindow(
-                        activityId = activityId,
-                        page = newestPage,
-                        guessCount = window.replyCount,
-                        asRefresh = true,
-                        reaimed = true
-                    )
-                    return@fold
-                }
-                if (asRefresh && !reaimed && page < newestPage) {
-                    val behind = newestPage - page
-                    if (behind > 1) {
-                        // Comments kept arriving while the sheet was closed, on
-                        // pages that were never fetched. A refresh of the tail
-                        // would sit above the cached rows with the pages between
-                        // them missing, so this reopens at the newest page exactly
-                        // as a first open would. Older still walks back from there.
+                    is WindowAction.MergeAndFollow -> {
+                        state.value = current.mergeWindow(window, isRefresh = true)
                         loadWindow(
                             activityId = activityId,
-                            page = newestPage,
+                            page = action.nextPage,
                             guessCount = window.replyCount,
+                            asRefresh = true,
                             reaimed = true
                         )
-                        return@fold
                     }
-                    // Exactly one page ahead: land this page's rows first (it is
-                    // the page the cache ends on, so it fills the rows just below
-                    // the new ones), then ask for the page that follows it.
-                    state.value = current.mergeWindow(window, isRefresh = true)
-                    loadWindow(
-                        activityId = activityId,
-                        page = page + 1,
-                        guessCount = window.replyCount,
-                        asRefresh = true,
-                        reaimed = true
-                    )
-                    return@fold
+                    WindowAction.Merge -> {
+                        state.value = current.mergeWindow(window, isRefresh = asRefresh)
+                    }
                 }
-                state.value = current.mergeWindow(window, isRefresh = asRefresh)
             },
             onFailure = { error ->
                 val message = error.message ?: "Couldn't load comments."

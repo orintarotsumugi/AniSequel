@@ -375,7 +375,8 @@ internal fun WrapUpExportSheet(
                             val pageModifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    val offset = ((pagerState.currentPage - page) +
+                                    val pageDistance = pagerState.currentPage - page
+                                    val offset = (pageDistance +
                                         pagerState.currentPageOffsetFraction)
                                         .absoluteValue.coerceIn(0f, 1f)
                                     val scale = 1f - offset * 0.06f
