@@ -6771,3 +6771,56 @@ sentence.
 3.2.2, code 756, one past 3.2.1/755 in all three places, with its changelog
 block at the head of `assets/changelog.json` and `update.json` regenerated from
 it.
+
+## 3.5.3: Settings v2 is a presentation branch, not a second app
+
+Settings now has an opt-in second layout behind a toggle at the top of the
+hub. It is deliberately a branch over the same pages, the same `SettingsPage`
+enum and the same preference instances: classic `SettingsRoot` stays the
+default and is still what an install draws until someone taps the toggle. The
+stored `settings_v2` key lives in `InterfacePreferences` as its own flow rather
+than a field on `InterfaceSettings`, because the app root reads that flow and
+toggling a Settings layout must not rebuild the navigation graph. Reset removes
+the key, so a reset account lands back on classic.
+
+The new hub groups the same destinations into a two-column tile grid. Tiles
+reuse `settingsTilePalette()` and `settingsTileShape()` and the classic card
+language (`ExpressiveShapes.extraLarge`, `surfaceContainerLow`, the quiet
+divider edge), so the icon silhouette still follows position inside a group
+and the one tonal family still means "this opens a page". The layout toggle is
+a shared `SettingsButton` above search, present in both roots, so it is always
+one tap away on the hub and never hidden behind a page.
+
+Flat pages in v2 gain a pinned section index (`SettingsV2Studio`). The index
+is not a second list of hand-maintained titles that can drift from the cards:
+`SettingsV2Catalog.studioSections` names the real `SectionCard` titles and the
+shell filters them against the anchors that actually registered during
+composition. That matters on pages with conditional cards - the account page
+swaps its demo card for the profile when signed in - so a jump never points at
+a card that is not on screen. `SectionCard` registers its
+`BringIntoViewRequester` only when `LocalSettingsV2Anchors` is provided; classic
+pages get no registry and carry no extra modifier, so their composition and
+behaviour are unchanged. The page keeps its single scroll, drafts and actions;
+the shell only supplies the registry and the jump row.
+
+Values one level down (`LocalSettingsV2RowValues`) come from the same
+preference instances the pages write through, passed down as one map keyed by
+the existing row test tags. Classic rows still pass their `entry.value`
+directly; the v2 fallback is gated on `LocalSettingsV2` and only drawn when the
+new layout is active. `SettingsScreen` also collects those extra flows only
+while `settingsV2` is true, so the default classic screen pays nothing for the
+new layout.
+
+The new controls follow the Material 3 Expressive tokens: `ExpressiveShapes.full`
+for the index capsule (not the legacy `pill` alias), the control `boundary` tone
+for the chip's outline, `bouncyPress` installed before clip/background with a
+shared `InteractionSource`, and only `ExpressiveMotion`-backed press feedback
+rather than literal springs or raw corner radii. `SettingsV2Test` pins those
+source-level contracts alongside the preference round-trip and the studio title
+list.
+
+### Version
+
+3.5.3, code 787, one past 3.5.2/786 in all three places, with its changelog
+block at the head of `assets/changelog.json` and `update.json` regenerated from
+it.

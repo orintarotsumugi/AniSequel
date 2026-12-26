@@ -218,6 +218,10 @@ private fun SettingsV2Tile(
     val interactionSource = remember { MutableInteractionSource() }
     val palette = settingsTilePalette()
     val scheme = MaterialTheme.colorScheme
+    // The same card language as the classic hub group and SectionCard (28dp
+    // extraLarge surface, surfaceContainerLow, quiet divider edge), while the
+    // icon tile keeps the shared palette and the position-based silhouette so a
+    // group of tiles reads as one family in either layout.
     val tileShape = ExpressiveShapes.extraLarge
     Row(
         modifier = modifier
