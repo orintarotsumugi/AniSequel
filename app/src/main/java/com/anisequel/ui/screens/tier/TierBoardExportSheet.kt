@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
@@ -592,27 +593,44 @@ private fun TierExportPreviewSection(
     } else {
         TIER_EXPORT_PREVIEW_HEIGHT_COLLAPSED
     }
+    TierExportPreviewHeader(
+        format = format,
+        estimate = estimate,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    TierExportPreviewFrame(
+        previewState = previewState,
+        plan = plan,
+        candidates = candidates,
+        titleOptions = titleOptions,
+        expanded = expanded,
+        previewHeight = previewHeight,
+        onToggleExpanded = onToggleExpanded
+    )
+}
+
+@Composable
+private fun TierExportPreviewHeader(
+    format: TierExportFormat,
+    estimate: TierExportSize?,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = when {
-                    format == TierExportFormat.SVG -> "SVG vector"
-                    estimate != null -> "PNG · ${estimate.width} x ${estimate.height} px"
-                    else -> "PNG image"
-                },
+                text = previewHeading(format, estimate),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = if (format == TierExportFormat.PNG) {
-                    "Your board as it will export."
-                } else {
-                    "Your board as it will export - same drawing, vector file."
-                },
+                text = previewSubtitle(format),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -626,25 +644,47 @@ private fun TierExportPreviewSection(
             minTouchTargetHeight = 48.dp
         )
     }
-    Spacer(modifier = Modifier.height(10.dp))
+}
+
+private fun previewHeading(format: TierExportFormat, estimate: TierExportSize?): String =
+    when {
+        format == TierExportFormat.SVG -> "SVG vector"
+        estimate != null -> "PNG · ${estimate.width} x ${estimate.height} px"
+        else -> "PNG image"
+    }
+
+private fun previewSubtitle(format: TierExportFormat): String =
+    if (format == TierExportFormat.PNG) {
+        "Your board as it will export."
+    } else {
+        "Your board as it will export - same drawing, vector file."
+    }
+
+@Composable
+private fun TierExportPreviewFrame(
+    previewState: TierExportPreviewState,
+    plan: TierExportPlan?,
+    candidates: List<TierCandidate>,
+    titleOptions: TierExportTitleOptions,
+    expanded: Boolean,
+    previewHeight: Dp,
+    onToggleExpanded: () -> Unit
+) {
     val frameShape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
+    val toggleLabel = if (expanded) "Fit preview" else "Enlarge preview"
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(frameShape)
             .clickable(
                 role = Role.Button,
-                onClickLabel = if (expanded) "Fit preview" else "Enlarge preview",
+                onClickLabel = toggleLabel,
                 onClick = onToggleExpanded
             )
             .clearAndSetSemantics {
-                contentDescription = if (expanded) {
-                    "Fit preview of the exported tier list"
-                } else {
-                    "Enlarge preview of the exported tier list"
-                }
+                contentDescription = "$toggleLabel of the exported tier list"
                 role = Role.Button
-                onClick(label = if (expanded) "Fit preview" else "Enlarge preview") {
+                onClick(label = toggleLabel) {
                     onToggleExpanded()
                     true
                 }
@@ -654,67 +694,87 @@ private fun TierExportPreviewSection(
             .testTag("tier_export_preview_toggle")
     ) {
         when (previewState) {
-            is TierExportPreviewState.Ready -> {
-                TierExportLivePreview(
-                    bitmap = previewState.bitmap,
-                    maxHeight = previewHeight,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            TierExportPreviewState.Failed -> {
-                if (plan != null) {
-                    TierExportActualPreview(
-                        plan = plan,
-                        candidates = candidates,
-                        titleOptions = titleOptions,
-                        modifier = Modifier.fillMaxWidth(),
-                        maxHeight = previewHeight
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Rendered preview unavailable - showing the layout preview.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (expanded) 240.dp else 150.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = "Preview unavailable. You can still save or share.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            TierExportPreviewState.Loading -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (expanded) 240.dp else 150.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    ExpressiveContainedLoadingIndicator(
-                        modifier = Modifier.size(44.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Rendering preview...",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            is TierExportPreviewState.Ready -> TierExportLivePreview(
+                bitmap = previewState.bitmap,
+                maxHeight = previewHeight,
+                modifier = Modifier.fillMaxWidth()
+            )
+            TierExportPreviewState.Failed -> TierExportFailedPreview(
+                plan = plan,
+                candidates = candidates,
+                titleOptions = titleOptions,
+                expanded = expanded,
+                previewHeight = previewHeight
+            )
+            TierExportPreviewState.Loading -> TierExportLoadingPreview(expanded)
         }
+    }
+}
+
+@Composable
+private fun TierExportFailedPreview(
+    plan: TierExportPlan?,
+    candidates: List<TierCandidate>,
+    titleOptions: TierExportTitleOptions,
+    expanded: Boolean,
+    previewHeight: Dp
+) {
+    if (plan != null) {
+        TierExportActualPreview(
+            plan = plan,
+            candidates = candidates,
+            titleOptions = titleOptions,
+            modifier = Modifier.fillMaxWidth(),
+            maxHeight = previewHeight
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Rendered preview unavailable - showing the layout preview.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else {
+        TierExportPreviewMessage(
+            message = "Preview unavailable. You can still save or share.",
+            expanded = expanded
+        )
+    }
+}
+
+@Composable
+private fun TierExportLoadingPreview(expanded: Boolean) {
+    TierExportPreviewMessage(
+        message = "Rendering preview...",
+        expanded = expanded,
+        showIndicator = true
+    )
+}
+
+@Composable
+private fun TierExportPreviewMessage(
+    message: String,
+    expanded: Boolean,
+    showIndicator: Boolean = false
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(if (expanded) 240.dp else 150.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        if (showIndicator) {
+            ExpressiveContainedLoadingIndicator(
+                modifier = Modifier.size(44.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
