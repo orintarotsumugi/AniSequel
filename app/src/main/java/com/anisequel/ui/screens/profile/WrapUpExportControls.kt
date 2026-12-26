@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
@@ -443,6 +444,89 @@ private fun WrapUpTemplateCard(
     }
 }
 
+private data class FormatSilhouette(
+    val width: Dp,
+    val height: Dp,
+    val shape: RoundedCornerShape
+)
+
+private fun formatSilhouette(format: WrapUpExportFormat): FormatSilhouette = when (format) {
+    WrapUpExportFormat.STANDARD -> FormatSilhouette(
+        width = 22.dp,
+        height = 28.dp,
+        shape = RoundedCornerShape(7.dp)
+    )
+
+    WrapUpExportFormat.SQUARE -> FormatSilhouette(
+        width = 28.dp,
+        height = 28.dp,
+        shape = RoundedCornerShape(3.dp)
+    )
+
+    WrapUpExportFormat.PORTRAIT -> FormatSilhouette(
+        width = 25.dp,
+        height = 31.dp,
+        shape = RoundedCornerShape(3.dp)
+    )
+
+    WrapUpExportFormat.STORY -> FormatSilhouette(
+        width = 19.dp,
+        height = 34.dp,
+        shape = RoundedCornerShape(3.dp)
+    )
+}
+
+@Composable
+private fun formatTileContentColor(selected: Boolean): Color = if (selected) {
+    MaterialTheme.colorScheme.onSecondaryContainer
+} else {
+    MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+@Composable
+private fun formatTileBorderColor(selected: Boolean): Color = if (selected) {
+    MaterialTheme.colorScheme.primary
+} else {
+    MaterialTheme.colorScheme.outlineVariant
+}
+
+private fun formatTileBorderWidth(selected: Boolean): Dp = if (selected) 2.dp else 1.dp
+
+private fun formatTileFontWeight(selected: Boolean): FontWeight =
+    if (selected) FontWeight.Bold else FontWeight.Medium
+
+@Composable
+private fun formatSilhouetteFill(selected: Boolean): Color = if (selected) {
+    MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+} else {
+    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+}
+
+@Composable
+private fun formatSilhouetteOutline(selected: Boolean): Color = if (selected) {
+    MaterialTheme.colorScheme.primary
+} else {
+    MaterialTheme.colorScheme.outline
+}
+
+@Composable
+private fun WrapUpFormatSilhouette(
+    format: WrapUpExportFormat,
+    selected: Boolean
+) {
+    val silhouette = formatSilhouette(format)
+    val base = Modifier
+        .size(width = silhouette.width, height = silhouette.height)
+        .clip(silhouette.shape)
+        .background(formatSilhouetteFill(selected))
+    val modifier = if (format == WrapUpExportFormat.STANDARD) {
+        base.border(1.5.dp, formatSilhouetteOutline(selected), silhouette.shape)
+    } else {
+        base
+    }
+    Box(modifier = modifier)
+}
+
 @Composable
 private fun WrapUpFormatTile(
     format: WrapUpExportFormat,
@@ -457,33 +541,13 @@ private fun WrapUpFormatTile(
         animationSpec = ExpressiveMotion.FastEffects,
         label = "wrapup_format_bg_${format.name}"
     )
-    val content = if (selected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val silhouette = when (format) {
-        WrapUpExportFormat.STANDARD -> 22.dp to 28.dp
-        WrapUpExportFormat.SQUARE -> 28.dp to 28.dp
-        WrapUpExportFormat.PORTRAIT -> 25.dp to 31.dp
-        WrapUpExportFormat.STORY -> 19.dp to 34.dp
-    }
-    val silhouetteShape = if (format == WrapUpExportFormat.STANDARD) {
-        RoundedCornerShape(7.dp)
-    } else {
-        RoundedCornerShape(3.dp)
-    }
     Column(
         modifier = modifier
             .clip(ExpressiveShapes.large)
             .background(container)
             .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant
-                },
+                width = formatTileBorderWidth(selected),
+                color = formatTileBorderColor(selected),
                 shape = ExpressiveShapes.large
             )
             .selectable(
@@ -500,39 +564,13 @@ private fun WrapUpFormatTile(
             modifier = Modifier.height(36.dp),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = silhouette.first, height = silhouette.second)
-                    .clip(silhouetteShape)
-                    .background(
-                        if (selected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                        }
-                    )
-                    .then(
-                        if (format == WrapUpExportFormat.STANDARD) {
-                            Modifier.border(
-                                width = 1.5.dp,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outline
-                                },
-                                shape = silhouetteShape
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-            )
+            WrapUpFormatSilhouette(format = format, selected = selected)
         }
         Text(
             text = format.label,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = content,
+            fontWeight = formatTileFontWeight(selected),
+            color = formatTileContentColor(selected),
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
