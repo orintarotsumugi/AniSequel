@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +34,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +104,15 @@ fun SectionCard(
     val resolvedContainer = iconContainer ?: palette.first
     val resolvedContent = iconContent ?: palette.second
     val resolvedShape = iconShape ?: settingsDecorativeShape(title)
+    // V2 studio pages pin a section index above the page's one scroll. Register
+    // each card's requester by its title only when that shell is present; classic
+    // pages provide no registry, so their composition is unchanged.
+    val anchors = LocalSettingsV2Anchors.current
+    val anchorRequester = remember { BringIntoViewRequester() }
+    DisposableEffect(anchors, title, anchorRequester) {
+        anchors?.register(title, anchorRequester)
+        onDispose { anchors?.unregister(title, anchorRequester) }
+    }
     // Not animated, and that is the fix. Every call site passes a *scheme role*
     // that is constant for the life of the card, so this spring was animating a
     // value that never changed - the same bug `LoginHero` and the tier board's
@@ -118,7 +130,11 @@ fun SectionCard(
         // when it was done ("z-fighting", in the words of the report). Animating the
         // inner column instead makes the card itself the animating size, so the
         // outline is drawn at the edge that is actually visible on every frame.
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (anchors != null) Modifier.bringIntoViewRequester(anchorRequester) else Modifier
+            ),
         shape = ExpressiveShapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),

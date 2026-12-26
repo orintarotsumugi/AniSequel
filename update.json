@@ -1,7 +1,7 @@
 {
-  "version": "3.5.2",
-  "version_code": 786,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.5.2",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.5.2/anisequel-universal.apk",
-  "notes": "- Wrap-Up cards gain expressive shapes and unified colours: cards, tiles and cover chips now use Material 3 Expressive shape tokens and the shared chart palette, with accent gradients on card headers. Genres, formats, list statuses and score bands cycle the same colour slots as the Stats charts, and weekday, timeline and anime-versus-manga bars animate in the draw phase instead of re-running layout each frame.\n- Wrap-Up export preview scrolls, swipes and taps better: the preview now sits in a styled stage with a template and format header and page counter. Swipe the preview or tap the page dots to switch templates, pager state syncs through snapshotFlow so dragging does not recompose the sheet, and template, format, background and section tiles animate their selection in the draw phase.\n- Wrap-Up supporting copy is shorter and clearer: the export sheet intro, format, caption, background and section descriptions now state what each option does in fewer words."
+  "version": "3.5.3",
+  "version_code": 787,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.5.3",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.5.3/anisequel-universal.apk",
+  "notes": "- New Settings layout is available behind a top toggle: Settings now opens with a button that switches between the classic hub and a new layout, arranging destinations in a two-column tile grid and adding a pinned section index on single-scroll pages, while classic remains the default and every setting and stored preference behaves the same in both.\n- Settings rows show current values in the new layout: shelf rows inside Appearance, Interface, Type & display, Jokes and Library show their current value at rest, read from the same preferences the pages write through."
 }

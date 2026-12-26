@@ -12,10 +12,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -48,6 +50,7 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.GuardedAnimatedContent
 import com.anisequel.ui.viewmodel.AuthViewModel
 import com.anisequel.ui.viewmodel.rememberApiStatusProbe
+import kotlinx.coroutines.launch
 /** The key the [rememberSaveableStateHolder] files the shelf under. */
 private const val HUB_SAVEABLE_KEY = "settings_hub"
 
@@ -334,6 +337,17 @@ fun SettingsScreen(
         apiUi.isChecking -> "checking"
         else -> apiUi.reachability.shortLabel()
     }
+    val settingsV2 by interfacePreferences.settingsV2.collectAsStateWithLifecycle(initialValue = false)
+    val scope = rememberCoroutineScope()
+    val v2RowValues = rememberSettingsV2RowValues(
+        themePreferences = themePreferences,
+        interfacePreferences = interfacePreferences,
+        quickAddPreferences = quickAddPreferences,
+        jokePreferences = jokePreferences
+    )
+    val toggleSettingsLayout: () -> Unit = {
+        scope.launch { interfacePreferences.setSettingsV2(!settingsV2) }
+    }
 
     // The shelf and the pages are separate compositions, and `AnimatedContent`
     // disposes the outgoing one when its slide finishes - so `rememberScrollState`
@@ -367,6 +381,10 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            CompositionLocalProvider(
+                LocalSettingsV2 provides settingsV2,
+                LocalSettingsV2RowValues provides v2RowValues
+            ) {
             GuardedAnimatedContent(
                 targetState = page,
                 transitionSpec = { settingsLevelTransition() },
@@ -379,6 +397,35 @@ fun SettingsScreen(
                     key = destination?.name ?: HUB_SAVEABLE_KEY
                 ) {
                     if (destination == null) {
+                        if (settingsV2) {
+                            SettingsV2Root(
+                                viewer = viewer,
+                                watchedCount = totalWatchedCount,
+                                missedCount = totalMissedCount,
+                                summaries = summaries,
+                                connectionLabel = connectionLabel,
+                                connectionHealthy = if (apiUi.isChecking) null else apiUi.reachability.health(),
+                                onClose = onNavigateBack,
+                                onOpen = {
+                                    targetSection = null
+                                    page = it
+                                },
+                                onOpenAccount = {
+                                    targetSection = null
+                                    page = SettingsPage.ACCOUNT
+                                },
+                                onOpenSearchResult = { result ->
+                                    targetSection = result.interfaceSection?.name
+                                        ?: result.themeSection?.name
+                                        ?: result.sectionName
+                                    page = result.page
+                                },
+                                onCheckConnection = { showConnectionCheck = true },
+                                searchQuery = searchQuery,
+                                onSearchQueryChange = { searchQuery = it },
+                                onToggleLayout = toggleSettingsLayout
+                            )
+                        } else {
                         SettingsRoot(
                             viewer = viewer,
                             watchedCount = totalWatchedCount,
@@ -406,8 +453,11 @@ fun SettingsScreen(
                             },
                             onCheckConnection = { showConnectionCheck = true },
                             searchQuery = searchQuery,
-                            onSearchQueryChange = { searchQuery = it }
+                            onSearchQueryChange = { searchQuery = it },
+                            isV2 = settingsV2,
+                            onToggleLayout = toggleSettingsLayout
                         )
+                        }
                     } else {
                         Column(modifier = Modifier.fillMaxSize()) {
                             // A page that owns a nested stack draws the header for
@@ -438,6 +488,7 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .weight(1f)
                             ) {
+                                val pageContent: @Composable () -> Unit = {
                                 SettingsPageContent(
                                     page = destination,
                                     authViewModel = authViewModel,
@@ -469,10 +520,17 @@ fun SettingsScreen(
                                         targetSection = null
                                     }
                                 )
+                                }
+                                if (settingsV2 && SettingsV2Catalog.isStudio(destination)) {
+                                    SettingsV2Studio(page = destination) { pageContent() }
+                                } else {
+                                    pageContent()
+                                }
                             }
                         }
                     }
                 }
+            }
             }
 
             if (showConnectionCheck) {
@@ -538,7 +596,9 @@ private fun SettingsRoot(
     onOpenSearchResult: (SettingsSearchResult) -> Unit,
     onCheckConnection: () -> Unit,
     searchQuery: String,
-    onSearchQueryChange: (String) -> Unit
+    onSearchQueryChange: (String) -> Unit,
+    isV2: Boolean,
+    onToggleLayout: () -> Unit
 ) {
     // The one scroll both modes share. Hoisted out of the `verticalScroll` call so
     // the mode swap below can put the reader back at the top of it: a reader who
@@ -585,6 +645,11 @@ private fun SettingsRoot(
                 .fillMaxWidth()
         ) {
             SettingsHubHeader(onClose = onClose)
+            SettingsLayoutToggle(
+                isV2 = isV2,
+                onToggle = onToggleLayout,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            )
             SettingsSearchBar(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
@@ -763,7 +828,7 @@ private fun SettingsRoot(
  * description of the page. It is the one thing on the row that changes while the
  * page behind it does not.
  */
-private fun SettingsPage.entry(
+internal fun SettingsPage.entry(
     testTag: String,
     onOpen: (SettingsPage) -> Unit,
     value: String? = null

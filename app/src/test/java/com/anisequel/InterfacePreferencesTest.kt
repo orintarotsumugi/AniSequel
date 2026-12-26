@@ -9,6 +9,8 @@ import com.anisequel.domain.ui.NavBarLift
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +70,21 @@ class InterfacePreferencesTest {
             "Reset restores the shipped mode",
             DpiMode.DEFAULT,
             preferences().settings.first().dpiMode
+        )
+    }
+
+    @Test
+    fun `the new Settings layout is opt-in and resets to classic`() = runTest {
+        assertFalse(
+            "an install that never tapped the toggle keeps classic Settings",
+            preferences().settingsV2.first()
+        )
+        preferences().setSettingsV2(true)
+        assertTrue(preferences().settingsV2.first())
+        preferences().reset()
+        assertFalse(
+            "Reset returns Settings to the classic layout",
+            preferences().settingsV2.first()
         )
     }
 
