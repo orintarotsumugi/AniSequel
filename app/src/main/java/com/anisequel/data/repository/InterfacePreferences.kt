@@ -54,14 +54,19 @@ private val Context.interfaceDataStore: DataStore<Preferences> by preferencesDat
  * entries would otherwise silently repaint every card in the app, and a style a
  * newer build removed reads back as the plain one rather than as a crash.
  *
- * ## There is no layout switch
+ * ## There is no app layout switch
  *
  * Classic was removed with its Home feed and Info page. An install that still has
  * `app_layout=classic` or `info_page_style=classic` in DataStore keeps the bytes,
  * but nothing reads them: the only layout the app composes is Nova, so an old
  * account lands on Nova after the update instead of being stranded on a layout
- * that no longer exists. Reintroducing a key here would make that migration
- * ambiguous again.
+ * that no longer exists. Reintroducing one of those keys here would make that
+ * migration ambiguous again.
+ *
+ * The one layout-shaped key in this store, [settingsV2], is deliberately separate:
+ * it only chooses which Settings screen presentation to draw, and classic Settings
+ * remains the default. It is not an app-wide layout selector and never reads the
+ * retired app layout keys.
  */
 class InterfacePreferences(private val context: Context) {
 
@@ -161,6 +166,16 @@ class InterfacePreferences(private val context: Context) {
          * before this key existed.
          */
         val DPI_MODE = stringPreferencesKey("dpi_mode")
+
+        /**
+         * Whether Settings draws its new layout instead of the classic hub.
+         *
+         * Off by default so an existing install sees no change until the toggle
+         * at the top of Settings is tapped. It lives beside the other interface
+         * preferences but is read only by Settings: the app root's navigation and
+         * theme do not depend on it, so toggling it does not rebuild the graph.
+         */
+        val SETTINGS_V2 = booleanPreferencesKey("settings_v2")
     }
 
     /** Everything about the interface that is not the colour palette. */
@@ -289,6 +304,18 @@ class InterfacePreferences(private val context: Context) {
     val cardStyle: Flow<MediaCardStyle> =
         context.interfaceDataStore.data.map { preferences ->
             MediaCardStyle.fromStorage(preferences[Keys.CARD_STYLE])
+        }
+
+    /**
+     * Whether the Settings screen draws its new layout.
+     *
+     * A separate flow rather than a field on [InterfaceSettings]: this choice is
+     * presentation-only, and folding it into the flow the app root reads would
+     * rebuild the navigation graph just to repaint Settings.
+     */
+    val settingsV2: Flow<Boolean> =
+        context.interfaceDataStore.data.map { preferences ->
+            preferences[Keys.SETTINGS_V2] ?: false
         }
 
     /**
@@ -592,6 +619,19 @@ class InterfacePreferences(private val context: Context) {
     }
 
     /**
+     * Chooses between classic Settings and the new Settings layout.
+     *
+     * Written by the toggle at the top of Settings. Classic remains the default
+     * and the stored preference is the only thing this changes: every settings
+     * page, preference binding and action is the same in both layouts.
+     */
+    suspend fun setSettingsV2(enabled: Boolean) {
+        context.interfaceDataStore.edit { preferences ->
+            preferences[Keys.SETTINGS_V2] = enabled
+        }
+    }
+
+    /**
      * Back to the shipped progress bar, density, rail, card style, poster source and bar position.
      *
      * The progress bar style is cleared here because it describes how the title
@@ -623,6 +663,7 @@ class InterfacePreferences(private val context: Context) {
             preferences.remove(Keys.POSTER_UNIQUE_SEASONS)
             preferences.remove(Keys.DISPLAY_DPI)
             preferences.remove(Keys.DPI_MODE)
+            preferences.remove(Keys.SETTINGS_V2)
         }
     }
 }
