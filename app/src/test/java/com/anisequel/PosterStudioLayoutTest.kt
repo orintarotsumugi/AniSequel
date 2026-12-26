@@ -11,8 +11,12 @@ import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterDimensionPreset
 import com.anisequel.domain.poster.PosterLayout
 import com.anisequel.domain.poster.PosterMediaEdits
+import com.anisequel.domain.poster.PosterOutputSize
 import com.anisequel.domain.poster.PosterTheme
 import com.anisequel.domain.poster.resolvePosterContent
+import com.anisequel.ui.poster.POSTER_CAPTION_LIMIT
+import com.anisequel.ui.poster.posterDetails
+import com.anisequel.ui.poster.posterShareText
 import com.anisequel.ui.poster.render.PosterArtPlaceholder
 import com.anisequel.ui.poster.render.PosterBlock
 import com.anisequel.ui.poster.render.PosterComposition
@@ -797,6 +801,115 @@ class PosterStudioLayoutTest {
             code.contains("testTag(\"poster_template_library\")") &&
                 code.contains("testTag = \"poster_template_save\"") &&
                 code.contains("poster_template_\${template.name}")
+        )
+    }
+
+    /**
+     * The poster share text mirrors the studio: a trimmed caption capped at the
+     * 80-character studio limit, a blank line, then the poster details. A blank
+     * caption adds no empty leading paragraph.
+     */
+    @Test
+    fun `poster share text carries caption and details within the studio limit`() {
+        val design = PosterDesign(
+            theme = PosterTheme.NOIR,
+            layout = PosterLayout.STACK,
+            preset = PosterDimensionPreset.STORY
+        )
+        val size: PosterOutputSize = design.outputSize()
+        val details = posterDetails("Frieren", design, size)
+
+        assertTrue("details omit the title", details.contains("Frieren"))
+        assertTrue("details omit the theme", details.contains(design.theme.label))
+        assertTrue("details omit the layout", details.contains(design.layout.label))
+        assertTrue("details omit the shape", details.contains(design.shapeLabel))
+        assertTrue(
+            "details omit the output size",
+            details.contains("${size.width} × ${size.height} px")
+        )
+
+        assertEquals(
+            "a blank caption left an empty paragraph before the details",
+            details,
+            posterShareText("Frieren", design, size, "   ")
+        )
+        assertEquals(
+            "a typed caption was not trimmed and separated by a blank line",
+            "Finished today\n\n$details",
+            posterShareText("Frieren", design, size, "  Finished today  ")
+        )
+
+        val longCaption = "a".repeat(POSTER_CAPTION_LIMIT + 20)
+        val limited = posterShareText("Frieren", design, size, longCaption)!!
+        assertTrue(
+            "the caption was not capped at POSTER_CAPTION_LIMIT",
+            limited.startsWith("a".repeat(POSTER_CAPTION_LIMIT) + "\n\n")
+        )
+        assertFalse(
+            "characters past POSTER_CAPTION_LIMIT survived",
+            limited.contains("a".repeat(POSTER_CAPTION_LIMIT + 1))
+        )
+    }
+
+    /**
+     * The export sheet draws the real poster before export, accepts an optional
+     * caption, copies details and attaches share text - without recreating the
+     * render session while the caption is typed. The studio top bar resets the
+     * design and offers Undo through the ViewModel.
+     */
+    @Test
+    fun `the poster export sheet previews, captions, copies and resets with undo`() {
+        val sheet = source(
+            "app/src/main/java/com/anisequel/ui/poster/PosterExportSheet.kt"
+        )
+        assertTrue(
+            "the live export preview or its planner/renderer wiring is gone",
+            sheet.contains("testTag(\"poster_export_preview\")") &&
+                sheet.contains("PosterPlanner(composition).plan()") &&
+                sheet.contains("drawPoster(plan)")
+        )
+        assertTrue(
+            "the export sheet lost its caption field or studio limit",
+            sheet.contains("testTag(\"poster_caption_field\")") &&
+                sheet.contains("POSTER_CAPTION_LIMIT")
+        )
+        assertTrue(
+            "the Copy details action or its Copied state is gone",
+            sheet.contains("testTag(\"poster_copy_details_button\")") &&
+                sheet.contains("ClipData.newPlainText") &&
+                sheet.contains("\"Copied\"")
+        )
+        assertTrue(
+            "sharing no longer attaches the caption-plus-details text",
+            sheet.contains("session.share(shareText)") &&
+                sheet.contains("text = shareText")
+        )
+        assertFalse(
+            "the render session is rebuilt while the caption is typed",
+            sheet.contains("remember(composition, outputSize, baseName, caption)")
+        )
+
+        val studio = source(dialog)
+        assertTrue(
+            "the studio top bar lost the Reset design action",
+            studio.contains("testTag(\"poster_reset_design\")") &&
+                studio.contains("AppVectorIcons.Restore")
+        )
+        assertTrue(
+            "Reset design does not offer an Undo that restores the design",
+            studio.contains("viewModel.resetDesign()") &&
+                studio.contains("SnackbarResult.ActionPerformed") &&
+                studio.contains("viewModel.restoreDesign(previous)") &&
+                // Undo also restores the template marker resetDesign cleared.
+                studio.contains("viewModel.restoreActiveTemplate(previousTemplateId)")
+        )
+        val viewModel = source(
+            "app/src/main/java/com/anisequel/ui/poster/PosterExporterViewModel.kt"
+        )
+        assertTrue(
+            "the view model lost resetDesign/restoreDesign",
+            viewModel.contains("fun resetDesign()") &&
+                viewModel.contains("fun restoreDesign(design: PosterDesign)")
         )
     }
 

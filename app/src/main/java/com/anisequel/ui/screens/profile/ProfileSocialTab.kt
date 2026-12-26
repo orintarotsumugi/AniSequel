@@ -189,6 +189,90 @@ fun ProfileSocialTab(
             sortByName = sortByName
         )
     }
+    val counts = socialTabCounts(
+        successState = successState,
+        currentSelected = currentSelected,
+        rawPeople = rawPeople,
+        mutual = mutual,
+        relationshipsKnown = relationshipsKnown
+    )
+
+    // The grid keeps its three columns on a phone and stops growing into a
+    // wall of faces on a tablet. Centred rather than left-aligned, unlike the
+    // old full-width grid, so it lines up with the header and the other tabs.
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyVerticalGrid(
+            // `Fixed` rather than `Adaptive`: the grid must not reflow when the
+            // window changes, because the user's scroll position would no longer be
+            // the person they were looking at.
+            columns = GridCells.Fixed(3),
+            modifier = Modifier
+                .widthIn(max = ProfileMaxContentWidth)
+                .fillMaxSize()
+                .testTag("profile_social_tab"),
+            state = gridState,
+            contentPadding = profileListPadding(contentPadding),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SocialTabHeader(
+                    successState = successState,
+                    currentSelected = currentSelected,
+                    relationshipsKnown = relationshipsKnown,
+                    rawPeople = rawPeople,
+                    effectiveFilter = effectiveFilter,
+                    counts = counts,
+                    onSelectList = onSelectList,
+                    onClearSearch = { searchQuery = "" },
+                    onSelectFilter = { peopleFilter = it }
+                )
+            }
+
+            socialControlsItems(
+                successState = successState,
+                rawPeople = rawPeople,
+                searchQuery = searchQuery,
+                onSearchQueryChange = { searchQuery = it },
+                sortByName = sortByName,
+                onToggleSort = { sortByName = !sortByName },
+                asGrid = asGrid,
+                onToggleGrid = { asGrid = !asGrid },
+                effectiveFilter = effectiveFilter,
+                filteredCount = filteredPeople.size
+            )
+
+            socialStateItems(
+                socialState = socialState,
+                currentSelected = currentSelected,
+                rawPeople = rawPeople,
+                filteredPeople = filteredPeople,
+                followerIds = followerIds,
+                followingIds = followingIds,
+                relationshipsKnown = relationshipsKnown,
+                peopleFilter = effectiveFilter,
+                asGrid = asGrid,
+                searchQuery = searchQuery,
+                onLoad = onLoad,
+                onOpenUser = onOpenUser
+            )
+        }
+    }
+}
+
+private data class SocialTabCounts(
+    val everyone: Int?,
+    val mutual: Int?,
+    val oneSided: Int?
+)
+
+private fun socialTabCounts(
+    successState: UserSocialViewModel.SocialState.Success?,
+    currentSelected: SocialList,
+    rawPeople: List<FollowUser>,
+    mutual: Set<Int>,
+    relationshipsKnown: Boolean
+): SocialTabCounts {
     val shownFailed = successState?.failedList == currentSelected
     val everyoneCount = successState?.takeIf { !shownFailed }?.let { rawPeople.size }
     val mutualCount = successState
@@ -199,165 +283,191 @@ fun ProfileSocialTab(
     } else {
         null
     }
+    return SocialTabCounts(
+        everyone = everyoneCount,
+        mutual = mutualCount,
+        oneSided = oneSidedCount
+    )
+}
 
-    // The grid keeps its three columns on a phone and stops growing into a
-    // wall of faces on a tablet. Centred rather than left-aligned, unlike the
-    // old full-width grid, so it lines up with the header and the other tabs.
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    LazyVerticalGrid(
-        // `Fixed` rather than `Adaptive`: the grid must not reflow when the
-        // window changes, because the user's scroll position would no longer be
-        // the person they were looking at.
-        columns = GridCells.Fixed(3),
+@Composable
+private fun SocialTabHeader(
+    successState: UserSocialViewModel.SocialState.Success?,
+    currentSelected: SocialList,
+    relationshipsKnown: Boolean,
+    rawPeople: List<FollowUser>,
+    effectiveFilter: SocialPeopleFilter,
+    counts: SocialTabCounts,
+    onSelectList: (SocialList) -> Unit,
+    onClearSearch: () -> Unit,
+    onSelectFilter: (SocialPeopleFilter) -> Unit
+) {
+    Column(
         modifier = Modifier
             .widthIn(max = ProfileMaxContentWidth)
-            .fillMaxSize()
-            .testTag("profile_social_tab"),
-        state = gridState,
-        contentPadding = profileListPadding(contentPadding),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(12.dp)
+    ) {
+        SocialSelector(
+            selected = currentSelected,
+            // A list that failed has no count to print. Reporting the rows this
+            // state still holds for it - which after a failure are the ones from
+            // before it, or none - as "Following (0)" states a fact about that
+            // person's account that nothing has evidence for, and it contradicts
+            // the failure the same state carries. `SocialSelector` omits the
+            // number for a null count, which is the honest label.
+            followersCount = successState
+                ?.takeIf { it.failedList != SocialList.FOLLOWERS }
+                ?.followers?.size,
+            followingCount = successState
+                ?.takeIf { it.failedList != SocialList.FOLLOWING }
+                ?.following?.size,
+            onSelect = { list ->
+                onClearSearch()
+                onSelectList(list)
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (relationshipsKnown && rawPeople.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            SocialFilterRow(
+                selected = effectiveFilter,
+                everyoneCount = counts.everyone,
+                mutualCount = counts.mutual,
+                oneSidedCount = counts.oneSided,
+                onSelect = onSelectFilter
+            )
+        }
+    }
+}
+
+private fun LazyGridScope.socialControlsItems(
+    successState: UserSocialViewModel.SocialState.Success?,
+    rawPeople: List<FollowUser>,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    sortByName: Boolean,
+    onToggleSort: () -> Unit,
+    asGrid: Boolean,
+    onToggleGrid: () -> Unit,
+    effectiveFilter: SocialPeopleFilter,
+    filteredCount: Int
+) {
+    if (successState?.isRefreshing == true && rawPeople.isNotEmpty()) {
+        // A re-fetch of rows that are already on screen says so with a marker
+        // *beside* them. It used to replace the grid with skeletons, which read
+        // as the data being lost - and for the length of the round trip left the
+        // reader's scroll position pointing into a placeholder list.
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            SocialRefreshing()
+        }
+    }
+
+    if (rawPeople.isNotEmpty() || searchQuery.isNotBlank()) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            SocialSearchSortRow(
+                rawPeopleCount = rawPeople.size,
+                searchQuery = searchQuery,
+                onSearchQueryChange = onSearchQueryChange,
+                sortByName = sortByName,
+                onToggleSort = onToggleSort,
+                asGrid = asGrid,
+                onToggleGrid = onToggleGrid
+            )
+        }
+    }
+
+    if (
+        (searchQuery.isNotBlank() || effectiveFilter != SocialPeopleFilter.EVERYONE) &&
+        filteredCount > 0
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = ProfileMaxContentWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(12.dp)
-            ) {
-                SocialSelector(
-                    selected = currentSelected,
-                    // A list that failed has no count to print. Reporting the rows this
-                    // state still holds for it - which after a failure are the ones from
-                    // before it, or none - as "Following (0)" states a fact about that
-                    // person's account that nothing has evidence for, and it contradicts
-                    // the failure the same state carries. `SocialSelector` omits the
-                    // number for a null count, which is the honest label.
-                    followersCount = successState
-                        ?.takeIf { it.failedList != SocialList.FOLLOWERS }
-                        ?.followers?.size,
-                    followingCount = successState
-                        ?.takeIf { it.failedList != SocialList.FOLLOWING }
-                        ?.following?.size,
-                    onSelect = { list ->
-                        searchQuery = ""
-                        onSelectList(list)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (relationshipsKnown && rawPeople.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SocialFilterRow(
-                        selected = effectiveFilter,
-                        everyoneCount = everyoneCount,
-                        mutualCount = mutualCount,
-                        oneSidedCount = oneSidedCount,
-                        onSelect = { peopleFilter = it }
-                    )
-                }
-            }
+            SocialFilterCountLabel(
+                searchQuery = searchQuery,
+                effectiveFilter = effectiveFilter,
+                filteredCount = filteredCount,
+                rawCount = rawPeople.size
+            )
         }
+    }
+}
 
-        if (successState?.isRefreshing == true && rawPeople.isNotEmpty()) {
-            // A re-fetch of rows that are already on screen says so with a marker
-            // *beside* them. It used to replace the grid with skeletons, which read
-            // as the data being lost - and for the length of the round trip left the
-            // reader's scroll position pointing into a placeholder list.
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                SocialRefreshing()
-            }
+@Composable
+private fun SocialSearchSortRow(
+    rawPeopleCount: Int,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    sortByName: Boolean,
+    onToggleSort: () -> Unit,
+    asGrid: Boolean,
+    onToggleGrid: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .widthIn(max = ProfileMaxContentWidth)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // The search field only earns its row once the list is longer
+        // than a screen, but the sort switch is useful at any size -
+        // so it holds the row on its own for short lists rather than
+        // appearing and disappearing with the count. An active query
+        // keeps it up even if the list shrank under it: otherwise the
+        // reader is left looking at "No matches" with no box to clear.
+        if (rawPeopleCount > 5 || searchQuery.isNotBlank()) {
+            SocialSearchBar(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
         }
-
-        if (rawPeople.isNotEmpty() || searchQuery.isNotBlank()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    modifier = Modifier
-                        .widthIn(max = ProfileMaxContentWidth)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // The search field only earns its row once the list is longer
-                    // than a screen, but the sort switch is useful at any size -
-                    // so it holds the row on its own for short lists rather than
-                    // appearing and disappearing with the count. An active query
-                    // keeps it up even if the list shrank under it: otherwise the
-                    // reader is left looking at "No matches" with no box to clear.
-                    if (rawPeople.size > 5 || searchQuery.isNotBlank()) {
-                        SocialSearchBar(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                    ExpressiveStateChip(
-                        label = "A-Z",
-                        selected = sortByName,
-                        onClick = { sortByName = !sortByName },
-                        // This switch reorders every face in the grid, so a missed
-                        // tap is not a lost press - it is a list the user believes
-                        // is in AniList order and is not.
-                        minTouchTargetHeight = 48.dp,
-                        modifier = Modifier.testTag("social_sort_chip")
-                    )
-                    SocialViewToggle(
-                        asGrid = asGrid,
-                        onToggle = { asGrid = !asGrid }
-                    )
-                }
-            }
-        }
-
-        if (
-            (searchQuery.isNotBlank() || effectiveFilter != SocialPeopleFilter.EVERYONE) &&
-            filteredPeople.isNotEmpty()
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                val countText = when {
-                    searchQuery.isNotBlank() ->
-                        "Showing ${filteredPeople.size} of ${rawPeople.size}"
-
-                    effectiveFilter == SocialPeopleFilter.MUTUALS ->
-                        "Showing ${filteredPeople.size} mutual of ${rawPeople.size}"
-
-                    else ->
-                        "Showing ${filteredPeople.size} one-sided of ${rawPeople.size}"
-                }
-                Text(
-                    text = countText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .widthIn(max = ProfileMaxContentWidth)
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .testTag("social_search_count")
-                )
-            }
-        }
-
-        socialStateItems(
-            socialState = socialState,
-            currentSelected = currentSelected,
-            rawPeople = rawPeople,
-            filteredPeople = filteredPeople,
-            followerIds = followerIds,
-            followingIds = followingIds,
-            relationshipsKnown = relationshipsKnown,
-            peopleFilter = effectiveFilter,
+        ExpressiveStateChip(
+            label = "A-Z",
+            selected = sortByName,
+            onClick = onToggleSort,
+            // This switch reorders every face in the grid, so a missed
+            // tap is not a lost press - it is a list the user believes
+            // is in AniList order and is not.
+            minTouchTargetHeight = 48.dp,
+            modifier = Modifier.testTag("social_sort_chip")
+        )
+        SocialViewToggle(
             asGrid = asGrid,
-            searchQuery = searchQuery,
-            onLoad = onLoad,
-            onOpenUser = onOpenUser
+            onToggle = onToggleGrid
         )
     }
+}
+
+@Composable
+private fun SocialFilterCountLabel(
+    searchQuery: String,
+    effectiveFilter: SocialPeopleFilter,
+    filteredCount: Int,
+    rawCount: Int
+) {
+    val countText = when {
+        searchQuery.isNotBlank() -> "Showing $filteredCount of $rawCount"
+        effectiveFilter == SocialPeopleFilter.MUTUALS ->
+            "Showing $filteredCount mutual of $rawCount"
+        else -> "Showing $filteredCount one-sided of $rawCount"
     }
+    Text(
+        text = countText,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .widthIn(max = ProfileMaxContentWidth)
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .testTag("social_search_count")
+    )
 }
 
 // Which chip is highlighted comes from the state that is actually on screen.

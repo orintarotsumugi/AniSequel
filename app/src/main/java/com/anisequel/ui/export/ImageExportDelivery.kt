@@ -39,7 +39,8 @@ internal suspend fun shareExportImage(
     context: Context,
     bitmap: Bitmap,
     baseName: String,
-    chooserTitle: String = "Share image"
+    chooserTitle: String = "Share image",
+    text: String? = null
 ): Boolean {
     val file = withContext(Dispatchers.IO) { writeExportImageFile(context, bitmap, baseName) }
     val uri = FileProvider.getUriForFile(
@@ -52,6 +53,7 @@ internal suspend fun shareExportImage(
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_TITLE, baseName)
+            text?.takeIf { it.isNotBlank() }?.let { putExtra(Intent.EXTRA_TEXT, it) }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(send, chooserTitle))
