@@ -716,11 +716,13 @@ its own `NavGraphBuilder` extension now (`AuthNavGraph.kt`, `DashboardNavGraph.k
 `RestoringPlaceholder` hoisted. Captured dependencies are passed as parameters,
 keeping every destination file under 200 lines and `AppNavigation` at 557 lines.
 
-**The shape scale publishes all five steps.** Material 3 Expressive surfaces
-curved on the 10 / 14 / 20 / 28 / 36dp scale. `ExpressiveShapes.kt` now names all
-five (`ExtraSmallCorner` through `ExtraLargeCorner`) and exposes ready-to-use
-`Shape` tokens (`extraSmall` through `extraLarge`), eliminating raw corner
-literals across detail metadata rows, streaming cards, and profile headers.
+**The shape scale publishes the official Material 3 steps.** The app used to run
+a custom 6 / 10 / 14 / 18 / 24dp scale beside hundreds of one-off radii.
+`ExpressiveShapes.kt` now names the ten-step Material 3 scale (0 / 4 / 8 / 12 /
+16 / 20 / 28 / 32 / 48dp plus full), exposes ready-to-use `Shape` tokens, and
+wires every slot material3 1.5.0 provides; `ExpressiveShapesTest` pins the
+values, order, and capsule geometry. The full system is documented in
+`MATERIAL3_EXPRESSIVE.md`.
 
 **The Library moved out of the profile for it.** The list was the fourth tab of
 every profile, including a stranger's, which made the thing a reader consults

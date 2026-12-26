@@ -224,12 +224,21 @@ class AuthRepositoryImpl(
         val preferences = context.dataStore.data.first()
 
         val legacy = preferences[KEY_ACCESS_TOKEN]?.takeIf { it.isNotBlank() }
+        val encryptedSnapshot = preferences[KEY_ENCRYPTED_ACCESS_TOKEN]
         if (legacy != null) {
             val encrypted = runCatching { tokenCipher.encrypt(legacy.trim()) }.getOrNull()
             if (encrypted != null) {
                 context.dataStore.edit {
-                    it[KEY_ENCRYPTED_ACCESS_TOKEN] = encrypted
-                    it.remove(KEY_ACCESS_TOKEN)
+                    // A concurrent sign-in or sign-out can land between the snapshot
+                    // and this transaction; only migrate the exact state we read so
+                    // a stale plaintext token can never overwrite a newer session
+                    // or resurrect a cleared one.
+                    if (it[KEY_ACCESS_TOKEN] == legacy &&
+                        it[KEY_ENCRYPTED_ACCESS_TOKEN] == encryptedSnapshot
+                    ) {
+                        it[KEY_ENCRYPTED_ACCESS_TOKEN] = encrypted
+                        it.remove(KEY_ACCESS_TOKEN)
+                    }
                 }
             }
             return

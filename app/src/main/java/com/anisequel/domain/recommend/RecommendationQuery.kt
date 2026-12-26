@@ -22,7 +22,9 @@ data class RecommendationFilterOptions(
     val dataSources: List<String> = emptyList()
 ) {
     val isEmpty: Boolean
-        get() = genres.isEmpty() && tags.isEmpty() && types.isEmpty() && sources.isEmpty()
+        get() = genres.isEmpty() && tags.isEmpty() && types.isEmpty() && sources.isEmpty() &&
+            seasons.isEmpty() && years.isEmpty() && studios.isEmpty() && statuses.isEmpty() &&
+            countries.isEmpty() && ratings.isEmpty() && dataSources.isEmpty()
 
     companion object {
         val Empty = RecommendationFilterOptions()

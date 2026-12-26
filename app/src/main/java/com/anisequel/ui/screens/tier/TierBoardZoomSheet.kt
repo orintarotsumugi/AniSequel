@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
@@ -122,6 +125,7 @@ internal fun TierZoomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
             FlowRow(
+                modifier = Modifier.selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -156,7 +160,9 @@ internal fun TierZoomSheet(
                 Switch(
                     checked = locked,
                     onCheckedChange = onLockChange,
-                    modifier = Modifier.testTag("tier_zoom_lock_switch")
+                    modifier = Modifier
+                        .testTag("tier_zoom_lock_switch")
+                        .semantics { contentDescription = "View only" }
                 )
             }
 

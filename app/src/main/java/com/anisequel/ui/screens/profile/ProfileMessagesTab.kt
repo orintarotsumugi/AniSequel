@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.FollowUser
@@ -415,7 +417,9 @@ private fun MessageFilterRow(
                 Switch(
                     checked = flagNew,
                     onCheckedChange = onFlagNewChange,
-                    modifier = Modifier.testTag("message_flag_new_switch")
+                    modifier = Modifier
+                        .semantics { contentDescription = "Flag new" }
+                        .testTag("message_flag_new_switch")
                 )
             }
         }

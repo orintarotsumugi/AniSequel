@@ -3,6 +3,7 @@ package com.anisequel.data.network
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.Locale
@@ -237,7 +238,11 @@ internal fun normalizeLiveChartImageUrl(raw: String): String? {
         decoded.startsWith("/") -> "https://www.livechart.me$decoded"
         else -> return null
     }
-    return absolute.takeIf { it.contains("livechart.me", ignoreCase = true) }
+    val parsed = absolute.toHttpUrlOrNull() ?: return null
+    if (parsed.scheme != "https") return null
+    val host = parsed.host.lowercase()
+    val allowedHost = host == "livechart.me" || host.endsWith(".livechart.me")
+    return absolute.takeIf { allowedHost }
 }
 
 /** The visuals lightbox attribute, accepting either quote style. */

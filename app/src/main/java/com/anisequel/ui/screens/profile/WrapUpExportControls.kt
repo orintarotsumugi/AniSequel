@@ -16,6 +16,7 @@
 
 package com.anisequel.ui.screens.profile
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -36,7 +37,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -92,7 +93,7 @@ internal fun WrapUpExportControls(
         WrapUpExportSectionCard(
             icon = AppVectorIcons.SectionAppearance,
             title = "Background template",
-            supporting = "Pick the colours and motifs drawn behind the card."
+            supporting = "Pick the colours and motifs behind the card."
         ) {
             Row(
                 modifier = Modifier
@@ -119,7 +120,7 @@ internal fun WrapUpExportControls(
         WrapUpExportSectionCard(
             icon = AppVectorIcons.Export,
             title = "Format",
-            supporting = "Choose the shape of the exported file. Standard hugs its content; the others fit every section inside a fixed frame."
+            supporting = "Standard hugs its content; fixed frames fit every section."
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -189,7 +190,7 @@ internal fun WrapUpExportControls(
         WrapUpExportSectionCard(
             icon = AppVectorIcons.EditEntry,
             title = "Caption",
-            supporting = "Optional text drawn on the card and attached to the share message."
+            supporting = "Optional text drawn on the card and attached when sharing."
         ) {
             OutlinedTextField(
                 value = options.caption,
@@ -216,8 +217,7 @@ internal fun WrapUpExportControls(
         WrapUpExportSectionCard(
             icon = AppVectorIcons.CheckCircle,
             title = "Sections to include",
-            supporting = "Turn off anything you do not want on the image. The remaining " +
-                "sections move up so no empty gap is left behind."
+            supporting = "Turn off what you do not want; the remaining sections close the gap."
         ) {
             FlowRow(
                 modifier = Modifier
@@ -296,7 +296,7 @@ private fun WrapUpExportSectionCard(
     supporting: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)
+    val shape = ExpressiveShapes.extraLarge
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -307,13 +307,13 @@ private fun WrapUpExportSectionCard(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
                 shape = shape
             )
-            .padding(16.dp)
+            .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
+                    .clip(ExpressiveShapes.medium)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
@@ -369,9 +369,18 @@ private fun WrapUpTemplateCard(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val scale = animateFloatAsState(
+        targetValue = if (selected) 1f else 0.97f,
+        animationSpec = ExpressiveMotion.SelectionScale,
+        label = "wrapup_template_scale_${template.name}"
+    )
     Column(
         modifier = Modifier
             .width(88.dp)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
             .clip(ExpressiveShapes.large)
             .background(container)
             .border(
@@ -396,7 +405,7 @@ private fun WrapUpTemplateCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(62.dp)
-                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
+                .clip(ExpressiveShapes.medium)
                 .background(
                     Brush.verticalGradient(
                         listOf(palette.backgroundTop, palette.backgroundBottom)
@@ -408,7 +417,7 @@ private fun WrapUpTemplateCard(
                     .align(Alignment.TopEnd)
                     .padding(7.dp)
                     .size(20.dp)
-                    .clip(CircleShape)
+                    .clip(ExpressiveShapes.full)
                     .background(palette.accent.copy(alpha = 0.65f))
             )
             Box(
@@ -416,7 +425,7 @@ private fun WrapUpTemplateCard(
                     .align(Alignment.BottomStart)
                     .padding(7.dp)
                     .size(14.dp)
-                    .clip(CircleShape)
+                    .clip(ExpressiveShapes.full)
                     .background(palette.accentWarm.copy(alpha = 0.55f))
             )
             if (selected) {
@@ -454,25 +463,25 @@ private fun formatSilhouette(format: WrapUpExportFormat): FormatSilhouette = whe
     WrapUpExportFormat.STANDARD -> FormatSilhouette(
         width = 22.dp,
         height = 28.dp,
-        shape = RoundedCornerShape(7.dp)
+        shape = ExpressiveShapes.small
     )
 
     WrapUpExportFormat.SQUARE -> FormatSilhouette(
         width = 28.dp,
         height = 28.dp,
-        shape = RoundedCornerShape(3.dp)
+        shape = ExpressiveShapes.extraSmall
     )
 
     WrapUpExportFormat.PORTRAIT -> FormatSilhouette(
         width = 25.dp,
         height = 31.dp,
-        shape = RoundedCornerShape(3.dp)
+        shape = ExpressiveShapes.extraSmall
     )
 
     WrapUpExportFormat.STORY -> FormatSilhouette(
         width = 19.dp,
         height = 34.dp,
-        shape = RoundedCornerShape(3.dp)
+        shape = ExpressiveShapes.extraSmall
     )
 }
 
@@ -541,8 +550,17 @@ private fun WrapUpFormatTile(
         animationSpec = ExpressiveMotion.FastEffects,
         label = "wrapup_format_bg_${format.name}"
     )
+    val scale = animateFloatAsState(
+        targetValue = if (selected) 1f else 0.97f,
+        animationSpec = ExpressiveMotion.SelectionScale,
+        label = "wrapup_format_scale_${format.name}"
+    )
     Column(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
             .clip(ExpressiveShapes.large)
             .background(container)
             .border(
@@ -598,9 +616,18 @@ private fun WrapUpBackgroundTile(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val shape = RoundedCornerShape(10.dp)
+    val scale = animateFloatAsState(
+        targetValue = if (selected) 1f else 0.97f,
+        animationSpec = ExpressiveMotion.SelectionScale,
+        label = "wrapup_background_scale_${background.name}"
+    )
+    val shape = ExpressiveShapes.medium
     Column(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
             .clip(ExpressiveShapes.large)
             .background(container)
             .border(
@@ -638,7 +665,7 @@ private fun WrapUpBackgroundTile(
                         .align(Alignment.TopEnd)
                         .padding(5.dp)
                         .size(12.dp)
-                        .clip(CircleShape)
+                        .clip(ExpressiveShapes.full)
                         .background(palette.accent.copy(alpha = 0.7f))
                 )
             }
@@ -706,9 +733,18 @@ private fun WrapUpSectionChip(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val scale = animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.97f,
+        animationSpec = ExpressiveMotion.SelectionScale,
+        label = "wrapup_section_scale_$tag"
+    )
     Row(
         modifier = Modifier
             .heightIn(min = 44.dp)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
             .clip(ExpressiveShapes.pill)
             .background(container)
             .border(
@@ -732,7 +768,7 @@ private fun WrapUpSectionChip(
         Box(
             modifier = Modifier
                 .size(16.dp)
-                .clip(CircleShape)
+                .clip(ExpressiveShapes.full)
                 .background(
                     if (enabled) {
                         MaterialTheme.colorScheme.primary

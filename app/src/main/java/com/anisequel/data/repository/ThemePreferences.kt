@@ -754,6 +754,8 @@ class ThemePreferences(context: Context) {
             preferences.remove(Keys.THEME_PALETTE)
             preferences.remove(Keys.MOTION_STYLE)
             preferences.remove(Keys.REFRESH_ANIMATION_STYLE)
+            preferences.remove(Keys.REFRESH_GIF_SELECTION)
+            preferences.remove(Keys.REFRESH_GIF_SCALE)
             preferences.remove(Keys.TRUE_BLACK)
             preferences.remove(Keys.CUSTOM_COLOR_HEX)
             preferences.remove(Keys.ANIME_THEME_ENABLED)

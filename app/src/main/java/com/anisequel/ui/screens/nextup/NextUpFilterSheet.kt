@@ -226,7 +226,9 @@ fun NextUpFilterSheet(
                             onCheckedChange = {
                                 draft = draft.copy(includeUnknown = it)
                             },
-                            modifier = Modifier.testTag("next_up_include_unknown")
+                            modifier = Modifier
+                                .semantics { contentDescription = "Include missing data" }
+                                .testTag("next_up_include_unknown")
                         )
                     }
                 }

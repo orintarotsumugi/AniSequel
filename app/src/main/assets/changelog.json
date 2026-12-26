@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.5.2",
+      "entries": [
+        {
+          "title": "Wrap-Up cards gain expressive shapes and unified colours",
+          "detail": "Wrap-Up cards, tiles and cover chips now use Material 3 Expressive shape tokens and the shared chart palette, with subtle accent gradients on card headers. Genres, formats, list statuses and score bands cycle the same colour slots as the Stats charts, and weekday, timeline and anime-versus-manga bars animate in the draw phase instead of re-running layout every frame."
+        },
+        {
+          "title": "Wrap-Up export preview scrolls, swipes and taps better",
+          "detail": "The export preview now sits in a styled stage with a template and format header and page counter. Swipe the preview or tap the page dots to switch templates, pager state syncs through snapshotFlow so dragging does not recompose the sheet, and template, format, background and section tiles animate their selection in the draw phase. Supporting copy in the sheet is shorter and clearer."
+        }
+      ]
+    },
+    {
       "version": "3.5.1",
       "entries": [
         {

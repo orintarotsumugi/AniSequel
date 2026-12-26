@@ -11,14 +11,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import android.text.TextPaint
-import androidx.core.graphics.drawable.toBitmap
-import coil.imageLoader
-import coil.request.CachePolicy
-import coil.request.ImageRequest
-import coil.request.SuccessResult
 import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.TierCaptionAlign
@@ -36,11 +29,9 @@ import com.anisequel.domain.tier.layoutTierList
 import com.anisequel.domain.tier.onlyFor
 import com.anisequel.domain.tier.tierCaption
 import com.anisequel.domain.tier.tierTileCornerRadius
+import com.anisequel.domain.tier.withoutOrphans
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
@@ -104,77 +95,96 @@ internal suspend fun renderTierListImage(
     targetWidth: Int = TIER_EXPORT_WIDTH_ULTRA,
     titleOptions: TierExportTitleOptions = TierExportTitleOptions(),
     style: TierExportStyleOptions = TierExportStyleOptions(),
-    onProgress: suspend (Float) -> Unit = {}
-): Bitmap? = withContext(Dispatchers.Default) {
-    onProgress(0f)
-    val plan = planTierExport(
-        listName = listName,
-        tiers = tiers,
-        assignment = assignment,
-        candidates = candidates,
-        display = display,
-        titleOptions = titleOptions,
-        style = style
-    ) ?: return@withContext null
-    val layout = plan.layout
-    onProgress(EXPORT_PROGRESS_LAYOUT)
-
-    // First choice is the requested resolution. A failed allocation halves the
-    // budget and retries, so a low-memory device gets a smaller complete image
-    // rather than the sheet's generic "could not be rendered".
-    var budget = exportPixelBudget()
-    var scale = 1f
-    var allocated: Bitmap? = null
-    while (allocated == null && budget >= MIN_EXPORT_PIXELS) {
-        scale = exportScale(
-            width = layout.width,
-            height = layout.height,
-            targetWidth = targetWidth,
-            maxPixels = budget
-        )
-        allocated = allocateBitmap(layout.width * scale, layout.height * scale)
-        if (allocated == null) budget /= 2.0
-    }
-    val bitmap = allocated ?: return@withContext null
-
-    // Every path out of the drawing block has to free the output. This used to
-    // return the bitmap on success and let the caller's catch turn a failure into
-    // a null *without* recycling it, so an OutOfMemoryError midway through
-    // drawing a 4K board left the largest allocation in the app to the collector
-    // while the sheet was still open.
+    onProgress: suspend (Float) -> Unit = {},
+    /** Caps the output pixel budget; the live preview passes a small cap. */
+    pixelBudget: Double? = null
+): Bitmap? {
+    // A cancellation can land on the switch back from Dispatchers.Default after
+    // the bitmap was drawn but before it is returned, when the caller never
+    // receives a reference to recycle. Track it out here so that path frees it.
+    var output: Bitmap? = null
     try {
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(plan.palette.background.toInt())
-        canvas.scale(scale, scale)
+        return withContext(Dispatchers.Default) {
+            onProgress(0f)
+            val plan = planTierExport(
+                listName = listName,
+                tiers = tiers,
+                assignment = assignment,
+                candidates = candidates,
+                display = display,
+                titleOptions = titleOptions,
+                style = style
+            ) ?: return@withContext null
+            val layout = plan.layout
+            onProgress(EXPORT_PROGRESS_LAYOUT)
 
-        drawHeading(canvas, layout.title, layout.subtitle, layout.width, titleOptions, plan.palette)
-        drawRows(canvas, layout, plan.tiers, plan.showRowCounts)
-        drawItems(
-            context = context,
-            canvas = canvas,
-            layout = layout.items,
-            candidates = candidates,
-            scale = scale,
-            showUnderCover = plan.showUnderCover,
-            showOnCover = plan.showOnCover,
-            titleLength = plan.titleLength,
-            captionBandHeight = plan.captionBandHeight,
-            showScores = plan.showScores,
-            posterFit = plan.posterFit,
-            captionAlign = plan.captionAlign,
-            tileCorners = plan.tileCorners,
-            palette = plan.palette,
-            onProgress = { fraction ->
-                onProgress(
-                    EXPORT_PROGRESS_LAYOUT + fraction * (1f - EXPORT_PROGRESS_LAYOUT)
+            // First choice is the requested resolution. A failed allocation
+            // halves the budget and retries, so a low-memory device gets a
+            // smaller complete image rather than "could not be rendered".
+            var budget = pixelBudget ?: exportPixelBudget()
+            var scale = 1f
+            var allocated: Bitmap? = null
+            // The retry floor is separate from the heap budget's floor: the
+            // preview's 6 MP budget (and a small heap clamped to 4 MP) used to
+            // drop below MIN_EXPORT_PIXELS on the first failure and exit without
+            // ever trying a smaller bitmap.
+            while (allocated == null && budget >= MIN_RETRY_PIXELS) {
+                scale = exportScale(
+                    width = layout.width,
+                    height = layout.height,
+                    targetWidth = targetWidth,
+                    maxPixels = budget
                 )
+                allocated = allocateBitmap(layout.width * scale, layout.height * scale)
+                if (allocated == null) budget /= 2.0
             }
-        )
-        onProgress(1f)
-        bitmap
-    } catch (failure: Throwable) {
-        bitmap.recycle()
-        throw failure
+            val bitmap = allocated ?: return@withContext null
+            output = bitmap
+
+            // Every path out of the drawing block has to free the output. This
+            // used to return on success and let the caller's catch turn a failure
+            // into a null *without* recycling, leaving the largest allocation in
+            // the app to the collector while the sheet was still open.
+            try {
+                val canvas = Canvas(bitmap)
+                canvas.drawColor(plan.palette.background.toInt())
+                canvas.scale(scale, scale)
+
+                drawHeading(canvas, layout.title, layout.subtitle, layout.width, titleOptions, plan.palette)
+                drawRows(canvas, layout, plan.tiers, plan.showRowCounts)
+                drawItems(
+                    context = context,
+                    canvas = canvas,
+                    layout = layout.items,
+                    candidates = candidates,
+                    scale = scale,
+                    showUnderCover = plan.showUnderCover,
+                    showOnCover = plan.showOnCover,
+                    titleLength = plan.titleLength,
+                    captionBandHeight = plan.captionBandHeight,
+                    showScores = plan.showScores,
+                    posterFit = plan.posterFit,
+                    captionAlign = plan.captionAlign,
+                    tileCorners = plan.tileCorners,
+                    palette = plan.palette,
+                    onProgress = { fraction ->
+                        onProgress(
+                            EXPORT_PROGRESS_LAYOUT + fraction * (1f - EXPORT_PROGRESS_LAYOUT)
+                        )
+                    }
+                )
+                onProgress(1f)
+                bitmap
+            } catch (failure: Throwable) {
+                if (!bitmap.isRecycled) bitmap.recycle()
+                output = null
+                throw failure
+            }
+        }
+    } catch (cancellation: CancellationException) {
+        output?.let { if (!it.isRecycled) it.recycle() }
+        output = null
+        throw cancellation
     }
 }
 
@@ -283,7 +293,7 @@ internal fun planTierExport(
     if (assignment.isEmpty || tiers.isEmpty()) return null
 
     val drawableIds = candidates.mapTo(HashSet()) { it.mediaId }
-    val drawableAssignment = assignment.onlyFor(drawableIds)
+    val drawableAssignment = assignment.withoutOrphans(tiers).onlyFor(drawableIds)
     if (drawableAssignment.isEmpty) return null
 
     val showUnderCover = display.showTitles &&
@@ -405,6 +415,9 @@ private fun allocateBitmap(width: Float, height: Float): Bitmap? {
 /** Four bytes an output pixel, with room for a poster batch and the encoder. */
 private const val MIN_EXPORT_PIXELS = 4_000_000.0
 
+/** The smallest pixel budget an allocation retry will step down to. */
+private const val MIN_RETRY_PIXELS = 250_000.0
+
 /** 32 MP: a 4K-width board up to about 8000 units tall. */
 private const val MAX_EXPORT_PIXELS = 33_554_432.0
 
@@ -498,7 +511,8 @@ private suspend fun drawItems(
             context = context,
             items = batch,
             candidateById = candidateById,
-            scale = scale
+            scale = scale,
+            crop = posterFit != TierPosterFit.FIT
         )
         // `finally`: a draw that throws - a recycled bitmap, an OOM on the
         // canvas - used to skip the recycle below and leave the whole batch
@@ -669,7 +683,16 @@ private fun drawTileCaption(
         val baseline = bandCenter - (captionPaint.ascent() + captionPaint.descent()) / 2f
         canvas.drawText(caption, captionX, baseline, captionPaint)
     } else if (showOnCover) {
-        drawOnCoverCaption(canvas, box, path, captionText, captionX, captionPaint, scrimPaint)
+        // The on-cover caption sits on a black scrim whatever paper theme is
+        // chosen, so it is white like the board and the SVG writer; the palette
+        // caption ink is for the band under the cover and is dark on light papers.
+        val previousColor = captionPaint.color
+        captionPaint.color = EXPORT_LABEL
+        try {
+            drawOnCoverCaption(canvas, box, path, captionText, captionX, captionPaint, scrimPaint)
+        } finally {
+            captionPaint.color = previousColor
+        }
     }
 }
 
@@ -791,86 +814,5 @@ private fun centerCropMatrix(bitmap: Bitmap, destination: RectF): Matrix {
             destination.left - (bitmapWidth * scale - destination.width()) / 2f,
             destination.top - (bitmapHeight * scale - destination.height()) / 2f
         )
-    }
-}
-
-/**
- * Fetches one batch of posters and returns only the ones that decoded.
- *
- * A missing poster is a tile with its fill colour and a readable caption, which is
- * what the SVG exporter does too. The batch cap is what keeps a 300-title board
- * from opening 300 connections against a CDN at once, and the catch is per
- * poster: one 404 must not fail the whole image.
- */
-private suspend fun loadPosterBatch(
-    context: Context,
-    items: List<TierItemBox>,
-    candidateById: Map<Int, TierCandidate>,
-    scale: Float
-): Map<Int, Bitmap> = coroutineScope {
-    val requests = items.mapNotNull { box ->
-        val url = candidateById[box.mediaId]?.coverUrl ?: return@mapNotNull null
-        Triple(
-            box.mediaId,
-            url,
-            (box.width * scale).roundToInt().coerceAtLeast(1) to
-                (box.posterHeight * scale).roundToInt().coerceAtLeast(1)
-        )
-    }
-    val loaded = requests.map { (mediaId, url, size) ->
-        async(Dispatchers.IO) {
-            mediaId to loadExportPoster(context, url, size.first, size.second)
-        }
-    }.awaitAll()
-    loaded.mapNotNull { (mediaId, bitmap) ->
-        if (bitmap == null) null else mediaId to bitmap
-    }.toMap()
-}
-
-/**
- * One poster at its drawn size.
- *
- * `memoryCachePolicy(DISABLED)` is what makes the batch's `recycle()` safe. Every
- * cover in a board appears once, so the memory cache would never serve a hit
- * during an export; it would only keep a second copy of each bitmap alive after
- * the batch had been drawn. With the cache off, the result belongs to this
- * request alone and can be freed as soon as the pixels are on the canvas.
- */
-internal suspend fun loadExportPoster(
-    context: Context,
-    url: String,
-    widthPx: Int,
-    heightPx: Int
-): Bitmap? = try {
-    val request = ImageRequest.Builder(context)
-        .data(url)
-        .size(widthPx, heightPx)
-        .allowHardware(false)
-        .memoryCachePolicy(CachePolicy.DISABLED)
-        .build()
-    when (val result = context.imageLoader.execute(request)) {
-        is SuccessResult -> result.drawable.toExportBitmap()
-        else -> null
-    }
-} catch (cancellation: CancellationException) {
-    throw cancellation
-} catch (_: Exception) {
-    null
-}
-
-internal fun Drawable.toExportBitmap(): Bitmap? {
-    val source = if (this is BitmapDrawable) {
-        bitmap
-    } else {
-        try {
-            toBitmap()
-        } catch (_: Exception) {
-            null
-        }
-    } ?: return null
-    return if (source.config == Bitmap.Config.HARDWARE) {
-        source.copy(Bitmap.Config.ARGB_8888, false)
-    } else {
-        source
     }
 }

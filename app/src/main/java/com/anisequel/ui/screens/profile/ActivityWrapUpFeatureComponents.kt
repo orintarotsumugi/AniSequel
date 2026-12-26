@@ -1,6 +1,8 @@
 package com.anisequel.ui.screens.profile
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +22,19 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,7 +44,9 @@ import com.anisequel.domain.usecase.WrapUpLibraryHighlights
 import com.anisequel.domain.usecase.WrapUpMediaBalance
 import com.anisequel.domain.usecase.WrapUpMilestone
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import kotlin.math.min
 
 /** The persona card: one readable character derived from genres and habits. */
 @Composable
@@ -48,7 +61,7 @@ internal fun WrapUpArchetypeCard(
             .widthIn(max = ProfileMaxContentWidth)
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = ExpressiveShapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
@@ -122,14 +135,14 @@ internal fun WrapUpArchetypeCard(
                     Row(
                         modifier = Modifier
                             .clip(ExpressiveShapes.pill)
-                            .background(chartSlotColor(0).copy(alpha = 0.16f))
+                            .background(secondary.copy(alpha = 0.16f))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = AppVectorIcons.StatGenre,
                             contentDescription = null,
-                            tint = chartSlotColor(0),
+                            tint = secondary,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -137,7 +150,7 @@ internal fun WrapUpArchetypeCard(
                             text = "Top genre · ${archetype.genre}",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = chartSlotColor(0)
+                            color = secondary
                         )
                     }
                 }
@@ -215,7 +228,6 @@ internal fun WrapUpFormatsCard(
     val formats = library.topFormats
     if (formats.isEmpty()) return
     val max = formats.maxOf { it.count }.coerceAtLeast(1)
-    val accent = chartSlotColor(accentSlot)
     WrapUpCard(
         title = title,
         icon = AppVectorIcons.StatStatus,
@@ -224,12 +236,12 @@ internal fun WrapUpFormatsCard(
         trailing = "Lifetime"
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            formats.take(5).forEach { row ->
+            formats.take(5).forEachIndexed { index, row ->
                 WrapUpBreakdownRow(
                     label = row.name,
                     value = row.count.toString(),
                     fraction = row.count.toFloat() / max,
-                    accent = accent
+                    accent = chartSlotColor(index)
                 )
             }
         }
@@ -341,6 +353,68 @@ internal fun mediaBalanceSplitWeights(balance: WrapUpMediaBalance): Pair<Float, 
 
 private const val MIN_MEDIA_SPLIT_WEIGHT = 0.04f
 
+/**
+ * The anime/manga split bar, animated in the draw phase.
+ *
+ * The old bar swapped two weighted Row children, so every frame of the spring
+ * re-measured the row. A Canvas keeps the proportions in one draw call and
+ * animates the split from the left edge so switching periods reads as the
+ * balance shifting rather than two bars jumping to new widths.
+ */
+@Composable
+private fun MediaBalanceSplitBar(
+    animeWeight: Float,
+    mangaWeight: Float,
+    animeColor: Color,
+    mangaColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { revealed = true }
+    val progress = animateFloatAsState(
+        targetValue = if (revealed) animeWeight.coerceIn(0f, 1f) else 0f,
+        animationSpec = ExpressiveMotion.DefaultSpatial,
+        label = "wrapup_media_balance_split"
+    )
+    Canvas(modifier = modifier) {
+        val height = size.height
+        val trackRadius = CornerRadius(height / 2f, height / 2f)
+        drawRoundRect(color = trackColor, cornerRadius = trackRadius)
+        val showAnime = animeWeight > 0f
+        val showManga = mangaWeight > 0f
+        if (!showAnime && !showManga) return@Canvas
+        val gap = if (showAnime && showManga) 2.dp.toPx() else 0f
+        val usable = (size.width - gap).coerceAtLeast(0f)
+        val animated = progress.value.coerceIn(0f, 1f)
+        val animeShare = if (showAnime) animated else 0f
+        val mangaShare = when {
+            !showManga -> 0f
+            !showAnime -> 1f
+            else -> (1f - animated).coerceIn(0f, 1f)
+        }
+        val animeWidth = usable * animeShare
+        val mangaWidth = usable * mangaShare
+        if (animeWidth > 0f) {
+            val radius = min(height, animeWidth) / 2f
+            drawRoundRect(
+                color = animeColor,
+                size = Size(animeWidth, height),
+                cornerRadius = CornerRadius(radius, radius)
+            )
+        }
+        if (mangaWidth > 0f) {
+            val radius = min(height, mangaWidth) / 2f
+            drawRoundRect(
+                color = mangaColor,
+                topLeft = Offset(animeWidth + gap, 0f),
+                size = Size(mangaWidth, height),
+                cornerRadius = CornerRadius(radius, radius)
+            )
+        }
+    }
+}
+
 /** Anime versus manga balance, with episodes and chapters side by side. */
 @Composable
 internal fun WrapUpMediaBalanceCard(
@@ -382,33 +456,15 @@ internal fun WrapUpMediaBalanceCard(
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
+                MediaBalanceSplitBar(
+                    animeWeight = animeWeight,
+                    mangaWeight = mangaWeight,
+                    animeColor = animeAccent,
+                    mangaColor = mangaAccent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(14.dp)
-                        .clip(ExpressiveShapes.pill)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    if (animeWeight > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .weight(animeWeight)
-                                .height(14.dp)
-                                .clip(ExpressiveShapes.pill)
-                                .background(animeAccent)
-                        )
-                    }
-                    if (mangaWeight > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .weight(mangaWeight)
-                                .height(14.dp)
-                                .clip(ExpressiveShapes.pill)
-                                .background(mangaAccent)
-                        )
-                    }
-                }
+                )
                 Spacer(modifier = Modifier.height(12.dp))
             }
             Row(
@@ -441,7 +497,7 @@ private fun BalanceStat(
 ) {
     Column(
         modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
+            .clip(ExpressiveShapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
@@ -522,7 +578,7 @@ private fun SpotlightTile(
 ) {
     Column(
         modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
+            .clip(ExpressiveShapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(10.dp)
     ) {

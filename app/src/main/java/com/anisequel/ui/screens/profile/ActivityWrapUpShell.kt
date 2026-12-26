@@ -21,6 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -37,11 +39,12 @@ import com.anisequel.ui.components.expressive.expressiveShape
  * wide row or a full-width card - see [ExpressiveShapes].
  */
 @Composable
-internal fun wrapUpIconShape(slot: Int): Shape = when (((slot % 4) + 4) % 4) {
+internal fun wrapUpIconShape(slot: Int): Shape = when (((slot % 5) + 5) % 5) {
     0 -> expressiveShape(ExpressiveShapes.cookie)
     1 -> expressiveShape(ExpressiveShapes.burst)
     2 -> expressiveShape(ExpressiveShapes.diamond)
-    else -> expressiveShape(ExpressiveShapes.flower)
+    3 -> expressiveShape(ExpressiveShapes.flower)
+    else -> expressiveShape(ExpressiveShapes.gem)
 }
 
 /** The Wrap-Up section card shell: expressive icon tile, title and trailing pill. */
@@ -60,14 +63,22 @@ internal fun WrapUpCard(
             .widthIn(max = ProfileMaxContentWidth)
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.large,
+        shape = ExpressiveShapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.26f))
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(accent.copy(alpha = 0.10f), Color.Transparent)
+                    )
+                )
+                .padding(18.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier

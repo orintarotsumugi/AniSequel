@@ -394,7 +394,13 @@ private fun unescape(value: String): String {
         val ch = value[index]
         if (ch == '\\' && index + 1 < value.length) {
             index++
-            out.append(if (value[index] == 'n') '\n' else value[index])
+            when (value[index]) {
+                'n' -> out.append('\n')
+                '\\', ',', '|', ';' -> out.append(value[index])
+                // Not one of the characters [escape] writes: keep both so a raw
+                // label's `\d` is not silently turned into `d`.
+                else -> out.append('\\').append(value[index])
+            }
         } else {
             // A trailing lone backslash, or a character with nothing to escape.
             out.append(ch)
