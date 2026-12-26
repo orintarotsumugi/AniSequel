@@ -1,5 +1,6 @@
 package com.anisequel.ui.screens.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +31,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.BorderStroke
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.theme.AniSequelTheme
@@ -102,13 +102,20 @@ private fun SettingsV2IndexChip(
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val scheme = MaterialTheme.colorScheme
+    // `full` rather than the legacy `pill` alias: Material 3 Expressive renamed
+    // the capsule to full, and this is a new control. The border is the control
+    // boundary tone (as on the shared choice chip); cards use `divider` because
+    // their edge is a quiet surface boundary rather than an actionable outline.
     Row(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .bouncyPress(pressedScale = 0.95f, interactionSource = interactionSource)
-            .clip(ExpressiveShapes.pill)
+            .clip(ExpressiveShapes.full)
             .background(scheme.surfaceContainerHigh)
-            .border(BorderStroke(1.dp, AniSequelTheme.emphasis.divider), ExpressiveShapes.pill)
+            .border(
+                BorderStroke(1.dp, AniSequelTheme.emphasis.boundary),
+                ExpressiveShapes.full
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

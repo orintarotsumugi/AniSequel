@@ -339,12 +339,18 @@ fun SettingsScreen(
     }
     val settingsV2 by interfacePreferences.settingsV2.collectAsStateWithLifecycle(initialValue = false)
     val scope = rememberCoroutineScope()
-    val v2RowValues = rememberSettingsV2RowValues(
-        themePreferences = themePreferences,
-        interfacePreferences = interfacePreferences,
-        quickAddPreferences = quickAddPreferences,
-        jokePreferences = jokePreferences
-    )
+    // Classic Settings never reads the v2 row-value map, so do not collect its
+    // extra preference flows until the new layout is actually on screen.
+    val v2RowValues = if (settingsV2) {
+        rememberSettingsV2RowValues(
+            themePreferences = themePreferences,
+            interfacePreferences = interfacePreferences,
+            quickAddPreferences = quickAddPreferences,
+            jokePreferences = jokePreferences
+        )
+    } else {
+        emptyMap()
+    }
     val toggleSettingsLayout: () -> Unit = {
         scope.launch { interfacePreferences.setSettingsV2(!settingsV2) }
     }

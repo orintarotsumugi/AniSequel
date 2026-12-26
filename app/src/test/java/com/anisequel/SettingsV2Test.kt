@@ -149,6 +149,45 @@ class SettingsV2Test {
     }
 
     @Test
+    fun `v2 controls use expressive shape and motion tokens`() {
+        val hub = source(settings + "SettingsV2Hub.kt")
+        val studio = source(settings + "SettingsV2Studio.kt")
+        listOf(
+            "SettingsV2Hub.kt" to hub,
+            "SettingsV2Studio.kt" to studio
+        ).forEach { (name, code) ->
+            assertFalse(
+                "$name introduces a raw corner radius instead of a shape token",
+                code.contains("RoundedCornerShape(")
+            )
+            assertFalse(
+                "$name introduces an inline spring instead of an ExpressiveMotion token",
+                code.contains("spring(")
+            )
+            assertTrue(
+                "$name does not use bouncyPress for press feedback",
+                code.contains("bouncyPress(")
+            )
+        }
+        assertTrue(
+            "the v2 tile no longer uses the shared extraLarge card shape",
+            hub.contains("ExpressiveShapes.extraLarge")
+        )
+        assertTrue(
+            "the v2 tile no longer uses the shared tile silhouette",
+            hub.contains("settingsTileShape(")
+        )
+        assertTrue(
+            "the v2 jump chip no longer uses the Material 3 Expressive full capsule",
+            studio.contains("ExpressiveShapes.full")
+        )
+        assertFalse(
+            "the v2 jump chip regressed to the legacy pill alias",
+            studio.contains("ExpressiveShapes.pill")
+        )
+    }
+
+    @Test
     fun `studio catalog titles match the cards on their pages`() {
         val catalog = source(settings + "SettingsV2Catalog.kt")
         listOf(
