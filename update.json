@@ -1,7 +1,7 @@
 {
-  "version": "3.5.3",
-  "version_code": 787,
-  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.5.3",
-  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.5.3/anisequel-universal.apk",
-  "notes": "- New Settings layout is available behind a top toggle: Settings now opens with a button that switches between the classic hub and a new layout: the new hub groups destinations into a two-column tile grid, and single-scroll pages gain a pinned section index that jumps to each card. The classic layout remains the default and every setting, action and stored preference behaves the same in both.\n- Settings rows show current values in the new layout: In the new layout, shelf rows inside Appearance, Interface, Type & display, Jokes and Library show their current value at rest, read from the same preferences the pages write through.\n- Updates open the installer when the download finishes: When an update download completes and AniSequel may install apps, the system installer opens automatically instead of showing a second Install button. If the install permission is still missing, granting it and returning finishes the hand-off the same way, and a failed required update now shows the actual download or verification reason."
+  "version": "3.5.4",
+  "version_code": 788,
+  "release_url": "https://github.com/orintarotsumugi/AniSequel/releases/tag/v3.5.4",
+  "download_url": "https://github.com/orintarotsumugi/AniSequel/releases/download/v3.5.4/anisequel-universal.apk",
+  "notes": "- Settings hub returns to the grouped-card design: The main Settings screen now keeps the classic grouped-card look in both layouts: the account card at the top, section labels, and one rounded card per section with icon rows, subtitles, current values and chevrons. The new layout keeps its pinned section index on single-scroll pages and extra row values below a page, but the hub no longer uses the two-column tile grid.\n- Settings hub uses one shared implementation: The classic and new Settings layouts now draw from one hub built from the same destination catalog, so labels, order, summaries and search stay together and cannot drift between layouts.\n- Try new Settings button is removed: Settings no longer shows the layout toggle above the search field. The main Settings view uses the grouped-card hub design without a button to switch away from it."
 }

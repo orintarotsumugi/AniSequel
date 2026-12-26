@@ -6833,8 +6833,26 @@ signature, with "check your connection". `UpdateDownloadStateTest` pins the
 automatic launch count, the missing-permission round trip, the failed-launch
 state, and the preserved required-failure reason.
 
+## 3.5.4: Settings hub keeps the old grouped-card design
+
+The two-column tile grid was the only place the new Settings layout changed the
+hub itself, and it broke the shelf's visual grouping: separate tiles carried no
+shared surface, so the section label stopped being structural. `SettingsHubRoot`
+replaces both `SettingsRoot` (classic, deleted from `SettingsScreen.kt`) and
+`SettingsV2Root` (the grid in the old `SettingsV2Hub.kt`). It renders the old
+grouped-card design for both layouts: the account card, then per-section labels
+and `SettingsHubGroup` surfaces with the existing icon tiles, titles, subtitles,
+current summaries, chevrons and dividers. The destination order and labels come
+from `SettingsV2Catalog.hubGroups`, so the classic and new layouts cannot drift
+to different orderings. The top `Try new Settings` toggle is removed from the
+hub. The stored `settings_v2` preference remains for compatibility with installs
+that enabled the page-level additions (the pinned section index on flat pages
+and row values below a page) in 3.5.3, but no hub button writes it any more.
+Search, scroll, the connection chip, page callbacks and test tags are unchanged
+from classic.
+
 ### Version
 
-3.5.3, code 787, one past 3.5.2/786 in all three places, with its changelog
+3.5.4, code 788, one past 3.5.3/787 in all three places, with its changelog
 block at the head of `assets/changelog.json` and `update.json` regenerated from
 it.

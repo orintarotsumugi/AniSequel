@@ -5,11 +5,12 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
 
 /**
- * Whether Settings is drawing the new layout instead of the classic one.
+ * Whether Settings is in the new layout instead of the classic one.
  *
- * The two layouts are deliberately separate roots: classic stays byte-for-byte
- * where the existing tests and screenshots expect it, and every v2-only behaviour
- * reads this local instead of forking a page. Off by default.
+ * The hub itself is shared and always uses the grouped-card design. This local
+ * gates only the new layout's page-level additions - the pinned section index on
+ * flat pages and the row values one level down - so a page does not need to fork
+ * its body. Off by default.
  */
 internal val LocalSettingsV2 = compositionLocalOf { false }
 

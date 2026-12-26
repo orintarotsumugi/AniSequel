@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.5.4",
+      "entries": [
+        {
+          "title": "Settings hub returns to the grouped-card design",
+          "detail": "The main Settings screen now keeps the classic grouped-card look in both layouts: the account card at the top, section labels, and one rounded card per section with icon rows, subtitles, current values and chevrons. The new layout keeps its pinned section index on single-scroll pages and extra row values below a page, but the hub no longer uses the two-column tile grid."
+        },
+        {
+          "title": "Settings hub uses one shared implementation",
+          "detail": "The classic and new Settings layouts now draw from one hub built from the same destination catalog, so labels, order, summaries and search stay together and cannot drift between layouts."
+        },
+        {
+          "title": "Try new Settings button is removed",
+          "detail": "Settings no longer shows the layout toggle above the search field. The main Settings view uses the grouped-card hub design without a button to switch away from it."
+        }
+      ]
+    },
+    {
       "version": "3.5.3",
       "entries": [
         {
