@@ -315,8 +315,13 @@ class SnapshotStore(
     private suspend fun persist(kind: String, protectedKeys: Set<String> = emptySet()) {
         val stored = kinds[kind] ?: return
         evictToFit(stored, protectedKeys)
-        val text = runCatching { fileAdapter.toJson(SnapshotFile(SCHEMA, formatTag, stored)) }
-            .getOrNull() ?: return
+        // Both halves of the write run on the IO dispatcher. Serialising the
+        // whole file used to happen on the caller's thread before this switch,
+        // which put a multi-megabyte encode on the main thread during a refresh
+        // - exactly the jank the read path had already moved off it for. The
+        // mutex is held across the switch, so `stored` cannot be mutated while
+        // the IO thread encodes it.
+        //
         // Best-effort: the disk tier is an optimisation over the in-memory
         // caches, and a full disk (or a revoked app directory) must not turn a
         // successful AniList response into a failed screen. This used to throw
@@ -324,6 +329,9 @@ class SnapshotStore(
         // loaded list look unloaded even though the answer was already in
         // memory. The in-memory entry stays either way.
         val wrote = withContext(Dispatchers.IO) {
+            val text = runCatching {
+                fileAdapter.toJson(SnapshotFile(SCHEMA, formatTag, stored))
+            }.getOrNull() ?: return@withContext false
             runCatching {
                 directory.mkdirs()
                 val file = fileFor(kind)
