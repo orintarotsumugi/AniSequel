@@ -490,7 +490,8 @@ class WrapUpMangaTest {
         assertTrue(renderer.contains("if (options.showSpotlights && card.spotlights.isNotEmpty())"))
         assertTrue(renderer.contains("options.showTitles &&"))
         assertTrue(renderer.contains("if (options.showBreakdowns && hasBreakdowns)"))
-        assertTrue(renderer.contains("if (!options.showHighlights) return emptyList()"))
+        val layout = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportLayout.kt")
+        assertTrue(layout.contains("if (!options.showHighlights) return emptyList()"))
     }
 
     @Test
@@ -654,9 +655,10 @@ class WrapUpMangaTest {
         val renderer = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportRenderer.kt")
         assertTrue(renderer.contains("internal fun wrapUpExportHeight("))
         assertTrue(renderer.contains("WRAP_UP_STANDARD_CORNER"))
-        assertTrue(renderer.contains("WrapUpExportFormat.STANDARD"))
-        assertTrue(renderer.contains("options.caption"))
         assertTrue(renderer.contains("drawShareBackground("))
+        val layout = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportLayout.kt")
+        assertTrue(layout.contains("WrapUpExportFormat.STANDARD"))
+        assertTrue(layout.contains("options.caption"))
 
         val backdrop = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportBackdrop.kt")
         assertTrue(backdrop.contains("WrapUpExportBackground.CLEAR"))
