@@ -317,6 +317,7 @@ class CommentThreadStore(
         }
 
         val activityId = current.activityId
+        window.noteLocalMutation()
         _state.value = current.copy(isPosting = true, postError = null)
 
         scope.launch {
@@ -342,6 +343,7 @@ class CommentThreadStore(
                         SystemNotices.report(SystemNotices.Notice.CommentPosted)
                         return@fold
                     }
+                    window.noteLocalMutation()
                     _state.value = latest.copy(
                         isPosting = false,
                         postError = null,
@@ -428,6 +430,7 @@ class CommentThreadStore(
                 return
             }
             val row = live.replies[at]
+            window.noteLocalMutation()
             _state.value = live.copy(
                 replies = live.replies.toMutableList().also {
                     it[at] = row.copy(isLiked = liked, likeCount = likeCount)
@@ -545,6 +548,7 @@ class CommentThreadStore(
                     val latest = _state.value?.takeIf { it.activityId == current.activityId }
                         ?: return@fold
                     if (latest.action?.replyId != reply.id) return@fold
+                    window.noteLocalMutation()
                     _state.value = latest.copy(
                         replies = latest.replies.map { if (it.id == reply.id) updated else it },
                         action = null
@@ -599,6 +603,7 @@ class CommentThreadStore(
                         return@fold
                     }
                     if (latest.action?.replyId != reply.id) return@fold
+                    window.noteLocalMutation()
                     _state.value = latest.copy(
                         replies = latest.replies.filterNot { it.id == reply.id },
                         replyCount = (latest.replyCount - 1).coerceAtLeast(0),

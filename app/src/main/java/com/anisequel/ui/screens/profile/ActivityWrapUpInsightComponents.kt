@@ -1,11 +1,11 @@
 package com.anisequel.ui.screens.profile
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,9 +13,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,7 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.anisequel.domain.usecase.WrapUpLifetimeStats
 import com.anisequel.domain.usecase.WrapUpLibraryHighlights
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.ExpressiveMotion
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -34,6 +42,49 @@ import kotlin.math.roundToInt
  * question is "which one leads and by how much", and three cards share the
  * same row geometry so they read as one family instead of three experiments.
  */
+
+/**
+ * A horizontal pill bar that animates its fill in the draw phase.
+ *
+ * The old bars in this family either animated `fillMaxWidth` (which re-ran
+ * layout every animation frame) or did not animate at all. Reading the spring
+ * inside [Canvas] keeps the animation on the draw phase, and the reveal starts
+ * from zero so scrolling a card into view feels alive instead of stamped in.
+ */
+@Composable
+internal fun WrapUpAnimatedBar(
+    fraction: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    animationSpec: FiniteAnimationSpec<Float> = ExpressiveMotion.DefaultSpatial,
+    label: String = "wrapup_bar"
+) {
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { revealed = true }
+    val progress = animateFloatAsState(
+        targetValue = if (revealed) fraction.coerceIn(0f, 1f) else 0f,
+        animationSpec = animationSpec,
+        label = label
+    )
+    Canvas(modifier = modifier) {
+        val height = size.height
+        val capsule = CornerRadius(height / 2f, height / 2f)
+        drawRoundRect(color = trackColor, cornerRadius = capsule)
+        if (fraction <= 0f) return@Canvas
+        val value = progress.value.coerceIn(0f, 1f)
+        if (value <= 0f) return@Canvas
+        val barWidth = size.width * value.coerceAtLeast(0.04f).coerceAtMost(1f)
+        val radius = min(height, barWidth) / 2f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset.Zero,
+            size = Size(barWidth, height),
+            cornerRadius = CornerRadius(radius, radius)
+        )
+    }
+}
+
 @Composable
 internal fun WrapUpBreakdownRow(
     label: String,
@@ -56,23 +107,14 @@ internal fun WrapUpBreakdownRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Box(
+        WrapUpAnimatedBar(
+            fraction = fraction,
+            color = accent,
             modifier = Modifier
                 .weight(1f)
-                .height(10.dp)
-                .clip(ExpressiveShapes.pill)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-        ) {
-            if (fraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(fraction.coerceIn(0.04f, 1f))
-                        .clip(ExpressiveShapes.pill)
-                        .background(accent)
-                )
-            }
-        }
+                .height(10.dp),
+            label = "wrapup_breakdown_${label}"
+        )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = value,
@@ -94,7 +136,6 @@ internal fun WrapUpGenresCard(
     val genres = lifetime.topGenres
     if (genres.isEmpty()) return
     val max = genres.maxOf { it.count }.coerceAtLeast(1)
-    val accent = chartSlotColor(1)
     WrapUpCard(
         title = "Top genres",
         icon = AppVectorIcons.StatGenre,
@@ -103,12 +144,12 @@ internal fun WrapUpGenresCard(
         trailing = "Lifetime"
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            genres.forEach { genre ->
+            genres.forEachIndexed { index, genre ->
                 WrapUpBreakdownRow(
                     label = genre.name,
                     value = genre.count.toString(),
                     fraction = genre.count.toFloat() / max,
-                    accent = accent
+                    accent = chartSlotColor(index)
                 )
             }
         }
@@ -124,7 +165,6 @@ internal fun WrapUpStatusCard(
     val statuses = lifetime.listStatuses
     if (statuses.isEmpty()) return
     val total = statuses.sumOf { it.count }.coerceAtLeast(1)
-    val accent = chartSlotColor(2)
     val trailing = lifetime.completionRate?.let { rate ->
         val percent = (rate * 100f).coerceIn(0f, 100f).roundToInt()
         "$percent% completed"
@@ -137,12 +177,12 @@ internal fun WrapUpStatusCard(
         trailing = trailing
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            statuses.forEach { row ->
+            statuses.forEachIndexed { index, row ->
                 WrapUpBreakdownRow(
                     label = row.name,
                     value = row.count.toString(),
                     fraction = row.count.toFloat() / total,
-                    accent = accent
+                    accent = chartSlotColor(index)
                 )
             }
         }
@@ -160,7 +200,6 @@ internal fun WrapUpScoreDistributionCard(
     val bands = library.scoreBands
     if (bands.isEmpty()) return
     val max = bands.maxOf { it.count }.coerceAtLeast(1)
-    val accent = chartSlotColor(accentSlot)
     WrapUpCard(
         title = title,
         icon = AppVectorIcons.StatScore,
@@ -169,12 +208,12 @@ internal fun WrapUpScoreDistributionCard(
         trailing = "${library.scoredCount} scored"
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            bands.forEach { band ->
+            bands.forEachIndexed { index, band ->
                 WrapUpBreakdownRow(
                     label = band.name,
                     value = band.count.toString(),
                     fraction = band.count.toFloat() / max,
-                    accent = accent
+                    accent = chartSlotColor(index)
                 )
             }
         }

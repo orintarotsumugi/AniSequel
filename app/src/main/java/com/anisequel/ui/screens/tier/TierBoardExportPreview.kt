@@ -1,5 +1,7 @@
 package com.anisequel.ui.screens.tier
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -16,15 +18,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +52,8 @@ import com.anisequel.domain.tier.tierLabelInk
 import com.anisequel.domain.tier.tierTileCornerRadius
 import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 /**
  * The export sheet's preview: the board the exporters will draw, at miniature
@@ -55,21 +67,24 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
  * heading at Large ran past the margin, or how many posters a tier actually
  * held, because none of the board was in it. This draws the plan itself: the
  * real rows at their real positions, each row's label and count in the ink
- * [tierLabelInk] picks for it, and the reader's own covers (capped per row,
- * with an overflow tile for the rest) in the tiles the layout reserved. What
- * is sampled here is what is rendered - the geometry, the dressed tiers, the
- * resolved palette and the heading options all arrive through the one plan
- * both exporters share.
+ * [tierLabelInk] picks for it, and the reader's own covers in the tiles the
+ * layout reserved. What is sampled here is what is rendered - the geometry,
+ * the dressed tiers, the resolved palette and the heading options all arrive
+ * through the one plan both exporters share.
  *
- * Two deliberate omissions, both invisible at this size rather than lied
- * about: score badges (10pt on a 72-unit tile is a few units here) and the
- * on-cover scrim's exact gradient stop. A tall board scales to the preview's
- * height cap with its proportions intact instead of scrolling the sheet for
- * a thousand units - the export is still the full board.
+ * This is the fallback drawing when the real bitmap preview cannot be
+ * rendered. Primary previews use `rememberTierExportPreview`, which runs the
+ * same renderer the export uses off the main thread.
  */
 
-/** How far above the layout size a preview tile is decoded - it is drawn once. */
-private const val PREVIEW_TILES_PER_ROW = 5
+/** The preview render width: enough cover detail without a 4K allocation. */
+private const val TIER_EXPORT_PREVIEW_WIDTH = 720
+
+/** The preview render pixel cap (~6 MP), well below the full export budget. */
+private const val TIER_EXPORT_PREVIEW_MAX_PIXELS = 6_000_000.0
+
+/** Wait for rapid option changes to settle before rendering a preview. */
+private const val TIER_EXPORT_PREVIEW_DEBOUNCE_MS = 180L
 
 /** The gutter the plan lays rows out with (`planTierExport`'s labelGutter). */
 private const val PREVIEW_LABEL_GUTTER = 84f
@@ -80,6 +95,145 @@ private val PREVIEW_MAX_HEIGHT = 340.dp
 /** The taller cap used when the reader taps to enlarge the preview. */
 internal val TIER_EXPORT_PREVIEW_HEIGHT_COLLAPSED = PREVIEW_MAX_HEIGHT
 internal val TIER_EXPORT_PREVIEW_HEIGHT_EXPANDED = 640.dp
+
+/** What the bitmap preview is currently able to show. */
+internal sealed interface TierExportPreviewState {
+    data object Loading : TierExportPreviewState
+    data class Ready(val bitmap: Bitmap) : TierExportPreviewState
+    data object Failed : TierExportPreviewState
+}
+
+/**
+ * Owns the preview bitmap independently of the export session.
+ *
+ * The preview is a multi-megabyte bitmap, so it must be recycled exactly once
+ * when the sheet leaves composition or after its replacement has been drawn.
+ * The holder keeps the previous bitmap alive while a re-render runs, so changing
+ * a style never flashes a spinner over a board that is already visible.
+ */
+private class TierExportPreviewHolder {
+    var bitmap: Bitmap? = null
+    var disposed: Boolean = false
+    private val retired = mutableListOf<Bitmap>()
+
+    /** Marks [previous] for recycling after the next frame has drawn its replacement. */
+    fun retire(previous: Bitmap?) {
+        if (previous != null && previous !== bitmap && !previous.isRecycled) {
+            retired += previous
+        }
+    }
+
+    fun recycleRetired() {
+        retired.forEach { if (!it.isRecycled) it.recycle() }
+        retired.clear()
+    }
+
+    fun release() {
+        disposed = true
+        bitmap?.let { if (!it.isRecycled) it.recycle() }
+        bitmap = null
+        recycleRetired()
+    }
+}
+
+/**
+ * Renders the export plan off the main thread for the live preview.
+ *
+ * The request is the render's own inputs, so the preview is the file minus the
+ * full-resolution allocation. Re-renders are debounced because every heading,
+ * colour or name change produces a new request; the previous bitmap stays on
+ * screen until the next one lands.
+ */
+@Composable
+internal fun rememberTierExportPreview(request: TierExportRequest): TierExportPreviewState {
+    val context = LocalContext.current
+    val holder = remember { TierExportPreviewHolder() }
+    DisposableEffect(holder) {
+        onDispose { holder.release() }
+    }
+    var state by remember {
+        val existing = holder.bitmap
+        mutableStateOf(
+            if (existing != null && !existing.isRecycled) {
+                TierExportPreviewState.Ready(existing)
+            } else {
+                TierExportPreviewState.Loading
+            }
+        )
+    }
+    LaunchedEffect(request, holder, context) {
+        if (holder.disposed) return@LaunchedEffect
+        delay(TIER_EXPORT_PREVIEW_DEBOUNCE_MS)
+        if (holder.disposed) return@LaunchedEffect
+        if (holder.bitmap == null) state = TierExportPreviewState.Loading
+        val rendered = try {
+            renderTierListImage(
+                context = context,
+                listName = request.listName,
+                tiers = request.tiers,
+                assignment = request.assignment,
+                candidates = request.candidates,
+                display = request.display,
+                targetWidth = TIER_EXPORT_PREVIEW_WIDTH,
+                titleOptions = request.title,
+                style = request.style,
+                pixelBudget = TIER_EXPORT_PREVIEW_MAX_PIXELS
+            )
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Throwable) {
+            null
+        }
+        when {
+            holder.disposed -> rendered?.let { if (!it.isRecycled) it.recycle() }
+            rendered == null -> {
+                val previous = holder.bitmap
+                holder.bitmap = null
+                state = TierExportPreviewState.Failed
+                holder.retire(previous)
+                withFrameNanos { }
+                holder.recycleRetired()
+            }
+            else -> {
+                val previous = holder.bitmap
+                holder.bitmap = rendered
+                state = TierExportPreviewState.Ready(rendered)
+                holder.retire(previous)
+                withFrameNanos { }
+                holder.recycleRetired()
+            }
+        }
+    }
+    return state
+}
+
+/** Draws the rendered preview bitmap at the sheet's current height cap. */
+@Composable
+internal fun TierExportLivePreview(
+    bitmap: Bitmap,
+    maxHeight: Dp,
+    modifier: Modifier = Modifier
+) {
+    val image = remember(bitmap) { bitmap.asImageBitmap() }
+    val ratio = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1).toFloat()
+    val heightCap = maxHeight
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+        val shownWidth = minOf(maxWidth, heightCap * ratio)
+        val shownHeight = shownWidth / ratio
+        Image(
+            bitmap = image,
+            contentDescription = "Preview of the exported tier list image",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .size(width = shownWidth, height = shownHeight)
+                .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
+                .testTag("tier_export_preview")
+        )
+    }
+}
 
 @Composable
 internal fun TierExportActualPreview(
@@ -202,18 +356,10 @@ internal fun TierExportActualPreview(
                     }
                 }
 
-                rowItems.take(PREVIEW_TILES_PER_ROW).forEach { item ->
+                rowItems.forEach { item ->
                     TierExportPreviewTile(
                         item = item,
                         candidate = candidateById[item.mediaId],
-                        plan = plan,
-                        unit = unit
-                    )
-                }
-                if (rowItems.size > PREVIEW_TILES_PER_ROW) {
-                    TierExportPreviewOverflow(
-                        after = rowItems[PREVIEW_TILES_PER_ROW - 1],
-                        hidden = rowCount.coerceAtLeast(rowItems.size) - PREVIEW_TILES_PER_ROW,
                         plan = plan,
                         unit = unit
                     )
@@ -241,18 +387,12 @@ private fun TierExportPreviewHeading(
     val condensed = Modifier.graphicsLayer { scaleX = if (titleOptions.font == TierExportTitleFont.CONDENSED) 0.82f else 1f }
     Column(
         modifier = Modifier
-            .offset(
-                x = if (titleOptions.align == TierExportTitleAlign.CENTER) 0.dp else (24f * unit).dp,
-                y = (22f * unit).dp
-            )
-            .then(
-                if (titleOptions.align == TierExportTitleAlign.CENTER) {
-                    Modifier.width(totalWidth)
-                } else {
-                    Modifier
-                }
-            )
-            .padding(horizontal = if (titleOptions.align == TierExportTitleAlign.CENTER) (24f * unit).dp else 0.dp),
+            .offset(y = (22f * unit).dp)
+            // Both alignments are bounded by the page and inset by the same
+            // 24-unit margin the exporters use; an unconstrained left column
+            // measured a long title past the board and clipped it hard.
+            .width(totalWidth)
+            .padding(horizontal = (24f * unit).dp),
         horizontalAlignment = if (titleOptions.align == TierExportTitleAlign.CENTER) {
             Alignment.CenterHorizontally
         } else {
@@ -375,39 +515,6 @@ private fun TierExportPreviewTile(
                     .padding(horizontal = (3f * unit).dp)
             )
         }
-    }
-}
-
-/** The tile standing in for the rest of a row the miniature does not draw. */
-@Composable
-private fun TierExportPreviewOverflow(
-    after: TierItemBox,
-    hidden: Int,
-    plan: TierExportPlan,
-    unit: Float
-) {
-    Box(
-        modifier = Modifier
-            .offset(
-                x = ((after.right + 8f) * unit).dp,
-                y = (after.y * unit).dp
-            )
-            .size(
-                width = (after.width * unit).dp,
-                height = (after.posterHeight * unit).dp
-            )
-            .clip(RoundedCornerShape((tierTileCornerRadius(after.width, plan.tileCorners) * unit).dp))
-            .background(tierRowColor(plan.palette.tileFill)),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "+$hidden",
-            fontSize = (16f * unit).sp,
-            lineHeight = (16f * unit).sp,
-            fontWeight = FontWeight.Bold,
-            color = tierRowColor(plan.palette.captionText),
-            maxLines = 1
-        )
     }
 }
 

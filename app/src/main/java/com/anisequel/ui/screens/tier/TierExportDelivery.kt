@@ -1,5 +1,6 @@
 package com.anisequel.ui.screens.tier
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
@@ -53,11 +54,12 @@ internal data class TierExportRequest(
  */
 private enum class TierExportAction(
     val success: TierExportOutcome,
-    val failure: TierExportOutcome
+    val failure: TierExportOutcome,
+    val deliveryError: TierExportOutcome = failure
 ) {
-    SHARE(TierExportOutcome.Shared, TierExportOutcome.ShareFailed),
+    SHARE(TierExportOutcome.Shared, TierExportOutcome.ShareFailed, TierExportOutcome.ShareWriteFailed),
     SAVE(TierExportOutcome.Saved, TierExportOutcome.SaveFailed),
-    SHARE_SVG(TierExportOutcome.Shared, TierExportOutcome.ShareSvgFailed),
+    SHARE_SVG(TierExportOutcome.Shared, TierExportOutcome.ShareSvgFailed, TierExportOutcome.ShareSvgWriteFailed),
     SAVE_SVG(TierExportOutcome.SavedSvg, TierExportOutcome.SaveSvgFailed)
 }
 
@@ -70,11 +72,13 @@ private enum class TierExportOutcome(val message: String?) {
             "stronger connection."
     ),
     ShareFailed("No app on this device accepted the image."),
+    ShareWriteFailed("The image could not be shared."),
     SaveFailed("The image could not be saved to your gallery."),
     SvgRenderFailed(
-        "The SVG could not be rendered. Try again once the posters have loaded."
+        "The SVG could not be rendered. Try again with fewer titles."
     ),
     ShareSvgFailed("No app on this device accepted the SVG."),
+    ShareSvgWriteFailed("The SVG could not be shared."),
     SaveSvgFailed("The SVG could not be saved to Download/AniSequel.")
 }
 
@@ -92,6 +96,7 @@ internal class TierExportSession(
     private val scope: CoroutineScope,
     private val request: TierExportRequest,
     private val onFailure: () -> Unit = {},
+    initialError: String? = null,
     private val onDismiss: () -> Unit
 ) {
     var busy by mutableStateOf(false)
@@ -107,7 +112,12 @@ internal class TierExportSession(
     var progress by mutableFloatStateOf(0f)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    /**
+     * The last failure, kept when the sheet recreates this session for an
+     * option edited during or after a failed export, so the message is not
+     * silently cleared before the reader sees it.
+     */
+    var error by mutableStateOf<String?>(initialError)
         private set
 
     fun share(targetWidth: Int) = start(TierExportAction.SHARE, targetWidth)
@@ -191,8 +201,12 @@ private suspend fun exportTierListImage(
         if (delivered) action.success else action.failure
     } catch (cancellation: CancellationException) {
         throw cancellation
-    } catch (_: Exception) {
+    } catch (_: ActivityNotFoundException) {
+        // Only a missing chooser is the device's answer; a cache write or
+        // FileProvider failure is ours and must not blame the device.
         action.failure
+    } catch (_: Exception) {
+        action.deliveryError
     } finally {
         bitmap.recycle()
     }
@@ -236,8 +250,10 @@ private suspend fun exportTierListSvg(
         if (delivered) action.success else action.failure
     } catch (cancellation: CancellationException) {
         throw cancellation
-    } catch (_: Exception) {
+    } catch (_: ActivityNotFoundException) {
         action.failure
+    } catch (_: Exception) {
+        action.deliveryError
     }
 }
 

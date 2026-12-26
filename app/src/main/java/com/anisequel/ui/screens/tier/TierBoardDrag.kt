@@ -132,7 +132,7 @@ internal class TierDragState {
         viewport: TierBoardViewport
     ): TierDrop {
         val windowY = boardTop + origin.y + travel.value.y
-        if (windowY > viewport.visibleBottom) {
+        if (windowY > viewport.visibleBottom || windowY < viewport.viewportTop) {
             return TierDrop(tierId = null, beforeMediaId = null)
         }
         return drop(
@@ -177,9 +177,17 @@ internal fun tierDropAtWindow(
      * happens to sit under. Defaults to no limit so the arithmetic stays testable
      * on its own.
      */
-    bottomLimitY: Float = Float.POSITIVE_INFINITY
+    bottomLimitY: Float = Float.POSITIVE_INFINITY,
+    /**
+     * The highest window y a release can honestly name a row at - the top of
+     * the viewport, under the app bar. Without this a pointer carried over the
+     * bar while the board was scrolled resolved to a row hidden above it.
+     */
+    topLimitY: Float = Float.NEGATIVE_INFINITY
 ): TierDrop {
-    if (windowY > bottomLimitY) return TierDrop(tierId = null, beforeMediaId = null)
+    if (windowY > bottomLimitY || windowY < topLimitY) {
+        return TierDrop(tierId = null, beforeMediaId = null)
+    }
     return tierDropPlacement(
         rows = rows,
         items = items,

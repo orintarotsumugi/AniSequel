@@ -730,12 +730,12 @@ class DashboardViewModel(
                     invalidateDerivedState(clearDetailCache = false)
                 },
                 onFailure = { err ->
-                    val success = _uiState.value as? DashboardUiState.Success
-                    if (success != null) {
-                        _uiState.value = success.copy(isRefreshing = false)
-                    } else {
-                        showError(err, fallback = "Failed to refresh from AniList")
-                    }
+                    // Same rule as the first load: keep the saved list on a
+                    // network failure, but never paper over a dead session - the
+                    // refresh used to swallow an INVALID_SESSION behind the cached
+                    // Success copy, leaving a signed-out reader on a screen that
+                    // could never load again and had no sign-in exit.
+                    keepSavedCopyOrFail(err, "Failed to refresh from AniList")
                 }
             )
         }

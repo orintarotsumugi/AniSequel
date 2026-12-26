@@ -82,6 +82,7 @@ class DantotsuCommentsStore(
     private var composerTagEditedManually = false
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
+    private var firstPageRequestId = 0
 
     private val initialAutoTag = DantotsuAutoTag.autoTagFor(
         userProgress = initialMedia.mediaListEntry?.progress,
@@ -157,50 +158,54 @@ class DantotsuCommentsStore(
 
     fun start() {
         started = true
-        loadJob?.cancel()
-        loadMoreJob?.cancel()
-        loadJob = scope.launch {
-            val hasExisting = _state.value.nodes.isNotEmpty()
-            _state.update {
-                it.copy(
-                    isLoading = !hasExisting,
-                    isRefreshing = hasExisting,
-                    // A pagination request is cancelled by this start, and a
-                    // cancelled coroutine rethrows before it can clear its own
-                    // flag. Left set, the list's footer spun forever under a
-                    // thread that had already been replaced.
-                    isLoadingMore = false,
-                    loadError = null
-                )
-            }
-            if (!isDemo) {
-                runCatching { repository.ensureSession() }
-            }
-            fetchFirstPage()
-        }
+        launchFirstPage(asRefresh = _state.value.nodes.isNotEmpty())
     }
 
     fun refresh() {
         if (_state.value.isLoading || _state.value.isRefreshing) return
+        launchFirstPage(asRefresh = true)
+    }
+
+    /**
+     * Cancels whatever first-page or pagination read is in flight and asks for
+     * page one again. Used by [start], [refresh] and every criteria change, so a
+     * sort or tag picked while the previous request is still loading is not
+     * silently dropped by the busy guard [refresh] keeps for the refresh button.
+     */
+    private fun launchFirstPage(asRefresh: Boolean) {
         loadJob?.cancel()
         loadMoreJob?.cancel()
+        val requestId = ++firstPageRequestId
         loadJob = scope.launch {
             _state.update {
                 it.copy(
-                    isRefreshing = true,
-                    // Same cancelled-footer trap as start().
+                    isLoading = !asRefresh,
+                    isRefreshing = asRefresh,
+                    // A pagination request is cancelled by this, and a cancelled
+                    // coroutine rethrows before it can clear its own flag. Left
+                    // set, the list's footer spun forever under a thread that had
+                    // already been replaced.
                     isLoadingMore = false,
                     loadError = null
                 )
             }
-            if (!isDemo) {
-                runCatching { repository.ensureSession() }
-            }
-            fetchFirstPage()
+            ensureSessionIfNeeded()
+            fetchFirstPage(requestId)
         }
     }
 
-    private suspend fun fetchFirstPage() {
+    private suspend fun ensureSessionIfNeeded() {
+        if (isDemo) return
+        try {
+            repository.ensureSession()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Best-effort: a read may still work with the existing session.
+        }
+    }
+
+    private suspend fun fetchFirstPage(requestId: Int) {
         val current = _state.value
         try {
             val page = repository.getComments(
@@ -209,6 +214,7 @@ class DantotsuCommentsStore(
                 tag = current.effectiveFilterTag,
                 sort = current.sortOrder
             )
+            if (requestId != firstPageRequestId) return
             _state.update {
                 it.copy(
                     nodes = page.comments.map { comment -> DantotsuCommentNode(comment = comment) },
@@ -223,6 +229,7 @@ class DantotsuCommentsStore(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
+            if (requestId != firstPageRequestId) return
             _state.update {
                 it.copy(
                     isLoading = false,
@@ -278,7 +285,7 @@ class DantotsuCommentsStore(
     fun setSort(order: CommentSortOrder) {
         if (_state.value.sortOrder == order) return
         _state.update { it.copy(sortOrder = order) }
-        refresh()
+        restartAfterCriteriaChange()
     }
 
     fun toggleProgressFilter() {
@@ -291,7 +298,7 @@ class DantotsuCommentsStore(
                 current.copy(filterTag = null, autoFilterOn = !current.autoFilterOn)
             }
         }
-        refresh()
+        restartAfterCriteriaChange()
     }
 
     fun setFilterTag(tag: Int?) {
@@ -301,7 +308,11 @@ class DantotsuCommentsStore(
                 autoFilterOn = if (tag == null) false else it.autoFilterOn
             )
         }
-        refresh()
+        restartAfterCriteriaChange()
+    }
+
+    private fun restartAfterCriteriaChange() {
+        launchFirstPage(asRefresh = _state.value.nodes.isNotEmpty())
     }
 
     fun setComposerTag(tag: Int?) {

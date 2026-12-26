@@ -82,6 +82,19 @@ internal class CommentThreadWindow(
     private var checkJob: Job? = null
 
     /**
+     * Bumped by local writes (post, edit, delete, like) so a read that started
+     * before one cannot land afterwards and overwrite it with the server's older
+     * copy. The activity-id guard only protects a different thread; this one
+     * protects the same thread across a write.
+     */
+    private var mutationGeneration = 0
+
+    /** Records a local write so reads started before it are discarded. */
+    fun noteLocalMutation() {
+        mutationGeneration++
+    }
+
+    /**
      * Opens the comment thread for [activityId] and loads it.
      *
      * If this is the thread that was just closed, its comments are drawn
@@ -135,12 +148,24 @@ internal class CommentThreadWindow(
         head: ActivityReply? = null
     ) {
         openJob?.cancel()
+        // A retry while the sheet is still open for this thread re-runs the
+        // request over the rows and head already on screen. Resetting to an empty
+        // state here blanked the very conversation the Retry was meant to repair.
+        val existing = state.value?.takeIf { it.activityId == activityId }
         val isCached = cachedActivityId == activityId
-        val seedReplies = if (isCached) cachedReplies else emptyList()
-        val seedWindow = if (isCached) {
-            cachedWindow
-        } else {
-            ThreadWindow(
+        val seedReplies = when {
+            existing != null -> existing.replies
+            isCached -> cachedReplies
+            else -> emptyList()
+        }
+        val seedWindow = when {
+            existing != null -> ThreadWindow(
+                replyCount = existing.replyCount,
+                oldestPage = existing.oldestPage,
+                shownRows = existing.shownRows
+            )
+            isCached -> cachedWindow
+            else -> ThreadWindow(
                 replyCount = knownReplyCount,
                 oldestPage = CommentWindow.lastPage(knownReplyCount)
             )
@@ -149,17 +174,35 @@ internal class CommentThreadWindow(
         // For a thread that was never closed this is the same page a first read
         // aims at, because `knownReplyCount` and the seeded count are one number.
         val seedAimPage = CommentWindow.lastPage(seedWindow.replyCount)
-        state.value = CommentThreadStore.CommentsState(
-            activityId = activityId,
-            isLoading = seedReplies.isEmpty(),
-            isRefreshing = seedReplies.isNotEmpty(),
-            replies = seedReplies,
-            head = head,
-            isChatView = chatView,
-            replyCount = seedWindow.replyCount,
-            oldestPage = seedWindow.oldestPage,
-            shownRows = if (chatView) seedWindow.shownRows else 0
-        )
+        state.value = if (existing != null) {
+            existing.copy(
+                isLoading = seedReplies.isEmpty(),
+                isRefreshing = seedReplies.isNotEmpty(),
+                replies = seedReplies,
+                head = head ?: existing.head,
+                isChatView = chatView,
+                replyCount = seedWindow.replyCount,
+                oldestPage = seedWindow.oldestPage,
+                shownRows = if (chatView) seedWindow.shownRows else 0,
+                isLoadingOlder = false,
+                loadError = null,
+                refreshError = null,
+                windowError = null
+            )
+        } else {
+            CommentThreadStore.CommentsState(
+                activityId = activityId,
+                isLoading = seedReplies.isEmpty(),
+                isRefreshing = seedReplies.isNotEmpty(),
+                replies = seedReplies,
+                head = head,
+                isChatView = chatView,
+                replyCount = seedWindow.replyCount,
+                oldestPage = seedWindow.oldestPage,
+                shownRows = if (chatView) seedWindow.shownRows else 0
+            )
+        }
+        val asRefresh = seedReplies.isNotEmpty()
         openJob = scope.launch {
             if (isDemo) {
                 // The demo has no session and nobody commented on a fixture, so the
@@ -179,10 +222,11 @@ internal class CommentThreadWindow(
                     activityId = activityId,
                     page = seedAimPage,
                     guessCount = seedWindow.replyCount,
-                    // A cache with rows is a thread the reader was reading, so its
-                    // fetch has to keep those rows and merge into them. An empty
-                    // cache has nothing to keep and opens as a first read.
-                    asRefresh = isCached && seedReplies.isNotEmpty()
+                    // A cache (or an open retry) with rows is a thread the reader
+                    // was reading, so its fetch has to keep those rows and merge
+                    // into them. An empty one has nothing to keep and opens as a
+                    // first read.
+                    asRefresh = asRefresh
                 )
             } else {
                 loadWholeThread(activityId)
@@ -192,8 +236,13 @@ internal class CommentThreadWindow(
 
     /** The whole thread in one response - the read [CommentWindow] exists to avoid. */
     private suspend fun loadWholeThread(activityId: Int) {
+        val generation = mutationGeneration
         val result = repositoryResult { repository.getActivityReplies(activityId) }
         val current = state.value?.takeIf { it.activityId == activityId } ?: return
+        if (generation != mutationGeneration) {
+            state.value = current.copy(isLoading = false, isRefreshing = false)
+            return
+        }
         state.value = result.fold(
             onSuccess = { replies ->
                 current.copy(
@@ -202,15 +251,25 @@ internal class CommentThreadWindow(
                     replies = replies.distinctBy { it.id },
                     replyCount = replies.size,
                     shownRows = 0,
-                    loadError = null
+                    loadError = null,
+                    refreshError = null
                 )
             },
             onFailure = { error ->
-                current.copy(
-                    isLoading = false,
-                    isRefreshing = false,
-                    loadError = error.message ?: "Couldn't load comments."
-                )
+                val message = error.message ?: "Couldn't load comments."
+                if (current.isRefreshing && current.replies.isNotEmpty()) {
+                    current.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        refreshError = message
+                    )
+                } else {
+                    current.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        loadError = message
+                    )
+                }
             }
         )
     }
@@ -235,6 +294,60 @@ internal class CommentThreadWindow(
      * [reaimed] is what keeps either walk from becoming a loop around a thread
      * that is being posted to while it is open, which is normal on a live thread.
      */
+    private sealed interface WindowAction {
+        data class Reload(val page: Int, val asRefresh: Boolean) : WindowAction
+        data class MergeAndFollow(val nextPage: Int) : WindowAction
+        data object Merge : WindowAction
+    }
+
+    /**
+     * What a fetched page asks the window to do next.
+     *
+     * Split out of [loadWindow] so the re-aim/shrink/bridge rules are plain
+     * branches over the window numbers rather than nested calls inside a
+     * coroutine callback, and so each rule can be read as one sentence.
+     */
+    private fun windowAction(
+        window: ActivityReplyWindow,
+        page: Int,
+        guessCount: Int,
+        asRefresh: Boolean,
+        reaimed: Boolean
+    ): WindowAction {
+        val newestPage = CommentWindow.lastPage(window.replyCount)
+        if (!asRefresh && !reaimed &&
+            CommentWindow.needsRetarget(guessCount, window.replyCount)
+        ) {
+            // The count says the newest replies are on another page. Fetch
+            // that one instead, and only that one: a second re-aim would be
+            // a loop around a thread that is being posted to while it is
+            // open, which is normal on a live thread.
+            return WindowAction.Reload(page = newestPage, asRefresh = false)
+        }
+        if (asRefresh && !reaimed && page > newestPage) {
+            // The thread shrank since the page was cached (comments were
+            // deleted), so the page asked for no longer exists. Fetch the
+            // page that actually holds the newest replies instead of
+            // merging an empty page over the rows on screen.
+            return WindowAction.Reload(page = newestPage, asRefresh = true)
+        }
+        if (asRefresh && !reaimed && page < newestPage) {
+            if (newestPage - page > 1) {
+                // Comments kept arriving while the sheet was closed, on
+                // pages that were never fetched. A refresh of the tail
+                // would sit above the cached rows with the pages between
+                // them missing, so this reopens at the newest page exactly
+                // as a first open would. Older still walks back from there.
+                return WindowAction.Reload(page = newestPage, asRefresh = false)
+            }
+            // Exactly one page ahead: land this page's rows first (it is
+            // the page the cache ends on, so it fills the rows just below
+            // the new ones), then ask for the page that follows it.
+            return WindowAction.MergeAndFollow(nextPage = page + 1)
+        }
+        return WindowAction.Merge
+    }
+
     private suspend fun loadWindow(
         activityId: Int,
         page: Int,
@@ -242,58 +355,39 @@ internal class CommentThreadWindow(
         asRefresh: Boolean = false,
         reaimed: Boolean = false
     ) {
+        val generation = mutationGeneration
         val result = repositoryResult {
             repository.getActivityReplyWindow(activityId, page, CommentWindow.PAGE_SIZE)
         }
         val current = state.value?.takeIf { it.activityId == activityId } ?: return
+        if (generation != mutationGeneration) {
+            state.value = current.copy(isLoading = false, isRefreshing = false)
+            return
+        }
         result.fold(
             onSuccess = { window ->
-                val newestPage = CommentWindow.lastPage(window.replyCount)
-                if (!asRefresh && !reaimed &&
-                    CommentWindow.needsRetarget(guessCount, window.replyCount)
-                ) {
-                    // The count says the newest replies are on another page. Fetch
-                    // that one instead, and only that one: a second re-aim would be
-                    // a loop around a thread that is being posted to while it is
-                    // open, which is normal on a live thread.
-                    loadWindow(
+                when (val action = windowAction(window, page, guessCount, asRefresh, reaimed)) {
+                    is WindowAction.Reload -> loadWindow(
                         activityId = activityId,
-                        page = newestPage,
+                        page = action.page,
                         guessCount = window.replyCount,
+                        asRefresh = action.asRefresh,
                         reaimed = true
                     )
-                    return@fold
-                }
-                if (asRefresh && !reaimed && page < newestPage) {
-                    val behind = newestPage - page
-                    if (behind > 1) {
-                        // Comments kept arriving while the sheet was closed, on
-                        // pages that were never fetched. A refresh of the tail
-                        // would sit above the cached rows with the pages between
-                        // them missing, so this reopens at the newest page exactly
-                        // as a first open would. Older still walks back from there.
+                    is WindowAction.MergeAndFollow -> {
+                        state.value = current.mergeWindow(window, isRefresh = true)
                         loadWindow(
                             activityId = activityId,
-                            page = newestPage,
+                            page = action.nextPage,
                             guessCount = window.replyCount,
+                            asRefresh = true,
                             reaimed = true
                         )
-                        return@fold
                     }
-                    // Exactly one page ahead: land this page's rows first (it is
-                    // the page the cache ends on, so it fills the rows just below
-                    // the new ones), then ask for the page that follows it.
-                    state.value = current.mergeWindow(window, isRefresh = true)
-                    loadWindow(
-                        activityId = activityId,
-                        page = page + 1,
-                        guessCount = window.replyCount,
-                        asRefresh = true,
-                        reaimed = true
-                    )
-                    return@fold
+                    WindowAction.Merge -> {
+                        state.value = current.mergeWindow(window, isRefresh = asRefresh)
+                    }
                 }
-                state.value = current.mergeWindow(window, isRefresh = asRefresh)
             },
             onFailure = { error ->
                 val message = error.message ?: "Couldn't load comments."
@@ -329,27 +423,39 @@ internal class CommentThreadWindow(
     ): CommentThreadStore.CommentsState {
         val incoming = window.replies
         val prepending = window.page < oldestPage
-        val merged = mergedReplies(replies, incoming, window.page, oldestPage, isRefresh)
-            .distinctBy { it.id }
+        val merged = mergedReplies(
+            onScreen = replies,
+            incoming = incoming,
+            page = window.page,
+            oldestPage = oldestPage,
+            isRefresh = isRefresh,
+            replyCount = window.replyCount
+        ).distinctBy { it.id }
         val unseen = unseenCount(replies, merged, isRefresh)
         return copy(
             isLoading = false,
             isRefreshing = false,
             replies = merged,
             replyCount = window.replyCount,
-            oldestPage = nextOldestPage(window.page, oldestPage, isRefresh),
-            shownRows = grownWindowRows(
-                shownRows = shownRows,
-                fetchedRows = replies.size,
-                incomingRows = incoming.size,
-                unseen = unseen,
-                isRefresh = isRefresh,
-                prepending = prepending
-            ),
+            oldestPage = if (merged.isEmpty()) 1 else nextOldestPage(window.page, oldestPage, isRefresh),
+            shownRows = if (merged.isEmpty()) {
+                0
+            } else {
+                grownWindowRows(
+                    shownRows = shownRows,
+                    fetchedRows = replies.size,
+                    incomingRows = incoming.size,
+                    unseen = unseen,
+                    isRefresh = isRefresh,
+                    prepending = prepending
+                )
+            },
             // A refresh merge can arrive while earlier new comments are still
             // unread below the fold; count what this merge added on top of them
             // instead of replacing the running total with only this delta.
-            unseenNewComments = if (isRefresh) {
+            unseenNewComments = if (merged.isEmpty()) {
+                0
+            } else if (isRefresh) {
                 unseenNewComments + unseen
             } else {
                 unseenNewComments
@@ -386,9 +492,14 @@ internal class CommentThreadWindow(
         incoming: List<ActivityReply>,
         page: Int,
         oldestPage: Int,
-        isRefresh: Boolean
+        isRefresh: Boolean,
+        replyCount: Int
     ): List<ActivityReply> = when {
-        incoming.isEmpty() && isRefresh -> onScreen
+        // An empty newest page with a zero count means the thread itself is empty
+        // now, so the old rows have to go rather than stay as ghosts of deleted
+        // comments. An empty page with a non-zero count is a thread that shrank
+        // past this page, which loadWindow re-aims before reaching here.
+        incoming.isEmpty() && isRefresh -> if (replyCount == 0) emptyList() else onScreen
         isRefresh -> {
             val oldest = incoming.minOfOrNull { it.id }
             if (oldest == null) onScreen else onScreen.filter { it.id < oldest } + incoming
@@ -483,11 +594,16 @@ internal class CommentThreadWindow(
             )
         ) return
         state.value = current.copy(isLoadingOlder = true, windowError = null)
+        val generation = mutationGeneration
         scope.launch {
             val result = repositoryResult {
                 repository.getActivityReplyWindow(current.activityId, page, CommentWindow.PAGE_SIZE)
             }
             val latest = state.value?.takeIf { it.activityId == current.activityId } ?: return@launch
+            if (generation != mutationGeneration) {
+                state.value = latest.copy(isLoadingOlder = false)
+                return@launch
+            }
             result.fold(
                 onSuccess = { window ->
                     // The merge already grew the window by what it prepended, so
@@ -518,7 +634,7 @@ internal class CommentThreadWindow(
      */
     fun checkForNewComments(atBottom: Boolean) {
         val current = state.value ?: return
-        if (isDemo || !current.isChatView || current.isLoading || current.isRefreshing) return
+        if (isDemo || !current.isChatView || current.isLoading || current.isRefreshing || current.isPosting) return
         // A request already out means this one would be answered against rows the
         // first is about to merge in, and the second count of "what is new" is then
         // zero - the pill a reader was owed disappears. The guard is a job rather
@@ -557,7 +673,7 @@ internal class CommentThreadWindow(
      */
     fun refreshNow(atBottom: Boolean) {
         val current = state.value ?: return
-        if (isDemo || current.isLoading || current.isRefreshing) return
+        if (isDemo || current.isLoading || current.isRefreshing || current.isPosting) return
         if (checkJob?.isActive == true) return
         if (!current.isChatView) {
             // Whole-thread mode re-reads the whole thread; a control that did

@@ -163,7 +163,10 @@ internal fun TierSearchSheet(
 
             OutlinedTextField(
                 value = query,
-                onValueChange = { if (it.length <= TIER_SEARCH_MAX_LENGTH) query = it },
+                // Truncate rather than reject: a paste over the limit used to
+                // leave the previous query untouched, which looks like input the
+                // field ignored. Matches `TierFilter.withQuery`.
+                onValueChange = { query = it.take(TIER_SEARCH_MAX_LENGTH) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp)

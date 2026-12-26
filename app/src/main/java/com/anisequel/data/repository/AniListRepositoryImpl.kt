@@ -911,6 +911,17 @@ class AniListRepositoryImpl(
     private val notificationCacheEpoch = AtomicInteger(0)
 
     /**
+     * Which sent-page generation the cache belongs to.
+     *
+     * Sending a message changes page one, and a page fetch that started before
+     * the send can finish after the clear. Without an epoch that late response
+     * would write the pre-send page back into the map the next load reads.
+     * Bumped and cleared together under [cacheIoLock] in [sendMessage] and on
+     * sign-out, so the two cannot race.
+     */
+    private val sentMessagesEpoch = AtomicInteger(0)
+
+    /**
      * Followed users' entries per title, keyed by namespace and id.
      *
      * Namespaced for the same reason [detailCache] is: `anime/1` and `manga/1` are
@@ -971,6 +982,30 @@ class AniListRepositoryImpl(
     ) {
         cacheIoLock.withLock {
             if (sessionEpoch.get() != epoch) return@withLock
+            synchronized(cacheWriteLock) { storeValue(cache, key, value) }
+        }
+    }
+
+    private suspend fun <T> storeSocialValue(
+        cache: ConcurrentHashMap<String, CachedValue<T>>,
+        key: String,
+        value: T,
+        epoch: Int
+    ) {
+        cacheIoLock.withLock {
+            if (socialEpoch.get() != epoch) return@withLock
+            synchronized(cacheWriteLock) { storeValue(cache, key, value) }
+        }
+    }
+
+    private suspend fun <T> storeSentValue(
+        cache: ConcurrentHashMap<String, CachedValue<T>>,
+        key: String,
+        value: T,
+        epoch: Int
+    ) {
+        cacheIoLock.withLock {
+            if (sentMessagesEpoch.get() != epoch) return@withLock
             synchronized(cacheWriteLock) { storeValue(cache, key, value) }
         }
     }
@@ -1036,9 +1071,15 @@ class AniListRepositoryImpl(
      * lookup again.
      */
     private suspend fun knownOverview(key: String): UserOverview? {
-        cachedOverview(key)?.let { return it }
         val listEpochAtStart = listEpoch.get()
         val socialEpochAtStart = socialEpoch.get()
+        cachedOverview(key)?.let { cached ->
+            // A write landed between the epoch read and the memory lookup; the
+            // cached profile may be the pre-write one, so report a miss.
+            return if (
+                listEpoch.get() == listEpochAtStart && socialEpoch.get() == socialEpochAtStart
+            ) cached else null
+        }
         val stored = snapshots?.read(
             kind = SNAPSHOT_OVERVIEW,
             key = key,
@@ -1258,8 +1299,12 @@ class AniListRepositoryImpl(
     }
 
     private suspend fun knownViewer(): ViewerProfile? {
-        cachedViewer()?.let { return it }
         val epoch = sessionEpoch.get()
+        cachedViewer()?.let { cached ->
+            // Sign-out may have landed between the epoch read and the memory
+            // lookup; never hand back the previous account's viewer.
+            return if (sessionEpoch.get() == epoch) cached else null
+        }
         val stored = snapshots?.read(
             kind = SNAPSHOT_VIEWER,
             key = SNAPSHOT_VIEWER_KEY,
@@ -1287,8 +1332,10 @@ class AniListRepositoryImpl(
     private fun viewerAnyAge(): ViewerProfile? = viewerCache?.profile
 
     override suspend fun lastKnownViewer(): ViewerProfile? {
-        viewerAnyAge()?.let { return it }
         val epoch = sessionEpoch.get()
+        viewerAnyAge()?.let { cached ->
+            return if (sessionEpoch.get() == epoch) cached else null
+        }
         val stored = snapshots?.read(
             kind = SNAPSHOT_VIEWER,
             key = SNAPSHOT_VIEWER_KEY,
@@ -1308,9 +1355,13 @@ class AniListRepositoryImpl(
 
     override suspend fun lastKnownOverview(userId: Int?, userName: String?): UserOverview? {
         val key = overviewCacheKey(userId, userName)
-        overviewCache[key]?.let { return it.overview }
         val listEpochAtStart = listEpoch.get()
         val socialEpochAtStart = socialEpoch.get()
+        overviewCache[key]?.let { cached ->
+            return if (
+                listEpoch.get() == listEpochAtStart && socialEpoch.get() == socialEpochAtStart
+            ) cached.overview else null
+        }
         val stored = snapshots?.read(
             kind = SNAPSHOT_OVERVIEW,
             key = key,
@@ -1625,7 +1676,10 @@ class AniListRepositoryImpl(
     }
 
     override suspend fun getUserMangaPreviews(userId: Int): Result<List<MediaNode>> {
-        mangaPreviewCache[userId]?.let { cached -> return Result.success(cached) }
+        val readEpoch = sessionEpoch.get()
+        mangaPreviewCache[userId]?.let { cached ->
+            if (sessionEpoch.get() == readEpoch) return Result.success(cached)
+        }
         val epoch = sessionEpoch.get()
         return execute(
             GraphQLRequest(
@@ -1994,8 +2048,12 @@ class AniListRepositoryImpl(
      * rewrite on a read.
      */
     private suspend fun knownDetail(key: MediaCoverKey): MediaNode? {
-        cachedDetail(key)?.let { return it }
         val epoch = listEpoch.get()
+        cachedDetail(key)?.let { cached ->
+            // A list mutation may have dropped detailCache between the epoch
+            // read and the lookup; the node may carry a pre-mutation entry.
+            return if (listEpoch.get() == epoch) cached else null
+        }
         val stored = snapshots?.read(
             kind = SNAPSHOT_DETAIL,
             key = snapshotKey(key),
@@ -2817,7 +2875,12 @@ class AniListRepositoryImpl(
         forceRefresh: Boolean
     ): Result<UserActivityPage> {
         val key = "user:$userId:page:$page"
-        if (!forceRefresh) cachedValue(activityCache, key)?.let { return Result.success(it) }
+        if (!forceRefresh) {
+            val readEpoch = activityEpoch.get()
+            cachedValue(activityCache, key)?.let { cached ->
+                if (activityEpoch.get() == readEpoch) return Result.success(cached)
+            }
+        }
 
         val epoch = activityEpoch.get()
         return execute(
@@ -2842,7 +2905,12 @@ class AniListRepositoryImpl(
         forceRefresh: Boolean
     ): Result<UserActivityPage> {
         val key = "following:page:$page"
-        if (!forceRefresh) cachedValue(followingActivityCache, key)?.let { return Result.success(it) }
+        if (!forceRefresh) {
+            val readEpoch = activityEpoch.get()
+            cachedValue(followingActivityCache, key)?.let { cached ->
+                if (activityEpoch.get() == readEpoch) return Result.success(cached)
+            }
+        }
 
         val epoch = activityEpoch.get()
         return execute(
@@ -2866,7 +2934,12 @@ class AniListRepositoryImpl(
         forceRefresh: Boolean
     ): Result<UserActivityPage> {
         val key = "global:page:$page"
-        if (!forceRefresh) cachedValue(globalActivityCache, key)?.let { return Result.success(it) }
+        if (!forceRefresh) {
+            val readEpoch = activityEpoch.get()
+            cachedValue(globalActivityCache, key)?.let { cached ->
+                if (activityEpoch.get() == readEpoch) return Result.success(cached)
+            }
+        }
 
         val epoch = activityEpoch.get()
         return execute(
@@ -2895,7 +2968,13 @@ class AniListRepositoryImpl(
         // `clearDetailCache()` is the real account boundary, and a key that
         // cannot be served to the wrong account is the cheaper second line of it.
         val key = "sent:$messengerId:page:$page"
-        if (!forceRefresh) cachedValue(sentMessagesCache, key)?.let { return Result.success(it) }
+        if (!forceRefresh) {
+            val readEpoch = sentMessagesEpoch.get()
+            cachedValue(sentMessagesCache, key)?.let { cached ->
+                if (sentMessagesEpoch.get() == readEpoch) return Result.success(cached)
+            }
+        }
+        val epoch = sentMessagesEpoch.get()
 
         return execute(
             GraphQLRequest(
@@ -2909,7 +2988,7 @@ class AniListRepositoryImpl(
             apiService::getSentMessages
         ).map { data ->
             val pageResult = parseSentMessages(data)
-            storeValue(sentMessagesCache, key, pageResult)
+            storeSentValue(sentMessagesCache, key, pageResult, epoch)
             pageResult
         }
     }
@@ -2923,7 +3002,12 @@ class AniListRepositoryImpl(
         // what keeps the next account from reading this inbox; see
         // `clearDetailCache()`.
         val key = "received:page:$page"
-        if (!forceRefresh) cachedValue(receivedMessagesCache, key)?.let { return Result.success(it) }
+        if (!forceRefresh) {
+            val readEpoch = sessionEpoch.get()
+            cachedValue(receivedMessagesCache, key)?.let { cached ->
+                if (sessionEpoch.get() == readEpoch) return Result.success(cached)
+            }
+        }
 
         val epoch = sessionEpoch.get()
         return execute(
@@ -3042,7 +3126,10 @@ class AniListRepositoryImpl(
     ): Result<List<FollowUser>> {
         val key = "user:$userId:$which"
         if (!forceRefresh) {
-            cachedValue(cache, key)?.let { return Result.success(it) }
+            val memoryEpoch = socialEpoch.get()
+            cachedValue(cache, key)?.let { cached ->
+                if (socialEpoch.get() == memoryEpoch) return Result.success(cached)
+            }
             // A hit on disk keeps its original timestamp in memory, exactly as
             // the overview snapshot does: renewing it on every read would make
             // the TTL a function of how often the screen was opened rather than
@@ -3104,9 +3191,14 @@ class AniListRepositoryImpl(
     ): Result<List<MediaFriend>> {
         val type = mediaType?.uppercase(Locale.ROOT)
         val key = "media:${type ?: UNSPECIFIED_MEDIA_TYPE}:$mediaId:friends"
-        if (!forceRefresh) cachedValue(friendsCache, key)?.let { return Result.success(it) }
+        if (!forceRefresh) {
+            val readEpoch = socialEpoch.get()
+            cachedValue(friendsCache, key)?.let { cached ->
+                if (socialEpoch.get() == readEpoch) return Result.success(cached)
+            }
+        }
 
-        val epoch = sessionEpoch.get()
+        val epoch = socialEpoch.get()
         return execute(
             GraphQLRequest(
                 query = GraphQLQueries.getMediaFriendsQuery(type),
@@ -3129,7 +3221,7 @@ class AniListRepositoryImpl(
                 .mapNotNull { it.toMediaFriend() }
                 .distinctBy { it.userId }
                 .sortedForDisplay()
-        }.onSuccess { storeSessionValue(friendsCache, key, it, epoch) }
+        }.onSuccess { storeSocialValue(friendsCache, key, it, epoch) }
     }
 
     override suspend fun getActivityReplies(activityId: Int): Result<List<ActivityReply>> =
@@ -3338,10 +3430,12 @@ class AniListRepositoryImpl(
         }.onSuccess {
             // Everything that answers from the old relationship is now stale: the
             // following feed (which lists this person's activity only while the
-            // follow holds), the follower/following lists on their profile, and
-            // the cached overview carrying the old flags. Dropping all four is
-            // cheaper than patching each, and is what stops a re-entry showing a
-            // follow the reader just removed.
+            // follow holds), the follower/following lists on their profile, the
+            // per-title friends lists (which show who among the viewer's friends
+            // tracks that title), and the cached overview carrying the old flags.
+            // Dropping all of them is cheaper than patching each, and is what
+            // stops a re-entry showing a follow the reader just removed or a
+            // friends row for someone who is no longer followed.
             cacheIoLock.withLock {
                 synchronized(cacheWriteLock) {
                     socialEpoch.incrementAndGet()
@@ -3349,6 +3443,7 @@ class AniListRepositoryImpl(
                     followingActivityCache.clear()
                     followersCache.clear()
                     followingCache.clear()
+                    friendsCache.clear()
                     overviewCache.clear()
                     overviewHtmlRefreshAttempts.clear()
                 }
@@ -3380,8 +3475,14 @@ class AniListRepositoryImpl(
                 // The sent inbox's first page is now one message short of the
                 // truth. Dropping the cache is cheaper than patching a page whose
                 // window may have moved, and it is what keeps a re-entry from
-                // hiding the message that was just sent.
-                sentMessagesCache.clear()
+                // hiding the message that was just sent. The epoch bump makes a
+                // sent-page fetch that started before the send a no-op on store.
+                cacheIoLock.withLock {
+                    synchronized(cacheWriteLock) {
+                        sentMessagesEpoch.incrementAndGet()
+                        sentMessagesCache.clear()
+                    }
+                }
             }
 
     override suspend fun editActivityReply(
@@ -3526,6 +3627,9 @@ class AniListRepositoryImpl(
                 // here is the entire account boundary for them.
                 followingActivityCache.clear()
                 globalActivityCache.clear()
+                // An in-flight sent or received page fetch must not land after
+                // this clear; the epochs below make that write a no-op.
+                sentMessagesEpoch.incrementAndGet()
                 sentMessagesCache.clear()
                 receivedMessagesCache.clear()
                 // An inbox page request that started before sign-out can finish after
