@@ -437,6 +437,29 @@ class BuildActivityWrapUpUseCaseTest {
     }
 
     @Test
+    fun `top genres merge anime and manga distributions case insensitively`() {
+        val ranked = buildTopGenres(
+            animeStats = AnimeStats(
+                genres = listOf(
+                    UserGenreStatistic(genre = "Action", count = 3),
+                    UserGenreStatistic(genre = "Drama", count = 4)
+                )
+            ),
+            mangaStats = MangaStats(
+                genres = listOf(
+                    UserGenreStatistic(genre = "action", count = 5),
+                    UserGenreStatistic(genre = "Romance", count = 2)
+                )
+            )
+        )
+        // Manga used to be dropped whenever anime had any genre rows.
+        assertEquals(
+            listOf("Action" to 8, "Drama" to 4, "Romance" to 2),
+            ranked.map { it.name to it.count }
+        )
+    }
+
+    @Test
     fun `status insights merge anime and manga with a completion rate`() {
         val insights = buildStatusInsights(
             animeStats = AnimeStats(
@@ -480,6 +503,30 @@ class BuildActivityWrapUpUseCaseTest {
         val empty = buildStatusInsights(null, null, emptyList())
         assertTrue(empty.statuses.isEmpty())
         assertNull(empty.completionRate)
+    }
+
+    @Test
+    fun `status insights fill the medium missing from statistics without double counting`() {
+        val insights = buildStatusInsights(
+            animeStats = AnimeStats(
+                statuses = listOf(
+                    UserStatusStatistic(status = "COMPLETED", count = 2),
+                    UserStatusStatistic(status = "CURRENT", count = 1)
+                )
+            ),
+            mangaStats = null,
+            titles = listOf(
+                // Anime is already represented by statistics and must not be
+                // counted again from the list rows still in memory.
+                WrapUpTitle(mediaId = 1, title = "Anime Stat", status = "COMPLETED"),
+                WrapUpTitle(mediaId = 101, title = "Manga List", status = "CURRENT", isManga = true)
+            )
+        )
+        assertEquals(
+            listOf("Watching" to 2, "Completed" to 2),
+            insights.statuses.map { it.name to it.count }
+        )
+        assertEquals(2f / 4f, insights.completionRate!!, 0.0001f)
     }
 
     @Test
@@ -694,6 +741,11 @@ class BuildActivityWrapUpUseCaseTest {
         )
         val recap = wrapUp.recap(WrapUpSelection.allTime)
         assertEquals(LocalDate.of(2025, 3, 10), recap.startDate)
+        // The bar range spans the recap, including the completion-only year
+        // before any activity was recorded.
+        assertEquals(listOf("2025", "2026"), recap.bars.map { it.label })
+        assertEquals(0, recap.bars.first().changes)
+        assertEquals(2, recap.bars.last().changes)
     }
 
     @Test
@@ -833,6 +885,33 @@ class BuildActivityWrapUpUseCaseTest {
         )
         assertEquals("Alpha", wrapUp.lifetime.topStudio?.name)
         assertEquals(5, wrapUp.lifetime.topStudio?.count)
+    }
+
+    @Test
+    fun `folded duplicate names and both start year lists contribute to leaders`() {
+        val wrapUp = useCase(
+            history = emptyList(),
+            animeStats = AnimeStats(
+                studios = listOf(
+                    UserStudioStatistic(studio = StudioNode(name = "bones"), count = 4),
+                    UserStudioStatistic(studio = StudioNode(name = "Bones"), count = 3),
+                    UserStudioStatistic(studio = StudioNode(name = "Zeta"), count = 6)
+                ),
+                startYears = listOf(UserStartYearStatistic(startYear = 2019, count = 5))
+            ),
+            mangaStats = MangaStats(
+                startYears = listOf(
+                    UserStartYearStatistic(startYear = 2019, count = 7),
+                    UserStartYearStatistic(startYear = 2021, count = 3)
+                )
+            ),
+            today = today
+        )
+        assertEquals("Bones", wrapUp.lifetime.topStudio?.name)
+        assertEquals(7, wrapUp.lifetime.topStudio?.count)
+        // Anime and manga start-year rows sum instead of anime hiding manga.
+        assertEquals("2019", wrapUp.lifetime.topStartYear?.name)
+        assertEquals(12, wrapUp.lifetime.topStartYear?.count)
     }
 
     @Test

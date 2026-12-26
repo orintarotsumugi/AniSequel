@@ -1,3 +1,12 @@
+/*
+ * Contains Wrap-Up scheduling and recap logic originally written for AniSequel.
+ * The open-ended streak flag and comparison wording added on 2026-12-26 are
+ * adapted behaviour from AniSync (https://github.com/Marco-9456/AniSync) by
+ * Marco-9456 / Mohammed.Aldakhil (https://github.com/Marco-9456), licensed
+ * under the GNU General Public License v3.0. Upstream references:
+ * ActivityInsights.kt and PeriodChange.kt. See THIRD_PARTY_NOTICES.md.
+ */
+
 package com.anisequel.domain.usecase
 
 import java.time.DayOfWeek
@@ -189,6 +198,8 @@ data class WrapUpPeriodRecap(
     /** 0f..1f share of [daysInPeriod] that had any activity. */
     val consistency: Float,
     val longestStreak: Int,
+    /** True when the streak may extend before the oldest history day kept. */
+    val longestStreakOpenEnded: Boolean = false,
     /** Consecutive active days ending on the period's last elapsed day. */
     val currentStreak: Int,
     val busiestDate: LocalDate?,
@@ -237,7 +248,8 @@ data class WrapUpLifetimeStats(
     val firstActiveDate: LocalDate? = null,
     val lastActiveDate: LocalDate? = null,
     val activeDays: Int = 0,
-    val longestStreak: Int = 0
+    val longestStreak: Int = 0,
+    val longestStreakOpenEnded: Boolean = false
 ) {
     /** Watch time is the only input to the Otaku Level tier; zero minutes has no tier to show. */
     val hasWatchTime: Boolean get() = minutesWatched > 0L
@@ -316,7 +328,13 @@ data class ActivityWrapUp(
         val consistency = if (daysInPeriod > 0) activeDays.toFloat() / daysInPeriod else 0f
         val averagePerDay = if (daysInPeriod > 0) total.toFloat() / daysInPeriod else 0f
         val averagePerActiveDay = if (activeDays > 0) total.toFloat() / activeDays else 0f
-        val longest = longestStreak(periodDays)
+        val streakRun = longestStreakRun(periodDays)
+        val longest = streakRun.length
+        val longestOpenEnded = isOpenEndedStreak(
+            streakStart = streakRun.start,
+            historyStart = days.firstOrNull()?.date,
+            historyEnd = days.lastOrNull()?.date
+        )
         return WrapUpPeriodRecap(
             selection = selection,
             title = title,
@@ -328,6 +346,7 @@ data class ActivityWrapUp(
             activeDays = activeDays,
             consistency = consistency,
             longestStreak = longest,
+            longestStreakOpenEnded = longestOpenEnded,
             currentStreak = currentStreak(periodDays, lastDay),
             busiestDate = busiest?.date,
             busiestAmount = busiest?.amount ?: 0,
@@ -343,6 +362,7 @@ data class ActivityWrapUp(
                 activeDays = activeDays,
                 consistency = consistency,
                 longestStreak = longest,
+                longestStreakOpenEnded = longestOpenEnded,
                 busiest = busiest,
                 averagePerActiveDay = averagePerActiveDay,
                 comparison = comparison
@@ -485,6 +505,7 @@ data class ActivityWrapUp(
             activeDays = 0,
             consistency = 0f,
             longestStreak = 0,
+            longestStreakOpenEnded = false,
             busiest = null,
             averagePerActiveDay = 0f,
             comparison = null
@@ -562,8 +583,12 @@ data class ActivityWrapUp(
             }
 
             WrapUpPeriodType.ALL_TIME -> {
-                val firstYear = periodDays.minOf { it.date.year }
-                val lastYear = periodDays.maxOf { it.date.year }
+                // Span the recap's own range (earliest activity or completion
+                // through today), not just the days that happened to have
+                // activity: a year whose only entry was a completion still
+                // belongs on the all-time timeline.
+                val firstYear = start.year
+                val lastYear = lastDay.year
                 if (firstYear == lastYear) {
                     (1..12).map { month ->
                         val bucketStart = LocalDate.of(firstYear, month, 1)
@@ -614,6 +639,7 @@ data class ActivityWrapUp(
         activeDays: Int,
         consistency: Float,
         longestStreak: Int,
+        longestStreakOpenEnded: Boolean,
         busiest: WrapUpDay?,
         averagePerActiveDay: Float,
         comparison: WrapUpComparison?
@@ -624,6 +650,7 @@ data class ActivityWrapUp(
             activeDays = activeDays,
             consistency = consistency,
             longestStreak = longestStreak,
+            longestStreakOpenEnded = longestStreakOpenEnded,
             busiest = busiest,
             averagePerActiveDay = averagePerActiveDay
         )
@@ -640,6 +667,7 @@ data class ActivityWrapUp(
         activeDays: Int,
         consistency: Float,
         longestStreak: Int,
+        longestStreakOpenEnded: Boolean,
         busiest: WrapUpDay?,
         averagePerActiveDay: Float
     ): List<WrapUpFact> {
@@ -664,8 +692,8 @@ data class ActivityWrapUp(
             WrapUpFact(
                 icon = WrapUpFactIcon.STREAK,
                 label = "Longest streak",
-                value = "$longestStreak ${dayWord(longestStreak)}",
-                detail = streakDetail(longestStreak, daysInPeriod)
+                value = dayCountLabel(longestStreak, longestStreakOpenEnded),
+                detail = streakDetail(longestStreak, daysInPeriod, longestStreakOpenEnded)
             ),
             WrapUpFact(
                 icon = WrapUpFactIcon.BUSIEST,
@@ -686,8 +714,9 @@ data class ActivityWrapUp(
         )
     }
 
-    private fun streakDetail(longestStreak: Int, daysInPeriod: Int): String = when {
+    private fun streakDetail(longestStreak: Int, daysInPeriod: Int, openEnded: Boolean): String = when {
         longestStreak <= 0 -> "no run yet"
+        openEnded -> "every day in the available history"
         daysInPeriod > 0 && longestStreak >= daysInPeriod -> "every day"
         else -> "consecutive active days"
     }
@@ -699,7 +728,7 @@ data class ActivityWrapUp(
         icon = WrapUpFactIcon.COMPARISON,
         label = "vs ${comparison.previousLabel}",
         value = comparisonValue(comparison, totalChanges),
-        detail = comparisonDetail(comparison)
+        detail = comparisonDetail(comparison, totalChanges)
     )
 
     private fun comparisonValue(comparison: WrapUpComparison, totalChanges: Int): String = when {
@@ -719,16 +748,16 @@ data class ActivityWrapUp(
         else -> comparison.deltaChanges.toString()
     }
 
-    private fun comparisonDetail(comparison: WrapUpComparison): String = when {
+    private fun comparisonDetail(comparison: WrapUpComparison, totalChanges: Int): String = when {
         !comparison.hasPreviousActivity ->
             "no activity in ${comparison.previousLabel}"
 
         comparison.deltaChanges == 0 -> "same ${changeWord(comparison.previousChanges)}"
-        comparison.deltaChanges > 0 ->
+        else -> comparisonRatioWording(totalChanges, comparison.previousChanges) ?: if (comparison.deltaChanges > 0) {
             "${comparison.deltaChanges} more ${changeWord(comparison.deltaChanges)}"
-
-        else ->
+        } else {
             "${-comparison.deltaChanges} fewer ${changeWord(-comparison.deltaChanges)}"
+        }
     }
 
     private fun weekdayTallies(periodDays: List<WrapUpDay>): List<WrapUpWeekday> =
@@ -742,18 +771,6 @@ data class ActivityWrapUp(
                 activeDays = onDay.size
             )
         }
-
-    private fun longestStreak(periodDays: List<WrapUpDay>): Int {
-        if (periodDays.isEmpty()) return 0
-        val sorted = periodDays.sortedBy { it.date }
-        var best = 1
-        var run = 1
-        for (index in 1 until sorted.size) {
-            run = if (sorted[index].date == sorted[index - 1].date.plusDays(1)) run + 1 else 1
-            if (run > best) best = run
-        }
-        return best
-    }
 
     private fun currentStreak(periodDays: List<WrapUpDay>, lastDay: LocalDate): Int {
         if (periodDays.isEmpty()) return 0
@@ -840,7 +857,8 @@ private fun formatFactDate(date: LocalDate, today: LocalDate): String {
 private fun dayWord(count: Int): String = if (count == 1) "day" else "days"
 
 /** One shared day count so UI and export do not produce "1 days". */
-internal fun dayCountLabel(count: Int): String = "$count ${dayWord(count)}"
+internal fun dayCountLabel(count: Int, openEnded: Boolean = false): String =
+    if (openEnded) "$count+ ${dayWord(count)}" else "$count ${dayWord(count)}"
 
 /** The compact episode count used by title rows and completion summaries. */
 internal fun episodeCountLabel(count: Int): String = "$count ${if (count == 1) "ep" else "eps"}"

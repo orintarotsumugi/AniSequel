@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "3.5.1",
+      "entries": [
+        {
+          "title": "Poster Studio adds an export preview, caption and reset undo",
+          "detail": "The poster export sheet now draws the real poster from the same planner and renderer before saving or sharing, offers an optional 80-character caption with a counter, adds Copy details with a Copied confirmation, and attaches the caption plus poster details to the shared image. The studio top bar gains Reset design with an Undo snackbar, save, share and copy actions give haptic feedback, and the export sheet scrolls with the keyboard."
+        },
+        {
+          "title": "Wrap-Up export studio gains AniSync-style templates and controls",
+          "detail": "Activity Wrap-Up's export sheet now has a swipeable template pager with page dots, Dark, Light and Pure black tones, Motif, Gradient, Solid and Clear backgrounds, a Dim slider, an 80-character caption, Reset, Copy link and a caption-plus-link share message attached to the image. The preview renders off the main thread, follows the selected format, and shares the same options with the saved bitmap."
+        },
+        {
+          "title": "Wrap-Up insights mix anime and manga with narrative lines",
+          "detail": "Top genres and list-status splits now combine anime and manga instead of preferring the anime side, keeping casing variants together and filling only the medium whose statistics are missing. The Wrap-Up gains busiest-weekday and busiest-month insight lines, reports open-ended longest streaks as N+, carries the profile link into the share card, and updates the empty-state copy to mention anime and manga recaps."
+        }
+      ]
+    },
+    {
       "version": "3.5.0",
       "entries": [
         {
