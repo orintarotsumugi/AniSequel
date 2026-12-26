@@ -330,24 +330,28 @@ class AnimationWiringTest {
      */
     @Test
     fun `the settings shelf is not the content of an animated container`() {
-        val code = source(
+        val screen = source(
             "app/src/main/java/com/anisequel/ui/screens/settings/SettingsScreen.kt"
+        )
+        val root = source(
+            "app/src/main/java/com/anisequel/ui/screens/settings/SettingsHubRoot.kt"
         )
 
         assertFalse(
             "the search/shelf swap must stay a plain `if`: `AnimatedContent` places the " +
                 "content lambda's direct children on top of each other, which is what " +
                 "collapsed the whole shelf onto its last group",
-            code.contains("targetState = searching")
+            (screen + root).contains("targetState = searching")
         )
         assertTrue(
             "the swap must still be a conditional in the scroll column",
-            code.contains("if (searching) {")
+            root.contains("if (searching) {")
         )
         assertTrue(
             "the shelf must still draw its cards",
-            code.contains("SettingsAccountCard(") &&
-                code.contains("SettingsSectionLabel(\"Device & app\")")
+            root.contains("SettingsAccountCard(") &&
+                root.contains("SettingsHubGroup(") &&
+                root.contains("SettingsSectionLabel(group.label)")
         )
     }
 

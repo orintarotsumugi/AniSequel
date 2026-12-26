@@ -1,11 +1,12 @@
 package com.anisequel.ui.screens.settings
 
 /**
- * The v2 layout's grouping and studio indexes, kept apart from the classic hub.
+ * The shared hub's grouping and the new layout's studio indexes.
  *
- * The classic hub's labels and order are pinned by SettingsLayoutTest and remain
- * in place. This catalog only describes how the new layout arranges the same
- * destinations; it never owns a preference key, a callback or a page body.
+ * Both layouts draw the same grouped-card hub from [hubGroups], so the labels and
+ * order live here once rather than in two roots. The studio index only applies to
+ * flat pages in the new layout. This catalog never owns a preference key, a
+ * callback or a page body.
  */
 internal data class SettingsV2Group(
     val label: String,
