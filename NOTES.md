@@ -6819,6 +6819,20 @@ rather than literal springs or raw corner radii. `SettingsV2Test` pins those
 source-level contracts alongside the preference round-trip and the studio title
 list.
 
+The updater now opens the system installer as soon as a download finishes
+with the install permission already granted, instead of settling on a second
+Install button. `settleDownloaded` takes an `autoInstall` flag that the two
+download-tap paths set and the launch-time rehydration path deliberately does
+not: the launch check can run behind the app-lock gate and must not pull a
+system installer over a locked app. The missing-permission path is unchanged -
+it still waits for the grant and then opens the installer from `onAppResumed`.
+A failed automatic launch keeps the APK in `ReadyToInstall` with its notice, the
+same as a manual press. A required update's failed download also keeps
+`result.reason` now; it used to replace every failure, including a refused
+signature, with "check your connection". `UpdateDownloadStateTest` pins the
+automatic launch count, the missing-permission round trip, the failed-launch
+state, and the preserved required-failure reason.
+
 ### Version
 
 3.5.3, code 787, one past 3.5.2/786 in all three places, with its changelog

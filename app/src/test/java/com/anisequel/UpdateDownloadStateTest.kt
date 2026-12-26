@@ -223,6 +223,199 @@ class UpdateDownloadStateTest {
     }
 
     @Test
+    fun `a finished download opens the installer without an extra tap`() {
+        val downloaded = File("anisequel-9999.apk")
+        var opens = 0
+        val installation = object : UpdateInstallation(context) {
+            override fun canInstallPackages(): Boolean = true
+            override fun openInstaller(apk: File): InstallerLaunch {
+                opens += 1
+                return InstallerLaunch.Opened
+            }
+        }
+        val manager = object : UpdateManager(context) {
+            override suspend fun checkForUpdate(): UpdateCheckResult =
+                UpdateCheckResult.Available(manifest)
+
+            override fun downloadedApkFor(manifest: UpdateManifest): File? = null
+
+            override suspend fun download(
+                manifest: UpdateManifest,
+                onProgress: (Long, Long) -> Unit
+            ): UpdateDownloadResult = UpdateDownloadResult.Success(downloaded, manifest)
+
+            override fun clearDownloadedApk(keep: File?) = Unit
+        }
+
+        runTest(dispatcher) {
+            val controller = UpdateController(manager, installation)
+
+            controller.check()
+            advanceUntilIdle()
+            controller.download()
+            advanceUntilIdle()
+
+            val ready = controller.state as? UpdateUiState.ReadyToInstall
+            assertTrue("expected ReadyToInstall but was ${controller.state}", ready != null)
+            assertEquals(downloaded, ready?.file)
+            assertEquals(
+                "a completed download must open the installer once, not wait for Install",
+                1,
+                opens
+            )
+        }
+    }
+
+    @Test
+    fun `a download without install permission waits for the grant and then opens once`() {
+        val downloaded = File("anisequel-9999.apk")
+        var granted = false
+        var opens = 0
+        val installation = object : UpdateInstallation(context) {
+            override fun canInstallPackages(): Boolean = granted
+            override fun openInstaller(apk: File): InstallerLaunch {
+                opens += 1
+                return InstallerLaunch.Opened
+            }
+            override fun openInstallPermissionSettings(): Boolean = true
+        }
+        val manager = object : UpdateManager(context) {
+            override suspend fun checkForUpdate(): UpdateCheckResult =
+                UpdateCheckResult.Available(manifest)
+
+            override fun downloadedApkFor(manifest: UpdateManifest): File? = null
+
+            override suspend fun download(
+                manifest: UpdateManifest,
+                onProgress: (Long, Long) -> Unit
+            ): UpdateDownloadResult = UpdateDownloadResult.Success(downloaded, manifest)
+
+            override fun clearDownloadedApk(keep: File?) = Unit
+        }
+
+        runTest(dispatcher) {
+            val controller = UpdateController(manager, installation)
+
+            controller.check()
+            advanceUntilIdle()
+            controller.download()
+            advanceUntilIdle()
+
+            assertTrue(
+                "expected NeedsInstallPermission but was ${controller.state}",
+                controller.state is UpdateUiState.NeedsInstallPermission
+            )
+            assertEquals("nothing can be opened before the permission is granted", 0, opens)
+
+            granted = true
+            controller.onAppResumed()
+
+            assertEquals(
+                "granting the permission and coming back opens the installer once",
+                1,
+                opens
+            )
+            assertTrue(
+                "expected ReadyToInstall after the grant, was ${controller.state}",
+                controller.state is UpdateUiState.ReadyToInstall
+            )
+
+            controller.onAppResumed()
+            assertEquals("resuming again must not launch the installer twice", 1, opens)
+        }
+    }
+
+    @Test
+    fun `an automatic launch that fails keeps the apk and records the notice`() {
+        val downloaded = File("anisequel-9999.apk")
+        var opens = 0
+        val installation = object : UpdateInstallation(context) {
+            override fun canInstallPackages(): Boolean = true
+            override fun openInstaller(apk: File): InstallerLaunch {
+                opens += 1
+                return InstallerLaunch.CouldNotOpen
+            }
+        }
+        val manager = object : UpdateManager(context) {
+            override suspend fun checkForUpdate(): UpdateCheckResult =
+                UpdateCheckResult.Available(manifest)
+
+            override fun downloadedApkFor(manifest: UpdateManifest): File? = null
+
+            override suspend fun download(
+                manifest: UpdateManifest,
+                onProgress: (Long, Long) -> Unit
+            ): UpdateDownloadResult = UpdateDownloadResult.Success(downloaded, manifest)
+
+            override fun clearDownloadedApk(keep: File?) = Unit
+        }
+
+        runTest(dispatcher) {
+            val controller = UpdateController(manager, installation)
+
+            controller.check()
+            advanceUntilIdle()
+            controller.download()
+            advanceUntilIdle()
+
+            val ready = controller.state as? UpdateUiState.ReadyToInstall
+            assertTrue("expected ReadyToInstall but was ${controller.state}", ready != null)
+            assertEquals(1, opens)
+            assertEquals("the apk must stay in the state", downloaded, ready?.file)
+            assertTrue(
+                "the failed automatic launch must say so: ${ready?.notice}",
+                ready?.notice?.contains("installer") == true
+            )
+        }
+    }
+
+    @Test
+    fun `a required download failure keeps the real reason`() {
+        val reason = "That APK is not signed with AniSequel's key, so it was not installed."
+        val requiredManifest = manifest.copy(
+            versionCode = com.anisequel.BuildConfig.VERSION_CODE.toLong() + 1,
+            minVersionCode = com.anisequel.BuildConfig.VERSION_CODE.toLong() + 1
+        )
+        val manager = object : UpdateManager(context) {
+            override suspend fun checkForUpdate(): UpdateCheckResult =
+                UpdateCheckResult.Available(requiredManifest)
+
+            override fun downloadedApkFor(manifest: UpdateManifest): File? = null
+
+            override suspend fun download(
+                manifest: UpdateManifest,
+                onProgress: (Long, Long) -> Unit
+            ): UpdateDownloadResult = UpdateDownloadResult.Failed(reason)
+        }
+
+        runTest(dispatcher) {
+            val controller = UpdateController(manager, grantingInstallation())
+
+            controller.check()
+            advanceUntilIdle()
+            controller.download()
+            advanceUntilIdle()
+
+            val available = controller.state as? UpdateUiState.Available
+            assertTrue("expected Available but was ${controller.state}", available != null)
+            assertTrue("the required prompt must stay", available?.required == true)
+            val notice = available?.notice.orEmpty()
+            assertTrue(
+                "a verification failure must not be reported as a connection error: $notice",
+                notice.contains(reason)
+            )
+            assertTrue(
+                "the notice still says the update is required: $notice",
+                notice.contains("required")
+            )
+            assertFalse(
+                "the old generic connection message would hide a bad signature",
+                notice.contains("The download did not finish. Check your connection")
+            )
+        }
+    }
+
+    @Test
     fun `a failed download leaves the previous apk on disk`() {
         // The cleanup used to run *before* the download started, so a retry that
         // failed left the user with nothing: the previous release's APK had
