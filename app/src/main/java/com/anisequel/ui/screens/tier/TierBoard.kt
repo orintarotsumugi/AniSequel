@@ -252,7 +252,8 @@ private fun TierBoard(
                 boardTop = viewport.boardTop,
                 density = density.density,
                 zoom = zoom,
-                bottomLimitY = viewport.visibleBottom
+                bottomLimitY = viewport.visibleBottom,
+                topLimitY = viewport.viewportTop
             )
         }
         onDispose { viewport.dropResolver = null }

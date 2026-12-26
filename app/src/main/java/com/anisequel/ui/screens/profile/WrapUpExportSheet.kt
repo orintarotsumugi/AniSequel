@@ -29,6 +29,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,7 +47,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -67,15 +67,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -92,8 +98,10 @@ import com.anisequel.ui.export.shareExportImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.absoluteValue
 
 /**
  * The Wrap-Up export sheet: preview the selected recap, then render it as a
@@ -167,13 +175,18 @@ internal fun WrapUpExportSheet(
     ) { templates.size }
     // The pager settles on a template before the options change; the controls
     // below can also select one, which scrolls the pager back into agreement.
-    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
-        if (!pagerState.isScrollInProgress) {
-            val pageTemplate = templates.getOrNull(pagerState.settledPage)
-            if (pageTemplate != null && pageTemplate != options.template) {
-                options = options.copy(template = pageTemplate)
+    // Reading settledPage through snapshotFlow keeps the sheet out of
+    // composition during a drag - keying a LaunchedEffect on isScrollInProgress
+    // recomposed the whole sheet every time a fling started or stopped.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                val pageTemplate = templates.getOrNull(page)
+                if (pageTemplate != null && pageTemplate != options.template) {
+                    options = options.copy(template = pageTemplate)
+                }
             }
-        }
     }
     LaunchedEffect(options.template) {
         val target = options.template.ordinal
@@ -293,60 +306,120 @@ internal fun WrapUpExportSheet(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     )
                     Text(
-                        text = "Choose a template, format and background, then exactly " +
-                            "which sections to include. Swipe the preview to switch " +
-                            "templates. The preview matches the exported " +
-                            "${options.format.pixelLabel} PNG, drawn fresh with no " +
-                            "covers or network needed.",
+                        text = "Pick a template, format and sections. Swipe the preview " +
+                            "to switch templates; the exported ${options.format.pixelLabel} " +
+                            "PNG is drawn offline with no covers or network needed.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("wrapup_template_pager")
+            Surface(
+                shape = ExpressiveShapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                ),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(260.dp),
-                    pageSpacing = 12.dp
-                ) { page ->
-                    val template = templates[page]
-                    if (template == options.template) {
-                        WrapUpExportPreview(
-                            state = preview,
-                            options = options,
-                            modifier = Modifier.fillMaxSize()
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Live preview",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${options.template.label} · ${options.format.label}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "${options.template.ordinal + 1}/${templates.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(ExpressiveShapes.pill)
+                                .background(
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         )
-                    } else {
-                        WrapUpTemplatePlaceholder(
-                            template = template,
-                            tone = options.tone,
-                            format = options.format,
-                            modifier = Modifier.fillMaxSize()
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("wrapup_template_pager")
+                    ) {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(280.dp),
+                            pageSpacing = 12.dp,
+                            beyondViewportPageCount = 1,
+                            key = { page -> templates[page].name }
+                        ) { page ->
+                            val template = templates[page]
+                            val pageModifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val pageDistance = pagerState.currentPage - page
+                                    val offset = (pageDistance +
+                                        pagerState.currentPageOffsetFraction)
+                                        .absoluteValue.coerceIn(0f, 1f)
+                                    val scale = 1f - offset * 0.06f
+                                    scaleX = scale
+                                    scaleY = scale
+                                    alpha = 1f - offset * 0.35f
+                                }
+                            if (template == options.template) {
+                                WrapUpExportPreview(
+                                    state = preview,
+                                    options = options,
+                                    modifier = pageModifier
+                                )
+                            } else {
+                                WrapUpTemplatePlaceholder(
+                                    template = template,
+                                    tone = options.tone,
+                                    format = options.format,
+                                    modifier = pageModifier
+                                )
+                            }
+                        }
+                    }
+                    WrapUpTemplateDots(
+                        count = templates.size,
+                        current = options.template.ordinal,
+                        onSelect = { page ->
+                            options = options.copy(template = templates[page])
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                    if (templates.size > 1) {
+                        Text(
+                            text = "Swipe or tap the dots to switch templates",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("wrapup_template_swipe_hint")
                         )
                     }
                 }
-            }
-            WrapUpTemplateDots(
-                count = templates.size,
-                current = options.template.ordinal,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-            if (templates.size > 1) {
-                Text(
-                    text = "Swipe the preview to switch template",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("wrapup_template_swipe_hint")
-                )
             }
             WrapUpExportControls(
                 options = options,
@@ -456,23 +529,24 @@ internal fun WrapUpExportSheet(
 private fun WrapUpTemplateDots(
     count: Int,
     current: Int,
+    onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (count < 2) return
     Row(
         modifier = modifier.testTag("wrapup_template_dots"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         repeat(count) { index ->
-            val selected = index == current
+            val isCurrent = index == current
             val width by animateDpAsState(
-                targetValue = if (selected) 22.dp else 8.dp,
+                targetValue = if (isCurrent) 22.dp else 8.dp,
                 animationSpec = ExpressiveMotion.FastSpatialDp,
                 label = "wrapup_dot_width_$index"
             )
             val color = rememberStateColor(
-                active = selected,
+                active = isCurrent,
                 whenInactive = MaterialTheme.colorScheme.outlineVariant,
                 whenActive = MaterialTheme.colorScheme.primary,
                 animationSpec = ExpressiveMotion.FastEffects,
@@ -480,10 +554,23 @@ private fun WrapUpTemplateDots(
             )
             Box(
                 modifier = Modifier
-                    .size(width = width, height = 8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(color)
-            )
+                    .size(32.dp)
+                    .clip(ExpressiveShapes.full)
+                    .clickable(role = Role.Tab) { onSelect(index) }
+                    .semantics {
+                        this.selected = isCurrent
+                        contentDescription = "Template ${index + 1}"
+                    }
+                    .testTag("wrapup_template_dot_$index"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = width, height = 8.dp)
+                        .clip(ExpressiveShapes.full)
+                        .background(color)
+                )
+            }
         }
     }
 }
@@ -505,15 +592,36 @@ private fun WrapUpTemplatePlaceholder(
         modifier = modifier
             .clip(ExpressiveShapes.largeIncreased)
             .background(
-                Brush.verticalGradient(
+                Brush.linearGradient(
                     listOf(palette.backgroundTop, palette.backgroundBottom)
                 )
             ),
         contentAlignment = Alignment.Center
     ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(14.dp)
+                .size(54.dp)
+                .clip(wrapUpIconShape(template.ordinal))
+                .background(palette.accent.copy(alpha = 0.22f))
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp)
+                .size(34.dp)
+                .clip(ExpressiveShapes.full)
+                .background(palette.accentWarm.copy(alpha = 0.20f))
+        )
         Column(
+            modifier = Modifier
+                .padding(18.dp)
+                .clip(ExpressiveShapes.large)
+                .background(palette.surface.copy(alpha = 0.88f))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = template.label,
@@ -524,6 +632,11 @@ private fun WrapUpTemplatePlaceholder(
             Text(
                 text = format.label,
                 style = MaterialTheme.typography.labelMedium,
+                color = palette.muted
+            )
+            Text(
+                text = "Swipe to preview",
+                style = MaterialTheme.typography.labelSmall,
                 color = palette.muted
             )
         }
@@ -718,13 +831,7 @@ private fun WrapUpExportPreview(
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .size(width = shownWidth, height = shownHeight)
-                                    .clip(
-                                        if (options.background == WrapUpExportBackground.CLEAR) {
-                                            RoundedCornerShape(percent = 10)
-                                        } else {
-                                            ExpressiveShapes.medium
-                                        }
-                                    )
+                                    .clip(ExpressiveShapes.medium)
                                     .testTag("wrapup_export_preview")
                             )
                         }

@@ -410,6 +410,7 @@ internal fun TierBoardNotices(
     hiddenTotal: Int,
     assignmentEmpty: Boolean,
     visibleAssignmentEmpty: Boolean,
+    filteredEmpty: Boolean = false,
     onOpenFilters: () -> Unit,
     notice: String?,
     onDismissNotice: () -> Unit,
@@ -417,8 +418,10 @@ internal fun TierBoardNotices(
 ) {
     // While every placement is filtered out the empty state below already says so,
     // and two notices stacked over it is one explanation too many. A filtered
-    // assignment is only worth a notice when something *else* is still drawn.
-    if (hiddenTotal > 0 && (!visibleAssignmentEmpty || assignmentEmpty)) {
+    // assignment is only worth a notice when something *else* is still drawn -
+    // including the nothing-ranked-yet case where every candidate is hidden and
+    // the filtered empty state is what the branch below renders.
+    if (hiddenTotal > 0 && !filteredEmpty && (!visibleAssignmentEmpty || assignmentEmpty)) {
         TierFilterNotice(count = hiddenTotal, onOpenFilters = onOpenFilters)
     }
 
@@ -524,6 +527,7 @@ internal fun TierEmptyState(
     isSeeding: Boolean,
     isPoolLoading: Boolean = false,
     poolLoadFailed: Boolean = false,
+    editable: Boolean = true,
     onSeed: () -> Unit,
     onAddTitles: () -> Unit,
     onRetryPoolLoad: () -> Unit = {},
@@ -606,26 +610,37 @@ internal fun TierEmptyState(
             onClick = onSeed,
             icon = AppVectorIcons.TierBoard,
             loading = isSeeding,
-            enabled = candidates.isNotEmpty() && !isPoolLoading && !poolLoadFailed,
+            enabled = editable && candidates.isNotEmpty() && !isPoolLoading && !poolLoadFailed,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        ExpressiveStateChip(
-            // Three states, not two, and the middle one is what the old copy got
-            // wrong: with no library loaded `unrankedCount` is 0 because there are
-            // no titles at all, and the chip offered "No titles left to place" on
-            // a list that had never had a title to begin with - while its tap
-            // opened the sheet for adding one. The count is only an answer once
-            // there is a library to count.
-            label = when {
-                candidates.isEmpty() -> "Add titles to rank"
-                unrankedCount == 0 -> "No titles left to place"
-                else -> "Place them yourself ($unrankedCount)"
-            },
-            selected = false,
-            onClick = onAddTitles,
-            minTouchTargetHeight = 48.dp
-        )
+        if (editable) {
+            Spacer(modifier = Modifier.height(10.dp))
+            ExpressiveStateChip(
+                // Three states, not two, and the middle one is what the old copy got
+                // wrong: with no library loaded `unrankedCount` is 0 because there are
+                // no titles at all, and the chip offered "No titles left to place" on
+                // a list that had never had a title to begin with - while its tap
+                // opened the sheet for adding one. The count is only an answer once
+                // there is a library to count.
+                label = when {
+                    candidates.isEmpty() -> "Add titles to rank"
+                    unrankedCount == 0 -> "No titles left to place"
+                    else -> "Place them yourself ($unrankedCount)"
+                },
+                selected = false,
+                onClick = onAddTitles,
+                minTouchTargetHeight = 48.dp
+            )
+        } else {
+            // The screen gates both actions on the lock, so an enabled-looking
+            // button here would silently ignore every tap.
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Unlock the board to rank titles.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

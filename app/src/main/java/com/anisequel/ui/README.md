@@ -37,7 +37,8 @@ happens next*; it never decides what a fact is, and it never talks to AniList.
   not `RoundedPolygon`.** The expressive shapes are authored on a square perimeter and
   stretch to the `Size` they are given, so a 120×44 tab renders as an ellipse from
   `MaterialShapes.Pill`. Shape animations use `ExpressiveShapes.morph` with
-  `rememberShapeMorphProgress`; see `MATERIAL3_SHAPES.md`.
+  `rememberShapeMorphProgress`; see `MATERIAL3_EXPRESSIVE.md` for the full
+  shape/motion/type system and `MATERIAL3_SHAPES.md` for shape exceptions.
 
 ## ViewModels
 

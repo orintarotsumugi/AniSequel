@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.recommend.RecommendationFilterCategory
 import com.anisequel.domain.recommend.RecommendationFilterOptions
@@ -303,7 +305,11 @@ internal fun LazyListScope.recommendationNarrowingItems(
                 Switch(
                     checked = state.profile.settings.excludeSequels,
                     onCheckedChange = { viewModel.toggleExcludeSequels() },
-                    modifier = Modifier.testTag("recommendation_exclude_sequels")
+                    modifier = Modifier
+                        .semantics {
+                            contentDescription = "Hide likely sequels and franchise entries"
+                        }
+                        .testTag("recommendation_exclude_sequels")
                 )
             }
 
@@ -354,7 +360,9 @@ private fun TuningSwitch(
         Switch(
             checked = checked,
             onCheckedChange = { onToggle() },
-            modifier = Modifier.testTag(testTag)
+            modifier = Modifier
+                .semantics { contentDescription = title }
+                .testTag(testTag)
         )
     }
 }

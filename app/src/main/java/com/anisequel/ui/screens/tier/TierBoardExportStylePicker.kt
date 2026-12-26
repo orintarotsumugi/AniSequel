@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -90,7 +92,9 @@ internal fun TierExportFormatPicker(
     onSelect: (TierExportFormat) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         TierExportFormat.entries.forEach { option ->
@@ -210,7 +214,9 @@ internal fun TierExportStylePicker(
     TierExportSubheading(text = "Paper theme")
     Spacer(modifier = Modifier.height(8.dp))
     Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        modifier = Modifier
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         TierExportTheme.entries.forEach { option ->
@@ -247,7 +253,9 @@ internal fun TierExportStylePicker(
     TierExportSubheading(text = "Tier colours")
     Spacer(modifier = Modifier.height(8.dp))
     Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        modifier = Modifier
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         TierExportRowPreset.entries.forEach { option ->
@@ -499,7 +507,9 @@ internal fun TierExportBackgroundSwatches(
     onSelect: (Long?) -> Unit
 ) {
     Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        modifier = Modifier
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         TierExportSwatch(
@@ -617,7 +627,9 @@ internal fun TierExportTitlePicker(
         Switch(
             checked = showTitle,
             onCheckedChange = onShowTitleChange,
-            modifier = Modifier.testTag("tier_export_title_switch")
+            modifier = Modifier
+                .testTag("tier_export_title_switch")
+                .semantics { contentDescription = "Show heading" }
         )
     }
 
@@ -676,6 +688,7 @@ private fun <T> TierExportTitleOptionChips(
     )
     Spacer(modifier = Modifier.height(6.dp))
     FlowRow(
+        modifier = Modifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -724,6 +737,7 @@ private fun TierExportChoiceChip(
     Box(
         modifier = modifier
             .bouncyPress(pressedScale = 0.95f, interactionSource = interaction)
+            .widthIn(min = 48.dp)
             .heightIn(min = 48.dp)
             .clip(ExpressiveShapes.pill)
             .background(container)
@@ -784,6 +798,7 @@ internal fun TierExportQualityPicker(
     estimate: TierExportSize?
 ) {
     FlowRow(
+        modifier = Modifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

@@ -68,8 +68,8 @@ internal class TierZoomState(initial: Float) {
  *    that starts with the two disagreeing is a screen restored inside the
  *    debounce window - `rememberSaveable` kept the newer local value and the
  *    flush below is about to store it - so the stored value must not win.
- *  - The screen's own echo is not an external change. [lastWrittenZoom] records
- *    what was sent, and the mirror skips that value: a pinch made while the
+ *  - The screen's own echo is not an external change. [writtenZooms] records
+ *    what was sent, and the mirror skips those values: a pinch made while the
  *    previous write was in flight used to be snapped back by its own arrival.
  *  - The debounce is keyed on the stored value as well as the local one. When
  *    an echo does arrive while a newer local value is pending, writing that
@@ -92,7 +92,12 @@ internal fun TierBoardZoomPersistence(
     onLocalZoomChanged: (Float) -> Unit,
     onZoomChange: (Float) -> Unit
 ) {
-    var lastWrittenZoom by remember(documentId) { mutableFloatStateOf(Float.NaN) }
+    // Every value this composition has sent, not just the last one: a slow
+    // write A followed by a newer write B used to leave only B recorded, so A's
+    // late echo looked like an external change and snapped the board back to it.
+    // Echoes are consumed as they arrive, so a later external change to the same
+    // value is still treated as external.
+    val writtenZooms = remember(documentId) { mutableSetOf<Float>() }
 
     // The stored zoom this composition has already seen. `remember` rather than
     // `rememberSaveable`: a recreated composition re-seeds it from the store,
@@ -105,7 +110,8 @@ internal fun TierBoardZoomPersistence(
         val stored = clampTierZoom(storedZoom)
         if (stored == observedStoredZoom) return@LaunchedEffect
         observedStoredZoom = stored
-        if (stored != lastWrittenZoom && stored != zoom.value) onLocalZoomChanged(stored)
+        if (writtenZooms.remove(stored)) return@LaunchedEffect
+        if (stored != zoom.value) onLocalZoomChanged(stored)
     }
 
     // Reading the holder here subscribes this effect - a composable that emits
@@ -114,7 +120,7 @@ internal fun TierBoardZoomPersistence(
         val live = zoom.value
         if (live != clampTierZoom(storedZoom)) {
             delay(TIER_ZOOM_WRITE_DELAY_MS)
-            lastWrittenZoom = live
+            writtenZooms += live
             onZoomChange(live)
         }
     }

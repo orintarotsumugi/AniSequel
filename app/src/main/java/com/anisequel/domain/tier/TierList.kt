@@ -368,8 +368,11 @@ data class TierFilter(
         candidate.mediaType == mediaType &&
             (candidate.listStatus == null || candidate.listStatus !in hiddenListStatuses) &&
             (candidate.airingStatus == null || candidate.airingStatus !in hiddenAiringStatuses) &&
-            (genres.isEmpty() || candidate.genres.any { it in genres }) &&
-            (!studioFilterActive || candidate.studios.any { it in studios }) &&
+            // Trim before matching: the facet options are built from trimmed
+            // values, so a cached `" MAPPA "` would otherwise be offered as
+            // "MAPPA" and then fail to match the selection it came from.
+            (genres.isEmpty() || candidate.genres.any { it.trim() in genres }) &&
+            (!studioFilterActive || candidate.studios.any { it.trim() in studios }) &&
             (queryTokens.isEmpty() || queryTokens.all { it in candidate.searchKey })
 
     fun withListStatusHidden(status: String, hidden: Boolean): TierFilter = copy(

@@ -408,6 +408,9 @@ internal fun TierBoardScreen(
                     hiddenTotal = hiddenTotal,
                     assignmentEmpty = assignment.isEmpty,
                     visibleAssignmentEmpty = visibleAssignment.isEmpty,
+                    filteredEmpty = assignment.isEmpty &&
+                        visibleCandidates.isEmpty() &&
+                        candidates.isNotEmpty(),
                     onOpenFilters = { sheets.filtering = true },
                     notice = notice,
                     onDismissNotice = onDismissNotice,
@@ -424,6 +427,7 @@ internal fun TierBoardScreen(
                             isSeeding = isSeeding,
                             isPoolLoading = isPoolLoading,
                             poolLoadFailed = poolLoadFailed,
+                            editable = !boardLocked,
                             mediaType = document.mediaType,
                             // Seeding ranks titles, so it is an edit like the rest.
                             onSeed = { whenEditable(onSeed) },

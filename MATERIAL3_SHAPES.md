@@ -1,7 +1,9 @@
 # Material 3 shapes in AniSequel
 
 Reference for keeping the app's shape tokens aligned with official Material 3
-and Material 3 Expressive. **Last verified: 2026-12-26.**
+and Material 3 Expressive. **Last verified: 2026-12-26.** For theme wiring,
+motion, type, and the wider design-system rules, see
+[MATERIAL3_EXPRESSIVE.md](MATERIAL3_EXPRESSIVE.md).
 
 Sources checked on that date:
 

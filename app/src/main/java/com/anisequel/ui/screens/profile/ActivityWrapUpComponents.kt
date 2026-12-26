@@ -11,6 +11,7 @@ package com.anisequel.ui.screens.profile
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,10 +37,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -65,6 +74,7 @@ import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.expressive.SegmentedOption
 import com.anisequel.ui.components.expressive.WavyProgressBar
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Maps a fact tile's semantic icon family to the app's vector set. */
@@ -157,14 +167,14 @@ internal fun WrapUpEntryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = MaterialTheme.colorScheme.tertiary
-    val secondary = MaterialTheme.colorScheme.primary
+    val accent = chartSlotColor(0)
+    val secondary = chartSlotColor(3)
     Card(
         onClick = onClick,
         modifier = modifier
             .widthIn(max = ProfileMaxContentWidth)
             .fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = ExpressiveShapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
@@ -246,7 +256,7 @@ internal fun WrapUpHeroCard(
             .widthIn(max = ProfileMaxContentWidth)
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = ExpressiveShapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
@@ -380,7 +390,7 @@ private fun WrapUpStatPill(
 ) {
     Column(
         modifier = modifier
-            .clip(MaterialTheme.shapes.large)
+            .clip(ExpressiveShapes.large)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
@@ -443,7 +453,7 @@ private fun WrapUpFactTile(
     val accent = chartSlotColor(accentSlot)
     Card(
         modifier = modifier,
-        shape = MaterialTheme.shapes.large,
+        shape = ExpressiveShapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
@@ -453,6 +463,11 @@ private fun WrapUpFactTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(accent.copy(alpha = 0.08f), Color.Transparent)
+                    )
+                )
                 .padding(14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -505,6 +520,7 @@ internal fun WrapUpWeekdayCard(
 ) {
     val max = recap.weekdays.maxOfOrNull { it.activeDays } ?: 0
     val insight = busiestWeekdaySummary(recap)
+    val accent = chartSlotColor(2)
     WrapUpCard(
         title = "Weekly rhythm",
         icon = AppVectorIcons.Calendar,
@@ -517,11 +533,6 @@ internal fun WrapUpWeekdayCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             recap.weekdays.forEach { day ->
                 val fraction = if (max > 0) day.activeDays.toFloat() / max else 0f
-                val animated by animateFloatAsState(
-                    targetValue = fraction.coerceIn(0f, 1f),
-                    animationSpec = ExpressiveMotion.FastSpatial,
-                    label = "wrapup_weekday_${day.dayOfWeek.name}"
-                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -534,23 +545,14 @@ internal fun WrapUpWeekdayCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.width(34.dp)
                     )
-                    Box(
+                    WrapUpAnimatedBar(
+                        fraction = fraction,
+                        color = accent,
                         modifier = Modifier
                             .weight(1f)
-                            .height(10.dp)
-                            .clip(ExpressiveShapes.pill)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    ) {
-                        if (animated > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(animated.coerceAtLeast(0.04f))
-                                    .clip(ExpressiveShapes.pill)
-                                    .background(chartSlotColor(2))
-                            )
-                        }
-                    }
+                            .height(10.dp),
+                        label = "wrapup_weekday_${day.dayOfWeek.name}"
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = day.activeDays.toString(),
@@ -593,6 +595,7 @@ internal fun WrapUpTimelineCard(
     val max = recap.bars.maxOfOrNull { it.changes } ?: 0
     val many = recap.bars.size > 8
     val insight = busiestMonthSummary(recap)
+    val accent = chartSlotColor(3)
     WrapUpCard(
         title = "Activity timeline",
         icon = AppVectorIcons.StatScore,
@@ -615,6 +618,7 @@ internal fun WrapUpTimelineCard(
                     WrapUpTimelineBar(
                         bar = bar,
                         max = max,
+                        accent = accent,
                         modifier = if (many) Modifier.width(30.dp) else Modifier.weight(1f)
                     )
                 }
@@ -632,18 +636,48 @@ internal fun WrapUpTimelineCard(
     }
 }
 
+/**
+ * A vertical pill column whose height animates in the draw phase.
+ *
+ * Split from [WrapUpTimelineBar] so the bar can stay a plain Canvas: animating
+ * `fillMaxHeight` used to re-measure every column in the row on every frame.
+ */
+@Composable
+private fun WrapUpVerticalBar(
+    fraction: Float,
+    color: Color,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { revealed = true }
+    val progress = animateFloatAsState(
+        targetValue = if (revealed) fraction.coerceIn(0f, 1f) else 0f,
+        animationSpec = ExpressiveMotion.DefaultSpatial,
+        label = label
+    )
+    Canvas(modifier = modifier) {
+        val value = progress.value.coerceIn(0f, 1f)
+        if (value <= 0f) return@Canvas
+        val barHeight = size.height * value.coerceAtLeast(0.05f).coerceAtMost(1f)
+        val radius = min(size.width, barHeight) / 2f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(0f, size.height - barHeight),
+            size = Size(size.width, barHeight),
+            cornerRadius = CornerRadius(radius, radius)
+        )
+    }
+}
+
 @Composable
 private fun WrapUpTimelineBar(
     bar: WrapUpBar,
     max: Int,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
     val rawFraction = if (max > 0) bar.changes.toFloat() / max else 0f
-    val fraction by animateFloatAsState(
-        targetValue = rawFraction.coerceIn(0f, 1f),
-        animationSpec = ExpressiveMotion.FastSpatial,
-        label = "wrapup_bar_${bar.label}"
-    )
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -652,24 +686,16 @@ private fun WrapUpTimelineBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
-            contentAlignment = Alignment.BottomCenter
+                .weight(1f)
         ) {
             // A zero bucket used to draw a 3% stub, which made empty months
             // look like they had activity. Draw nothing unless changes > 0.
-            if (bar.changes > 0 && fraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(fraction.coerceAtLeast(0.05f))
-                        .clip(ExpressiveShapes.pill)
-                        .background(
-                            if (bar.highlight) {
-                                chartSlotColor(0)
-                            } else {
-                                chartSlotColor(3).copy(alpha = 0.55f)
-                            }
-                        )
+            if (bar.changes > 0) {
+                WrapUpVerticalBar(
+                    fraction = rawFraction,
+                    color = if (bar.highlight) chartSlotColor(0) else accent.copy(alpha = 0.55f),
+                    label = "wrapup_bar_${bar.label}",
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }
@@ -777,7 +803,7 @@ private fun LifetimeTile(
 ) {
     Column(
         modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
+            .clip(ExpressiveShapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {

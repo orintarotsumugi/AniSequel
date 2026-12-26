@@ -471,24 +471,31 @@ the instant it is measured, each of those re-downloaded the whole collection.
 
 ## 5. Material 3 Expressive System & Motion Mechanics
 
-AniSequel adopts Material 3 Expressive UI standards (`ui/components/expressive/`):
+AniSequel adopts Material 3 Expressive UI standards (`ui/components/expressive/`). The full token inventory and usage rules live in [MATERIAL3_EXPRESSIVE.md](MATERIAL3_EXPRESSIVE.md); [MATERIAL3_SHAPES.md](MATERIAL3_SHAPES.md) holds the deeper shape and exception reference.
 
-1. **Spring Physics Tokens (`ExpressiveMotion.kt`)**:
-   - `FastSpatial`, `FastSpatialInt`: Snappy UI feedback.
-   - `BouncySpatial`, `SuperBouncy`: Interactive spring effects.
-   - `FastColorEffects`: Color transitions.
-   - `PressSpatial`: Touch press down/release scales (`bouncyPress`).
+1. **One Shape Scale (`ExpressiveShapes.kt`, `ui/theme/ExpressiveTheme.kt`)**:
+   - Ten-step M3 scale: 0 / 4 / 8 / 12 / 16 / 20 / 28 / 32 / 48dp plus `full` (`RoundedCornerShape(percent = 50)`).
+   - `ExpressiveTheme` wires all eight `Shapes` slots available in material3 1.5.0; `full` and `none` remain app-owned until the dependency moves.
+   - Capsule controls strictly use `percent = 50`. A `RoundedPolygon` is authored on a square perimeter and `toShape()` stretches on variable-aspect bounds, so polygon tokens are reserved for fixed-square decorative artwork.
+   - Selection outlines morph through `ExpressiveShapes.morph` with `rememberShapeMorphProgress`; polygon morphs use draw-phase `Morph.writeSilhouette`, never `Modifier.clip`.
 
-2. **Draw Phase Performance**: All scale, translation, and alpha modifications run inside draw phase lambdas (`Modifier.graphicsLayer { ... }`). This prevents re-running Compose layout and measure phases during active animations.
+2. **Motion Styles and Tokens (`ExpressiveMotion.kt`, `Theme.kt`)**:
+   - Six `MotionStyle` values: `INSTANT`, `SMOOTH`, `SNAPPY`, `CHILL` (default), `FLOATY`, and `DREAMY`. `MaterialExpressiveTheme` receives the matching `MotionScheme`, while app-driven animations read the live `ExpressiveMotion.speed` snapshot state.
+   - Twenty-four typed tokens cover spatial, effects, color, offset, size, and count transitions, `PressSpatialIn`/`PressSpatialOut`, and the visibility-gated `OrbMorph` loop. Use a named token instead of inline spring literals.
+   - `bouncyPress` and `expressiveHoldGesture` in `PressModifiers.kt` provide press physics, hold recognition, haptics, and touch-slop cancellation.
 
-3. **Capsule Geometry**: Capsule UI elements strictly use `RoundedCornerShape(percent = 50)`. Using `RoundedPolygon.toShape()` on non-square bounds produces stretched ellipses; standard rounded corner shapes preserve clean capsule geometry.
+3. **Draw Phase Performance**: All scale, translation, alpha, and shape changes run inside draw phase lambdas (`Modifier.graphicsLayer { ... }`, `drawBehind`). This prevents Compose layout and measure from re-running during active animations and keeps morphs from freezing inside a graphics layer.
 
-4. **Zero-Raster Vector Icon Policy**:
+4. **Typography (`ui/theme/Type.kt`)**:
+   - All fifteen Material 3 roles are built once through `anisequelTypography`, with font scale clamped to 0.75–1.75 and size, line height, and tracking scaled together.
+   - Derived styles use `withLeadingFactor` / `asHeroTitle`; do not hardcode call-site `fontSize` values.
+
+5. **Zero-Raster Vector Icon Policy**:
    - All application UI icons are pure Compose `ImageVector` instances (`AppVectorIcons`, `AppCustomVectors`, `AppExtraVectors`).
    - Zero PNG/WEBP/SVG drawables or emojis are used in the application UI, minimizing APK overhead.
    - The launcher is the one exception: its adaptive foreground and monochrome layers are density-specific WebP bitmaps of the supplied key art. They are resolved by the adaptive icon, not legacy `mipmap-*` resources, so every bucket is reachable.
 
-5. **Dynamic Color & Theme Palettes (`ui/theme/`)**:
+6. **Dynamic Color & Theme Palettes (`ui/theme/`)**:
    - Supports system Material You dynamic colors on Android 12+ (`minSdk = 31`).
    - Offers eleven brand palettes: `AniList`, `Sakura`, `Midnight Neon`, `Golden Hour`, `Cyber Jade`, `Neon Violet`, `Crimson`, `Deep Ocean`, `Matcha`, `Jupiter`, and `Sunset`; Material You and true black are separate appearance options.
 

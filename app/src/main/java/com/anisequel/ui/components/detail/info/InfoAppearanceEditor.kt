@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -301,7 +303,11 @@ internal fun InfoAppearanceEditor(
                         Switch(
                             checked = showWatchTime,
                             onCheckedChange = onShowWatchTimeChange,
-                            modifier = Modifier.testTag("info_appearance_watch_time_switch")
+                            modifier = Modifier
+                                .semantics {
+                                    contentDescription = "Estimated time watched"
+                                }
+                                .testTag("info_appearance_watch_time_switch")
                         )
                     }
                 }
@@ -336,7 +342,9 @@ internal fun InfoAppearanceEditor(
                         Switch(
                             checked = showWatchOrder,
                             onCheckedChange = onShowWatchOrderChange,
-                            modifier = Modifier.testTag("info_appearance_watch_order_switch")
+                            modifier = Modifier
+                                .semantics { contentDescription = "Watch order" }
+                                .testTag("info_appearance_watch_order_switch")
                         )
                     }
                 }

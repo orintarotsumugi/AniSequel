@@ -6,8 +6,10 @@ import android.util.Base64
 import com.anisequel.domain.tier.TierAssignment
 import com.anisequel.domain.tier.TierCandidate
 import com.anisequel.domain.tier.TierDefinition
+import coil.size.Scale
 import com.anisequel.domain.tier.TierDisplay
 import com.anisequel.domain.tier.TierListSvg
+import com.anisequel.domain.tier.TierPosterFit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,7 +80,8 @@ internal suspend fun renderTierListSvg(
                 url = url,
                 widthPx = (box.width * SVG_POSTER_SCALE).roundToInt().coerceIn(1, SVG_POSTER_MAX_PX),
                 heightPx = (box.posterHeight * SVG_POSTER_SCALE).roundToInt()
-                    .coerceIn(1, SVG_POSTER_MAX_PX)
+                    .coerceIn(1, SVG_POSTER_MAX_PX),
+                scale = if (display.posterFit == TierPosterFit.FIT) Scale.FIT else Scale.FILL
             )
             if (bitmap != null) {
                 try {

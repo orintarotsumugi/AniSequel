@@ -625,12 +625,27 @@ class TierListViewModel(
         writeDisplay { it.copy(zoom = zoom) }
     }
 
-    private fun writeDisplay(change: (TierDisplay) -> TierDisplay) {
-        val listId = _openedId.value ?: return
+    /**
+     * Stores [listId]'s zoom after that board has already left the screen.
+     *
+     * [TierBoardZoomPersistence] flushes a pinch still inside the debounce on
+     * dispose, which happens after `closeList()` has already cleared
+     * `_openedId`. Going through [setZoom] then dropped the write because there
+     * was no open list any more; owning the id here keeps it.
+     */
+    fun setZoomFor(listId: String, zoom: Float) {
+        writeDisplay(listId) { it.copy(zoom = zoom) }
+    }
+
+    private fun writeDisplay(
+        listId: String? = null,
+        change: (TierDisplay) -> TierDisplay
+    ) {
+        val id = listId ?: _openedId.value ?: return
         viewModelScope.launch {
             // Not `mutate`: a display change is not an edit, and letting it stamp
             // `updatedAt` reordered the library every time somebody pinched.
-            preferences.mutateDisplay(listId, change)
+            preferences.mutateDisplay(id, change)
         }
     }
 

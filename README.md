@@ -279,6 +279,8 @@ The repository's docs are a small library; this README is the door.
 | | |
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The exhaustive spec: layers, sequence diagrams, the multi-module plan |
+| [MATERIAL3_EXPRESSIVE.md](MATERIAL3_EXPRESSIVE.md) | Material 3 Expressive in AniSequel: shape scale, motion tokens, type scale, reference differences, and maintenance rules |
+| [MATERIAL3_SHAPES.md](MATERIAL3_SHAPES.md) | Shape scale, capsule geometry, MaterialShapes presets, and intentional radius exceptions |
 | [docs/ANISEQUEL_2_4.md](docs/ANISEQUEL_2_4.md) | Historical AniSequel 2.4 redesign plan, audit baseline and acceptance criteria |
 | [docs/recommendations.md](docs/recommendations.md) | How the recommendation engine scores a title, and what it refuses to do |
 | [NOTES.md](NOTES.md) | Why the weird parts are weird. Read a section before changing its screen |

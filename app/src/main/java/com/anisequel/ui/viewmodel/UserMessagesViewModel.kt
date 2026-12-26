@@ -213,33 +213,6 @@ class UserMessagesViewModel(
     private var threadJob: Job? = null
 
     /**
-     * Opens [message] in the detail sheet and asks AniList for its thread.
-     *
-     * The row costs nothing: its body, sender, timestamp, privacy flag and site
-     * URL arrived with the list it is in, so the sheet draws on the tap's frame.
-     * The request is for the replies *under* it, which the inbox does not have;
-     * a failure leaves the row readable with a retry where the thread should be.
-     */
-    fun openMessage(message: MessageNode) {
-        // A "Sent to <name>" confirmation belongs to the sheet that earned it.
-        // Opening a different message must not greet the reader with the last
-        // one's outcome above a box they have not written in yet.
-        if (!_reply.value.isSending) _reply.value = ReplyState()
-        _detail.value = MessageDetail(
-            message = message,
-            sent = message.isSentBy(viewerId),
-            counterpart = message.counterpartFor(viewerId)
-        )
-        // Every message is a thread, whether it was opened from the inbox or
-        // from a friend's name - that is what makes a private exchange read like
-        // the public comment thread it mirrors.
-        loadThread(message.id)
-        // The reader is looking at this one, and at everything older than it - which
-        // is what the stamp means, and why it is taken now rather than per row.
-        markInboxSeen(System.currentTimeMillis() / 1000L)
-    }
-
-    /**
      * The wait for a name-opened conversation to learn whether it has a history.
      * Kept short: the reader tapped a person, and both outcomes below draw a sheet.
      */
@@ -266,8 +239,7 @@ class UserMessagesViewModel(
         if (user.id == viewerId) return
         // A confirmation belongs to the sheet that earned it. Opening a
         // conversation from the Global feed must not greet the reader with the
-        // last person's "Sent to ..." - the same rule [openMessage] follows, and
-        // the one this path used to skip.
+        // last person's "Sent to ..." - the rule this path used to skip.
         if (!_reply.value.isSending) _reply.value = ReplyState()
         conversationJob?.cancel()
 
@@ -500,12 +472,12 @@ class UserMessagesViewModel(
      * which is the only way "the comment UI" can also be the message UI.
      *
      * Opening it also stamps the inbox as read, and this is the line that makes the
-     * "New" badge mean anything. The stamp's only other writer was [openMessage],
-     * which lost its UI hook when every row moved to this sheet - so
-     * `lastReceivedSeenAt` stayed at its default of zero, every received row was
-     * permanently new with the switch on, and the switch appeared to do nothing at
-     * all with it off. The reader is looking at this message and everything older
-     * than it, which is exactly what the stamp records.
+     * "New" badge mean anything. When every row moved to this sheet the stamp had
+     * no live caller left, so `lastReceivedSeenAt` stayed at its default of zero:
+     * every received row was permanently new with the switch on, and the switch
+     * appeared to do nothing at all with it off. The reader is looking at this
+     * message and everything older than it, which is exactly what the stamp
+     * records.
      */
     fun openComments(
         message: MessageNode,
@@ -577,6 +549,8 @@ class UserMessagesViewModel(
                         messengerId = viewerId,
                         recipient = counterpart
                     )
+                    locallySentMessages.removeAll { it.id == sent.id }
+                    locallySentMessages.add(0, sent)
                     updateSource(MessageFilter.SENT) { current ->
                         current.copy(
                             messages = (listOf(sent) + current.messages).distinctBy { it.id }
@@ -667,6 +641,17 @@ class UserMessagesViewModel(
     // only the feeds that have been looked at, the same rule the Activity tab
     // follows: refreshing a page nobody opened is a request spent on nothing.
     private var started = false
+
+    /**
+     * Messages this session just sent, until a sent page carries them back.
+     *
+     * A send appends the row locally, but a refresh of page one that lands before
+     * AniList indexes the new activity answers without it and used to replace the
+     * whole list - making the message the reader had just sent vanish until the
+     * next manual refresh. Keeping the local rows and merging them into a
+     * replacing page until the server includes them closes that window.
+     */
+    private val locallySentMessages = mutableListOf<MessageNode>()
 
     /**
      * Takes [message] out of the side of the inbox it belongs to.
@@ -934,16 +919,38 @@ class UserMessagesViewModel(
             sentNextPage = page + 1
         }
         updateSource(source) { current ->
+            val serverIds = pageResult.messages.mapTo(HashSet()) { it.id }
+            if (source == MessageFilter.SENT) {
+                // Once the server page carries a locally sent row, its copy is
+                // the authoritative one and the pending entry can go.
+                locallySentMessages.removeAll { it.id in serverIds }
+            }
             val combined = if (appending) {
                 current.messages + pageResult.messages
             } else {
                 pageResult.messages
             }
+            val pendingLocals = if (source == MessageFilter.SENT) {
+                locallySentMessages.filter { local ->
+                    combined.none { it.id == local.id }
+                }
+            } else {
+                emptyList()
+            }
+            // Replacing page one must not drop a message the reader just sent that
+            // the server had not indexed yet; keep it merged, newest first.
+            val messages = if (source == MessageFilter.SENT) {
+                (pendingLocals + combined)
+                    .distinctBy { it.id }
+                    .sortedByDescending { it.createdAt ?: Int.MIN_VALUE }
+            } else {
+                combined.distinctBy { it.id }
+            }
             current.copy(
                 // De-duplicated on the id: a message arriving between two
                 // requests appears on both pages, and a list keyed on the id
                 // would throw on the duplicate.
-                messages = combined.distinctBy { it.id },
+                messages = messages,
                 loaded = true,
                 isLoading = false,
                 isLoadingMore = false,
