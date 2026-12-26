@@ -129,6 +129,11 @@ class UpdateController(
                     )
                     val onDisk = updateManager.downloadedApkFor(result.manifest)
                     if (onDisk != null) {
+                        // Rehydrated on launch, not just downloaded: do not open
+                        // the installer from here. This check can run behind the
+                        // app-lock gate, and a system installer popping up over a
+                        // locked app is not a continuation of a tap the reader just
+                        // made. The ready prompt still offers Install.
                         settleDownloaded(
                             onDisk, result.manifest,
                             sentToSettings = false, required = required
@@ -173,7 +178,11 @@ class UpdateController(
 
         val alreadyOnDisk = updateManager.downloadedApkFor(manifest)
         if (alreadyOnDisk != null) {
-            settleDownloaded(alreadyOnDisk, manifest, sentToSettings = false, required = required)
+            settleDownloaded(
+                alreadyOnDisk, manifest,
+                sentToSettings = false, required = required,
+                autoInstall = true
+            )
             return
         }
 
@@ -207,7 +216,8 @@ class UpdateController(
                     updateManager.clearDownloadedApk(keep = result.file)
                     settleDownloaded(
                         result.file, result.manifest,
-                        sentToSettings = false, required = required
+                        sentToSettings = false, required = required,
+                        autoInstall = true
                     )
                 }
 
@@ -223,11 +233,15 @@ class UpdateController(
                 // user asked for it, it failed, that is the answer.
                 is UpdateDownloadResult.Failed ->
                     state = if (required) {
+                        // Keep the actual reason. This used to replace every
+                        // required-update failure with "check your connection",
+                        // including a refused signature or a body that was not an
+                        // APK - telling the reader to retry a tampered release on a
+                        // working network.
                         UpdateUiState.Available(
                             manifest,
                             required = true,
-                            notice = "The download did not finish. Check your " +
-                                "connection and try again - this update is required " +
+                            notice = "${result.reason} This update is required " +
                                 "to keep using AniSequel."
                         )
                     } else {
@@ -237,12 +251,24 @@ class UpdateController(
         }
     }
 
-    /** Decides between "ready" and "ask for permission" for a file on disk. */
+    /**
+     * Decides between "ready" and "ask for permission" for a file on disk.
+     *
+     * [autoInstall] hands a ready file straight to the system installer. It is
+     * set for a download that just finished (and for a Download tap that found
+     * the APK already on disk) so the reader does not watch a completed progress
+     * bar turn into a second Install button. Rehydration from [check] leaves it
+     * off on purpose: that runs at launch, potentially behind the app lock, and
+     * the prompt should stay the thing that asks. If the install permission is
+     * missing, this still settles on [UpdateUiState.NeedsInstallPermission];
+     * [onAppResumed] auto-opens the installer after the grant instead.
+     */
     private fun settleDownloaded(
         file: File,
         manifest: UpdateManifest,
         sentToSettings: Boolean,
-        required: Boolean = false
+        required: Boolean = false,
+        autoInstall: Boolean = false
     ) {
         state = if (installation.canInstallPackages()) {
             UpdateUiState.ReadyToInstall(file, manifest, required = required)
@@ -253,14 +279,18 @@ class UpdateController(
                 required = required
             )
         }
+        if (autoInstall && state is UpdateUiState.ReadyToInstall) {
+            install()
+        }
     }
 
     /**
      * Fires the system installer on the downloaded APK.
      *
-     * Called by the user pressing Install, and - the point of the whole
-     * permission dance - called for them by [onAppResumed] once the permission
-     * has actually been granted.
+     * Called by the user pressing Install, automatically by [settleDownloaded]
+     * as soon as a download is ready with permission, and - the point of the
+     * whole permission dance - by [onAppResumed] once the permission has actually
+     * been granted.
      *
      * ## What a failed launch does to the state
      *
@@ -360,9 +390,9 @@ class UpdateController(
         settleDownloaded(
             waiting.file, waiting.manifest,
             sentToSettings = waiting.sentToSettings,
-            required = waiting.required
+            required = waiting.required,
+            autoInstall = true
         )
-        install()
     }
 
     /** Back to the untouched state, for the "Check again" affordance. */

@@ -337,6 +337,10 @@ private fun SettingsHubEntryRow(
     // which cancels when the gesture is claimed as a scroll. The fallback pointer
     // loop would spring every row the thumb passes while scrolling the shelf.
     val interactionSource = remember { MutableInteractionSource() }
+    // The new layout answers one level below a page from the map collected at the
+    // Settings screen; classic rows pass their value directly and stay unchanged.
+    val displayValue = entry.value
+        ?: if (LocalSettingsV2.current) LocalSettingsV2RowValues.current[entry.testTag] else null
     // One colour for every tile, and the silhouette carries the row's position.
     val palette = settingsTilePalette()
     Row(
@@ -356,7 +360,7 @@ private fun SettingsHubEntryRow(
             .semantics {
                 // The value is the answer the row exists for; without this a
                 // screen reader reads the question and no state.
-                if (entry.value != null) stateDescription = entry.value
+                if (displayValue != null) stateDescription = displayValue
             }
             .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -406,7 +410,7 @@ private fun SettingsHubEntryRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (entry.value != null) {
+        if (displayValue != null) {
             // Narrow and end-aligned: a value is a glance, and a long one (a
             // palette name, a version) must never push the title into an ellipsis
             // to say itself. `labelMedium` in the primary role rather than a pill:
@@ -418,7 +422,7 @@ private fun SettingsHubEntryRow(
             // reader may have missed. Both springs are `Fast*` because this fires
             // when a preference lands, not because the reader opened something.
             AnimatedContent(
-                targetState = entry.value,
+                targetState = displayValue,
                 transitionSpec = {
                     (
                         fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
