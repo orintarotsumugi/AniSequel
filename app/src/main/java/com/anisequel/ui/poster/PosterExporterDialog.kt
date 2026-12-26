@@ -1,3 +1,14 @@
+/*
+ * The poster studio dialog. Its top-bar Reset design action with an Undo
+ * snackbar is adapted from AniSync
+ * (https://github.com/Marco-9456/AniSync) by Marco-9456 / Mohammed.Aldakhil
+ * (https://github.com/Marco-9456), licensed under the GNU General Public
+ * License v3.0. Upstream reference:
+ * presentation/share/studio/ShareStudioScreen.kt. Everything else is
+ * AniSequel's own poster layout and state wiring. See
+ * THIRD_PARTY_NOTICES.md.
+ */
+
 package com.anisequel.ui.poster
 
 import androidx.compose.animation.AnimatedContent
@@ -37,6 +48,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,6 +90,7 @@ import com.anisequel.data.model.namespaceKey
 import com.anisequel.data.model.posterUrl
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.cards.cardPosterUrl
+import com.anisequel.domain.poster.PosterDesign
 import com.anisequel.ui.poster.render.PosterArtwork
 import com.anisequel.ui.poster.render.PosterComposition
 import com.anisequel.ui.poster.render.takingArtwork
@@ -152,6 +165,13 @@ internal fun PosterExporterDialog(
     var showTemplates by rememberSaveable(media.namespaceKey) { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // Design captured for the Undo action while the reset snackbar is showing.
+    // Non-null also blocks a second reset tap from stacking undo snackbars.
+    var pendingResetDesign by remember { mutableStateOf<PosterDesign?>(null) }
+    // The active template marker is cleared by updateDesign/resetDesign, so an
+    // Undo that only restored the design would leave the highlighted saved
+    // template row disagreeing with the poster on screen.
+    var pendingResetTemplateId by remember { mutableStateOf<String?>(null) }
 
     // The notice is cleared only once its snackbar has gone, so a second tap
     // during the four seconds the first is on screen replaces the text of the
@@ -176,6 +196,28 @@ internal fun PosterExporterDialog(
     fun close() {
         viewModel.flush()
         onDismiss()
+    }
+
+    fun resetDesignWithUndo() {
+        if (pendingResetDesign != null) return
+        val previous = viewModel.state.value.design
+        val previousTemplateId = viewModel.state.value.activeTemplateId
+        pendingResetDesign = previous
+        pendingResetTemplateId = previousTemplateId
+        viewModel.resetDesign()
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = "Poster design reset.",
+                actionLabel = "Undo"
+            )
+            val previousTemplateId = pendingResetTemplateId
+            pendingResetDesign = null
+            pendingResetTemplateId = null
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.restoreDesign(previous)
+                viewModel.restoreActiveTemplate(previousTemplateId)
+            }
+        }
     }
 
     Dialog(
@@ -249,6 +291,7 @@ internal fun PosterExporterDialog(
                         hasTemplates = state.templates.isNotEmpty(),
                         exportEnabled = readiness.canExport,
                         onClose = { close() },
+                        onReset = { resetDesignWithUndo() },
                         onTemplates = { showTemplates = true },
                         onExport = { showExport = true }
                     )
@@ -515,6 +558,7 @@ private fun PosterTopBar(
     hasTemplates: Boolean,
     exportEnabled: Boolean,
     onClose: () -> Unit,
+    onReset: () -> Unit,
     onTemplates: () -> Unit,
     onExport: () -> Unit
 ) {
@@ -553,6 +597,15 @@ private fun PosterTopBar(
                     // on the start, with the ellipsis the app uses everywhere else.
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onReset,
+                modifier = Modifier.testTag("poster_reset_design")
+            ) {
+                Icon(
+                    imageVector = AppVectorIcons.Restore,
+                    contentDescription = "Reset design"
                 )
             }
             IconButton(onClick = onTemplates) {

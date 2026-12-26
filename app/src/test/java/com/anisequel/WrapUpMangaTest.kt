@@ -17,20 +17,34 @@ import com.anisequel.domain.usecase.WrapUpSelection
 import com.anisequel.domain.usecase.WrapUpTitle
 import com.anisequel.domain.usecase.chapterCountLabel
 import com.anisequel.ui.screens.profile.WRAP_UP_TOUR_STEP_COUNT
+import com.anisequel.ui.screens.profile.WRAP_UP_CAPTION_LIMIT
+import com.anisequel.ui.screens.profile.WRAP_UP_DEFAULT_DIM
+import com.anisequel.ui.screens.profile.WrapUpExportBackground
+import com.anisequel.ui.screens.profile.WrapUpExportFormat
 import com.anisequel.ui.screens.profile.WrapUpExportOptions
 import com.anisequel.ui.screens.profile.WrapUpExportOptionsSaver
 import com.anisequel.ui.screens.profile.WrapUpExportSection
 import com.anisequel.ui.screens.profile.WrapUpExportTemplate
+import com.anisequel.ui.screens.profile.WrapUpExportTone
 import com.anisequel.ui.screens.profile.buildWrapUpShareCard
+import com.anisequel.ui.screens.profile.buildWrapUpShareText
 import com.anisequel.ui.screens.profile.completedChaptersSummary
 import com.anisequel.ui.screens.profile.isSectionEnabled
 import com.anisequel.ui.screens.profile.metaLine
+import com.anisequel.ui.screens.profile.paletteFor
+import com.anisequel.ui.screens.profile.withBackground
+import com.anisequel.ui.screens.profile.withCaption
+import com.anisequel.ui.screens.profile.withDim
+import com.anisequel.ui.screens.profile.withFormat
 import com.anisequel.ui.screens.profile.withSection
+import com.anisequel.ui.screens.profile.withTone
+import com.anisequel.ui.screens.profile.wrapUpProfileLink
 import com.anisequel.ui.screens.profile.shouldAutoShowWrapUpTour
 import com.anisequel.ui.screens.profile.wrapUpTourProgress
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -247,6 +261,100 @@ class WrapUpMangaTest {
     }
 
     @Test
+    fun `fallback share card keeps both anime and manga when neither completed in the period`() {
+        val wrapUp = useCase(
+            history = listOf(day(LocalDate.of(2026, 11, 2), 1)),
+            collection = collection(
+                animeEntry(1, "Anime Ongoing", progress = 4)
+            ),
+            mangaCollection = collection(
+                mangaEntry(
+                    id = 101,
+                    name = "Manga Ongoing",
+                    status = "CURRENT",
+                    progress = 8,
+                    chapters = 50
+                )
+            ),
+            today = today
+        )
+        val card = buildWrapUpShareCard(wrapUp, WrapUpSelection.month(2026, 11), "Rin")
+        assertEquals("Most watched & most read", card.topTitlesHeading)
+        assertEquals(
+            listOf("Anime Ongoing", "Manga Ongoing"),
+            card.topTitles.map { it.title }
+        )
+    }
+
+    @Test
+    fun `fallback share card interleaves anime and manga instead of crowding manga out`() {
+        val wrapUp = useCase(
+            history = listOf(day(LocalDate.of(2026, 11, 2), 1)),
+            collection = collection(
+                animeEntry(1, "Anime Leader", progress = 50),
+                animeEntry(2, "Anime Runner Up", progress = 30)
+            ),
+            mangaCollection = collection(
+                mangaEntry(
+                    id = 101,
+                    name = "Manga Leader",
+                    status = "CURRENT",
+                    progress = 40,
+                    chapters = 50
+                )
+            ),
+            today = today
+        )
+        val card = buildWrapUpShareCard(wrapUp, WrapUpSelection.month(2026, 11), "Rin")
+        assertEquals(
+            listOf("Anime Leader", "Manga Leader", "Anime Runner Up"),
+            card.topTitles.map { it.title }
+        )
+    }
+
+    @Test
+    fun `share card completion heading matches the medium`() {
+        val mangaOnly = useCase(
+            history = emptyList(),
+            collection = collection(),
+            mangaCollection = collection(
+                mangaEntry(
+                    id = 101,
+                    name = "Manga Finish",
+                    progress = 24,
+                    chapters = 24,
+                    completedYear = 2026,
+                    completedMonth = 11,
+                    completedDay = 12
+                )
+            ),
+            today = today
+        )
+        val readCard = buildWrapUpShareCard(mangaOnly, WrapUpSelection.month(2026, 11), "Rin")
+        assertEquals("Read in November 2026", readCard.topTitlesHeading)
+        assertEquals(
+            "Completed titles",
+            buildWrapUpShareCard(mangaOnly, WrapUpSelection.allTime, "Rin").topTitlesHeading
+        )
+
+        val animeOnly = useCase(
+            history = emptyList(),
+            collection = collection(
+                animeEntry(
+                    id = 1,
+                    name = "Anime Finish",
+                    completedYear = 2026,
+                    completedMonth = 11,
+                    completedDay = 4
+                )
+            ),
+            today = today
+        )
+        val watchedCard = buildWrapUpShareCard(animeOnly, WrapUpSelection.month(2026, 11), "Rin")
+        assertEquals("Watched in November 2026", watchedCard.topTitlesHeading)
+    }
+
+    @Test
     fun `combined recap counts anime and manga completions separately and in totals`() {
         val wrapUp = useCase(
             history = listOf(day(LocalDate.of(2026, 11, 2), 1)),
@@ -278,7 +386,7 @@ class WrapUpMangaTest {
         )
 
         val card = buildWrapUpShareCard(wrapUp, WrapUpSelection.month(2026, 11), "Rin")
-        assertEquals("Watched in November 2026", card.topTitlesHeading)
+        assertEquals("Finished in November 2026", card.topTitlesHeading)
         // Newest completion first regardless of medium: the manga finished on
         // the 12th must lead the anime finished on the 4th.
         assertEquals(listOf("Manga Finish", "Anime Finish"), card.topTitles.map { it.title })
@@ -369,7 +477,7 @@ class WrapUpMangaTest {
         val controls = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportControls.kt")
         assertTrue(controls.contains("testTag(\"wrapup_export_controls\")"))
         assertTrue(controls.contains("testTag(\"wrapup_export_toggles\")"))
-        assertTrue(controls.contains("testTag(\"wrapup_template_\${template.name.lowercase()}\")"))
+        assertTrue(controls.contains("testTag(\"wrapup_template_\${template.name.lowercase(Locale.ROOT)}\")"))
         assertTrue(controls.contains("testTag(tag)"))
         WrapUpExportSection.entries.forEach { section ->
             assertTrue(section.testKey in setOf("stats", "spotlights", "titles", "breakdowns", "highlights"))
@@ -377,12 +485,184 @@ class WrapUpMangaTest {
 
         val renderer = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportRenderer.kt")
         assertTrue(renderer.contains("options: WrapUpExportOptions = WrapUpExportOptions()"))
-        assertTrue(renderer.contains("drawShareBackground(options.template)"))
+        assertTrue(renderer.contains("drawShareBackground("))
         assertTrue(renderer.contains("if (options.showStats && card.stats.isNotEmpty())"))
         assertTrue(renderer.contains("if (options.showSpotlights && card.spotlights.isNotEmpty())"))
         assertTrue(renderer.contains("options.showTitles &&"))
         assertTrue(renderer.contains("if (options.showBreakdowns && hasBreakdowns)"))
-        assertTrue(renderer.contains("showHighlights = options.showHighlights"))
+        assertTrue(renderer.contains("if (!options.showHighlights) return emptyList()"))
+    }
+
+    @Test
+    fun `export studio formats tones and backgrounds keep their stated contracts`() {
+        val defaults = WrapUpExportOptions()
+        assertEquals(WrapUpExportFormat.STORY, defaults.format)
+        assertEquals(WrapUpExportTone.DARK, defaults.tone)
+        assertEquals(WrapUpExportBackground.MOTIF, defaults.background)
+        assertEquals(WRAP_UP_DEFAULT_DIM, defaults.dim, 0.0001f)
+        assertEquals("", defaults.caption)
+        assertTrue(defaults.dimAllowed)
+
+        assertEquals(listOf("STANDARD", "SQUARE", "PORTRAIT", "STORY"), WrapUpExportFormat.entries.map { it.name })
+        assertEquals(null, WrapUpExportFormat.STANDARD.fixedHeight)
+        assertEquals(1080, WrapUpExportFormat.SQUARE.fixedHeight)
+        assertEquals(1350, WrapUpExportFormat.PORTRAIT.fixedHeight)
+        assertEquals(1920, WrapUpExportFormat.STORY.fixedHeight)
+        assertEquals(1080, WrapUpExportFormat.SQUARE.width)
+        assertTrue(WrapUpExportFormat.SQUARE.pixelLabel.contains("1080 × 1080"))
+        assertTrue(WrapUpExportFormat.STANDARD.pixelLabel.contains("auto height"))
+        WrapUpExportFormat.entries.forEach { format ->
+            assertTrue(format.label.isNotBlank())
+            assertTrue(format.description.isNotBlank())
+            assertTrue(format.aspectRatio > 0f)
+        }
+
+        WrapUpExportTemplate.entries.forEach { template ->
+            assertEquals(template.palette, template.paletteFor(WrapUpExportTone.DARK))
+            val black = template.paletteFor(WrapUpExportTone.PURE_BLACK)
+            assertEquals(Color.Black, black.backgroundTop)
+            assertEquals(Color.Black, black.backgroundBottom)
+            val light = template.paletteFor(WrapUpExportTone.LIGHT)
+            assertTrue(light.backgroundTop != template.palette.backgroundTop)
+            assertTrue(light.onSurface != light.backgroundTop)
+        }
+        assertEquals(
+            listOf("DARK", "LIGHT", "PURE_BLACK"),
+            WrapUpExportTone.entries.map { it.name }
+        )
+        assertEquals(
+            listOf("MOTIF", "GRADIENT", "SOLID", "CLEAR"),
+            WrapUpExportBackground.entries.map { it.name }
+        )
+        assertFalse(WrapUpExportBackground.SOLID.let { defaults.copy(background = it).dimAllowed })
+        assertFalse(WrapUpExportBackground.CLEAR.let { defaults.copy(background = it).dimAllowed })
+        assertTrue(WrapUpExportBackground.GRADIENT.let { defaults.copy(background = it).dimAllowed })
+    }
+
+    @Test
+    fun `export options couple clear to standard and clamp dim and caption`() {
+        val defaults = WrapUpExportOptions()
+        val cleared = defaults.withFormat(WrapUpExportFormat.SQUARE).withBackground(WrapUpExportBackground.CLEAR)
+        assertEquals(WrapUpExportFormat.STANDARD, cleared.format)
+        assertEquals(WrapUpExportBackground.CLEAR, cleared.background)
+        // Leaving Standard cannot leave a transparent Clear card that is drawn as Solid.
+        assertEquals(WrapUpExportBackground.MOTIF, cleared.withFormat(WrapUpExportFormat.PORTRAIT).background)
+        assertEquals(WrapUpExportFormat.SQUARE, defaults.withFormat(WrapUpExportFormat.SQUARE).format)
+        assertEquals(0f, defaults.withDim(-2f).dim, 0.0001f)
+        assertEquals(1f, defaults.withDim(3f).dim, 0.0001f)
+        val longCaption = "x".repeat(WRAP_UP_CAPTION_LIMIT + 20)
+        val caption = defaults.withCaption(longCaption).caption
+        assertEquals(WRAP_UP_CAPTION_LIMIT, caption.length)
+        assertEquals(defaults, defaults.withTone(WrapUpExportTone.DARK))
+    }
+
+    @Test
+    fun `export options saver round trips studio fields and accepts the old six slot state`() {
+        val updated = WrapUpExportOptions(
+            template = WrapUpExportTemplate.SUNSET,
+            format = WrapUpExportFormat.PORTRAIT,
+            tone = WrapUpExportTone.LIGHT,
+            background = WrapUpExportBackground.GRADIENT,
+            dim = 0.65f,
+            caption = "A good month",
+            showStats = false,
+            showSpotlights = true,
+            showTitles = false,
+            showBreakdowns = true,
+            showHighlights = false
+        )
+        val scope = SaverScope { true }
+        // listSaver types its saved value as Any, so unwrap the string list
+        // before reading the slot count and feeding restore().
+        val saved = with(WrapUpExportOptionsSaver) { with(scope) { save(updated) } } as List<*>
+        assertEquals(11, saved.size)
+        assertEquals(updated, WrapUpExportOptionsSaver.restore(saved))
+
+        val legacy = WrapUpExportOptionsSaver.restore(
+            listOf("MIDNIGHT", "false", "true", "false", "false", "true")
+        )!!
+        assertEquals(WrapUpExportFormat.STORY, legacy.format)
+        assertEquals(WrapUpExportTone.DARK, legacy.tone)
+        assertEquals(WrapUpExportBackground.MOTIF, legacy.background)
+        assertEquals(WRAP_UP_DEFAULT_DIM, legacy.dim, 0.0001f)
+        assertEquals("", legacy.caption)
+        assertEquals(WrapUpExportTemplate.MIDNIGHT, legacy.template)
+        assertFalse(legacy.showStats)
+
+        // A corrupt state cannot leave Clear attached to a non-Standard size.
+        val coerced = WrapUpExportOptionsSaver.restore(
+            listOf(
+                "AURORA", "true", "true", "true", "true", "true",
+                "SQUARE", "LIGHT", "CLEAR", "0.4", "hi"
+            )
+        )!!
+        assertEquals(WrapUpExportFormat.SQUARE, coerced.format)
+        assertEquals(WrapUpExportBackground.MOTIF, coerced.background)
+    }
+
+    @Test
+    fun `export profile link and share text mirror the studio actions`() {
+        assertEquals("https://anilist.co/user/Rin", wrapUpProfileLink(null, "Rin"))
+        assertEquals("https://anilist.co/user/Rin", wrapUpProfileLink(null, "@Rin"))
+        assertEquals("https://anilist.co/user/Rin", wrapUpProfileLink("  https://anilist.co/user/Rin  ", null))
+        assertEquals(null, wrapUpProfileLink(null, null))
+        assertEquals(null, wrapUpProfileLink(null, "   "))
+        assertEquals(null, wrapUpProfileLink("  ", null))
+
+        assertEquals("A good month\n\nhttps://anilist.co/user/Rin", buildWrapUpShareText(" A good month ", "https://anilist.co/user/Rin"))
+        assertEquals("A good month", buildWrapUpShareText("A good month", null))
+        assertEquals("https://anilist.co/user/Rin", buildWrapUpShareText("   ", "https://anilist.co/user/Rin"))
+        assertEquals(null, buildWrapUpShareText("", null))
+        assertEquals(null, buildWrapUpShareText("   ", "  "))
+    }
+
+    @Test
+    fun `export sheet exposes studio pager actions and share text`() {
+        val sheet = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportSheet.kt")
+        assertTrue(sheet.contains("HorizontalPager("))
+        assertTrue(sheet.contains("rememberPagerState("))
+        assertTrue(sheet.contains("animateScrollToPage("))
+        assertTrue(sheet.contains("testTag(\"wrapup_template_pager\")"))
+        assertTrue(sheet.contains("testTag(\"wrapup_template_dots\")"))
+        assertTrue(sheet.contains("testTag(\"wrapup_reset_button\")"))
+        assertTrue(sheet.contains("testTag(\"wrapup_copy_link_button\")"))
+        assertTrue(sheet.contains("AppVectorIcons.CopyLink"))
+        assertTrue(sheet.contains("ClipData.newPlainText"))
+        assertTrue(sheet.contains("options.format.pixelLabel"))
+        assertTrue(sheet.contains("buildWrapUpShareText(options.caption, card.link)"))
+        assertTrue(sheet.contains("rememberWrapUpPreview(card, options)"))
+        // The caption field opens the keyboard; the scrolling column has to
+        // add IME padding or the action buttons stay hidden behind it.
+        assertTrue(sheet.contains(".imePadding()"))
+        assertTrue(sheet.contains("ExpressiveMotion.FastSpatialDp"))
+        // The pager dots use the shared scalar-progress helper: animateColorAsState
+        // on theme roles retargets every frame of the animated colour scheme.
+        assertTrue(sheet.contains("rememberStateColor("))
+        assertTrue(sheet.contains("ExpressiveMotion.FastEffects"))
+        assertFalse(sheet.contains("ExpressiveMotion.FastColorEffects"))
+
+        val controls = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportControls.kt")
+        assertTrue(controls.contains("testTag(\"wrapup_format_\${format.name.lowercase(Locale.ROOT)}\")"))
+        assertTrue(controls.contains("testTag(\"wrapup_tone_bar\")"))
+        assertTrue(controls.contains("testTag(\"wrapup_background_\${background.name.lowercase(Locale.ROOT)}\")"))
+        assertTrue(controls.contains("testTag(\"wrapup_dim_slider\")"))
+        assertTrue(controls.contains("testTag(\"wrapup_dim_value\")"))
+        assertTrue(controls.contains("testTag(\"wrapup_caption_field\")"))
+        assertTrue(controls.contains("testTag(\"wrapup_caption_counter\")"))
+        assertTrue(controls.contains("rememberBoundSliderState(value = options.dim)"))
+
+        val renderer = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportRenderer.kt")
+        assertTrue(renderer.contains("internal fun wrapUpExportHeight("))
+        assertTrue(renderer.contains("WRAP_UP_STANDARD_CORNER"))
+        assertTrue(renderer.contains("WrapUpExportFormat.STANDARD"))
+        assertTrue(renderer.contains("options.caption"))
+        assertTrue(renderer.contains("drawShareBackground("))
+
+        val backdrop = source("app/src/main/java/com/anisequel/ui/screens/profile/WrapUpExportBackdrop.kt")
+        assertTrue(backdrop.contains("WrapUpExportBackground.CLEAR"))
+        assertTrue(backdrop.contains("WrapUpExportBackground.GRADIENT"))
+        assertTrue(backdrop.contains("WrapUpExportBackground.SOLID"))
+        assertTrue(backdrop.contains("shareDimmed("))
     }
 
     @Test

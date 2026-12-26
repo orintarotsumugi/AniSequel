@@ -329,7 +329,12 @@ fun ActivityWrapUpScreen(
     }
 
     if (exportOpen && success != null && success.activityWrapUp.hasActivity) {
-        val shareCard = buildWrapUpShareCard(success.activityWrapUp, selection, success.username)
+        val shareCard = buildWrapUpShareCard(
+            wrapUp = success.activityWrapUp,
+            selection = selection,
+            username = success.username,
+            profileLink = success.siteUrl
+        )
         WrapUpExportSheet(
             card = shareCard,
             baseName = wrapUpExportBaseName(shareCard),
@@ -805,7 +810,8 @@ private fun WrapUpEmpty(modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "Update a listing or finish an episode, and your monthly recaps will appear here.",
+            text = "Update a listing or finish an episode or chapter, and your anime " +
+                "and manga recaps for the month, year and all time will appear here.",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 6.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant

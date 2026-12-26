@@ -25,22 +25,28 @@ private val WRAP_UP_STATUS_ORDER = BuildListInsightsUseCase.KNOWN_STATUS_ORDER
 /**
  * Top genres from the profile's statistics, highest first.
  *
- * Anime is preferred because the Wrap-Up's per-title cards are anime; a
- * manga-only profile falls back to its manga genre distribution instead of
- * drawing an empty card. Rows with a blank genre or a zero count are dropped -
- * AniList can include both, and a zero-count leader is not a leader.
+ * Anime and manga genres are merged so the persona and genre card describe the
+ * whole profile; preferring anime whenever it had rows hid every manga genre
+ * from a reader who uses both lists. Rows with a blank genre or a zero count are
+ * dropped - AniList can include both, and a zero-count leader is not a leader.
  */
 internal fun buildTopGenres(
     animeStats: AnimeStats?,
     mangaStats: MangaStats?
 ): List<WrapUpNamedCount> {
-    // Clean each source before choosing; an anime genre list containing only
-    // blank/zero rows is effectively absent and must still fall back to manga.
-    val animeRows = cleanGenreRows(animeStats?.genres)
-    val rows = animeRows.ifEmpty { cleanGenreRows(mangaStats?.genres) }
-    return rows
-        .groupBy({ it.first }, { it.second })
-        .map { (name, counts) -> WrapUpNamedCount(name = name, count = counts.sum()) }
+    val merged = LinkedHashMap<String, WrapUpNamedCount>()
+    (cleanGenreRows(animeStats?.genres) + cleanGenreRows(mangaStats?.genres)).forEach { (name, count) ->
+        // Group on the folded name so casing variants of one genre sum instead
+        // of competing for the top slot with the first spelling kept for display.
+        val key = name.lowercase(Locale.ROOT)
+        val existing = merged[key]
+        merged[key] = if (existing == null) {
+            WrapUpNamedCount(name = name, count = count)
+        } else {
+            existing.copy(count = existing.count + count)
+        }
+    }
+    return merged.values
         .sortedWith(
             compareByDescending<WrapUpNamedCount> { it.count }
                 .thenBy { it.name.lowercase(Locale.ROOT) }
@@ -62,14 +68,16 @@ internal data class WrapUpStatusInsights(
 )
 
 /**
- * The list-status split, with a fallback to the anime list rows.
+ * The list-status split, filling any medium the profile statistics missed.
  *
- * The profile statistics already carry per-status counts and are the source
- * that works even before the anime list is fetched (a borrowed profile loads
- * the list lazily). When they are absent, the entries the list did return
- * still know their status, so the card degrades to anime-only counts instead
- * of vanishing. Completion rate divides completed entries by every entry with
- * a status; null means there was no list data at all, not zero percent.
+ * The profile statistics carry per-status counts and are the source that works
+ * even before a list is fetched (a borrowed profile loads the list lazily).
+ * Those stats can also arrive for only one medium while the other list is on
+ * screen; the old all-or-nothing fallback then omitted every manga status just
+ * because the anime status block existed. Each medium therefore falls back to
+ * its list entries only when its own statistics contributed no rows.
+ * Completion rate divides completed entries by every entry with a status; null
+ * means there was no list data at all, not zero percent.
  */
 internal fun buildStatusInsights(
     animeStats: AnimeStats?,
@@ -77,10 +85,14 @@ internal fun buildStatusInsights(
     titles: List<WrapUpTitle>
 ): WrapUpStatusInsights {
     val merged = LinkedHashMap<String, StatusTally>()
-    accumulateStatuses(merged, animeStats?.statuses, isManga = false)
-    accumulateStatuses(merged, mangaStats?.statuses, isManga = true)
-    if (merged.isEmpty()) {
+    val animeFromStats = accumulateStatuses(merged, animeStats?.statuses, isManga = false)
+    val mangaFromStats = accumulateStatuses(merged, mangaStats?.statuses, isManga = true)
+    if (!animeFromStats || !mangaFromStats) {
         titles.forEach { title ->
+            // A medium whose stats already answered must not be counted twice
+            // from the list rows that are still present in memory.
+            if (title.isManga && mangaFromStats) return@forEach
+            if (!title.isManga && animeFromStats) return@forEach
             val token = statusToken(title.status) ?: return@forEach
             merged.getOrPut(token) { StatusTally() }.count += 1
             if (title.isManga) {
@@ -108,11 +120,13 @@ internal fun buildStatusInsights(
     )
 }
 
+/** Returns true when at least one positive row came from this stats block. */
 private fun accumulateStatuses(
     merged: MutableMap<String, StatusTally>,
     rows: List<UserStatusStatistic>?,
     isManga: Boolean
-) {
+): Boolean {
+    var added = false
     rows.orEmpty().forEach { row ->
         val count = row.count ?: 0
         if (count <= 0) return@forEach
@@ -120,7 +134,9 @@ private fun accumulateStatuses(
         val tally = merged.getOrPut(token) { StatusTally() }
         tally.count += count
         if (isManga) tally.hasManga = true else tally.hasAnime = true
+        added = true
     }
+    return added
 }
 
 private fun statusToken(raw: String?): String? =

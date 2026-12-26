@@ -1,3 +1,13 @@
+/*
+ * The poster studio ViewModel. resetDesign() and restoreDesign() back the
+ * Reset design + Undo flow adapted from AniSync
+ * (https://github.com/Marco-9456/AniSync) by Marco-9456 / Mohammed.Aldakhil
+ * (https://github.com/Marco-9456), licensed under the GNU General Public
+ * License v3.0. Upstream reference:
+ * presentation/share/studio/ShareStudioScreen.kt. The rest is AniSequel's.
+ * See THIRD_PARTY_NOTICES.md.
+ */
+
 package com.anisequel.ui.poster
 
 import com.anisequel.ui.poster.render.PosterComposition
@@ -277,6 +287,25 @@ class PosterExporterViewModel(
             width = width.coerceAtLeast(1),
             height = height.coerceAtLeast(1)
         )
+    }
+
+    /** Puts every design field back to the built-in defaults. */
+    fun resetDesign() {
+        updateDesign { PosterDesign() }
+    }
+
+    /** Restores a design captured before a reset, backing the snackbar's Undo. */
+    fun restoreDesign(design: PosterDesign) {
+        updateDesign { design }
+    }
+
+    /**
+     * Restores the saved-template marker that resetDesign cleared. Called right
+     * after [restoreDesign] so an Undo puts the template row back in agreement
+     * with the poster instead of leaving it unhighlighted.
+     */
+    fun restoreActiveTemplate(id: String?) {
+        _state.update { it.copy(activeTemplateId = id) }
     }
 
     fun toggleElement(element: PosterElement) = updateDesign { design ->

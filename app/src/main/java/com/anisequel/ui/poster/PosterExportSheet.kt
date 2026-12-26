@@ -1,22 +1,41 @@
+/*
+ * The poster export sheet. The live preview stage, optional 80-character
+ * caption, Copy details action and caption-plus-details share text are adapted
+ * from AniSync (https://github.com/Marco-9456/AniSync) by Marco-9456 /
+ * Mohammed.Aldakhil (https://github.com/Marco-9456), licensed under the GNU
+ * General Public License v3.0. Upstream references:
+ * presentation/share/studio/ShareStudioScreen.kt and StudioPanels.kt.
+ * AniSequel keeps its own short-lived offline renderer and bitmap delivery.
+ * See THIRD_PARTY_NOTICES.md.
+ */
+
 package com.anisequel.ui.poster
 
 import com.anisequel.ui.poster.render.PosterComposition
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -24,6 +43,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,9 +56,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.poster.PosterOutputSize
 import com.anisequel.ui.components.AppVectorIcons
@@ -47,12 +73,15 @@ import com.anisequel.ui.components.rememberFullHeightSheetState
 import com.anisequel.ui.components.rememberSheetDismissal
 import com.anisequel.ui.export.saveExportImage
 import com.anisequel.ui.export.shareExportImage
+import com.anisequel.ui.poster.render.PosterPlanner
+import com.anisequel.ui.poster.render.drawPoster
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import kotlin.math.min
 
 /**
  * The last step: render the real file and hand it to the gallery or the chooser.
@@ -75,8 +104,17 @@ internal fun PosterExportSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val result = rememberUpdatedState(onResult)
     val sheetState = rememberFullHeightSheetState()
+    var caption by remember { mutableStateOf("") }
+    var copied by remember { mutableStateOf(false) }
+    val shareText = posterShareText(
+        title = composition.content.title,
+        design = composition.design,
+        outputSize = outputSize,
+        caption = caption
+    )
     // One dismissal funnel for every road out (see `dismissSheet` below):
     // a finished render parks its result and rides the same hide-then-report
     // the swipe path gets, instead of reporting straight away and vanishing
@@ -120,7 +158,7 @@ internal fun PosterExportSheet(
             onFailure = {
                 if (dismissBlocked) {
                     dismissBlocked = false
-                    scope.launch { sheetState.show() }
+                    scope.launch { runCatching { sheetState.show() } }
                 }
             }
         ) { message ->
@@ -139,6 +177,8 @@ internal fun PosterExportSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
                 .navigationBarsPadding()
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .testTag("poster_export_sheet"),
@@ -178,6 +218,10 @@ internal fun PosterExportSheet(
                     )
                 }
             }
+            PosterExportPreview(
+                composition = composition,
+                outputSize = outputSize
+            )
             Surface(
                 shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -231,6 +275,27 @@ internal fun PosterExportSheet(
                     )
                 }
             }
+            OutlinedTextField(
+                value = caption,
+                onValueChange = {
+                    caption = it.take(POSTER_CAPTION_LIMIT)
+                    copied = false
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("poster_caption_field"),
+                label = { Text("Caption (optional)") },
+                placeholder = { Text("Add a short caption…") },
+                supportingText = {
+                    Text(
+                        text = "${caption.length}/$POSTER_CAPTION_LIMIT",
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.End
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(ExpressiveShapes.MediumCorner)
+            )
             if (session.busy) {
                 Surface(
                     shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
@@ -276,16 +341,51 @@ internal fun PosterExportSheet(
                 }
             }
             Spacer(modifier = Modifier.height(2.dp))
+            OutlinedButton(
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                        as? ClipboardManager
+                    clipboard?.setPrimaryClip(
+                        ClipData.newPlainText("Poster details", shareText.orEmpty())
+                    )
+                    copied = true
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                },
+                enabled = shareText != null,
+                shape = ExpressiveShapes.full,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("poster_copy_details_button")
+            ) {
+                Icon(
+                    imageVector = if (copied) {
+                        AppVectorIcons.CheckCircle
+                    } else {
+                        AppVectorIcons.CopyLink
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(if (copied) "Copied" else "Copy details")
+            }
             ExpressivePrimaryButton(
                 text = "Save to gallery",
                 icon = AppVectorIcons.Download,
                 loading = session.busy,
-                onClick = { session.save() },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    session.save()
+                },
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "poster_save_button"
             )
             OutlinedButton(
-                onClick = { session.share() },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    session.share(shareText)
+                },
                 enabled = !session.busy,
                 shape = ExpressiveShapes.full,
                 modifier = Modifier
@@ -300,6 +400,60 @@ internal fun PosterExportSheet(
                 )
                 Spacer(modifier = Modifier.size(8.dp))
                 Text("Share")
+            }
+        }
+    }
+}
+
+/** The height of the export sheet's live preview frame. */
+private val EXPORT_PREVIEW_HEIGHT = 196.dp
+
+/**
+ * The real poster, drawn by the same planner and [drawPoster] as the export.
+ *
+ * It exists so the reader can check the look and orientation on the export
+ * sheet itself before committing to a render, matching the Wrap-Up studio's
+ * live preview stage without capturing a Compose layer.
+ */
+@Composable
+private fun PosterExportPreview(
+    composition: PosterComposition,
+    outputSize: PosterOutputSize,
+    modifier: Modifier = Modifier
+) {
+    val plan = remember(composition, outputSize) {
+        PosterPlanner(composition).plan()
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(EXPORT_PREVIEW_HEIGHT)
+                .padding(12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val fit = minOf(
+                maxWidth.value / plan.size.width,
+                maxHeight.value / plan.size.height
+            ).coerceAtLeast(0.001f)
+            val previewShape = RoundedCornerShape(ExpressiveShapes.SmallCorner)
+            Canvas(
+                modifier = Modifier
+                    .size((plan.size.width * fit).dp, (plan.size.height * fit).dp)
+                    .clip(previewShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, previewShape)
+                    .semantics {
+                        contentDescription = "Poster export preview for " +
+                            composition.content.title
+                    }
+                    .testTag("poster_export_preview")
+            ) {
+                drawPoster(plan)
             }
         }
     }
@@ -335,9 +489,9 @@ private class PosterExportSession(
 
     fun save() = start(PosterExportAction.SAVE)
 
-    fun share() = start(PosterExportAction.SHARE)
+    fun share(text: String? = null) = start(PosterExportAction.SHARE, text)
 
-    private fun start(action: PosterExportAction) {
+    private fun start(action: PosterExportAction, shareText: String? = null) {
         if (busy) return
         busy = true
         error = null
@@ -359,7 +513,13 @@ private class PosterExportSession(
                         saveExportImage(context, bitmap, baseName)
                     }
                     PosterExportAction.SHARE -> withContext(Dispatchers.IO) {
-                        shareExportImage(context, bitmap, baseName, "Share poster")
+                        shareExportImage(
+                            context,
+                            bitmap,
+                            baseName,
+                            "Share poster",
+                            text = shareText
+                        )
                     }
                 }
             } catch (cancellation: CancellationException) {
