@@ -194,18 +194,13 @@ class BuildActivityWrapUpUseCase {
             .map { it.toWrapUpTitle(isManga) }
             .toList()
 
-    private fun MediaListEntryItem.toWrapUpTitle(isManga: Boolean): WrapUpTitle {
-        val media = media
-        val isCompleted = status?.uppercase(Locale.ROOT) == "COMPLETED"
-        val totalEpisodes = if (isManga) null else media.episodes?.takeIf { it > 0 }
-        val totalChapters = if (isManga) media.chapters?.takeIf { it > 0 } else null
-        val totalVolumes = if (isManga) media.volumes?.takeIf { it > 0 } else null
-        val progress = progress?.coerceAtLeast(0) ?: 0
-        val watched = when {
-            isCompleted && progress > 0 -> progress
-            isCompleted -> (if (isManga) totalChapters else totalEpisodes) ?: 0
-            else -> progress
-        }
+    private data class CompletionDateParts(
+        val year: Int?,
+        val month: Int?,
+        val day: Int?
+    )
+
+    private fun MediaListEntryItem.completionDateParts(): CompletionDateParts {
         val completedDate = completedAt?.takeIf { (it.year ?: 0) > 0 }
         val year = completedDate?.year?.takeIf { it > 0 }
         val month = if (year != null) completedDate.month.takeIf { it in 1..12 } else null
@@ -218,6 +213,37 @@ class BuildActivityWrapUpUseCase {
         } else {
             null
         }
+        return CompletionDateParts(year = year, month = month, day = day)
+    }
+
+    private fun watchedAmount(
+        isManga: Boolean,
+        isCompleted: Boolean,
+        progress: Int,
+        totalEpisodes: Int?,
+        totalChapters: Int?
+    ): Int = when {
+        isCompleted && progress > 0 -> progress
+        isCompleted -> (if (isManga) totalChapters else totalEpisodes) ?: 0
+        else -> progress
+    }
+
+    private fun MediaListEntryItem.toWrapUpTitle(isManga: Boolean): WrapUpTitle {
+        val media = media
+        val isCompleted = status?.uppercase(Locale.ROOT) == "COMPLETED"
+        val totalEpisodes = if (isManga) null else media.episodes?.takeIf { it > 0 }
+        val totalChapters = if (isManga) media.chapters?.takeIf { it > 0 } else null
+        val totalVolumes = if (isManga) media.volumes?.takeIf { it > 0 } else null
+        val progress = progress?.coerceAtLeast(0) ?: 0
+        val watched = watchedAmount(
+            isManga = isManga,
+            isCompleted = isCompleted,
+            progress = progress,
+            totalEpisodes = totalEpisodes,
+            totalChapters = totalChapters
+        )
+        val completedDate = completedAt?.takeIf { (it.year ?: 0) > 0 }
+        val completedParts = completionDateParts()
         val score = score?.takeIf { it > 0.0 }
         return WrapUpTitle(
             mediaId = media.id,
@@ -227,9 +253,9 @@ class BuildActivityWrapUpUseCase {
             watchedEpisodes = if (isManga) 0 else watched,
             totalEpisodes = totalEpisodes,
             isCompleted = isCompleted,
-            completedYear = year,
-            completedMonth = month,
-            completedDay = day,
+            completedYear = completedParts.year,
+            completedMonth = completedParts.month,
+            completedDay = completedParts.day,
             completedLabel = completedDate?.formatted,
             status = status,
             coverUrl = media.coverImage?.bestUrl,
