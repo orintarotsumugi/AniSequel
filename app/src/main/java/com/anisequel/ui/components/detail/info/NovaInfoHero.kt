@@ -793,7 +793,7 @@ private fun HeroLockup(
             }
             val titleInk = if (titleOnLight) Color.Black else Color.White
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                 color = titleBackdrop,
                 contentColor = titleInk,
                 border = BorderStroke(1.dp, titleInk.copy(alpha = 0.10f)),

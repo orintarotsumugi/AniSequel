@@ -158,7 +158,7 @@ internal fun CardDesignPreview(
         Spacer(modifier = Modifier.height(8.dp))
 
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner),
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .fillMaxWidth()
@@ -169,7 +169,7 @@ internal fun CardDesignPreview(
                     // frame edge vanished against the card behind it, and the
                     // preview read as loose rows rather than one framed page.
                     color = AniSequelTheme.emphasis.divider,
-                    shape = RoundedCornerShape(24.dp)
+                    shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)
                 )
                 .testTag("card_design_preview")
         ) {

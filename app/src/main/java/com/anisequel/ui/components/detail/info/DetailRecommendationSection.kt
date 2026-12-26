@@ -51,6 +51,7 @@ import com.anisequel.ui.components.detail.detailCoverPressOrigin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * AniList's own user-submitted recommendations on a Nova title page.
@@ -264,7 +265,7 @@ private fun RecommendationMoreCard(
     Surface(
         onClick = onLoadMore,
         enabled = !isLoading,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         modifier = Modifier
             .width(108.dp)
@@ -303,7 +304,7 @@ private fun RecommendationMoreCard(
  * the bottom corners even though the line sat below the picture. The artwork
  * keeps a normal poster edge; the title is left unclipped.
  */
-private val RecommendationPosterShape = RoundedCornerShape(10.dp)
+private val RecommendationPosterShape = RoundedCornerShape(ExpressiveShapes.SmallCorner)
 
 @Composable
 private fun RecommendationCard(

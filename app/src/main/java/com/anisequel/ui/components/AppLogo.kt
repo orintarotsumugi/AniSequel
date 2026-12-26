@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.anisequel.R
 import com.anisequel.data.repository.CustomLogoStore
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.data.repository.LogoShape
 
 @Composable
@@ -51,7 +52,11 @@ fun AppLogo(
         loaded = true
     }
 
-    val clip = if (shape == LogoShape.CIRCLE) CircleShape else RoundedCornerShape(percent = 28)
+    val clip = if (shape == LogoShape.CIRCLE) {
+        CircleShape
+    } else {
+        RoundedCornerShape(ExpressiveShapes.MediumCorner)
+    }
     Box(modifier = modifier.clip(clip)) {
         val bitmap = custom
         if (bitmap != null && !bitmap.isRecycled) {

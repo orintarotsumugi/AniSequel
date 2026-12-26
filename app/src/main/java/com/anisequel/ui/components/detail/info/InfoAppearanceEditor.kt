@@ -415,7 +415,7 @@ private fun InfoAppearancePreview(
         ?: MaterialTheme.colorScheme.surfaceContainerHighest
 
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
@@ -522,7 +522,7 @@ private fun InfoAppearancePreview(
                             modifier = Modifier
                                 .width(66.dp)
                                 .height(100.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                                 .background(coverFallback)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -553,7 +553,7 @@ private fun InfoAppearancePreview(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                         color = surface.copy(alpha = 0.82f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -610,7 +610,7 @@ private fun AppearanceGroup(
     content: @Composable () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
     ) {

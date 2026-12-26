@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.theme.ExpressiveShapes as ThemeShapes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -160,13 +161,17 @@ class ExpressiveShapesTest {
      * stops being a scale the moment someone adds a value in the wrong place.
      */
     @Test
-    fun `the corner scale increases at every step`() {
+    fun `the corner scale uses the official Material 3 steps in order`() {
         val scale = listOf(
+            "NoneCorner" to ExpressiveShapes.NoneCorner,
             "ExtraSmallCorner" to ExpressiveShapes.ExtraSmallCorner,
             "SmallCorner" to ExpressiveShapes.SmallCorner,
             "MediumCorner" to ExpressiveShapes.MediumCorner,
             "LargeCorner" to ExpressiveShapes.LargeCorner,
-            "ExtraLargeCorner" to ExpressiveShapes.ExtraLargeCorner
+            "LargeIncreasedCorner" to ExpressiveShapes.LargeIncreasedCorner,
+            "ExtraLargeCorner" to ExpressiveShapes.ExtraLargeCorner,
+            "ExtraLargeIncreasedCorner" to ExpressiveShapes.ExtraLargeIncreasedCorner,
+            "ExtraExtraLargeCorner" to ExpressiveShapes.ExtraExtraLargeCorner
         )
 
         scale.zipWithNext().forEach { (lower, upper) ->
@@ -180,30 +185,182 @@ class ExpressiveShapesTest {
     }
 
     /**
-     * The scale carries the values the theme documents.
-     *
-     * `ExpressiveTheme.kt` says, in its own doc comment, that this scale runs
-     * 6 / 10 / 14 / 18 / 24 — crisper than M3's 4 / 8 / 12 / 16 / 28 while cards
-     * still read as curved panels. The five tokens below are the steps of *that*,
-     * and the theme now reads them rather than repeating them.
-     *
-     * Pinning the numbers is what makes a later change to either one deliberate:
-     * if someone edits the scale and forgets the theme, or the reverse, this
-     * fails and names which side moved.
-     *
-     * Deliberately *not* asserted here: that the theme's `Shapes` slots actually
-     * render at these radii. That needs `CornerSize.toPx(size, layoutDirection,
-     * density)` and a `Shapes` that has no `equals`, so the only way to check it
-     * is by rasterising an outline — which a plain JVM test cannot do, and which
-     * is the same limit the capsule tests above already state.
+     * Pins the official Material 3 corner radius scale from
+     * https://m3.material.io/styles/shape/corner-radius-scale — 0 / 4 / 8 / 12 /
+     * 16 / 20 / 28 / 32 / 48dp. The app used to ship a custom 6 / 10 / 14 / 18 /
+     * 24 scale and hundreds of one-off literals beside it; editing either side
+     * without the other now fails here and names which side moved.
      */
     @Test
-    fun `the scale carries the theme's documented values`() {
-        assertEquals("ExtraSmallCorner", 6f, ExpressiveShapes.ExtraSmallCorner.value, TOLERANCE)
-        assertEquals("SmallCorner", 10f, ExpressiveShapes.SmallCorner.value, TOLERANCE)
-        assertEquals("MediumCorner", 14f, ExpressiveShapes.MediumCorner.value, TOLERANCE)
-        assertEquals("LargeCorner", 18f, ExpressiveShapes.LargeCorner.value, TOLERANCE)
-        assertEquals("ExtraLargeCorner", 24f, ExpressiveShapes.ExtraLargeCorner.value, TOLERANCE)
+    fun `the scale carries the official Material 3 values`() {
+        assertEquals("NoneCorner", 0f, ExpressiveShapes.NoneCorner.value, TOLERANCE)
+        assertEquals("ExtraSmallCorner", 4f, ExpressiveShapes.ExtraSmallCorner.value, TOLERANCE)
+        assertEquals("SmallCorner", 8f, ExpressiveShapes.SmallCorner.value, TOLERANCE)
+        assertEquals("MediumCorner", 12f, ExpressiveShapes.MediumCorner.value, TOLERANCE)
+        assertEquals("LargeCorner", 16f, ExpressiveShapes.LargeCorner.value, TOLERANCE)
+        assertEquals("LargeIncreasedCorner", 20f, ExpressiveShapes.LargeIncreasedCorner.value, TOLERANCE)
+        assertEquals("ExtraLargeCorner", 28f, ExpressiveShapes.ExtraLargeCorner.value, TOLERANCE)
+        assertEquals(
+            "ExtraLargeIncreasedCorner",
+            32f,
+            ExpressiveShapes.ExtraLargeIncreasedCorner.value,
+            TOLERANCE
+        )
+        assertEquals(
+            "ExtraExtraLargeCorner",
+            48f,
+            ExpressiveShapes.ExtraExtraLargeCorner.value,
+            TOLERANCE
+        )
+    }
+
+    @Test
+    fun `the theme wires every Material 3 shape slot available in the pinned library`() {
+        val slots = listOf(
+            "extraSmall" to (ThemeShapes.extraSmall to 4f),
+            "small" to (ThemeShapes.small to 8f),
+            "medium" to (ThemeShapes.medium to 12f),
+            "large" to (ThemeShapes.large to 16f),
+            "largeIncreased" to (ThemeShapes.largeIncreased to 20f),
+            "extraLarge" to (ThemeShapes.extraLarge to 28f),
+            "extraLargeIncreased" to (ThemeShapes.extraLargeIncreased to 32f),
+            "extraExtraLarge" to (ThemeShapes.extraExtraLarge to 48f)
+        )
+        slots.forEach { (name, pair) ->
+            val (shape, expected) = pair
+            val outline = shape.createOutline(
+                size = Size(width = 100f, height = 100f),
+                layoutDirection = LayoutDirection.Ltr,
+                density = Density(1f)
+            )
+            assertTrue("$name must produce a rounded outline", outline is Outline.Rounded)
+            val radius = (outline as Outline.Rounded).roundRect.topLeftCornerRadius.x
+            assertEquals("$name corner radius", expected, radius, TOLERANCE)
+        }
+    }
+
+    @Test
+    fun `the full and none tokens carry the remaining two Material 3 steps`() {
+        val fullOutline = ExpressiveShapes.full.createOutline(
+            size = Size(width = 100f, height = 40f),
+            layoutDirection = LayoutDirection.Ltr,
+            density = Density(1f)
+        )
+        assertTrue(ExpressiveShapes.full is RoundedCornerShape)
+        assertEquals(
+            "full must be a capsule at 40dp tall",
+            20f,
+            (fullOutline as Outline.Rounded).roundRect.topLeftCornerRadius.x,
+            TOLERANCE
+        )
+        val noneOutline = ExpressiveShapes.none.createOutline(
+            size = Size(width = 100f, height = 100f),
+            layoutDirection = LayoutDirection.Ltr,
+            density = Density(1f)
+        )
+        // Compose returns a plain rectangle when every corner radius is zero,
+        // rather than a rounded outline with 0 radii.
+        assertTrue(
+            "none must keep square corners",
+            noneOutline is Outline.Rectangle
+        )
+    }
+
+    /**
+     * The morph helper is what a chip, a segmented segment, a pressed button and
+     * a held quick-add button all call. These assertions use the real endpoints
+     * those call sites use, so a broken `lerp` wiring fails here rather than as
+     * a control that stays the wrong shape.
+     */
+    @Test
+    fun `morph interpolates between its endpoint shapes`() {
+        val from = ExpressiveShapes.medium
+        val to = ExpressiveShapes.full
+        assertEquals(
+            "progress 0 must be the from shape",
+            12f,
+            radiusOf(ExpressiveShapes.morph(from, to, 0f), width = 120f, height = 40f),
+            TOLERANCE
+        )
+        assertEquals(
+            "the midpoint must be halfway between 12dp and the 20px capsule radius",
+            16f,
+            radiusOf(ExpressiveShapes.morph(from, to, 0.5f), width = 120f, height = 40f),
+            TOLERANCE
+        )
+        assertEquals(
+            "progress 1 must be the to shape",
+            20f,
+            radiusOf(ExpressiveShapes.morph(from, to, 1f), width = 120f, height = 40f),
+            TOLERANCE
+        )
+    }
+
+    /**
+     * Expressive springs can overshoot their target on the bouncier motion
+     * styles; the morph deliberately clamps rather than letting an overshoot
+     * carry the corner back out past the destination shape.
+     */
+    @Test
+    fun `morph clamps progress so spring overshoot cannot leave the endpoints`() {
+        val from = ExpressiveShapes.medium
+        val to = ExpressiveShapes.full
+        assertEquals(
+            "negative progress holds the from shape",
+            12f,
+            radiusOf(ExpressiveShapes.morph(from, to, -0.5f), width = 120f, height = 40f),
+            TOLERANCE
+        )
+        assertEquals(
+            "progress above one holds the to shape",
+            20f,
+            radiusOf(ExpressiveShapes.morph(from, to, 1.5f), width = 120f, height = 40f),
+            TOLERANCE
+        )
+    }
+
+    /**
+     * The dynamic-size half of the morph: the `full` endpoint is percent-based,
+     * and Compose evaluates both endpoints at the component's measured size, so
+     * the same pumped morph is a true capsule at 40dp and at 80dp. A baked fixed
+     * radius would stay 20 at both and stop being a capsule on a grown button.
+     */
+    @Test
+    fun `a morph into full stays a capsule when the measured height changes`() {
+        val capsule = ExpressiveShapes.morph(ExpressiveShapes.medium, ExpressiveShapes.full, 1f)
+        assertEquals(
+            "explicit 40dp-tall capsule",
+            20f,
+            radiusOf(capsule, width = 120f, height = 40f),
+            TOLERANCE
+        )
+        assertEquals(
+            "explicit 80dp-tall capsule",
+            40f,
+            radiusOf(capsule, width = 120f, height = 80f),
+            TOLERANCE
+        )
+        val partial = ExpressiveShapes.morph(ExpressiveShapes.medium, ExpressiveShapes.full, 0.5f)
+        assertEquals(
+            "halfway between 12dp and the 40px radius at 80dp tall",
+            26f,
+            radiusOf(partial, width = 120f, height = 80f),
+            TOLERANCE
+        )
+    }
+
+    private fun radiusOf(
+        shape: RoundedCornerShape,
+        width: Float,
+        height: Float
+    ): Float {
+        val outline = shape.createOutline(
+            size = Size(width = width, height = height),
+            layoutDirection = LayoutDirection.Ltr,
+            density = Density(1f)
+        )
+        assertTrue("expected a rounded outline", outline is Outline.Rounded)
+        return (outline as Outline.Rounded).roundRect.topLeftCornerRadius.x
     }
 
     private companion object {

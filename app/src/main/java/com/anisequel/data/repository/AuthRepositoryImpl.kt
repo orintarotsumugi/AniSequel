@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "anisequel_auth_prefs")
@@ -61,6 +63,9 @@ class AuthRepositoryImpl(
      */
     @Volatile
     private var cachedToken: String? = null
+
+    /** Serializes token writes so a sign-out cannot be overwritten by an older save. */
+    private val tokenMutex = Mutex()
 
     /**
      * Whether this instance has already run the migration scan.
@@ -153,16 +158,20 @@ class AuthRepositoryImpl(
 
     override suspend fun saveAccessToken(token: String) {
         val trimmed = token.trim()
-        // Encrypt before touching either cache. A failed encryption must leave
-        // the previous session exactly as it was rather than half-written, and
-        // it must never fall back to storing the bearer token in plaintext.
-        // Keystore work is off the caller's thread: sign-in runs on the main
-        // dispatcher and a hardware-backed encrypt is not free.
-        val encrypted = withContext(Dispatchers.IO) { tokenCipher.encrypt(trimmed) }
-        cachedToken = trimmed
-        context.dataStore.edit { preferences ->
-            preferences[KEY_ENCRYPTED_ACCESS_TOKEN] = encrypted
-            preferences.remove(KEY_ACCESS_TOKEN)
+        tokenMutex.withLock {
+            // Encrypt before touching either cache. A failed encryption must leave
+            // the previous session exactly as it was rather than half-written, and
+            // it must never fall back to storing the bearer token in plaintext.
+            // Keystore work is off the caller's thread: sign-in runs on the main
+            // dispatcher and a hardware-backed encrypt is not free.
+            val encrypted = withContext(Dispatchers.IO) { tokenCipher.encrypt(trimmed) }
+            context.dataStore.edit { preferences ->
+                preferences[KEY_ENCRYPTED_ACCESS_TOKEN] = encrypted
+                preferences.remove(KEY_ACCESS_TOKEN)
+            }
+            // Publish only after the write succeeded, so a failed edit cannot leave
+            // the interceptor sending a token that is not on disk.
+            cachedToken = trimmed
         }
     }
 
@@ -173,10 +182,12 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun clearAccessToken() {
-        cachedToken = null
-        context.dataStore.edit { preferences ->
-            preferences.remove(KEY_ACCESS_TOKEN)
-            preferences.remove(KEY_ENCRYPTED_ACCESS_TOKEN)
+        tokenMutex.withLock {
+            context.dataStore.edit { preferences ->
+                preferences.remove(KEY_ACCESS_TOKEN)
+                preferences.remove(KEY_ENCRYPTED_ACCESS_TOKEN)
+            }
+            cachedToken = null
         }
     }
 

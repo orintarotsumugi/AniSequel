@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaListEntryItem
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The sequel styles with drawing of their own, at the size the picker has room for.
@@ -45,7 +46,7 @@ internal fun TicketStylePreview(entry: MediaListEntryItem?, modifier: Modifier =
     Row(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
         MiniCover(
@@ -133,7 +134,7 @@ internal fun PolaroidStylePreview(entry: MediaListEntryItem?, modifier: Modifier
                 // The same fixed lean the real card gets, so the sample is the shape
                 // the reader will see in the list rather than a straight-on card.
                 .graphicsLayer { rotationZ = -2f }
-                .clip(RoundedCornerShape(3.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 .background(Color(0xFFF7F3EA))
                 .padding(5.dp)
         ) {
@@ -192,7 +193,7 @@ internal fun DeckStylePreview(entry: MediaListEntryItem?, modifier: Modifier = M
                     translationY = 8.dp.toPx()
                     alpha = 0.35f
                 }
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
         )
         Box(
@@ -204,14 +205,14 @@ internal fun DeckStylePreview(entry: MediaListEntryItem?, modifier: Modifier = M
                     translationY = 4.dp.toPx()
                     alpha = 0.6f
                 }
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
                 .fillMaxHeight(0.86f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
         ) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -269,7 +270,7 @@ internal fun FilmstripStylePreview(entry: MediaListEntryItem?, modifier: Modifie
     Column(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
             .background(Color(0xFF16151A))
     ) {
         Row(
@@ -284,7 +285,7 @@ internal fun FilmstripStylePreview(entry: MediaListEntryItem?, modifier: Modifie
                     .weight(1f)
                     .fillMaxHeight()
                     .padding(vertical = 8.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
             ) {
                 MiniCover(entry = entry, modifier = Modifier.fillMaxSize())
                 Box(
@@ -351,7 +352,7 @@ private fun MiniSprockets() {
             Box(
                 modifier = Modifier
                     .size(width = 5.dp, height = 3.dp)
-                    .clip(RoundedCornerShape(1.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                     .background(Color.White.copy(alpha = 0.2f))
             )
         }

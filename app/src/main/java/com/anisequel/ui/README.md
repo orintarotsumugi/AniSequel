@@ -33,9 +33,11 @@ happens next*; it never decides what a fact is, and it never talks to AniList.
   `InfoFloatingBarKeyingTest`.
 - **Springs come from `ExpressiveMotion`.** `AGENTS.md` §3 has the tokens and the
   reason six literal copies of one spring is a bug.
-- **Capsules are `RoundedCornerShape(percent = 50)`, not `RoundedPolygon`.** The
-  expressive shapes are authored on a square perimeter and stretch to the `Size` they
-  are given, so a 120×44 tab renders as an ellipse from `MaterialShapes.Pill`.
+- **Capsules are `ExpressiveShapes.full` (a percent-50 `RoundedCornerShape`),
+  not `RoundedPolygon`.** The expressive shapes are authored on a square perimeter and
+  stretch to the `Size` they are given, so a 120×44 tab renders as an ellipse from
+  `MaterialShapes.Pill`. Shape animations use `ExpressiveShapes.morph` with
+  `rememberShapeMorphProgress`; see `MATERIAL3_SHAPES.md`.
 
 ## ViewModels
 

@@ -65,12 +65,12 @@ fun NextUpLoading(
     ) {
         Box(modifier = Modifier.width(158.dp).height(214.dp)) {
             Surface(
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxSize()
             ) {}
             Surface(
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .width(138.dp)

@@ -41,6 +41,7 @@ import com.anisequel.domain.tier.tierCaption
 import com.anisequel.domain.tier.tierLabelInk
 import com.anisequel.domain.tier.tierTileCornerRadius
 import com.anisequel.ui.components.cards.PosterImage
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The export sheet's preview: the board the exporters will draw, at miniature
@@ -72,9 +73,6 @@ private const val PREVIEW_TILES_PER_ROW = 5
 
 /** The gutter the plan lays rows out with (`planTierExport`'s labelGutter). */
 private const val PREVIEW_LABEL_GUTTER = 84f
-
-/** Corner radius of the rounded preview frame, in dp. */
-private val expressiveFrameCorner = 20.dp
 
 /** The tallest the miniature may grow, in dp, before it scales down instead. */
 private val PREVIEW_MAX_HEIGHT = 340.dp
@@ -111,7 +109,7 @@ internal fun TierExportActualPreview(
         grouped.mapValues { (_, items) -> items.sortedBy { it.x } }
     }
 
-    val frameShape = RoundedCornerShape(expressiveFrameCorner)
+    val frameShape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner)
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -135,14 +133,14 @@ internal fun TierExportActualPreview(
                 .size(width = boardWidth, height = boardHeight)
                 .shadow(
                     elevation = 6.dp,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
                     clip = false
                 )
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
                 .border(
                     1.dp,
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
-                    RoundedCornerShape(10.dp)
+                    RoundedCornerShape(ExpressiveShapes.SmallCorner)
                 )
                 .background(tierRowColor(palette.background))
         ) {

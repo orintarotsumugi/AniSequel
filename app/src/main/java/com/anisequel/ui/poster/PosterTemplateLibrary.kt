@@ -56,6 +56,7 @@ import com.anisequel.ui.poster.render.PosterPlanner
 import com.anisequel.ui.poster.render.drawPoster
 import java.text.DateFormat
 import java.util.Date
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The saved designs, and the four things a reader wants from one.
@@ -152,7 +153,7 @@ internal fun PosterTemplateLibrary(
             // The explanation lives in a tonal card so it reads as the
             // library's own rule, not as a stray paragraph between two buttons.
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -182,7 +183,7 @@ internal fun PosterTemplateLibrary(
             )
             if (state.templates.isEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -323,7 +324,7 @@ private fun TemplateRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         color = if (active) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
@@ -340,7 +341,7 @@ private fun TemplateRow(
         ) {
             if (plan != null) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier.padding(end = 12.dp)
                 ) {
@@ -366,7 +367,7 @@ private fun TemplateRow(
                     )
                     if (active) {
                         Surface(
-                            shape = RoundedCornerShape(percent = 50),
+                            shape = ExpressiveShapes.full,
                             color = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ) {
@@ -558,14 +559,14 @@ private fun TemplateThumbnail(plan: PosterPlan, modifier: Modifier = Modifier) {
         Canvas(
             modifier = Modifier
                 .size((plan.size.width * fit).dp, (plan.size.height * fit).dp)
-                .clip(RoundedCornerShape(5.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 // A hairline edge: a Minimal, Square or Portrait template is cream
                 // paper on the sheet's own light surface, so the thumbnail had no
                 // boundary and read as a hole in the row rather than a poster.
                 .border(
                     width = 1.dp,
                     color = MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(5.dp)
+                    shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                 )
         ) {
             drawPoster(plan)

@@ -101,8 +101,8 @@ fun ArrivingCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.70f)
-                .clip(RoundedCornerShape(16.dp))
-                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
+                .detailCoverPressOrigin(posterUrl, RoundedCornerShape(ExpressiveShapes.LargeCorner))
         ) {
             PosterPlaceholder(
                 title = entry.title,
@@ -231,7 +231,7 @@ private fun CompactArrivingRow(
                 onClick = onClick
             )
             .testTag("arriving_compact_row_${entry.namespaceKey}"),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
     ) {
         Row(
             modifier = Modifier
@@ -242,7 +242,7 @@ private fun CompactArrivingRow(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
                     .background(
                         placeholderTint ?: MaterialTheme.colorScheme.surfaceContainerHigh
                     ),

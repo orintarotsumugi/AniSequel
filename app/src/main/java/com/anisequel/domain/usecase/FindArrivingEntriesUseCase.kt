@@ -34,7 +34,9 @@ class FindArrivingEntriesUseCase {
             // Completed or Dropped is not arriving for them - the first is
             // finished as far as they are concerned, and the second was a
             // decision. Paused stays in: they mean to come back to it.
-            val ownStatus = entry.status ?: media.mediaListEntry?.status
+            val ownStatus = entry.status?.takeIf { it.isNotBlank() }
+                ?: media.mediaListEntry?.status?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
             if (ownStatus.equals("COMPLETED", ignoreCase = true) ||
                 ownStatus.equals("DROPPED", ignoreCase = true)
             ) return@mapNotNull null

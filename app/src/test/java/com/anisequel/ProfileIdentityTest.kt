@@ -134,6 +134,14 @@ class ProfileIdentityTest {
     }
 
     @Test
+    fun `a real account named demo does not share the demo profile key`() {
+        assertNotEquals(
+            profileViewModelKey(username = "demo", userId = null, isDemo = false),
+            profileViewModelKey(username = "demo", userId = null, isDemo = true)
+        )
+    }
+
+    @Test
     fun `the demo is keyed as the demo whatever it is called`() {
         assertEquals(
             "profile_demo_byname",

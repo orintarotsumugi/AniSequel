@@ -55,6 +55,7 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The order the new Home draws its four shelves in.
@@ -146,7 +147,7 @@ internal fun InterfaceNovaHomeSection(
                                 scaleX = lift
                                 scaleY = lift
                             }
-                            .clip(RoundedCornerShape(18.dp)),
+                            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner)),
                         color = if (isDragging) {
                             MaterialTheme.colorScheme.secondaryContainer
                         } else {
@@ -317,7 +318,7 @@ private fun NovaSectionPreview(
         modifier = Modifier
             .width(72.dp)
             .height(54.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(ExpressiveShapes.MediumCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(6.dp)
     ) {
@@ -353,7 +354,7 @@ private fun NovaSectionPreview(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .padding(3.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -424,7 +425,7 @@ private fun NovaThumbBar(alpha: Float, widthFraction: Float = 1f) {
         modifier = Modifier
             .fillMaxWidth(widthFraction)
             .height(4.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(ExpressiveShapes.full)
             .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
     )
 }
@@ -505,7 +506,7 @@ private fun MissedSequelThumb(style: HomeSequelStyle, entry: MediaListEntryItem?
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(start = 4.dp, top = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             )
             Box(
@@ -519,7 +520,7 @@ private fun MissedSequelThumb(style: HomeSequelStyle, entry: MediaListEntryItem?
         HomeSequelStyle.FILMSTRIP -> Column(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 .background(Color(0xFF16151A))
         ) {
             Box(
@@ -591,7 +592,7 @@ private fun MissedSequelThumb(style: HomeSequelStyle, entry: MediaListEntryItem?
                     .width(30.dp)
                     .height(42.dp)
                     .graphicsLayer { rotationZ = -2f }
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                     .background(Color(0xFFF7F3EA))
                     .padding(3.dp)
             ) {

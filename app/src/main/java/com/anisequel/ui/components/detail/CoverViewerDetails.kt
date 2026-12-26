@@ -135,7 +135,7 @@ internal fun ViewerDetailsCard(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = RoundedCornerShape(topStart = ExpressiveShapes.ExtraLargeCorner, topEnd = ExpressiveShapes.ExtraLargeCorner),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
             tonalElevation = 10.dp,
             modifier = Modifier

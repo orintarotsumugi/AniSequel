@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.domain.notices.RateLimitCooldown
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The rate-limit card itself.
@@ -68,7 +69,7 @@ internal fun RateLimitToastCard(
             .fillMaxWidth()
             .widthIn(max = 720.dp)
             .testTag("rate_limit_toast"),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner),
         color = colors.surfaceContainerHigh,
         contentColor = colors.onSurface,
         tonalElevation = 8.dp,

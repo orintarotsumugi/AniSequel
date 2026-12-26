@@ -56,7 +56,7 @@ import com.anisequel.ui.theme.LocalNovaBackdropBlur
  */
 
 /** The shape every shelf and header in the new layout shares. */
-private val NovaSurfaceShape = RoundedCornerShape(18.dp)
+private val NovaSurfaceShape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
 
 /**
  * A translucent panel that reads as sitting above the page.
@@ -205,7 +205,7 @@ fun NovaTopBar(
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
                         .background(
                             Brush.linearGradient(
                                 listOf(

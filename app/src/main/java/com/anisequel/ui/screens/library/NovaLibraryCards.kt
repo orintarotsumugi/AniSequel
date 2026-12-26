@@ -801,7 +801,7 @@ internal fun NovaLibraryRow(
                 }
             )
             .testTag("nova_library_row"),
-        shape = RoundedCornerShape(18.dp)
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
     ) {
         Row(
             modifier = Modifier
@@ -814,8 +814,8 @@ internal fun NovaLibraryRow(
                 modifier = Modifier
                     .width(48.dp)
                     .height(68.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .detailCoverPressOrigin(posterUrl, RoundedCornerShape(11.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
+                    .detailCoverPressOrigin(posterUrl, RoundedCornerShape(ExpressiveShapes.SmallCorner))
             ) {
                 PosterPlaceholder(
                     title = media.displayName,

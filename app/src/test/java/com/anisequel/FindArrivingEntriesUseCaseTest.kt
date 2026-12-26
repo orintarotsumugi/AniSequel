@@ -7,6 +7,7 @@ import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MediaListGroup
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaTitle
+import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.domain.usecase.FindArrivingEntriesUseCase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -132,6 +133,27 @@ class FindArrivingEntriesUseCaseTest {
         )
 
         assertEquals(1, useCase.execute(list).size)
+    }
+
+    @Test
+    fun `blank own status falls back to the media entry and skips when neither exists`() {
+        val list = collection(
+            MediaListGroup(name = "Watching", status = "CURRENT", entries = listOf(
+                entry(show(71), status = "  "),
+                entry(
+                    show(72).copy(mediaListEntry = SimpleMediaListEntry(status = "COMPLETED")),
+                    status = ""
+                ),
+                entry(
+                    show(73).copy(mediaListEntry = SimpleMediaListEntry(status = "CURRENT")),
+                    status = " "
+                )
+            ))
+        )
+
+        val result = useCase.execute(list)
+
+        assertEquals(listOf(73), result.map { it.mediaId })
     }
 
     @Test

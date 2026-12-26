@@ -284,7 +284,7 @@ internal fun TierTray(
         density = density.density
     )
 
-    val trayShape = RoundedCornerShape(28.dp)
+    val trayShape = RoundedCornerShape(ExpressiveShapes.ExtraLargeCorner)
     // The card's height is animated (fold and unfold) and the poster row is
     // taller than the card while it is still growing: unclipped, the row draws
     // straight past the card's bottom edge onto the board for the length of the

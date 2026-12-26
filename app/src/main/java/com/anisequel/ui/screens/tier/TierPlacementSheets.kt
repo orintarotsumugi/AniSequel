@@ -265,7 +265,7 @@ private fun TierChoiceList(
                 Box(
                     modifier = Modifier
                         .size(16.dp)
-                        .clip(RoundedCornerShape(percent = 50))
+                        .clip(ExpressiveShapes.full)
                         .background(tierRowColor(tier.colorArgb))
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -581,7 +581,7 @@ private fun TierManageRow(
             Box(
                 modifier = Modifier
                     .size(22.dp)
-                    .clip(RoundedCornerShape(percent = 50))
+                    .clip(ExpressiveShapes.full)
                     .background(tierRowColor(tier.colorArgb))
             )
         }

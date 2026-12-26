@@ -188,6 +188,12 @@ class UserOverviewViewModel(
     private var loadedList: MediaListCollection? = null
 
     /**
+     * The manga collection behind [_mangaLibrary], kept so the Wrap-Up can be
+     * rebuilt with manga titles and covers once the on-demand fetch lands.
+     */
+    private var loadedMangaCollection: MediaListCollection? = null
+
+    /**
      * Whether the anime list has been asked for at all, including a lazy fetch
      * that is still running or has failed.
      *
@@ -440,7 +446,9 @@ class UserOverviewViewModel(
                 result.fold(
                     onSuccess = { collection ->
                         _mangaLibrary.value = flattenLibrary(collection)
+                        loadedMangaCollection = collection
                         _mangaError.value = null
+                        republishWrapUpForManga(collection)
                     },
                     // Left null on failure so the chip is still a retry: a person who
                     // hit a rate limit needs the tap to be able to ask again, and a
@@ -455,6 +463,24 @@ class UserOverviewViewModel(
                 if (generation == mangaGeneration) _isLoadingManga.value = false
             }
         }
+    }
+
+    /**
+     * Rebuilds the published page after the manga list lands so Activity Wrap-Up
+     * picks up manga completions, covers and lifetime fallbacks without a reload.
+     */
+    private fun republishWrapUpForManga(collection: MediaListCollection) {
+        val overview = loadedOverview ?: return
+        val current = _uiState.value as? UserOverviewUiState.Success ?: return
+        _uiState.value = stateMapper.buildState(
+            overview = overview,
+            list = loadedList,
+            mangaCollection = collection,
+            isRefreshing = current.isRefreshing,
+            isLibraryLoading = current.isLibraryLoading,
+            libraryError = current.libraryError,
+            isCached = current.isCached
+        )
     }
 
     /**
@@ -607,6 +633,7 @@ class UserOverviewViewModel(
                 _uiState.value = stateMapper.buildState(
                     overview = loadedOverview ?: overview,
                     list = list,
+                    mangaCollection = loadedMangaCollection,
                     isRefreshing = false,
                     isLibraryLoading = false,
                     libraryError = if (list == null) {
@@ -825,6 +852,14 @@ class UserOverviewViewModel(
                 clearActiveListFetch(listFetchGeneration)
                 loadedOverview = null
                 loadedList = null
+                // The manga cache was added beside the anime one and has to be
+                // reset with it: a private profile must not keep serving the
+                // previous profile's manga rows or hand them to the Wrap-Up.
+                mangaJob?.cancel()
+                mangaGeneration += 1
+                _isLoadingManga.value = false
+                _mangaLibrary.value = null
+                loadedMangaCollection = null
                 _uiState.value = UserOverviewUiState.Error(
                     message = "This AniList profile is private.",
                     canRetry = false,
@@ -886,6 +921,7 @@ class UserOverviewViewModel(
             _uiState.value = stateMapper.buildState(
                 overview = overview,
                 list = list,
+                mangaCollection = loadedMangaCollection,
                 isRefreshing = false,
                 // Nothing was asked for and nothing is on disk: that is "not asked
                 // yet", which the tabs show as *counting* rather than as zeroes -
@@ -955,6 +991,7 @@ class UserOverviewViewModel(
         _uiState.value = stateMapper.buildState(
             overview = saved,
             list = paintedList,
+            mangaCollection = loadedMangaCollection,
             isRefreshing = false,
             isLibraryLoading = paintedList == null,
             isCached = true
@@ -1031,6 +1068,7 @@ class UserOverviewViewModel(
         _uiState.value = stateMapper.buildState(
             overview = overview,
             list = listSoFar,
+            mangaCollection = loadedMangaCollection,
             isRefreshing = false,
             // Either on its way, or not asked for yet: both mean the same thing
             // to the two readers - the tallies they would print are not final,

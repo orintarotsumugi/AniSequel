@@ -32,6 +32,7 @@ internal class UserOverviewStateMapper(
     fun buildState(
         overview: UserOverview,
         list: MediaListCollection?,
+        mangaCollection: MediaListCollection? = null,
         isRefreshing: Boolean,
         isLibraryLoading: Boolean = false,
         /** Null on the way in; see [UserOverviewUiState.Success.libraryError]. */
@@ -103,7 +104,8 @@ internal class UserOverviewStateMapper(
                 history = aggregate?.activityHistory,
                 animeStats = animeStats,
                 mangaStats = mangaStats,
-                collection = list
+                collection = list,
+                mangaCollection = mangaCollection
             ),
             libraryAnime = flattenLibrary(list),
             animeCount = animeStats?.count ?: 0,

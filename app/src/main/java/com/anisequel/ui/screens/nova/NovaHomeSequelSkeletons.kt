@@ -80,7 +80,7 @@ private fun HomeSequelRowSkeleton(phase: State<Float>, modifier: Modifier) {
         ) {
             ShimmerBox(
                 modifier = Modifier.size(width = 62.dp, height = 92.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
                 phase = phase
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -94,7 +94,7 @@ private fun HomeSequelRowSkeleton(phase: State<Float>, modifier: Modifier) {
                         phase,
                         Modifier.weight(1f),
                         11.dp,
-                        RoundedCornerShape(5.dp)
+                        RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                     )
                     Spacer(Modifier.width(4.dp))
                     ShimmerBox(
@@ -109,11 +109,11 @@ private fun HomeSequelRowSkeleton(phase: State<Float>, modifier: Modifier) {
                         phase = phase
                     )
                 }
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 16.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(8.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 16.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(2.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 16.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(8.dp))
                 ShimmerBox(
                     modifier = Modifier
@@ -131,7 +131,7 @@ private fun HomeSequelRowSkeleton(phase: State<Float>, modifier: Modifier) {
 private fun HomeSequelShelfSkeleton(phase: State<Float>, modifier: Modifier) {
     NovaSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp)
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner)
     ) {
         Row(
             modifier = Modifier.padding(8.dp),
@@ -140,15 +140,15 @@ private fun HomeSequelShelfSkeleton(phase: State<Float>, modifier: Modifier) {
         ) {
             ShimmerBox(
                 modifier = Modifier.size(width = 82.dp, height = 110.dp),
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
                 phase = phase
             )
             Column(modifier = Modifier.weight(1f)) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(4.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 20.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 20.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(8.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 20.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 20.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(6.dp))
                 ShimmerBox(
                     modifier = Modifier
@@ -171,7 +171,7 @@ private fun HomeSequelShelfSkeleton(phase: State<Float>, modifier: Modifier) {
 private fun HomeSequelTicketSkeleton(phase: State<Float>, modifier: Modifier) {
     NovaSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeCorner),
         tonalElevation = true
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -179,7 +179,7 @@ private fun HomeSequelTicketSkeleton(phase: State<Float>, modifier: Modifier) {
                 modifier = Modifier
                     .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
                     .size(width = 76.dp, height = 108.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(ExpressiveShapes.SmallCorner),
                 phase = phase
             )
             Column(
@@ -187,11 +187,11 @@ private fun HomeSequelTicketSkeleton(phase: State<Float>, modifier: Modifier) {
                     .weight(1f)
                     .padding(start = 12.dp, top = 14.dp, bottom = 12.dp)
             ) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.42f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(5.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 20.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.9f), 20.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(8.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 20.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.64f), 20.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(10.dp))
                 ShimmerBox(
                     modifier = Modifier
@@ -256,11 +256,11 @@ private fun HomeSequelCardSkeleton(phase: State<Float>, modifier: Modifier) {
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
             ) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 20.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 20.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(8.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 20.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.55f), 20.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(3.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 16.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 Spacer(Modifier.height(10.dp))
                 ShimmerBox(
                     modifier = Modifier
@@ -278,7 +278,7 @@ private fun HomeSequelCardSkeleton(phase: State<Float>, modifier: Modifier) {
 private fun HomeSequelPolaroidSkeleton(phase: State<Float>, modifier: Modifier) {
     NovaSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
         tonalElevation = true
     ) {
         Column(
@@ -289,19 +289,19 @@ private fun HomeSequelPolaroidSkeleton(phase: State<Float>, modifier: Modifier) 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                     .padding(8.dp)
             ) {
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(0.76f),
-                    shape = RoundedCornerShape(2.dp),
+                    shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                     phase = phase
                 )
                 Spacer(Modifier.height(10.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.8f), 20.dp, RoundedCornerShape(6.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 16.dp, RoundedCornerShape(5.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.8f), 20.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.5f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
             }
             Spacer(Modifier.height(10.dp))
             ShimmerBox(
@@ -319,7 +319,7 @@ private fun HomeSequelPolaroidSkeleton(phase: State<Float>, modifier: Modifier) 
 private fun HomeSequelBannerSkeleton(phase: State<Float>, modifier: Modifier) {
     NovaSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         tonalElevation = true
     ) {
         Box(
@@ -339,9 +339,9 @@ private fun HomeSequelBannerSkeleton(phase: State<Float>, modifier: Modifier) {
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.36f), 16.dp, RoundedCornerShape(5.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 28.dp, RoundedCornerShape(6.dp))
-                SkeletonBar(phase, Modifier.fillMaxWidth(0.62f), 28.dp, RoundedCornerShape(6.dp))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.36f), 16.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 28.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+                SkeletonBar(phase, Modifier.fillMaxWidth(0.62f), 28.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -370,18 +370,18 @@ private fun HomeSequelDeckSkeleton(phase: State<Float>, modifier: Modifier) {
                 .matchParentSize()
                 .padding(start = 20.dp, top = 20.dp)
                 .graphicsLayer { alpha = 0.35f },
-            shape = RoundedCornerShape(20.dp)
+            shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner)
         ) {}
         NovaSurface(
             modifier = Modifier
                 .matchParentSize()
                 .padding(start = 10.dp, top = 10.dp)
                 .graphicsLayer { alpha = 0.6f },
-            shape = RoundedCornerShape(20.dp)
+            shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner)
         ) {}
         NovaSurface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
             tonalElevation = true
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -406,19 +406,19 @@ private fun HomeSequelDeckSkeleton(phase: State<Float>, modifier: Modifier) {
                             phase,
                             Modifier.fillMaxWidth(0.36f),
                             16.dp,
-                            RoundedCornerShape(5.dp)
+                            RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                         )
                         SkeletonBar(
                             phase,
                             Modifier.fillMaxWidth(0.86f),
                             24.dp,
-                            RoundedCornerShape(6.dp)
+                            RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                         )
                         SkeletonBar(
                             phase,
                             Modifier.fillMaxWidth(0.62f),
                             24.dp,
-                            RoundedCornerShape(6.dp)
+                            RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                         )
                     }
                 }
@@ -439,7 +439,7 @@ private fun HomeSequelDeckSkeleton(phase: State<Float>, modifier: Modifier) {
 private fun HomeSequelFilmstripSkeleton(phase: State<Float>, modifier: Modifier) {
     NovaSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.MediumCorner),
         tonalElevation = true
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -463,7 +463,7 @@ private fun HomeSequelFilmstripSkeleton(phase: State<Float>, modifier: Modifier)
                 ) {
                     ShimmerBox(
                         modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(5.dp),
+                        shape = RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner),
                         phase = phase
                     )
                     Column(
@@ -477,19 +477,19 @@ private fun HomeSequelFilmstripSkeleton(phase: State<Float>, modifier: Modifier)
                             phase,
                             Modifier.fillMaxWidth(0.36f),
                             16.dp,
-                            RoundedCornerShape(5.dp)
+                            RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                         )
                         SkeletonBar(
                             phase,
                             Modifier.fillMaxWidth(0.86f),
                             20.dp,
-                            RoundedCornerShape(6.dp)
+                            RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                         )
                         SkeletonBar(
                             phase,
                             Modifier.fillMaxWidth(0.62f),
                             20.dp,
-                            RoundedCornerShape(6.dp)
+                            RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                         )
                     }
                 }
@@ -529,7 +529,7 @@ private fun HomeSequelFilmstripSkeleton(phase: State<Float>, modifier: Modifier)
 private fun HomeSequelSpotlightSkeleton(phase: State<Float>, modifier: Modifier) {
     NovaSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(ExpressiveShapes.LargeIncreasedCorner),
         tonalElevation = true
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -554,19 +554,19 @@ private fun HomeSequelSpotlightSkeleton(phase: State<Float>, modifier: Modifier)
                         phase,
                         Modifier.fillMaxWidth(0.36f),
                         16.dp,
-                        RoundedCornerShape(5.dp)
+                        RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                     )
                     SkeletonBar(
                         phase,
                         Modifier.fillMaxWidth(0.86f),
                         28.dp,
-                        RoundedCornerShape(6.dp)
+                        RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                     )
                     SkeletonBar(
                         phase,
                         Modifier.fillMaxWidth(0.62f),
                         28.dp,
-                        RoundedCornerShape(6.dp)
+                        RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner)
                     )
                 }
             }

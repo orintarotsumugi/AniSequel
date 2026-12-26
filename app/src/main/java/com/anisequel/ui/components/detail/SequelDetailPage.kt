@@ -72,6 +72,7 @@ import com.anisequel.ui.viewmodel.DantotsuCommentsStore
 import com.anisequel.ui.viewmodel.QuickAddStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.anisequel.ui.components.expressive.ExpressiveShapes
 
 /**
  * The page's own layer: scrim, surface, info page, capsule, entry overlay and
@@ -627,7 +628,7 @@ private fun BoxScope.SequelDetailEntryOverlay(
                 }
                 .background(
                     MaterialTheme.colorScheme.surface,
-                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                    RoundedCornerShape(topStart = ExpressiveShapes.ExtraLargeCorner, topEnd = ExpressiveShapes.ExtraLargeCorner)
                 )
                 // Claim the overlay's own area. A Column has no pointer
                 // handler of its own, so a tap on the sheet's padding was
@@ -753,7 +754,7 @@ private fun BoxScope.SequelDetailEntryOverlay(
                     // The grab handle is the only affordance saying the
                     // sheet can be dragged: at 1.9:1 it was a smudge.
                     color = AniSequelTheme.emphasis.muted,
-                    shape = RoundedCornerShape(50)
+                    shape = ExpressiveShapes.full
                 ) {}
             }
             Row(
