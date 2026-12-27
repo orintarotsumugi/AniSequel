@@ -118,7 +118,7 @@ class ReplyThreaderTest {
     fun `mentions fold case with the root locale, not the device's`() {
         val previous = Locale.getDefault()
         try {
-            Locale.setDefault(Locale("tr", "TR"))
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
             assertEquals("iris", ReplyThreader.leadingMention("@IRIS hello"))
             val depths = ReplyThreader.depths(
                 listOf(

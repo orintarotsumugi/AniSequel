@@ -91,7 +91,7 @@ fun NextUpLoading(
                         )
                 ) {
                     Icon(
-                        imageVector = AppVectorIcons.AnimeSparkle,
+                        imageVector = AppVectorIcons.Movie,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
                         modifier = Modifier

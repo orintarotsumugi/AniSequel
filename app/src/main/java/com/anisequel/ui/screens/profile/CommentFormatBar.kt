@@ -468,9 +468,9 @@ private fun FormatAction(
     Box(
         modifier = Modifier
             .size(48.dp)
+            .bouncyPress(pressedScale = 0.88f, interactionSource = interactionSource)
             .clip(CircleShape)
             .drawBehind { drawRect(container) }
-            .bouncyPress(pressedScale = 0.88f, interactionSource = interactionSource)
             .clickable(
                 interactionSource = interactionSource,
                 // The spring is the feedback; a ripple on a glyph this small

@@ -1,6 +1,43 @@
 {
   "versions": [
     {
+      "version": "3.6.0",
+      "entries": [
+        {
+          "title": "Continue Watching rail gains Glass and Split styles",
+          "detail": "Interface > Continue Watching rail now offers two more card styles: Glass, a portrait cover with a frosted info panel floating over its lower edge, and Split, a horizontal card with the cover on the left fading into the details beside it. The live preview and loading skeletons follow both, and the existing style choice is unchanged."
+        },
+        {
+          "title": "Home shortcut covers blend into their cards",
+          "detail": "The Anime List, Manga List and Other doors on Home now fade from the card's own surface into the cover's dominant colour, so the artwork meets the panel without a hard cut instead of sitting behind a plain scrim."
+        },
+        {
+          "title": "Home shortcut covers draw fresh artwork",
+          "detail": "The Anime List and Other doors use a random popular anime from AniList when it lands, falling back to your own Continue and card-preview covers, while Manga List draws from the recent preview page. Each shelf picks its cover once rather than reshuffling on every keystroke, and the cover's dominant colour blends it into the card."
+        },
+        {
+          "title": "The four-point star is gone",
+          "detail": "Removed the generic sparkle glyph from every surface. The top bar now shows the app logo, ratings and scores use the star glyph, and titles, jokes, seasonal effects, next-up states and detail cards use icons that describe each thing."
+        },
+        {
+          "title": "Customize the top bar",
+          "detail": "Library > Navigation > Top bar now has switches to hide the app mark and the app name and handle, separate from the shortcut switches, so you can keep a quieter header without losing the actions."
+        },
+        {
+          "title": "Continue Watching rail has its own Interface page",
+          "detail": "The rail visibility switch, live preview and Poster, Inside, Wave, Cinema, Glass and Split style chips moved from Bar and rail into Interface > Continue Watching rail, while the Bar page now holds only the bottom bar lift."
+        },
+        {
+          "title": "Press feedback wraps the whole control",
+          "detail": "Tapping a franchise season card, a comment formatting button or the hide button on a Nova sequel card now springs the entire surface instead of only the label inside it, because the press layer sits before the clip and fill. A source test now walks the full modifier chain so a multi-line background or draw modifier cannot hide the ordering again."
+        },
+        {
+          "title": "Profile stats follow your motion style",
+          "detail": "The Statistics tab's cards and rows now use the shared ExpressiveMotion placement and fade tokens, so Instant motion snaps them into place and every other motion style matches the rest of the app."
+        }
+      ]
+    },
+    {
       "version": "3.5.8",
       "entries": [
         {

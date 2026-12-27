@@ -62,6 +62,8 @@ import com.anisequel.ui.screens.profile.LibraryType
 import com.anisequel.ui.theme.LocalMainBarLift
 import com.anisequel.ui.theme.LocalNotificationsTopBarShortcut
 import com.anisequel.ui.theme.LocalSearchTopBarShortcut
+import com.anisequel.ui.theme.LocalShowTopBarMark
+import com.anisequel.ui.theme.LocalShowTopBarTitle
 import com.anisequel.ui.theme.LocalTierTopBarShortcut
 import com.anisequel.ui.viewmodel.DashboardEvent
 import com.anisequel.ui.viewmodel.DashboardUiState
@@ -660,7 +662,9 @@ private fun DashboardTopBar(
         onOpenSettings = onOpenSettings,
         onOpenNotifications = onOpenNotifications.takeIf { LocalNotificationsTopBarShortcut.current },
         onOpenSearch = onOpenSearch.takeIf { LocalSearchTopBarShortcut.current },
-        onOpenTiers = onOpenTiers.takeIf { LocalTierTopBarShortcut.current }
+        onOpenTiers = onOpenTiers.takeIf { LocalTierTopBarShortcut.current },
+        showMark = LocalShowTopBarMark.current,
+        showTitle = LocalShowTopBarTitle.current
     )
 }
 

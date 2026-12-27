@@ -48,8 +48,11 @@ import java.util.Locale
  * The artwork is a full-height panel rather than a thumbnail: at this height a
  * small square poster reads as a bullet point, while the edge-to-edge slice still
  * makes the door recognisable. No request is made here - the anime cover is the
- * random AniList node the dashboard already fetched, the manga cover comes from
- * the existing preview page, and Other borrows the same node's banner.
+ * random AniList node the dashboard fetched when it landed, falling back to the
+ * reader's own Continue and card-preview covers, the manga cover comes from the
+ * existing preview page, and Other borrows the same node's banner. The panel
+ * blends the cover's dominant colour into the card's own surface with a gradient
+ * so the artwork does not look cut in at a hard edge.
  */
 
 /** Height of the two list doors. Shared with the Home skeleton so they match. */
@@ -64,6 +67,7 @@ fun NovaShortcutCard(
     meta: String,
     icon: ImageVector,
     coverUrl: String?,
+    coverTint: Color? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -135,6 +139,7 @@ fun NovaShortcutCard(
             }
             ShortcutArtwork(
                 coverUrl = coverUrl,
+                coverTint = coverTint,
                 icon = icon,
                 modifier = Modifier
                     .fillMaxHeight()
@@ -157,7 +162,9 @@ fun NovaOtherShortcut(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     /** The wide artwork on the right; the AniList banner when one is available. */
-    coverUrl: String? = null
+    coverUrl: String? = null,
+    /** Dominant colour of the same artwork, blended into the card surface. */
+    coverTint: Color? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     NovaSurface(
@@ -186,7 +193,7 @@ fun NovaOtherShortcut(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = AppVectorIcons.AnimeSparkle,
+                        imageVector = AppVectorIcons.Category,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.size(14.dp)
@@ -218,7 +225,8 @@ fun NovaOtherShortcut(
             }
             ShortcutArtwork(
                 coverUrl = coverUrl,
-                icon = AppVectorIcons.AnimeSparkle,
+                coverTint = coverTint,
+                icon = AppVectorIcons.Category,
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(0.33f)
@@ -230,16 +238,18 @@ fun NovaOtherShortcut(
 /**
  * The artwork panel both Home shortcuts wear on their right edge.
  *
- * The gradient is the card's own surface colour rather than a black scrim, so the
- * title column and the artwork meet without a hard edge on either palette. A null
- * URL is a real answer - the demo, or a response that has not landed - and draws
- * the icon on a themed wash instead of an empty hole.
+ * The gradient blends the card's own surface colour into the cover's dominant
+ * colour instead of a black scrim, so the title column and the artwork meet
+ * without a hard cut on either palette. A null URL is a real answer - the demo,
+ * or a response that has not landed - and draws the icon on a themed wash instead
+ * of an empty hole.
  */
 @Composable
 private fun ShortcutArtwork(
     coverUrl: String?,
     icon: ImageVector,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    coverTint: Color? = null
 ) {
     Box(
         modifier = modifier.background(
@@ -259,17 +269,24 @@ private fun ShortcutArtwork(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+            val surface = MaterialTheme.colorScheme.surfaceContainerLow
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                                    .copy(alpha = 0.92f),
-                                Color.Transparent
+                        if (coverTint != null) {
+                            Brush.horizontalGradient(
+                                0f to surface.copy(alpha = 0.96f),
+                                0.34f to surface.copy(alpha = 0.72f),
+                                0.64f to coverTint.copy(alpha = 0.38f),
+                                1f to coverTint.copy(alpha = 0.12f)
                             )
-                        )
+                        } else {
+                            Brush.horizontalGradient(
+                                0f to surface.copy(alpha = 0.92f),
+                                1f to Color.Transparent
+                            )
+                        }
                     )
             )
         } else {

@@ -279,7 +279,7 @@ private fun jokeToastPalette(golden: Boolean): JokeToastPalette {
  *
  * Named, not anonymous. A line that arrives by itself with no attribution reads
  * like a notification from nobody; Ani-chan is the app's own voice and gives the
- * toast a reason to be there. `AnimeSparkle` and not `NewReleases`: the update
+ * toast a reason to be there. `Comment` and not `NewReleases`: the update
  * glyph means "go and install something", and this line is not that.
  *
  * The heart is the one control in the pill. It sits inside the Surface's tap

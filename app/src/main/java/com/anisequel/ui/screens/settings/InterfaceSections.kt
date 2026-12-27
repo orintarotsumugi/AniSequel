@@ -59,13 +59,7 @@ import kotlin.math.roundToInt
  * sample is drawn by the component the app actually uses rather than a drawing of it.
  */
 
-/**
- * The bar's gap and the Home rail.
- *
- * The rail switch stays beside the bar gap rather than moving to the sequel
- * sub-page: both describe how the Home page floats and what it opens with, and a
- * reader should not have to leave this page to finish the thought.
- */
+/** The main bar's floating gap above the bottom edge. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun InterfaceLayoutSection(
@@ -78,14 +72,7 @@ internal fun InterfaceLayoutSection(
      * tab off met it again in the drawing of the bar they had just shortened. The list
      * is the one the real bar is built from, so the two cannot disagree.
      */
-    barTabs: List<MainTab>,
-    /**
-     * Up to a few of the reader's own entries for the card preview.
-     *
-     * Passed in from the dashboard's already-loaded list like every other
-     * Settings preview; empty draws labelled samples rather than a blank card.
-     */
-    previewEntries: List<MediaListEntryItem> = emptyList()
+    barTabs: List<MainTab>
 ) {
     val scope = rememberCoroutineScope()
     val interfaceSettings by interfacePreferences.settings.collectAsStateWithLifecycle(
@@ -105,10 +92,10 @@ internal fun InterfaceLayoutSection(
     }
     SettingsScrollColumn {
         SectionCard(
-            title = "Bar and rail",
+            title = "Bar",
             icon = AppVectorIcons.Settings,
-            subtitle = "The main bar floats over every page. Set the gap and choose " +
-                "whether Home opens with in-progress anime."
+            subtitle = "The main bar floats over every page. Set the gap it keeps " +
+                "above the bottom edge."
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -156,7 +143,34 @@ internal fun InterfaceLayoutSection(
                 profileAvatarUrl = profileAvatarUrl
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+/**
+ * The Home rail's switch and card style.
+ *
+ * Split from the bar gap into its own Layout part: the two are independent
+ * surfaces, and a reader changing how the rail looks should not have to scroll
+ * past the bar slider to find it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun InterfaceContinueRailSection(
+    interfacePreferences: InterfacePreferences,
+    previewEntries: List<MediaListEntryItem>
+) {
+    val scope = rememberCoroutineScope()
+    val interfaceSettings by interfacePreferences.settings.collectAsStateWithLifecycle(
+        initialValue = InterfacePreferences.InterfaceSettings()
+    )
+    SettingsScrollColumn {
+        SectionCard(
+            title = "Continue Watching rail",
+            icon = AppVectorIcons.Play,
+            subtitle = "Show in-progress anime above the sequel feed on Home and " +
+                "choose how each card draws the cover."
+        ) {
             SwitchRow(
                 title = "Continue Watching rail",
                 subtitle = "Show in-progress anime above the sequel feed on Home.",
@@ -205,7 +219,6 @@ internal fun InterfaceLayoutSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-
     }
 }
 

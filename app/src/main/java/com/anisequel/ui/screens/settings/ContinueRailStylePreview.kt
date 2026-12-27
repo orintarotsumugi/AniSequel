@@ -28,8 +28,8 @@ import com.anisequel.ui.screens.nova.NovaContinueCard
 /**
  * A live miniature of the card each [ContinueRailStyle] draws on Home.
  *
- * Mounts [NovaContinueCard] itself rather than a diagram of it: the four card
- * layouts share the rail's entry data and differ only in where the lines sit,
+ * Mounts [NovaContinueCard] itself rather than a diagram of it: every card
+ * layout shares the rail's entry data and differs only in where the lines sit,
  * so a drawing would be a second copy free to promise a card Home never draws.
  * The card is mounted with its click off - the same quiet mode the other live
  * Settings previews use - so the sample neither springs under a thumb nor
@@ -39,8 +39,8 @@ import com.anisequel.ui.screens.nova.NovaContinueCard
  * samples filled that slot.
  *
  * The frame height follows the chosen shape: the poster layouts are tall, the
- * two wide cards are short. Rewriting the height from the style keeps the
- * Settings card from leaving half a screen of empty surface under Cinema.
+ * wide and split cards are short. Rewriting the height from the style keeps the
+ * Settings card from leaving half a screen of empty surface under Cinema or Split.
  */
 @Composable
 internal fun ContinueRailStylePreview(
@@ -53,6 +53,8 @@ internal fun ContinueRailStylePreview(
         ContinueRailStyle.INSIDE -> 214.dp
         ContinueRailStyle.WAVE -> 246.dp
         ContinueRailStyle.CINEMA -> 168.dp
+        ContinueRailStyle.GLASS -> 214.dp
+        ContinueRailStyle.SPLIT -> 140.dp
     }
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(

@@ -19,7 +19,7 @@ build tier boards and keep your AniList activity in sync - all in one Android ap
 Not on the Play Store. Every release is a signed universal APK on
 [GitHub Releases](https://github.com/orintarotsumugi/AniSequel/releases), with a
 self-contained updater in the app - no Play Services, no AniSequel account, no
-middleman server. The current release is **3.5.8**.
+middleman server. The current release is **3.5.9**.
 
 **Jump to:** [Features](#features) | [Install](#install) |
 [Build](#build-it) | [How it works](#how-it-works) | [Docs](#documentation) |

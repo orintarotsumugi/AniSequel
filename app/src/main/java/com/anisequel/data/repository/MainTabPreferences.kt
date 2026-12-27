@@ -56,6 +56,8 @@ class MainTabPreferences(private val context: Context) {
         val SEARCH_TOP_BAR = booleanPreferencesKey("search_top_bar")
         val TIER_TOP_BAR = booleanPreferencesKey("tier_top_bar")
         val NOTIFICATIONS_TOP_BAR = booleanPreferencesKey("notifications_top_bar")
+        val TOP_BAR_MARK = booleanPreferencesKey("top_bar_mark")
+        val TOP_BAR_TITLE = booleanPreferencesKey("top_bar_title")
         val SEARCH_DEFAULTS_ENABLED = booleanPreferencesKey("search_defaults_enabled")
     }
 
@@ -172,6 +174,39 @@ class MainTabPreferences(private val context: Context) {
     }
 
     /**
+     * Whether the app logo mark is drawn at the start of the top bar.
+     *
+     * On by default: the mark is the app's identity in the header. Hiding it
+     * leaves the title and the actions, so a reader who wants a quieter bar can
+     * keep the name without the logo.
+     */
+    val showTopBarMark: Flow<Boolean> = context.mainTabsDataStore.data.map { preferences ->
+        preferences[Keys.TOP_BAR_MARK] ?: DEFAULT_TOP_BAR_MARK
+    }
+
+    suspend fun setShowTopBarMark(enabled: Boolean) {
+        context.mainTabsDataStore.edit { preferences ->
+            preferences[Keys.TOP_BAR_MARK] = enabled
+        }
+    }
+
+    /**
+     * Whether the app name and viewer handle are drawn in the top bar.
+     *
+     * On by default. Turning it off leaves the mark and the shortcut icons, which
+     * is the compact bar a reader wants on a narrow screen.
+     */
+    val showTopBarTitle: Flow<Boolean> = context.mainTabsDataStore.data.map { preferences ->
+        preferences[Keys.TOP_BAR_TITLE] ?: DEFAULT_TOP_BAR_TITLE
+    }
+
+    suspend fun setShowTopBarTitle(enabled: Boolean) {
+        context.mainTabsDataStore.edit { preferences ->
+            preferences[Keys.TOP_BAR_TITLE] = enabled
+        }
+    }
+
+    /**
      * One-time migration for installs made when Search defaulted off.
      *
      * The first-run wizard seeded its draft from the old off default and saved it
@@ -192,7 +227,7 @@ class MainTabPreferences(private val context: Context) {
         }
     }
 
-    /** Back to the shipped defaults: the inbox bell and Search shown, tiers hidden. */
+    /** Back to the shipped defaults: the inbox bell, mark and title shown, tiers hidden. */
     suspend fun reset() {
         context.mainTabsDataStore.edit { preferences ->
             preferences.remove(Keys.TIER_LIST_TAB)
@@ -202,6 +237,8 @@ class MainTabPreferences(private val context: Context) {
             preferences.remove(Keys.SEARCH_TOP_BAR)
             preferences.remove(Keys.TIER_TOP_BAR)
             preferences.remove(Keys.NOTIFICATIONS_TOP_BAR)
+            preferences.remove(Keys.TOP_BAR_MARK)
+            preferences.remove(Keys.TOP_BAR_TITLE)
             // Keep (and establish) the migration marker: removing it made the
             // next launch re-enable Search after the reader turned it off
             // following a reset. Reset already restores the wanted defaults.
@@ -219,5 +256,7 @@ class MainTabPreferences(private val context: Context) {
         const val DEFAULT_SEARCH_TOP_BAR = true
         const val DEFAULT_TIER_TOP_BAR = false
         const val DEFAULT_NOTIFICATIONS_TOP_BAR = true
+        const val DEFAULT_TOP_BAR_MARK = true
+        const val DEFAULT_TOP_BAR_TITLE = true
     }
 }

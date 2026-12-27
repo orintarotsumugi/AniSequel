@@ -98,28 +98,122 @@ class AnimationWiringTest {
         File(root, "app/src/main/java").walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
-                val lines = source(file.relativeTo(root).path).lines()
-                lines.forEachIndexed { index, line ->
-                    if (!line.contains("bouncyPress(")) return@forEachIndexed
-                    var cursor = index - 1
-                    var behindFill = false
-                    while (cursor >= 0) {
-                        val trimmed = lines[cursor].trim()
-                        if (!trimmed.startsWith(".")) break
-                        if (trimmed.startsWith(".background(")) behindFill = true
-                        cursor--
+                val code = source(file.relativeTo(root).path)
+                Regex("""\.bouncyPress\s*\(""").findAll(code).forEach { match ->
+                    val chain = modifiersBefore(code, match.range.first)
+                    val fill = chain.firstOrNull { it in surfaceModifiers }
+                    if (fill != null) {
+                        val line = code.take(match.range.first).count { it == '\n' } + 1
+                        offenders += "${file.name}:$line after .$fill("
                     }
-                    if (behindFill) offenders += "${file.name}:${index + 1}"
                 }
             }
 
         assertTrue(
-            "bouncyPress is installed after .background(...) at $offenders. A " +
+            "bouncyPress is installed after a surface modifier at $offenders. A " +
                 "graphicsLayer transforms only what is drawn inside it, so the press " +
                 "scales the label while the pill's own surface stays put. Move the " +
                 "press before the clip and the fill.",
             offenders.isEmpty()
         )
+    }
+
+    /**
+     * The modifier calls chained into the expression whose `.bouncyPress` starts at
+     * [pressIndex], nearest last.
+     *
+     * The earlier version of the test above walked lines upward while they began
+     * with `.`, which missed `.background(` as soon as its arguments wrapped onto
+     * the next line and missed `.drawBehind { ... }` entirely because it only knew
+     * the word `background`. This walks the balanced call chain backwards instead.
+     * String literals are blanked first so a `)` or `}` in a label cannot unbalance
+     * the walk, and the walk stops at the chain root (`Modifier` or a parameter) so
+     * a `border` on a surrounding variable is not attributed to the press.
+     */
+    private fun modifiersBefore(code: String, pressIndex: Int): List<String> {
+        val masked = maskLiterals(code)
+        val names = ArrayDeque<String>()
+        var cursor = pressIndex - 1
+        while (true) {
+            cursor = skipWhitespaceBack(masked, cursor)
+            if (cursor < 0) break
+            while (cursor >= 0 && (masked[cursor] == ')' || masked[cursor] == '}')) {
+                cursor = skipBalancedBack(masked, cursor)
+                cursor = skipWhitespaceBack(masked, cursor)
+            }
+            if (cursor < 0 || !masked[cursor].isIdentifierPart()) break
+            val end = cursor
+            while (cursor >= 0 && masked[cursor].isIdentifierPart()) cursor--
+            val name = masked.substring(cursor + 1, end + 1)
+            if (name == "Modifier") break
+            names.addFirst(name)
+            cursor = skipWhitespaceBack(masked, cursor)
+            if (cursor < 0 || masked[cursor] != '.') break
+            cursor--
+        }
+        return names.toList()
+    }
+
+    private val surfaceModifiers = setOf(
+        "background",
+        "border",
+        "drawBehind",
+        "drawWithCache",
+        "drawWithContent",
+        "shadow"
+    )
+
+    private fun Char.isIdentifierPart(): Boolean = isLetterOrDigit() || this == '_'
+
+    private fun skipWhitespaceBack(code: String, from: Int): Int {
+        var i = from
+        while (i >= 0 && code[i].isWhitespace()) i--
+        return i
+    }
+
+    private fun skipBalancedBack(code: String, from: Int): Int {
+        val close = code[from]
+        val open = if (close == ')') '(' else '{'
+        var depth = 0
+        var i = from
+        while (i >= 0) {
+            if (code[i] == close) depth++
+            else if (code[i] == open) {
+                depth--
+                if (depth == 0) return i - 1
+            }
+            i--
+        }
+        return -1
+    }
+
+    private fun maskLiterals(code: String): String {
+        val out = StringBuilder(code)
+        var i = 0
+        while (i < code.length) {
+            when {
+                code.startsWith("\"\"\"", i) -> {
+                    val found = code.indexOf("\"\"\"", i + 3)
+                    val end = if (found < 0) code.length else found + 3
+                    for (j in i until end) if (out[j] != '\n') out[j] = ' '
+                    i = end
+                }
+                code[i] == '"' || code[i] == '\'' -> {
+                    val quote = code[i]
+                    var end = i + 1
+                    while (end < code.length) {
+                        if (code[end] == '\\') { end += 2; continue }
+                        if (code[end] == quote) { end++; break }
+                        end++
+                    }
+                    val stop = minOf(end, code.length)
+                    for (j in i until stop) if (out[j] != '\n') out[j] = ' '
+                    i = stop
+                }
+                else -> i++
+            }
+        }
+        return out.toString()
     }
 
     /**
@@ -497,6 +591,35 @@ class AnimationWiringTest {
             "the visible branch is what may run the indefinite loader",
             code.contains("visible && ExpressiveMotion.speed")
         )
+    }
+
+    /**
+     * The Stats tab's header says its rows animate with the shared ExpressiveMotion
+     * tokens, but every item used a bare `animateItem()`: inline springs that
+     * ignored MotionStyle.INSTANT and every other style. The tokens are what keep
+     * the Statistics screen on the same motion style as the rest of the app.
+     */
+    @Test
+    fun `profile stats rows animate with the shared motion tokens`() {
+        val code = source(
+            "app/src/main/java/com/anisequel/ui/screens/profile/ProfileStatsTab.kt"
+        )
+
+        assertFalse(
+            "a bare animateItem() uses inline springs and ignores MotionStyle",
+            code.contains("Modifier.animateItem()")
+        )
+        listOf(
+            "placementSpec = ExpressiveMotion.DefaultSpatialOffset",
+            "fadeInSpec = ExpressiveMotion.ListItemFadeIn",
+            "fadeOutSpec = ExpressiveMotion.ListItemFadeOut"
+        ).forEach { token ->
+            assertEquals(
+                "every stats list item must use `$token`",
+                20,
+                code.split(token).size - 1
+            )
+        }
     }
 
     private fun findProjectRoot(): File {

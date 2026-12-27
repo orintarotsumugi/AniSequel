@@ -230,7 +230,7 @@ internal fun AnimeColourSection(
 
     SectionCard(
         title = "Use poster colour",
-        icon = AppVectorIcons.AnimeSparkle,
+        icon = AppVectorIcons.Artwork,
         subtitle = "Borrow the cover art's colour for the whole app",
         iconContainer = MaterialTheme.colorScheme.primaryContainer,
         iconContent = MaterialTheme.colorScheme.onPrimaryContainer

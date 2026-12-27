@@ -82,7 +82,7 @@ internal enum class JokeSection(
     PERSONA(
         title = "Ani-chan",
         subtitle = "The switch, golden lines, her name and her stamp",
-        icon = AppVectorIcons.AnimeSparkle,
+        icon = AppVectorIcons.ProfilePerson,
         testTag = "joke_row_persona"
     ),
     TEXT_EFFECT(
@@ -255,7 +255,7 @@ internal fun JokeSettingsTab(
 private fun JokePillSample(settings: JokeSettings) {
     SectionCard(
         title = "The pill",
-        icon = AppVectorIcons.AnimeSparkle,
+        icon = AppVectorIcons.Comment,
         subtitle = "The real toast, with your name, stamp and line style"
     ) {
         JokePillPreview(settings = settings)
@@ -331,7 +331,7 @@ private fun AniChanCard(
 ) {
     SectionCard(
         title = "Ani-chan",
-        icon = AppVectorIcons.AnimeSparkle,
+        icon = AppVectorIcons.ProfilePerson,
         subtitle = "A line about anime, now and then"
     ) {
         SwitchRow(
@@ -870,7 +870,7 @@ private fun PreviewAndReset(
     SettingsButton(
         text = "Preview a joke",
         onClick = { JokePreviewBus.requestPreview() },
-        icon = AppVectorIcons.AnimeSparkle,
+        icon = AppVectorIcons.Comment,
         variant = SettingsButtonVariant.Tonal,
         fillWidth = true,
         testTag = "joke_preview_button"
