@@ -99,6 +99,8 @@ import com.anisequel.ui.theme.LocalSearchAnimeEnabled
 import com.anisequel.ui.theme.LocalSearchMangaEnabled
 import com.anisequel.ui.theme.LocalNotificationsTopBarShortcut
 import com.anisequel.ui.theme.LocalSearchTopBarShortcut
+import com.anisequel.ui.theme.LocalShowTopBarMark
+import com.anisequel.ui.theme.LocalShowTopBarTitle
 import com.anisequel.ui.theme.LocalTierTopBarShortcut
 import com.anisequel.ui.screens.profile.LibraryType
 import com.anisequel.ui.screens.profile.rememberLibrarySelection
@@ -528,6 +530,12 @@ fun AppNavigation(
     )
     val notificationsTopBar by mainTabPreferences.notificationsTopBar.collectAsStateWithLifecycle(
         initialValue = MainTabPreferences.DEFAULT_NOTIFICATIONS_TOP_BAR
+    )
+    val showTopBarMark by mainTabPreferences.showTopBarMark.collectAsStateWithLifecycle(
+        initialValue = MainTabPreferences.DEFAULT_TOP_BAR_MARK
+    )
+    val showTopBarTitle by mainTabPreferences.showTopBarTitle.collectAsStateWithLifecycle(
+        initialValue = MainTabPreferences.DEFAULT_TOP_BAR_TITLE
     )
 
     val onboardingPreferences = remember(context) {
@@ -1068,6 +1076,8 @@ fun AppNavigation(
             ),
             LocalTierTopBarShortcut provides tierTopBar,
             LocalNotificationsTopBarShortcut provides notificationsTopBar,
+            LocalShowTopBarMark provides showTopBarMark,
+            LocalShowTopBarTitle provides showTopBarTitle,
             LocalSearchAnimeEnabled provides searchAnimeEnabled,
             LocalSearchMangaEnabled provides searchMangaEnabled
         ) {

@@ -477,7 +477,7 @@ private fun HeroCard(
                     horizontalArrangement = Arrangement.Center
                 ) {
                     Icon(
-                        imageVector = AppVectorIcons.AnimeSparkle,
+                        imageVector = AppVectorIcons.Play,
                         contentDescription = null,
                         tint = colors.primary,
                         modifier = Modifier.size(18.dp)

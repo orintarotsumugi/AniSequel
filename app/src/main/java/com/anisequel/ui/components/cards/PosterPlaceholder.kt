@@ -43,7 +43,7 @@ import kotlin.math.absoluteValue
  * - **a flat grey box** (`surfaceContainerHigh`), which read as a broken image that
  *   happened to have the right shape;
  * - **`Color.Transparent`**, which on the Home rails was a hole in the card;
- * - **the same vector glyph on every cell** (`AnimeSparkle` in a bio, `Movie` on the
+ * - **the same vector glyph on every cell** (a star glyph in a bio, `Movie` on the
  *   arriving row), so twelve loading posters were twelve copies of one icon and the
  *   grid looked like a list of the same failure.
  *

@@ -213,7 +213,7 @@ internal val SETUP_STEPS = listOf(
         title = "Make AniSequel yours",
         subtitle = "A few quick choices, then your list is ready. Every preview is the " +
             "real Settings component, and every choice can be changed later.",
-        icon = AppVectorIcons.AnimeSparkle
+        icon = AppVectorIcons.HomeTab
     ),
     SetupStep(
         label = "Size",

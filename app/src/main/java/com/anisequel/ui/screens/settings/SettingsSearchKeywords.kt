@@ -45,8 +45,9 @@ internal val settingsPageKeywords = mapOf(
 )
 
 internal val interfaceSectionKeywords = mapOf(
-    InterfaceSection.LAYOUT to "bar lift continue rail layout home bottom " +
-        "navigation float",
+    InterfaceSection.LAYOUT to "bar lift layout home bottom navigation float",
+    InterfaceSection.CONTINUE_RAIL to "continue watching rail home style poster " +
+        "inside wave cinema progress card",
     InterfaceSection.SEQUELS to "home sequel feed rows cards banners continue watching " +
         "shelf tickets polaroids poster style preview",
     InterfaceSection.LIBRARY to "library view grid shelf covers list grouped table " +

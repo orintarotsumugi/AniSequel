@@ -97,7 +97,7 @@ internal enum class SettingsPage(
     JOKES(
         "Jokes",
         "Ani-chan's lines, timing, topics and where she appears",
-        AppVectorIcons.AnimeSparkle,
+        AppVectorIcons.Comment,
         ownsHeader = true
     ),
     // The one page in Settings that draws something rather than switching it: the

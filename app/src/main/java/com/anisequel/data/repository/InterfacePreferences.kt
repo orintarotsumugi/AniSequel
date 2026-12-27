@@ -87,7 +87,7 @@ class InterfacePreferences(private val context: Context) {
         val SHOW_CONTINUE_RAIL = booleanPreferencesKey("show_continue_rail")
 
         /**
-         * Which of [ContinueRailStyle]'s four layouts the Continue rail draws.
+         * Which of [ContinueRailStyle]'s layouts the Continue rail draws.
          *
          * Its own key so hiding the rail does not forget the style the reader
          * chose, and showing it again lands on the same cards.

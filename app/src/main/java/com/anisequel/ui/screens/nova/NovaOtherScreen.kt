@@ -173,7 +173,7 @@ fun NovaOtherScreen(
                 // reopen Settings to find recommendations again.
                 item(key = "recommendations", span = { GridItemSpan(maxLineSpan) }) {
                     NovaFeatureCard(
-                        icon = AppVectorIcons.AnimeSparkle,
+                        icon = AppVectorIcons.Trending,
                         title = "Recommendations",
                         subtitle = "Picks from your taste, and more like a title you love",
                         onClick = onOpenRecommendations,

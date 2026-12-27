@@ -17,31 +17,6 @@ import androidx.compose.ui.unit.dp
 object AppCustomVectors {
 
     /**
-     * Anime sparkle / four-pointed star for ratings, top scores, and highlights.
-     */
-    val AnimeSparkle: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "AnimeSparkle",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).apply {
-            path(
-                fill = SolidColor(Color.White),
-                pathFillType = PathFillType.NonZero
-            ) {
-                moveTo(12f, 2f)
-                quadTo(12f, 10f, 4f, 12f)
-                quadTo(12f, 14f, 12f, 22f)
-                quadTo(12f, 14f, 20f, 12f)
-                quadTo(12f, 10f, 12f, 2f)
-                close()
-            }
-        }.build()
-    }
-
-    /**
      * The main bar's Home glyph: a house with a doorway, drawn here rather than
      * imported.
      *

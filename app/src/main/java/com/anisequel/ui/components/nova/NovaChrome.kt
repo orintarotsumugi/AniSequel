@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.anisequel.ui.components.AppLogo
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.ProfileAvatarButton
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -183,6 +184,8 @@ fun NovaTopBar(
     onOpenNotifications: (() -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
     onOpenTiers: (() -> Unit)? = null,
+    showMark: Boolean = true,
+    showTitle: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -202,44 +205,34 @@ fun NovaTopBar(
                     .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(ExpressiveShapes.SmallCorner))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.tertiary
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = AppVectorIcons.AnimeSparkle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(20.dp)
+                if (showMark) {
+                    AppLogo(
+                        modifier = Modifier.size(38.dp),
+                        contentDescription = "AniSequel"
                     )
                 }
+                if (showMark && showTitle) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                }
 
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "AniSequel",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = viewerName?.let { "@$it" } ?: "Your list, read forwards",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (showTitle) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "AniSequel",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = viewerName?.let { "@$it" } ?: "Your list, read forwards",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
 
                 if (onOpenSearch != null) {

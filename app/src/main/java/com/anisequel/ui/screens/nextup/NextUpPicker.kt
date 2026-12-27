@@ -332,7 +332,7 @@ private fun PickerPrompt(
         icon = when (status) {
             DiscoveryPickStatus.EMPTY_QUEUE -> AppVectorIcons.List
             DiscoveryPickStatus.EXHAUSTED -> AppVectorIcons.CheckCircle
-            else -> AppVectorIcons.AnimeSparkle
+            else -> AppVectorIcons.Play
         },
         title = title,
         body = body,

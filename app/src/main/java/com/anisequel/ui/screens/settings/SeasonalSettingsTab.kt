@@ -390,7 +390,7 @@ private fun ShapeCard(
 
     SectionCard(
         title = "Season & shape",
-        icon = AppVectorIcons.AnimeSparkle,
+        icon = AppVectorIcons.Seasonal,
         subtitle = "Pick a season, then the shape that owns it"
     ) {
         FlowRow(

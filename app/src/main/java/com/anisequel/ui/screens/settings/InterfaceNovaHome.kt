@@ -107,7 +107,7 @@ internal fun InterfaceNovaHomeSection(
     SettingsScrollColumn(scrollEnabled = dragged == null) {
         SectionCard(
             title = "Home greeting",
-            icon = AppVectorIcons.AnimeSparkle,
+            icon = AppVectorIcons.Comment,
             iconShape = expressiveShape(ExpressiveShapes.burst),
             subtitle = "Show the rotating hello above your shortcuts when Home opens."
         ) {
@@ -360,7 +360,7 @@ private fun HomeGreetingPreview(enabled: Boolean) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = AppVectorIcons.AnimeSparkle,
+                imageVector = AppVectorIcons.Comment,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.size(20.dp)
