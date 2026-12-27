@@ -8,7 +8,6 @@ import com.anisequel.data.model.MediaTitle
 import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.repository.AniListRepository
-import com.anisequel.domain.tier.TierMediaType
 import com.anisequel.ui.viewmodel.TierLibraryPools
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle

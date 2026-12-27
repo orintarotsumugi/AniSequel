@@ -40,12 +40,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -179,7 +177,6 @@ private fun NovaImageContent(
     }
     var probeResult by remember(url) { mutableStateOf<NovaImageLoadResult?>(cachedProbe) }
     var probeVisible by remember { mutableStateOf(false) }
-    val rootView = LocalView.current.rootView
     if (sourceKind == NovaImageSourceKind.Probe && probeResult == null) {
         LaunchedEffect(url) {
             snapshotFlow { probeVisible }.first { it }
@@ -188,9 +185,10 @@ private fun NovaImageContent(
     }
     BoxWithConstraints(
         modifier = if (sourceKind == NovaImageSourceKind.Probe) {
-            Modifier.onGloballyPositioned { coordinates ->
-                probeVisible = coordinates.isNovaSvgOnScreen(rootView)
-            }
+            // A long bio is one lazy item; scrolling moves its parent, which does
+            // not promise an onGloballyPositioned callback. Visibility tracking
+            // does fire when a scrolled card enters or leaves the window.
+            Modifier.onVisibilityChanged(minFractionVisible = 0f) { probeVisible = it }
         } else {
             Modifier
         }
@@ -475,7 +473,6 @@ private fun NovaImagePending(fillsBox: Boolean, aspectRatio: Float? = null) {
     // Its plate therefore outlived the viewport and kept a shimmer transition
     // running for a picture nobody had scrolled to. The fetch is still Coil's; only
     // the sweep waits for the block to be on screen.
-    val hostView = LocalView.current
     var visible by remember { mutableStateOf(false) }
     // A remembered placement wins when there is one; the landscape default is
     // still what a first-ever load uses. The literal call stays here because
@@ -487,18 +484,7 @@ private fun NovaImagePending(fillsBox: Boolean, aspectRatio: Float? = null) {
     }
     Box(
         modifier = plateModifier
-            .onGloballyPositioned { coordinates ->
-                if (!coordinates.isAttached || hostView.width <= 0 || hostView.height <= 0) {
-                    if (visible) visible = false
-                    return@onGloballyPositioned
-                }
-                val bounds = coordinates.boundsInWindow()
-                val next = bounds.right > 0f &&
-                    bounds.left < hostView.width &&
-                    bounds.bottom > 0f &&
-                    bounds.top < hostView.height
-                if (visible != next) visible = next
-            }
+            .onVisibilityChanged(minFractionVisible = 0f) { visible = it }
     ) {
         val phase = if (visible) {
             rememberShimmerPhase()

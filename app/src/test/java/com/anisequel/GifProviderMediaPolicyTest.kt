@@ -14,7 +14,6 @@ import com.anisequel.data.network.SafebooruPost
 import com.anisequel.data.network.TenorGifs
 import com.anisequel.data.network.TenorResponse
 import com.anisequel.data.network.booruTileUrl
-import com.anisequel.data.network.gifSearchApiFor
 import com.anisequel.data.network.isAnyGifProviderMediaUrl
 import com.anisequel.data.network.isGifProviderApiUrl
 import com.anisequel.data.network.isGifProviderMediaUrl
