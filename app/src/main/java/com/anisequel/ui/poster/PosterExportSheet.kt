@@ -81,7 +81,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.WavyIndeterminateProgressBar
-import kotlin.math.min
 
 /**
  * The last step: render the real file and hand it to the gallery or the chooser.

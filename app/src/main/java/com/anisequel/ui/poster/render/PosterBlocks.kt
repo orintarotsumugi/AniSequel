@@ -1,12 +1,10 @@
 package com.anisequel.ui.poster.render
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterTheme
-import kotlin.math.max
 
 /**
  * The blocks a poster is made of, measured and placed but never painted.

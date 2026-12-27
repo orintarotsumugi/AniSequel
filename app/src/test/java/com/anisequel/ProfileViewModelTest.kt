@@ -10,7 +10,6 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaTitle
 import com.anisequel.data.model.SimpleMediaListEntry
 import com.anisequel.data.model.UserActivityPage
-import com.anisequel.data.model.UserOverview
 import com.anisequel.data.model.ViewerProfile
 import com.anisequel.data.network.AniListErrorKind
 import com.anisequel.data.network.AniListException

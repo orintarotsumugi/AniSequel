@@ -12,7 +12,6 @@ import com.anisequel.domain.seasonal.SeasonalPile
 import com.anisequel.domain.seasonal.isWinterSnow
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.sin
 
 /**

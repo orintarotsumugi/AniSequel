@@ -1,85 +1,45 @@
 package com.anisequel
 
-import com.anisequel.ui.components.novamarkdown.novaSvgViewportOverlaps
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Whether a bio card is actually in the window, and the two places that decision
- * gates work.
+ * Whether a bio card knows when it is actually in the window.
  *
- * A long bio composes its markdown blocks together. Static SVG cards used to
- * mount a Chromium view as soon as their asset arrived, and extensionless image
- * probes started a network request on composition, so every card below the fold
- * paid for a renderer or a download nobody had scrolled to. The viewport test is
- * pure geometry; the source checks pin that both paths actually consult it.
+ * A long bio is composed as one `LazyColumn` item, so scrolling moves that item's
+ * parent rather than relaying out each child. `onGloballyPositioned` explicitly does
+ * not promise a callback when a parent moves, which left cards below the fold stuck
+ * at `visible = false` after they were scrolled into view - they never fetched their
+ * SVG, never mounted a renderer, and never animated. Visibility tracking is the API
+ * that observes the window through that scroll.
+ *
+ * These checks pin the modifier and the any-pixel threshold: the default
+ * `minFractionVisible = 1f` would keep a card taller than the viewport - or one just
+ * peeking in from the edge - from loading until it was entirely visible.
  */
 class NovaSvgViewportTest {
 
     @Test
-    fun `a card overlapping the viewport counts as on screen`() {
+    fun `the SVG card, static capture, and live renderer track window visibility`() {
+        val svg = source("ui/components/novamarkdown/NovaDynamicSvg.kt")
+        val visibilityModifier = "onVisibilityChanged(minFractionVisible = 0f)"
+
+        assertFalse(
+            "parent movement during LazyColumn scroll does not trigger onGloballyPositioned",
+            svg.contains("onGloballyPositioned")
+        )
         assertTrue(
-            novaSvgViewportOverlaps(
-                left = 0f, top = 0f, right = 100f, bottom = 100f,
-                viewportWidth = 1080f, viewportHeight = 1920f
-            )
+            "the fetch gate must wait for the card to enter the window",
+            svg.contains("snapshotFlow { visible }.first { it }")
         )
-        assertTrue(
-            "a card half above the fold is still visible",
-            novaSvgViewportOverlaps(
-                left = 0f, top = -50f, right = 100f, bottom = 50f,
-                viewportWidth = 1080f, viewportHeight = 1920f
-            )
-        )
-    }
 
-    @Test
-    fun `cards fully outside the viewport are not on screen`() {
-        assertFalse(
-            "above the viewport",
-            novaSvgViewportOverlaps(0f, -200f, 100f, -1f, 1080f, 1920f)
-        )
-        assertFalse(
-            "below the viewport",
-            novaSvgViewportOverlaps(0f, 1921f, 100f, 2100f, 1080f, 1920f)
-        )
-        assertFalse(
-            "left of the viewport",
-            novaSvgViewportOverlaps(-200f, 0f, -1f, 100f, 1080f, 1920f)
-        )
-        assertFalse(
-            "right of the viewport",
-            novaSvgViewportOverlaps(1081f, 0f, 1200f, 100f, 1080f, 1920f)
-        )
-    }
-
-    @Test
-    fun `an unmeasured slot or viewport is not on screen`() {
-        assertFalse(
-            "zero-sized slot before measurement",
-            novaSvgViewportOverlaps(10f, 10f, 10f, 10f, 1080f, 1920f)
-        )
-        assertFalse(
-            "view not laid out yet",
-            novaSvgViewportOverlaps(0f, 0f, 100f, 100f, 0f, 0f)
-        )
-    }
-
-    @Test
-    fun `a static card waits for the viewport before creating a renderer`() {
-        val still = source("ui/components/novamarkdown/NovaDynamicSvg.kt")
-            .substringAfter("private fun NovaSvgStillArtwork")
+        val still = svg.substringAfter("private fun NovaSvgStillArtwork")
             .substringBefore("private fun NovaSvgLiveArtwork")
-
         assertTrue(
-            "the static capture path must observe its global position",
-            still.contains("onGloballyPositioned")
-        )
-        assertTrue(
-            "the static capture path must use the shared viewport test",
-            still.contains("isNovaSvgOnScreen")
+            "a static card must observe window visibility, not global position",
+            still.contains(visibilityModifier)
         )
         assertTrue(
             "an off-screen static card must not mount a WebView",
@@ -89,21 +49,48 @@ class NovaSvgViewportTest {
             "the static card must be gated before the WebView branch",
             still.indexOf("!onScreen") < still.indexOf("NovaSvgWebView(")
         )
+
+        val live = svg.substringAfter("private fun NovaSvgLiveArtwork")
+            .substringBefore("private fun NovaSvgRasterImage")
+        assertTrue(
+            "a live animated card must observe window visibility",
+            live.contains(visibilityModifier)
+        )
+        assertTrue(
+            "the live card must mount its renderer only while on screen",
+            live.contains("if (onScreen)")
+        )
     }
 
     @Test
-    fun `an extensionless probe waits for the viewport before fetching`() {
+    fun `probe and pending plate wait for window visibility`() {
         val media = source("ui/components/novamarkdown/NovaMarkdownMedia.kt")
+        val visibilityModifier = "onVisibilityChanged(minFractionVisible = 0f)"
         val probe = media.substringAfter("var probeResult")
             .substringBefore("BoxWithConstraints")
 
+        assertFalse(
+            "LazyColumn scroll must not depend on stale global-position callbacks",
+            media.contains("onGloballyPositioned")
+        )
         assertTrue(
             "the probe must wait for the slot to be visible",
             probe.contains("snapshotFlow { probeVisible }.first { it }")
         )
         assertTrue(
-            "the image container must observe its global position",
-            media.contains("isNovaSvgOnScreen")
+            "the probe container must observe window visibility",
+            media.contains(visibilityModifier)
+        )
+
+        val pending = media.substringAfter("private fun NovaImagePending")
+            .substringBefore("private const val NOVA_IMAGE_PENDING_ASPECT")
+        assertTrue(
+            "the pending shimmer must stop when its slot leaves the window",
+            pending.contains(visibilityModifier)
+        )
+        assertTrue(
+            "the pending shimmer must still follow visibility state",
+            pending.contains("if (visible)")
         )
     }
 

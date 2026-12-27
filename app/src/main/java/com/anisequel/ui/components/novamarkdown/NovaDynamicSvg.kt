@@ -28,12 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
@@ -315,7 +312,6 @@ internal fun NovaDynamicSvg(
     // aspect ratio had not changed, that callback never came, so the new card
     // never asked for its SVG.
     var visible by remember { mutableStateOf(false) }
-    val rootView = LocalView.current.rootView
 
     LaunchedEffect(url, preloadedAsset) {
         if (state is NovaSvgState.Ready) return@LaunchedEffect
@@ -332,11 +328,17 @@ internal fun NovaDynamicSvg(
             modifier
         } else {
             modifier.semantics { this.contentDescription = contentDescription }
-        }).onGloballyPositioned { coordinates ->
+        }).onVisibilityChanged(minFractionVisible = 0f) { onScreen ->
             // Long bios compose their markdown blocks together. Fetching every
             // remote card at once delayed the first visible one and made a profile
             // start many decorative requests it might never scroll down to.
-            visible = coordinates.isNovaSvgOnScreen(rootView)
+            //
+            // This has to be `onVisibilityChanged`, not `onGloballyPositioned`.
+            // The whole bio is one LazyColumn item, and scrolling moves that item's
+            // parent: the docs explicitly do not promise a global-position callback
+            // when a parent moves, so cards below the fold stayed `visible = false`
+            // and never fetched after being scrolled into view.
+            visible = onScreen
         },
         contentAlignment = Alignment.Center
     ) {
@@ -429,7 +431,6 @@ private fun NovaSvgStillArtwork(url: String, asset: NovaSvgAsset) {
     // put renderers and captures behind every scroll. Wait for the slot to be on
     // screen, the same way the animated path does.
     var onScreen by remember { mutableStateOf(false) }
-    val rootView = LocalView.current.rootView
 
     val raster = captured?.takeIf { it.first == slot }?.second
         ?: if (slot == IntSize.Zero) {
@@ -443,9 +444,7 @@ private fun NovaSvgStillArtwork(url: String, asset: NovaSvgAsset) {
             .fillMaxWidth()
             .aspectRatio(asset.aspectRatio)
             .onSizeChanged { slot = it }
-            .onGloballyPositioned { coordinates ->
-                onScreen = coordinates.isNovaSvgOnScreen(rootView)
-            }
+            .onVisibilityChanged(minFractionVisible = 0f) { onScreen = it }
     ) {
         if (raster != null) {
             NovaSvgRasterImage(bitmap = raster)
@@ -516,15 +515,12 @@ private fun NovaSvgLiveArtwork(url: String, asset: NovaSvgAsset) {
     // in it. Keying this on the URL would blank a live card whose replacement
     // happened to have the same bounds.
     var onScreen by remember { mutableStateOf(false) }
-    val rootView = LocalView.current.rootView
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(asset.aspectRatio)
-            .onGloballyPositioned { coordinates ->
-                onScreen = coordinates.isNovaSvgOnScreen(rootView)
-            }
+            .onVisibilityChanged(minFractionVisible = 0f) { onScreen = it }
     ) {
         if (onScreen) {
             key(url, asset) {
@@ -537,47 +533,6 @@ private fun NovaSvgLiveArtwork(url: String, asset: NovaSvgAsset) {
             }
         }
     }
-}
-
-/**
- * Whether a card overlaps the window at all.
- *
- * `isAttached` matters as much as the bounds: a layout in a disposed composition
- * still reports the coordinates it last had, and a card that has left the tree must
- * not keep a renderer alive on the strength of a stale rectangle.
- */
-internal fun LayoutCoordinates.isNovaSvgOnScreen(rootView: View): Boolean {
-    if (!isAttached) return false
-    val bounds = boundsInWindow()
-    return novaSvgViewportOverlaps(
-        left = bounds.left,
-        top = bounds.top,
-        right = bounds.right,
-        bottom = bounds.bottom,
-        viewportWidth = rootView.width.toFloat(),
-        viewportHeight = rootView.height.toFloat()
-    )
-}
-
-/**
- * Whether a laid-out rectangle overlaps the viewport.
- *
- * Split out from [isNovaSvgOnScreen] so the edge cases - a card immediately
- * above or below the fold, a zero-sized placeholder, a view not laid out yet -
- * are ordinary unit-testable geometry instead of a Compose frame.
- */
-internal fun novaSvgViewportOverlaps(
-    left: Float,
-    top: Float,
-    right: Float,
-    bottom: Float,
-    viewportWidth: Float,
-    viewportHeight: Float
-): Boolean {
-    if (viewportWidth <= 0f || viewportHeight <= 0f) return false
-    if (right <= left || bottom <= top) return false
-    return right > 0f && bottom > 0f &&
-        left < viewportWidth && top < viewportHeight
 }
 
 @Composable
