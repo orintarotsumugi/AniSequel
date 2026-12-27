@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -132,7 +131,9 @@ internal fun AppStoragePage(
                 )
             },
             confirmButton = {
-                TextButton(
+                SettingsButton(
+                    text = "Clear",
+                    variant = SettingsButtonVariant.Text,
                     enabled = clearingArea == null,
                     onClick = {
                         confirmEntry = null
@@ -148,17 +149,15 @@ internal fun AppStoragePage(
                             refreshToken++
                         }
                     }
-                ) {
-                    Text("Clear")
-                }
+                )
             },
             dismissButton = {
-                TextButton(
+                SettingsButton(
+                    text = "Cancel",
+                    variant = SettingsButtonVariant.Text,
                     enabled = clearingArea == null,
                     onClick = { confirmEntry = null }
-                ) {
-                    Text("Cancel")
-                }
+                )
             }
         )
     }

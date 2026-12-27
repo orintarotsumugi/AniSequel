@@ -15,7 +15,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +32,6 @@ import com.anisequel.data.backup.BackupManifest
 import com.anisequel.data.backup.BackupSelection
 import com.anisequel.data.storage.AppStorageManager
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
 import com.anisequel.ui.format.counted
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -232,11 +230,12 @@ private fun BackupActions(
             // so the pair reads at one height without a hand-added floor here.
             modifier = Modifier.weight(1f).testTag("backup_restore_pick")
         )
-        ExpressivePrimaryButton(
+        SettingsButton(
             text = if (busy == BackupBusy.BACKUP) "Backing up…" else "Back up",
             onClick = onBackup,
             modifier = Modifier.weight(1.3f),
             icon = AppVectorIcons.Export,
+            variant = SettingsButtonVariant.Filled,
             loading = busy == BackupBusy.BACKUP,
             enabled = enabled,
             testTag = "backup_create"
@@ -300,18 +299,20 @@ private fun RestoreConfirmDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            SettingsButton(
+                text = "Restore and restart",
+                variant = SettingsButtonVariant.Text,
                 onClick = { if (idle) onConfirm(restore) },
-                enabled = idle,
-                shapes = settingsButtonShapes()
-            ) { Text("Restore and restart") }
+                enabled = idle
+            )
         },
         dismissButton = {
-            TextButton(
+            SettingsButton(
+                text = "Cancel",
+                variant = SettingsButtonVariant.Text,
                 onClick = onDismiss,
-                enabled = idle,
-                shapes = settingsButtonShapes()
-            ) { Text("Cancel") }
+                enabled = idle
+            )
         }
     )
 }

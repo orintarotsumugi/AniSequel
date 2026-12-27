@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +45,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.MotionStyle
+import com.anisequel.data.repository.ThemeMode
 import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.ui.components.AppVectorIcons
@@ -63,13 +66,23 @@ import kotlinx.coroutines.launch
  * Its own card rather than a row inside Appearance: the switch does not change
  * how the app looks, it changes how much of the screen the app is given, and the
  * window applies it from `MainActivity` rather than from the theme.
+ *
+ * Moved from Device Manager to Type & display: "how much of the screen the app
+ * is given" is a display question, not a device-performance one, and sitting
+ * beside the display-density controls keeps every screen-size choice together.
  */
 @Composable
 internal fun DisplaySection(
     themePreferences: ThemePreferences,
-    settings: ThemeSettings,
-    scope: CoroutineScope
+    modifier: Modifier = Modifier
 ) {
+    val scope = rememberCoroutineScope()
+    val settings by themePreferences.settings.collectAsStateWithLifecycle(
+        initialValue = ThemeSettings(
+            themeMode = ThemeMode.DEFAULT,
+            useDynamicColor = true
+        )
+    )
     SectionCard(
         title = "Display",
         icon = AppVectorIcons.FullscreenExpand,
@@ -78,7 +91,8 @@ internal fun DisplaySection(
         iconContent = MaterialTheme.colorScheme.onSecondaryContainer,
         // A Material burst on the tile: it is a fixed 34dp square, the one shape of
         // surface a RoundedPolygon is authored for - see ExpressiveShapes.
-        iconShape = expressiveShape(ExpressiveShapes.burst)
+        iconShape = expressiveShape(ExpressiveShapes.burst),
+        modifier = modifier
     ) {
         SwitchRow(
             title = "Full-screen mode",

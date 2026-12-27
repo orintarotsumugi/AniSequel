@@ -8,7 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -143,7 +143,7 @@ internal object SystemNotifications {
      * not derived from an AniList event, and Settings labels it as such. A real
      * event alert goes through [NotificationAlerts] and the delivery cursor.
      */
-    fun postTest(context: Context): Boolean {
+    fun postTest(context: Context, largeIcon: Bitmap? = null): Boolean {
         if (!isEnabled(context)) return false
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
@@ -156,9 +156,10 @@ internal object SystemNotifications {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher_foreground))
+        if (largeIcon != null) builder.setLargeIcon(largeIcon)
+        val notification = builder
             .setContentTitle("AniSequel notifications are on")
             .setContentText("Tap to open your inbox. This is a test, not a new activity.")
             .setStyle(

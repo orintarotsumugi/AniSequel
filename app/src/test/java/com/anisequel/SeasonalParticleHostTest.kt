@@ -368,7 +368,18 @@ class SeasonalParticleHostTest {
         assertTrue("the page is not dispatched", settings.contains("SettingsPage.DEVICE -> DeviceManagerTab("))
 
         val page = source("app/src/main/java/com/anisequel/ui/screens/settings/DeviceManagerTab.kt")
-        assertTrue("the page does not draw full screen", page.contains("DisplaySection("))
+        // Full-screen mode is a display preference, so it lives on Type & display
+        // beside Display size, not on Device Manager.
+        assertFalse(
+            "Device Manager still draws full screen, so the control exists on two " +
+                "pages at once",
+            page.contains("DisplaySection(")
+        )
+        assertTrue(
+            "full screen has no home on the Type & display page",
+            source("app/src/main/java/com/anisequel/ui/screens/settings/TypeDisplayTab.kt")
+                .contains("DisplaySection(")
+        )
         assertTrue("the page does not draw the app lock", page.contains("AppLockCard("))
         // The quick-add card left this page for the Interface page, where the rest
         // of "how does the app behave" lives - and where its live preview can be
@@ -388,6 +399,7 @@ class SeasonalParticleHostTest {
 
         val movedOut = mapOf(
             "app/src/main/java/com/anisequel/ui/screens/settings/ThemeTab.kt" to "DisplaySection(",
+            "app/src/main/java/com/anisequel/ui/screens/settings/DeviceManagerTab.kt" to "DisplaySection(",
             "app/src/main/java/com/anisequel/ui/screens/settings/EditSettingsTab.kt" to "AppLockCard(",
             "app/src/main/java/com/anisequel/ui/screens/settings/LibrarySettingsTab.kt" to "QuickAddSectionCard(",
             "app/src/main/java/com/anisequel/ui/screens/settings/SeasonalSettingsTab.kt" to "DeviceCard("

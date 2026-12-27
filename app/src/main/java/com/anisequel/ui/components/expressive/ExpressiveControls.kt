@@ -48,10 +48,16 @@ import androidx.compose.ui.unit.dp
 
 private const val EXPRESSIVE_TAG = "expressive_"
 
-/** One segment item of [ExpressivePolygonSegmentedBar]. */
+/**
+ * One segment item of [ExpressivePolygonSegmentedBar].
+ *
+ * [testTag] overrides the default `expressive_polygon_segment_<label>` tag
+ * when a caller has an established tag that tests or automation already name.
+ */
 data class SegmentedOption(
     val label: String,
-    val icon: ImageVector? = null
+    val icon: ImageVector? = null,
+    val testTag: String? = null
 )
 
 /**
@@ -280,7 +286,7 @@ fun ExpressivePolygonSegmentedBar(
                         role = Role.RadioButton
                         if (!enabled) disabled()
                     }
-                    .testTag("${EXPRESSIVE_TAG}polygon_segment_${option.label}"),
+                    .testTag(option.testTag ?: "${EXPRESSIVE_TAG}polygon_segment_${option.label}"),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {

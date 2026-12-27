@@ -18,7 +18,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -424,16 +423,18 @@ internal fun CrashReportDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                shapes = settingsButtonShapes()
-            ) { Text("Close") }
+            SettingsButton(
+                text = "Close",
+                variant = SettingsButtonVariant.Text,
+                onClick = onDismiss
+            )
         },
         dismissButton = {
-            TextButton(
-                onClick = onCopy,
-                shapes = settingsButtonShapes()
-            ) { Text("Copy") }
+            SettingsButton(
+                text = "Copy",
+                variant = SettingsButtonVariant.Text,
+                onClick = onCopy
+            )
         }
     )
 }

@@ -90,8 +90,8 @@ internal enum class SettingsPage(
         ownsHeader = true
     ),
     APP_LOGO(
-        "App logo",
-        "Your picture as the in-app logo and a home-screen shortcut",
+        "App icon & logo",
+        "Launcher icon, in-app logo and home-screen shortcut",
         AppVectorIcons.PhotoUpload
     ),
     JOKES(
@@ -119,13 +119,14 @@ internal enum class SettingsPage(
         AppVectorIcons.Library,
         ownsHeader = true
     ),
-    // The four device-shaped choices were in four different pages because each was
+    // The device-shaped choices were in four different pages because each was
     // written beside the feature that first needed it - the frame-rate ceiling under
-    // the sky, full screen under the theme, the app lock under the session, the hold
-    // duration under the cards it acts on. Asked together, they are one question.
+    // the sky, the app lock under the session, the hold duration under the cards it
+    // acts on. Full-screen mode now lives with the display density controls on Type
+    // & display, where screen-size questions already belong.
     DEVICE(
         "Device Manager",
-        "Display, app lock, performance limits and cover storage",
+        "App lock, performance limits and cover storage",
         AppVectorIcons.DevicePhone
     ),
     NOTIFICATIONS(
