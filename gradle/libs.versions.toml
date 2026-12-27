@@ -24,22 +24,23 @@
 # here would surface as an unhelpful "AAR metadata" or "minimum Gradle" message
 # rather than pointing at this line.
 agp = "9.4.1"
-coreKtx = "1.18.0"
+coreKtx = "1.20.0"
 junit = "4.13.2"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"
-lifecycleRuntimeKtx = "2.8.7"
-lifecycleViewmodelCompose = "2.8.7"
-lifecycleRuntimeCompose = "2.8.7"
-activityCompose = "1.10.1"
+lifecycleRuntimeKtx = "2.11.1"
+lifecycleViewmodelCompose = "2.11.1"
+lifecycleRuntimeCompose = "2.11.1"
+activityCompose = "1.13.1"
 # 2.4.21, the newest stable. The Compose compiler plugin below is versioned
 # from this same key, so it moves in lockstep and there is nothing to keep in
 # step by hand.
 kotlin = "2.4.21"
-# 2026.09.00 resolves Compose UI 1.12.1 and material3 1.4.0 (the current stable
-# Material 3 release). The Compose 1.12 line requires compileSdk 37, which is why
-# app/build.gradle.kts compiles against 37 rather than 36.1.
-composeBom = "2026.09.00"
+# 2026.12.00 resolves Compose UI/tooling/preview 1.13.1 and material3 1.5.0
+# (the current stable Material 3 release). The Compose 1.13 line requires
+# compileSdk 37.1, which is why app/build.gradle.kts compiles against 37.1
+# rather than 37.0.
+composeBom = "2026.12.00"
 # 1.4.0 stable ships the *theming* half of Expressive (MaterialExpressiveTheme,
 # MotionScheme, MaterialShapes) but not the component set. LoadingIndicator,
 # ContainedLoadingIndicator, the Wavy*ProgressIndicators, SplitButton and the
@@ -47,11 +48,12 @@ composeBom = "2026.09.00"
 # the BOM deliberately. The BOM still governs everything else in the stack.
 #
 # 1.5.0 is the newest *stable* release (2026-11-18). Its published POM resolves
-# against the Compose 1.12 line the BOM provides. The 1.6.0-alpha03 line is
-# newer but is not usable here: its AAR metadata requires compileSdk 37.2
+# against the Compose 1.12 line, and it is the material3 version BOM
+# 2026.12.00 maps on top of Compose 1.13.1. The 1.6.0-alpha03 line is newer but
+# is not usable here: its AAR metadata requires compileSdk 37.2
 # (minCompileMinorSdk=2) and its POM pulls Compose 1.13/1.14 alpha artifacts,
-# while this app compiles against compileSdk 37.0 and the Compose 1.12 line.
-# Those are incompatible floors rather than a preference about alpha
+# while this app compiles against compileSdk 37.1 and the stable Compose 1.13
+# line. Those are incompatible floors rather than a preference about alpha
 # dependencies, so the stable 1.5.0 release is the latest compatible pin.
 #
 # Keep this in step with the BOM in both directions: a material3 below the BOM's
@@ -63,17 +65,22 @@ material3 = "1.5.0"
 # move independently, and also why it is worth noticing if it ever goes back to
 # being pinned to a Kotlin version: the two would have to be read together
 # again.
-googleDevtoolsKsp = "2.3.12"
-navigationCompose = "2.8.9"
-kotlinxCoroutinesTest = "1.10.2"
-core = "1.6.1"
-runner = "1.6.2"
+googleDevtoolsKsp = "2.3.16"
+navigationCompose = "2.10.2"
+kotlinxCoroutinesTest = "1.11.0"
+core = "1.7.0"
+runner = "1.7.0"
 coilCompose = "2.7.0"
-retrofit = "2.12.0"
-converterMoshi = "2.12.0"
-kotlinxCoroutinesAndroid = "1.10.2"
-kotlinxCoroutinesCore = "1.10.2"
-loggingInterceptor = "4.10.0"
+# Retrofit 3.0.0 stays forward binary-compatible with 2.x and is built on the
+# supported OkHttp 4.12 baseline. OkHttp 5.x is deliberately not taken here: it
+# changes ResponseBody nullability and the Interceptor.Chain surface (which the
+# network test fakes implement), and Coil 2.7 is its own OkHttp 4 line. Keeping
+# both OkHttp artifacts on 4.12 avoids a broad unrelated migration.
+retrofit = "3.0.0"
+converterMoshi = "3.0.0"
+kotlinxCoroutinesAndroid = "1.11.0"
+kotlinxCoroutinesCore = "1.11.0"
+loggingInterceptor = "4.12.0"
 okhttp = "4.12.0"
 # jsoup parses AniList's `about(asHtml: true)` into a DOM for the profile bio
 # (see NovaHtmlParser). Pure Java 8, no runtime deps; current release line
@@ -82,13 +89,13 @@ okhttp = "4.12.0"
 jsoup = "1.24.1"
 moshiKotlin = "1.15.2"
 moshiKotlinCodegen = "1.15.2"
-datastorePreferences = "1.1.7"
+datastorePreferences = "1.3.0"
 # 2.12.0 is the newest stable (September 2026) and the first line that leaves
 # WorkManager's own `compileSdk 33` floor irrelevant here - this app compiles
 # against 37. The periodic minimum is 15 minutes and the 5-minute backoff used
 # by `NotificationAlertsScheduler` is above WorkManager's 10-second floor.
 workManager = "2.12.0"
-robolectric = "4.16.1"
+robolectric = "4.18.1"
 
 
 [libraries]
@@ -119,7 +126,7 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 # loading indicators and buttons animate between. Material3 1.5 pulls it in
 # transitively; depending on it directly is what makes the graphics-shapes types
 # in our own signatures resolvable.
-androidx-graphics-shapes = { group = "androidx.graphics", name = "graphics-shapes", version = "1.0.1" }
+androidx-graphics-shapes = { group = "androidx.graphics", name = "graphics-shapes", version = "1.1.0" }
 # `coil-gif` must stay, and this is worth knowing before anyone "tidies" it
 # away: it is not the GIF-only artifact its name suggests. **Both**
 # `coil.decode.ImageDecoderDecoder` - the decoder `NetworkClient` registers, and

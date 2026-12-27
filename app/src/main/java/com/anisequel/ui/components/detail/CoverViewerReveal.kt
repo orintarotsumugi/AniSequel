@@ -3,7 +3,6 @@ package com.anisequel.ui.components.detail
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,11 +12,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.util.lerp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.anisequel.ui.components.cards.unseamedCover
@@ -62,9 +62,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * the corners matched. The pager's artwork is now square and full bleed (see
  * [CoverArtwork]), and a rounded flying copy would visibly round its corners off at
  * the exact frame the hand-off happens - the one frame where the illusion has to be
- * perfect. The copy now starts at the pressed poster's own corner and lerps to
- * square as it lands, so the take-off matches the rounded hero poster and the
- * landing matches the square pager frame.
+ * perfect. The copy now starts at the pressed poster's own shape and morphs to
+ * square as it lands, so the take-off matches whatever the poster is (rounded, a
+ * circle, mixed corners or a decorative outline) and the landing matches the
+ * square pager frame. A poster-coloured wake follows the same curve and morph
+ * behind the copy, the same trail the title-page flight draws.
  *
  * [progress] is a lambda so the value is read inside the layout block. Passing the
  * `Float` would recompose this composable - and ask Coil for a painter again -
@@ -79,6 +81,8 @@ internal fun CoverRevealOverlay(
     progress: () -> Float,
     /** The pressed poster's corner radius in px, or null to keep the copy square. */
     originCornerPx: Float? = null,
+    /** The pressed poster's full shape; morphs to the square pager frame. */
+    originShape: Shape? = null,
     /**
      * The same curve the title-page flight uses, so a poster grows out of the
      * grid on the same kind of path as it flies in from a card. Defaults to the
@@ -95,19 +99,32 @@ internal fun CoverRevealOverlay(
                 progress = progress,
                 curve = curve
             )
+            .coverFlightTrail(
+                origin = origin,
+                target = target,
+                progress = progress,
+                curve = curve,
+                color = coverBg,
+                startShape = originShape,
+                startCornerPx = originCornerPx,
+                targetShape = RectangleShape
+            )
             .graphicsLayer {
-                // Always clip to the travelling corner: a square origin is a 0px
-                // corner rather than an unclipped layer, so the landing never
-                // leaves a square copy sitting over a rounded pager frame.
-                val start = originCornerPx ?: 0f
+                // Always clip to the travelling shape: an unknown origin gets
+                // the target (square) shape rather than an unclipped layer, so
+                // the landing never leaves a rounded copy over the square pager.
                 val p = progress().coerceIn(0f, 1f)
                 // The brief lift and tilt land exactly at 1/0 at both ends, so
                 // the hand-off to the pager stays pixel-identical.
                 val scale = curve.scaleAt(p)
                 scaleX = scale
                 scaleY = scale
+                rotationX = curve.pitchAt(p)
+                rotationY = curve.yawAt(p)
                 rotationZ = curve.rotationAt(p)
-                shape = RoundedCornerShape(lerp(start, 0f, p))
+                // Longer lens than the layer default; see SheetCoverFlight.
+                cameraDistance = 16f * density
+                shape = flightShape(originShape, originCornerPx, RectangleShape, p)
                 clip = true
             }
             .background(coverBg)

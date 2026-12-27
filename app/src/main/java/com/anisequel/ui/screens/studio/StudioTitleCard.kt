@@ -82,6 +82,7 @@ fun StudioTitleCard(
             media = media,
             origin = coverOrigin?.rect,
             originCornerPx = coverOrigin?.cornerRadiusPx,
+            originShape = coverOrigin?.shape,
             onDismiss = {
                 showArtwork = false
                 coverOrigin = null

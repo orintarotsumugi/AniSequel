@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -267,6 +268,7 @@ internal fun NovaInfoPage(
             media = media,
             origin = coverOrigin,
             originCornerPx = heroCornerPx,
+            originShape = coverViewer.shape,
             onDismiss = coverViewer::dismiss
         )
     }
@@ -328,10 +330,11 @@ internal fun NovaInfoPage(
                             media = pageMedia,
                             relationLabel = subject.sequel?.relationLabel,
                             collapse = { collapse.value },
-                            onOpenCover = { origin, corner ->
+                            onOpenCover = { origin, corner, shape ->
                                 coverViewer.open(
                                     origin?.let { toScreenRect(it, pageView.screenOffset()) },
-                                    corner
+                                    corner,
+                                    shape
                                 )
                             },
                             onClose = onClose,
@@ -837,10 +840,13 @@ internal class InfoCoverViewerState {
         private set
     var cornerPx by mutableStateOf<Float?>(null)
         private set
+    var shape by mutableStateOf<Shape?>(null)
+        private set
 
-    fun open(origin: Rect?, cornerPx: Float?) {
+    fun open(origin: Rect?, cornerPx: Float?, shape: Shape? = null) {
         this.origin = origin
         this.cornerPx = cornerPx
+        this.shape = shape
         visible = true
     }
 
@@ -848,6 +854,7 @@ internal class InfoCoverViewerState {
         visible = false
         origin = null
         cornerPx = null
+        shape = null
     }
 }
 

@@ -217,7 +217,7 @@ internal enum class InterfaceSection(
 ) : SettingsShelfSection {
     LAYOUT(
         title = "Bar and rail",
-        subtitle = "Bottom bar lift and the Continue Watching rail",
+        subtitle = "Bottom bar lift and the Continue Watching rail style",
         icon = AppVectorIcons.Tune,
         testTag = "interface_row_layout"
     ),
@@ -358,7 +358,8 @@ private fun InterfaceSectionBody(
         InterfaceSection.LAYOUT -> InterfaceLayoutSection(
             interfacePreferences = interfacePreferences,
             barTabs = barTabs,
-            profileAvatarUrl = viewerAvatarUrl
+            profileAvatarUrl = viewerAvatarUrl,
+            previewEntries = previewEntries
         )
         InterfaceSection.NOVA_HOME -> InterfaceNovaHomeSection(
             interfacePreferences = interfacePreferences,

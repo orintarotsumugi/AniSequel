@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -146,7 +147,7 @@ internal fun NovaInfoHero(
     media: MediaNode,
     relationLabel: String?,
     collapse: () -> Float,
-    onOpenCover: (Rect?, Float?) -> Unit,
+    onOpenCover: (Rect?, Float?, Shape?) -> Unit,
     onClose: () -> Unit,
     onOpenAppearance: (() -> Unit)?,
     onEditEntry: (() -> Unit)?,
@@ -199,7 +200,8 @@ internal fun NovaInfoHero(
         delay(COPY_CONFIRMATION_MILLIS)
         titleCopied = false
     }
-    val openCover: () -> Unit = { onOpenCover(posterBounds, posterCornerPx) }
+    val heroPosterShape = MaterialTheme.shapes.large
+    val openCover: () -> Unit = { onOpenCover(posterBounds, posterCornerPx, heroPosterShape) }
     // The backdrop's tap target draws no ripple - inking a rectangle over the
     // artwork is the thing the banner hero deliberately avoids - but it still
     // needs an interaction source to be a well-formed clickable.

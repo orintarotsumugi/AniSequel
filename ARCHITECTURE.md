@@ -571,11 +571,11 @@ App versions must strictly match across three files:
 
 ### 7.2 Gradle & Dependency Pinning Rationale (`gradle/libs.versions.toml`)
 
-- **`compileSdk = 37`**, **`targetSdk = 36`**
+- **`compileSdk = 37.1`**, **`targetSdk = 36`**
 - **`minSdk = 31`** (Android 12+): Eliminates legacy SDK branch checks.
 - **Gradle `9.6.1`**, **AGP `9.4.1`**, **Kotlin `2.4.21`**.
-- **`androidx.compose.material3 = 1.5.0`**: Explicitly pinned above Compose BOM (`2026.09.00`).
-  - *Reasoning*: Standard `1.4.0` stable includes M3 Expressive theming but lacks the 1.5 component set (`WavyProgressIndicator`, `LoadingIndicator`, `SplitButton`, the morphing `ButtonGroup`). `1.5.0` is the newest stable release resolving against Compose 1.12; `1.6.0-alpha03` requires `compileSdk 37.2` and Compose 1.13/1.14 alpha, which do not match this app's `compileSdk 37.0` / Compose 1.12 line.
+- **`androidx.compose.material3 = 1.5.0`**: Explicitly pinned above Compose BOM (`2026.12.00`), which maps material3 1.5.0 on top of Compose 1.13.1.
+  - *Reasoning*: Standard `1.4.0` stable includes M3 Expressive theming but lacks the 1.5 component set (`WavyProgressIndicator`, `LoadingIndicator`, `SplitButton`, the morphing `ButtonGroup`). `1.5.0` is the newest stable release and resolves against Compose 1.12 while working with the Compose 1.13.1 BOM; `1.6.0-alpha03` requires `compileSdk 37.2` and Compose 1.13/1.14 alpha, which do not match this app's `compileSdk 37.1` / Compose 1.13 line.
 - **`dex.useLegacyPackaging = true`**: Enforces DEFLATE compression on `classes.dex`, saving ~1.9 MB in final APK size.
 
 ### 7.3 Continuous Integration (`.github/workflows/android-release.yml`)

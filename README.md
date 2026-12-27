@@ -321,7 +321,7 @@ is the identity every installed copy answers to and **cannot** change: editing i
 makes the next release a different app, and every existing install rejects it.
 The same trap as rotating the key.
 
-`compileSdk` is 37 because the Compose 1.12 line requires it; `targetSdk` stays at
+`compileSdk` is 37.1 because the Compose 1.13 line requires it; `targetSdk` stays at
 36 until the Android 17 behaviour review is done, and `minSdk` is 31.
 
 ---
