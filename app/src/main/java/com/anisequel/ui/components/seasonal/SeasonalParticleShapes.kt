@@ -185,20 +185,24 @@ private fun DrawScope.drawSakura(
             cap = StrokeCap.Round
         )
         if (radius > 5f) {
+            // Both side veins share a stroke; the main midrib keeps its own width.
+            val branchStart = Offset(center.x, center.y + radius * 0.05f)
+            path.reset()
             for (side in -1..1 step 2) {
-                val branchStart = Offset(center.x, center.y + radius * 0.05f)
-                val branchEnd = Offset(
+                path.moveTo(branchStart.x, branchStart.y)
+                path.lineTo(
                     center.x + side * radius * 0.34f,
                     center.y - radius * 0.30f
                 )
-                drawLine(
-                    color = vein.copy(alpha = alpha * 0.28f),
-                    start = branchStart,
-                    end = branchEnd,
-                    strokeWidth = (radius * 0.035f).coerceAtLeast(max(0.35f, strokeFloor * 0.6f)),
+            }
+            drawPath(
+                path = path,
+                color = vein.copy(alpha = alpha * 0.28f),
+                style = Stroke(
+                    (radius * 0.035f).coerceAtLeast(max(0.35f, strokeFloor * 0.6f)),
                     cap = StrokeCap.Round
                 )
-            }
+            )
         }
     }
 }

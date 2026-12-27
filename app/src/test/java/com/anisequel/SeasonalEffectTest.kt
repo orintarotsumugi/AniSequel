@@ -168,16 +168,17 @@ class SeasonalEffectTest {
     }
 
     @Test
-    fun `everything falls, and the seed is the shape that does not settle`() {
+    fun `everything falls and every shape can settle at the bottom`() {
         // There used to be a direction on the shape because fireflies rose and snowflakes fell.
         // The rising shapes are gone, so "settles but does not fall" is no longer a thing the
-        // drawing has to check - and the pile only asks the shape whether it lands.
+        // drawing has to check - and the pile only asks the shape whether it lands. The seed
+        // used to be excluded; a soft drift of its pale parachute fluff is now part of the
+        // summer sky too, so every shape must be able to rest.
         val settling = SeasonalEffect.entries.filter { it.settles }
-        assertTrue("nothing can pile up", settling.isNotEmpty())
         assertEquals(
-            "every shape but the seed lands",
-            setOf(SeasonalEffect.DANDELION),
-            SeasonalEffect.entries.filter { !it.settles }.toSet()
+            "a shape that cannot settle would silently have no bottom drift",
+            SeasonalEffect.entries.toSet(),
+            settling.toSet()
         )
         assertTrue(SeasonalEffect.SNOW.settles)
         assertTrue(SeasonalEffect.POWDER.settles)

@@ -1,8 +1,10 @@
 package com.anisequel.ui.components.seasonal
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.anisequel.domain.seasonal.SeasonalEffect
@@ -12,38 +14,37 @@ import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * The six snowflakes one dispatcher picks between.
+ * The winter snowflake family, picked by variant from one dispatcher.
  *
- * ## Why these are a file of their own
+ * ## Design
  *
- * They were in `SeasonalParticleShapes.kt` with the dispatcher and the petal shapes, and
- * that file had reached the point where a review of the chip legend, the sakura's veins and
- * the plate flake's twelve spokes was one scroll. The snow family has its own reason to
- * change: it is the only shape group where the *effect* does not decide the drawing, so a
- * change here moves four Settings chips and two skies at once - the dispatcher stays where
- * the routing is reviewed, and the drawings live where the ink is.
+ * Real snow crystals grow on a hexagonal lattice, so every branch in these
+ * drawings leaves its arm at 60° (or a multiple of it) and every flake keeps
+ * strict six-fold symmetry. The set covers the shapes a reader can actually
+ * name at particle size: a classic stellar dendrite, a fern with three branch
+ * pairs, a flat hexagonal plate, a dense crystal with a hexagonal core, a
+ * cluster of columnar needles, and the soft graupel grain that low-end quality
+ * falls back to.
  *
- * ## The rule the dispatcher depends on
+ * ## Why the strokes are batched into paths
  *
- * [drawSnowflake] routes on `effect` first and on `variant` second, and every branch has to
- * stay inside the effect's own [SeasonalEffect.variantCount] or the palette the shape was
- * generated with belongs to a drawing nothing asked for. Powder has no arms - graupel is
- * stacked discs, and it is also what every flake falls back to when the detail flag is off,
- * which is why it takes no stroke floor: there is no line in it to floor. It is `internal`
- * rather than `private` because the dispatcher that reaches it lives in the other file; the
- * six drawings under it stay private, since nothing outside this file can name them.
+ * The previous drawings issued one drawLine per arm segment and one drawCircle
+ * per tip - up to forty draw calls per flake per frame at the busiest sky. Each
+ * flake now builds its arms, branches and core outlines into the caller's
+ * scratch [Path] and strokes it twice (a wide soft halo under a crisp body).
+ * The silhouette is the same kind of ink with a fraction of the calls, and the
+ * path is reused so the loop allocates nothing per segment.
  *
- * Each drawing's widths are fractions of the radius with an absolute hairline under them.
- * The [strokeFloor] that arrives here is the Settings chip's ask, capped by the dispatcher
- * to a fraction of the radius, and it raises the arm width only - branches, spokes and
- * facets are derived from that one number, so a flake cannot have arms twice as heavy as
- * its own branches.
+ * [strokeFloor] reaches every drawing that has arms; the graupel grain is
+ * stacked discs and no lines, so it is the one snow drawing that has nothing to
+ * floor and is not given it.
  */
+
 /**
  * The flake one variant of one winter shape is.
  *
- * [strokeFloor] reaches every drawing that has arms; the graupel grain is five discs and
- * no lines, so it is the one snow drawing that has nothing to floor and is not given it.
+ * [path] is caller-owned scratch space: every drawing resets it before building
+ * its own outline, so one path can serve the whole frame loop.
  */
 internal fun DrawScope.drawSnowflake(
     center: Offset,
@@ -63,134 +64,175 @@ internal fun DrawScope.drawSnowflake(
     when (effect) {
         SeasonalEffect.POWDER -> drawPowderFlake(center, radius, palette, alpha, variant)
         SeasonalEffect.CRYSTAL -> when (variant % 3) {
-            1 -> drawFernFlake(center, radius, palette, alpha, strokeFloor)
+            1 -> drawFernFlake(center, radius, palette, alpha, strokeFloor, path)
             2 -> drawPlateFlake(center, radius, palette, alpha, path, strokeFloor)
-            else -> drawCrystalFlake(center, radius, palette, alpha, strokeFloor)
+            else -> drawCrystalFlake(center, radius, palette, alpha, strokeFloor, path)
         }
         SeasonalEffect.NEEDLE -> drawNeedleFlake(
-            center, radius, palette, alpha, variant, strokeFloor
+            center, radius, palette, alpha, variant, strokeFloor, path
         )
         else -> when (variant % 5) {
-            1 -> drawFernFlake(center, radius, palette, alpha, strokeFloor)
+            1 -> drawFernFlake(center, radius, palette, alpha, strokeFloor, path)
             2 -> drawPlateFlake(center, radius, palette, alpha, path, strokeFloor)
-            3 -> drawNeedleFlake(center, radius, palette, alpha, 0, strokeFloor)
+            3 -> drawNeedleFlake(center, radius, palette, alpha, 0, strokeFloor, path)
             4 -> drawPowderFlake(center, radius, palette, alpha, variant)
-            else -> drawStellarFlake(center, radius, palette, alpha, strokeFloor)
+            else -> drawStellarFlake(center, radius, palette, alpha, strokeFloor, path)
         }
     }
 }
 
 /**
- * The classic dendrite: six arms, two branch pairs and a dot at each tip.
+ * The classic dendrite: six arms, two 60° branch pairs and a crisp hexagonal heart.
  *
- * Every arm is drawn twice - a wide translucent pass under a crisp one. That is
- * a soft edge without a `BlurMaskFilter` or a gradient per flake, both of which
- * would allocate inside a loop that runs dozens of times per frame.
- *
- * The `coerceAtLeast` on the arm width is the shape's own floor, and
- * [strokeFloor] raises it but never lowers it: the branch pairs and the tip dots are all
- * derived from the arm, so one floor at the arm carries the whole flake.
+ * The hexagonal core is what separates a snow crystal from a starfish; it sits
+ * at the junction where all six arms meet and is drawn from the same batched
+ * path as the branches.
  */
 private fun DrawScope.drawStellarFlake(
     center: Offset,
     radius: Float,
     palette: ParticlePalette,
     alpha: Float,
-    strokeFloor: Float
+    strokeFloor: Float,
+    path: Path
 ) {
-    val stroke = (radius * 0.13f).coerceAtLeast(max(0.55f, strokeFloor))
+    val stroke = (radius * 0.115f).coerceAtLeast(max(0.55f, strokeFloor))
     val body = palette.base.copy(alpha = alpha)
-    val soft = palette.light.copy(alpha = alpha * 0.16f)
-    val vein = palette.deep.copy(alpha = alpha * 0.55f)
-    // Branches and tip dots are invisible below a few pixels and cost four
-    // draw calls an arm. A tiny flake is six arms and a bright centre, which is
-    // what the previous version drew at every size.
-    val detailed = radius >= 5f
+    val soft = palette.light.copy(alpha = alpha * 0.17f)
+    val detailed = radius >= 4.5f
+    val core = radius * 0.27f
 
+    path.reset()
     for (arm in 0 until 6) {
         val angle = arm * (PI.toFloat() / 3f)
         val dx = cos(angle)
         val dy = sin(angle)
-        val tip = Offset(center.x + dx * radius, center.y + dy * radius)
-        drawLine(soft, center, tip, strokeWidth = stroke * 2.6f, cap = StrokeCap.Round)
-        drawLine(body, center, tip, strokeWidth = stroke, cap = StrokeCap.Round)
-
+        val ax = center.x + dx * radius
+        val ay = center.y + dy * radius
+        path.moveTo(center.x + dx * core, center.y + dy * core)
+        path.lineTo(ax, ay)
         if (!detailed) continue
-        // Two branch pairs, shorter as they approach the tip. Drawn from the arm
-        // rather than from the centre so the fork sits on the line, not beside it.
         for (pair in 0 until 2) {
-            val jointAt = 0.54f + pair * 0.22f
-            val branchLength = radius * (0.30f - pair * 0.09f)
-            val joint = Offset(center.x + dx * radius * jointAt, center.y + dy * radius * jointAt)
+            val jointAt = if (pair == 0) 0.48f else 0.72f
+            val branchLength = radius * if (pair == 0) 0.29f else 0.18f
+            val jx = center.x + dx * radius * jointAt
+            val jy = center.y + dy * radius * jointAt
             for (side in -1..1 step 2) {
-                val branchAngle = angle + side * (0.62f - pair * 0.10f)
-                drawLine(
-                    color = if (pair == 0) body else vein,
-                    start = joint,
-                    end = Offset(
-                        joint.x + cos(branchAngle) * branchLength,
-                        joint.y + sin(branchAngle) * branchLength
-                    ),
-                    strokeWidth = stroke * (0.72f - pair * 0.12f),
-                    cap = StrokeCap.Round
+                val branchAngle = angle + side * (PI.toFloat() / 3f)
+                path.moveTo(jx, jy)
+                path.lineTo(
+                    jx + cos(branchAngle) * branchLength,
+                    jy + sin(branchAngle) * branchLength
                 )
             }
         }
-        drawCircle(palette.light.copy(alpha = alpha * 0.9f), radius * 0.045f, tip)
     }
-    drawCircle(palette.light.copy(alpha = alpha), radius * 0.10f, center)
-    drawCircle(palette.deep.copy(alpha = alpha * 0.45f), radius * 0.05f, center)
+    addHexagon(path, center, core)
+
+    drawPath(
+        path = path,
+        color = soft,
+        style = Stroke(width = stroke * 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    drawPath(
+        path = path,
+        color = body,
+        style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+
+    if (detailed) {
+        // Six tip beads are six tiny discs; one filled oval path costs one draw.
+        path.reset()
+        val tipRadius = radius * 0.048f
+        for (arm in 0 until 6) {
+            val angle = arm * (PI.toFloat() / 3f)
+            val tipX = center.x + cos(angle) * radius
+            val tipY = center.y + sin(angle) * radius
+            path.addOval(
+                Rect(
+                    tipX - tipRadius,
+                    tipY - tipRadius,
+                    tipX + tipRadius,
+                    tipY + tipRadius
+                )
+            )
+        }
+        drawPath(path, palette.light.copy(alpha = alpha * 0.9f))
+    }
+    drawCircle(palette.light.copy(alpha = alpha), radius * 0.105f, center)
+    drawCircle(palette.deep.copy(alpha = alpha * 0.52f), radius * 0.048f, center)
 }
 
-/** A fern: three branch pairs per arm, the longest near the base. */
+/**
+ * A fern: three 60° branch pairs per arm, longest near the base, with the core
+ * left open so the layered canopy stays readable at small sizes.
+ */
 private fun DrawScope.drawFernFlake(
     center: Offset,
     radius: Float,
     palette: ParticlePalette,
     alpha: Float,
-    strokeFloor: Float
+    strokeFloor: Float,
+    path: Path
 ) {
-    val stroke = (radius * 0.10f).coerceAtLeast(max(0.5f, strokeFloor))
+    val stroke = (radius * 0.095f).coerceAtLeast(max(0.5f, strokeFloor))
     val body = palette.base.copy(alpha = alpha)
-    val soft = palette.light.copy(alpha = alpha * 0.14f)
-    val vein = palette.deep.copy(alpha = alpha * 0.62f)
-    val detailed = radius >= 5f
+    val soft = palette.light.copy(alpha = alpha * 0.15f)
+    val detailed = radius >= 4.5f
 
+    path.reset()
     for (arm in 0 until 6) {
         val angle = arm * (PI.toFloat() / 3f)
         val dx = cos(angle)
         val dy = sin(angle)
-        val tip = Offset(center.x + dx * radius, center.y + dy * radius)
-        drawLine(soft, center, tip, strokeWidth = stroke * 3f, cap = StrokeCap.Round)
-        drawLine(body, center, tip, strokeWidth = stroke, cap = StrokeCap.Round)
+        path.moveTo(center.x, center.y)
+        path.lineTo(center.x + dx * radius, center.y + dy * radius)
         if (!detailed) continue
         for (pair in 0 until 3) {
             val jointAt = 0.30f + pair * 0.21f
-            val branchLength = radius * (0.34f - pair * 0.07f)
-            val joint = Offset(center.x + dx * radius * jointAt, center.y + dy * radius * jointAt)
+            val branchLength = radius * (0.32f - pair * 0.065f)
+            val jx = center.x + dx * radius * jointAt
+            val jy = center.y + dy * radius * jointAt
             for (side in -1..1 step 2) {
-                val branchAngle = angle + side * 0.78f
-                drawLine(
-                    color = if (pair == 0) body else vein,
-                    start = joint,
-                    end = Offset(
-                        joint.x + cos(branchAngle) * branchLength,
-                        joint.y + sin(branchAngle) * branchLength
-                    ),
-                    strokeWidth = stroke * (0.85f - pair * 0.14f),
-                    cap = StrokeCap.Round
-                )
+                val branchAngle = angle + side * (PI.toFloat() / 3f)
+                val bx = jx + cos(branchAngle) * branchLength
+                val by = jy + sin(branchAngle) * branchLength
+                path.moveTo(jx, jy)
+                path.lineTo(bx, by)
+                // A short outward twig on the first pair is the detail that reads
+                // as "fern" rather than "three plain forks" once the flake is
+                // large enough to carry the extra stroke.
+                if (pair == 0) {
+                    val twigAngle = angle + side * (PI.toFloat() / 6f)
+                    path.moveTo(jx + (bx - jx) * 0.56f, jy + (by - jy) * 0.56f)
+                    path.lineTo(
+                        jx + (bx - jx) * 0.56f + cos(twigAngle) * branchLength * 0.48f,
+                        jy + (by - jy) * 0.56f + sin(twigAngle) * branchLength * 0.48f
+                    )
+                }
             }
         }
     }
-    drawCircle(palette.light.copy(alpha = alpha), radius * 0.09f, center)
+
+    drawPath(
+        path = path,
+        color = soft,
+        style = Stroke(width = stroke * 2.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    drawPath(
+        path = path,
+        color = body,
+        style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    drawCircle(palette.light.copy(alpha = alpha), radius * 0.085f, center)
+    drawCircle(palette.deep.copy(alpha = alpha * 0.42f), radius * 0.035f, center)
 }
 
 /**
- * A plate: two nested hexagons with short spokes, the flattest snow there is.
+ * A plate: two nested hexagons, twelve alternating spokes and beaded vertices.
  *
- * This is also what the Snow chip shows, because it is the one winter drawing that cannot
- * be mistaken for the dendrite the Crystal chip shows two places along the same row.
+ * The flattest crystal in the set, and the Snow chip's legend: a plate cannot be
+ * mistaken for the dense dendrite that names Crystal two chips along the row.
  */
 private fun DrawScope.drawPlateFlake(
     center: Offset,
@@ -200,111 +242,155 @@ private fun DrawScope.drawPlateFlake(
     path: Path,
     strokeFloor: Float
 ) {
-    drawCircle(palette.light.copy(alpha = alpha * 0.075f), radius * 1.2f, center)
-    val stroke = (radius * 0.09f).coerceAtLeast(max(0.5f, strokeFloor))
-    buildHexagon(path, center, radius * 0.82f)
-    drawPath(path = path, color = palette.base.copy(alpha = alpha), style = Stroke(stroke))
-    buildHexagon(path, center, radius * 0.34f)
+    drawCircle(palette.light.copy(alpha = alpha * 0.07f), radius * 1.16f, center)
+    val stroke = (radius * 0.085f).coerceAtLeast(max(0.5f, strokeFloor))
+    val body = palette.base.copy(alpha = alpha)
+    val deep = palette.deep.copy(alpha = alpha * 0.68f)
+    val rimRadius = radius * 0.86f
+    val innerRadius = radius * 0.43f
+
+    buildHexagon(path, center, rimRadius)
+    drawPath(path, body, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    buildHexagon(path, center, innerRadius)
+    drawPath(path, deep, style = Stroke(stroke * 0.88f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+    // Long spokes to the corners and shorter spokes through the edge midpoints:
+    // twelve directions is what turns a hexagon with a cross into a plate.
+    path.reset()
+    for (index in 0 until 6) {
+        val corner = index * (PI.toFloat() / 3f)
+        path.moveTo(
+            center.x + cos(corner) * innerRadius,
+            center.y + sin(corner) * innerRadius
+        )
+        path.lineTo(
+            center.x + cos(corner) * rimRadius,
+            center.y + sin(corner) * rimRadius
+        )
+        val edge = corner + PI.toFloat() / 6f
+        path.moveTo(
+            center.x + cos(edge) * innerRadius * 1.18f,
+            center.y + sin(edge) * innerRadius * 1.18f
+        )
+        path.lineTo(
+            center.x + cos(edge) * rimRadius * 0.82f,
+            center.y + sin(edge) * rimRadius * 0.82f
+        )
+    }
     drawPath(
         path = path,
-        color = palette.deep.copy(alpha = alpha * 0.65f),
-        style = Stroke(stroke)
+        color = body.copy(alpha = alpha * 0.72f),
+        style = Stroke(stroke * 0.72f, cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
-    for (arm in 0 until 6) {
-        val angle = arm * (PI.toFloat() / 3f) + (PI.toFloat() / 6f)
-        val tip = Offset(
-            center.x + cos(angle) * radius * 0.82f,
-            center.y + sin(angle) * radius * 0.82f
-        )
-        drawLine(
-            color = palette.base.copy(alpha = alpha * 0.7f),
-            start = center,
-            end = tip,
-            strokeWidth = stroke,
-            cap = StrokeCap.Round
-        )
-        drawCircle(palette.light.copy(alpha = alpha * 0.85f), radius * 0.05f, tip)
-    }
-    // Six shorter spokes in the gaps turn the plate from a hexagon with a cross in it
-    // into a twelve-pointed plate. They stop short of the rim so the outline stays the
-    // shape the eye reads first.
-    for (arm in 0 until 6) {
-        val angle = arm * (PI.toFloat() / 3f)
-        drawLine(
-            color = palette.base.copy(alpha = alpha * 0.44f),
-            start = Offset(
-                center.x + cos(angle) * radius * 0.25f,
-                center.y + sin(angle) * radius * 0.25f
-            ),
-            end = Offset(
-                center.x + cos(angle) * radius * 0.61f,
-                center.y + sin(angle) * radius * 0.61f
-            ),
-            strokeWidth = stroke * 0.7f,
-            cap = StrokeCap.Round
+
+    val bead = palette.light.copy(alpha = alpha * 0.9f)
+    path.reset()
+    val beadRadius = radius * 0.046f
+    for (index in 0 until 6) {
+        val angle = index * (PI.toFloat() / 3f) + PI.toFloat() / 6f
+        val beadX = center.x + cos(angle) * rimRadius * 0.94f
+        val beadY = center.y + sin(angle) * rimRadius * 0.94f
+        path.addOval(
+            Rect(
+                beadX - beadRadius,
+                beadY - beadRadius,
+                beadX + beadRadius,
+                beadY + beadRadius
+            )
         )
     }
-    drawCircle(palette.light.copy(alpha = alpha), radius * 0.08f, center)
+    drawPath(path, bead)
+    drawCircle(palette.light.copy(alpha = alpha), radius * 0.11f, center)
+    drawCircle(deep, radius * 0.05f, center)
 }
 
 /**
- * A stellar dendrite with a third, finer branch pair and a hexagonal core.
+ * A stellar dendrite with a third fine branch pair and a hexagonal core.
  *
- * The mixed snow already has a dendrite; this one is the "look at that flake"
- * drawing for the Crystal sky, so it spends the extra strokes. It is also the Crystal
- * chip's legend, which is why the [strokeFloor] reaches here: three branch pairs at
- * eighteen dp is precisely the ink that turns to mush without one.
+ * The "look at that flake" drawing for the Crystal sky, and the one the Crystal
+ * chip shows: six main arms, three 60° branch pairs and a lit hexagon at the
+ * centre, all built into one path before it is stroked.
  */
 private fun DrawScope.drawCrystalFlake(
     center: Offset,
     radius: Float,
     palette: ParticlePalette,
     alpha: Float,
-    strokeFloor: Float
+    strokeFloor: Float,
+    path: Path
 ) {
-    val stroke = (radius * 0.11f).coerceAtLeast(max(0.55f, strokeFloor))
+    val stroke = (radius * 0.105f).coerceAtLeast(max(0.55f, strokeFloor))
     val body = palette.base.copy(alpha = alpha)
-    val soft = palette.light.copy(alpha = alpha * 0.18f)
-    val vein = palette.deep.copy(alpha = alpha * 0.5f)
-    drawCircle(palette.light.copy(alpha = alpha * 0.08f), radius * 1.18f, center)
-    val detailed = radius >= 5f
+    val soft = palette.light.copy(alpha = alpha * 0.19f)
+    val detailed = radius >= 4.5f
+    val core = radius * 0.23f
+    drawCircle(palette.light.copy(alpha = alpha * 0.085f), radius * 1.16f, center)
+
+    path.reset()
     for (arm in 0 until 6) {
         val angle = arm * (PI.toFloat() / 3f)
         val dx = cos(angle)
         val dy = sin(angle)
-        val tip = Offset(center.x + dx * radius, center.y + dy * radius)
-        drawLine(soft, center, tip, strokeWidth = stroke * 2.8f, cap = StrokeCap.Round)
-        drawLine(body, center, tip, strokeWidth = stroke, cap = StrokeCap.Round)
+        path.moveTo(center.x + dx * core, center.y + dy * core)
+        path.lineTo(center.x + dx * radius, center.y + dy * radius)
         if (!detailed) continue
         for (pair in 0 until 3) {
-            val jointAt = 0.38f + pair * 0.20f
-            val branchLength = radius * (0.32f - pair * 0.07f)
-            val joint = Offset(center.x + dx * radius * jointAt, center.y + dy * radius * jointAt)
+            val jointAt = 0.36f + pair * 0.20f
+            val branchLength = radius * (0.29f - pair * 0.06f)
+            val jx = center.x + dx * radius * jointAt
+            val jy = center.y + dy * radius * jointAt
             for (side in -1..1 step 2) {
-                val branchAngle = angle + side * (0.68f - pair * 0.08f)
-                drawLine(
-                    color = if (pair == 0) body else vein,
-                    start = joint,
-                    end = Offset(
-                        joint.x + cos(branchAngle) * branchLength,
-                        joint.y + sin(branchAngle) * branchLength
-                    ),
-                    strokeWidth = stroke * (0.78f - pair * 0.14f),
-                    cap = StrokeCap.Round
+                val branchAngle = angle + side * (PI.toFloat() / 3f)
+                path.moveTo(jx, jy)
+                path.lineTo(
+                    jx + cos(branchAngle) * branchLength,
+                    jy + sin(branchAngle) * branchLength
                 )
             }
         }
-        drawCircle(palette.light.copy(alpha = alpha * 0.92f), radius * 0.05f, tip)
     }
-    drawCircle(palette.light.copy(alpha = alpha), radius * 0.12f, center)
-    drawCircle(palette.deep.copy(alpha = alpha * 0.4f), radius * 0.045f, center)
+    addHexagon(path, center, core)
+
+    drawPath(
+        path = path,
+        color = soft,
+        style = Stroke(width = stroke * 2.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    drawPath(
+        path = path,
+        color = body,
+        style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+
+    if (detailed) {
+        path.reset()
+        val tipRadius = radius * 0.05f
+        for (arm in 0 until 6) {
+            val angle = arm * (PI.toFloat() / 3f)
+            val tipX = center.x + cos(angle) * radius
+            val tipY = center.y + sin(angle) * radius
+            path.addOval(
+                Rect(
+                    tipX - tipRadius,
+                    tipY - tipRadius,
+                    tipX + tipRadius,
+                    tipY + tipRadius
+                )
+            )
+        }
+        drawPath(path, palette.light.copy(alpha = alpha * 0.92f))
+    }
+    drawCircle(palette.light.copy(alpha = alpha), radius * 0.115f, center)
+    drawCircle(palette.deep.copy(alpha = alpha * 0.46f), radius * 0.045f, center)
 }
 
 /**
- * Columnar ice: one long needle, or a small cluster of three.
+ * Columnar ice: one slim faceted prism, or a three-column cluster.
  *
- * The chip shows the cluster. One line at eighteen dp is the thinnest thing in the app and
- * reads as a scratch, not as a shape; three bound columns are what the blurb promises.
+ * Each column is a closed hexagonal prism path with a lit facet down one side
+ * and a deeper facet down the other, rather than a plain round-capped line. At
+ * particle size the pointed ends and the two-tone faces read as ice instead of a
+ * scratch.
  */
 private fun DrawScope.drawNeedleFlake(
     center: Offset,
@@ -312,44 +398,69 @@ private fun DrawScope.drawNeedleFlake(
     palette: ParticlePalette,
     alpha: Float,
     variant: Int,
-    strokeFloor: Float
+    strokeFloor: Float,
+    path: Path
 ) {
-    val stroke = (radius * 0.16f).coerceAtLeast(max(0.6f, strokeFloor))
-    val body = palette.base.copy(alpha = alpha)
-    val soft = palette.light.copy(alpha = alpha * 0.22f)
     val cluster = variant % 2 == 1
     val arms = if (cluster) 3 else 1
     val startAngle = if (cluster) -0.42f else 0.18f
+    val halfWidth = (radius * 0.105f).coerceAtLeast(max(strokeFloor * 0.85f, 0.7f))
+    val body = palette.base.copy(alpha = alpha * 0.92f)
+    val lit = palette.light.copy(alpha = alpha * 0.72f)
+    val edge = palette.deep.copy(alpha = alpha * 0.55f)
+
     for (arm in 0 until arms) {
         val angle = startAngle + arm * 0.42f
-        val dx = cos(angle)
-        val dy = sin(angle)
+        val ux = cos(angle)
+        val uy = sin(angle)
+        val nx = -uy
+        val ny = ux
         val length = radius * if (cluster && arm != 1) 0.78f else 1f
-        val start = Offset(center.x - dx * length, center.y - dy * length)
-        val end = Offset(center.x + dx * length, center.y + dy * length)
-        drawLine(soft, start, end, strokeWidth = stroke * 2.2f, cap = StrokeCap.Round)
-        drawLine(body, start, end, strokeWidth = stroke, cap = StrokeCap.Round)
-        // One facet down the lit side of the column. Ice is a prism, and the single
-        // highlight is what says so at the size this is drawn - a second outline would
-        // just make the needle wider.
-        val side = Offset(-dy, dx) * (stroke * 0.22f)
-        drawLine(
-            color = palette.light.copy(alpha = alpha * 0.55f),
-            start = start + side,
-            end = end + side,
-            strokeWidth = stroke * 0.28f,
-            cap = StrokeCap.Round
+        val tail = length * 0.84f
+        val tipX = center.x + ux * length
+        val tipY = center.y + uy * length
+        val baseX = center.x - ux * tail
+        val baseY = center.y - uy * tail
+
+        path.reset()
+        path.moveTo(tipX, tipY)
+        path.lineTo(center.x + nx * halfWidth, center.y + ny * halfWidth)
+        path.lineTo(baseX + nx * halfWidth * 0.72f, baseY + ny * halfWidth * 0.72f)
+        path.lineTo(baseX - nx * halfWidth * 0.72f, baseY - ny * halfWidth * 0.72f)
+        path.lineTo(center.x - nx * halfWidth, center.y - ny * halfWidth)
+        path.close()
+        drawPath(path, body)
+
+        // Lit facet and shadow facet, each one open line down the prism.
+        path.reset()
+        path.moveTo(tipX, tipY)
+        path.lineTo(center.x + nx * halfWidth * 0.36f, center.y + ny * halfWidth * 0.36f)
+        path.lineTo(baseX + nx * halfWidth * 0.28f, baseY + ny * halfWidth * 0.28f)
+        drawPath(
+            path = path,
+            color = lit,
+            style = Stroke(
+                width = (halfWidth * 0.34f).coerceAtLeast(0.35f),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
         )
-        drawCircle(palette.light.copy(alpha = alpha * 0.85f), radius * 0.07f, start)
-        drawCircle(palette.light.copy(alpha = alpha * 0.85f), radius * 0.07f, end)
+        path.reset()
+        path.moveTo(center.x - nx * halfWidth * 0.92f, center.y - ny * halfWidth * 0.92f)
+        path.lineTo(baseX - nx * halfWidth * 0.68f, baseY - ny * halfWidth * 0.68f)
+        drawPath(
+            path = path,
+            color = edge,
+            style = Stroke(width = halfWidth * 0.28f, cap = StrokeCap.Round)
+        )
     }
     if (cluster) {
-        drawCircle(palette.light.copy(alpha = alpha * 0.7f), radius * 0.08f, center)
+        drawCircle(palette.light.copy(alpha = alpha * 0.78f), radius * 0.075f, center)
     }
 }
 
 /**
- * Graupel: stacked translucent circles, not arms.
+ * Graupel: a small soft sphere made of translucent discs.
  *
  * Powder at fourteen dp cannot carry a six-armed silhouette - the arms collapse
  * into a grey smudge. A soft grain is what falling snow actually looks like
@@ -367,31 +478,34 @@ private fun DrawScope.drawPowderFlake(
         2 -> 1.12f
         else -> 0.90f
     }
-    drawCircle(palette.light.copy(alpha = alpha * 0.10f), size * 1.45f, center)
-    // A crescent of shade on the side away from the light. Stacked circles were a flat
-    // disc; a grain of graupel is a small sphere, and one offset shadow is the cheapest
-    // way to say that without a gradient shader per flake.
+    drawCircle(palette.light.copy(alpha = alpha * 0.11f), size * 1.42f, center)
     drawCircle(
-        palette.deep.copy(alpha = alpha * 0.20f),
+        palette.deep.copy(alpha = alpha * 0.22f),
         size * 0.94f,
-        Offset(center.x + size * 0.16f, center.y + size * 0.18f)
+        Offset(center.x + size * 0.15f, center.y + size * 0.17f)
     )
-    drawCircle(palette.base.copy(alpha = alpha * 0.55f), size, center)
-    drawCircle(palette.light.copy(alpha = alpha * 0.72f), size * 0.62f, center)
+    drawCircle(palette.base.copy(alpha = alpha * 0.62f), size, center)
+    drawCircle(palette.light.copy(alpha = alpha * 0.78f), size * 0.62f, center)
     drawCircle(
-        palette.light.copy(alpha = alpha * 0.9f),
+        palette.light.copy(alpha = alpha * 0.94f),
         size * 0.22f,
         Offset(center.x - size * 0.18f, center.y - size * 0.20f)
     )
 }
 
-private fun buildHexagon(path: Path, center: Offset, radius: Float) {
-    path.reset()
+/** Appends six hexagon edges to [path] without clearing existing subpaths. */
+private fun addHexagon(path: Path, center: Offset, radius: Float) {
     for (corner in 0 until 6) {
-        val angle = corner * (PI.toFloat() / 3f) + (PI.toFloat() / 6f)
+        val angle = corner * (PI.toFloat() / 3f) + PI.toFloat() / 6f
         val x = center.x + cos(angle) * radius
         val y = center.y + sin(angle) * radius
         if (corner == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
     path.close()
+}
+
+/** Resets [path] to one closed hexagon, for outlines drawn on their own. */
+private fun buildHexagon(path: Path, center: Offset, radius: Float) {
+    path.reset()
+    addHexagon(path, center, radius)
 }

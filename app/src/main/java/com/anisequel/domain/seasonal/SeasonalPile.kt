@@ -139,6 +139,77 @@ class SeasonalPile(
         scratch.copyInto(heights)
     }
 
+    /**
+     * Pushes the drift away from a finger at [xFraction].
+     *
+     * A tap on the drift should not only ripple the sky above it: the bank itself has
+     * to give way, leaving a soft hollow under the finger and shoving part of the
+     * displaced material onto the rims either side. The falloff is a squared cosine
+     * lobe, so there is no hard edge to read as a cut-out, and the pushed mass is
+     * capped by the same ceiling as a landing.
+     *
+     * Returns the deepest single-column drop in normalised height, or 0 when the
+     * touch found nothing worth moving (bare ground), which is the caller's cue not to
+     * spend a burst animation on it.
+     */
+    fun scatter(xFraction: Float, radius: Float = 0.16f, strength: Float = 1f): Float {
+        if (columns <= 0) return 0f
+        val center = xFraction.coerceIn(0f, 1f) * (columns - 1)
+        val reach = (radius.coerceIn(0.04f, 0.45f) * columns).coerceAtLeast(1f)
+        val force = strength.coerceIn(0.1f, 1.4f)
+        var peak = 0f
+        var pushed = 0f
+        // Read the pre-touch field into scratch first: the shoulder push is based on
+        // what was there before any column was lowered.
+        for (index in 0 until columns) scratch[index] = heights[index]
+        for (index in 0 until columns) {
+            val distance = kotlin.math.abs(index - center) / reach
+            if (distance >= 1f) continue
+            val falloff = 0.5f + 0.5f * kotlin.math.cos(distance * kotlin.math.PI.toFloat())
+            val smooth = falloff * falloff
+            val removed = heights[index] * SCATTER_DEPTH * smooth * force
+            if (removed <= 0f) continue
+            scratch[index] = (scratch[index] - removed).coerceAtLeast(0f)
+            if (removed > peak) peak = removed
+            pushed += removed * SCATTER_PUSH_FRACTION
+        }
+        if (peak <= SCATTER_MIN_DROP) return 0f
+        val shoulderSpan = reach * 0.6f
+        spreadShoulder(scratch, center - reach, -1f, shoulderSpan, pushed * 0.5f)
+        spreadShoulder(scratch, center + reach, 1f, shoulderSpan, pushed * 0.5f)
+        scratch.copyInto(heights)
+        return peak
+    }
+
+    /** Spreads one side of the displaced mass onto the rim outside the touched lobe. */
+    private fun spreadShoulder(
+        target: FloatArray,
+        edge: Float,
+        direction: Float,
+        span: Float,
+        mass: Float
+    ) {
+        if (mass <= 0f || span <= 0f) return
+        val first = kotlin.math.floor(minOf(edge, edge + direction * span)).toInt()
+        val last = kotlin.math.ceil(maxOf(edge, edge + direction * span)).toInt()
+        var totalWeight = 0f
+        for (index in first..last) {
+            if (index !in 0 until columns) continue
+            val distance = kotlin.math.abs(index - edge)
+            if (distance > span) continue
+            totalWeight += 1f - distance / span
+        }
+        if (totalWeight <= 0f) return
+        for (index in first..last) {
+            if (index !in 0 until columns) continue
+            val distance = kotlin.math.abs(index - edge)
+            if (distance > span) continue
+            val share = mass * (1f - distance / span) / totalWeight
+            val room = (PILE_HEIGHT_CEILING - target[index]).coerceAtLeast(0f)
+            target[index] = (target[index] + minOf(share, room)).coerceAtMost(PILE_HEIGHT_CEILING)
+        }
+    }
+
     /** Every column at the ceiling, for a test that needs a finished drift. */
     fun fill() {
         heights.fill(PILE_HEIGHT_CEILING)
@@ -165,6 +236,15 @@ class SeasonalPile(
          * a compaction a reader could see between frames would read as the snow sinking.
          */
         const val PILE_COMPACTION_PER_LANDING = 0.006f
+
+        /** How much of a column the touch hollow removes at its centre. */
+        const val SCATTER_DEPTH = 0.74f
+
+        /** How much of the removed height is pushed out to the rims. */
+        const val SCATTER_PUSH_FRACTION = 0.30f
+
+        /** Below this the touch only found dust, so it is not worth a burst. */
+        const val SCATTER_MIN_DROP = 0.0015f
     }
 }
 

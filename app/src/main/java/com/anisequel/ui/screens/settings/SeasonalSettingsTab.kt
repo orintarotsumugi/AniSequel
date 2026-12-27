@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,9 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,14 +70,24 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
- * Seasonal effects: a sky of falling or rising shapes over every page.
+ * Seasonal effects: a sky of falling shapes over every page.
  *
- * ## Why this is a page of its own
+ * ## Why the page opens on a live preview
  *
- * It has a preview, seven controls and nine shapes. Every one of those is a choice
- * that only makes sense next to the drawing it changes - a shape chip without its
- * glyph, or a density slider without flakes to count, asks the reader to set a
- * number and then go and find out what it did.
+ * Every control on this page changes a drawing. A shape chip without its glyph,
+ * or a density slider without flakes to count, asks the reader to set a number
+ * and then go and find out what it did. The preview card always draws - even
+ * while the overlay is switched off - so the shape, density, size, speed,
+ * settling and wind can be judged before the sky covers the app. Turning the
+ * switch on is the last step, not the first.
+ *
+ * ## Why the season picker is a row rather than four stacked headings
+ *
+ * The four seasons used to be four headings with their shape chips underneath,
+ * which made the card a wall taller than the preview it was supposed to explain.
+ * One row of season choices plus the selected season's shapes keeps the whole
+ * decision on one screen while still drawing the groups from
+ * [seasonalEffectsIn] - nothing is hidden from search or reachability.
  *
  * ## Why every slider commits on release
  *
@@ -83,19 +95,6 @@ import kotlinx.coroutines.launch
  * write per frame would put a disk round trip inside the animation the thumb is
  * driving. The draft is what the preview reads, so the only thing the reader
  * needs to be live is the drawing.
- *
- * ## Why the preview ignores the on switch
- *
- * The preview always draws, even while the effect is off, so the shape, density,
- * size, speed, settle and wind can be judged before the overlay covers the app.
- * Turning the switch on is the last step, not the first.
- *
- * ## Why the controls are split across three cards
- *
- * The shape and the season are one decision, the amount of weather is another,
- * and the way it reacts to the reader is a third. Putting all seven in one card
- * made a page that had to be read top to bottom to find the switch at the bottom;
- * the groups are the three questions a reader actually arrives with.
  */
 @Composable
 fun SeasonalSettingsTab(
@@ -112,9 +111,7 @@ fun SeasonalSettingsTab(
 
     // The panel's own numbers, re-read on resume and on every display change. A
     // reader who goes to the system display settings to unlock 120 Hz and returns
-    // should find the preview pacing itself at the rate the panel reports now - a
-    // value taken once at first composition would keep it hidden until the app
-    // restarted, and a mode change while the app is open would leave it stale.
+    // should find the preview pacing itself at the rate the panel reports now.
     val screen = rememberSeasonalScreen()
     val previewFrameHz = seasonalFrameHz(
         rate = settings.frameRate,
@@ -141,6 +138,7 @@ fun SeasonalSettingsTab(
     var draftWind by rememberSaveable(settings.windStrength) {
         mutableStateOf(settings.windStrength)
     }
+    val resolvedCount = particleCountFor(draftDensity, resolvedQuality)
 
     SettingsScrollColumn(modifier) {
         PreviewCard(
@@ -152,6 +150,7 @@ fun SeasonalSettingsTab(
             windStrength = draftWind,
             quality = resolvedQuality,
             frameHz = previewFrameHz,
+            particleCount = resolvedCount,
             onEnabledChange = { enabled ->
                 scope.launch {
                     if (enabled && settings.quality == SeasonalQuality.AUTO) {
@@ -161,13 +160,9 @@ fun SeasonalSettingsTab(
                 }
             },
             onReset = {
-                // The drafts are re-seeded here as well as in the store. Reset used
-                // to write the defaults and rely on the `remember(settings.x)` keys
-                // to reseed the thumbs - but those keys only change when the stored
-                // value changes, so a reader who had already been on the default
-                // value (or had dragged a thumb without committing) pressed Reset
-                // and watched the sky reset while the slider and its label kept the
-                // old number.
+                // The drafts are re-seeded here as well as in the store: a reader who
+                // had dragged a thumb without committing pressed Reset and watched the
+                // sky reset while the slider and its label kept the old number.
                 val defaults = SeasonalSettings()
                 draftDensity = defaults.density
                 draftSize = defaults.sizeScale
@@ -210,7 +205,7 @@ fun SeasonalSettingsTab(
         DensityCard(
             quality = settings.quality,
             detectedName = SeasonalQuality.of(detected).displayName,
-            resolvedCount = particleCountFor(draftDensity, resolvedQuality),
+            resolvedCount = resolvedCount,
             density = draftDensity,
             sizeScale = draftSize,
             speedScale = draftSpeed,
@@ -233,7 +228,6 @@ fun SeasonalSettingsTab(
                 scope.launch { seasonalPreferences.setSpeedScale(target) }
             }
         )
-
     }
 }
 
@@ -247,6 +241,7 @@ private fun PreviewCard(
     windStrength: Float,
     quality: SeasonalQualityTier,
     frameHz: Int,
+    particleCount: Int,
     onEnabledChange: (Boolean) -> Unit,
     onReset: () -> Unit
 ) {
@@ -265,9 +260,25 @@ private fun PreviewCard(
     } else {
         null
     }
+    val scheme = MaterialTheme.colorScheme
+    val backdrop = remember(settings.effect.season, scheme.surface, scheme.surfaceContainerHigh) {
+        val tint = when (settings.effect.season) {
+            SeasonalSeason.SPRING -> Color(0xFFF2A2C2)
+            SeasonalSeason.SUMMER -> Color(0xFFEADBB8)
+            SeasonalSeason.AUTUMN -> Color(0xFFE57A34)
+            SeasonalSeason.WINTER -> Color(0xFFBBDDF7)
+        }
+        Brush.verticalGradient(
+            listOf(
+                tint.copy(alpha = 0.20f),
+                scheme.surfaceContainerHigh,
+                scheme.surface
+            )
+        )
+    }
 
     SectionCard(
-        title = "Preview",
+        title = "Live preview",
         icon = AppVectorIcons.Seasonal,
         subtitle = "Try a sky before it covers the app - tap or scroll it around",
         badge = resetAction
@@ -275,16 +286,9 @@ private fun PreviewCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(190.dp)
-                .clip(MaterialTheme.shapes.medium)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.surfaceContainerHigh,
-                            MaterialTheme.colorScheme.surface
-                        )
-                    )
-                )
+                .height(210.dp)
+                .clip(MaterialTheme.shapes.extraLarge)
+                .background(backdrop)
         ) {
             SeasonalParticleLayer(
                 effect = settings.effect,
@@ -302,16 +306,39 @@ private fun PreviewCard(
                     .fillMaxSize()
                     .testTag("seasonal_preview")
             )
+            // A quiet label on the stage so the reader always knows which sky is
+            // drawn and how many shapes the current density asks for.
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(12.dp)
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .background(scheme.surface.copy(alpha = 0.84f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                SeasonalEffectGlyph(
+                    effect = settings.effect,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = settings.effect.displayName,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface
+                )
+                Text(
+                    text = "\u00b7 $particleCount",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant
+                )
+            }
         }
 
         // The instant motion style freezes every animation in the app, and this
         // one too. Saying so here is the difference between "the preview is
-        // broken" and "this is the setting you chose". The phone's own animation
-        // switch also arrives as INSTANT (the Activity overrides the stored style),
-        // so the sentence has to name the actual reason: it used to tell a reader
-        // with system animations off that they had chosen Instant.
-        // Read here rather than in the page: `PreviewCard` is a separate
-        // composable, and the page's `resumed` is not in scope on this side.
+        // broken" and "this is the setting you chose".
         val resumed = rememberIsResumed()
         val systemAnimationsEnabled = remember(resumed) { ValueAnimator.areAnimatorsEnabled() }
         if (ExpressiveMotion.speed == MotionStyle.INSTANT) {
@@ -327,7 +354,7 @@ private fun PreviewCard(
             )
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         SwitchRow(
             title = "Seasonal effect",
             subtitle = "Float ${settings.effect.displayName.lowercase(java.util.Locale.ROOT)} over every page. " +
@@ -347,72 +374,94 @@ private fun ShapeCard(
 ) {
     // A shortcut to the sky the calendar is currently showing. It is a one-shot
     // button rather than a "follow the season" mode on purpose: a sky that
-    // changed itself in October would remove a choice the reader made, and the
-    // shortcut is only here so nobody has to remember that March is spring.
+    // changed itself in October would remove a choice the reader made.
     val seasonNow = remember { seasonalSeasonForMonth(LocalDate.now().monthValue) }
+    // The chosen season is local browsing state, seeded from the active effect.
+    // Choosing another season tab only changes which shape row is visible; it
+    // does not change the sky until a shape is tapped. When a shape (or Reset)
+    // actually changes the effect, the picker follows it so the selected chip
+    // is always visible.
+    var selectedSeasonOrdinal by rememberSaveable { mutableStateOf(effect.season.ordinal) }
+    LaunchedEffect(effect.season) {
+        selectedSeasonOrdinal = effect.season.ordinal
+    }
+    val selectedSeason = SeasonalSeason.entries[
+        selectedSeasonOrdinal.coerceIn(0, SeasonalSeason.entries.lastIndex)
+    ]
+
     SectionCard(
         title = "Season & shape",
         icon = AppVectorIcons.AnimeSparkle,
-        subtitle = "Petals, leaves and snow - grouped by the season that owns them",
-        badge = {
-            SettingsButton(
-                text = "Use ${seasonNow.displayName}",
-                variant = SettingsButtonVariant.Text,
-                onClick = { onEffectChange(seasonNow.defaultEffect()) },
-                modifier = Modifier.testTag("seasonal_season_button")
-            )
-        }
+        subtitle = "Pick a season, then the shape that owns it"
     ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.testTag("seasonal_season_row")
+        ) {
+            SeasonalSeason.entries.forEach { season ->
+                SettingsChoiceChip(
+                    label = season.displayName,
+                    selected = season == selectedSeason,
+                    onClick = { selectedSeasonOrdinal = season.ordinal },
+                    testTag = "seasonal_season_${season.name.lowercase(java.util.Locale.ROOT)}"
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
+            text = selectedSeason.blurb,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.testTag("seasonal_shape_row")
+        ) {
+            seasonalEffectsIn(selectedSeason).forEach { option ->
+                SettingsChoiceChip(
+                    label = option.displayName,
+                    selected = option == effect,
+                    onClick = { onEffectChange(option) },
+                    testTag = "seasonal_effect_${option.storageValue}",
+                    // The sky's own drawing, so a chip cannot promise a shape
+                    // the overlay does not draw.
+                    glyph = {
+                        SeasonalEffectGlyph(
+                            effect = option,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        CollapsibleText(
             text = effect.blurb,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(14.dp))
-
-        Column(modifier = Modifier.testTag("seasonal_shape_row")) {
-            SeasonalSeason.entries.forEach { season ->
-                val options = seasonalEffectsIn(season)
-                if (options.isEmpty()) return@forEach
-                Text(
-                    text = season.displayName,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = season.blurb,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    options.forEach { option ->
-                        SettingsChoiceChip(
-                            label = option.displayName,
-                            selected = option == effect,
-                            onClick = { onEffectChange(option) },
-                            testTag = "seasonal_effect_${option.storageValue}",
-                            // The sky's own drawing, so a chip cannot promise a shape
-                            // the overlay does not draw.
-                            glyph = {
-                                SeasonalEffectGlyph(
-                                    effect = option,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
+        // The season shortcut used to be squeezed into the card header beside the
+        // title, where it wrapped and competed with the heading. As a full-width
+        // tonal action below the shapes it reads as the next step and still carries
+        // the same test tag.
+        SettingsButton(
+            text = "Use ${seasonNow.displayName} sky",
+            icon = AppVectorIcons.Seasonal,
+            variant = SettingsButtonVariant.Tonal,
+            fillWidth = true,
+            testTag = "seasonal_season_button",
+            onClick = {
+                selectedSeasonOrdinal = seasonNow.ordinal
+                onEffectChange(seasonNow.defaultEffect())
             }
-        }
+        )
     }
 }
-
 
 /**
  * Settling and wind.
@@ -435,7 +484,6 @@ private fun WeatherCard(
     onWindStrengthChange: (Float) -> Unit,
     onWindStrengthCommit: () -> Unit
 ) {
-    val canSettle = settings.effect.settles
     SectionCard(
         title = "Settling & wind",
         icon = AppVectorIcons.SectionMotion,
@@ -443,14 +491,9 @@ private fun WeatherCard(
     ) {
         SwitchRow(
             title = "Settle at the bottom",
-            subtitle = if (canSettle) {
-                "Snow, petals and leaves gather in a drift that grows while you read."
-            } else {
-                "${settings.effect.displayName} does not land - choose a falling shape to pile up."
-            },
-            checked = settings.settle && canSettle,
+            subtitle = "Every shape gathers in a drift that grows while you read. Touch the bank to scatter it.",
+            checked = settings.settle,
             onCheckedChange = onSettleChange,
-            enabled = canSettle,
             modifier = Modifier.testTag("seasonal_settle_switch")
         )
         Spacer(modifier = Modifier.height(4.dp))
@@ -461,7 +504,7 @@ private fun WeatherCard(
             range = MIN_SEASONAL_PILE_DEPTH..MAX_SEASONAL_PILE_DEPTH,
             steps = 3,
             testTag = "seasonal_pile_depth_slider",
-            enabled = canSettle && settings.settle,
+            enabled = settings.settle,
             onValueChange = onPileDepthChange,
             onValueChangeFinished = onPileDepthCommit
         )
@@ -514,7 +557,7 @@ private fun DensityCard(
     onSpeedCommit: () -> Unit
 ) {
     SectionCard(
-        title = "Density & size",
+        title = "Performance & density",
         icon = AppVectorIcons.Tune,
         subtitle = "How hard this phone works, then how many, how big, and how fast"
     ) {
@@ -541,7 +584,13 @@ private fun DensityCard(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "$resolvedCount particles at this density",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(6.dp))
         SeasonalSlider(
             title = "Density",
             valueLabel = "$resolvedCount particles",
@@ -610,7 +659,7 @@ private fun SeasonalSlider(
     }
     Slider(
         // Bound, not owned: every slider on this page is written back by Reset, and a
-        // `SliderState` that only reads its initial value would leave the thumbs where the
+        // SliderState that only reads its initial value would leave the thumbs where the
         // reader left them while the numbers under them moved.
         state = rememberBoundSliderState(value, steps, range),
         onValueChange = onValueChange,
@@ -626,4 +675,3 @@ private fun scaleLabel(value: Float): String =
 
 /** "60%" for a depth: it is a proportion of the tallest drift, not a multiplier. */
 private fun percentLabel(value: Float): String = "${(value * 100f).roundToInt()}%"
-
