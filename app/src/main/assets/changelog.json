@@ -4,6 +4,14 @@
       "version": "3.5.6",
       "entries": [
         {
+          "title": "Rate-limit notice is now an expressive two-tap pill",
+          "detail": "The rate-limit pop-up now matches the app's tonal Expressive pill style, with a badge, live countdown and wavy remaining-time line. Tapping the card shrinks it into a small clock pill that stays on screen; tapping that pill again hides it for the rest of the cooldown, and the compact window lets touches reach the content behind it."
+        },
+        {
+          "title": "Wavy loading lines are smoother and no longer clipped",
+          "detail": "Indeterminate loading lines now use the app's own travelling wave with a clear moving accent stretch and a seamless loop instead of the faint library default. The poster studio's reserved loading line was a fixed 4dp that squeezed and clipped the wave; it now reserves the full wave height."
+        },
+        {
           "title": "Home greeting can now be turned off",
           "detail": "Interface > Nova Home gains a Home greeting card with a Show greeting switch. It defaults to on, and turning it off removes only the rotating greeting block when Home opens: your shortcuts, shelf order and Made for You rail stay exactly where they are, and the loading skeleton skips the greeting placeholder too so the page does not jump when the first answer arrives."
         },

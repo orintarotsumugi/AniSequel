@@ -752,10 +752,15 @@ private enum class PosterStatusTone { READY, WAITING, MISSING }
  * and went away when it finished, so the preview below it moved twice in the first
  * hundred milliseconds - once when the data landed, once when the artwork did.
  * A reserved line means the poster does not move while it is being prepared.
+ *
+ * The reserved height is 12dp now, matching the wavy indicator's own minimum.
+ * It was 4dp from the old flat `LinearProgressIndicator`: a fixed 4dp box
+ * squeezed the wavy line into a flat ribbon and clipped its crests, which made
+ * the loading bar look broken in the poster studio.
  */
 @Composable
 private fun PosterLoadLine(active: Boolean) {
-    Box(modifier = Modifier.fillMaxWidth().height(4.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().height(12.dp)) {
         AnimatedVisibility(
             visible = active,
             enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects),
