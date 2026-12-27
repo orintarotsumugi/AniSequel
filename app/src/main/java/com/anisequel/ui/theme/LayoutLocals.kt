@@ -203,6 +203,17 @@ val LocalTierTopBarShortcut = staticCompositionLocalOf { false }
  */
 val LocalNotificationsTopBarShortcut = staticCompositionLocalOf { true }
 
+/** Whether the top bar draws the app logo mark. Settings > Library > Top bar is the only writer. */
+val LocalShowTopBarMark = staticCompositionLocalOf { true }
+
+/**
+ * Whether the top bar draws the app name and viewer handle.
+ *
+ * Separate from [LocalShowTopBarMark] so the mark and the title can be hidden
+ * independently; hiding both leaves only the action icons.
+ */
+val LocalShowTopBarTitle = staticCompositionLocalOf { true }
+
 /**
  * Whether the app is drawing its dark scheme right now.
  *

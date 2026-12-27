@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
+import com.anisequel.ui.components.AppLogo
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressivePrimaryButton
@@ -91,20 +92,10 @@ internal fun SetupHeader(onSkip: () -> Unit, enabled: Boolean = true) {
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = AppVectorIcons.AnimeSparkle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            AppLogo(
+                modifier = Modifier.size(34.dp),
+                contentDescription = "AniSequel"
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = "AniSequel setup",

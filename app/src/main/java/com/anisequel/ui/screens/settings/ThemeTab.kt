@@ -279,7 +279,7 @@ internal enum class ThemeSection(
     ARTWORK(
         title = "Poster colour",
         subtitle = "Tint the app from the anime you open",
-        icon = AppVectorIcons.AnimeSparkle,
+        icon = AppVectorIcons.Artwork,
         testTag = "theme_row_artwork"
     ),
     PAGES(

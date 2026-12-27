@@ -8,7 +8,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The Continue rail has four styles and two surfaces that must agree about
+ * The Continue rail has several styles and two surfaces that must agree about
  * them: Home draws them, Settings previews them, and the skeleton mirrors the
  * chosen shape while Home loads.
  *
@@ -117,7 +117,7 @@ class ContinueRailStyleTest {
             cards.contains("interactive: Boolean = true")
         )
         assertTrue(
-            "the rail style chips are missing from Interface > Bar and rail",
+            "the rail style chips are missing from Interface > Continue Watching rail",
             section.contains("continue_rail_style_row") &&
                 section.contains("setContinueRailStyle(option)")
         )

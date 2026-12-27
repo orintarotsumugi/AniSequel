@@ -216,10 +216,16 @@ internal enum class InterfaceSection(
     override val testTag: String
 ) : SettingsShelfSection {
     LAYOUT(
-        title = "Bar and rail",
-        subtitle = "Bottom bar lift and the Continue Watching rail style",
+        title = "Bar",
+        subtitle = "Bottom bar lift and the gap it floats above",
         icon = AppVectorIcons.Tune,
         testTag = "interface_row_layout"
+    ),
+    CONTINUE_RAIL(
+        title = "Continue Watching rail",
+        subtitle = "Show the rail on Home and pick its card style",
+        icon = AppVectorIcons.Play,
+        testTag = "interface_row_continue_rail"
     ),
     NOVA_HOME(
         title = "Nova Home sections",
@@ -305,6 +311,7 @@ private fun InterfaceHub(
             label = "Layout",
             sections = listOf(
                 InterfaceSection.LAYOUT,
+                InterfaceSection.CONTINUE_RAIL,
                 InterfaceSection.NOVA_HOME,
                 InterfaceSection.SEQUELS,
                 InterfaceSection.LIBRARY
@@ -358,7 +365,10 @@ private fun InterfaceSectionBody(
         InterfaceSection.LAYOUT -> InterfaceLayoutSection(
             interfacePreferences = interfacePreferences,
             barTabs = barTabs,
-            profileAvatarUrl = viewerAvatarUrl,
+            profileAvatarUrl = viewerAvatarUrl
+        )
+        InterfaceSection.CONTINUE_RAIL -> InterfaceContinueRailSection(
+            interfacePreferences = interfacePreferences,
             previewEntries = previewEntries
         )
         InterfaceSection.NOVA_HOME -> InterfaceNovaHomeSection(

@@ -211,15 +211,22 @@ private fun TopBarSectionCard(mainTabPreferences: MainTabPreferences) {
     val tierTopBar by mainTabPreferences.tierTopBar.collectAsStateWithLifecycle(initialValue = null)
     val notificationsTopBar by mainTabPreferences.notificationsTopBar
         .collectAsStateWithLifecycle(initialValue = null)
+    val showTopBarMark by mainTabPreferences.showTopBarMark
+        .collectAsStateWithLifecycle(initialValue = null)
+    val showTopBarTitle by mainTabPreferences.showTopBarTitle
+        .collectAsStateWithLifecycle(initialValue = null)
 
     SectionCard(
         title = "Top bar",
         icon = AppVectorIcons.Tune,
-        subtitle = "Shortcuts beside Settings and Profile"
+        subtitle = "The app mark, title and shortcuts beside Settings and Profile"
     ) {
-        if (searchTopBar == null || tierTopBar == null || notificationsTopBar == null) {
+        if (
+            searchTopBar == null || tierTopBar == null || notificationsTopBar == null ||
+            showTopBarMark == null || showTopBarTitle == null
+        ) {
             Text(
-                text = "Reading your top bar shortcuts.",
+                text = "Reading your top bar settings.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -260,6 +267,32 @@ private fun TopBarSectionCard(mainTabPreferences: MainTabPreferences) {
                     scope.launch { mainTabPreferences.setNotificationsTopBar(enabled) }
                 },
                 modifier = Modifier.testTag("notification_top_bar_switch")
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SwitchRow(
+                title = "App mark",
+                subtitle = "Show the app logo at the start of the top bar. Turning it off " +
+                    "keeps the title and action icons.",
+                checked = showTopBarMark == true,
+                onCheckedChange = { enabled ->
+                    scope.launch { mainTabPreferences.setShowTopBarMark(enabled) }
+                },
+                modifier = Modifier.testTag("top_bar_mark_switch")
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SwitchRow(
+                title = "App name and handle",
+                subtitle = "Show the AniSequel name and your handle in the top bar. " +
+                    "Turning it off leaves the mark and action icons.",
+                checked = showTopBarTitle == true,
+                onCheckedChange = { enabled ->
+                    scope.launch { mainTabPreferences.setShowTopBarTitle(enabled) }
+                },
+                modifier = Modifier.testTag("top_bar_title_switch")
             )
         }
     }

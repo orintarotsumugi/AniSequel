@@ -98,7 +98,7 @@ private fun RankingPillBadge(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = if (isTopTier) AppVectorIcons.Trophy else AppVectorIcons.AnimeSparkle,
+                imageVector = if (isTopTier) AppVectorIcons.Trophy else AppVectorIcons.Star,
                 contentDescription = null,
                 tint = if (isTopTier) {
                     MaterialTheme.colorScheme.onTertiaryContainer

@@ -237,7 +237,7 @@ internal object SettingsSearch {
                 interfaceSection = InterfaceSection.LAYOUT,
                 title = "Bottom bar lift",
                 subtitle = "Float the main bar above the screen edge",
-                eyebrow = "Interface · Bar and rail",
+                eyebrow = "Interface · Bar",
                 icon = AppVectorIcons.Tune,
                 keywords = "navigation bar float padding lift",
                 priority = 20
@@ -247,10 +247,10 @@ internal object SettingsSearch {
             searchResult(
                 id = "continue_watching",
                 page = SettingsPage.UI,
-                interfaceSection = InterfaceSection.LAYOUT,
+                interfaceSection = InterfaceSection.CONTINUE_RAIL,
                 title = "Continue Watching rail",
                 subtitle = "Show the rail on Home and pick its card style",
-                eyebrow = "Interface · Bar and rail",
+                eyebrow = "Interface · Continue Watching rail",
                 icon = AppVectorIcons.Play,
                 keywords = "continue watching home rail progress style poster inside wave cinema",
                 priority = 25
@@ -342,7 +342,7 @@ internal object SettingsSearch {
                 title = "Retain anime colour",
                 subtitle = "Keep the colour of the title you opened",
                 eyebrow = "Appearance · Poster colour",
-                icon = AppVectorIcons.AnimeSparkle,
+                icon = AppVectorIcons.Artwork,
                 keywords = "retain anime colour color cover tint keep title palette " +
                     "dynamic hue revert duration kept accent",
                 priority = 25
@@ -430,10 +430,10 @@ internal object SettingsSearch {
                 sectionName = LibrarySection.NAVIGATION.name,
                 page = SettingsPage.LIBRARY,
                 title = "Top bar",
-                subtitle = "Shortcuts beside Settings and Profile",
+                subtitle = "The app mark, title and shortcuts beside Settings and Profile",
                 eyebrow = "Library & dashboard",
                 icon = AppVectorIcons.Tune,
-                keywords = "tier list search shortcut top bar",
+                keywords = "tier list search shortcut top bar app mark logo title handle bell",
                 priority = 15
             )
         )
@@ -593,7 +593,7 @@ internal object SettingsSearch {
                 title = "Preview a joke",
                 subtitle = "See the toast with your own name, edge and line style",
                 eyebrow = "Jokes",
-                icon = AppVectorIcons.AnimeSparkle,
+                icon = AppVectorIcons.Comment,
                 keywords = "preview test try sample joke toast ani chan edge dwell",
                 priority = 10
             )
@@ -607,7 +607,7 @@ internal object SettingsSearch {
                 title = "Ani-chan",
                 subtitle = "A line about anime, now and then",
                 eyebrow = "Jokes",
-                icon = AppVectorIcons.AnimeSparkle,
+                icon = AppVectorIcons.ProfilePerson,
                 keywords = "jokes pill anime chan",
                 priority = 15
             )
@@ -620,7 +620,7 @@ internal object SettingsSearch {
                 title = "Line style",
                 subtitle = "How a joke arrives, and a sample to judge it by",
                 eyebrow = "Jokes",
-                icon = AppVectorIcons.AnimeSparkle,
+                icon = AppVectorIcons.Comment,
                 keywords = "compact pill speaker caption style",
                 priority = 10
             )
@@ -633,7 +633,7 @@ internal object SettingsSearch {
                 title = "Pace and dwell",
                 subtitle = "How often she speaks, and how long a line stays",
                 eyebrow = "Jokes",
-                icon = AppVectorIcons.AnimeSparkle,
+                icon = AppVectorIcons.Comment,
                 keywords = "frequency timer duration jokes",
                 priority = 10
             )
@@ -646,7 +646,7 @@ internal object SettingsSearch {
                 title = "Where she appears",
                 subtitle = "The edge of the screen, the pages, and the arrival tick",
                 eyebrow = "Jokes",
-                icon = AppVectorIcons.AnimeSparkle,
+                icon = AppVectorIcons.Comment,
                 keywords = "placement position pages vibration top bottom edge scope " +
                     "everywhere main pages where she appears",
                 priority = 10
@@ -660,7 +660,7 @@ internal object SettingsSearch {
                 title = "What she talks about",
                 subtitle = "Switch off the kinds of line you would rather not read",
                 eyebrow = "Jokes",
-                icon = AppVectorIcons.AnimeSparkle,
+                icon = AppVectorIcons.Comment,
                 keywords = "joke topics rude profanity wholesome",
                 priority = 10
             )
@@ -673,7 +673,7 @@ internal object SettingsSearch {
                 title = "When she appears",
                 subtitle = "The timer is the baseline; these are extra invitations",
                 eyebrow = "Jokes",
-                icon = AppVectorIcons.AnimeSparkle,
+                icon = AppVectorIcons.Comment,
                 keywords = "joke trigger timer page arrival",
                 priority = 5
             )
