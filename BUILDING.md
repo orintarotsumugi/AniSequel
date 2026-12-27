@@ -23,9 +23,9 @@ installed copy will accept as its own update. The rules behind the steps are in
 | Tool | Version | Why that one |
 | --- | --- | --- |
 | JDK | **21** (Temurin) | Newest LTS that AGP 9.4.1, Gradle 9.6.1 and the Robolectric runner in this repo are all verified against. A newer JDK runs the build and then breaks the JVM test step — which is the one step that is a real gate rather than advisory. |
-| Android SDK | compileSdk **37**, targetSdk **36**, minSdk **31** | The Compose 1.12 line (resolved by the BOM) requires compileSdk 37. targetSdk stays on 36 until the Android 17 behaviour review is complete. See [Minimum Android version](#minimum-android-version). |
+| Android SDK | compileSdk **37.1**, targetSdk **36**, minSdk **31** | The Compose 1.13 line (resolved by the BOM) requires compileSdk 37.1. targetSdk stays on 36 until the Android 17 behaviour review is complete. See [Minimum Android version](#minimum-android-version). |
 | Gradle | **9.6.1** | Pinned in `gradle/wrapper/gradle-wrapper.properties` *and* the workflow. It was `'current'` in CI at one point, which meant CI resolved whatever Gradle shipped that week while every local build used the pinned one. It is also the Gradle the committed AGP is green with; the two are one decision, because AGP refuses to start on an older Gradle. |
-| AGP | **9.4.1** | The newest stable — and still is. Moving this pin to 9.5.0 on the belief that the line had gone stable is what CI caught with `Plugin [id: 'com.android.application', version: '9.5.0'] was not found`; Google's metadata still lists `9.5.0-alpha10` as the newest, so there is no stable 9.5.0 to move to. An alpha *build system* is a different decision from a beta UI library — material3 below is pinned to a beta deliberately and for a written reason, whereas this one gates every build the project makes. |
+| AGP | **9.4.1** | The newest stable — and still is. Moving this pin to 9.5.0 on the belief that the line had gone stable is what CI caught with `Plugin [id: 'com.android.application', version: '9.5.0'] was not found`; Google's metadata still lists `9.5.0-alpha10` as the newest, so there is no stable 9.5.0 to move to. An alpha *build system* is a different decision from a UI library pinned above the BOM deliberately and for a written reason — material3 below is stable, but not upgraded to an alpha — whereas this one gates every build the project makes. |
 
 `settings.gradle.kts` applies the `foojay-resolver-convention` plugin, so a
 non-21 JDK does not fail with a bare toolchain error — it provisions one. That is
@@ -55,12 +55,13 @@ BOM. This is not inertia:
   component set. `LoadingIndicator`, `ContainedLoadingIndicator`, the
   `Wavy*ProgressIndicators`, `SplitButton` and the morphing `ButtonGroup` only
   exist in the 1.5 line.
-- 1.5.0 is the newest *stable* release, and its published POM resolves against
-  the Compose 1.12 line the BOM provides. The newer 1.6.0-alpha03 line requires
-  compileSdk 37.2 and Compose 1.13/1.14 alpha artifacts, which do not match this
-  app's compileSdk 37.0 / Compose 1.12 setup.
+- 1.5.0 is the newest *stable* release; its published POM resolves against
+  Compose 1.12, and BOM 2026.12.00 maps material3 1.5.0 on top of Compose
+  1.13.1. The newer 1.6.0-alpha03 line requires compileSdk 37.2 and Compose
+  1.13/1.14 alpha artifacts, which do not match this app's compileSdk 37.1 /
+  Compose 1.13 stable setup.
 
-The second one that looks like a mistake is **KSP 2.3.12 next to Kotlin 2.4.21**.
+The second one that looks like a mistake is **KSP 2.3.16 next to Kotlin 2.4.21**.
 Since KSP 2.3.0 its versioning is decoupled from the Kotlin version, so the two
 move independently and the mismatched-looking pairing is the correct one. The
 moment it becomes a red flag is the moment it starts reading like the old

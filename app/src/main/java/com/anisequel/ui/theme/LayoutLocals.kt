@@ -4,6 +4,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.anisequel.domain.ui.ContinueRailStyle
 import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.domain.ui.MadeForYouStyle
@@ -51,6 +52,16 @@ val LocalLibraryViewMode = staticCompositionLocalOf { LibraryViewMode.DEFAULT }
  * which still lives in the Library.
  */
 val LocalShowContinueRail = staticCompositionLocalOf { true }
+
+/**
+ * How Home's Continue Watching rail draws each card.
+ *
+ * Dynamic, like [LocalHomeSequelStyle], so picking a rail style invalidates
+ * only the cards that read it rather than the Home page around them. The read
+ * sits inside each rail item, so a style switch does not replay the page's
+ * opening animations or the rail heading.
+ */
+val LocalContinueRailStyle = compositionLocalOf { ContinueRailStyle.DEFAULT }
 
 /**
  * Whether the title page's capsule carries the Watch Order destination.

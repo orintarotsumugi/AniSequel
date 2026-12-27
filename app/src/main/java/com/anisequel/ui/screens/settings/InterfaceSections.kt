@@ -33,11 +33,12 @@ import com.anisequel.data.repository.InterfacePreferences
 import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.card.CardSize
 import com.anisequel.domain.card.MediaCardStyle
-import com.anisequel.domain.ui.PosterSource
-import com.anisequel.domain.ui.posterSourceSwitchPrompt
+import com.anisequel.domain.ui.ContinueRailStyle
 import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.domain.ui.NavBarLift
+import com.anisequel.domain.ui.PosterSource
+import com.anisequel.domain.ui.posterSourceSwitchPrompt
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.navigation.MainTab
@@ -77,7 +78,14 @@ internal fun InterfaceLayoutSection(
      * tab off met it again in the drawing of the bar they had just shortened. The list
      * is the one the real bar is built from, so the two cannot disagree.
      */
-    barTabs: List<MainTab>
+    barTabs: List<MainTab>,
+    /**
+     * Up to a few of the reader's own entries for the card preview.
+     *
+     * Passed in from the dashboard's already-loaded list like every other
+     * Settings preview; empty draws labelled samples rather than a blank card.
+     */
+    previewEntries: List<MediaListEntryItem> = emptyList()
 ) {
     val scope = rememberCoroutineScope()
     val interfaceSettings by interfacePreferences.settings.collectAsStateWithLifecycle(
@@ -157,6 +165,44 @@ internal fun InterfaceLayoutSection(
                     scope.launch { interfacePreferences.setShowContinueRail(show) }
                 },
                 modifier = Modifier.testTag("show_continue_rail_switch")
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+            SettingsFieldLabel(text = "Continue Watching style")
+            Spacer(modifier = Modifier.height(4.dp))
+            ContinueRailStylePreview(
+                style = interfaceSettings.continueRailStyle,
+                entries = previewEntries
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("continue_rail_style_row")
+            ) {
+                ContinueRailStyle.entries.forEach { option ->
+                    SettingsChoiceChip(
+                        label = option.displayName,
+                        selected = option == interfaceSettings.continueRailStyle,
+                        onClick = {
+                            if (option != interfaceSettings.continueRailStyle) {
+                                scope.launch {
+                                    interfacePreferences.setContinueRailStyle(option)
+                                }
+                            }
+                        },
+                        testTag = "continue_rail_style_${option.storageValue}",
+                        onClickLabel = "Draw Continue Watching as ${option.displayName}"
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            CollapsibleText(
+                text = interfaceSettings.continueRailStyle.blurb,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 

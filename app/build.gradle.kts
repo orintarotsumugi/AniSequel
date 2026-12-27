@@ -22,16 +22,20 @@ android {
   // It is NOT the app's identity and does not have to match `applicationId`
   // below - see that comment for why those two are deliberately different.
   namespace = "com.anisequel"
-  // 37, because the Compose 1.12 line requires it: both `composeBom` 2026.09.00
-  // and `material3` 1.5.0 are compiled against API 37, and AAR metadata
-  // checking fails the build below it. The floor moved twice to get here - 36.1
-  // was the last version the previous pins accepted - and this is the only
-  // reason it moved.
+  // 37.1, because the Compose 1.13 line requires it: `composeBom` 2026.12.00
+  // resolves Compose UI/tooling/preview 1.13.1, and AAR metadata checking fails
+  // the build below API 37.1. The floor moved twice before this - 36.1 was the
+  // last version the previous pins accepted, then 37.0 for Compose 1.12 - and
+  // this is the only reason it moved again.
   //
   // `targetSdk` stays at 36 on purpose. Compiling against an API and opting into
   // its runtime behaviour changes are separate decisions, and the second one
   // needs the Android 17 behaviour review that this change does not make.
-  compileSdk { version = release(37) }
+  compileSdk {
+    version = release(37) {
+      minorApiLevel = 1
+    }
+  }
 
   sourceSets {
     getByName("main") {

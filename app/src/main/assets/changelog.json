@@ -30,6 +30,22 @@
         {
           "title": "Display controls live beside Display size",
           "detail": "Full-screen mode moved from Device Manager to the Type & display page as its own Display section, keeping every screen-size choice together. App logo moved from Look & layout to the Device & app group, and settings search results now point to the new locations."
+        },
+        {
+          "title": "Continue Watching rail gains four card styles",
+          "detail": "Interface > Bar and rail now lets you choose Poster, Inside, Wave or Cinema for the Continue Watching rail, with a live preview drawn from your own list and matching loading skeletons. The choice is saved separately from the rail's visibility switch, so hiding the rail and showing it again keeps the style you picked."
+        },
+        {
+          "title": "Cover flights follow the poster's real shape",
+          "detail": "Opening a title now morphs the flying cover from its actual poster shape - rounded, circular, mixed-corner or decorative - to the detail hero or full-screen viewer. A poster-coloured wake follows the same curved path and shape change, with a subtle three-dimensional turn, so the hand-off lands cleanly on the destination artwork."
+        },
+        {
+          "title": "Settings pages move with clearer layers",
+          "detail": "Opening and closing a Settings page now reads as one page covering another: the arriving page travels farther, the page underneath recedes to a matching scale, and same-level switches use a small vertical drift. The return motion mirrors the push, so moving back and forth no longer jumps at the hand-off."
+        },
+        {
+          "title": "Updated Compose and AndroidX libraries",
+          "detail": "The app now builds against Compose BOM 2026.12.00 and Compose 1.13.1 with compileSdk 37.1, alongside newer stable AndroidX, coroutine, KSP, Retrofit and test libraries. Material 3 remains on stable 1.5.0, OkHttp stays on 4.12.0, and AGP and Gradle are unchanged."
         }
       ]
     },

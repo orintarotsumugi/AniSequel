@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.anisequel.domain.card.CardDesign
 import com.anisequel.domain.card.CardSize
 import com.anisequel.domain.card.MediaCardStyle
+import com.anisequel.domain.ui.ContinueRailStyle
 import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.domain.ui.DpiMode
 import com.anisequel.domain.ui.HomeSequelStyle
@@ -84,6 +85,14 @@ class InterfacePreferences(private val context: Context) {
         val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
         val LIBRARY_VIEW = stringPreferencesKey("library_view_mode")
         val SHOW_CONTINUE_RAIL = booleanPreferencesKey("show_continue_rail")
+
+        /**
+         * Which of [ContinueRailStyle]'s four layouts the Continue rail draws.
+         *
+         * Its own key so hiding the rail does not forget the style the reader
+         * chose, and showing it again lands on the same cards.
+         */
+        val CONTINUE_RAIL_STYLE = stringPreferencesKey("continue_rail_style")
         /**
          * Whether the title page's detail capsule carries the Watch Order
          * destination.
@@ -193,6 +202,8 @@ class InterfacePreferences(private val context: Context) {
         val progressBarStyle: ProgressBarStyle = ProgressBarStyle.DEFAULT,
         val libraryView: LibraryViewMode = LibraryViewMode.DEFAULT,
         val showContinueRail: Boolean = true,
+        /** How Home's Continue Watching rail draws each card; see [ContinueRailStyle]. */
+        val continueRailStyle: ContinueRailStyle = ContinueRailStyle.DEFAULT,
         /**
          * Whether the detail capsule offers the Watch Order destination.
          *
@@ -352,6 +363,9 @@ class InterfacePreferences(private val context: Context) {
                 ),
                 libraryView = LibraryViewMode.fromStorage(preferences[Keys.LIBRARY_VIEW]),
                 showContinueRail = preferences[Keys.SHOW_CONTINUE_RAIL] ?: true,
+                continueRailStyle = ContinueRailStyle.fromStorage(
+                    preferences[Keys.CONTINUE_RAIL_STYLE]
+                ),
                 watchOrderEnabled = preferences[Keys.WATCH_ORDER_ENABLED] ?: true,
                 showRecommendationRail = preferences[Keys.SHOW_RECOMMENDATION_RAIL] ?: true,
                 showHomeGreeting = preferences[Keys.SHOW_HOME_GREETING] ?: true,
@@ -457,6 +471,19 @@ class InterfacePreferences(private val context: Context) {
     suspend fun setShowContinueRail(show: Boolean) {
         context.interfaceDataStore.edit { preferences ->
             preferences[Keys.SHOW_CONTINUE_RAIL] = show
+        }
+    }
+
+    /**
+     * Changes how the Home Continue Watching rail draws each card.
+     *
+     * The rail reads this through [com.anisequel.ui.theme.LocalContinueRailStyle],
+     * so a style tap repaints the cards without rebuilding the Home page and its
+     * opening animations.
+     */
+    suspend fun setContinueRailStyle(style: ContinueRailStyle) {
+        context.interfaceDataStore.edit { preferences ->
+            preferences[Keys.CONTINUE_RAIL_STYLE] = style.storageValue
         }
     }
 
@@ -675,6 +702,7 @@ class InterfacePreferences(private val context: Context) {
             preferences.remove(Keys.PROGRESS_BAR_STYLE)
             preferences.remove(Keys.LIBRARY_VIEW)
             preferences.remove(Keys.SHOW_CONTINUE_RAIL)
+            preferences.remove(Keys.CONTINUE_RAIL_STYLE)
             preferences.remove(Keys.SHOW_HOME_GREETING)
             preferences.remove(Keys.HOME_SEQUEL_STYLE)
             preferences.remove(Keys.MAIN_BAR_LIFT)

@@ -104,17 +104,19 @@ internal object DetailCoverFlight {
         val rect: Rect,
         /** The pressed cover's own corner radius in px; null when its shape is not a rounded rect. */
         val cornerRadiusPx: Float?,
+        /** The full pressed shape; one radius cannot rebuild a circle, mixed corners or a polygon. */
+        val shape: Shape?,
         val atMillis: Long
     )
 
     private val origins = LinkedHashMap<String, Origin>()
 
-    fun record(url: String?, rect: Rect, cornerRadiusPx: Float? = null) {
+    fun record(url: String?, rect: Rect, cornerRadiusPx: Float? = null, shape: Shape? = null) {
         if (url.isNullOrBlank() || rect.width <= 0f || rect.height <= 0f) return
         val now = SystemClock.uptimeMillis()
         synchronized(origins) {
             origins.entries.removeAll { now - it.value.atMillis > FRESH_MILLIS }
-            origins[url] = Origin(rect, cornerRadiusPx, now)
+            origins[url] = Origin(rect, cornerRadiusPx, shape, now)
             while (origins.size > CAPACITY) {
                 val oldest = origins.entries.minByOrNull { it.value.atMillis } ?: break
                 origins.remove(oldest.key)
@@ -294,7 +296,8 @@ internal fun Modifier.detailCoverPressOrigin(url: String?, shape: Shape? = null)
                                 DetailCoverFlight.record(
                                     url,
                                     toScreenRect(rect, view.screenOffset()),
-                                    clipShape.cornerRadiusPx(rect.size, density)
+                                    clipShape.cornerRadiusPx(rect.size, density),
+                                    clipShape
                                 )
                             }
                         }
@@ -338,6 +341,8 @@ internal fun SheetCoverFlight(
      * page's, so the flight matches whatever corner the reader chose in Settings.
      */
     originCornerPx: Float? = null,
+    /** The pressed cover's full shape; morphs to [DetailCoverTarget.shape]. */
+    originShape: Shape? = null,
     /**
      * False while the copy is only warming its picture up.
      *
@@ -390,6 +395,18 @@ internal fun SheetCoverFlight(
                 progress = progress,
                 curve = curve
             )
+            // The wake sits between layout and the copy's layer: behind the artwork, in the same moving coordinates.
+            .coverFlightTrail(
+                origin = origin,
+                target = target.rect,
+                progress = progress,
+                curve = curve,
+                color = target.tint,
+                startShape = originShape,
+                startCornerPx = originCornerPx,
+                targetShape = target.shape,
+                enabled = visible
+            )
             .graphicsLayer {
                 alpha = if (visible) 1f else 0f
                 val p = progress().coerceIn(0f, 1f)
@@ -399,21 +416,24 @@ internal fun SheetCoverFlight(
                 val scale = curve.scaleAt(p)
                 scaleX = scale
                 scaleY = scale
+                rotationX = curve.pitchAt(p)
+                rotationY = curve.yawAt(p)
                 rotationZ = curve.rotationAt(p)
+                // A longer lens than the layer default keeps the 3D bank gentle instead of keystoning. Zero at both ends.
+                cameraDistance = 16f * density
                 // The shadow ends at the page's own elevation and starts at the
                 // card's, so neither hand-off changes it; the extra lift in the
                 // middle is what reads as carried rather than resized. Zero over
                 // the card is correct - the card's artwork is flat, and the copy
-                // is that artwork, not an object hovering above it.
+                // is that artwork, not an object hovering above it. The ambient
+                // tint matches the hero's poster shadow, so the halo belongs to
+                // the title rather than being neutral black.
                 shadowElevation =
                     target.elevation.toPx() * p + 6.dp.toPx() * sin(p * PI).toFloat()
-                // The corner is a shape decision the reader made in Settings, and
-                // it changed under the flight: the copy used to clip to the hero's
-                // corner from the first frame, so a hard-edged grid card's corners
-                // appeared rounded on take-off and a capsule card's corners snapped
-                // square. Both ends are shapes the app already draws; the copy
-                // lerps between them.
-                shape = flightShape(originCornerPx, target.shape, p, size, this)
+                ambientShadowColor = target.tint
+                spotShadowColor = Color.Black
+                // Every corner and every shape the app can give a poster morphs from the card to the hero here.
+                shape = flightShape(originShape, originCornerPx, target.shape, p)
                 clip = true
             }
             .background(target.tint)
@@ -428,7 +448,7 @@ internal fun SheetCoverFlight(
                 if (target.borderWidth > 0.dp && target.borderColor.alpha > 0f) {
                     val p = progress().coerceIn(0f, 1f)
                     if (p > 0f) {
-                        val shape = flightShape(originCornerPx, target.shape, p, size, this)
+                        val shape = flightShape(originShape, originCornerPx, target.shape, p)
                         drawOutline(
                             outline = shape.createOutline(size, layoutDirection, this),
                             color = target.borderColor,
@@ -504,6 +524,8 @@ internal class DetailCoverFlightState(
      * with the corners the reader saw, whatever the Settings corner is.
      */
     private val originCornerPx: Float? = null,
+    /** The pressed cover's full shape; see [DetailCoverFlight.Origin.shape]. */
+    private val originShape: Shape? = null,
     /** This open's flight shape; see [CoverFlightCurve]. */
     private val curve: CoverFlightCurve = CoverFlightCurve.Straight
 ) {
@@ -748,6 +770,7 @@ internal class DetailCoverFlightState(
             origin = start,
             target = target,
             originCornerPx = originCornerPx,
+            originShape = originShape,
             visible = onStage.value && painting.value,
             onReady = ::onCopyReady,
             onFailed = ::onCopyFailed,
@@ -839,6 +862,7 @@ internal fun rememberDetailCoverFlight(
             target = target,
             progress = progress,
             originCornerPx = origin?.cornerRadiusPx,
+            originShape = origin?.shape,
             curve = curve
         )
     }
