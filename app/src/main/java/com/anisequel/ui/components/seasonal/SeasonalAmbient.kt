@@ -63,6 +63,14 @@ object SeasonalWind {
     internal var pulse: Float = 0f
         private set
 
+    /**
+     * Monotonic count of taps, so a layer can apply a touch once even when the
+     * pulse is gated off or two layers share the same tap.
+     */
+    @Volatile
+    internal var tapSerial: Long = 0L
+        private set
+
     /** Where the current tap landed, as fractions of the layer. */
     @Volatile
     internal var pulseX: Float = 0.5f
@@ -84,8 +92,28 @@ object SeasonalWind {
     internal var breeze: Float = 0f
         private set
 
+    /**
+     * Wind-carried travel, in viewport fractions, from the recent gusts.
+     *
+     * [gust] on its own is only the current force: as it decays the sky snaps
+     * straight back to where it was, which reads as a layer sliding on springs rather
+     * than air moving through it. This is the displacement that has already been
+     * carried, so a scroll leaves the field leaning downwind and eases back slowly.
+     * Kept bounded so a long session cannot push every particle off the side.
+     */
+    @Volatile
+    internal var travelX: Float = 0f
+        private set
+
+    /** The vertical share of [travelX], smaller because lift is a guest of gravity. */
+    @Volatile
+    internal var travelY: Float = 0f
+        private set
+
     private var viewportWidth: Int = 1
     private var viewportHeight: Int = 1
+
+    internal fun viewportHeightPx(): Int = viewportHeight
 
     /** Alternates the page-change gust so it does not always blow one way. */
     private var stirDirection: Float = 1f
@@ -148,6 +176,7 @@ object SeasonalWind {
         pulseX = x
         pulseY = y
         pulse = 1f
+        tapSerial++
         // A tap near an edge pushes the whole sky away from that edge, which is
         // the part that makes a tap feel like it displaced air rather than only
         // lighting a ripple.
@@ -180,8 +209,18 @@ object SeasonalWind {
         if (frameNanos == lastDecayNanos) return
         lastDecayNanos = frameNanos
         val step = stepSeconds.coerceIn(0f, 0.1f)
-        gust *= exp(-1.9f * step)
-        lift *= exp(-3.4f * step)
+        // The carried travel is integrated from the force before that force decays,
+        // so a fresh flick moves the sky downstream even after the finger has lifted.
+        // Its own relaxation is deliberately much slower than the force decay: this is
+        // the difference between a gust and the drift it leaves behind.
+        travelX = (travelX + gust * step * 0.26f) * exp(-0.72f * step)
+        travelY = (travelY + lift * step * 0.14f) * exp(-1.0f * step)
+        if (abs(travelX) < 0.0005f) travelX = 0f
+        if (abs(travelY) < 0.0005f) travelY = 0f
+        if (travelX > 0.18f) travelX = 0.18f else if (travelX < -0.18f) travelX = -0.18f
+        if (travelY > 0.10f) travelY = 0.10f else if (travelY < -0.10f) travelY = -0.10f
+        gust *= exp(-2.1f * step)
+        lift *= exp(-3.6f * step)
         pulse *= exp(-3.0f * step)
         if (abs(gust) < 0.002f) gust = 0f
         if (abs(lift) < 0.002f) lift = 0f
@@ -201,6 +240,8 @@ object SeasonalWind {
         lift = 0f
         pulse = 0f
         breeze = 0f
+        travelX = 0f
+        travelY = 0f
         fingerDriving = false
         lastDecayNanos = 0L
     }

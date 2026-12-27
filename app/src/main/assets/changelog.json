@@ -1,6 +1,31 @@
 {
   "versions": [
     {
+      "version": "3.5.5",
+      "entries": [
+        {
+          "title": "Touch the drift to scatter it, with a drift for every shape",
+          "detail": "Touching the drift at the bottom now hollows out the bank under your finger, pushes some of the material to the rims and kicks the effect's own glyphs up and out before they settle back. Snow packs smooth and bright while leaf, petal and seed drifts get a looser, warmer heap with their own resting shapes, and the dandelion seed now settles too."
+        },
+        {
+          "title": "Seasonal settings gets a live preview and season picker",
+          "detail": "The Seasonal effects page now opens with a live preview card that draws the current sky, settling drift and wind before the overlay covers the app. Four season chips pick a group, the selected season shows its own shape chips with shared vector glyphs, and a full-width shortcut switches to the current calendar season's default sky."
+        },
+        {
+          "title": "Winter snowflakes are redrawn as hexagonal crystals",
+          "detail": "Snow, Powder, Crystal and Needles now use batched six-fold paths with 60-degree branches, hexagonal cores and faceted ice prisms, with brighter winter palettes, a cleaner drift and a more visible crest sparkle. The Settings shape chips draw the same ink at a readable size."
+        },
+        {
+          "title": "Wind now carries the sky instead of snapping back",
+          "detail": "Gusts build carried travel that eases the whole field downwind after a scroll, with a travelling ripple, stronger sway and rotation tilt so the sky bends as air moving through it. Particles wrap invisibly at the side edges instead of blowing offscreen, and taps still push nearby shapes away."
+        },
+        {
+          "title": "Falling animation and seasonal particles are smoother and cheaper",
+          "detail": "Falling shapes now fade against the actual screen edges, spend less of each cycle offscreen, use depth-weighted sizes so more particles sit in the middle distance, and combine a gentle fall ease with figure-eight sway and tumbling. Leaf veins, dandelion filaments, snowflake tips and sakura branches are batched into shared paths, while preset palettes and pixel sizes are resolved once instead of per frame."
+        }
+      ]
+    },
+    {
       "version": "3.5.4",
       "entries": [
         {

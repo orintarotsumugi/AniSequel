@@ -69,9 +69,9 @@ enum class SeasonalEffect(
     /**
      * True when the shape can come to rest in the drift at the bottom edge.
      *
-     * Snow, petals and leaves land. A dandelion seed does not: it arrives with its
-     * parachute spread, and a drift of them reads as a mistake rather than as
-     * settle. The pile asks this instead of keeping its own list of landers.
+     * Every shape lands now, including the dandelion seed, whose pale parachute
+     * fluff gathered along the bottom reads as a soft drift. The pile asks this
+     * instead of keeping its own list of landers.
      */
     val settles: Boolean,
     /**
@@ -126,7 +126,7 @@ enum class SeasonalEffect(
         blurb = "Seeds on a long evening, parachutes spread and turning in the air.",
         season = SeasonalSeason.SUMMER,
         variantCount = 2,
-        settles = false,
+        settles = true,
         windResponse = 1.3f,
         swayResponse = 1.35f,
         tumbleResponse = 0.45f
@@ -499,23 +499,27 @@ fun seasonalParticles(
     when (effect) {
         SeasonalEffect.POWDER -> {
             minSize = 0.50f
-            sizeSpan = 0.42f
+            sizeSpan = 0.38f
         }
         SeasonalEffect.CRYSTAL -> {
-            minSize = 0.78f
-            sizeSpan = 0.56f
+            minSize = 0.72f
+            sizeSpan = 0.64f
         }
         SeasonalEffect.NEEDLE -> {
-            minSize = 0.52f
-            sizeSpan = 0.58f
-        }
-        SeasonalEffect.DANDELION -> {
-            minSize = 0.62f
+            minSize = 0.50f
             sizeSpan = 0.60f
         }
+        SeasonalEffect.DANDELION -> {
+            minSize = 0.56f
+            sizeSpan = 0.58f
+        }
+        SeasonalEffect.SNOW -> {
+            minSize = 0.50f
+            sizeSpan = 0.74f
+        }
         else -> {
-            minSize = 0.55f
-            sizeSpan = 0.80f
+            minSize = 0.54f
+            sizeSpan = 0.78f
         }
     }
     // A flat shape turns over as it falls, so the spin band is widest for the ones
@@ -528,9 +532,13 @@ fun seasonalParticles(
         // thing on screen and the slowest - a big near flake drifting like a far one.
         // Tying them together costs nothing and gives the field a front and a back: the
         // large flakes fall faster and brighter, the small ones hang back and fade.
-        val sizeT = random.nextFloat()
-        val size = minSize + sizeT * sizeSpan
-        val speedT = (sizeT * 0.68f + random.nextFloat() * 0.32f).coerceIn(0f, 1f)
+        val rawSize = random.nextFloat()
+        // A gentle depth curve instead of a flat uniform: most flakes sit in the
+        // middle distance and only a few are close and large, which reads as air with
+        // depth rather than wallpaper pasted at one scale.
+        val depth = rawSize * (0.62f + 0.38f * rawSize)
+        val size = minSize + depth * sizeSpan
+        val speedT = (depth * 0.68f + random.nextFloat() * 0.32f).coerceIn(0f, 1f)
         SeasonalParticle(
             x = random.nextFloat(),
             y = random.nextFloat(),
@@ -542,7 +550,7 @@ fun seasonalParticles(
             spin = (random.nextFloat() - 0.5f) * spinSpan,
             // Never below 0.55: a flake that fades to nothing at the near edge of the
             // field is invisible, and the depth cue is already carried by size and speed.
-            alpha = (0.58f + sizeT * 0.36f + (random.nextFloat() - 0.5f) * 0.06f)
+            alpha = (0.58f + depth * 0.36f + (random.nextFloat() - 0.5f) * 0.06f)
                 .coerceIn(0.55f, 1f),
             variant = random.nextInt(effect.variantCount.coerceAtLeast(1)),
             flutter = 0.45f + random.nextFloat() * 0.85f

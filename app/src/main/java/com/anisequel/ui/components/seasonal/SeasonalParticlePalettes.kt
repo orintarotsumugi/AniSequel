@@ -45,25 +45,25 @@ internal class ParticlePalette(
  * counts live in `SeasonalEffect`; a new variant needs a palette here as well.
  */
 private val SNOW_PALETTES = listOf(
-    ParticlePalette(Color(0xFFDCEEFF), Color(0xFFFFFFFF), Color(0xFF9FCBEC)),
-    ParticlePalette(Color(0xFFD6EAFB), Color(0xFFF6FCFF), Color(0xFF9CC8E8)),
-    ParticlePalette(Color(0xFFBFDDF4), Color(0xFFEFF9FF), Color(0xFF87B8DE)),
-    ParticlePalette(Color(0xFFE8F4FF), Color(0xFFFFFFFF), Color(0xFFA6D0EE)),
-    ParticlePalette(Color(0xFFC9E4F6), Color(0xFFF4FBFF), Color(0xFF8BB9DC))
+    ParticlePalette(Color(0xFFD8EDFF), Color(0xFFFFFFFF), Color(0xFF83B9E3)),
+    ParticlePalette(Color(0xFFCDE6FC), Color(0xFFF5FCFF), Color(0xFF78ACD9)),
+    ParticlePalette(Color(0xFFBBDDF7), Color(0xFFECF7FF), Color(0xFF619BCB)),
+    ParticlePalette(Color(0xFFE4F2FF), Color(0xFFFFFFFF), Color(0xFF90C1E8)),
+    ParticlePalette(Color(0xFFC3E1F8), Color(0xFFF0F9FF), Color(0xFF6FA5D5))
 )
 private val POWDER_PALETTES = listOf(
-    ParticlePalette(Color(0xFFEAF5FF), Color(0xFFFFFFFF), Color(0xFFB7D5EC)),
-    ParticlePalette(Color(0xFFD9ECFA), Color(0xFFF8FCFF), Color(0xFFA4C8E4)),
-    ParticlePalette(Color(0xFFF4FAFF), Color(0xFFFFFFFF), Color(0xFFC2DCEC))
+    ParticlePalette(Color(0xFFE8F4FF), Color(0xFFFFFFFF), Color(0xFF9DC9E8)),
+    ParticlePalette(Color(0xFFD7EBFA), Color(0xFFF8FCFF), Color(0xFF8CBADC)),
+    ParticlePalette(Color(0xFFF3FAFF), Color(0xFFFFFFFF), Color(0xFFB1D4EC))
 )
 private val CRYSTAL_PALETTES = listOf(
-    ParticlePalette(Color(0xFFD4ECFF), Color(0xFFFFFFFF), Color(0xFF7FB4DC)),
-    ParticlePalette(Color(0xFFE2F3FF), Color(0xFFF7FCFF), Color(0xFF8EC0E6)),
-    ParticlePalette(Color(0xFFC5E2F8), Color(0xFFEEF8FF), Color(0xFF6EA6D0))
+    ParticlePalette(Color(0xFFCFE9FF), Color(0xFFFFFFFF), Color(0xFF6AA6DB)),
+    ParticlePalette(Color(0xFFE0F2FF), Color(0xFFF7FCFF), Color(0xFF7AB6E6)),
+    ParticlePalette(Color(0xFFBFE0F8), Color(0xFFEEF8FF), Color(0xFF5A96CC))
 )
 private val NEEDLE_PALETTES = listOf(
-    ParticlePalette(Color(0xFFD8EEFB), Color(0xFFFFFFFF), Color(0xFF94C2E0)),
-    ParticlePalette(Color(0xFFC7E4F4), Color(0xFFF3FAFF), Color(0xFF7EAFD2))
+    ParticlePalette(Color(0xFFD4ECFB), Color(0xFFFFFFFF), Color(0xFF86B9DE)),
+    ParticlePalette(Color(0xFFC2E2F5), Color(0xFFF3FAFF), Color(0xFF6FA5CE))
 )
 private val SAKURA_PALETTES = listOf(
     ParticlePalette(Color(0xFFF2A2C2), Color(0xFFFFE0EC), Color(0xFFCC7097)),
