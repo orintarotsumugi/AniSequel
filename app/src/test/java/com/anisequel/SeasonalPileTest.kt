@@ -151,6 +151,88 @@ class SeasonalPileTest {
     }
 
     @Test
+    fun `a touch hollows the drift under the finger and pushes material to the rims`() {
+        val pile = SeasonalPile(seed = 4)
+        repeat(40) { pile.deposit(xFraction = 0.5f, mass = 1.6f, spread = 2) }
+        val beforeCenter = pile.column(24)
+        val beforeLeftRim = pile.column(14)
+        val beforeRightRim = pile.column(34)
+        val beforeEdge = pile.column(0)
+
+        val peak = pile.scatter(xFraction = 0.5f, radius = 0.16f, strength = 1f)
+
+        assertTrue("touching the drift removed nothing", peak > 0f)
+        assertTrue(
+            "the touched column did not drop, so the drift ignores the finger",
+            pile.column(24) < beforeCenter
+        )
+        assertTrue(
+            "nothing was pushed to the left rim",
+            pile.column(14) > beforeLeftRim
+        )
+        assertTrue(
+            "nothing was pushed to the right rim",
+            pile.column(34) > beforeRightRim
+        )
+        assertEquals(
+            "a touch in the middle must not push the far edge",
+            beforeEdge,
+            pile.column(0),
+            0.0001f
+        )
+    }
+
+    @Test
+    fun `repeated touches clear a drift without going negative or over the ceiling`() {
+        val pile = SeasonalPile(seed = 7)
+        pile.fill()
+        var last = 1f
+        repeat(20) { index ->
+            last = pile.scatter(
+                xFraction = index * 37 % 100 / 100f,
+                radius = 0.25f,
+                strength = 1.4f
+            )
+            for (column in 0 until pile.columns) {
+                assertTrue(
+                    "column $column went negative while being scattered",
+                    pile.column(column) >= 0f
+                )
+                assertTrue(
+                    "column $column passed the ceiling while being scattered",
+                    pile.column(column) <= 0.98f
+                )
+            }
+        }
+        assertTrue("a filled drift reported no material moved", last > 0f)
+
+        // Once the touched spot is down to dust, another touch there must report 0
+        // so the layer does not fire an empty burst every time the same spot is tapped.
+        val dust = SeasonalPile(seed = 4)
+        var peak = 1f
+        repeat(10) { peak = dust.scatter(xFraction = 0.5f, radius = 0.3f, strength = 1f) }
+        assertEquals(
+            "a hole already cleared to dust still reports a scatter",
+            0f,
+            peak,
+            0f
+        )
+    }
+
+    @Test
+    fun `a touch on a filled drift leaves its ceiling intact`() {
+        val pile = SeasonalPile(seed = 11)
+        pile.fill()
+        pile.scatter(xFraction = 0.5f, radius = 0.12f, strength = 1f)
+        for (column in 0 until pile.columns) {
+            assertTrue(
+                "the pushed rim passed the ceiling at column $column",
+                pile.column(column) <= 0.98f
+            )
+        }
+    }
+
+    @Test
     fun `smoothing cannot push the drift past its own ceiling`() {
         val pile = SeasonalPile(seed = 4)
         pile.fill()

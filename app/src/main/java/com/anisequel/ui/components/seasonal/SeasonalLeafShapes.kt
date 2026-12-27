@@ -1,6 +1,7 @@
 package com.anisequel.ui.components.seasonal
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -138,34 +139,47 @@ internal fun DrawScope.drawMaple(
         // cannot drift out of step with the blade, because it is the same path.
         drawPath(path, palette.light.copy(alpha = alpha * 0.18f), style = Stroke(radius * 0.15f))
     }
-    drawLine(
+    // Stem and veins share the scratch path instead of issuing up to eleven separate
+    // drawLine calls per maple per frame. Disconnected moveTo/lineTo subpaths stroke
+    // once, and the width and tone groups stay separate so the drawing is unchanged.
+    path.reset()
+    path.moveTo(base.x, base.y)
+    path.lineTo(center.x, center.y + radius * 1.16f)
+    drawPath(
+        path = path,
         color = palette.deep.copy(alpha = alpha * 0.8f),
-        start = base,
-        end = Offset(center.x, center.y + radius * 1.16f),
-        strokeWidth = (radius * 0.09f).coerceAtLeast(max(0.45f, strokeFloor)),
-        cap = StrokeCap.Round
+        style = Stroke(
+            (radius * 0.09f).coerceAtLeast(max(0.45f, strokeFloor)),
+            cap = StrokeCap.Round
+        )
     )
     val vein = palette.deep.copy(alpha = alpha * 0.40f)
     val veinWidth = (radius * 0.05f).coerceAtLeast(max(0.35f, strokeFloor))
+    path.reset()
     for (lobe in 0 until 5) {
         val angle = start + lobe * step
         val reach = radius * MAPLE_REACH[lobe]
-        drawLine(
-            color = vein,
-            start = base,
-            end = pointAt(center, angle, reach * 0.78f),
-            strokeWidth = veinWidth,
-            cap = StrokeCap.Round
-        )
-        if (!detailed) continue
-        // One secondary vein per lobe, aimed at its own shoulder. Five extra strokes is
-        // the whole cost, and it is what stops a large maple reading as a flat cut-out.
-        drawLine(
+        val end = pointAt(center, angle, reach * 0.78f)
+        path.moveTo(base.x, base.y)
+        path.lineTo(end.x, end.y)
+    }
+    drawPath(path = path, color = vein, style = Stroke(veinWidth, cap = StrokeCap.Round))
+    if (detailed) {
+        // One secondary vein per lobe, aimed at its own shoulder. Batching them keeps
+        // the extra detail at one draw call instead of five.
+        path.reset()
+        for (lobe in 0 until 5) {
+            val angle = start + lobe * step
+            val reach = radius * MAPLE_REACH[lobe]
+            val from = pointAt(center, angle, reach * 0.42f)
+            val to = pointAt(center, angle + MAPLE_SHOULDER, reach * 0.62f)
+            path.moveTo(from.x, from.y)
+            path.lineTo(to.x, to.y)
+        }
+        drawPath(
+            path = path,
             color = vein.copy(alpha = alpha * 0.24f),
-            start = pointAt(center, angle, reach * 0.42f),
-            end = pointAt(center, angle + MAPLE_SHOULDER, reach * 0.62f),
-            strokeWidth = veinWidth * 0.6f,
-            cap = StrokeCap.Round
+            style = Stroke(veinWidth * 0.6f, cap = StrokeCap.Round)
         )
     }
 }
@@ -210,7 +224,7 @@ internal fun DrawScope.drawOak(
         // The margin stroked in the light tone, from the same path as the fill.
         drawPath(path, palette.light.copy(alpha = alpha * 0.13f), style = Stroke(radius * 0.12f))
     }
-    drawOakVeins(center, radius, palette, alpha, spread, lobes, detailed, strokeFloor)
+    drawOakVeins(path, center, radius, palette, alpha, spread, lobes, detailed, strokeFloor)
 }
 
 /**
@@ -266,6 +280,7 @@ private fun buildOakOutline(
  * pairs this replaced could not follow once a variant changed the number of lobes.
  */
 private fun DrawScope.drawOakVeins(
+    path: Path,
     center: Offset,
     radius: Float,
     palette: ParticlePalette,
@@ -295,19 +310,22 @@ private fun DrawScope.drawOakVeins(
     )
     if (!detailed) return
     val pairs = (lobes.toInt() - 1).coerceAtLeast(2)
+    // Every side vein is the same hairline and tone, so all of them belong in one
+    // stroked path rather than 2*(lobes-1) drawLine calls.
+    path.reset()
     for (pair in 0 until pairs) {
         val u = 0.18f + pair * (0.64f / pairs)
         val reach = oakHalfWidth(u, radius, spread, lobes) * 0.86f
         for (side in -1..1 step 2) {
-            drawLine(
-                color = vein.copy(alpha = alpha * 0.26f),
-                start = Offset(center.x, baseY - axis * u),
-                end = Offset(center.x + side * reach, baseY - axis * (u + 0.09f)),
-                strokeWidth = veinWidth * 0.7f,
-                cap = StrokeCap.Round
-            )
+            path.moveTo(center.x, baseY - axis * u)
+            path.lineTo(center.x + side * reach, baseY - axis * (u + 0.09f))
         }
     }
+    drawPath(
+        path = path,
+        color = vein.copy(alpha = alpha * 0.26f),
+        style = Stroke(veinWidth * 0.7f, cap = StrokeCap.Round)
+    )
 }
 
 /** Where the stem joins the blade, and how tall the blade is, as fractions of the radius. */
@@ -385,21 +403,18 @@ internal fun DrawScope.drawGinkgo(
     val vein = palette.deep.copy(alpha = alpha * 0.32f)
     val veinWidth = (radius * 0.038f).coerceAtLeast(max(0.3f, strokeFloor))
     val ribs = if (detailed) 7 else 4
+    // A ginkgo's ribs are radial - they fan straight out of the apex - so a line is
+    // both the cheaper drawing and the truer one. They share one path and one stroke.
+    path.reset()
     for (rib in 0 until ribs) {
         val angle = (rib.toFloat() / (ribs - 1) - 0.5f) * sweep * 0.92f
-        // A ginkgo's ribs are radial - they fan straight out of the apex - so a line is
-        // both the cheaper drawing and the truer one.
-        drawLine(
-            color = vein,
-            start = apex,
-            end = Offset(
-                apex.x + sin(angle) * margin * 0.84f,
-                apex.y - cos(angle) * margin * 0.84f
-            ),
-            strokeWidth = veinWidth,
-            cap = StrokeCap.Round
+        path.moveTo(apex.x, apex.y)
+        path.lineTo(
+            apex.x + sin(angle) * margin * 0.84f,
+            apex.y - cos(angle) * margin * 0.84f
         )
     }
+    drawPath(path = path, color = vein, style = Stroke(veinWidth, cap = StrokeCap.Round))
 }
 
 /**
@@ -468,41 +483,67 @@ internal fun DrawScope.drawDandelion(
     // the hairs are spaced by the radius too, so a floor taken whole would close the air
     // between them and put the blur back.
     val hairWidth = (radius * 0.026f).coerceAtLeast(max(0.25f, strokeFloor * 0.8f))
+    // The crown was one path reset, one stroke and one circle per filament - up to
+    // forty draw calls at full detail. Hairs, barbs and tip beads each become one path
+    // and one stroke or fill, with the geometry unchanged.
+    path.reset()
+    for (index in 0 until rays) {
+        val t = index.toFloat() / (rays - 1) - 0.5f
+        val angle = -PI.toFloat() / 2f + t * spread
+        val reach = radius * (0.96f + 0.10f * cos(t * PI.toFloat()))
+        // Half the hairs bow one way and half the other, so the silhouette has depth
+        // rather than one flat fan of radii.
+        val bow = if (index % 2 == 0) 0.12f else -0.12f
+        path.moveTo(crown.x, crown.y)
+        path.quadraticTo(
+            crown.x + sin(angle + bow) * reach * 0.55f,
+            crown.y - cos(angle + bow) * reach * 0.55f,
+            crown.x + sin(angle) * reach,
+            crown.y - cos(angle) * reach
+        )
+    }
+    drawPath(path = path, color = hair, style = Stroke(hairWidth, cap = StrokeCap.Round))
+
+    if (detailed) {
+        path.reset()
+        for (index in 0 until rays) {
+            val t = index.toFloat() / (rays - 1) - 0.5f
+            val angle = -PI.toFloat() / 2f + t * spread
+            val reach = radius * (0.96f + 0.10f * cos(t * PI.toFloat()))
+            val startX = crown.x + sin(angle) * reach * 0.80f
+            val startY = crown.y - cos(angle) * reach * 0.80f
+            for (side in -1..1 step 2) {
+                val barbAngle = angle + side * 0.42f
+                path.moveTo(startX, startY)
+                path.lineTo(
+                    crown.x + sin(barbAngle) * reach * 0.98f,
+                    crown.y - cos(barbAngle) * reach * 0.98f
+                )
+            }
+        }
+        drawPath(
+            path = path,
+            color = palette.light.copy(alpha = alpha * 0.30f),
+            style = Stroke(hairWidth * 0.8f, cap = StrokeCap.Round)
+        )
+    }
+
+    path.reset()
+    val tipRadius = radius * 0.04f
     for (index in 0 until rays) {
         val t = index.toFloat() / (rays - 1) - 0.5f
         val angle = -PI.toFloat() / 2f + t * spread
         val reach = radius * (0.96f + 0.10f * cos(t * PI.toFloat()))
         val tip = Offset(crown.x + sin(angle) * reach, crown.y - cos(angle) * reach)
-        // Half the hairs bow one way and half the other, so the silhouette has depth
-        // rather than one flat fan of radii.
-        val bow = if (index % 2 == 0) 0.12f else -0.12f
-        path.reset()
-        path.moveTo(crown.x, crown.y)
-        path.quadraticTo(
-            crown.x + sin(angle + bow) * reach * 0.55f,
-            crown.y - cos(angle + bow) * reach * 0.55f,
-            tip.x,
-            tip.y
-        )
-        drawPath(path = path, color = hair, style = Stroke(hairWidth, cap = StrokeCap.Round))
-        drawCircle(palette.light.copy(alpha = alpha * 0.8f), radius * 0.04f, tip)
-        if (!detailed) continue
-        for (side in -1..1 step 2) {
-            val barbAngle = angle + side * 0.42f
-            drawLine(
-                color = palette.light.copy(alpha = alpha * 0.30f),
-                start = Offset(
-                    crown.x + sin(angle) * reach * 0.80f,
-                    crown.y - cos(angle) * reach * 0.80f
-                ),
-                end = Offset(
-                    crown.x + sin(barbAngle) * reach * 0.98f,
-                    crown.y - cos(barbAngle) * reach * 0.98f
-                ),
-                strokeWidth = hairWidth * 0.8f,
-                cap = StrokeCap.Round
+        path.addOval(
+            Rect(
+                tip.x - tipRadius,
+                tip.y - tipRadius,
+                tip.x + tipRadius,
+                tip.y + tipRadius
             )
-        }
+        )
     }
+    drawPath(path = path, color = palette.light.copy(alpha = alpha * 0.8f))
     drawCircle(palette.deep.copy(alpha = alpha * 0.55f), radius * 0.06f, crown)
 }
