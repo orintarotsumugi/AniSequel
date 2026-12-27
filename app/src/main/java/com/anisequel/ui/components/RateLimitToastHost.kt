@@ -3,6 +3,7 @@ package com.anisequel.ui.components
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.WindowManager
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
@@ -11,12 +12,14 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -53,13 +56,21 @@ import kotlinx.coroutines.launch
  * is scoped to the Activity by the host's `viewModel()` call, which is what
  * carries that across the recreation.
  *
- * A newer accepted report extends the deadline when it is longer; a shorter one
- * is ignored by [RateLimitCooldown.mergedDeadline]. The ticker is restarted on
- * every report so it always waits for the boundary of the current deadline.
+ * ## Two taps
+ *
+ * The first tap collapses the card to the compact clock pill; the second hides
+ * it. [collapsed] is kept through the hide so the exit animation slides away the
+ * small pill rather than expanding back to the card it replaced. A newer
+ * accepted report extends the deadline when it is longer; a shorter one is
+ * ignored by [RateLimitCooldown.mergedDeadline]. A report inside an already
+ * running episode does not undo the reader's collapse or dismissal - only a new
+ * episode opens expanded again.
  */
 internal class RateLimitToastViewModel : ViewModel() {
 
     var visible by mutableStateOf(false)
+        private set
+    var collapsed by mutableStateOf(false)
         private set
     var remainingSeconds by mutableIntStateOf(0)
         private set
@@ -72,9 +83,11 @@ internal class RateLimitToastViewModel : ViewModel() {
 
     fun onRateLimitReported(retryAfterSeconds: Int?) {
         val now = SystemClock.elapsedRealtime()
-        val activeDeadline = if (visible && deadlineMillis > now) deadlineMillis else null
+        val activeDeadline = if (deadlineMillis > now) deadlineMillis else null
         if (activeDeadline == null) {
             startedAtMillis = now
+            collapsed = false
+            visible = true
         }
         deadlineMillis = RateLimitCooldown.mergedDeadline(
             activeDeadlineMillis = activeDeadline,
@@ -85,8 +98,17 @@ internal class RateLimitToastViewModel : ViewModel() {
         // With only the loop below, the card's first composed frame read the
         // default `0` seconds and flashed "0:00" until the coroutine ran.
         publish(now)
-        visible = true
         restartTicker()
+    }
+
+    /** First tap shrinks; the second tap on the compact pill hides it. */
+    fun onToastTapped() {
+        if (!visible) return
+        if (!collapsed) {
+            collapsed = true
+        } else {
+            visible = false
+        }
     }
 
     private fun publish(nowMillis: Long) {
@@ -128,10 +150,13 @@ internal class RateLimitToastViewModel : ViewModel() {
  * screen owns, including a silent refresh or paging request on an open
  * `ModalBottomSheet`. A `Dialog` is its own window, so it draws above those
  * sheets; `FLAG_NOT_FOCUSABLE` and `FLAG_NOT_TOUCH_MODAL` plus a transparent
- * background keep it from blocking the rest of the screen or stealing keyboard
- * focus. It stays mounted through the exit animation and cannot be dismissed
- * early, because the whole point is to keep the "do not retry yet" instruction
- * visible for the entire cooldown.
+ * background keep it from stealing keyboard focus.
+ *
+ * In the compact state the dialog window itself shrinks to wrap the pill at the
+ * top end of the screen. That is what makes touches outside the pill reach the
+ * content underneath: a Wrap-Content window with `FLAG_NOT_TOUCH_MODAL` passes
+ * every event outside its bounds straight through, while a match-parent window
+ * can still swallow touches in its transparent area.
  */
 @Composable
 fun RateLimitToastHost(modifier: Modifier = Modifier) {
@@ -154,8 +179,10 @@ fun RateLimitToastHost(modifier: Modifier = Modifier) {
 
     RateLimitToastDialog(
         visibility = visibility,
+        collapsed = viewModel.collapsed,
         remainingSeconds = viewModel.remainingSeconds,
         progress = viewModel.progress,
+        onTap = viewModel::onToastTapped,
         modifier = modifier
     )
 }
@@ -163,8 +190,10 @@ fun RateLimitToastHost(modifier: Modifier = Modifier) {
 @Composable
 private fun RateLimitToastDialog(
     visibility: MutableTransitionState<Boolean>,
+    collapsed: Boolean,
     remainingSeconds: Int,
     progress: Float,
+    onTap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Dialog(
@@ -180,8 +209,16 @@ private fun RateLimitToastDialog(
         SideEffect {
             val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
             val attributes = window.attributes
-            attributes.gravity = Gravity.TOP
-            attributes.width = WindowManager.LayoutParams.MATCH_PARENT
+            attributes.gravity = if (collapsed) {
+                Gravity.TOP or Gravity.END
+            } else {
+                Gravity.TOP
+            }
+            attributes.width = if (collapsed) {
+                WindowManager.LayoutParams.WRAP_CONTENT
+            } else {
+                WindowManager.LayoutParams.MATCH_PARENT
+            }
             attributes.height = WindowManager.LayoutParams.WRAP_CONTENT
             attributes.dimAmount = 0f
             attributes.flags = attributes.flags or
@@ -192,12 +229,21 @@ private fun RateLimitToastDialog(
             window.setBackgroundDrawableResource(android.R.color.transparent)
         }
 
-        Box(
-            modifier = Modifier
+        val boxModifier = if (collapsed) {
+            Modifier
+                .wrapContentWidth(Alignment.End)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        } else {
+            Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            contentAlignment = Alignment.TopCenter
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        }
+
+        Box(
+            modifier = boxModifier,
+            contentAlignment = if (collapsed) Alignment.TopEnd else Alignment.TopCenter
         ) {
             AnimatedVisibility(
                 visibleState = visibility,
@@ -206,7 +252,7 @@ private fun RateLimitToastDialog(
                 ) { height -> -height / 2 } +
                     fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
                     scaleIn(
-                        initialScale = 0.94f,
+                        initialScale = 0.92f,
                         animationSpec = ExpressiveMotion.FastSpatial
                     ),
                 exit = slideOutVertically(
@@ -214,15 +260,41 @@ private fun RateLimitToastDialog(
                 ) { height -> -height / 2 } +
                     fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
                     scaleOut(
-                        targetScale = 0.96f,
+                        targetScale = 0.94f,
                         animationSpec = ExpressiveMotion.FastSpatial
                     )
             ) {
-                RateLimitToastCard(
-                    remainingSeconds = remainingSeconds,
-                    progress = progress,
-                    modifier = modifier
-                )
+                AnimatedContent(
+                    targetState = collapsed,
+                    transitionSpec = {
+                        fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                            scaleIn(
+                                initialScale = 0.9f,
+                                animationSpec = ExpressiveMotion.FastSpatial
+                            ) togetherWith
+                            fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
+                            scaleOut(
+                                targetScale = 0.94f,
+                                animationSpec = ExpressiveMotion.FastSpatial
+                            )
+                    },
+                    label = "rate_limit_stage"
+                ) { isCompact ->
+                    if (isCompact) {
+                        RateLimitCompactPill(
+                            remainingSeconds = remainingSeconds,
+                            onDismiss = onTap,
+                            modifier = modifier
+                        )
+                    } else {
+                        RateLimitToastCard(
+                            remainingSeconds = remainingSeconds,
+                            progress = progress,
+                            onCollapse = onTap,
+                            modifier = modifier
+                        )
+                    }
+                }
             }
         }
     }

@@ -42,6 +42,7 @@ import com.anisequel.ui.screens.recommend.MadeForYouUiState
 import com.anisequel.ui.screens.recommend.toMediaNode
 import com.anisequel.ui.theme.LocalHomeSequelStyle
 import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
+import com.anisequel.ui.theme.LocalShowHomeGreeting
 import com.anisequel.ui.theme.LocalShowContinueRail
 import com.anisequel.ui.theme.LocalShowRecommendationRail
 import com.anisequel.ui.viewmodel.DashboardUiState
@@ -116,6 +117,7 @@ fun NovaHomeScreen(
     val showContinueRail = LocalShowContinueRail.current
     val continueEntries = if (showContinueRail) state.continueWatching else emptyList()
     val showRecommendationRail = LocalShowRecommendationRail.current
+    val showHomeGreeting = LocalShowHomeGreeting.current
     val sectionOrder = LocalNovaHomeSectionOrder.current
     val viewer = state.viewer
 
@@ -390,11 +392,13 @@ fun NovaHomeScreen(
                 }
             }
 
-            item(key = "greeting", contentType = "header") {
-                NovaGreeting(
-                    viewerName = viewer.name,
-                    modifier = Modifier.widthIn(max = maxWidth)
-                )
+            if (showHomeGreeting) {
+                item(key = "greeting", contentType = "header") {
+                    NovaGreeting(
+                        viewerName = viewer.name,
+                        modifier = Modifier.widthIn(max = maxWidth)
+                    )
+                }
             }
 
             item(key = "shortcuts", contentType = "shortcuts") {

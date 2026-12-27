@@ -39,7 +39,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -81,6 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.WavyIndeterminateProgressBar
 import kotlin.math.min
 
 /**
@@ -307,7 +307,7 @@ internal fun PosterExportSheet(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        WavyIndeterminateProgressBar(modifier = Modifier.fillMaxWidth())
                         Text(
                             text = "Rendering your poster…",
                             style = MaterialTheme.typography.bodySmall

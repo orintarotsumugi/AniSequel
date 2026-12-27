@@ -1,11 +1,9 @@
 package com.anisequel.ui.components
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -82,7 +80,7 @@ fun rememberShimmerPhase(
             // the old ease-in-out decelerated into the two edges, which read as
             // the highlight stopping in the middle of the skeleton and starting
             // again.
-            animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+            animation = ExpressiveMotion.linearLoop(durationMillis),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmer_animation"

@@ -2,12 +2,10 @@ package com.anisequel.ui.components.detail.info
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -237,7 +235,7 @@ private fun rememberNovaRingLoops(enabled: Boolean): NovaRingLoops? {
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = WAVE_MILLIS, easing = LinearEasing),
+            animation = ExpressiveMotion.linearLoop(WAVE_MILLIS),
             repeatMode = RepeatMode.Restart
         ),
         label = "nova_wavy_ring_wave_phase"
@@ -246,7 +244,7 @@ private fun rememberNovaRingLoops(enabled: Boolean): NovaRingLoops? {
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = SPIN_MILLIS, easing = LinearEasing),
+            animation = ExpressiveMotion.linearLoop(SPIN_MILLIS),
             repeatMode = RepeatMode.Restart
         ),
         label = "nova_wavy_ring_spin_phase"

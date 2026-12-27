@@ -1,5 +1,9 @@
 package com.anisequel.ui.components.expressive
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -13,6 +17,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInWindow
@@ -31,7 +37,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.anisequel.data.repository.MotionStyle
+import com.anisequel.domain.motion.WaveGeometry
 import com.anisequel.ui.components.rememberIsResumed
+import kotlin.math.max
 
 private const val EXPRESSIVE_TAG = "expressive_"
 
@@ -217,3 +225,194 @@ fun WavyProgressBar(
         trackColor = trackColor
     )
 }
+
+/**
+ * The indeterminate counterpart to [WavyProgressBar], for work with no known
+ * fraction yet: an update download starting, the storage scanner reading its
+ * folders, a poster export being prepared.
+ *
+ * Every one of those used to be a plain `LinearProgressIndicator`. M3
+ * Expressive replaces that bar with the wavy indicator, and this wrapper gives
+ * the indeterminate wave the same gate [ExpressiveLoadingIndicator] has: it
+ * runs only while resumed, on screen, and not under `MotionStyle.INSTANT`.
+ * Without the gate the wave is another indefinite animation that keeps asking
+ * the frame clock for work from a scrolled-away card or a backgrounded app.
+ *
+ * The still branch draws the track plus one short segment instead of freezing
+ * the wave mid-crest - a frozen wave reads as a rendering bug, while a track
+ * with a segment still says "busy" without claiming to move.
+ */
+@Composable
+fun WavyIndeterminateProgressBar(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest
+) {
+    val (visible, visibility) = rememberLoadingVisibility()
+    val gated = modifier
+        .then(visibility)
+        .heightIn(min = 12.dp)
+        .testTag("${EXPRESSIVE_TAG}wavy_indeterminate")
+    if (rememberIsResumed() && visible && ExpressiveMotion.speed != MotionStyle.INSTANT) {
+        AnimatedWavyLine(
+            modifier = gated,
+            color = color,
+            trackColor = trackColor
+        )
+    } else {
+        StaticWavyLine(
+            modifier = gated,
+            color = color,
+            trackColor = trackColor
+        )
+    }
+}
+
+/**
+ * The moving wavy line: a travelling crest and a short accent stretch riding
+ * the same curve.
+ *
+ * The previous wrapper sat on `LinearWavyProgressIndicator`'s indeterminate
+ * defaults, which on a 10dp track rendered as a barely-visible wobble. This
+ * uses the app's own [WaveGeometry] - the same sine as the detail page's wave -
+ * with one full wavelength per loop so the loop seam is invisible, a longer
+ * accent stretch with round caps so it reads as a moving wave rather than a
+ * blinking dash, and one gate shared with the other loaders.
+ */
+@Composable
+private fun AnimatedWavyLine(
+    modifier: Modifier,
+    color: Color,
+    trackColor: Color
+) {
+    val transition = rememberInfiniteTransition(label = "wavy_indeterminate_line")
+    val cycle: State<Float> = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = ExpressiveMotion.linearLoop(WAVY_LINE_CYCLE_MILLIS),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wavy_indeterminate_phase"
+    )
+    val trackPath = remember { Path() }
+    val accentPath = remember { Path() }
+    Canvas(modifier = modifier) {
+        drawWavyIndeterminateLine(
+            trackPath = trackPath,
+            accentPath = accentPath,
+            cycle = cycle.value,
+            color = color,
+            trackColor = trackColor
+        )
+    }
+}
+
+@Composable
+private fun StaticWavyLine(
+    modifier: Modifier,
+    color: Color,
+    trackColor: Color
+) {
+    val trackPath = remember { Path() }
+    val accentPath = remember { Path() }
+    Canvas(modifier = modifier) {
+        drawWavyIndeterminateLine(
+            trackPath = trackPath,
+            accentPath = accentPath,
+            cycle = null,
+            color = color,
+            trackColor = trackColor
+        )
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWavyIndeterminateLine(
+    trackPath: Path,
+    accentPath: Path,
+    cycle: Float?,
+    color: Color,
+    trackColor: Color
+) {
+    if (size.width <= 0f || size.height <= 0f) return
+    val strokeWidth = (size.height * 0.3f).coerceIn(2.dp.toPx(), 4.dp.toPx())
+    val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+    val wavelength = size.width / WAVY_LINE_WAVES_ACROSS
+    val amplitude = ((size.height - strokeWidth) / 2f).coerceAtLeast(0f) * 0.96f
+    val midY = size.height / 2f
+    val phase = WaveGeometry.phase(cycle ?: 0f)
+
+    buildWavyLinePath(
+        path = trackPath,
+        startX = 0f,
+        endX = size.width,
+        width = size.width,
+        wavelength = wavelength,
+        amplitude = amplitude,
+        phase = phase,
+        midY = midY
+    )
+    drawPath(path = trackPath, color = trackColor, style = stroke)
+
+    val segmentWidth = (size.width * WAVY_LINE_SEGMENT_FRACTION).coerceAtLeast(strokeWidth * 2f)
+    val startX: Float
+    val endX: Float
+    if (cycle == null) {
+        startX = strokeWidth / 2f
+        endX = (startX + segmentWidth).coerceAtMost(size.width)
+    } else {
+        startX = -segmentWidth + cycle * (size.width + segmentWidth)
+        endX = startX + segmentWidth
+    }
+    val visibleStart = max(0f, startX)
+    val visibleEnd = minOf(size.width, endX)
+    if (visibleEnd > visibleStart) {
+        buildWavyLinePath(
+            path = accentPath,
+            startX = visibleStart,
+            endX = visibleEnd,
+            width = size.width,
+            wavelength = wavelength,
+            amplitude = amplitude,
+            phase = phase,
+            midY = midY
+        )
+        drawPath(path = accentPath, color = color, style = stroke)
+    }
+}
+
+private fun buildWavyLinePath(
+    path: Path,
+    startX: Float,
+    endX: Float,
+    width: Float,
+    wavelength: Float,
+    amplitude: Float,
+    phase: Float,
+    midY: Float
+) {
+    path.rewind()
+    val span = endX - startX
+    if (span <= 0f) return
+    val steps = max(WAVY_LINE_MIN_SAMPLES, (span / (width / WAVY_LINE_SAMPLES)).toInt())
+    var step = 0
+    while (step <= steps) {
+        val x = startX + span * step / steps
+        val y = midY + WaveGeometry.offset(x, wavelength, amplitude, phase)
+        if (step == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        step++
+    }
+}
+
+/** One full wave period per loop, so phase 1 and phase 0 are the same curve. */
+private const val WAVY_LINE_CYCLE_MILLIS = 1500
+
+/** Two and a half wavelengths across a line: a wiggle at any width. */
+private const val WAVY_LINE_WAVES_ACROSS = 2.5f
+
+/** How much of the line the travelling accent stretch covers. */
+private const val WAVY_LINE_SEGMENT_FRACTION = 0.34f
+
+private const val WAVY_LINE_SAMPLES = 96
+
+private const val WAVY_LINE_MIN_SAMPLES = 16
