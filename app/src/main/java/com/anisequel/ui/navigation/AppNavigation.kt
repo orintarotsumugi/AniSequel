@@ -90,6 +90,7 @@ import com.anisequel.ui.theme.LocalMainBarLift
 import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
 import com.anisequel.ui.theme.LocalShowHomeGreeting
 import com.anisequel.ui.theme.LocalOpenUserProfile
+import com.anisequel.ui.theme.LocalContinueRailStyle
 import com.anisequel.ui.theme.LocalShowContinueRail
 import com.anisequel.ui.theme.LocalWatchOrderEnabled
 import com.anisequel.ui.theme.LocalSetWatchOrderEnabled
@@ -1034,6 +1035,7 @@ fun AppNavigation(
             },
             LocalLibraryViewMode provides interfaceSettings.libraryView,
             LocalShowContinueRail provides interfaceSettings.showContinueRail,
+            LocalContinueRailStyle provides interfaceSettings.continueRailStyle,
             LocalWatchOrderEnabled provides interfaceSettings.watchOrderEnabled,
             LocalSetWatchOrderEnabled provides remember(interfacePreferences, appScope) {
                 { enabled: Boolean ->

@@ -247,12 +247,12 @@ internal object SettingsSearch {
             searchResult(
                 id = "continue_watching",
                 page = SettingsPage.UI,
-                interfaceSection = InterfaceSection.SEQUELS,
+                interfaceSection = InterfaceSection.LAYOUT,
                 title = "Continue Watching rail",
-                subtitle = "Show in-progress anime above the sequel feed",
-                eyebrow = "Interface · Home sequels",
+                subtitle = "Show the rail on Home and pick its card style",
+                eyebrow = "Interface · Bar and rail",
                 icon = AppVectorIcons.Play,
-                keywords = "continue watching home rail progress",
+                keywords = "continue watching home rail progress style poster inside wave cinema",
                 priority = 25
             )
         )

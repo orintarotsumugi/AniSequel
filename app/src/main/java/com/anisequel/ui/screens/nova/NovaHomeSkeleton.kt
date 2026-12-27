@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.anisequel.domain.ui.ContinueRailStyle
 import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.ui.components.ShimmerBox
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -37,6 +38,7 @@ import com.anisequel.ui.components.nova.NovaSurface
 import com.anisequel.ui.components.rememberShimmerPhase
 import com.anisequel.ui.navigation.mainBarClearance
 import com.anisequel.ui.screens.recommend.MadeForYouPlaceholders
+import com.anisequel.ui.theme.LocalContinueRailStyle
 import com.anisequel.ui.theme.LocalHomeSequelStyle
 import com.anisequel.ui.theme.LocalMadeForYouStyle
 import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
@@ -73,6 +75,7 @@ fun NovaHomeSkeleton(
     val showHomeGreeting = LocalShowHomeGreeting.current
     val sequelStyle = LocalHomeSequelStyle.current
     val madeForYouStyle = LocalMadeForYouStyle.current
+    val continueStyle = LocalContinueRailStyle.current
 
     LazyColumn(
         modifier = modifier
@@ -97,7 +100,11 @@ fun NovaHomeSkeleton(
                 NovaHomeSection.CONTINUE_WATCHING -> {
                     if (showContinueRail) {
                         item(key = "skeleton_continue") {
-                            HomeContinueSkeleton(phase = phase, maxWidth = maxWidth)
+                            HomeContinueSkeleton(
+                                phase = phase,
+                                maxWidth = maxWidth,
+                                style = continueStyle
+                            )
                         }
                     }
                 }
@@ -287,7 +294,11 @@ private fun HomeShortcutsSkeleton(phase: State<Float>, maxWidth: Dp) {
 }
 
 @Composable
-private fun HomeContinueSkeleton(phase: State<Float>, maxWidth: Dp) {
+private fun HomeContinueSkeleton(
+    phase: State<Float>,
+    maxWidth: Dp,
+    style: ContinueRailStyle
+) {
     Column(
         modifier = Modifier
             .widthIn(max = maxWidth)
@@ -302,15 +313,25 @@ private fun HomeContinueSkeleton(phase: State<Float>, maxWidth: Dp) {
             userScrollEnabled = false
         ) {
             items(count = 3, key = { "skeleton_continue_card_$it" }) {
-                ContinueCardSkeleton(phase)
+                ContinueCardSkeleton(phase = phase, style = style)
             }
         }
     }
 }
 
 @Composable
-private fun ContinueCardSkeleton(phase: State<Float>) {
-    // Mirrors the poster-forward Continue card: rounded cover with the episode
+private fun ContinueCardSkeleton(phase: State<Float>, style: ContinueRailStyle) {
+    when (style) {
+        ContinueRailStyle.POSTER -> PosterContinueCardSkeleton(phase)
+        ContinueRailStyle.INSIDE -> InsideContinueCardSkeleton(phase)
+        ContinueRailStyle.WAVE -> WaveContinueCardSkeleton(phase)
+        ContinueRailStyle.CINEMA -> CinemaContinueCardSkeleton(phase)
+    }
+}
+
+@Composable
+private fun PosterContinueCardSkeleton(phase: State<Float>) {
+    // Mirrors the shipped poster-forward card: rounded cover with the episode
     // capsule, two title lines, the thin progress track and the count row.
     Column(modifier = Modifier.width(132.dp)) {
         Box(
@@ -347,6 +368,110 @@ private fun ContinueCardSkeleton(phase: State<Float>) {
             SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
             Spacer(Modifier.width(4.dp))
             SkeletonBar(phase, Modifier.width(30.dp), 10.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+        }
+    }
+}
+
+@Composable
+private fun InsideContinueCardSkeleton(phase: State<Float>) {
+    // All text lives on the cover, so the placeholder does too.
+    Box(
+        modifier = Modifier
+            .width(132.dp)
+            .aspectRatio(0.70f)
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
+    ) {
+        ShimmerBox(
+            modifier = Modifier.fillMaxSize(),
+            shape = RectangleShape,
+            phase = phase
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(10.dp)
+        ) {
+            SkeletonBar(phase, Modifier.fillMaxWidth(0.34f), 8.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+            Spacer(Modifier.height(5.dp))
+            SkeletonBar(phase, Modifier.fillMaxWidth(0.86f), 13.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+            Spacer(Modifier.height(5.dp))
+            SkeletonBar(phase, Modifier.fillMaxWidth(0.62f), 13.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+            Spacer(Modifier.height(8.dp))
+            SkeletonBar(phase, Modifier.fillMaxWidth(0.46f), 9.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+            Spacer(Modifier.height(7.dp))
+            SkeletonBar(phase, Modifier.fillMaxWidth(), 4.dp, ExpressiveShapes.full)
+        }
+    }
+}
+
+@Composable
+private fun WaveContinueCardSkeleton(phase: State<Float>) {
+    Column(modifier = Modifier.width(236.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
+        ) {
+            ShimmerBox(
+                modifier = Modifier.fillMaxSize(),
+                shape = RectangleShape,
+                phase = phase
+            )
+            ShimmerBox(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .size(width = 52.dp, height = 20.dp),
+                shape = ExpressiveShapes.pill,
+                phase = phase
+            )
+        }
+        Spacer(Modifier.height(7.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.88f), 14.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+        Spacer(Modifier.height(6.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(0.66f), 14.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SkeletonBar(phase, Modifier.weight(1f), 10.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+            Spacer(Modifier.width(4.dp))
+            SkeletonBar(phase, Modifier.width(34.dp), 10.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+        }
+        Spacer(Modifier.height(7.dp))
+        SkeletonBar(phase, Modifier.fillMaxWidth(), 12.dp, ExpressiveShapes.pill)
+    }
+}
+
+@Composable
+private fun CinemaContinueCardSkeleton(phase: State<Float>) {
+    Box(
+        modifier = Modifier
+            .width(248.dp)
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
+    ) {
+        ShimmerBox(
+            modifier = Modifier.fillMaxSize(),
+            shape = RectangleShape,
+            phase = phase
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+        ) {
+            SkeletonBar(phase, Modifier.fillMaxWidth(0.28f), 8.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+            Spacer(Modifier.height(4.dp))
+            SkeletonBar(phase, Modifier.fillMaxWidth(0.76f), 13.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+            Spacer(Modifier.height(4.dp))
+            SkeletonBar(phase, Modifier.fillMaxWidth(0.52f), 13.dp, RoundedCornerShape(ExpressiveShapes.ExtraSmallCorner))
+            Spacer(Modifier.height(8.dp))
+            SkeletonBar(phase, Modifier.fillMaxWidth(), 10.dp, ExpressiveShapes.pill)
         }
     }
 }
