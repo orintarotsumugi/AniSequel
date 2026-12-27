@@ -3,6 +3,7 @@ package com.anisequel
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -37,23 +38,25 @@ class ExpressiveShapesTest {
 
     @Test
     fun `the tab pill is a capsule and not a stretched polygon`() {
+        val pill: Shape = ExpressiveShapes.pill
         assertTrue(
             "ExpressiveShapes.pill must be a RoundedCornerShape. A RoundedPolygon " +
                 "drawn via toShape() is stretched from a square perimeter to the " +
                 "layout bounds, so a 'pill' on a wide, short tab renders as an " +
                 "ellipse. See ExpressiveShapes.pill.",
-            ExpressiveShapes.pill is RoundedCornerShape
+            pill is RoundedCornerShape
         )
     }
 
     @Test
     fun `the segmented pill is a capsule and not a stretched polygon`() {
+        val pillSoft: Shape = ExpressiveShapes.pillSoft
         assertTrue(
             "ExpressiveShapes.pillSoft must be a RoundedCornerShape. This token " +
                 "used to point at Cookie7Sided, a seven-sided cookie that is not a " +
                 "pill at all, and stretching it is what drew the blob on the " +
                 "selected theme option.",
-            ExpressiveShapes.pillSoft is RoundedCornerShape
+            pillSoft is RoundedCornerShape
         )
     }
 
@@ -246,7 +249,8 @@ class ExpressiveShapesTest {
             layoutDirection = LayoutDirection.Ltr,
             density = Density(1f)
         )
-        assertTrue(ExpressiveShapes.full is RoundedCornerShape)
+        val full: Shape = ExpressiveShapes.full
+        assertTrue("full must be a RoundedCornerShape", full is RoundedCornerShape)
         assertEquals(
             "full must be a capsule at 40dp tall",
             20f,
