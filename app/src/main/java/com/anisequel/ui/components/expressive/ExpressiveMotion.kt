@@ -1,6 +1,7 @@
 package com.anisequel.ui.components.expressive
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.DurationBasedAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
@@ -569,7 +570,7 @@ object ExpressiveMotion {
      * the easing here means those loops share one definition instead of each
      * spelling out its own `tween(..., easing = LinearEasing)`.
      */
-    fun linearLoop(durationMillis: Int): FiniteAnimationSpec<Float> = tween(
+    fun linearLoop(durationMillis: Int): DurationBasedAnimationSpec<Float> = tween(
         durationMillis = durationMillis,
         easing = LinearEasing
     )

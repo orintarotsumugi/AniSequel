@@ -320,7 +320,7 @@ value type the token is for; pick by the type the API requires, not by a cast.
 | `RefreshMorphSpatial` | `FiniteAnimationSpec<Float>` | Pull-to-refresh shape-morph spring (damping 0.6, stiffness 200, visibility threshold 0.1) |
 | `holdFill(durationMillis)` | `FiniteAnimationSpec<Float>` | Hold-to-plan / gesture fill progress, linear and duration-keyed |
 | `waveTurn(durationMillis)` | `FiniteAnimationSpec<Float>` | Wavy track/slider travelling phase, linear and duration-keyed |
-| `linearLoop(durationMillis)` | `FiniteAnimationSpec<Float>` | Constant-speed periodic sweep (shimmer, drift, wavy rings/progress, refresh clocks) |
+| `linearLoop(durationMillis)` | `DurationBasedAnimationSpec<Float>` | Constant-speed periodic sweep (shimmer, drift, wavy rings/progress, refresh clocks) |
 
 ### 6.3 Usage rules and examples
 
