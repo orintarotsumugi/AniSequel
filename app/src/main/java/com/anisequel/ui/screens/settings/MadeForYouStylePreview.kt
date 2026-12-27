@@ -66,7 +66,9 @@ internal fun MadeForYouStylePreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (style == MadeForYouStyle.ROWS) 104.dp else 148.dp)
-                .clip(RoundedCornerShape(ExpressiveShapes.LargeCorner))
+                // One step below the enclosing SectionCard's extraLarge corners,
+                // per the M3 guidance to vary radii when surfaces are nested.
+                .clip(ExpressiveShapes.largeIncreased)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(12.dp)
                 .testTag("made_for_you_style_preview")

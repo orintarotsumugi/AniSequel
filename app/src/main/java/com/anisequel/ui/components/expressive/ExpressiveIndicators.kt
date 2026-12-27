@@ -217,3 +217,60 @@ fun WavyProgressBar(
         trackColor = trackColor
     )
 }
+
+/**
+ * The indeterminate counterpart to [WavyProgressBar], for work with no known
+ * fraction yet: an update download starting, the storage scanner reading its
+ * folders, a poster export being prepared.
+ *
+ * Every one of those used to be a plain `LinearProgressIndicator`. M3
+ * Expressive replaces that bar with the wavy indicator, and this wrapper gives
+ * the indeterminate wave the same gate [ExpressiveLoadingIndicator] has: it
+ * runs only while resumed, on screen, and not under `MotionStyle.INSTANT`.
+ * Without the gate the wave is another indefinite animation that keeps asking
+ * the frame clock for work from a scrolled-away card or a backgrounded app.
+ *
+ * The still branch draws the track plus one short segment instead of freezing
+ * the wave mid-crest - a frozen wave reads as a rendering bug, while a track
+ * with a segment still says "busy" without claiming to move.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun WavyIndeterminateProgressBar(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest
+) {
+    val (visible, visibility) = rememberLoadingVisibility()
+    val gated = modifier
+        .then(visibility)
+        .heightIn(min = 10.dp)
+        .testTag("${EXPRESSIVE_TAG}wavy_indeterminate")
+    if (rememberIsResumed() && visible && ExpressiveMotion.speed != MotionStyle.INSTANT) {
+        LinearWavyProgressIndicator(
+            modifier = gated,
+            color = color,
+            trackColor = trackColor
+        )
+    } else {
+        Canvas(modifier = gated) {
+            val stroke = (size.height * 0.4f).coerceIn(2.dp.toPx(), 6.dp.toPx())
+            val y = size.height / 2f
+            drawLine(
+                color = trackColor,
+                start = Offset(stroke / 2f, y),
+                end = Offset(size.width - stroke / 2f, y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+            val segmentWidth = (size.width * 0.24f).coerceAtLeast(stroke * 2f)
+            drawLine(
+                color = color,
+                start = Offset(stroke / 2f, y),
+                end = Offset((stroke / 2f + segmentWidth).coerceAtMost(size.width - stroke / 2f), y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}

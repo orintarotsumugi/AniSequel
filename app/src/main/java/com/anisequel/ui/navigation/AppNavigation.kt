@@ -88,6 +88,7 @@ import com.anisequel.ui.theme.LocalProgressBarStyle
 import com.anisequel.ui.theme.LocalSetProgressBarStyle
 import com.anisequel.ui.theme.LocalMainBarLift
 import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
+import com.anisequel.ui.theme.LocalShowHomeGreeting
 import com.anisequel.ui.theme.LocalOpenUserProfile
 import com.anisequel.ui.theme.LocalShowContinueRail
 import com.anisequel.ui.theme.LocalWatchOrderEnabled
@@ -1039,6 +1040,7 @@ fun AppNavigation(
                     appScope.launch { interfacePreferences.setWatchOrderEnabled(enabled) }
                 }
             },
+            LocalShowHomeGreeting provides interfaceSettings.showHomeGreeting,
             LocalShowRecommendationRail provides interfaceSettings.showRecommendationRail,
             LocalMadeForYouStyle provides interfaceSettings.madeForYouStyle,
             LocalNovaHomeSectionOrder provides interfaceSettings.novaHomeSectionOrder,

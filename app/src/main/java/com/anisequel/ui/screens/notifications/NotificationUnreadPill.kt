@@ -8,7 +8,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,8 +18,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.anisequel.ui.components.expressive.rememberStateColor
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.rememberShapeMorphProgress
+import com.anisequel.ui.components.expressive.rememberStateColor
 
 /**
  * The unread count in the inbox header.
@@ -53,8 +54,22 @@ internal fun UnreadPill(unreadCount: Int) {
         animationSpec = ExpressiveMotion.FastEffects,
         label = "unread_pill_label"
     )
+    // The badge used to be a plain CircleShape at every count, so the switch
+    // between "All read" and a count snapped its outline while the colours
+    // cross-faded. Morphing the small rounded rectangle into a full capsule on
+    // unread gives the state change the same Material Expressive shape motion
+    // the segmented controls use.
+    val shapeProgress = rememberShapeMorphProgress(
+        active = unreadCount > 0,
+        label = "unread_pill_shape"
+    )
+    val pillShape = ExpressiveShapes.morph(
+        from = ExpressiveShapes.extraSmall,
+        to = ExpressiveShapes.full,
+        progress = shapeProgress.value
+    )
     Surface(
-        shape = CircleShape,
+        shape = pillShape,
         color = pillColor,
         modifier = Modifier
             .clearAndSetSemantics { contentDescription = description }

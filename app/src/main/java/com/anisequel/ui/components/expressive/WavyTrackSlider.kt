@@ -2,9 +2,7 @@ package com.anisequel.ui.components.expressive
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -207,12 +205,11 @@ private fun WavePhaseLoop(engaged: Boolean, motionAllowed: Boolean, phase: Anima
             if (remaining > 0f) {
                 phase.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(
+                    animationSpec = ExpressiveMotion.waveTurn(
                         // The tail of a turn keeps the wave's speed: the shorter
                         // the distance left, the shorter the animation.
                         durationMillis = (remaining * CYCLE_MILLIS).roundToInt()
-                            .coerceAtLeast(1),
-                        easing = LinearEasing
+                            .coerceAtLeast(1)
                     )
                 )
             }

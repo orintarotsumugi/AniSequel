@@ -120,9 +120,14 @@ class RefreshM3MotionTest {
     @Test
     fun `the renderer runs Material's spring and step loop`() {
         val renderer = File(main, "ui/components/refresh/RefreshAnimationRenderer.kt").readText()
-        assertTrue(renderer.contains("dampingRatio = 0.6f"))
-        assertTrue(renderer.contains("stiffness = 200f"))
-        assertTrue(renderer.contains("visibilityThreshold = 0.1f"))
+        val motion = File(main, "ui/components/expressive/ExpressiveMotion.kt").readText()
+        // The literals live in the named ExpressiveMotion.RefreshMorphSpatial
+        // token now; the renderer must reference that token rather than
+        // spelling the spring out again.
+        assertTrue(renderer.contains("ExpressiveMotion.RefreshMorphSpatial"))
+        assertTrue(motion.contains("dampingRatio = 0.6f"))
+        assertTrue(motion.contains("stiffness = 200f"))
+        assertTrue(motion.contains("visibilityThreshold = 0.1f"))
         assertTrue(renderer.contains("REFRESH_MORPH_INTERVAL_MILLIS"))
         assertTrue(renderer.contains("REFRESH_GLOBAL_ROTATION_MILLIS"))
     }

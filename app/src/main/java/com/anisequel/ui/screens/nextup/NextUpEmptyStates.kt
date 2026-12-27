@@ -40,6 +40,7 @@ import com.anisequel.domain.discovery.FilterSuggestion
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.theme.asExpressiveEmphasis
 
 /**
  * Shared loading face for Home, collections, the deck and the picker.
@@ -186,8 +187,7 @@ fun NextUpNoMatches(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "No titles match",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold
+                    style = MaterialTheme.typography.titleLarge.asExpressiveEmphasis()
                 )
                 Text(
                     text = if (poolSize == 1) {

@@ -39,12 +39,14 @@ import com.anisequel.ui.components.expressive.expressiveShape
  * wide row or a full-width card - see [ExpressiveShapes].
  */
 @Composable
-internal fun wrapUpIconShape(slot: Int): Shape = when (((slot % 5) + 5) % 5) {
+internal fun wrapUpIconShape(slot: Int): Shape = when (((slot % 7) + 7) % 7) {
     0 -> expressiveShape(ExpressiveShapes.cookie)
     1 -> expressiveShape(ExpressiveShapes.burst)
     2 -> expressiveShape(ExpressiveShapes.diamond)
     3 -> expressiveShape(ExpressiveShapes.flower)
-    else -> expressiveShape(ExpressiveShapes.gem)
+    4 -> expressiveShape(ExpressiveShapes.gem)
+    5 -> expressiveShape(ExpressiveShapes.softBurst)
+    else -> expressiveShape(ExpressiveShapes.clover)
 }
 
 /** The Wrap-Up section card shell: expressive icon tile, title and trailing pill. */

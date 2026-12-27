@@ -1,13 +1,11 @@
 package com.anisequel.ui.components
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.StartOffsetType
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
@@ -242,7 +240,7 @@ fun PannableBackdrop(
             // the half-period fast-forward the old code used: the picture starts
             // centred, where it already was, and drifts out from there.
             animationSpec = infiniteRepeatable(
-                animation = tween(DRIFT_PERIOD_MILLIS, easing = LinearEasing),
+                animation = ExpressiveMotion.linearLoop(DRIFT_PERIOD_MILLIS),
                 repeatMode = RepeatMode.Reverse,
                 initialStartOffset = StartOffset(
                     driftStartOffsetMillis(heldDriftPhase.floatValue),

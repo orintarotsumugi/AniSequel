@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -202,6 +205,7 @@ private fun UpdateStateActions(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AvailableActions(
     state: UpdateUiState.Available,
@@ -210,44 +214,65 @@ private fun AvailableActions(
     onOpenReleasePage: (String) -> Unit
 ) {
     Spacer(modifier = Modifier.height(12.dp))
-    Row(modifier = Modifier.fillMaxWidth()) {
-        // Absent on a required update for the same reason the prompt has no
-        // *Later*: reset() here would silently un-block a build the publisher
-        // said must move, and this row is the one place that reset is reachable
-        // without the dialog.
-        if (!state.required) {
-            SettingsButton(
-                text = "Not now",
-                onClick = onDismiss,
-                // Equal halves. These two were laid out at their labels' natural
-                // widths, so "Not now" came out visibly narrower than "Download"
-                // and the pair looked like a ragged edge rather than a decision.
-                modifier = Modifier.weight(1f),
-                variant = SettingsButtonVariant.Outlined,
-                testTag = "dismiss_update_button"
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-        }
+    val releaseUrl = state.manifest.releaseUrl?.takeIf { it.isNotBlank() }
 
+    // Absent on a required update for the same reason the prompt has no
+    // *Later*: reset() here would silently un-block a build the publisher
+    // said must move, and this row is the one place that reset is reachable
+    // without the dialog.
+    if (!state.required) {
+        SettingsButton(
+            text = "Not now",
+            onClick = onDismiss,
+            variant = SettingsButtonVariant.Outlined,
+            fillWidth = true,
+            testTag = "dismiss_update_button"
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    if (releaseUrl != null) {
+        // A split button is the M3 Expressive action for one primary job with a
+        // secondary detail beside it: downloading the update and reading what is
+        // in that release. The pair used to be two unrelated buttons - a filled
+        // Download and a text link below it - so the link read as an afterthought
+        // and the two shapes did not belong to the same control.
+        SplitButtonLayout(
+            leadingButton = {
+                SplitButtonDefaults.LeadingButton(
+                    onClick = onDownload,
+                    modifier = Modifier.testTag("download_update_button")
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Download")
+                }
+            },
+            trailingButton = {
+                SplitButtonDefaults.TrailingButton(
+                    onClick = { onOpenReleasePage(releaseUrl) },
+                    modifier = Modifier.testTag("release_notes_button")
+                ) {
+                    Icon(
+                        imageVector = AppVectorIcons.OpenInNew,
+                        contentDescription = "What's changed in v${state.manifest.version}"
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+    } else {
         SettingsButton(
             text = "Download",
             onClick = onDownload,
             icon = AppVectorIcons.Download,
-            modifier = Modifier.weight(1f),
             variant = SettingsButtonVariant.Filled,
-            testTag = "download_update_button"
-        )
-    }
-
-    state.manifest.releaseUrl?.takeIf { it.isNotBlank() }?.let { releaseUrl ->
-        Spacer(modifier = Modifier.height(4.dp))
-        SettingsButton(
-            text = "What's changed in v${state.manifest.version}",
-            onClick = { onOpenReleasePage(releaseUrl) },
-            icon = AppVectorIcons.OpenInNew,
-            variant = SettingsButtonVariant.Text,
             fillWidth = true,
-            testTag = "release_notes_button"
+            testTag = "download_update_button"
         )
     }
 }

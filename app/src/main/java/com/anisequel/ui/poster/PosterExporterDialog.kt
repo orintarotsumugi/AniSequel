@@ -44,7 +44,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -104,6 +103,7 @@ import com.anisequel.ui.theme.CoverColors
 import kotlinx.coroutines.launch
 import kotlin.math.min
 import com.anisequel.ui.components.expressive.ExpressiveShapes
+import com.anisequel.ui.components.expressive.WavyIndeterminateProgressBar
 
 /**
  * The poster studio, opened over the Nova page that already has the data.
@@ -761,7 +761,7 @@ private fun PosterLoadLine(active: Boolean) {
             enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects),
             exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects)
         ) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            WavyIndeterminateProgressBar(modifier = Modifier.fillMaxWidth())
         }
     }
 }
