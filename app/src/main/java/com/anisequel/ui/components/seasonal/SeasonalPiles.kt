@@ -395,40 +395,91 @@ private fun DrawScope.drawRestingGlyphs(
     // separate from the drift, so snow keeps the sunlit surface pass only.
     val buried = if (highDetail && style.buriedPass) 1 else 0
     for (pass in 0..buried) {
-        val buriedPass = pass == 1
-        // The buried pass is half as dense as the surface one. It exists to give the
-        // heap a body, not a second carpet of shapes; at the old shared stride it drew
-        // 36 full glyph paths per frame on the busiest sky.
-        val stride = if (buriedPass) step * 2 else step
-        val start = if (buriedPass) step / 2 else 0
-        for (index in start until frame.columns step stride) {
-            val level = frame.surfaceAt(pile, index)
-            if (level < 0.08f) continue
-            val jitter = sin(index * 1.13f + pass * 4.2f) * (frame.width / frame.columns) * 0.35f
-            val sink = if (buriedPass) {
-                glyphRadius * (0.55f + level * 0.4f)
-            } else {
-                glyphRadius * 0.18f
-            }
-            val radius = glyphRadius * (0.72f + level * 0.55f) * if (buriedPass) 0.82f else 1f
-            val variant =
-                (index * 31 + effect.ordinal * 7 + pass * 13) % effect.variantCount
-            drawSeasonalParticle(
-                effect = effect,
-                center = Offset(
-                    frame.xAt(index) + jitter,
-                    frame.heightY(level) + sink - radius * 0.18f
-                ),
-                radius = radius,
-                rotationDegrees = sin(index * 2.31f + pass) * 48f + frame.shear * 22f,
-                alpha = frame.alpha * (if (buriedPass) 0.32f else 0.58f) + level * 0.28f,
-                variant = variant,
-                path = glyphPath,
-                highDetail = highDetail,
-                palette = paletteAt(palettes, variant)
-            )
-        }
+        drawRestingPass(
+            pass = pass,
+            effect = effect,
+            palettes = palettes,
+            pile = pile,
+            frame = frame,
+            glyphPath = glyphPath,
+            glyphRadius = glyphRadius,
+            step = step,
+            highDetail = highDetail
+        )
     }
+}
+
+/** One density pass of the shapes resting on the drift's crest. */
+private fun DrawScope.drawRestingPass(
+    pass: Int,
+    effect: SeasonalEffect,
+    palettes: List<ParticlePalette>,
+    pile: SeasonalPile,
+    frame: PileFrame,
+    glyphPath: Path,
+    glyphRadius: Float,
+    step: Int,
+    highDetail: Boolean
+) {
+    val buriedPass = pass == 1
+    // The buried pass is half as dense as the surface one. It exists to give the
+    // heap a body, not a second carpet of shapes; at the old shared stride it drew
+    // 36 full glyph paths per frame on the busiest sky.
+    val stride = if (buriedPass) step * 2 else step
+    val start = if (buriedPass) step / 2 else 0
+    for (index in start until frame.columns step stride) {
+        val level = frame.surfaceAt(pile, index)
+        if (level < 0.08f) continue
+        drawRestingGlyph(
+            index = index,
+            pass = pass,
+            buriedPass = buriedPass,
+            effect = effect,
+            palettes = palettes,
+            frame = frame,
+            glyphPath = glyphPath,
+            glyphRadius = glyphRadius,
+            level = level,
+            highDetail = highDetail
+        )
+    }
+}
+
+/** One resting glyph's offset, sink, size, rotation and palette pick. */
+private fun DrawScope.drawRestingGlyph(
+    index: Int,
+    pass: Int,
+    buriedPass: Boolean,
+    effect: SeasonalEffect,
+    palettes: List<ParticlePalette>,
+    frame: PileFrame,
+    glyphPath: Path,
+    glyphRadius: Float,
+    level: Float,
+    highDetail: Boolean
+) {
+    val jitter = sin(index * 1.13f + pass * 4.2f) * (frame.width / frame.columns) * 0.35f
+    val sink = if (buriedPass) {
+        glyphRadius * (0.55f + level * 0.4f)
+    } else {
+        glyphRadius * 0.18f
+    }
+    val radius = glyphRadius * (0.72f + level * 0.55f) * if (buriedPass) 0.82f else 1f
+    val variant = (index * 31 + effect.ordinal * 7 + pass * 13) % effect.variantCount
+    drawSeasonalParticle(
+        effect = effect,
+        center = Offset(
+            frame.xAt(index) + jitter,
+            frame.heightY(level) + sink - radius * 0.18f
+        ),
+        radius = radius,
+        rotationDegrees = sin(index * 2.31f + pass) * 48f + frame.shear * 22f,
+        alpha = frame.alpha * (if (buriedPass) 0.32f else 0.58f) + level * 0.28f,
+        variant = variant,
+        path = glyphPath,
+        highDetail = highDetail,
+        palette = paletteAt(palettes, variant)
+    )
 }
 
 /** How long the kicked-up pieces from a touched drift take to settle. */

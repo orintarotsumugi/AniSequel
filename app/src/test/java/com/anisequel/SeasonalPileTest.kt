@@ -189,7 +189,7 @@ class SeasonalPileTest {
         var last = 1f
         repeat(20) { index ->
             last = pile.scatter(
-                xFraction = (index * 37 % 100) / 100f,
+                xFraction = index * 37 % 100 / 100f,
                 radius = 0.25f,
                 strength = 1.4f
             )
