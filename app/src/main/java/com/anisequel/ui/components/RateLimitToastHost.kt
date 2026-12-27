@@ -267,16 +267,16 @@ private fun RateLimitToastDialog(
                 AnimatedContent(
                     targetState = collapsed,
                     transitionSpec = {
-                        (fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
+                        fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
                             scaleIn(
                                 initialScale = 0.9f,
                                 animationSpec = ExpressiveMotion.FastSpatial
-                            )) togetherWith
-                            (fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
-                                scaleOut(
-                                    targetScale = 0.94f,
-                                    animationSpec = ExpressiveMotion.FastSpatial
-                                ))
+                            ) togetherWith
+                            fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
+                            scaleOut(
+                                targetScale = 0.94f,
+                                animationSpec = ExpressiveMotion.FastSpatial
+                            )
                     },
                     label = "rate_limit_stage"
                 ) { isCompact ->
