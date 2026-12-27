@@ -3,7 +3,6 @@ package com.anisequel
 import com.anisequel.data.repository.RefreshInterval
 import com.anisequel.ui.viewmodel.ListFreshnessWatch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest

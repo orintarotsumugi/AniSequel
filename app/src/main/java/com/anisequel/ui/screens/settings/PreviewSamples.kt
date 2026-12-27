@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
 import com.anisequel.data.model.MediaCoverImage
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MediaNode

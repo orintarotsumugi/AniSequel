@@ -11,7 +11,6 @@ import com.anisequel.domain.tier.TierExportRowPreset
 import com.anisequel.domain.tier.TierExportTheme
 import com.anisequel.domain.tier.TierListLayout
 import com.anisequel.domain.tier.TierListSvg
-import com.anisequel.domain.tier.TierRowBox
 import com.anisequel.domain.tier.applyTierExportRowPreset
 import com.anisequel.domain.tier.palette
 import com.anisequel.domain.tier.tierLabelInk

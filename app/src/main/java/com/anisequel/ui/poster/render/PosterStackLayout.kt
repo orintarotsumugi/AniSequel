@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import com.anisequel.domain.poster.PosterElement
 import com.anisequel.domain.poster.PosterTheme
 
 /** The shortest artwork band STACK will draw before the words keep the room. */
