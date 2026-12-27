@@ -19,10 +19,10 @@ import com.anisequel.ui.components.AppVectorIcons
  * only job was a button to the Display size page. Two names for one intention, and
  * the app's own navigation admitting the ambiguity.
  *
- * They are one page now: a specimen of what the reader is looking at, then one row
- * for the text and one for the scale. Both halves keep their own samples - the text
- * size slider its paragraph, the density section its card-and-gap explanation - so
- * nothing was flattened into a number without a picture.
+ * They are one page now: a specimen of what the reader is looking at, then a row
+ * for the text, the scale and display/full-screen mode. Each section keeps its own
+ * samples - the text size slider its paragraph, the density section its card-and-gap
+ * explanation - so nothing was flattened into a number without a picture.
  *
  * ## Why a shelf rather than one long scroll
  *
@@ -49,16 +49,23 @@ internal enum class TypeSection(
         subtitle = "Automatic, or a density you choose",
         icon = AppVectorIcons.Tune,
         testTag = "type_row_scale"
+    ),
+    DISPLAY(
+        title = "Display",
+        subtitle = "Full-screen mode and the system bars",
+        icon = AppVectorIcons.FullscreenExpand,
+        testTag = "type_row_display"
     )
 }
 
 /**
- * Type & display: the two halves of "make it bigger", behind one row.
+ * Type & display: the halves of "make it bigger", plus the display controls,
+ * behind one row.
  *
- * The two bodies are existing pages with their own scroll columns, called from
- * here rather than re-implemented: a second copy of the font picker or the density
- * slider is a second place for the two to disagree about what is stored, and the
- * samples on both are the reason those pages exist at all.
+ * The bodies wrap existing sections with their own scroll columns, called from
+ * here rather than re-implemented: a second copy of the font picker, the density
+ * slider or the full-screen switch is a second place for them to disagree about
+ * what is stored, and the samples are the reason those sections exist at all.
  */
 @Composable
 internal fun TypeDisplayTab(
@@ -101,7 +108,21 @@ internal fun TypeDisplayTab(
                 TypeSection.SCALE -> DisplaySizeSectionBody(
                     interfacePreferences = interfacePreferences
                 )
+                TypeSection.DISPLAY -> DisplaySectionBody(
+                    themePreferences = themePreferences
+                )
             }
         }
     )
+}
+
+/** The full-screen card, scrolled like the other Type & display sections. */
+@Composable
+private fun DisplaySectionBody(
+    themePreferences: ThemePreferences,
+    modifier: Modifier = Modifier
+) {
+    SettingsScrollColumn(modifier) {
+        DisplaySection(themePreferences = themePreferences)
+    }
 }

@@ -27,9 +27,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.AppLockPreferences
 import com.anisequel.data.repository.DevicePreferences
 import com.anisequel.data.repository.SeasonalPreferences
-import com.anisequel.data.repository.ThemeMode
-import com.anisequel.data.repository.ThemePreferences
-import com.anisequel.data.repository.ThemeSettings
 import com.anisequel.data.storage.AppStorageManager
 import com.anisequel.domain.seasonal.SeasonalQuality
 import com.anisequel.domain.seasonal.SeasonalSettings
@@ -66,7 +63,6 @@ import kotlinx.coroutines.launch
 fun DeviceManagerTab(
     seasonalPreferences: SeasonalPreferences,
     devicePreferences: DevicePreferences,
-    themePreferences: ThemePreferences,
     appLockPreferences: AppLockPreferences,
     modifier: Modifier = Modifier
 ) {
@@ -86,12 +82,6 @@ fun DeviceManagerTab(
     // not read yet.
     val seasonalSettings by seasonalPreferences.settings.collectAsStateWithLifecycle(
         initialValue = SeasonalSettings()
-    )
-    val themeSettings by themePreferences.settings.collectAsStateWithLifecycle(
-        initialValue = ThemeSettings(
-            themeMode = ThemeMode.DEFAULT,
-            useDynamicColor = true
-        )
     )
     val ceiling by devicePreferences.ceiling.collectAsStateWithLifecycle()
 
@@ -171,12 +161,9 @@ fun DeviceManagerTab(
 
             BackupRestoreCard()
 
-            DisplaySection(
-                themePreferences = themePreferences,
-                settings = themeSettings,
-                scope = scope
-            )
-
+            // Full-screen mode moved to Type & display, beside the density
+            // controls: "how much screen the app is given" is a display choice,
+            // not a performance or storage one.
             AppLockCard(appLockPreferences)
 
             // The hold/swipe/confirm gestures moved to the Interface page, which is

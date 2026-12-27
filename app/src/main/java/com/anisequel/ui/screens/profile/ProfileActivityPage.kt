@@ -1,37 +1,30 @@
 package com.anisequel.ui.screens.profile
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.CommentMediaSettings
 import com.anisequel.data.repository.MediaPreferences
@@ -41,7 +34,8 @@ import com.anisequel.domain.usecase.ActivityCalendar
 import com.anisequel.domain.usecase.ActivityWrapUp
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
-import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.components.expressive.ExpressivePolygonSegmentedBar
+import com.anisequel.ui.components.expressive.SegmentedOption
 import com.anisequel.ui.viewmodel.UserActivityViewModel
 import com.anisequel.ui.viewmodel.UserMessagesViewModel
 
@@ -188,6 +182,17 @@ fun ProfileActivityPage(
         !showViewerSegments -> SEGMENT_ACTIVITY
         segment == SEGMENT_GLOBAL && !showGlobalSegment -> SEGMENT_ACTIVITY
         else -> segment
+    }
+
+    // Turning the site-wide stream off must not leave a hidden segment saved as
+    // the reader's choice. `shownSegment` falls back to Activity for the current
+    // frame, but without clearing `segment` a later re-enable of the setting
+    // would jump this page back to Global even though the reader saw Activity
+    // while the feed was hidden.
+    LaunchedEffect(showGlobalSegment) {
+        if (!showGlobalSegment && segment == SEGMENT_GLOBAL) {
+            segment = SEGMENT_ACTIVITY
+        }
     }
 
     // The two feeds have the same identity except for whose rows they are and
@@ -394,26 +399,20 @@ internal const val SEGMENT_MESSAGES = 2
 internal const val SEGMENT_GLOBAL = 3
 
 /**
- * The chip row that switches between the tab's views.
+ * The full-width segment capsule that switches between the tab's views.
+ *
+ * Uses the shared [ExpressivePolygonSegmentedBar] so it matches the profile's
+ * own tab capsule above: equal-width choices share the content column's width
+ * instead of scrolling off the edge, and selection gets the same radio semantics,
+ * haptic tick, colour cross-fade and press spring as the rest of the app.
  *
  * Labels, not icons: the segment's job is to name a list, and "Messages" is the
- * word a reader would think of. The mailbox and the group glyph are still carried
- * by the feed headings below, where they have room to be read as decoration
- * rather than as the only label on a control.
+ * word a reader would think of. Four icon-plus-label cells would be too narrow
+ * on a phone once Global is on; the mailbox and the group glyph stay on the feed
+ * headings below where they have room to be read as decoration.
  *
- * ## Why the row scrolls instead of dividing the width
- *
- * The chips used to carry `Modifier.weight(1f)` each, which looked right as a
- * segmented control and stopped being right the moment there were four of them:
- * on a 411dp phone each got about 88dp, minus 28dp of chip padding, leaving
- * roughly 60dp for a label. "Messages" is wider than that at the default text
- * size, and the shared chip's `Text` has no line limit, so turning Global on
- * wrapped the longest labels onto a second line - the capsules grew to different
- * heights and the row read as broken text rather than as a control. A weight
- * cannot both fill the width and guarantee room for the text, so the chips are
- * sized by their labels and the row scrolls when their sum is wider than the
- * screen, which is the pattern AniList's own profile uses. Three chips fit with
- * room to spare and sit at the row's start.
+ * Global is optional and always last, so its index stays [SEGMENT_GLOBAL] and
+ * the feed transition's forward/backward direction matches the visual order.
  */
 @Composable
 private fun ActivitySegments(
@@ -422,69 +421,40 @@ private fun ActivitySegments(
     showGlobalSegment: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        SegmentChip(
-            label = "Activity",
-            selected = selected == SEGMENT_ACTIVITY,
-            onClick = { onSelect(SEGMENT_ACTIVITY) },
-            testTag = "profile_segment_activity"
-        )
-        SegmentChip(
-            label = "Friends",
-            selected = selected == SEGMENT_FRIENDS,
-            onClick = { onSelect(SEGMENT_FRIENDS) },
-            testTag = "profile_segment_friends"
-        )
-        SegmentChip(
-            label = "Messages",
-            selected = selected == SEGMENT_MESSAGES,
-            onClick = { onSelect(SEGMENT_MESSAGES) },
-            testTag = "profile_segment_messages"
-        )
-        // Global comes last, and after Messages on purpose. It used to sit
-        // between Friends and Messages, which on a 411dp phone pushed Messages -
-        // the segment every reader has - past the right edge of a row that scrolls
-        // without saying so. Turning the opt-in stream on then made the inbox look
-        // like it had vanished, which is the report this order fixes. Ascending
-        // indices still match the visual order, so the feed transition's
-        // forward/backward direction stays truthful.
-        AnimatedVisibility(
-            visible = showGlobalSegment,
-            enter = fadeIn(animationSpec = ExpressiveMotion.FastEffects) +
-                expandHorizontally(animationSpec = ExpressiveMotion.FastSpatialSize),
-            exit = fadeOut(animationSpec = ExpressiveMotion.FastEffects) +
-                shrinkHorizontally(animationSpec = ExpressiveMotion.FastSpatialSize)
-        ) {
-            SegmentChip(
-                label = "Global",
-                selected = selected == SEGMENT_GLOBAL,
-                onClick = { onSelect(SEGMENT_GLOBAL) },
-                testTag = "profile_segment_global"
-            )
+    val segments = remember(showGlobalSegment) {
+        buildList {
+            add(SEGMENT_ACTIVITY)
+            add(SEGMENT_FRIENDS)
+            add(SEGMENT_MESSAGES)
+            if (showGlobalSegment) add(SEGMENT_GLOBAL)
         }
     }
-}
-
-@Composable
-private fun SegmentChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    ExpressiveStateChip(
-        label = label,
-        selected = selected,
-        onClick = onClick,
-        // The tab switch above this is a 44dp-tall capsule. A row of chips half
-        // its height underneath would be the smallest targets on the page, and
-        // they are the only way into the tab's other views.
-        minTouchTargetHeight = 44.dp,
-        modifier = modifier.testTag(testTag)
+    val options = remember(segments) {
+        segments.map { segment ->
+            when (segment) {
+                SEGMENT_ACTIVITY -> SegmentedOption(
+                    label = "Activity",
+                    testTag = "profile_segment_activity"
+                )
+                SEGMENT_FRIENDS -> SegmentedOption(
+                    label = "Friends",
+                    testTag = "profile_segment_friends"
+                )
+                SEGMENT_MESSAGES -> SegmentedOption(
+                    label = "Messages",
+                    testTag = "profile_segment_messages"
+                )
+                else -> SegmentedOption(
+                    label = "Global",
+                    testTag = "profile_segment_global"
+                )
+            }
+        }
+    }
+    ExpressivePolygonSegmentedBar(
+        options = options,
+        selectedIndex = segments.indexOf(selected).coerceAtLeast(0),
+        onSelect = { index -> segments.getOrNull(index)?.let(onSelect) },
+        modifier = modifier
     )
 }

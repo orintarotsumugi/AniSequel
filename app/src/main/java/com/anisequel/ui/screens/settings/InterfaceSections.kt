@@ -15,7 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.model.MediaListEntryItem
@@ -41,7 +39,6 @@ import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.LibraryViewMode
 import com.anisequel.domain.ui.NavBarLift
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.navigation.MainTab
 import kotlinx.coroutines.launch
@@ -198,7 +195,7 @@ internal fun InterfaceSequelSection(
                     .testTag("home_sequel_style_row")
             ) {
                 HomeSequelStyle.entries.forEach { option ->
-                    ExpressiveStateChip(
+                    SettingsChoiceChip(
                         label = option.displayName,
                         selected = option == interfaceSettings.homeSequelStyle,
                         onClick = {
@@ -208,10 +205,8 @@ internal fun InterfaceSequelSection(
                                 }
                             }
                         },
-                        minTouchTargetHeight = 48.dp,
-                        role = Role.RadioButton,
-                        onClickLabel = "Draw Home sequels as ${option.displayName}",
-                        modifier = Modifier.testTag("home_sequel_style_${option.storageValue}")
+                        testTag = "home_sequel_style_${option.storageValue}",
+                        onClickLabel = "Draw Home sequels as ${option.displayName}"
                     )
                 }
             }
@@ -265,7 +260,7 @@ internal fun InterfaceLibrarySection(
                     .testTag("library_view_row")
             ) {
                 LibraryViewMode.entries.forEach { option ->
-                    ExpressiveStateChip(
+                    SettingsChoiceChip(
                         label = option.displayName,
                         selected = option == interfaceSettings.libraryView,
                         onClick = {
@@ -273,10 +268,8 @@ internal fun InterfaceLibrarySection(
                                 scope.launch { interfacePreferences.setLibraryView(option) }
                             }
                         },
-                        minTouchTargetHeight = 48.dp,
-                        role = Role.RadioButton,
-                        onClickLabel = "Draw the library as ${option.displayName}",
-                        modifier = Modifier.testTag("library_view_${option.storageValue}")
+                        testTag = "library_view_${option.storageValue}",
+                        onClickLabel = "Draw the library as ${option.displayName}"
                     )
                 }
             }
@@ -585,7 +578,9 @@ internal fun CardPosterSection(
             title = { Text(prompt.title) },
             text = { Text(prompt.body) },
             confirmButton = {
-                TextButton(
+                SettingsButton(
+                    text = "Clear saved art",
+                    variant = SettingsButtonVariant.Text,
                     onClick = {
                         // The clear deletes Coil's disk cache; doing it on the click
                         // frame froze the dialog while the files went. The dialog
@@ -596,17 +591,15 @@ internal fun CardPosterSection(
                             }
                         }
                         pendingPosterSwitch = null
-                    },
-                    shapes = settingsButtonShapes()
-                ) { Text("Clear saved art") }
+                    }
+                )
             },
             dismissButton = {
-                TextButton(
-                    onClick = { pendingPosterSwitch = null },
-                    shapes = settingsButtonShapes()
-                ) {
-                    Text("Keep saved art")
-                }
+                SettingsButton(
+                    text = "Keep saved art",
+                    variant = SettingsButtonVariant.Text,
+                    onClick = { pendingPosterSwitch = null }
+                )
             }
         )
     }
@@ -665,18 +658,12 @@ private fun CardShapePart(
                 .testTag("card_style_row")
         ) {
             MediaCardStyle.entries.forEach { option ->
-                ExpressiveStateChip(
+                SettingsChoiceChip(
                     label = option.displayName,
                     selected = option == style,
                     onClick = { onStyle(option) },
-                    // This picker is the primary control of its sub-page, not a
-                    // filter beside a grid: a 30dp chip is a fingertip target found
-                    // by aiming, and the ten options are the whole decision.
-                    minTouchTargetHeight = 48.dp,
-                    // One style is active at a time, so this is a radio choice.
-                    role = Role.RadioButton,
-                    onClickLabel = "Use the ${option.displayName} card style",
-                    modifier = Modifier.testTag("card_style_${option.storageValue}")
+                    testTag = "card_style_${option.storageValue}",
+                    onClickLabel = "Use the ${option.displayName} card style"
                 )
             }
         }
@@ -692,14 +679,12 @@ private fun CardShapePart(
                 .testTag("card_size_row")
         ) {
             CardSize.entries.forEach { option ->
-                ExpressiveStateChip(
+                SettingsChoiceChip(
                     label = option.displayName,
                     selected = option == design.size,
                     onClick = { if (option != design.size) onSize(option) },
-                    minTouchTargetHeight = 48.dp,
-                    role = Role.RadioButton,
-                    onClickLabel = "Draw covers at ${option.displayName} proportions",
-                    modifier = Modifier.testTag("card_size_${option.storageValue}")
+                    testTag = "card_size_${option.storageValue}",
+                    onClickLabel = "Draw covers at ${option.displayName} proportions"
                 )
             }
         }

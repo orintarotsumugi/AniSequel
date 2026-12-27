@@ -16,7 +16,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,7 +24,6 @@ import com.anisequel.data.repository.ThemePreferences
 import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.domain.ui.DpiMode
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.theme.rememberDeviceDensityDpi
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -98,7 +96,7 @@ internal fun DisplaySizeSectionBody(
                     .testTag("dpi_mode_row")
             ) {
                 DpiMode.entries.forEach { mode ->
-                    ExpressiveStateChip(
+                    SettingsChoiceChip(
                         label = mode.displayName,
                         selected = mode == settings.dpiMode,
                         onClick = {
@@ -106,12 +104,8 @@ internal fun DisplaySizeSectionBody(
                                 scope.launch { interfacePreferences.setDpiMode(mode) }
                             }
                         },
-                        role = Role.RadioButton,
-                        minTouchTargetHeight = 48.dp,
-                        onClickLabel = "Use ${mode.displayName} display density",
-                        modifier = Modifier.testTag(
-                            "dpi_mode_${mode.storageValue}"
-                        )
+                        testTag = "dpi_mode_${mode.storageValue}",
+                        onClickLabel = "Use ${mode.displayName} display density"
                     )
                 }
             }

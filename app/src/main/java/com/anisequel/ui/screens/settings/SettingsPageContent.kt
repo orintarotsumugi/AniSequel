@@ -140,7 +140,6 @@ internal fun SettingsPageContent(
         SettingsPage.DEVICE -> DeviceManagerTab(
             seasonalPreferences = seasonalPreferences,
             devicePreferences = devicePreferences,
-            themePreferences = themePreferences,
             appLockPreferences = appLockPreferences
         )
         SettingsPage.NOTIFICATIONS -> NotificationSettingsPage(

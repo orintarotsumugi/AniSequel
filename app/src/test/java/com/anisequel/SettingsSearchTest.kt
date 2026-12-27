@@ -103,7 +103,8 @@ class SettingsSearchTest {
             SettingsSearch.search("fullscreen").any { it.title == "Full-screen mode" }
         )
         val display = SettingsSearch.search("fullscreen").first { it.title == "Full-screen mode" }
-        assertEquals(SettingsPage.DEVICE, display.page)
+        assertEquals(SettingsPage.TYPE_AND_DISPLAY, display.page)
+        assertEquals(TypeSection.DISPLAY.name, display.sectionName)
         assertEquals(null, display.interfaceSection)
         assertTrue(
             "applock should find App lock through the compact pass",

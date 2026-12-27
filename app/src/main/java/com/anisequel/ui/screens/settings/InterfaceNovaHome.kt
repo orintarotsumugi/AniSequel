@@ -42,7 +42,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,7 +54,6 @@ import com.anisequel.domain.ui.MadeForYouStyle
 import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveShapes
-import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.expressive.expressiveShape
 import com.anisequel.ui.components.expressive.rememberShapeMorphProgress
 import kotlinx.coroutines.launch
@@ -306,7 +304,7 @@ internal fun InterfaceNovaHomeSection(
                     .testTag("made_for_you_style_row")
             ) {
                 MadeForYouStyle.entries.forEach { option ->
-                    ExpressiveStateChip(
+                    SettingsChoiceChip(
                         label = option.displayName,
                         selected = option == settings.madeForYouStyle,
                         onClick = {
@@ -314,10 +312,8 @@ internal fun InterfaceNovaHomeSection(
                                 scope.launch { interfacePreferences.setMadeForYouStyle(option) }
                             }
                         },
-                        minTouchTargetHeight = 48.dp,
-                        role = Role.RadioButton,
-                        onClickLabel = "Draw the Made for You rail as ${option.displayName}",
-                        modifier = Modifier.testTag("made_for_you_style_${option.storageValue}")
+                        testTag = "made_for_you_style_${option.storageValue}",
+                        onClickLabel = "Draw the Made for You rail as ${option.displayName}"
                     )
                 }
             }

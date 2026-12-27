@@ -238,7 +238,6 @@ class SettingsV2Test {
             "Device management",
             "App files & cache",
             "Backup & restore",
-            "Display",
             "App lock",
             "Inbox",
             "Categories",
@@ -251,6 +250,7 @@ class SettingsV2Test {
             "Comments and attachments",
             "Updates",
             "What's new",
+            "App icon",
             "Your logo",
             "How it works"
         ).forEach { title ->

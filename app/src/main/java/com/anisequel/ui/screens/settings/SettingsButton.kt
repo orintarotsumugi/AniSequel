@@ -23,11 +23,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.bouncyPress
 import com.anisequel.ui.theme.AniSequelTheme
@@ -106,6 +108,18 @@ fun SettingsButton(
     icon: ImageVector? = null,
     variant: SettingsButtonVariant = SettingsButtonVariant.Filled,
     enabled: Boolean = true,
+    /**
+     * Shows the shared wavy loading indicator in the icon slot while the action
+     * is in flight. The caller owns both [enabled] and the label swap so a
+     * saving button can say "Saving…" and stay inert until the write lands.
+     */
+    loading: Boolean = false,
+    /**
+     * Overrides the enabled content colour for the one case the theme roles do
+     * not cover: a destructive action that is still a Text link. Disabled still
+     * falls back to the shared disabled content tone so it reads as inert.
+     */
+    contentColor: Color? = null,
     /** Stretches to the card's width. Right for a lone action, wrong for a pair. */
     fillWidth: Boolean = false,
     /**
@@ -148,7 +162,10 @@ fun SettingsButton(
         .then(testTag?.let { Modifier.testTag(it) } ?: Modifier)
 
     val label: @Composable RowScope.() -> Unit = {
-        if (icon != null) {
+        if (loading) {
+            ExpressiveLoadingIndicator(modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+        } else if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
@@ -188,6 +205,7 @@ fun SettingsButton(
             modifier = baseModifier,
             shapes = shapes,
             colors = ButtonDefaults.buttonColors(
+                contentColor = contentColor ?: MaterialTheme.colorScheme.onPrimary,
                 disabledContainerColor = disabledContainer,
                 disabledContentColor = disabledContent
             ),
@@ -203,7 +221,7 @@ fun SettingsButton(
             shapes = shapes,
             colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                contentColor = contentColor ?: MaterialTheme.colorScheme.onPrimaryContainer,
                 disabledContainerColor = disabledContainer,
                 disabledContentColor = disabledContent
             ),
@@ -225,6 +243,7 @@ fun SettingsButton(
             // object carries no border colours, so the stroke is named here.
             border = BorderStroke(1.dp, AniSequelTheme.emphasis.boundary),
             colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = contentColor ?: MaterialTheme.colorScheme.primary,
                 disabledContentColor = disabledContent
             ),
             contentPadding = contentPadding,
@@ -238,7 +257,7 @@ fun SettingsButton(
             modifier = baseModifier,
             shapes = shapes,
             colors = ButtonDefaults.textButtonColors(
-                contentColor = MaterialTheme.colorScheme.primary,
+                contentColor = contentColor ?: MaterialTheme.colorScheme.primary,
                 // The other three variants name their disabled colours; this one
                 // did not, so a disabled text button fell back to M3's 38% alpha
                 // while its neighbours used `onSurfaceVariant` - the same control

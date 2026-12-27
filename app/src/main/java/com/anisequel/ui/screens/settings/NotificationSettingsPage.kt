@@ -10,24 +10,22 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -40,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -51,13 +48,13 @@ import com.anisequel.data.notifications.NotificationAlertStore
 import com.anisequel.data.notifications.NotificationAlerts
 import com.anisequel.data.notifications.NotificationAlertsScheduler
 import com.anisequel.data.notifications.SystemNotifications
+import com.anisequel.data.repository.CustomLogoStore
 import com.anisequel.data.repository.NotificationPreferencesStore
 import com.anisequel.data.repository.NotificationReadStore
 import com.anisequel.domain.notifications.NotificationAlertPreferences
 import com.anisequel.domain.notifications.NotificationDeliveryState
 import com.anisequel.domain.notifications.NotificationPreferences
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.screens.profile.formatRelativeSeconds
 import com.anisequel.ui.screens.profile.rememberNowEpochSecond
 import java.time.Instant
@@ -176,15 +173,14 @@ internal fun NotificationSettingsPage(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(
+                SettingsButton(
+                    text = "Reset read history",
+                    variant = SettingsButtonVariant.Text,
                     onClick = { confirmReset = true },
                     enabled = viewer != null,
-                    shapes = settingsButtonShapes(),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.testTag("notification_reset_read")
-                ) {
-                    Text("Reset read history")
-                }
+                    contentColor = MaterialTheme.colorScheme.error,
+                    testTag = "notification_reset_read"
+                )
                 if (didReset) {
                     Text(
                         text = "Read history reset. The next inbox load seeds a fresh baseline.",
@@ -344,16 +340,21 @@ internal fun NotificationSettingsPage(
                 }
             },
             onTest = {
-                val sent = SystemNotifications.postTest(context)
-                Toast.makeText(
-                    context,
-                    if (sent) {
-                        "Test notification sent. This is a diagnostic, not a new event."
-                    } else {
-                        "Android is still blocking AniSequel notifications."
-                    },
-                    Toast.LENGTH_LONG
-                ).show()
+                scope.launch {
+                    // The notification's large icon follows the logo the reader
+                    // chose, instead of a second hard-coded copy of the key art.
+                    val largeIcon = CustomLogoStore.currentLogoBitmap(context)
+                    val sent = SystemNotifications.postTest(context, largeIcon)
+                    Toast.makeText(
+                        context,
+                        if (sent) {
+                            "Test notification sent. This is a diagnostic, not a new event."
+                        } else {
+                            "Android is still blocking AniSequel notifications."
+                        },
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         )
 
@@ -391,7 +392,9 @@ internal fun NotificationSettingsPage(
                 )
             },
             confirmButton = {
-                TextButton(
+                SettingsButton(
+                    text = "Reset",
+                    variant = SettingsButtonVariant.Text,
                     onClick = {
                         confirmReset = false
                         scope.launch {
@@ -399,19 +402,15 @@ internal fun NotificationSettingsPage(
                             didReset = true
                         }
                     },
-                    shapes = settingsButtonShapes(),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Reset")
-                }
+                    contentColor = MaterialTheme.colorScheme.error
+                )
             },
             dismissButton = {
-                TextButton(
-                    onClick = { confirmReset = false },
-                    shapes = settingsButtonShapes()
-                ) {
-                    Text("Cancel")
-                }
+                SettingsButton(
+                    text = "Cancel",
+                    variant = SettingsButtonVariant.Text,
+                    onClick = { confirmReset = false }
+                )
             }
         )
     }
@@ -544,6 +543,7 @@ private class AlertEnablerState(
     val allow: () -> Unit
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BackgroundAlertsCard(
     enabled: Boolean,
@@ -601,19 +601,22 @@ private fun BackgroundAlertsCard(
         // reader can choose them before turning the master switch on, and the
         // choice is what the first check uses. Hiding or disabling them while the
         // switch was off made the page look broken to anyone configuring it first.
-        Row(
+        // FlowRow rather than a horizontal scroll: every interval is visible at
+        // once, the same way the motion and style pickers wrap, and no choice
+        // hides past the right edge looking disabled.
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .testTag("notification_interval_row"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             NotificationAlertPreferences.INTERVAL_CHOICES.forEach { minutes ->
-                ExpressiveStateChip(
+                SettingsChoiceChip(
                     label = intervalLabel(minutes),
                     selected = intervalMinutes == minutes,
                     onClick = { onInterval(minutes) },
-                    minTouchTargetHeight = 44.dp,
-                    role = Role.RadioButton,
+                    testTag = "notification_interval_${minutes}",
                     onClickLabel = "Check every ${intervalLabel(minutes)}"
                 )
             }

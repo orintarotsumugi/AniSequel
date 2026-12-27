@@ -22,8 +22,7 @@ internal object SettingsV2Catalog {
             pages = listOf(
                 SettingsPage.APPEARANCE,
                 SettingsPage.UI,
-                SettingsPage.TYPE_AND_DISPLAY,
-                SettingsPage.APP_LOGO
+                SettingsPage.TYPE_AND_DISPLAY
             )
         ),
         SettingsV2Group(
@@ -39,6 +38,7 @@ internal object SettingsV2Catalog {
             label = "Device & app",
             pages = listOf(
                 SettingsPage.DEVICE,
+                SettingsPage.APP_LOGO,
                 SettingsPage.UPDATES,
                 SettingsPage.ABOUT
             )
@@ -65,7 +65,6 @@ internal object SettingsV2Catalog {
             "Device management",
             "App files & cache",
             "Backup & restore",
-            "Display",
             "App lock"
         )
         SettingsPage.NOTIFICATIONS -> listOf(
@@ -86,6 +85,7 @@ internal object SettingsV2Catalog {
             "What's new"
         )
         SettingsPage.APP_LOGO -> listOf(
+            "App icon",
             "Your logo",
             "How it works"
         )

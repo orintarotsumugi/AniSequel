@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,7 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.AppLogo
 
 /**
  * Expressive hero header for AniSequel onboarding and login.
@@ -57,11 +56,11 @@ fun LoginHero(modifier: Modifier = Modifier) {
                     .background(MaterialTheme.colorScheme.surface),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = AppVectorIcons.SequelJump,
-                    contentDescription = "AniSequel Logo",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(44.dp)
+                // The one app logo the reader picked in Settings, rather than a
+                // second hand-drawn mark that only the sign-in screen used.
+                AppLogo(
+                    modifier = Modifier.size(76.dp),
+                    contentDescription = "AniSequel Logo"
                 )
             }
         }

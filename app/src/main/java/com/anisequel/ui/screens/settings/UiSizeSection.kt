@@ -19,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anisequel.data.repository.InterfacePreferences
@@ -27,7 +26,6 @@ import com.anisequel.domain.ui.DisplayDpi
 import com.anisequel.domain.ui.DpiMode
 import com.anisequel.domain.ui.UiSize
 import com.anisequel.ui.components.AppVectorIcons
-import com.anisequel.ui.components.expressive.ExpressiveStateChip
 import com.anisequel.ui.components.rememberBoundSliderState
 import com.anisequel.ui.theme.rememberDeviceDensityDpi
 import kotlinx.coroutines.launch
@@ -95,7 +93,7 @@ internal fun UiSizeSectionCard(interfacePreferences: InterfacePreferences) {
                 .testTag("ui_size_row")
         ) {
             UiSize.entries.forEach { option ->
-                ExpressiveStateChip(
+                SettingsChoiceChip(
                     label = option.displayName,
                     selected = UiSize.of(dpiDraft.roundToInt()) == option,
                     onClick = {
@@ -104,10 +102,8 @@ internal fun UiSizeSectionCard(interfacePreferences: InterfacePreferences) {
                             scope.launch { interfacePreferences.setDisplayDpi(option.dpi) }
                         }
                     },
-                    minTouchTargetHeight = 48.dp,
-                    role = Role.RadioButton,
-                    onClickLabel = "Draw the app at the ${option.displayName} UI size",
-                    modifier = Modifier.testTag("ui_size_${option.name.lowercase(java.util.Locale.ROOT)}")
+                    testTag = "ui_size_${option.name.lowercase(java.util.Locale.ROOT)}",
+                    onClickLabel = "Draw the app at the ${option.displayName} UI size"
                 )
             }
         }
