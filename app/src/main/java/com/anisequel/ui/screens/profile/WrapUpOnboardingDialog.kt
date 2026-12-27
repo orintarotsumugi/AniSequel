@@ -233,7 +233,7 @@ private fun WrapUpTourHeader(onSkip: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = AppVectorIcons.AnimeSparkle,
+                    imageVector = AppVectorIcons.Trophy,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(18.dp)

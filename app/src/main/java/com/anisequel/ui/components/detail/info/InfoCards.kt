@@ -393,7 +393,7 @@ fun InfoSpecsCard(
             .animateContentSize(animationSpec = ExpressiveMotion.FastSpatialSize)
             .testTag("info_specs_card"),
         title = "Details",
-        icon = AppVectorIcons.AnimeSparkle
+        icon = AppVectorIcons.Info
     ) {
         // The studio is the one fact the list query never carries, so it is the one
         // that can be known-absent rather than not-yet-arrived - and showing

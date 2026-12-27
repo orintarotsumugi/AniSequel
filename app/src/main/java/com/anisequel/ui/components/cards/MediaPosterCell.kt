@@ -256,7 +256,7 @@ private fun PosterScoreBadge(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = AppVectorIcons.AnimeSparkle,
+            imageVector = AppVectorIcons.Star,
             contentDescription = null,
             tint = Color.White,
             modifier = Modifier.size(11.dp)
@@ -306,7 +306,7 @@ fun ScoreBanner(
         horizontalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = AppVectorIcons.AnimeSparkle,
+            imageVector = AppVectorIcons.Star,
             contentDescription = null,
             tint = if (strong) Color.White else MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.size(12.dp)

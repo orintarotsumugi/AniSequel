@@ -187,12 +187,12 @@ private fun SeasonCardRow(
             // The season card opens the neighbour's title page, so the pressed
             // cover is the flight's origin.
             .detailCoverPressOrigin(cardPosterUrl(node), MaterialTheme.shapes.medium)
+            .bouncyPress(pressedScale = 0.98f)
             .clip(MaterialTheme.shapes.medium)
             .background(
                 node.posterColor.toCoverColorOrNull()
                     ?: MaterialTheme.colorScheme.surfaceContainerHighest
             )
-            .bouncyPress(pressedScale = 0.98f)
             .clickable(role = Role.Button, onClickLabel = "Open ${node.displayName}") {
                 onOpen(node)
             }

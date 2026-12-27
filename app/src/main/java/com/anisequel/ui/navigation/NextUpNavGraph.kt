@@ -86,7 +86,7 @@ private fun NextUpWaiting(
                 .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
         ) {
             NextUpMessage(
-                icon = AppVectorIcons.AnimeSparkle,
+                icon = AppVectorIcons.Schedule,
                 title = if (forDashboard) "Waiting for your session" else "Signed out",
                 body = "Next Up needs the AniList profile it should read Planning from. " +
                     "If this stays here, open Home once so the session finishes loading, " +

@@ -23,6 +23,7 @@ import com.anisequel.data.model.FilterCriteria
 import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MissedSequel
 import com.anisequel.data.model.StatusFilter
+import com.anisequel.data.model.posterColor
 import com.anisequel.data.model.posterUrl
 import com.anisequel.data.model.withListStatus
 import com.anisequel.data.repository.QuickAddPreferences
@@ -30,6 +31,7 @@ import com.anisequel.domain.ui.HomeSequelStyle
 import com.anisequel.domain.ui.NovaHomeSection
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.QuickFilterBar
+import com.anisequel.ui.components.cards.toCoverColorOrNull
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.nova.NovaSectionHeading
 import com.anisequel.ui.components.nova.NovaGreeting
@@ -134,30 +136,39 @@ fun NovaHomeScreen(
     // A cover from the reader's own shelf, not the first row of a query. Both
     // lists are already in the state - the Continue rail's covers and the three
     // card-preview entries - so this costs no request; and remembering on the
-    // list identity means a search keystroke does not reshuffle the artwork under
-    // the reader's thumb, while a refresh that actually changes the list can.
-    val animeCovers = remember(state.viewer.id, state.cardPreview, state.continueWatching) {
-        (state.continueWatching.mapNotNull { it.media.posterUrl } +
-            state.cardPreview.mapNotNull { it.media.posterUrl })
-            .distinct()
+    // list identity means the reader gets a cover drawn once per shelf rather
+    // than a fresh pick on every recomposition, while a refresh can change it.
+    val animeNodes = remember(state.viewer.id, state.cardPreview, state.continueWatching) {
+        (state.continueWatching.map { it.media } + state.cardPreview.map { it.media })
+            .filter { it.posterUrl != null }
+            .distinctBy { it.posterUrl }
     }
-    val localAnimeCover = remember(animeCovers) { animeCovers.randomOrNull() }
+    val localAnimeNode = remember(animeNodes) { animeNodes.randomOrNull() }
     // One node from AniList when the draw has landed, otherwise the reader's own
     // poster. Both are real answers; the second is what a failed or still-loading
     // request looks like, and it is why the card never draws an empty panel.
-    val animeCover = state.randomArtwork?.posterUrl ?: localAnimeCover
-    // The wide card takes the same node's banner, which the portrait cover cannot
-    // supply; a title with no banner falls back to its cover cropped wide.
-    val otherCover = state.randomArtwork?.bannerImage?.takeIf { it.isNotBlank() }
-        ?: animeCover
+    val animeNode = state.randomArtwork?.takeIf { it.posterUrl != null } ?: localAnimeNode
+    val animeCover = animeNode?.posterUrl
+    val animeTint = remember(animeNode) { animeNode?.posterColor.toCoverColorOrNull() }
+
+    // The wide card takes the draw's banner, which the portrait cover cannot
+    // supply; a title with no banner falls back to the chosen node's cover cropped
+    // wide. Its tint follows whichever artwork is actually drawn.
+    val bannerNode = state.randomArtwork?.takeIf { !it.bannerImage.isNullOrBlank() }
+    val otherCover = bannerNode?.bannerImage ?: animeCover
+    val otherTint = remember(bannerNode, animeTint) {
+        bannerNode?.posterColor.toCoverColorOrNull() ?: animeTint
+    }
 
     // The manga preview is its own small page of rows rather than the whole
     // collection the Library defers, so this is still one image per visit from a
     // request the page was already making for the card.
-    val mangaCovers = remember(state.viewer.id, state.mangaPreviews) {
-        state.mangaPreviews.mapNotNull { it.posterUrl }.distinct()
+    val mangaNodes = remember(state.viewer.id, state.mangaPreviews) {
+        state.mangaPreviews.filter { it.posterUrl != null }.distinctBy { it.posterUrl }
     }
-    val mangaCover = remember(mangaCovers) { mangaCovers.randomOrNull() }
+    val mangaNode = remember(mangaNodes) { mangaNodes.randomOrNull() }
+    val mangaCover = mangaNode?.posterUrl
+    val mangaTint = remember(mangaNode) { mangaNode?.posterColor.toCoverColorOrNull() }
 
     val maxWidth = 640.dp
 
@@ -418,6 +429,7 @@ fun NovaHomeScreen(
                             meta = itemCountLabel(animeCount),
                             icon = AppVectorIcons.Tv,
                             coverUrl = animeCover,
+                            coverTint = animeTint,
                             onClick = onOpenAnimeList,
                             modifier = Modifier.weight(1f)
                         )
@@ -426,11 +438,16 @@ fun NovaHomeScreen(
                             meta = itemCountLabel(mangaCount),
                             icon = AppVectorIcons.SourceBook,
                             coverUrl = mangaCover,
+                            coverTint = mangaTint,
                             onClick = onOpenMangaList,
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    NovaOtherShortcut(onClick = onOpenOther, coverUrl = otherCover)
+                    NovaOtherShortcut(
+                        onClick = onOpenOther,
+                        coverUrl = otherCover,
+                        coverTint = otherTint
+                    )
                 }
             }
 

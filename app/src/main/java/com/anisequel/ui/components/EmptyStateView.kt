@@ -39,7 +39,7 @@ fun EmptyStateView(
         // moment the screen has nothing to show, so it is the one place a
         // non-circular silhouette earns its keep.
         ExpressiveEmptyOrb(
-            icon = if (filtersActive) AppVectorIcons.Search else AppVectorIcons.AnimeSparkle,
+            icon = if (filtersActive) AppVectorIcons.Search else AppVectorIcons.CheckCircle,
             modifier = Modifier,
             containerColor = if (filtersActive) {
                 MaterialTheme.colorScheme.surfaceContainerHigh

@@ -717,7 +717,7 @@ private fun BannerFallback() {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = AppVectorIcons.AnimeSparkle,
+            imageVector = AppVectorIcons.ProfilePerson,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
             modifier = Modifier.size(52.dp)

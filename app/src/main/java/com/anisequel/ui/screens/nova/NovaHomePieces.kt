@@ -68,7 +68,7 @@ import com.anisequel.ui.theme.LocalContinueRailStyle
  * A horizontal poster rail of the entries the viewer is currently on.
  *
  * The card's shape comes from [com.anisequel.domain.ui.ContinueRailStyle] via
- * [LocalContinueRailStyle]: the shipped poster card plus three newer layouts
+ * [LocalContinueRailStyle]: the shipped poster card plus five newer layouts
  * whose drawing lives in `NovaContinueCards.kt`. Every layout fits the same
  * entry data and keeps a level row; only where the lines sit changes.
  */
@@ -357,11 +357,11 @@ fun NovaSequelCard(
                         interactionSource = hideSource,
                         modifier = Modifier
                             .size(30.dp)
+                            .bouncyPress(pressedScale = 0.88f, interactionSource = hideSource)
                             .clip(CircleShape)
                             .background(
                                 MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.88f)
                             )
-                            .bouncyPress(pressedScale = 0.88f, interactionSource = hideSource)
                             .testTag("nova_sequel_card_hide_${sequel.sequelId}")
                     ) {
                         Icon(

@@ -370,7 +370,7 @@ private fun BoxScope.Sparkle(
     modifier: Modifier = Modifier
 ) {
     Icon(
-        imageVector = AppCustomVectors.AnimeSparkle,
+        imageVector = AppCustomVectors.HeartMended,
         contentDescription = null,
         tint = AniSequelTheme.statusColors.success,
         modifier = modifier

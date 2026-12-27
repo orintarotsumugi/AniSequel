@@ -60,6 +60,7 @@ import com.anisequel.domain.usecase.SegmentTally
 import com.anisequel.domain.usecase.StatsMediaType
 import com.anisequel.domain.usecase.StatsMetric
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.theme.AniSequelTheme
 import com.anisequel.ui.viewmodel.UserOverviewUiState
 import kotlin.math.roundToInt
@@ -179,7 +180,11 @@ fun ProfileStatsTab(
                 selectedMetric = metric,
                 onSelectMedia = onSelectMediaType,
                 onSelectMetric = onSelectMetric,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
 
@@ -189,7 +194,11 @@ fun ProfileStatsTab(
                 genreCount = genreCount,
                 tagCount = tagCount,
                 onSelect = onSelectSection,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
 
@@ -229,7 +238,11 @@ private fun LazyListScope.overviewCharts(
         SummaryCard(
             state = state,
             mediaType = mediaType,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem(
+                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+            )
         )
     }
 
@@ -239,7 +252,11 @@ private fun LazyListScope.overviewCharts(
             rows = rows,
             metric = metric,
             mediaType = mediaType,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem(
+                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+            )
         )
     }
 
@@ -253,7 +270,11 @@ private fun LazyListScope.overviewCharts(
                 labelWidth = 72.dp,
                 subtitle = metric.description(mediaType),
                 accentSlot = 1,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
     }
@@ -267,7 +288,11 @@ private fun LazyListScope.overviewCharts(
                 labelWidth = 48.dp,
                 subtitle = episodeBucketSubtitle(state.entryInsights),
                 accentSlot = 1,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
     }
@@ -276,7 +301,11 @@ private fun LazyListScope.overviewCharts(
         if (metric == StatsMetric.COUNT) {
             StatusDistributionCard(
                 distribution = mediaStats.statusDistribution(mediaType),
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         } else {
             BarChartCard(
@@ -286,7 +315,11 @@ private fun LazyListScope.overviewCharts(
                 labelWidth = 92.dp,
                 subtitle = metric.description(mediaType),
                 accentSlot = 2,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
     }
@@ -297,7 +330,11 @@ private fun LazyListScope.overviewCharts(
             FormatDistributionCard(
                 rows = rows,
                 total = rows.sumOf { it.count },
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         } else {
             BarChartCard(
@@ -307,7 +344,11 @@ private fun LazyListScope.overviewCharts(
                 labelWidth = 92.dp,
                 subtitle = metric.description(mediaType),
                 accentSlot = 3,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
     }
@@ -326,7 +367,11 @@ private fun LazyListScope.overviewCharts(
                     metric.description(mediaType)
                 },
                 accentSlot = 4,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
     }
@@ -349,7 +394,11 @@ private fun LazyListScope.overviewCharts(
                 // neighbouring bars look like different categories.
                 barColor = MaterialTheme.colorScheme.primary,
                 accentSlot = 0,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
     }
@@ -367,7 +416,11 @@ private fun LazyListScope.overviewCharts(
                 subtitle = "Finished ${finishedEntriesLabel(state.entryInsights.watchYears)}",
                 barColor = MaterialTheme.colorScheme.primary,
                 accentSlot = 5,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(
+                    placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                    fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                    fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+                )
             )
         }
     }
@@ -400,7 +453,11 @@ private fun LazyListScope.genreChart(
                 metric.description(mediaType)
             },
             accentSlot = 1,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem(
+                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+            )
         )
     }
 }
@@ -425,7 +482,11 @@ private fun LazyListScope.tagChart(
                 metric.description(mediaType)
             },
             accentSlot = 4,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem(
+                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+            )
         )
     }
 }
@@ -446,7 +507,11 @@ private fun LazyListScope.yearCharts(
             subtitle = yearSubtitle(releaseRows, metric, mediaType),
             barColor = MaterialTheme.colorScheme.primary,
             accentSlot = 0,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem(
+                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+            )
         )
     }
 
@@ -460,7 +525,11 @@ private fun LazyListScope.yearCharts(
             subtitle = yearSubtitle(startRows, metric, mediaType),
             barColor = MaterialTheme.colorScheme.primary,
             accentSlot = 3,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem(
+                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+            )
         )
     }
 }
@@ -487,7 +556,11 @@ private fun LazyListScope.peopleCharts(
             subtitle = metric.description(mediaType),
             accentSlot = 1,
             onOpen = openPerson,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem(
+                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+            )
         )
     }
     item(key = "people_staff") {
@@ -499,7 +572,11 @@ private fun LazyListScope.peopleCharts(
             subtitle = metric.description(mediaType),
             accentSlot = 5,
             onOpen = openPerson,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem(
+                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+            )
         )
     }
     item(key = "people_studios") {
@@ -511,7 +588,11 @@ private fun LazyListScope.peopleCharts(
             subtitle = metric.description(mediaType),
             accentSlot = 4,
             onOpen = openStudio,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem(
+                placementSpec = ExpressiveMotion.DefaultSpatialOffset,
+                fadeInSpec = ExpressiveMotion.ListItemFadeIn,
+                fadeOutSpec = ExpressiveMotion.ListItemFadeOut
+            )
         )
     }
 }

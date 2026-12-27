@@ -114,7 +114,9 @@ object AppVectorIcons {
     val BookmarkDone = Icons.Default.Bookmark
     val CheckCircle = Icons.Default.CheckCircle
     val Star = Icons.Default.Star
-    val AnimeSparkle = AppCustomVectors.AnimeSparkle
+    val Artwork = Icons.Default.Image
+    val Comment = Icons.AutoMirrored.Filled.Comment
+    val Category = Icons.Default.Category
     val Calendar = Icons.Default.CalendarMonth
     val Warning = Icons.Default.Warning
     val Close = Icons.Default.Close
