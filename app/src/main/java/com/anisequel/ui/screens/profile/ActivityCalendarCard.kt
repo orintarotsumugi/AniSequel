@@ -28,9 +28,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -288,25 +289,30 @@ private fun WeekBreakdown(week: List<ActivityDay>) {
 }
 
 /**
- * Months or Week, as two filter chips.
+ * Months or Week, as an M3 Expressive toggle button pair.
  *
  * A toggle rather than a third chart section: both readings describe the same
  * seven-day columns, and the card is small enough that making the reader leave
- * it to see the other scale would hide the useful half.
+ * it to see the other scale would hide the useful half. The two FilterChips
+ * this replaces read as filters for the grid below; ToggleButtons own the
+ * pressed/checked shape morph and announce the two-way state as a toggle.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CalendarRangeToggle(showWeek: Boolean, onChange: (Boolean) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(
-            selected = !showWeek,
-            onClick = { onChange(false) },
-            label = { Text("Months", style = MaterialTheme.typography.labelSmall) }
-        )
-        FilterChip(
-            selected = showWeek,
-            onClick = { onChange(true) },
-            label = { Text("Week", style = MaterialTheme.typography.labelSmall) }
-        )
+        ToggleButton(
+            checked = !showWeek,
+            onCheckedChange = { checked -> if (checked) onChange(false) }
+        ) {
+            Text("Months", style = MaterialTheme.typography.labelSmall)
+        }
+        ToggleButton(
+            checked = showWeek,
+            onCheckedChange = { checked -> if (checked) onChange(true) }
+        ) {
+            Text("Week", style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 

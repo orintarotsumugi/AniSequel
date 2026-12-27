@@ -1,16 +1,25 @@
 package com.anisequel.ui.components.expressive
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -81,6 +90,24 @@ object ExpressiveMotion {
      */
     val SettleSpatial: FiniteAnimationSpec<Float> get() =
         spatial(expressiveDamping = Spring.DampingRatioNoBouncy)
+
+    /**
+     * The louder spatial spring used inside a [MotionEmphasis.Hero] scope.
+     *
+     * Hero moments - the Home greeting, the Wrap-Up headline - are allowed one
+     * visible flourish, while dense list and settings screens stay quiet. The
+     * difference is a local scope ([LocalMotionEmphasis]) rather than a second
+     * global dial: `SMOOTH` and `SNAPPY` still answer with their calm
+     * no-overshoot springs, and `INSTANT` still snaps, because accessibility
+     * beats flourish. The expressive styles get a higher bounce and a slightly
+     * slower settle than their standard token.
+     */
+    val HeroSpatial: FiniteAnimationSpec<Float> get() =
+        spatial(hero = true)
+
+    /** The effects counterpart to [HeroSpatial] - still non-overshooting. */
+    val HeroEffects: FiniteAnimationSpec<Float> get() =
+        effects(stiffness = Spring.StiffnessMediumLow)
 
     /** Bouncy spatial spring for celebratory interactions, buttons, and icon reveals. */
     val BouncySpatial: FiniteAnimationSpec<Float> get() =
@@ -499,6 +526,55 @@ object ExpressiveMotion {
         }
 
     /**
+     * Material 3's loading-indicator morph spring: 650ms step rhythm with
+     * `dampingRatio = 0.6`, `stiffness = 200`, and
+     * `visibilityThreshold = 0.1f`.
+     *
+     * This is pinned to the library's own numbers rather than to one of the
+     * app's style springs. The pull-to-refresh figure is reproducing the M3
+     * `LoadingIndicator` clock, and the surrounding loop already gates itself on
+     * `MotionStyle.INSTANT`, off-screen visibility and resume, so it does not
+     * need a second style lookup here. Kept as a token so the literals live
+     * beside every other spring instead of inline in the renderer.
+     */
+    val RefreshMorphSpatial: FiniteAnimationSpec<Float> get() = spring(
+        dampingRatio = 0.6f,
+        stiffness = 200f,
+        visibilityThreshold = 0.1f
+    )
+
+    /**
+     * The linear fill for the card hold gesture.
+     *
+     * The duration is the reader's configured hold length, so this is a
+     * duration-taking helper rather than a single fixed spec. Keeping the
+     * easing here stops the hold from quietly acquiring a different curve from
+     * the progress it fills.
+     */
+    fun holdFill(durationMillis: Int): FiniteAnimationSpec<Float> =
+        linearLoop(durationMillis)
+
+    /**
+     * One linear turn of the wavy slider's phase clock. Duration is the
+     * remaining share of the cycle, so it is computed by the caller.
+     */
+    fun waveTurn(durationMillis: Int): FiniteAnimationSpec<Float> =
+        linearLoop(durationMillis)
+
+    /**
+     * A constant-speed linear loop with the caller's duration.
+     *
+     * Shimmer, banner drift, wavy rings/progress and the refresh clocks are all
+     * periodic sweeps whose visual meaning depends on constant speed. Keeping
+     * the easing here means those loops share one definition instead of each
+     * spelling out its own `tween(..., easing = LinearEasing)`.
+     */
+    fun linearLoop(durationMillis: Int): FiniteAnimationSpec<Float> = tween(
+        durationMillis = durationMillis,
+        easing = LinearEasing
+    )
+
+    /**
      * The empty-state orb's slow morph loop.
      *
      * This is the one spec in the file that is not a spring, for a mechanical
@@ -547,6 +623,7 @@ object ExpressiveMotion {
      */
     private fun spatial(
         noOvershoot: Boolean = false,
+        hero: Boolean = false,
         expressiveDamping: Float = Spring.DampingRatioMediumBouncy,
         expressiveStiffness: Float = Spring.StiffnessMedium
     ): FiniteAnimationSpec<Float> =
@@ -564,8 +641,8 @@ object ExpressiveMotion {
                 stiffness = Spring.StiffnessHigh
             )
             com.anisequel.data.repository.MotionStyle.CHILL -> spring(
-                dampingRatio = expressiveDamping,
-                stiffness = expressiveStiffness
+                dampingRatio = if (hero) Spring.DampingRatioHighBouncy else expressiveDamping,
+                stiffness = if (hero) Spring.StiffnessMediumLow else expressiveStiffness
             )
             // Softer and slower than Chill on every axis, with a low bounce that
             // reads as floating rather than as a wobble. `noOvershoot` keeps the
@@ -573,18 +650,22 @@ object ExpressiveMotion {
             com.anisequel.data.repository.MotionStyle.FLOATY -> spring(
                 dampingRatio = if (noOvershoot) {
                     Spring.DampingRatioNoBouncy
+                } else if (hero) {
+                    Spring.DampingRatioMediumBouncy
                 } else {
                     Spring.DampingRatioLowBouncy
                 },
-                stiffness = Spring.StiffnessLow
+                stiffness = if (hero) Spring.StiffnessMedium else Spring.StiffnessLow
             )
             com.anisequel.data.repository.MotionStyle.DREAMY -> spring(
                 dampingRatio = if (noOvershoot) {
                     Spring.DampingRatioNoBouncy
+                } else if (hero) {
+                    Spring.DampingRatioMediumBouncy
                 } else {
                     Spring.DampingRatioLowBouncy
                 },
-                stiffness = Spring.StiffnessVeryLow
+                stiffness = if (hero) Spring.StiffnessMediumLow else Spring.StiffnessVeryLow
             )
         }
 
@@ -661,6 +742,88 @@ object ExpressiveMotion {
                 stiffness = Spring.StiffnessVeryLow
             )
         }
+}
+
+/**
+ * How loud the motion in a subtree is allowed to be.
+ *
+ * The global [ExpressiveMotion.speed] preference turns motion up or down for the
+ * whole app. This is a local, per-subtree override for the handful of hero
+ * moments that should read louder than the dense screens around them - the Home
+ * greeting, the Wrap-Up headline - without making every list row bounce. Dense
+ * surfaces never provide a scope and keep [Standard].
+ */
+enum class MotionEmphasis {
+    Standard,
+    Hero
+}
+
+/**
+ * The current subtree's motion emphasis. Defaults to [MotionEmphasis.Standard],
+ * so a dense screen is quiet unless it explicitly opts in.
+ */
+val LocalMotionEmphasis = compositionLocalOf { MotionEmphasis.Standard }
+
+/**
+ * The spatial spec for a control in the current emphasis scope.
+ *
+ * `standard` lets a quiet screen pass its own token (for example
+ * [ExpressiveMotion.SelectionScale]); inside a [MotionEmphasis.Hero] scope the
+ * louder [ExpressiveMotion.HeroSpatial] wins. Both still resolve through
+ * [ExpressiveMotion.speed], so `INSTANT` snaps even a hero.
+ */
+@Composable
+fun expressiveSpatialSpec(
+    standard: () -> FiniteAnimationSpec<Float> = { ExpressiveMotion.FastSpatial }
+): FiniteAnimationSpec<Float> =
+    if (LocalMotionEmphasis.current == MotionEmphasis.Hero) {
+        ExpressiveMotion.HeroSpatial
+    } else {
+        standard()
+    }
+
+/**
+ * Opts its subtree into [MotionEmphasis.Hero].
+ *
+ * Only the two hero moments - the Home greeting and the Wrap-Up headline card -
+ * wrap themselves in this. Putting it on a screen would make every row louder
+ * than a dense list should be; the point is that the flourish is local.
+ */
+@Composable
+fun HeroMotionScope(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalMotionEmphasis provides MotionEmphasis.Hero, content = content)
+}
+
+/** Where a hero arrival starts before its spring settles at 1f. */
+private const val HERO_ARRIVAL_SCALE_START = 0.94f
+
+/**
+ * The one visible flourish a [MotionEmphasis.Hero] surface gets on arrival: a
+ * small scale-up read in the draw phase, on the current emphasis spec.
+ *
+ * Gated exactly like the other timed motion in the app - `INSTANT` starts and
+ * stays at rest instead of running a scale the reader asked not to see, and a
+ * paused activity waits rather than spending a paused frame clock. Finite, so
+ * there is no visibility gate; a one-shot entrance finishes even if scrolled
+ * away rather than leaving a card permanently at 0.94.
+ */
+@Composable
+fun rememberHeroArrivalScale(key: Any?): State<Float> {
+    val instant = ExpressiveMotion.speed == com.anisequel.data.repository.MotionStyle.INSTANT
+    val resumed = com.anisequel.ui.components.rememberIsResumed()
+    val scale = remember(key) {
+        Animatable(if (instant) 1f else HERO_ARRIVAL_SCALE_START)
+    }
+    val spec = expressiveSpatialSpec()
+    LaunchedEffect(key, instant, resumed) {
+        if (instant) {
+            scale.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (!resumed) return@LaunchedEffect
+        scale.animateTo(1f, spec)
+    }
+    return scale.asState()
 }
 
 /**

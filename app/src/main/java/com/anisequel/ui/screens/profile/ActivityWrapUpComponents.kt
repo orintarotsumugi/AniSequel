@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -72,8 +73,12 @@ import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressivePolygonSegmentedBar
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.ExpressiveStateChip
+import com.anisequel.ui.components.expressive.HeroMotionScope
 import com.anisequel.ui.components.expressive.SegmentedOption
 import com.anisequel.ui.components.expressive.WavyProgressBar
+import com.anisequel.ui.components.expressive.rememberHeroArrivalScale
+import com.anisequel.ui.theme.asExpressiveDisplay
+import com.anisequel.ui.theme.asExpressiveEmphasis
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -246,16 +251,34 @@ internal fun WrapUpHeroCard(
     recap: WrapUpPeriodRecap,
     modifier: Modifier = Modifier
 ) {
+    // The Wrap-Up headline is the other hero moment beside Home's greeting:
+    // its arrival gets the louder hero spring while the fact tiles and lists
+    // around it stay on the quiet standard tokens.
+    HeroMotionScope {
+        WrapUpHeroCardContent(recap = recap, modifier = modifier)
+    }
+}
+
+@Composable
+private fun WrapUpHeroCardContent(
+    recap: WrapUpPeriodRecap,
+    modifier: Modifier = Modifier
+) {
     val accent = chartSlotColor(0)
     val accent2 = chartSlotColor(3)
     // Rounded, matching the fact tile and the exported card. This used to
     // truncate with toInt(), so 2/3 of a month read 66% here and 67% below.
     val percent = (recap.consistency * 100f).coerceIn(0f, 100f).roundToInt()
+    val arrival = rememberHeroArrivalScale(recap.title)
     Card(
         modifier = modifier
             .widthIn(max = ProfileMaxContentWidth)
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .graphicsLayer {
+                scaleX = arrival.value
+                scaleY = arrival.value
+            },
         shape = ExpressiveShapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -296,8 +319,7 @@ internal fun WrapUpHeroCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = recap.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge.asExpressiveEmphasis(),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -327,9 +349,9 @@ internal fun WrapUpHeroCard(
                 Row(verticalAlignment = Alignment.Bottom) {
                     AnimatedCounterText(
                         count = recap.totalChanges,
-                        style = MaterialTheme.typography.displayMedium,
+                        style = MaterialTheme.typography.displayMedium.asExpressiveDisplay(),
                         color = accent,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(

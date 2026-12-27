@@ -2,13 +2,10 @@ package com.anisequel.ui.components.refresh
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationEndReason
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -280,10 +277,7 @@ private fun AnimatedRefreshFigure(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = REFRESH_PULSE_MILLIS.toInt(),
-                easing = LinearEasing
-            ),
+            animation = ExpressiveMotion.linearLoop(REFRESH_PULSE_MILLIS.toInt()),
             repeatMode = RepeatMode.Restart
         ),
         label = "refresh_figure_pulse_phase"
@@ -302,11 +296,7 @@ private fun AnimatedRefreshFigure(
                 val deferred = async {
                     val result = morphProgress.animateTo(
                         targetValue = 1f,
-                        animationSpec = spring(
-                            dampingRatio = 0.6f,
-                            stiffness = 200f,
-                            visibilityThreshold = 0.1f
-                        )
+                        animationSpec = ExpressiveMotion.RefreshMorphSpatial
                     )
                     if (result.endReason == AnimationEndReason.Finished) {
                         step = (step + 1) % REFRESH_STEP_COUNT
@@ -323,9 +313,8 @@ private fun AnimatedRefreshFigure(
                 globalRotation.snapTo(0f)
                 globalRotation.animateTo(
                     targetValue = 360f,
-                    animationSpec = tween(
-                        durationMillis = REFRESH_GLOBAL_ROTATION_MILLIS.toInt(),
-                        easing = LinearEasing
+                    animationSpec = ExpressiveMotion.linearLoop(
+                        REFRESH_GLOBAL_ROTATION_MILLIS.toInt()
                     )
                 )
             }

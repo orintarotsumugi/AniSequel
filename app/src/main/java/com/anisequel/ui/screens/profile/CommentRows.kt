@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.anisequel.data.model.ActivityReply
 import com.anisequel.ui.components.AppVectorIcons
+import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.rememberStateProgress
 import com.anisequel.ui.components.expressive.ExpressiveMotion
 import com.anisequel.ui.components.expressive.ExpressiveShapes
@@ -394,6 +395,13 @@ internal fun CommentOlderRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
+            // A row that is fetching more comments shares the app's gated morphing
+            // loader rather than standing still as text; the label stays so the
+            // row still says what it is doing.
+            if (isLoading) {
+                ExpressiveLoadingIndicator(modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             Text(
                 text = if (isLoading) {
                     "Loading…"

@@ -39,6 +39,7 @@ import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveLoadingIndicator
 import com.anisequel.ui.components.expressive.ExpressiveShapes
 import com.anisequel.ui.components.expressive.WavyProgressBar
+import com.anisequel.ui.theme.asExpressiveDisplay
 import coil.compose.AsyncImage
 
 internal fun WrapUpTitle.metaLine(): String {
@@ -355,8 +356,7 @@ internal fun WrapUpScoreCard(
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = formatMeanScore(average),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineMedium.asExpressiveDisplay(),
                         color = accent
                     )
                     Spacer(modifier = Modifier.width(10.dp))

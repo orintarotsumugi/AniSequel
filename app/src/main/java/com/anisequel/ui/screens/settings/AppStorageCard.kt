@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import com.anisequel.data.storage.AppStorageManager
 import com.anisequel.data.storage.AppStorageSnapshot
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.components.expressive.ExpressiveMotion
+import com.anisequel.ui.components.expressive.WavyIndeterminateProgressBar
 import com.anisequel.ui.components.expressive.WavyProgressBar
 import com.anisequel.ui.components.rememberIsResumed
 import kotlinx.coroutines.launch
@@ -70,7 +70,7 @@ internal fun AppStorageCard(
     ) {
         val current = snapshot
         if (current == null) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            WavyIndeterminateProgressBar(modifier = Modifier.fillMaxWidth())
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Measuring app files…",

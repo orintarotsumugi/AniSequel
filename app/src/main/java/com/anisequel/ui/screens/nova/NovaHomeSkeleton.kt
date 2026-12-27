@@ -40,6 +40,7 @@ import com.anisequel.ui.screens.recommend.MadeForYouPlaceholders
 import com.anisequel.ui.theme.LocalHomeSequelStyle
 import com.anisequel.ui.theme.LocalMadeForYouStyle
 import com.anisequel.ui.theme.LocalNovaHomeSectionOrder
+import com.anisequel.ui.theme.LocalShowHomeGreeting
 import com.anisequel.ui.theme.LocalShowContinueRail
 import com.anisequel.ui.theme.LocalShowRecommendationRail
 
@@ -69,6 +70,7 @@ fun NovaHomeSkeleton(
     val sectionOrder = LocalNovaHomeSectionOrder.current
     val showContinueRail = LocalShowContinueRail.current
     val showRecommendationRail = LocalShowRecommendationRail.current
+    val showHomeGreeting = LocalShowHomeGreeting.current
     val sequelStyle = LocalHomeSequelStyle.current
     val madeForYouStyle = LocalMadeForYouStyle.current
 
@@ -81,8 +83,10 @@ fun NovaHomeSkeleton(
         horizontalAlignment = Alignment.CenterHorizontally,
         userScrollEnabled = false
     ) {
-        item(key = "skeleton_greeting") {
-            HomeGreetingSkeleton(phase = phase, maxWidth = maxWidth)
+        if (showHomeGreeting) {
+            item(key = "skeleton_greeting") {
+                HomeGreetingSkeleton(phase = phase, maxWidth = maxWidth)
+            }
         }
         item(key = "skeleton_shortcuts") {
             HomeShortcutsSkeleton(phase = phase, maxWidth = maxWidth)
