@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +43,6 @@ import com.anisequel.data.model.MediaNode
 import com.anisequel.data.model.MediaStaffEdge
 import com.anisequel.data.model.characterList
 import com.anisequel.data.model.compactCount
-import com.anisequel.data.model.displayName
 import com.anisequel.data.model.roleLabel
 import com.anisequel.data.model.staffList
 import com.anisequel.data.network.missingThingJoke

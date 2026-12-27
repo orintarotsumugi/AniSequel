@@ -1,12 +1,9 @@
 package com.anisequel.ui.poster.render
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import com.anisequel.domain.poster.PosterDensity
 import com.anisequel.domain.poster.PosterDesign
-import com.anisequel.domain.poster.PosterElement
-import com.anisequel.domain.poster.PosterEpisodeEffect
 import com.anisequel.domain.poster.PosterLayout
 
 /**

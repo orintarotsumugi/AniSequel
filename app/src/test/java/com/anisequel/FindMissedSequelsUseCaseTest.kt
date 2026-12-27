@@ -1,7 +1,6 @@
 package com.anisequel
 
 import com.anisequel.data.model.FilterCriteria
-import com.anisequel.data.model.MediaCoverImage
 import com.anisequel.data.model.MediaListCollection
 import com.anisequel.data.model.MediaListEntryItem
 import com.anisequel.data.model.MediaListGroup

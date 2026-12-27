@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "3.5.7",
+      "entries": [
+        {
+          "title": "Profile bio SVG cards load and animate again",
+          "detail": "Dynamic SVG cards in a profile bio are now tracked with window visibility instead of onGloballyPositioned. Scrolling moves the single bio LazyColumn item's parent without guaranteeing a global-position callback, so cards below the fold stayed hidden and never fetched or mounted a renderer. Cards now load as soon as any part scrolls into view, and the same visibility fix covers extensionless image probes and loading shimmers."
+        }
+      ]
+    },
+    {
       "version": "3.5.6",
       "entries": [
         {

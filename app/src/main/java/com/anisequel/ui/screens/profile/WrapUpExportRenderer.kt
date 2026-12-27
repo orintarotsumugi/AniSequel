@@ -15,7 +15,6 @@
 package com.anisequel.ui.screens.profile
 
 import android.graphics.Bitmap
-import android.graphics.Paint
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect

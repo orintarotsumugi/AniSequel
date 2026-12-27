@@ -2,7 +2,6 @@ package com.anisequel
 
 import com.anisequel.data.model.MediaNode
 import com.anisequel.ui.components.detail.info.DetailRecommendationPagingMemory
-import com.anisequel.ui.components.detail.info.DetailRecommendationPagingState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame

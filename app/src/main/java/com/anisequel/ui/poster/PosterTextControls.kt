@@ -31,7 +31,6 @@ import com.anisequel.domain.poster.MIN_SPACING
 import com.anisequel.domain.poster.MIN_TEXT_SCALE
 import com.anisequel.domain.poster.PosterAlignment
 import com.anisequel.domain.poster.PosterDensity
-import com.anisequel.domain.poster.PosterTheme
 import com.anisequel.ui.components.AppVectorIcons
 import com.anisequel.ui.poster.render.posterPalette
 import kotlin.math.abs

@@ -50,7 +50,6 @@ import com.anisequel.ui.components.cards.LocalCardDesign
 import com.anisequel.ui.components.cards.PosterImage
 import com.anisequel.ui.components.cards.PosterPlaceholder
 import com.anisequel.ui.components.cards.ListOwner
-import com.anisequel.ui.components.cards.cardCoverAspect
 import com.anisequel.ui.components.cards.cardPosterUrl
 import com.anisequel.ui.components.cards.cardRatingStyle
 import com.anisequel.ui.components.cards.cardTitleMotion
